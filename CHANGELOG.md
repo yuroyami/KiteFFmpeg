@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
 ### Added
 
 - The desktop JNI libraries of the JVM come in one artifact per platform (#290):
@@ -1772,7 +1774,8 @@ Everything below grew from `0.0.1` and is listed for orientation rather than as 
 
 Initial development baseline: project structure, consolidated FFmpeg cinterop binding (`ffmpeg.def` + `ffkmp_*` helpers), and the first working decode/encode paths on macOS arm64. Everything listed under [Unreleased] grew from here; treat 0.0.1 as the "it exists and transcodes" milestone rather than a supported release.
 
-[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.6.0...HEAD
+[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.7.0...HEAD
+[0.7.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.7.0
 [0.6.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.6.0
 [0.5.1]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.5.1
 [0.5.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.5.0

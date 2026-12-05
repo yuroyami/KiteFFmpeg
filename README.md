@@ -75,7 +75,7 @@ message you read.
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg:0.6.0")
+    implementation("io.github.yuroyami:kiteffmpeg:0.7.0")
 }
 ```
 
