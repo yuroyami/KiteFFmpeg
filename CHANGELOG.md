@@ -336,6 +336,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `FFmpegError` without an `else` branch needs a branch for it (#274). It carries the device
   encoder and the profile that the spec needs. `FFmpegError.Unsupported` keeps its meaning: a
   feature that FFmpeg or this build does not have.
+- **Breaking:** `FFmpegError` gains the subclass `EncoderUnavailable`, so a `when` over
+  `FFmpegError` without an `else` branch needs a branch for it (#218).
 - A coroutine cancelled while a read, a seek, a pause or a resume of an `AsyncMediaSource` runs in
   FFmpeg now does what `cancelRead()` does. A source that recovers from a cancel keeps its byte
   sources open and reads again after a seek. Before, every such cancel ended the source and closed
