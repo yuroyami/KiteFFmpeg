@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the JNI library that it loaded, as in `process=32-bit abi=armeabi-v7a` (#298). The check fails
   when the two do not match. `KITEFFMPEG_CHECK_ABI` installs the app with one ABI of the APK, so a
   64-bit phone that also runs 32-bit apps can check the `armeabi-v7a` library.
+- The Android device check can time one transcode of a clip of your own (#289).
+  `KITEFFMPEG_CHECK_MEASURE` names an 8-bit clip on the computer. The check copies it into the
+  app, transcodes it to HEVC with `hevc_mediacodec` through main memory, and logs the wall time,
+  the clip duration, the process CPU time and the average cores used.
 
 ## [0.7.0] - 2026-12-06
 

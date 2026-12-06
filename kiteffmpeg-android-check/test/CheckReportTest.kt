@@ -67,4 +67,50 @@ class CheckReportTest {
         assertFailsWith<IllegalStateException> { processResult(is64Bit = false, "$app/arm64") }
         assertFailsWith<IllegalStateException> { processResult(is64Bit = true, "$app/mips") }
     }
+
+    private fun measurement(
+        wallNanos: Long = 12_500_000_000L,
+        cpuMillis: Long = 20_000L,
+        framesEncoded: Long = 300,
+        encoder: String? = "hevc_mediacodec",
+        fallbacks: List<String> = emptyList(),
+    ) = Measurement(
+        "measure.mp4", 10_000_000L, wallNanos, cpuMillis, framesEncoded, "hevc_mediacodec", encoder, "Memory", fallbacks,
+    )
+
+    @Test
+    fun theMeasureLineGivesTheTimesTheCoresAndTheSpeed() {
+        assertEquals(
+            "measure=PASS clip=measure.mp4 frames=300 clipSeconds=10.000 wallSeconds=12.500 cpuSeconds=20.000 " +
+                "cores=1.60 speed=0.80x decoder=hevc_mediacodec encoder=hevc_mediacodec framePath=Memory",
+            measureResult(measurement()),
+        )
+    }
+
+    @Test
+    fun theMeasureLineUsesADotInEveryLocale() {
+        val saved = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.GERMANY)
+        try {
+            assertTrue("cores=1.60 speed=0.80x" in measureResult(measurement()))
+        } finally {
+            java.util.Locale.setDefault(saved)
+        }
+    }
+
+    @Test
+    fun aFallbackOrAnEmptyRunFailsTheMeasurement() {
+        assertFailsWith<IllegalStateException> { measureResult(measurement(fallbacks = listOf("The hardware decoder"))) }
+        assertFailsWith<IllegalStateException> { measureResult(measurement(encoder = null)) }
+        assertFailsWith<IllegalStateException> { measureResult(measurement(framesEncoded = 0)) }
+        assertFailsWith<IllegalStateException> { measureResult(measurement(wallNanos = 0)) }
+    }
+
+    @Test
+    fun anEightBitClipNamesItsMediaCodecDecoderAndATenBitClipFails() {
+        assertEquals("hevc_mediacodec", measureDecoder("hevc", "yuv420p"))
+        assertEquals("h264_mediacodec", measureDecoder("h264", "nv12"))
+        assertFailsWith<IllegalStateException> { measureDecoder("hevc", "yuv420p10le") }
+        assertFailsWith<IllegalStateException> { measureDecoder("hevc", "p010le") }
+    }
 }

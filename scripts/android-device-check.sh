@@ -12,11 +12,15 @@
 # KITEFFMPEG_CHECK_ABI installs the app with one ABI of the APK, for example armeabi-v7a on a 64-bit phone that
 # also runs 32-bit apps (#298). The result line must then name that ABI. The result line always names the
 # bitness of the process and the ABI of the JNI library that it loaded.
+# KITEFFMPEG_CHECK_MEASURE names a clip on this machine. The script copies it into the app's files folder, and
+# the app times one transcode of it to HEVC through main memory instead of the bundled check (#289). The result
+# line gives the wall time, the clip duration, the process CPU time and the average cores used. Use an 8-bit clip.
 #
 #   ./scripts/android-device-check.sh
 #   ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 #   KITEFFMPEG_CHECK_ENCODER=no_such_encoder ./scripts/android-device-check.sh   # must exit 1
 #   KITEFFMPEG_CHECK_ABI=armeabi-v7a ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
+#   KITEFFMPEG_CHECK_MEASURE=clip-4k.mp4 ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -57,9 +61,21 @@ if [ -n "$ABI" ]; then
 else
     adb_device install -r "$APK" > /dev/null
 fi
-adb_device shell am start -W -n "$PACKAGE/.CheckActivity" -e encoder "${KITEFFMPEG_CHECK_ENCODER:-h264_mediacodec}" > /dev/null
+MEASURE="${KITEFFMPEG_CHECK_MEASURE:-}"
+extras=(-e encoder "${KITEFFMPEG_CHECK_ENCODER:-h264_mediacodec}")
+wait_seconds=60
+if [ -n "$MEASURE" ]; then
+    [ -f "$MEASURE" ] || { echo "No clip at $MEASURE" >&2; exit 1; }
+    clip="measure.${MEASURE##*.}"
+    # The debug APK is debuggable, so run-as can write into its private files folder on any Android version.
+    adb_device exec-in run-as "$PACKAGE" sh -c "mkdir -p files && cat > files/$clip" < "$MEASURE"
+    extras+=(-e measure "$clip")
+    # A 4K transcode on a slow phone can take minutes.
+    wait_seconds=900
+fi
+adb_device shell am start -W -n "$PACKAGE/.CheckActivity" "${extras[@]}" > /dev/null
 # The transcode takes a few seconds on a slow phone.
-for _ in $(seq 1 60); do
+for _ in $(seq 1 "$wait_seconds"); do
     line="$(adb_device logcat -d -s KITEFFMPEG_CHECK:I | grep -E 'PASS|FAIL' | tail -1 || true)"
     [ -n "$line" ] && break
     sleep 1

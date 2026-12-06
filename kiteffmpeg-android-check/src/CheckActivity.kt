@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.DecoderId
@@ -29,28 +30,87 @@ import kotlinx.coroutines.runBlocking
  * the output back with `h264_mediacodec`. The frame count must match the clip at each step, and the check
  * fails when the transcode falls back to the software decoder.
  * The line also names the bitness of the process and the ABI of the JNI library it loaded (#298).
+ *
+ * With the `measure` extra, which names a clip in the files folder, the app times one transcode of that
+ * clip instead and logs the wall time, the CPU time and the average cores used (#289).
  */
 class CheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         val encoder = intent.getStringExtra(EXTRA_ENCODER) ?: DEFAULT_ENCODER
+        val measure = intent.getStringExtra(EXTRA_MEASURE)
         // The transcode takes seconds, so it runs off the main thread.
         Thread {
-            val result = runCatching { check(encoder) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
+            val result = runCatching { check(encoder, measure) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, result)
             runOnUiThread { finish() }
         }.start()
     }
 
-    private fun check(encoder: String): String {
+    private fun check(encoder: String, measure: String?): String {
         val identity = FFmpeg.identity
         check(identity.isAcceptable) { identity.describe() }
         check(FFmpeg.hasDecoder("mpeg4")) { "the mpeg4 decoder is missing" }
         // The JNI library is loaded by now, from the ABI folder that the app was installed with (#298).
         val process = processResult(Process.is64Bit(), applicationInfo.nativeLibraryDir)
-        val transcode = transcode(encoder)
+        val transcode = if (measure == null) transcode(encoder) else measure(measure)
         return "PASS $process avutil=${FFmpeg.versions.avutil} avcodec=${FFmpeg.versions.avcodec} $transcode"
+    }
+
+    /**
+     * Times one transcode of the clip [name] in the files folder to HEVC at its own size and rate,
+     * through main memory, as a 4K phone transcode runs today (#289). The audio is dropped.
+     */
+    private fun measure(name: String): String {
+        val input = File(filesDir, name)
+        check(input.isFile) { "no clip at ${input.absolutePath}" }
+        val output = File(cacheDir, "measure-out.mp4")
+        output.delete()
+        val (stream, clipMicros) = MediaSource.open(input.absolutePath).use { source ->
+            checkNotNull(source.primaryVideo) { "the clip has no video stream" } to (source.durationMicros ?: 0L)
+        }
+        val video = checkNotNull(stream.video)
+        val decoder = measureDecoder(stream.codec.name, video.pixelFormat.name)
+        var last: TranscodeProgress? = null
+        val watch = DecoderFallbackWatch()
+        val wallStart = SystemClock.elapsedRealtimeNanos()
+        val cpuStart = Process.getElapsedCpuTime()
+        FFmpeg.addLogListener(FFmpegLogLevel.Warning, watch).use {
+            runBlocking {
+                Transcoder.transcode(
+                    input = input.absolutePath,
+                    output = output.absolutePath,
+                    spec = VideoEncoderSpec(
+                        codec = CodecId.Hevc,
+                        width = video.width,
+                        height = video.height,
+                        frameRate = video.frameRate,
+                        bitrateBps = MEASURE_BITRATE,
+                        encoder = EncoderId.HevcMediaCodec,
+                    ),
+                    videoDecoding = VideoDecoding.Hardware,
+                    onProgress = { last = it },
+                )
+            }
+        }
+        val wallNanos = SystemClock.elapsedRealtimeNanos() - wallStart
+        val cpuMillis = Process.getElapsedCpuTime() - cpuStart
+        output.delete()
+        val progress = checkNotNull(last) { "the transcode reported no progress" }
+        return measureResult(
+            Measurement(
+                clip = name,
+                clipMicros = clipMicros,
+                wallNanos = wallNanos,
+                cpuMillis = cpuMillis,
+                framesEncoded = progress.framesEncoded,
+                decoder = decoder,
+                encoder = progress.videoEncoder?.name,
+                framePath = progress.videoFramePath.toString(),
+                fallbacks = watch.fallbacks,
+            ),
+        )
     }
 
     /** Runs the transcode and answers its part of the result line. */
@@ -120,6 +180,10 @@ class CheckActivity : Activity() {
         const val TAG = "KITEFFMPEG_CHECK"
         const val EXTRA_ENCODER = "encoder"
         const val DEFAULT_ENCODER = "h264_mediacodec"
+        const val EXTRA_MEASURE = "measure"
+
+        // The bitrate of the measured HEVC encode: about what a phone camera writes at 4K.
+        const val MEASURE_BITRATE = 40_000_000L
 
         // res/raw/check_clip.mp4: one second of 320x240 H.264 Baseline at 30 frames per second.
         const val CLIP_WIDTH = 320
