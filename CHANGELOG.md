@@ -401,6 +401,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A remux or transcode that is cancelled while FFmpeg waits in a read now ends with the cancel.
+  The cancel interrupts the read, and FFmpeg then answers "Immediate exit requested". Before, the
+  caller got that answer as an `FFmpegException` in place of the cancel it asked for.
 - A decoder opened with a `HardwareAccel` whose device the build carries and the machine cannot
   create now fails with `FFmpegError.Unsupported`, as the `HardwareAccel` documentation says
   (#217). Before, the class came from the device's own error code, so a machine without a GPU

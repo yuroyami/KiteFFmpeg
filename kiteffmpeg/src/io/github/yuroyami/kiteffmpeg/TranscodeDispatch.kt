@@ -6,8 +6,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Runs the blocking [work] of a transcode or a remux on [dispatcher], and hands every progress
@@ -40,13 +43,13 @@ internal suspend fun <P> runTranscode(
     }
     try {
         if (onProgress == null) {
-            withContext(dispatcher) { work(null) }
+            withContext(dispatcher) { cancelWins { work(null) } }
         } else {
             coroutineScope {
                 val reports = Channel<P>(Channel.CONFLATED)
                 launch(dispatcher) {
                     try {
-                        work { report -> reports.trySend(report) }
+                        cancelWins { work { report -> reports.trySend(report) } }
                     } finally {
                         reports.close()
                     }
@@ -57,5 +60,22 @@ internal suspend fun <P> runTranscode(
     } finally {
         finished.value = true
         watcher?.cancel()
+    }
+}
+
+/**
+ * Runs [block], and turns a failure that ends it after a cancel into that cancel. The cancel
+ * interrupts the FFmpeg call the work waits in, and FFmpeg then answers "Immediate exit requested".
+ * Coroutines report such an error in place of the cancel, so the caller saw an [FFmpegException]
+ * for a cancel it asked for.
+ */
+private suspend inline fun cancelWins(block: () -> Unit) {
+    try {
+        block()
+    } catch (failure: Throwable) {
+        if (failure !is CancellationException && !currentCoroutineContext().isActive) {
+            throw CancellationException("the transcode was cancelled", failure)
+        }
+        throw failure
     }
 }
