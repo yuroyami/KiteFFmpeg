@@ -37,6 +37,10 @@ const types = {
 const page = `<!doctype html><meta charset="utf-8"><title>tests</title><script type="module">
 globalThis.__karma__ = { config: ${JSON.stringify(config)} };
 const report = (line) => fetch("/report", { method: "POST", body: line });
+// A hidden page gets throttled timers, so the script says when the browser hides the page.
+const visibility = () => report("VISIBILITY " + document.visibilityState);
+if (document.visibilityState !== "visible") visibility();
+document.addEventListener("visibilitychange", visibility);
 const root = { name: "", children: [], skipped: false };
 let current = root;
 function suite(name, body, skipped) {
@@ -82,6 +86,7 @@ const label = { chrome: "Chrome", firefox: "Firefox", safari: "Safari" }[kind];
 let browserProcess;
 let stopSession = async () => {};
 let finished = false;
+let pageWasHidden = false;
 const server = http.createServer((request, response) => {
   const url = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   if (request.method === "POST" && url === "/report") {
@@ -92,7 +97,18 @@ const server = http.createServer((request, response) => {
       if (body.startsWith("DONE ")) {
         const counts = JSON.parse(body.slice(5));
         console.log(`${counts.passed} passed, ${counts.failed} failed, ${counts.ignored} ignored`);
+        if (counts.failed > 0 && pageWasHidden) {
+          console.log(`${label} hid the test page during the run. A timeout above can come from the throttled timers of the hidden page.`);
+        }
         finish(counts.failed > 0 || counts.passed === 0 ? 1 : 0);
+      } else if (body.startsWith("VISIBILITY ")) {
+        // The page also goes hidden when the session closes, which says nothing about the tests.
+        if (finished) return;
+        const state = body.slice(11);
+        if (state !== "visible") pageWasHidden = true;
+        console.log(state === "visible"
+          ? `${label} shows the test page again.`
+          : `${label} hid the test page (${state}). Its timers are throttled until it shows the page again.`);
       } else {
         console.log(body);
       }

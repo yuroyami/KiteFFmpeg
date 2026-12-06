@@ -362,9 +362,17 @@ jobs:
         run: python3 scripts/web-tests/run.py --platform worker --require-modules
       # The same tests in Safari, which has no JavaScript Promise Integration, so the Asyncify
       # module carries the asynchronous runtime there. safaridriver must be enabled once.
+      # Safari throttles the timers of a hidden page, and a screen saver hides the page. The runner
+      # image turns off display sleep but not the screen saver, so the step stops it and keeps the
+      # user active until the tests end.
       - name: Web tests against the linked module (Safari)
         run: |
           sudo safaridriver --enable
+          defaults -currentHost write com.apple.screensaver idleTime -int 0
+          killall ScreenSaverEngine 2>/dev/null || true
+          caffeinate -d -u -t 1800 > /dev/null 2>&1 &
+          awake=$!
+          trap 'kill "${awake}" 2>/dev/null || true' EXIT
           python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser safari --require-modules
       - name: Upload build reports
         if: failure()
