@@ -194,6 +194,13 @@ Each line is something that bit someone. Delete a line when it stops being true.
   so `scripts/web-tests/run.py` links the web tests with the toolchain and runs them in Node or
   headless Chrome. `browser.mjs` serves the modules and fills `__karma__.config`, which the tests
   still read.
+- Safari throttles the timers of a page that it treats as hidden. With the automation window
+  minimized, a 100 ms timer took 15 to 20 seconds, and the timer-bound tests of
+  `WebAsyncRuntimeTest` hit their 30-second limit. `browser.mjs` prints when the browser hides
+  the page. A timeout after that line says nothing about the code.
+- After a Safari run, the automation Safari stays paired with the stopped safaridriver. The next
+  local run then fails with "already paired with another WebDriver session". Quit the Safari
+  process that has the `--automation` flag between runs.
 
 ### Media behaviour
 
