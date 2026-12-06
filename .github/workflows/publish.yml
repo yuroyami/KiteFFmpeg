@@ -162,6 +162,9 @@ jobs:
           # `do` is a command of the kotlin script here, not the shell keyword.
           # shellcheck disable=SC1010
           ./kotlin do checkDesktopJni && ./kotlin check androidJni
+          # A build makes no jar, so the jars that are read back below are made here.
+          ./kotlin task ':kiteffmpeg:jarJvm' ':kiteffmpeg-natives-macos-arm64:jarJvm' ':kiteffmpeg-natives-macos-x64:jarJvm' \
+            ':kiteffmpeg-natives-linux-x64:jarJvm' ':kiteffmpeg-natives-linux-arm64:jarJvm' ':kiteffmpeg-natives-windows-x64:jarJvm'
           for lib in macos-arm64/libkitecodec_jni.dylib macos-x64/libkitecodec_jni.dylib linux-x64/libkitecodec_jni.so \
                      linux-arm64/libkitecodec_jni.so windows-x64/kitecodec_jni.dll; do
             platform="${lib%%/*}"
