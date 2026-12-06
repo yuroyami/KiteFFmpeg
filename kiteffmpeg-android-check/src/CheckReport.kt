@@ -53,3 +53,29 @@ internal fun transcodeResult(outcome: TranscodeOutcome, expectedFrames: Int): St
     return "transcode=PASS frames=${outcome.framesDecodedBack} decoder=${outcome.decoder} encoder=$encoder " +
         "framePath=${outcome.framePath} decodeBack=h264_mediacodec"
 }
+
+/** The Android ABI of each instruction set folder that Android puts under an app's native library folder. */
+private val ABI_OF_INSTRUCTION_SET = mapOf(
+    "arm" to "armeabi-v7a",
+    "arm64" to "arm64-v8a",
+    "x86" to "x86",
+    "x86_64" to "x86_64",
+)
+
+/** The 32-bit ABIs, whose process cannot be 64-bit. */
+private val THIRTY_TWO_BIT_ABIS = setOf("armeabi-v7a", "x86")
+
+/**
+ * The process part of the result line (#298), as `process=32-bit abi=armeabi-v7a`. [nativeLibraryDir] is
+ * `ApplicationInfo.nativeLibraryDir`, whose last folder names the instruction set that the app runs with,
+ * and so the ABI of the JNI library that it loaded. Throws [IllegalStateException] when the folder names
+ * no known instruction set, or when [is64Bit] does not match its ABI.
+ */
+internal fun processResult(is64Bit: Boolean, nativeLibraryDir: String): String {
+    val folder = nativeLibraryDir.trimEnd('/').substringAfterLast('/')
+    val abi = checkNotNull(ABI_OF_INSTRUCTION_SET[folder]) { "no known ABI for the native library folder $nativeLibraryDir" }
+    check(is64Bit != abi in THIRTY_TWO_BIT_ABIS) {
+        "a ${if (is64Bit) 64 else 32}-bit process runs with the $abi libraries of $nativeLibraryDir"
+    }
+    return "process=${if (is64Bit) 64 else 32}-bit abi=$abi"
+}

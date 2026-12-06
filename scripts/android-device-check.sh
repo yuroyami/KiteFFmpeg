@@ -9,10 +9,14 @@
 # Start the emulator first. Use an arm64-v8a or x86_64 image; a 16 KB page image also checks the page alignment.
 # The script uses the one running emulator. To use another device, set ANDROID_SERIAL to its serial.
 # KITEFFMPEG_CHECK_ENCODER names another encoder. An encoder that does not exist must make the check fail.
+# KITEFFMPEG_CHECK_ABI installs the app with one ABI of the APK, for example armeabi-v7a on a 64-bit phone that
+# also runs 32-bit apps (#298). The result line must then name that ABI. The result line always names the
+# bitness of the process and the ABI of the JNI library that it loaded.
 #
 #   ./scripts/android-device-check.sh
 #   ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 #   KITEFFMPEG_CHECK_ENCODER=no_such_encoder ./scripts/android-device-check.sh   # must exit 1
+#   KITEFFMPEG_CHECK_ABI=armeabi-v7a ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,8 +43,20 @@ fi
 adb_device() { "$ADB" -s "$SERIAL" "$@"; }
 
 echo "== $SERIAL abi=$(adb_device shell getprop ro.product.cpu.abi | tr -d '\r') page_size=$(adb_device shell getconf PAGE_SIZE | tr -d '\r')"
+ABI="${KITEFFMPEG_CHECK_ABI:-}"
+if [ -n "$ABI" ]; then
+    unzip -l "$APK" | grep "lib/$ABI/libkitecodec_jni.so" > /dev/null || { echo "The APK carries no lib/$ABI/libkitecodec_jni.so" >&2; exit 1; }
+    abilist="$(adb_device shell getprop ro.product.cpu.abilist | tr -d '\r')"
+    case ",$abilist," in *",$ABI,"*) ;; *) echo "$SERIAL runs only $abilist, not $ABI" >&2; exit 1 ;; esac
+fi
 adb_device logcat -c
-adb_device install -r "$APK" > /dev/null
+if [ -n "$ABI" ]; then
+    # An installed app keeps the ABI it was installed with, so install it fresh with the one asked for.
+    adb_device uninstall "$PACKAGE" > /dev/null 2>&1 || true
+    adb_device install -r --abi "$ABI" "$APK" > /dev/null
+else
+    adb_device install -r "$APK" > /dev/null
+fi
 adb_device shell am start -W -n "$PACKAGE/.CheckActivity" -e encoder "${KITEFFMPEG_CHECK_ENCODER:-h264_mediacodec}" > /dev/null
 # The transcode takes a few seconds on a slow phone.
 for _ in $(seq 1 60); do
@@ -50,4 +66,12 @@ for _ in $(seq 1 60); do
 done
 adb_device logcat -d | grep -E 'UnsatisfiedLinkError|FATAL EXCEPTION' | head -5 || true
 echo "${line:-no result line in the log}"
-case "${line:-}" in *PASS*) exit 0 ;; *) exit 1 ;; esac
+case "${line:-}" in
+    *PASS*) ;;
+    *) exit 1 ;;
+esac
+# The result line names the ABI as " abi=<abi> ", so x86 does not match x86_64.
+if [ -n "$ABI" ] && [[ "$line" != *" abi=$ABI "* ]]; then
+    echo "The app did not run with the $ABI library" >&2
+    exit 1
+fi

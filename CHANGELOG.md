@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Android device check (`scripts/android-device-check.sh`) now fails when its transcode falls
   back from `h264_mediacodec` to the software decoder, and its result line names the decoder and
   the encoder that ran (#293). Before, a software decode passed the check without a word.
+- The result line of the Android device check now names the bitness of the process and the ABI of
+  the JNI library that it loaded, as in `process=32-bit abi=armeabi-v7a` (#298). The check fails
+  when the two do not match. `KITEFFMPEG_CHECK_ABI` installs the app with one ABI of the APK, so a
+  64-bit phone that also runs 32-bit apps can check the `armeabi-v7a` library.
 
 ## [0.7.0] - 2026-12-06
 

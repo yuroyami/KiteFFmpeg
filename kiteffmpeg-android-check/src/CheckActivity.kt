@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.check
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.util.Log
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.DecoderId
@@ -27,6 +28,7 @@ import kotlinx.coroutines.runBlocking
  * encodes it with the encoder that the `encoder` extra names (`h264_mediacodec` by default), and decodes
  * the output back with `h264_mediacodec`. The frame count must match the clip at each step, and the check
  * fails when the transcode falls back to the software decoder.
+ * The line also names the bitness of the process and the ABI of the JNI library it loaded (#298).
  */
 class CheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,8 +47,10 @@ class CheckActivity : Activity() {
         val identity = FFmpeg.identity
         check(identity.isAcceptable) { identity.describe() }
         check(FFmpeg.hasDecoder("mpeg4")) { "the mpeg4 decoder is missing" }
+        // The JNI library is loaded by now, from the ABI folder that the app was installed with (#298).
+        val process = processResult(Process.is64Bit(), applicationInfo.nativeLibraryDir)
         val transcode = transcode(encoder)
-        return "PASS avutil=${FFmpeg.versions.avutil} avcodec=${FFmpeg.versions.avcodec} $transcode"
+        return "PASS $process avutil=${FFmpeg.versions.avutil} avcodec=${FFmpeg.versions.avcodec} $transcode"
     }
 
     /** Runs the transcode and answers its part of the result line. */

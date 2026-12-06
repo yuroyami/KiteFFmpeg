@@ -50,4 +50,21 @@ class CheckReportTest {
         assertFailsWith<IllegalStateException> { transcodeResult(outcome(framesEncoded = 29), expectedFrames = 30) }
         assertFailsWith<IllegalStateException> { transcodeResult(outcome(framesDecodedBack = 31), expectedFrames = 30) }
     }
+
+    @Test
+    fun theProcessLineNamesTheAbiOfTheNativeLibraryFolder() {
+        val app = "/data/app/~~a1/io.github.yuroyami.kiteffmpeg.check-b2/lib"
+        assertEquals("process=32-bit abi=armeabi-v7a", processResult(is64Bit = false, "$app/arm"))
+        assertEquals("process=64-bit abi=arm64-v8a", processResult(is64Bit = true, "$app/arm64/"))
+        assertEquals("process=64-bit abi=x86_64", processResult(is64Bit = true, "$app/x86_64"))
+        assertEquals("process=32-bit abi=x86", processResult(is64Bit = false, "$app/x86"))
+    }
+
+    @Test
+    fun aBitnessThatDoesNotMatchTheAbiOrAnUnknownFolderFailsTheCheck() {
+        val app = "/data/app/~~a1/io.github.yuroyami.kiteffmpeg.check-b2/lib"
+        assertFailsWith<IllegalStateException> { processResult(is64Bit = true, "$app/arm") }
+        assertFailsWith<IllegalStateException> { processResult(is64Bit = false, "$app/arm64") }
+        assertFailsWith<IllegalStateException> { processResult(is64Bit = true, "$app/mips") }
+    }
 }
