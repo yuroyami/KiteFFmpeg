@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Android device check (`scripts/android-device-check.sh`) now fails when its transcode falls
+  back from `h264_mediacodec` to the software decoder, and its result line names the decoder and
+  the encoder that ran (#293). Before, a software decode passed the check without a word.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

@@ -4,6 +4,8 @@
 # The app loads libkitecodec_jni.so from the kiteffmpeg-android-natives jar and checks the FFmpeg identity.
 # Then it runs one transcode of a bundled one-second clip (#293): a hardware decode, an encode with
 # h264_mediacodec, and a decode of the output with h264_mediacodec. Each step must give 30 frames.
+# The check also fails when the transcode falls back from h264_mediacodec to the software decoder.
+# The result line names the decoder and the encoder that ran.
 # Start the emulator first. Use an arm64-v8a or x86_64 image; a 16 KB page image also checks the page alignment.
 # The script uses the one running emulator. To use another device, set ANDROID_SERIAL to its serial.
 # KITEFFMPEG_CHECK_ENCODER names another encoder. An encoder that does not exist must make the check fail.

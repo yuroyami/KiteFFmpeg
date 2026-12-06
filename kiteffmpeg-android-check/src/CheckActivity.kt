@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.DecoderId
 import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.FFmpeg
+import io.github.yuroyami.kiteffmpeg.FFmpegLogLevel
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.Rational
@@ -22,9 +23,10 @@ import kotlinx.coroutines.runBlocking
  * Checks the JNI library on a device and writes one result line to the log, tagged `KITEFFMPEG_CHECK`.
  *
  * The checks are: the identity gate accepts the linked FFmpeg, the `mpeg4` decoder is there, and one
- * transcode runs on the device (#293). The transcode decodes the bundled clip in hardware, encodes it with
- * the encoder that the `encoder` extra names (`h264_mediacodec` by default), and decodes the output back
- * with `h264_mediacodec`. The frame count must match the clip at each step.
+ * transcode runs on the device (#293). The transcode decodes the bundled clip with `h264_mediacodec`,
+ * encodes it with the encoder that the `encoder` extra names (`h264_mediacodec` by default), and decodes
+ * the output back with `h264_mediacodec`. The frame count must match the clip at each step, and the check
+ * fails when the transcode falls back to the software decoder.
  */
 class CheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,30 +56,37 @@ class CheckActivity : Activity() {
         resources.openRawResource(R.raw.check_clip).use { clip -> input.outputStream().use { clip.copyTo(it) } }
         output.delete()
         var last: TranscodeProgress? = null
-        runBlocking {
-            Transcoder.transcode(
-                input = input.absolutePath,
-                output = output.absolutePath,
-                spec = VideoEncoderSpec(
-                    codec = CodecId.H264,
-                    width = CLIP_WIDTH,
-                    height = CLIP_HEIGHT,
-                    frameRate = Rational(CLIP_FPS, 1),
-                    bitrateBps = 1_000_000L,
-                    encoder = EncoderId(encoder),
-                ),
-                videoDecoding = VideoDecoding.Hardware,
-                onProgress = { last = it },
-            )
+        val watch = DecoderFallbackWatch()
+        // KiteFFmpeg warns when the hardware decoder does not run, and the transcode then decodes in software.
+        FFmpeg.addLogListener(FFmpegLogLevel.Warning, watch).use {
+            runBlocking {
+                Transcoder.transcode(
+                    input = input.absolutePath,
+                    output = output.absolutePath,
+                    spec = VideoEncoderSpec(
+                        codec = CodecId.H264,
+                        width = CLIP_WIDTH,
+                        height = CLIP_HEIGHT,
+                        frameRate = Rational(CLIP_FPS, 1),
+                        bitrateBps = 1_000_000L,
+                        encoder = EncoderId(encoder),
+                    ),
+                    videoDecoding = VideoDecoding.Hardware,
+                    onProgress = { last = it },
+                )
+            }
         }
         val progress = checkNotNull(last) { "the transcode reported no progress" }
-        check(progress.framesEncoded == CLIP_FRAMES.toLong()) {
-            "the transcode encoded ${progress.framesEncoded} frames, not $CLIP_FRAMES"
-        }
-        val decoded = decodeBack(output)
-        check(decoded == CLIP_FRAMES) { "h264_mediacodec decoded $decoded frames of the output, not $CLIP_FRAMES" }
-        return "transcode=PASS frames=$decoded encoder=${progress.videoEncoder?.name} " +
-            "framePath=${progress.videoFramePath} decodeBack=h264_mediacodec"
+        val outcome = TranscodeOutcome(
+            // An 8-bit H.264 clip on Android takes this one hardware decoder, or warns and falls back.
+            decoder = DecoderId.H264MediaCodec.name,
+            encoder = progress.videoEncoder?.name,
+            framePath = progress.videoFramePath.toString(),
+            framesEncoded = progress.framesEncoded,
+            framesDecodedBack = decodeBack(output),
+            fallbacks = watch.fallbacks,
+        )
+        return transcodeResult(outcome, CLIP_FRAMES)
     }
 
     /** Decodes the video of [file] with the MediaCodec H.264 decoder and answers the frame count. */

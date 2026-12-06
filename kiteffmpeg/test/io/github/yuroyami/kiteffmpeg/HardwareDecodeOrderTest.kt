@@ -70,4 +70,33 @@ class HardwareDecodeOrderTest {
         val message = unattachableHardware(HardwareAccel("vulkan")).message.orEmpty()
         listOf("videotoolbox", "d3d11va", "cuda", "vaapi").forEach { assertEquals(true, it in message, message) }
     }
+
+    @Test
+    fun bothFallbackWarningsStartAsTheAndroidDeviceCheckExpects() {
+        // kiteffmpeg-android-check fails on a warning of "kiteffmpeg" that starts this way (#293).
+        val stream = StreamInfo(
+            index = 0,
+            type = MediaType.Video,
+            codec = CodecId("h264"),
+            timeBase = Rational(1, 1000),
+            durationMicros = 1_000_000,
+            bitrateBps = 1_000,
+        )
+        val lines = mutableListOf<FFmpegLogLine>()
+        val receiver = FFmpegLog.addListener(FFmpegLogLevel.Warning) { level, component, message ->
+            lines += FFmpegLogLine(level, component, message)
+        }
+        try {
+            warnHardwareFallback(stream, FFmpegException(FFmpegError.Unsupported(-38, "no device")))
+            RouteReport(stream, HardwareAccel.Cuda).observe(HardwareRouteState.SOFTWARE)
+        } finally {
+            FFmpegLog.removeListener(receiver)
+        }
+        assertEquals(2, lines.size, lines.toString())
+        lines.forEach {
+            assertEquals(FFmpegLogLevel.Warning, it.level)
+            assertEquals("kiteffmpeg", it.component)
+            assertEquals(true, it.message.startsWith("The hardware decoder"), it.message)
+        }
+    }
 }

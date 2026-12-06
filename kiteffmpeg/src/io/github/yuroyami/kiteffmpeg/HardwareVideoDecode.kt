@@ -80,6 +80,7 @@ internal object HardwareRouteState {
 /**
  * Logs once which decoder of the AV1 route a transcode runs, so the software fallback is never
  * silent: the hardware path at Info, the fallback as a warning.
+ * kiteffmpeg-android-check fails on a warning that starts with "The hardware decoder" (#293).
  */
 internal class RouteReport(private val stream: StreamInfo, private val accel: HardwareAccel) {
     private var told = false
@@ -103,7 +104,10 @@ internal class RouteReport(private val stream: StreamInfo, private val accel: Ha
     }
 }
 
-/** Logs why a hardware decoder did not open, before [next] or the software decoder opens instead. */
+/**
+ * Logs why a hardware decoder did not open, before [next] or the software decoder opens instead.
+ * kiteffmpeg-android-check fails on a warning that starts with "The hardware decoder" (#293).
+ */
 internal fun warnHardwareFallback(stream: StreamInfo, refused: Throwable, next: HardwareAccel? = null) {
     FFmpegLog.warn(
         "kiteffmpeg",
