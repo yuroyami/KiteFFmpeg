@@ -18,8 +18,12 @@ import platform.windows.OPEN_EXISTING
  * [path]'s volume serial number and file index, which Windows gives in place of a device and an
  * inode. `stat` reports an inode of zero there, so two spellings of one path looked like two files.
  * The handle asks for no access, so a file that another reader holds open still answers.
+ *
+ * A named pipe answers null without an open: opening it connects as a client and can take the
+ * pipe's only instance from the reader that comes next.
  */
 internal actual fun fileIdentity(path: String): FileIdentity? = memScoped {
+    if (isNamedPipe(path)) return@memScoped null
     val handle = CreateFileW(
         path,
         0u,
@@ -39,3 +43,9 @@ internal actual fun fileIdentity(path: String): FileIdentity? = memScoped {
         CloseHandle(handle)
     }
 }
+
+/** True for `\\.\pipe\name`, `\\?\pipe\name` and `\\server\pipe\name`, with either slash. */
+internal fun isNamedPipe(path: String): Boolean =
+    PIPE_PATH.containsMatchIn(path.replace('/', '\\'))
+
+private val PIPE_PATH = Regex("""^\\\\[^\\]+\\pipe\\""", RegexOption.IGNORE_CASE)

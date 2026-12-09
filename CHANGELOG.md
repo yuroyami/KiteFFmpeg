@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   such as `C:\media\.\clip.mkv` for `C:\media\clip.mkv`. The check compared the two paths as
   text there, because `stat` gives no inode on Windows. It now compares the volume serial number
   and the file index that Windows gives for an open file, so a link to the input is caught too.
+  The check does not open a named pipe, so the pipe keeps its connection for the reader.
 
 ## [0.7.0] - 2026-12-06
 
