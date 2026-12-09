@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   app, transcodes it to HEVC with `hevc_mediacodec` through main memory, and logs the wall time,
   the clip duration, the process CPU time and the average cores used.
 
+### Fixed
+
+- On Windows, a sink now refuses an output that names its input by another spelling of the path,
+  such as `C:\media\.\clip.mkv` for `C:\media\clip.mkv`. The check compared the two paths as
+  text there, because `stat` gives no inode on Windows. It now compares the volume serial number
+  and the file index that Windows gives for an open file, so a link to the input is caught too.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

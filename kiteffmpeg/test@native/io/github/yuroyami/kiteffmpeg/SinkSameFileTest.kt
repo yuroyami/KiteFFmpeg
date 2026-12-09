@@ -89,4 +89,12 @@ class SinkSameFileTest {
         assertCopyRefusedUntouched(input, "file:$input")
         assertCopyRefusedUntouched(input, input, opened = "file:$input")
     }
+
+    /** Windows reports no inode through stat, so this spelling once passed as another file there. */
+    @Test
+    fun aSinkSeesThroughADotFolderInThePath() {
+        val input = clip()
+        val folder = input.lastIndexOfAny(charArrayOf('/', '\\'))
+        assertCopyRefusedUntouched(input, input.substring(0, folder + 1) + "./" + input.substring(folder + 1))
+    }
 }
