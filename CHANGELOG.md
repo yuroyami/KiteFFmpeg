@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `KITEFFMPEG_CHECK_MEASURE` names an 8-bit clip on the computer. The check copies it into the
   app, transcodes it to HEVC with `hevc_mediacodec` through main memory, and logs the wall time,
   the clip duration, the process CPU time and the average cores used.
+- The Android device check can transcode a 10-bit HDR clip of your own to HEVC Main10 (#274).
+  `KITEFFMPEG_CHECK_HDR10` names the clip. The result line says whether the encoder took Main10 and which
+  pixel format the MediaCodec decoder gives with `p010_output`. The script pulls the output to
+  `build/android-check/hdr10-out.mp4` for `ffprobe`.
 
 ### Fixed
 

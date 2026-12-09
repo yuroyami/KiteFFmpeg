@@ -20,7 +20,12 @@
 #   ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 #   KITEFFMPEG_CHECK_ENCODER=no_such_encoder ./scripts/android-device-check.sh   # must exit 1
 #   KITEFFMPEG_CHECK_ABI=armeabi-v7a ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
+# KITEFFMPEG_CHECK_HDR10 names a 10-bit HDR HEVC clip on this machine. The app transcodes it to HEVC in P010
+# (Main10) and decodes its first frame with p010_output (#274). The script pulls the output to
+# build/android-check/hdr10-out.mp4 for ffprobe. A phone with no Main10 encoder must report hdr10=REFUSED.
+#
 #   KITEFFMPEG_CHECK_MEASURE=clip-4k.mp4 ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
+#   KITEFFMPEG_CHECK_HDR10=hdr10.mkv ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -73,6 +78,14 @@ if [ -n "$MEASURE" ]; then
     # A 4K transcode on a slow phone can take minutes.
     wait_seconds=900
 fi
+HDR10="${KITEFFMPEG_CHECK_HDR10:-}"
+if [ -n "$HDR10" ]; then
+    [ -f "$HDR10" ] || { echo "No clip at $HDR10" >&2; exit 1; }
+    clip="hdr10.${HDR10##*.}"
+    adb_device exec-in run-as "$PACKAGE" sh -c "mkdir -p files && cat > files/$clip" < "$HDR10"
+    extras+=(-e hdr10 "$clip")
+    wait_seconds=300
+fi
 adb_device shell am start -W -n "$PACKAGE/.CheckActivity" "${extras[@]}" > /dev/null
 # The transcode takes a few seconds on a slow phone.
 for _ in $(seq 1 "$wait_seconds"); do
@@ -86,6 +99,11 @@ case "${line:-}" in
     *PASS*) ;;
     *) exit 1 ;;
 esac
+if [ -n "$HDR10" ] && [[ "$line" == *"hdr10=PASS"* ]]; then
+    mkdir -p build/android-check
+    adb_device exec-out run-as "$PACKAGE" cat files/hdr10-out.mp4 > build/android-check/hdr10-out.mp4
+    echo "pulled build/android-check/hdr10-out.mp4"
+fi
 # The result line names the ABI as " abi=<abi> ", so x86 does not match x86_64.
 if [ -n "$ABI" ] && [[ "$line" != *" abi=$ABI "* ]]; then
     echo "The app did not run with the $ABI library" >&2

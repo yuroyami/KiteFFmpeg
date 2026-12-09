@@ -13,11 +13,13 @@ import io.github.yuroyami.kiteffmpeg.FFmpeg
 import io.github.yuroyami.kiteffmpeg.FFmpegLogLevel
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.TranscodeProgress
 import io.github.yuroyami.kiteffmpeg.Transcoder
 import io.github.yuroyami.kiteffmpeg.VideoDecoding
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
+import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import java.io.File
 import kotlinx.coroutines.runBlocking
 
@@ -33,6 +35,10 @@ import kotlinx.coroutines.runBlocking
  *
  * With the `measure` extra, which names a clip in the files folder, the app times one transcode of that
  * clip instead and logs the wall time, the CPU time and the average cores used (#289).
+ *
+ * With the `hdr10` extra, which names a 10-bit HDR HEVC clip in the files folder, the app transcodes it to
+ * HEVC in P010, which asks the encoder for Main10, and keeps the output as `files/hdr10-out.mp4` (#274).
+ * It also decodes the clip's first frame with `p010_output` on and names the pixel format it got.
  */
 class CheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,21 +46,26 @@ class CheckActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         val encoder = intent.getStringExtra(EXTRA_ENCODER) ?: DEFAULT_ENCODER
         val measure = intent.getStringExtra(EXTRA_MEASURE)
+        val hdr10 = intent.getStringExtra(EXTRA_HDR10)
         // The transcode takes seconds, so it runs off the main thread.
         Thread {
-            val result = runCatching { check(encoder, measure) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
+            val result = runCatching { check(encoder, measure, hdr10) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, result)
             runOnUiThread { finish() }
         }.start()
     }
 
-    private fun check(encoder: String, measure: String?): String {
+    private fun check(encoder: String, measure: String?, hdr10: String?): String {
         val identity = FFmpeg.identity
         check(identity.isAcceptable) { identity.describe() }
         check(FFmpeg.hasDecoder("mpeg4")) { "the mpeg4 decoder is missing" }
         // The JNI library is loaded by now, from the ABI folder that the app was installed with (#298).
         val process = processResult(Process.is64Bit(), applicationInfo.nativeLibraryDir)
-        val transcode = if (measure == null) transcode(encoder) else measure(measure)
+        val transcode = when {
+            hdr10 != null -> hdr10(hdr10)
+            measure != null -> measure(measure)
+            else -> transcode(encoder)
+        }
         return "PASS $process avutil=${FFmpeg.versions.avutil} avcodec=${FFmpeg.versions.avcodec} $transcode"
     }
 
@@ -111,6 +122,70 @@ class CheckActivity : Activity() {
                 fallbacks = watch.fallbacks,
             ),
         )
+    }
+
+    /**
+     * Transcodes the 10-bit clip [name] to HEVC in P010 through main memory (#274), keeps the output for
+     * the caller to probe, and decodes the clip's first frame with `p010_output` on. A phone whose encoder
+     * cannot take Main10 throws `EncoderProfileUnsupported` before it writes the output.
+     */
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun hdr10(name: String): String {
+        val input = File(filesDir, name)
+        check(input.isFile) { "no clip at ${input.absolutePath}" }
+        val output = File(filesDir, "hdr10-out.mp4")
+        output.delete()
+        val stream = MediaSource.open(input.absolutePath).use { source ->
+            checkNotNull(source.primaryVideo) { "the clip has no video stream" }
+        }
+        val video = checkNotNull(stream.video)
+        var last: TranscodeProgress? = null
+        val unsupported = runCatching {
+            runBlocking {
+                Transcoder.transcode(
+                    input = input.absolutePath,
+                    output = output.absolutePath,
+                    spec = VideoEncoderSpec(
+                        codec = CodecId.Hevc,
+                        width = video.width,
+                        height = video.height,
+                        pixelFormat = PixelFormat.P010le,
+                        frameRate = video.frameRate,
+                        bitrateBps = HDR10_BITRATE,
+                        encoder = EncoderId.HevcMediaCodec,
+                    ),
+                    onProgress = { last = it },
+                )
+            }
+        }.exceptionOrNull()
+        val transcode = if (unsupported == null) {
+            "hdr10=PASS frames=${last?.framesEncoded} encoder=${last?.videoEncoder?.name}"
+        } else {
+            "hdr10=REFUSED ${unsupported::class.simpleName}: ${unsupported.message} output=${output.exists()}"
+        }
+        // Patch 0019: P010 out of the MediaCodec decoder, from Android 13 on.
+        val p010 = runCatching {
+            MediaSource.open(input.absolutePath).use { source ->
+                val first = checkNotNull(source.primaryVideo)
+                source.openDecoder(
+                    first,
+                    decoder = DecoderId.HevcMediaCodec,
+                    options = DecoderOptions(options = mapOf("p010_output" to "1")),
+                ).use { decoder ->
+                    source.openPacketReader(listOf(first)).use { reader ->
+                        var format: PixelFormat? = null
+                        while (format == null) {
+                            val packet = reader.read()
+                            packet?.use { decoder.send(it) } ?: decoder.send(null)
+                            decoder.receive()?.use { format = it.info.pixelFormat }
+                            if (packet == null && format == null) error("no frame")
+                        }
+                        format?.name
+                    }
+                }
+            }
+        }.getOrElse { "error(${it.message})" }
+        return "$transcode p010Output=$p010"
     }
 
     /** Runs the transcode and answers its part of the result line. */
@@ -181,6 +256,10 @@ class CheckActivity : Activity() {
         const val EXTRA_ENCODER = "encoder"
         const val DEFAULT_ENCODER = "h264_mediacodec"
         const val EXTRA_MEASURE = "measure"
+        const val EXTRA_HDR10 = "hdr10"
+
+        // The bitrate of the 10-bit encode: a 1080p HDR stream.
+        const val HDR10_BITRATE = 12_000_000L
 
         // The bitrate of the measured HEVC encode: about what a phone camera writes at 4K.
         const val MEASURE_BITRATE = 40_000_000L
