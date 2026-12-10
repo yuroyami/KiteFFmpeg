@@ -3560,6 +3560,14 @@ final class io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts { // io.github.
 }
 
 // Targets: [wasmJs]
+final class io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime) // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.<init>|<init>(io.github.yuroyami.kiteffmpeg.AsyncMediaRuntime){}[0]
+
+    final suspend fun close() // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.close|close(){}[0]
+    final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin.js/JsAny): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.js.JsAny){}[0]
+}
+
+// Targets: [wasmJs]
 final class io.github.yuroyami.kiteffmpeg/WebRgbaConverter : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/WebRgbaConverter|null[0]
     constructor <init>() // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.<init>|<init>(){}[0]
 
