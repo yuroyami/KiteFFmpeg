@@ -365,6 +365,9 @@ internal class AsyncLane(val engine: AsyncEngine) {
     @kotlin.concurrent.Volatile
     private var closing = false
 
+    /** True from the start of the runtime's close: the lane takes no more work. */
+    val isClosing: Boolean get() = closing
+
     /** The demux call that is in C now, if one is. */
     @kotlin.concurrent.Volatile
     private var current: AsyncOperation? = null

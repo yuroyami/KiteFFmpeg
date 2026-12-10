@@ -113,6 +113,22 @@ An `AsyncMediaSource` also has `decodeStreams`, `extractFrame`, `seekMicros`, `p
 `copyPlanesInto(...)`. The packet reader and the decoders (`openPacketReader`, `openDecoder` and
 `openSubtitleDecoder`) need `@OptIn(KiteFFmpegLowLevelApi::class)`, as in the synchronous API.
 
+On the web, those copies bring the pixels into Kotlin memory, which costs more than a frame's time
+for video. To paint a frame to a canvas, use a `WebAsyncRgbaConverter` made from the runtime. It
+converts the frame to RGBA inside the runtime's codec module and writes it straight into a JS
+array, as `WebRgbaConverter` does for the page's module:
+
+```kotlin
+val converter = WebAsyncRgbaConverter(runtime)
+val image = context.createImageData(frame.info.width, frame.info.height)
+if (converter.copyInto(frame, image.data)) context.putImageData(image, 0.0, 0.0)
+```
+
+The converter takes only frames of its own runtime, and it waits for the runtime's lane like any
+other operation, so paint the frames you hold before a read that may wait. Close it with the
+renderer. `copyInto` answers false for a frame it cannot draw, such as a destination of the wrong
+size, and that is not an error.
+
 To buffer frames, use `bufferAsyncFrames()`. It closes every frame that the collector never
 receives. It takes `Channel.BUFFERED` or a count of zero or more, and it refuses an unlimited or
 conflated buffer, because that would hold or lose native memory.

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `WebAsyncRgbaConverter` paints a frame of an asynchronous runtime on the web (#303). It is made
+  from an `AsyncMediaRuntime`, and its suspending `copyInto(AsyncFrame, destination)` converts the
+  frame to RGBA inside the runtime's own codec module and writes it to a JS array such as an
+  `ImageData.data`, as `WebRgbaConverter` does for the page's module. The pixels never enter
+  Kotlin memory. It waits for the runtime's lane, as decoding does.
+
 ### Changed
 
 - The LAME pin moves from 3.100 to 4.1 (#302). 3.101 fixed an overflow of the caller's buffer in

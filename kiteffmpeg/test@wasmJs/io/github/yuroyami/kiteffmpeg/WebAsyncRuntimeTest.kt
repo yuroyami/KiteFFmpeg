@@ -279,7 +279,7 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         return p.getBuiltinModule("node:url").pathToFileURL(file).href;
     }""",
 )
-private external fun asyncModuleUrl(name: String): String?
+internal external fun asyncModuleUrl(name: String): String?
 
 @JsFun(
     """() => {
@@ -289,7 +289,7 @@ private external fun asyncModuleUrl(name: String): String?
         return !!(p && p.env && p.env.KITEFFMPEG_WEB_MODULE_REQUIRED === "true");
     }""",
 )
-private external fun asyncModulesRequired(): Boolean
+internal external fun asyncModulesRequired(): Boolean
 
 /** The playlist of the Node check's HLS stream for "playlist", or one of its files in base64, or null. */
 @JsFun(

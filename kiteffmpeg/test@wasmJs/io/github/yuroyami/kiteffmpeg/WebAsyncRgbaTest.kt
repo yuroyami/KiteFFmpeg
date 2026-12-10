@@ -1,0 +1,186 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.js.JsAny
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * [WebAsyncRgbaConverter] against the linked modules (#303): every frame that an asynchronous
+ * runtime decodes paints to an `ImageData` the same pixels as the page's [WebRgbaConverter] paints
+ * for the same frame decoded on the page's module. Once on `kite-jspi`, when the engine has
+ * Promise Integration, and once on `kite-asyncify`.
+ *
+ * In Node, which has no `ImageData`, the destination is a `Uint8ClampedArray`, which is what an
+ * `ImageData.data` is.
+ */
+class WebAsyncRgbaTest {
+
+    @BeforeTest fun start() = forgetCodecModule()
+
+    @AfterTest fun finish() = forgetCodecModule()
+
+    private val clip get() = DecodeContractMedia.bytes
+
+    private fun loaders(): List<Pair<String, suspend () -> AsyncMediaRuntime>> {
+        val jspi = asyncModuleUrl("kite-jspi.mjs")
+        val asyncify = asyncModuleUrl("kite-asyncify.mjs")
+        if (jspi == null || asyncify == null) {
+            check(!asyncModulesRequired()) {
+                "KITEFFMPEG_WEB_MODULE_REQUIRED is true, and KITEFFMPEG_WEB_ASYNC_MODULES holds no kite-jspi.mjs " +
+                    "and kite-asyncify.mjs. Run :kiteffmpeg:linkKiteFFmpegAsyncWasmModules first."
+            }
+            println("skipped: no linked asynchronous modules, so this test paints nothing")
+            return emptyList()
+        }
+        val list = ArrayList<Pair<String, suspend () -> AsyncMediaRuntime>>()
+        if (hasPromiseIntegration()) {
+            list += "jspi" to { KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(jspiUrl = jspi)) }
+        } else {
+            println("skipped: this engine has no WebAssembly.Suspending, so kite-jspi cannot run here")
+        }
+        list += "asyncify" to { KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(asyncifyUrl = asyncify)) }
+        return list
+    }
+
+    private fun eachRuntime(body: suspend (name: String, runtime: AsyncMediaRuntime) -> Unit) = runTest {
+        if (!useLinkedCodecModule()) return@runTest
+        withContext(Dispatchers.Default) {
+            for ((name, load) in loaders()) {
+                val runtime = load()
+                try {
+                    withTimeout(30_000) { body(name, runtime) }
+                } finally {
+                    runtime.close()
+                }
+            }
+        }
+    }
+
+    /** What the page's painter draws for each frame of the clip, decoded on the page's module. */
+    private suspend fun pagePictures(): List<IntArray> {
+        val source = MediaSource.open(SyncBytes(clip))
+        try {
+            val frames = source.decodedFrames(source.primaryVideo!!).toList()
+            try {
+                return WebRgbaConverter().use { converter ->
+                    frames.map { frame ->
+                        val picture = newPicture(frame.info.width, frame.info.height)
+                        assertTrue(converter.copyInto(frame, picture), "the page's painter refused a frame")
+                        readAll(picture)
+                    }
+                }
+            } finally {
+                frames.forEach(Frame::close)
+            }
+        } finally {
+            source.close()
+        }
+    }
+
+    @Test
+    fun everyFramePaintsThePixelsOfThePagePainter() = eachRuntime { name, runtime ->
+        val expected = pagePictures()
+        assertEquals(15, expected.size, "frames of the clip")
+        val painted = WebAsyncRgbaConverter(runtime).useAsync { converter ->
+            runtime.open(AsyncBytes(clip, chunk = 512)).useAsync { source ->
+                source.decodedFrames(source.info.primaryVideo!!).toList().map { frame ->
+                    frame.useAsync {
+                        val picture = newPicture(it.info.width, it.info.height)
+                        assertTrue(converter.copyInto(it, picture), "$name: the converter refused a frame")
+                        readAll(picture)
+                    }
+                }
+            }
+        }
+        assertEquals(expected.size, painted.size, "$name: frames painted")
+        for (index in expected.indices) {
+            assertTrue(expected[index].any { it != 0 }, "frame $index of the page is blank")
+            val first = expected[index].indices.firstOrNull { expected[index][it] != painted[index][it] }
+            assertEquals(
+                null, first,
+                "$name: frame $index differs from the page's painter at byte $first " +
+                    "(${first?.let { expected[index][it] }} on the page, ${first?.let { painted[index][it] }} here)",
+            )
+        }
+    }
+
+    @Test
+    fun aWrongSizeIsNotDrawnAndAClosedConverterIsRefused() = eachRuntime { name, runtime ->
+        val converter = WebAsyncRgbaConverter(runtime)
+        runtime.open(AsyncBytes(clip)).useAsync { source ->
+            source.decodedFrames(source.info.primaryVideo!!).first().useAsync { frame ->
+                val width = frame.info.width
+                val height = frame.info.height
+                assertFalse(converter.copyInto(frame, newBytes(width * height * 4 - 1)), "$name: a short destination")
+                assertTrue(converter.copyInto(frame, newBytes(width * height * 4)), "$name: the right size")
+                converter.close()
+                converter.close()
+                assertFailsWith<IllegalStateException>("$name: a closed converter") {
+                    converter.copyInto(frame, newBytes(width * height * 4))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aFrameOfAnotherRuntimeIsRefused() = eachRuntime { name, runtime ->
+        val other = KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(asyncifyUrl = asyncModuleUrl("kite-asyncify.mjs")!!))
+        try {
+            other.open(AsyncBytes(clip)).useAsync { source ->
+                source.decodedFrames(source.info.primaryVideo!!).first().useAsync { frame ->
+                    WebAsyncRgbaConverter(runtime).useAsync { converter ->
+                        assertFailsWith<IllegalArgumentException>("$name: a frame of another runtime") {
+                            converter.copyInto(frame, newBytes(frame.info.width * frame.info.height * 4))
+                        }
+                    }
+                }
+            }
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun aClosedFrameIsRefusedAndAConverterClosesAfterItsRuntime() = eachRuntime { name, runtime ->
+        val converter = WebAsyncRgbaConverter(runtime)
+        val source = runtime.open(AsyncBytes(clip))
+        val frame = source.decodedFrames(source.info.primaryVideo!!).first()
+        val size = frame.info.width * frame.info.height * 4
+        assertTrue(converter.copyInto(frame, newBytes(size)), "$name: the first paint")
+        frame.close()
+        assertFailsWith<IllegalStateException>("$name: a closed frame") { converter.copyInto(frame, newBytes(size)) }
+        source.close()
+        runtime.close()
+        // The runtime freed its module, and the converter's scratch memory with it.
+        converter.close()
+    }
+}
+
+/** An `ImageData`'s pixels in a browser, and a `Uint8ClampedArray` of the same size in Node. */
+@JsFun("(w, h) => typeof ImageData === 'function' ? new ImageData(w, h).data : new Uint8ClampedArray(w * h * 4)")
+private external fun newPicture(width: Int, height: Int): JsAny
+
+@JsFun("(n) => new Uint8ClampedArray(n)")
+private external fun newBytes(length: Int): JsAny
+
+@JsFun("(a) => a.length")
+private external fun lengthOf(array: JsAny): Int
+
+@JsFun("(a, i) => a[i]")
+private external fun valueAt(array: JsAny, index: Int): Int
+
+/** Reads the bytes back one at a time. Slow, and fine for a 64x64 test picture. */
+private fun readAll(array: JsAny): IntArray = IntArray(lengthOf(array)) { valueAt(array, it) }

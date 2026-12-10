@@ -334,7 +334,7 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
  * One decoded frame of an [AsyncMediaRuntime]. It is the suspending form of [Frame]. [info] was
  * read when the frame was made. Everything that reads the frame's data waits for the lane.
  */
-public class AsyncFrame internal constructor(private val lane: AsyncLane, internal val frame: Frame) : AsyncCloseable {
+public class AsyncFrame internal constructor(internal val lane: AsyncLane, internal val frame: Frame) : AsyncCloseable {
 
     // Read with the lane held, as the constructor runs there.
     internal val capturedInfo: FrameInfo = frame.info

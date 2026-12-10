@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.js.JsAny
 
 /**
@@ -29,6 +31,14 @@ import kotlin.js.JsAny
 public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : AsyncCloseable {
 
     /**
+     * The page's painter, run inside the runtime's lane, where the runtime's module is the one the
+     * synchronous classes use. Its scratch buffer therefore lives in the runtime's module.
+     */
+    private val painter = WebRgbaConverter()
+
+    private var closed: Boolean = false
+
+    /**
      * Converts [frame] to RGBA inside the runtime's codec module and copies it into [destination].
      *
      * @param frame a frame of the runtime this converter was made from. A frame of another runtime
@@ -42,11 +52,30 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
      * @throws IllegalStateException when this converter or the runtime is closed.
      */
     public suspend fun copyInto(frame: AsyncFrame, destination: JsAny): Boolean {
-        // Declared ahead of its conversion (#303): until that lands, no frame can be drawn.
-        return false
+        check(!closed) { "this WebAsyncRgbaConverter is closed" }
+        // A frame's memory belongs to its runtime's module, and an address read in another module
+        // names something else there.
+        require(frame.lane === runtime.lane) { "this frame belongs to another AsyncMediaRuntime" }
+        frame.handle.requireOpen()
+        return runtime.lane.immediate {
+            // The converter or the frame may have closed while this waited for the lane.
+            check(!closed) { "this WebAsyncRgbaConverter is closed" }
+            frame.handle.requireOpen()
+            painter.copyInto(frame.frame, destination)
+        }
     }
 
     /** Frees the scratch memory. A second call does nothing. */
     override suspend fun close() {
+        if (closed) return
+        closed = true
+        withContext(NonCancellable) {
+            try {
+                runtime.lane.immediate { painter.close() }
+            } catch (refused: IllegalStateException) {
+                // A closed runtime freed its module, and the scratch memory with it.
+                if (!runtime.lane.isClosing) throw refused
+            }
+        }
     }
 }
