@@ -80,7 +80,7 @@ self-contained artifact can only bundle what cross-compiles for all thirteen tar
 | FFmpeg (libav\*) | LGPL-2.1+ | bundled in every published artifact |
 | dav1d | BSD-2-Clause | bundled in every published artifact, the web jars included; it is the software AV1 decoder |
 | libopus 1.6.1 | BSD-3-Clause | bundled in every published artifact except the web jars; it is the default Opus encoder. Its decoder and its DNN features are not built |
-| LAME 3.100 | LGPL-2.0-or-later (the Library GPL version 2) | bundled in every published artifact except the web jars, the libmp3lame library only; it is the MP3 encoder. Source: the `lame-<version>.tar.gz` release asset |
+| LAME 4.1 | LGPL-2.0-or-later (the Library GPL version 2) | bundled in every published artifact except the web jars, the libmp3lame library only; it is the MP3 encoder. Source: the `lame-<version>.tar.gz` release asset |
 | libvpx 1.17.0 | BSD-3-Clause, with Google's patent grant | bundled in the macOS, Linux and Windows artifacts only: their klibs, the native libraries of the desktop JVM jars and their release zips. It is the VP9 encoder. Its VP8 encoder and its decoders are not built |
 | zlib | zlib license | linked from the platform SDK or the system, not bundled, except on Windows: the Windows JNI library of the JVM and every `mingwX64` app that links kiteffmpeg take MSYS2's `libz.a` statically |
 | GNU libiconv 1.16 | LGPL-2.0-or-later (the Library GPL version 2) | bundled in the Windows JNI library of the JVM and linked statically into every `mingwX64` app that links kiteffmpeg, from the MSYS2 mingw-w64 sysroot Kotlin/Native ships, where FFmpeg's subtitle charset conversion calls it; source at <https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.16.tar.gz> |

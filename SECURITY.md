@@ -43,7 +43,7 @@ tags, or from release tarballs pinned by SHA-256:
 | FFmpeg | `n9.1` (`BuildFFmpegTask.kt`) | every published artifact, the web jars included |
 | dav1d | `1.5.5` (`BuildDav1dTask.kt`) | every published artifact, the web jars included |
 | libopus | `1.6.1` (`BuildOpusTask.kt`) | every published artifact except the web jars |
-| LAME | `3.100` (`BuildLameTask.kt`) | every published artifact except the web jars |
+| LAME | `4.1` (`BuildLameTask.kt`) | every published artifact except the web jars |
 | libvpx | `1.17.0` (`BuildVpxTask.kt`) | the macOS, Linux and Windows klibs and the native libraries in the desktop JVM jars |
 | libass | `0.17.5` (`BuildAssChainTask.kt`) | the `ass-chain-<target>.zip` release assets, which KitePlayer's `kiteplayer-libass` module embeds |
 | FreeType | `VER-2-15-0` (`BuildAssChainTask.kt`) | the same assets |

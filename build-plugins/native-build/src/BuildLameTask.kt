@@ -142,12 +142,16 @@ open class BuildLameTask : BuildStep() {
     }
 
     companion object {
-        /** LAME 3.100, the release the recipe names; its SHA-256 read from the SourceForge file on 2026-12-04. */
+        /**
+         * LAME 4.1, the release the recipe names; its SHA-256 read from the SourceForge file on
+         * 2026-12-10. 3.101 fixed an overflow of the caller's buffer in `lame_encode_flush`, which
+         * FFmpeg's encoder calls at the end of every MP3 encode (#302).
+         */
         val SOURCE = PinnedTarball(
             name = "LAME",
-            version = "3.100",
-            url = "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz",
-            sha256 = "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+            version = "4.1",
+            url = "https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz",
+            sha256 = "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11",
         )
 
         /** Where the bake copies LAME's COPYING, in the deps tree and in each FFmpeg tree's `lib/kiteffmpeg`. */
@@ -164,7 +168,7 @@ open class BuildLameTask : BuildStep() {
         fun installedArchive(install: File): File? =
             listOf("libmp3lame.a", "libmp3lame.lib").map { install.resolve("lib/$it") }.firstOrNull { it.isFile }
 
-        /** The `--host` triple that LAME's 2015 config.sub knows for [target], or null for this host. */
+        /** The `--host` triple that LAME's 2018 config.sub knows for [target], or null for this host. */
         fun hostTriple(target: TargetTriple): String? = when (target) {
             TargetTriple.MacosArm64 -> null
             TargetTriple.MacosX64, TargetTriple.IosX64 -> "x86_64-apple-darwin"
@@ -178,13 +182,19 @@ open class BuildLameTask : BuildStep() {
             TargetTriple.AndroidX64 -> "x86_64-linux-android"
         }
 
-        /** LAME's configure line for [target]: the library only, static and position independent. */
+        /**
+         * LAME's configure line for [target]: the library only, static and position independent.
+         * From 4.1 LAME adds fortified calls and a stack protector by default. Those call into a
+         * runtime library (`__memcpy_chk`, `__stack_chk_fail`) that the archive would then need
+         * from every consumer's link, and the konan MinGW sysroot has no libssp, so the build keeps
+         * the plain code of 3.100 with `--disable-hardening`, as FFmpeg's own build does (#302).
+         */
         fun configureArguments(source: File, install: File, target: TargetTriple): List<String> = listOf(
             source.resolve("configure").absolutePath,
             "--prefix=${install.absolutePath}",
             "--enable-static", "--disable-shared", "--with-pic",
             "--disable-frontend", "--disable-decoder", "--disable-analyzer-hooks",
-            "--disable-gtktest", "--disable-dependency-tracking",
+            "--disable-gtktest", "--disable-dependency-tracking", "--disable-hardening",
         ) + listOfNotNull(hostTriple(target)?.let { "--host=$it" })
     }
 }

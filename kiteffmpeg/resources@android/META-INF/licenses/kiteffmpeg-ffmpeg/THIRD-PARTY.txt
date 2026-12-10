@@ -18,8 +18,8 @@ https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz. Like dav1d, it carri
 obligation, and its copyright notice, conditions and disclaimer are in COPYING.opus beside
 this file.
 
-LAME 3.100: https://lame.sourceforge.io (LGPL-2.0-or-later, the Library GPL version 2), built
-unchanged from lame-3.100.tar.gz. COPYING.lame beside this file is its licence. The same
+LAME 4.1: https://lame.sourceforge.io (LGPL-2.0-or-later, the Library GPL version 2), built
+unchanged from lame-4.1.tar.gz. COPYING.lame beside this file is its licence. The same
 tarball is an asset of the KiteFFmpeg release that built the native libraries, which is the
 LAME source offer. LAME's LGPL terms are the same kind as FFmpeg's, so the obligations below
 cover both.

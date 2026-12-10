@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The LAME pin moves from 3.100 to 4.1 (#302). 3.101 fixed an overflow of the caller's buffer in
+  `lame_encode_flush`, which FFmpeg's MP3 encoder calls at the end of every encode. LAME 4.1 turns
+  on fortified calls and a stack protector by default; the build turns them off with
+  `--disable-hardening`, so the archive needs no runtime library that a consumer's link lacks. The
+  prebuilt FFmpeg trees embed LAME, so they need a rebuild before a release carries the new pin.
 - The Android device check (`scripts/android-device-check.sh`) now fails when its transcode falls
   back from `h264_mediacodec` to the software decoder, and its result line names the decoder and
   the encoder that ran (#293). Before, a software decode passed the check without a word.

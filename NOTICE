@@ -110,7 +110,7 @@ carry FFmpeg alone.
                   (1.6.1, bundled in every artifact except the web jars; it is the
                   default Opus encoder. Its decoder and its DNN features are not built)
   LAME            LGPL-2.0-or-later   https://lame.sourceforge.io
-                  (3.100, the libmp3lame library only, bundled in every artifact
+                  (4.1, the libmp3lame library only, bundled in every artifact
                   except the web jars; it is the MP3 encoder)
   libvpx          BSD-3-Clause        https://www.webmproject.org
                   (1.17.0, bundled in the macOS, Linux and Windows artifacts only:

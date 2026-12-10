@@ -77,9 +77,9 @@ class VendoredTarballTest {
     @Test
     fun `the pins of libopus and lame are the releases the recipes name`() {
         assertEquals("opus-1.6.1.tar.gz", BuildOpusTask.SOURCE.fileName)
-        assertEquals("lame-3.100.tar.gz", BuildLameTask.SOURCE.fileName)
+        assertEquals("lame-4.1.tar.gz", BuildLameTask.SOURCE.fileName)
         assertEquals(
-            "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+            "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11",
             BuildLameTask.SOURCE.sha256,
         )
     }
