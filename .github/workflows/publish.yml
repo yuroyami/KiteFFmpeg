@@ -72,7 +72,7 @@ env:
   # with BuildFFmpegTask.DEFAULT_SOURCE_REF; `./kotlin check ffmpegRefs` asserts they agree.
   FFMPEG_VERSION: n9.1
   # The tag the companion zips LIVE on, kept separate from the FFmpeg version they are BUILT from.
-  # ffmpeg-n9.1-r2 holds n9.1 built with all nineteen patches, with libopus, LAME and libvpx inside.
+  # ffmpeg-n9.1-r3 holds n9.1 built with all nineteen patches, with libopus, LAME 4.1 and libvpx inside.
   # ffmpeg-n9.0.2-r3 stays as the binaries and source offer of 0.5.0 to 0.6.0, ffmpeg-n9.0.2-r2 as
   # those of 0.4.0, and ffmpeg-n9.0.2 as those of 0.3.0. The ffmpeg-n8.0 and ffmpeg-n8.0-r2 releases stay published forever: NOTICE names them as
   # the LGPL source offer for kitecodec-core artifacts already on Maven Central, and Central cannot
@@ -83,7 +83,7 @@ env:
   # than over ffmpeg-n8.0, because NOTICE names that release as the LGPL source offer for artifacts
   # already published to Maven Central, and Central is immutable. The old tag stays exactly as it
   # was. Asset FILENAMES still carry the FFmpeg version, which is what they are keyed to.
-  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r2
+  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
   KOTLIN_CLI_NO_WELCOME_BANNER: 1
 
 jobs:

@@ -54,7 +54,7 @@ permissions:
 # patch under native/patches/ffmpeg (#205). `./kotlin check ffmpegRefs` holds both pins to ci.yml's.
 env:
   FFMPEG_VERSION: n9.1
-  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r2
+  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
 
 concurrency:
   group: fuzz-${{ github.ref }}

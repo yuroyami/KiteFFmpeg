@@ -27,7 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `lame_encode_flush`, which FFmpeg's MP3 encoder calls at the end of every encode. LAME 4.1 turns
   on fortified calls and a stack protector by default; the build turns them off with
   `--disable-hardening`, so the archive needs no runtime library that a consumer's link lacks. The
-  prebuilt FFmpeg trees embed LAME, so they need a rebuild before a release carries the new pin.
+  prebuilt FFmpeg trees embed LAME, and CI and the release workflows now take them from
+  `ffmpeg-n9.1-r3`, which is built with LAME 4.1 and, for Android, with NDK 31.
 - The Android device check (`scripts/android-device-check.sh`) now fails when its transcode falls
   back from `h264_mediacodec` to the software decoder, and its result line names the decoder and
   the encoder that ran (#293). Before, a software decode passed the check without a word.

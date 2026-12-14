@@ -54,13 +54,13 @@ env:
   # scripts/check-emscripten-pins.sh fails while the three differ.
   EMSCRIPTEN_VERSION: "7.0.1"
   # The tag the companion zips LIVE on, kept separate from the FFmpeg version they are BUILT from.
-  # ffmpeg-n9.1-r2 holds n9.1 built with all nineteen patches, with libopus, LAME and libvpx inside.
+  # ffmpeg-n9.1-r3 holds n9.1 built with all nineteen patches, with libopus, LAME 4.1 and libvpx inside.
   # ffmpeg-n9.0.2-r3 stays as the binaries and source offer of 0.5.0 to 0.6.0, ffmpeg-n9.0.2-r2 as
   # those of 0.4.0, and ffmpeg-n9.0.2 as those of 0.3.0. The
   # ffmpeg-n8.0 and ffmpeg-n8.0-r2 releases stay published forever: NOTICE names them as the LGPL
   # source offer for kitecodec-core artifacts already on Maven Central, and Central cannot withdraw a
   # version. Asset FILENAMES carry the FFmpeg version, which is what they are keyed to.
-  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r2
+  FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
 
 jobs:
   macos-arm64:
