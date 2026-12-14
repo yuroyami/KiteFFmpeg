@@ -58,15 +58,17 @@ grep -q "^| dav1d | 1.4.3 | $dav1d | behind |" <<<"$out" || fail "dav1d is not r
 [ "$(grep -c "| behind |" <<<"$out")" = 1 ] || fail "more than dav1d was reported behind: $out"
 
 # A newer LAME release upstream: LAME is reported behind with the folder name of that release.
+# The release is one major version past the pin, so the test stays valid when the pin moves.
+newer_lame="$(( ${lame%%.*} + 1 )).0"
 cp "$tags/lame" "$tags/lame.current"
-printf '%s\n' 4.0 >> "$tags/lame"
+printf '%s\n' "$newer_lame" >> "$tags/lame"
 sed -i.bak "s/const val DEFAULT_SOURCE_REF = \"1.4.3\"/const val DEFAULT_SOURCE_REF = \"$dav1d\"/" "$src/BuildDav1dTask.kt"
 set +e
 out=$(check)
 code=$?
 set -e
 [ "$code" = 2 ] || fail "a check with a newer LAME exited $code, not 2: $out"
-grep -q "^| LAME | $lame | 4.0 | behind |" <<<"$out" || fail "LAME is not reported behind: $out"
+grep -q "^| LAME | $lame | $newer_lame | behind |" <<<"$out" || fail "LAME is not reported behind: $out"
 [ "$(grep -c "| behind |" <<<"$out")" = 1 ] || fail "more than LAME was reported behind: $out"
 mv "$tags/lame.current" "$tags/lame"
 
