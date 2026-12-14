@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Wasm: the artifact id of the `wasmJs` platform is `kiteffmpeg-wasm-js` again. Kotlin Toolchain
+  0.15.0 builds this release and uses the name that the Kotlin Gradle plugin uses. Releases 0.6.0
+  to 0.7.0 published `kiteffmpeg-wasmjs`. A consumer that depends on `kiteffmpeg` gets the right
+  artifact without a change. A consumer that names `kiteffmpeg-wasmjs` directly gets no newer
+  version, so move that dependency to `kiteffmpeg-wasm-js`.
 - The LAME pin moves from 3.100 to 4.1 (#302). 3.101 fixed an overflow of the caller's buffer in
   `lame_encode_flush`, which FFmpeg's MP3 encoder calls at the end of every encode. LAME 4.1 turns
   on fortified calls and a stack protector by default; the build turns them off with
