@@ -149,6 +149,8 @@ public actual class MediaSink internal constructor(
         val encoderName = codecLookups.encoderFor(spec.codec, spec.encoder)
         // An Android encoder must list what a 10-bit spec needs (#274).
         DeviceEncoders.requireProfile(encoderName, spec)
+        // An Android encoder that takes only nv12 opens with nv12, and each frame converts to it (#304).
+        val contextFormat = if (deviceFormat == null) DeviceEncoders.inputFormat(encoderName, spec) else spec.pixelFormat
         // The pool of a VA-API encoder, which takes hardware frames only (#218).
         var frames: JvmDeviceFrames? = null
         val context = try {
@@ -157,7 +159,7 @@ public actual class MediaSink internal constructor(
                     codecContext,
                     spec.width,
                     spec.height,
-                    pixelFormatToAv(spec.pixelFormat),
+                    pixelFormatToAv(contextFormat),
                     spec.frameRate,
                     spec.frameRate.inverse,
                     spec.bitrateBps,

@@ -54,6 +54,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   text there, because `stat` gives no inode on Windows. It now compares the volume serial number
   and the file index that Windows gives for an open file, so a link to the input is caught too.
   The check does not open a named pipe, so the pipe keeps its connection for the reader.
+- On Android, a MediaCodec encoder that takes only `nv12` input now opens (#304). A spec in
+  `yuv420p` opened the encoder with planar input, and some phones list only the semi-planar form,
+  so the encoder failed before the first frame. The sink now reads the input formats that
+  `MediaCodecList` gives for the encoder. When it lists `nv12` and not `yuv420p`, the encoder
+  opens with `nv12`, and each frame converts to it. A Redmi Note 8 (Android 11) needed this.
 
 ## [0.7.0] - 2026-12-06
 
