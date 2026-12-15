@@ -34,7 +34,8 @@ import kotlinx.coroutines.runBlocking
  * The line also names the bitness of the process and the ABI of the JNI library it loaded (#298).
  *
  * With the `measure` extra, which names a clip in the files folder, the app times one transcode of that
- * clip instead and logs the wall time, the CPU time and the average cores used (#289).
+ * clip instead and logs the wall time, the CPU time and the average cores used (#289). With the
+ * `ceiling` extra as well, it times the same transcode with no copy, through a Surface ([ceiling]).
  *
  * With the `hdr10` extra, which names a 10-bit HDR HEVC clip in the files folder, the app transcodes it to
  * HEVC in P010, which asks the encoder for Main10, and keeps the output as `files/hdr10-out.mp4` (#274).
@@ -47,15 +48,16 @@ class CheckActivity : Activity() {
         val encoder = intent.getStringExtra(EXTRA_ENCODER) ?: DEFAULT_ENCODER
         val measure = intent.getStringExtra(EXTRA_MEASURE)
         val hdr10 = intent.getStringExtra(EXTRA_HDR10)
+        val ceiling = intent.getBooleanExtra(EXTRA_CEILING, false)
         // The transcode takes seconds, so it runs off the main thread.
         Thread {
-            val result = runCatching { check(encoder, measure, hdr10) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
+            val result = runCatching { check(encoder, measure, hdr10, ceiling) }.getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, result)
             runOnUiThread { finish() }
         }.start()
     }
 
-    private fun check(encoder: String, measure: String?, hdr10: String?): String {
+    private fun check(encoder: String, measure: String?, hdr10: String?, ceiling: Boolean): String {
         val identity = FFmpeg.identity
         check(identity.isAcceptable) { identity.describe() }
         check(FFmpeg.hasDecoder("mpeg4")) { "the mpeg4 decoder is missing" }
@@ -63,6 +65,7 @@ class CheckActivity : Activity() {
         val process = processResult(Process.is64Bit(), applicationInfo.nativeLibraryDir)
         val transcode = when {
             hdr10 != null -> hdr10(hdr10)
+            measure != null && ceiling -> ceiling(File(filesDir, measure), MEASURE_BITRATE)
             measure != null -> measure(measure)
             else -> transcode(encoder)
         }
@@ -257,6 +260,7 @@ class CheckActivity : Activity() {
         const val DEFAULT_ENCODER = "h264_mediacodec"
         const val EXTRA_MEASURE = "measure"
         const val EXTRA_HDR10 = "hdr10"
+        const val EXTRA_CEILING = "ceiling"
 
         // The bitrate of the 10-bit encode: a 1080p HDR stream.
         const val HDR10_BITRATE = 12_000_000L

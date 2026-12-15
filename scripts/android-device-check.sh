@@ -15,6 +15,8 @@
 # KITEFFMPEG_CHECK_MEASURE names a clip on this machine. The script copies it into the app's files folder, and
 # the app times one transcode of it to HEVC through main memory instead of the bundled check (#289). The result
 # line gives the wall time, the clip duration, the process CPU time and the average cores used. Use an 8-bit clip.
+# With KITEFFMPEG_CHECK_CEILING=1 as well, the app times the same clip through plain MediaCodec, decoder to the
+# encoder's input Surface, with no copy and no FFmpeg. That is the fastest any path can be on the phone.
 #
 #   ./scripts/android-device-check.sh
 #   ANDROID_SERIAL=<phone serial> ./scripts/android-device-check.sh
@@ -77,6 +79,8 @@ if [ -n "$MEASURE" ]; then
     extras+=(-e measure "$clip")
     # A 4K transcode on a slow phone can take minutes.
     wait_seconds=900
+    # KITEFFMPEG_CHECK_CEILING=1 times the same clip with no copy, decoder to encoder Surface (#289).
+    [ -n "${KITEFFMPEG_CHECK_CEILING:-}" ] && extras+=(--ez ceiling true)
 fi
 HDR10="${KITEFFMPEG_CHECK_HDR10:-}"
 if [ -n "$HDR10" ]; then
