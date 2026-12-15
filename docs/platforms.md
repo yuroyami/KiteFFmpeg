@@ -22,8 +22,9 @@ that the page loads.
 | `js` | A placeholder. It compiles, and every media call throws `FFmpegError.Unsupported`. |
 
 Some targets build but have not played media yet: `iosX64`, `tvosArm64`, `tvosSimulatorArm64`,
-the Android `armeabi-v7a` and `x86_64` libraries, the Linux arm64 JNI library of the JVM, and the
-`androidNative*` targets. The Linux arm64 JNI library is only linked. The Linux x64 and Windows x64
+the Android `x86_64` library, the Linux arm64 JNI library of the JVM, and the `androidNative*`
+targets. The Linux arm64 JNI library is only linked. The Android `armeabi-v7a` library ran a
+hardware transcode as a 32-bit app on a Redmi Note 8 (#298). The Linux x64 and Windows x64
 JNI libraries decode media in CI: the `linux-x64` and `windows-x64` jobs of `ci.yml` run the JVM
 tests on them, with the JNI boundary tests and the contract suite. The JVM on Intel Macs opened
 and decoded a 1080p file under Rosetta 2.

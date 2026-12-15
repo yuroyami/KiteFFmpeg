@@ -318,8 +318,8 @@ player.
   M2M decoders, nor NVDEC and VA-API, nor the Direct3D 11 path has run on real hardware.
 - You cannot pick a bitstream filter by hand. FFmpeg applies the right one during a stream copy.
 - Some targets build but have not played media yet: `iosX64`, `tvosArm64`, `tvosSimulatorArm64`,
-  the Android `armeabi-v7a` and `x86_64` libraries, the Linux arm64 JNI library of the desktop JVM,
-  and the `androidNative*` targets. The Linux x64 and Windows x64 JNI libraries decode media in CI:
+  the Android `x86_64` library, the Linux arm64 JNI library of the desktop JVM, and the
+  `androidNative*` targets. The Linux x64 and Windows x64 JNI libraries decode media in CI:
   the `linux-x64` and `windows-x64` jobs of `ci.yml` run the JVM tests on them.
 
 Missing features and known bugs are [open issues](https://github.com/yuroyami/KiteFFmpeg/issues).
