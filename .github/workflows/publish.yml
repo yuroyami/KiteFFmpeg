@@ -68,6 +68,10 @@ permissions:
   contents: read
 
 env:
+  # The version input reaches every script through this variable, never as an expression inside a
+  # script: GitHub pastes an expression into the script before the shell starts, so a value such as
+  # 0.1.0$(id) would run as code (#310). check-version refuses any value that is not a plain version.
+  KITE_VERSION: ${{ inputs.version }}
   # FFmpeg release whose prebuilt assets kiteffmpeg compiles against and embeds. Keep in sync
   # with BuildFFmpegTask.DEFAULT_SOURCE_REF; `./kotlin check ffmpegRefs` asserts they agree.
   FFMPEG_VERSION: n9.1
@@ -98,8 +102,12 @@ jobs:
           # The `version:` line under `publishing:` (the one under `kotlin:` is the Kotlin version).
           library_version="$(awk '/^  publishing:/ { inside = 1; next } /^  [a-z]/ { inside = 0 }
             inside && /^    version:/ { print $2 }' library.module-template.yaml | tr -d '[:space:]')"
+          if ! printf '%s' "${KITE_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::the version input is not a plain version such as 0.1.0" >&2
+            exit 1
+          fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            expected="${{ github.event.inputs.version }}"
+            expected="${KITE_VERSION}"
           else
             expected="${GITHUB_REF_NAME#v}"
           fi
@@ -193,8 +201,8 @@ jobs:
           ./kotlin check webPackage
           # Copies under the published file names, for the bill of materials.
           mkdir -p build/web-jars
-          web="build/web-jars/kiteffmpeg-web-${{ inputs.version }}.jar"
-          web_async="build/web-jars/kiteffmpeg-web-async-${{ inputs.version }}.jar"
+          web="build/web-jars/kiteffmpeg-web-${KITE_VERSION}.jar"
+          web_async="build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar"
           cp build/tasks/_kiteffmpeg-web_jarJvm/kiteffmpeg-web-jvm.jar "${web}"
           cp build/tasks/_kiteffmpeg-web-async_jarJvm/kiteffmpeg-web-async-jvm.jar "${web_async}"
           for entry in kite.mjs kite.wasm build-info/web-build-info.txt build-info/ffmpeg-patches.txt \
@@ -228,8 +236,8 @@ jobs:
       - name: Bill of materials for the embedded code, with the web jars
         run: |
           ./scripts/native-sbom.sh --archives build/prebuilt-ffmpeg \
-            --web-zip "build/web-jars/kiteffmpeg-web-${{ inputs.version }}.jar" \
-            --web-zip "build/web-jars/kiteffmpeg-web-async-${{ inputs.version }}.jar"
+            --web-zip "build/web-jars/kiteffmpeg-web-${KITE_VERSION}.jar" \
+            --web-zip "build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar"
       - name: Keep the bill of materials
         uses: actions/upload-artifact@v7
         with:
@@ -240,7 +248,7 @@ jobs:
       # copy, and the zip of those copies goes to the GitHub release after the upload, so a crash
       # address can still be read. It is attested with the bill of materials.
       - name: Debug symbols of the JNI libraries
-        run: ./scripts/jni-symbols-zip.sh "build/jni-symbols/kiteffmpeg-${{ inputs.version }}-jni-symbols.zip"
+        run: ./scripts/jni-symbols-zip.sh "build/jni-symbols/kiteffmpeg-${KITE_VERSION}-jni-symbols.zip"
       - name: Keep the debug symbols
         uses: actions/upload-artifact@v7
         with:
@@ -408,9 +416,9 @@ jobs:
           TAG: kiteffmpeg-v${{ inputs.version }}
         run: |
           set -euo pipefail
-          zip="jni-symbols/kiteffmpeg-${{ inputs.version }}-jni-symbols.zip"
+          zip="jni-symbols/kiteffmpeg-${KITE_VERSION}-jni-symbols.zip"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "$zip" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            echo "::warning::no release $TAG yet; attach the zip from this run's jni-symbols-${{ inputs.version }} artifact with gh release upload $TAG"
+            echo "::warning::no release $TAG yet; attach the zip from this run's jni-symbols-${KITE_VERSION} artifact with gh release upload $TAG"
           fi

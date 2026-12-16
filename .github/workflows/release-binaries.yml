@@ -54,10 +54,30 @@ concurrency:
 
 env:
   KOTLIN_CLI_NO_WELCOME_BANNER: 1
+  # The inputs reach every script through these variables, never as expressions inside a script:
+  # GitHub pastes an expression into the script before the shell starts, so a value such as
+  # n9.1$(id) would run as code (#310). check-inputs refuses any value outside the expected shape.
+  RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+  FFMPEG_REF: ${{ github.event.inputs.ffmpeg_version }}
+  DAV1D_REF: ${{ github.event.inputs.dav1d_version }}
 
 jobs:
+  check-inputs:
+    name: the inputs are plain tags
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Refuse an input that is not a plain tag
+        run: |
+          ok=1
+          printf '%s' "$RELEASE_TAG" | grep -Eq '^ffmpeg-n[0-9][0-9A-Za-z.]*(-r[0-9]+)?$' || { echo "::error::release_tag is not of the form ffmpeg-n9.1 or ffmpeg-n9.1-r2" >&2; ok=0; }
+          printf '%s' "$FFMPEG_REF" | grep -Eq '^n[0-9]+(\.[0-9]+)*$' || { echo "::error::ffmpeg_version is not of the form n9.1" >&2; ok=0; }
+          printf '%s' "$DAV1D_REF" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "::error::dav1d_version is not of the form 1.5.5" >&2; ok=0; }
+          [ "$ok" = 1 ]
+
   android:
     name: android ${{ matrix.abi }} (lgpl)
+    needs: check-inputs
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
@@ -74,9 +94,9 @@ jobs:
       - name: Install build deps
         run: sudo apt-get update && sudo apt-get install -y meson ninja-build nasm
       - name: Clone FFmpeg ${{ github.event.inputs.ffmpeg_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.ffmpeg_version }} https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
+        run: git clone --depth 1 --branch "$FFMPEG_REF" https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
       - name: Clone dav1d ${{ github.event.inputs.dav1d_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.dav1d_version }} https://code.videolan.org/videolan/dav1d.git vendor/dav1d
+        run: git clone --depth 1 --branch "$DAV1D_REF" https://code.videolan.org/videolan/dav1d.git vendor/dav1d
       # libopus, LAME and libvpx build from release tarballs, pinned by SHA-256 in their build
       # tasks. Only the desktop bakes use the libvpx tarball.
       - name: Fetch the pinned release tarballs
@@ -91,7 +111,7 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegFor${{ matrix.task }}
       - name: Package
-        run: bash .github/scripts/package-ffmpeg.sh "${{ github.event.inputs.ffmpeg_version }}" lgpl ${{ matrix.triple }}
+        run: bash .github/scripts/package-ffmpeg.sh "$FFMPEG_REF" lgpl ${{ matrix.triple }}
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
@@ -104,6 +124,7 @@ jobs:
 
   apple:
     name: ${{ matrix.triple }} (lgpl)
+    needs: check-inputs
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
@@ -125,9 +146,9 @@ jobs:
       - name: Install build deps
         run: brew install meson ninja nasm
       - name: Clone FFmpeg ${{ github.event.inputs.ffmpeg_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.ffmpeg_version }} https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
+        run: git clone --depth 1 --branch "$FFMPEG_REF" https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
       - name: Clone dav1d ${{ github.event.inputs.dav1d_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.dav1d_version }} https://code.videolan.org/videolan/dav1d.git vendor/dav1d
+        run: git clone --depth 1 --branch "$DAV1D_REF" https://code.videolan.org/videolan/dav1d.git vendor/dav1d
       # libopus, LAME and libvpx build from release tarballs, pinned by SHA-256 in their build
       # tasks. Only the desktop bakes use the libvpx tarball.
       - name: Fetch the pinned release tarballs
@@ -143,7 +164,7 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegFor${{ matrix.task }}
       - name: Package
-        run: bash .github/scripts/package-ffmpeg.sh "${{ github.event.inputs.ffmpeg_version }}" lgpl ${{ matrix.triple }}
+        run: bash .github/scripts/package-ffmpeg.sh "$FFMPEG_REF" lgpl ${{ matrix.triple }}
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
@@ -159,6 +180,7 @@ jobs:
   # into ~/.konan/dependencies before it compiles anything.
   linux-portable:
     name: ${{ matrix.triple }} (lgpl)
+    needs: check-inputs
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
@@ -178,9 +200,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nasm clang meson ninja-build
       - name: Clone FFmpeg ${{ github.event.inputs.ffmpeg_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.ffmpeg_version }} https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
+        run: git clone --depth 1 --branch "$FFMPEG_REF" https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
       - name: Clone dav1d ${{ github.event.inputs.dav1d_version }}
-        run: git clone --depth 1 --branch ${{ github.event.inputs.dav1d_version }} https://code.videolan.org/videolan/dav1d.git vendor/dav1d
+        run: git clone --depth 1 --branch "$DAV1D_REF" https://code.videolan.org/videolan/dav1d.git vendor/dav1d
       # libopus, LAME and libvpx build from release tarballs, pinned by SHA-256 in their build
       # tasks. Only the desktop bakes use the libvpx tarball.
       - name: Fetch the pinned release tarballs
@@ -195,7 +217,7 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegFor${{ matrix.task }}
       - name: Package
-        run: bash .github/scripts/package-ffmpeg.sh "${{ github.event.inputs.ffmpeg_version }}" lgpl ${{ matrix.triple }}
+        run: bash .github/scripts/package-ffmpeg.sh "$FFMPEG_REF" lgpl ${{ matrix.triple }}
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
@@ -257,10 +279,10 @@ jobs:
       - name: Fetch FFmpeg source tarball (source offer)
         run: |
           curl -fL --retry 3 \
-            -o "dist/ffmpeg-${{ github.event.inputs.ffmpeg_version }}-source.tar.gz" \
-            "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/${{ github.event.inputs.ffmpeg_version }}.tar.gz"
-          (cd dist && shasum -a 256 "ffmpeg-${{ github.event.inputs.ffmpeg_version }}-source.tar.gz" \
-            > "ffmpeg-${{ github.event.inputs.ffmpeg_version }}-source.tar.gz.sha256")
+            -o "dist/ffmpeg-${FFMPEG_REF}-source.tar.gz" \
+            "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/${FFMPEG_REF}.tar.gz"
+          (cd dist && shasum -a 256 "ffmpeg-${FFMPEG_REF}-source.tar.gz" \
+            > "ffmpeg-${FFMPEG_REF}-source.tar.gz.sha256")
       # Every binary is built from the tag above with KiteFFmpeg's patches applied, so the offer is
       # the tarball AND the patches; the tarball alone is not the source of what ships (#187).
       # LAME is LGPL-2.0-or-later, so its source is offered beside FFmpeg's: the pinned tarball that
@@ -272,7 +294,7 @@ jobs:
           (cd dist && for f in lame-*.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; done)
       - name: Pack the FFmpeg patches (source offer)
         run: |
-          version="${{ github.event.inputs.ffmpeg_version }}"
+          version="$FFMPEG_REF"
           work="$(mktemp -d)"
           mkdir -p "$work/ffmpeg-$version-patches"
           cp source/native/patches/ffmpeg/*.patch "$work/ffmpeg-$version-patches/"
