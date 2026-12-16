@@ -1493,12 +1493,16 @@ static int64_t kc_range_option(const AVDictionary *options, const char *name, in
 }
 
 /* Moves a source the opener just opened at byte 0 to start, by a seek when it can and by reading
-   past the bytes before it when it cannot. */
-static int kc_io_nested_skip_to(const kc_io_opener *opener, void *source, int seekable, int64_t start) {
+   past the bytes before it when it cannot. A cut or a stop ends the reading between two reads, as
+   it ends kc_io_read_through, so a range far into a source that cannot seek does not hold a seek
+   or a close until every byte before it is read (#306). */
+static int kc_io_nested_skip_to(const kc_io_opener *opener, void *source, const int *cell, int seekable, int64_t start) {
     if (start == 0) return 0;
     if (seekable && opener->seek_fn) return opener->seek_fn(source, start, SEEK_SET) == start ? 0 : AVERROR(EIO);
     uint8_t scratch[4096];
     while (start > 0) {
+        int state = kc_cell_state(cell);
+        if (state != KC_READ_STATE_READY) return kc_cell_io_answer(state);
         int want = start < (int64_t)sizeof(scratch) ? (int)start : (int)sizeof(scratch);
         int r = opener->read_fn(source, scratch, want);
         if (r <= 0 || r > want) return AVERROR(EIO);
@@ -1570,7 +1574,7 @@ static int kc_io_open_nested(AVFormatContext *s, AVIOContext **pb, const char *u
     n->source = source;
     n->size = size;
     n->left = range_end >= 0 ? range_end - range_start : -1;
-    int skipped = kc_io_nested_skip_to(&p->opener, source, seekable, range_start);
+    int skipped = kc_io_nested_skip_to(&p->opener, source, p->cell, seekable, range_start);
     if (skipped < 0) {
         kc_io_nested_free(n);
         return skipped;
