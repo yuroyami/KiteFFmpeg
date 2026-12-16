@@ -367,7 +367,14 @@ KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const AVPa
      * hands it over. UINT32_MAX says the stream gives no end, which stays unset. */
     int has_end = sub.end_display_time != UINT32_MAX && sub.end_display_time > sub.start_display_time;
     int64_t duration_ms = has_end ? (int64_t)sub.end_display_time - sub.start_display_time : 0;
-    sub.pts += av_rescale_q(sub.start_display_time, (AVRational){ 1, 1000 }, AV_TIME_BASE_Q);
+    /* A start past the largest timestamp is an unknown time, as in ffkmp_subtitle_times (#264), and
+     * a cue with no known time is dropped like one with no pts (#307). */
+    const int64_t start_offset = av_rescale_q(sub.start_display_time, (AVRational){ 1, 1000 }, AV_TIME_BASE_Q);
+    if (sub.pts > INT64_MAX - start_offset) {
+        avsubtitle_free(&sub);
+        return 0;
+    }
+    sub.pts += start_offset;
     sub.end_display_time = has_end ? (uint32_t)duration_ms : UINT32_MAX;
     sub.start_display_time = 0;
     int size = avcodec_encode_subtitle(c->enc, c->buf, KC_SUBTITLE_OUT_MAX, &sub);
