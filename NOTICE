@@ -100,12 +100,14 @@ Components the published artifacts actually contain
 
 This list was read out of the shipped lib/ directories, not from a configure
 line, and it is complete for every artifact this project publishes. The web jars
-carry FFmpeg alone.
+(kiteffmpeg-web and kiteffmpeg-web-async) carry FFmpeg and dav1d, and nothing
+else: both link the single-threaded base web tree, which configures dav1d in.
 
   FFmpeg          LGPL-2.1-or-later   https://ffmpeg.org
                   (the six libav* libraries, bundled)
   dav1d           BSD-2-Clause        https://code.videolan.org/videolan/dav1d
-                  (bundled; it is the software AV1 decoder)
+                  (bundled in every artifact, the web jars included since 0.6.0;
+                  it is the software AV1 decoder)
   libopus         BSD-3-Clause        https://opus-codec.org
                   (1.6.1, bundled in every artifact except the web jars; it is the
                   default Opus encoder. Its decoder and its DNN features are not built)
