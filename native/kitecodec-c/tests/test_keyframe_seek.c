@@ -30,11 +30,13 @@
 
 static char mp4_path[512];
 static char ts_path[512];
+static char tiny_path[512];
 
 static void remove_fixtures(void)
 {
     remove(mp4_path);
     remove(ts_path);
+    remove(tiny_path);
 }
 
 /* Writes the fixture into path through the muxer named format. Returns 0, or -1 when this FFmpeg
@@ -396,6 +398,65 @@ static void case_a_selection_changed_after_a_seek(void)
     }
 }
 
+/* Packets of one byte each, more than the look's budget would hold if it counted payload alone. */
+#define TINY_PACKETS 200000
+
+/* Writes one keyframe and then TINY_PACKETS packets of one byte with no keyframe among them, as
+ * NUT, which stores what it is given and parses nothing. Returns 0, or -1 when this FFmpeg cannot
+ * write it. */
+static int write_tiny_fixture(const char *path)
+{
+    AVFormatContext *oc = NULL;
+    AVPacket *pkt = NULL;
+    int ok = -1;
+    if (avformat_alloc_output_context2(&oc, NULL, "nut", path) < 0) return -1;
+    AVStream *st = avformat_new_stream(oc, NULL);
+    pkt = av_packet_alloc();
+    if (!st || !pkt) goto done;
+    st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+    st->codecpar->width = 64;
+    st->codecpar->height = 48;
+    st->time_base = (AVRational){ 1, 1000 };
+    if (avio_open(&oc->pb, path, AVIO_FLAG_WRITE) < 0) goto done;
+    if (avformat_write_header(oc, NULL) < 0) goto done;
+    for (int i = 0; i <= TINY_PACKETS; i++) {
+        if (av_new_packet(pkt, 1) < 0) goto done;
+        pkt->data[0] = (uint8_t)i;
+        pkt->pts = pkt->dts = av_rescale_q(i, (AVRational){ 1, 1000 }, st->time_base);
+        pkt->duration = av_rescale_q(1, (AVRational){ 1, 1000 }, st->time_base);
+        pkt->flags = i == 0 ? AV_PKT_FLAG_KEY : 0;
+        pkt->stream_index = st->index;
+        int written = av_write_frame(oc, pkt);
+        av_packet_unref(pkt);
+        if (written < 0) goto done;
+    }
+    if (av_write_trailer(oc) < 0) goto done;
+    ok = 0;
+done:
+    av_packet_free(&pkt);
+    if (oc && oc->pb) avio_closep(&oc->pb);
+    avformat_free_context(oc);
+    return ok;
+}
+
+static void case_a_look_stops_on_many_tiny_packets(void)
+{
+    kc_case("a look over a long run of one-byte packets stops on its budget, not after holding them all");
+    KC_CHECKF(write_tiny_fixture(tiny_path) == 0, "this FFmpeg cannot write the NUT fixture");
+    kc_fmt_ctx *ctx = NULL;
+    KC_CHECKF(ffkmp_fmt_open_input(&ctx, tiny_path) >= 0, "the NUT fixture does not open");
+    int held = 0;
+    int too_far = kc_test_look(ctx, 0, INT64_MAX, &held);
+    ffkmp_fmt_close_input(&ctx);
+    /* 32 MiB at 256 bytes a packet, plus the payload of each. */
+    const int most = (32 << 20) / 256 + 1;
+    KC_CHECKF(too_far == 1, "the look answered %d after holding %d packets, not that it stopped on its budget",
+              too_far, held);
+    KC_CHECKF(held <= most, "the look held %d packets, more than the %d its budget allows", held, most);
+    kc_detail("held %d packets", held);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -404,6 +465,7 @@ int main(void)
     const char *slash = tmp[strlen(tmp) - 1] == '/' ? "" : "/";
     snprintf(mp4_path, sizeof(mp4_path), "%s%skc_keyframe_seek_%ld.mp4", tmp, slash, (long)getpid());
     snprintf(ts_path, sizeof(ts_path), "%s%skc_keyframe_seek_%ld.ts", tmp, slash, (long)getpid());
+    snprintf(tiny_path, sizeof(tiny_path), "%s%skc_keyframe_seek_%ld.nut", tmp, slash, (long)getpid());
     atexit(remove_fixtures);
     if (write_fixture(mp4_path, "mp4") < 0 || write_fixture(ts_path, "mpegts") < 0) {
         kc_case("the fixtures can be written");
@@ -416,6 +478,7 @@ int main(void)
     case_two_inputs_hold_their_own_packets();
     case_a_close_frees_what_a_seek_holds();
     case_a_selection_changed_after_a_seek();
+    case_a_look_stops_on_many_tiny_packets();
 
     return kc_suite_end();
 }

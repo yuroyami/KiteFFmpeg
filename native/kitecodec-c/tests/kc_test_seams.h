@@ -34,6 +34,13 @@ int kc_test_held_contexts(void);
 int kc_test_crypt_read_all(const uint8_t *key, const uint8_t *iv, const uint8_t *cipher,
                            int cipher_len, int source_chunk, int read_chunk, uint8_t *out, int cap);
 
+/* Runs a keyframe seek's look on ctx (an AVFormatContext) from where it stands, at stream si's
+ * keyframes against target in its time base, reading on past each one as a retry does. Answers 1
+ * when the look stopped on its budget, 0 when it stopped otherwise, or a negative AVERROR, with
+ * how many packets it held at the end in *held. Defined in src/helpers_format.c (#305). */
+struct AVFormatContext;
+int kc_test_look(struct AVFormatContext *ctx, int si, int64_t target, int *held);
+
 #ifdef __cplusplus
 }
 #endif

@@ -431,6 +431,10 @@ KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
 /* How far a check reads before it gives up on finding the keyframe: ten seconds between keyframes
    at 25 Mbit/s. The seek then stands as FFmpeg made it. */
 #define KC_SEEK_LOOK_BYTES ((int64_t)32 << 20)
+/* What each held packet costs beyond its payload: the AVPacket, its buffer's padding and reference,
+   and its slot in the run. Counted against KC_SEEK_LOOK_BYTES, so a run of tiny or empty packets
+   stops the look at about 130,000 packets rather than holding gigabytes (#305). */
+#define KC_SEEK_LOOK_PACKET_COST ((int64_t)256)
 /* How many times a seek aims earlier before it settles for where it landed. */
 #define KC_SEEK_TRIES 12
 
@@ -648,7 +652,7 @@ static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVR
             run->capacity = capacity;
         }
         run->packets[run->count++] = p;
-        run->bytes += p->size;
+        run->bytes += p->size + KC_SEEK_LOOK_PACKET_COST;
         if (p->stream_index != st->index || !(p->flags & AV_PKT_FLAG_KEY)) continue;
         int64_t shows = kc_shows(p);
         if (shows != AV_NOPTS_VALUE && av_compare_ts(shows, st->time_base, target, tb) > 0) {
@@ -660,6 +664,30 @@ static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVR
         if (!onward) return KC_LOOK_GOOD;
     }
 }
+
+/* a - b, held to INT64_MAX when it would pass it and to INT64_MIN when it would fall below it. */
+static int64_t kc_time_gap(int64_t a, int64_t b) {
+    int64_t d;
+    if (__builtin_sub_overflow(a, b, &d)) return b < 0 ? INT64_MAX : INT64_MIN;
+    return d;
+}
+
+#ifdef KC_TESTING
+/* Looks on from where ctx stands at stream si's keyframes, onward, against target in its time base,
+   and answers 1 when the look stopped on its budget, 0 when it stopped otherwise, or a negative
+   AVERROR, with how many packets it held in *held (tests/kc_test_seams.h, #305). */
+int kc_test_look(AVFormatContext *ctx, int si, int64_t target, int *held);
+int kc_test_look(AVFormatContext *ctx, int si, int64_t target, int *held) {
+    if (!ctx || si < 0 || (unsigned)si >= ctx->nb_streams || !held) return AVERROR(EINVAL);
+    kc_run run = { 0 };
+    int best = -1, late = -1;
+    const AVStream *st = ctx->streams[si];
+    int looked = kc_look(ctx, st, target, st->time_base, 1, &run, &best, &late);
+    *held = run.count;
+    kc_run_free(&run);
+    return looked < 0 ? looked : looked == KC_LOOK_TOO_FAR;
+}
+#endif
 
 /* Drops stream ref's packets before run's keyframe at place key: nothing shows them without the
    pictures before them, which a byte-position seek lands among. */
@@ -731,7 +759,9 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
             int64_t decodes = k->dts != AV_NOPTS_VALUE ? k->dts : shows;
             int64_t decodes_at = av_rescale_q_rnd(decodes, st->time_base, tb, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
             int64_t shows_at = av_rescale_q_rnd(shows, st->time_base, tb, AV_ROUND_UP | AV_ROUND_PASS_MINMAX);
-            first_step = FFMAX(shows_at - decodes_at, shows_at - target);
+            /* Times near the ends of the 64-bit range would overflow a difference, and a step that
+               large means as far back as the seek may go (#307). */
+            first_step = FFMAX(kc_time_gap(shows_at, decodes_at), kc_time_gap(shows_at, target));
             from = FFMIN(aim, decodes_at);
         }
         kc_run_free(&run);
