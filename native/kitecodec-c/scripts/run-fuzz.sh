@@ -168,6 +168,18 @@ for source in $HELPER_SOURCES; do
     HELPER_OBJECTS="$HELPER_OBJECTS $object"
 done
 
+# A tree whose LAME was compiled against an old glibc with finite math calls __pow_finite and its
+# kin, which a link against a glibc of 2.31 or later cannot reach. The shim gives them back.
+COMPAT_OBJECTS=""
+if [ -n "${KC_FFMPEG_PREFIX:-}" ] && [ -f "$KC_FFMPEG_PREFIX/lib/libmp3lame.a" ] &&
+    # Read whole, not piped into grep -q, which exits early and fails the pipe under pipefail.
+    [ -n "$(nm -u "$KC_FFMPEG_PREFIX/lib/libmp3lame.a" 2>/dev/null | grep '_finite$' || true)" ]; then
+    echo "  cc  finite_math_compat.c (the tree's LAME calls glibc's old finite-math names)"
+    # shellcheck disable=SC2086
+    "$CC" $BASE_FLAGS $FUZZ_FLAGS -c "$ROOT/fuzz/finite_math_compat.c" -o "$OBJ/finite_math_compat.o"
+    COMPAT_OBJECTS="$OBJ/finite_math_compat.o"
+fi
+
 echo "  cc  kc_fuzz.c"
 # shellcheck disable=SC2086
 "$CC" $BASE_FLAGS $FUZZ_FLAGS $FF_CFLAGS -I "$ROOT/include" -I "$ROOT/fuzz" \
@@ -186,7 +198,7 @@ for target in $TARGETS; do
     echo "  ld  fuzz_$target"
     # shellcheck disable=SC2086
     "$CC" $BASE_FLAGS $FUZZ_FLAGS -o "$BIN/fuzz_$target" \
-        "$OBJ/fuzz_$target.o" "$OBJ/kc_fuzz.o" $HELPER_OBJECTS \
+        "$OBJ/fuzz_$target.o" "$OBJ/kc_fuzz.o" $HELPER_OBJECTS $COMPAT_OBJECTS \
         $FF_LDFLAGS $FF_LIBS
 done
 echo
