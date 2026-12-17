@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-15
+## [0.8.0] - 2026-12-18
 
 ### Added
 
@@ -46,6 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `KITEFFMPEG_CHECK_HDR10` names the clip. The result line says whether the encoder took Main10 and which
   pixel format the MediaCodec decoder gives with `p010_output`. The script pulls the output to
   `build/android-check/hdr10-out.mp4` for `ffprobe`.
+- The Android device check can time a ceiling for the transcode of #289. With
+  `KITEFFMPEG_CHECK_CEILING=1` beside `KITEFFMPEG_CHECK_MEASURE`, the app also transcodes the clip
+  with plain MediaCodec, the decoder straight into the input surface of the encoder. No path of
+  this library can be faster on the same phone.
 
 ### Fixed
 
@@ -59,6 +63,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   so the encoder failed before the first frame. The sink now reads the input formats that
   `MediaCodecList` gives for the encoder. When it lists `nv12` and not `yuv420p`, the encoder
   opens with `nv12`, and each frame converts to it. A Redmi Note 8 (Android 11) needed this.
+- A keyframe seek now stops its look-ahead on a packet count too (#305). The look stopped at
+  32 MiB of payload only, so a run of empty or one-byte packets could hold millions of packets and
+  gigabytes of memory. Each held packet now also counts 256 bytes, which stops the look at about
+  130,000 packets. The retry step of the seek no longer overflows on timestamps near the ends of
+  the 64-bit range.
+- A seek or a close of an HLS source now stops the skip to a byte range at once (#306). When the
+  source of a ranged segment cannot seek, the opener reads and drops the bytes before the range.
+  Before, that loop never looked for a cut or a stop, so the seek or the close waited for the whole
+  skip.
+- A converted subtitle cue whose start passes the largest timestamp is now dropped (#307). Before,
+  the start offset wrapped the time of the cue to a wrong value.
+- The component list of `NOTICE` now names dav1d for the web jars, which carry it since 0.6.0
+  (#308).
 
 ## [0.7.0] - 2026-12-06
 
