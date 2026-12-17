@@ -41,6 +41,14 @@ const report = (line) => fetch("/report", { method: "POST", body: line });
 const visibility = () => report("VISIBILITY " + document.visibilityState);
 if (document.visibilityState !== "visible") visibility();
 document.addEventListener("visibilitychange", visibility);
+// A 100 ms heartbeat measures how late the browser fires timers, which a throttled page or app shows.
+let lateMax = 0;
+let beat = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  lateMax = Math.max(lateMax, now - beat - 100);
+  beat = now;
+}, 100);
 const root = { name: "", children: [], skipped: false };
 let current = root;
 function suite(name, body, skipped) {
@@ -61,8 +69,16 @@ async function run(node, prefix) {
     const name = prefix ? prefix + "." + child.name : child.name;
     if (child.children) { await run(child, name); continue; }
     if (child.skipped) { counts.ignored++; continue; }
+    const start = performance.now();
+    lateMax = 0;
     try { await child.body(); counts.passed++; }
     catch (error) { counts.failed++; await report("Failed " + name + ": " + (error?.stack ?? error)); }
+    // A slow test is the first thing to read when a browser on a busy machine hits a timeout.
+    const seconds = (performance.now() - start) / 1000;
+    if (seconds >= 5) {
+      await report("Slow " + name + ": " + seconds.toFixed(1) + " s, a 100 ms timer came up to " +
+        (lateMax / 1000).toFixed(1) + " s late");
+    }
   }
 }
 try {

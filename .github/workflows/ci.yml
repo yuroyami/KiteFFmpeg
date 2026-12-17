@@ -364,10 +364,12 @@ jobs:
       # module carries the asynchronous runtime there. safaridriver must be enabled once.
       # Safari throttles the timers of a hidden page, and a screen saver hides the page. The runner
       # image turns off display sleep but not the screen saver, so the step stops it and keeps the
-      # user active until the tests end.
+      # user active until the tests end. App Nap can also delay the timers of a page that stays
+      # visible, so the step turns it off. The live HLS tests wait for timers in real time.
       - name: Web tests against the linked module (Safari)
         run: |
           sudo safaridriver --enable
+          defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
           defaults -currentHost write com.apple.screensaver idleTime -int 0
           killall ScreenSaverEngine 2>/dev/null || true
           caffeinate -d -u -t 1800 > /dev/null 2>&1 &
@@ -819,9 +821,9 @@ jobs:
           bash .github/scripts/fetch-pinned-tarballs.sh
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           # shellcheck disable=SC1010
-          ./kotlin do buildFFmpegFor${{ matrix.task }}
+          bash .github/scripts/retry-on-429.sh ./kotlin do buildFFmpegFor${{ matrix.task }}
       - name: Compile kiteffmpeg klib (${{ matrix.platform }})
-        run: ./kotlin build -m kiteffmpeg -p ${{ matrix.platform }}
+        run: bash .github/scripts/retry-on-429.sh ./kotlin build -m kiteffmpeg -p ${{ matrix.platform }}
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
