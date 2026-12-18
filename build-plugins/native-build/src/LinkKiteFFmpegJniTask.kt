@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
 
@@ -227,6 +228,7 @@ open class LinkKiteFFmpegJniTask(
             libSearchDirs.get().forEach { add("-L"); add(it) }
             addAll(linkFlags.get())
             addAll(exportControlArguments(exportControlKind.get(), exportControlFile.get().asFile))
+            if (exportControlKind.get() == ExportControlKind.MACHO_EXPORTED_SYMBOLS) addAll(machoAbsoluteSymbolArguments())
         }
         logger.lifecycle("linking ${out.name} with ${sources.size} adapter units")
         val stripping = strip.orNull
@@ -248,6 +250,33 @@ open class LinkKiteFFmpegJniTask(
                 if (stripping.resign.isNotEmpty()) run(stripping.resign + out.absolutePath)
             }
         }
+    }
+
+    /**
+     * Leaves the local absolute symbols of the input archives out of a Mach-O link. They are
+     * constants from assembly sources, such as dav1d's struct offsets and libvpx's config flags,
+     * not code, so no crash address needs them. Apple's linker writes them in a different order on
+     * different machines, and the UUID it writes hashes that order. The strip keeps the UUID, so
+     * without this step the Intel Mac library differed between two runners in its UUID alone.
+     */
+    private fun machoAbsoluteSymbolArguments(): List<String> {
+        val archives = ffmpegLibDir.get().asFile.listFiles().orEmpty().filter { it.isFile && it.extension == "a" } +
+            helperArchive.files
+        val names = sortedSetOf<String>()
+        archives.sortedBy { it.absolutePath }.forEach { archive ->
+            val listing = ByteArrayOutputStream()
+            execOperations.exec {
+                commandLine("/usr/bin/nm", "-ap", archive.absolutePath)
+                standardOutput = listing
+                errorOutput = ByteArrayOutputStream()
+            }
+            names += localAbsoluteSymbols(listing.toString(StandardCharsets.UTF_8))
+        }
+        if (names.isEmpty()) return emptyList()
+        val list = temporaryDir.resolve("absolute-locals.txt")
+        list.parentFile.mkdirs()
+        list.writeText(names.joinToString("\n", postfix = "\n"))
+        return listOf("-Wl,-non_global_symbols_strip_list,${list.absolutePath}")
     }
 
     private fun linkTo(args: List<String>, target: File) {
@@ -504,6 +533,18 @@ open class LinkKiteFFmpegJniTask(
                 "#ifndef _JAVASOFT_JNI_MD_H_\n#define _JAVASOFT_JNI_MD_H_\n" +
                 body + "\n#endif\n"
         }
+
+        /**
+         * The local absolute symbols (`nm` type `a`) of an `nm -ap` listing. A name with a wildcard
+         * character is left out, because the linker would read it as a pattern.
+         */
+        internal fun localAbsoluteSymbols(nmListing: String): Set<String> =
+            nmListing.lineSequence()
+                .map { it.trim().split(Regex("\\s+")) }
+                .filter { it.size == 3 && it[1] == "a" }
+                .map { it[2] }
+                .filter { name -> name.none { it in "*?[]" } }
+                .toSortedSet()
 
         fun exportControlArguments(kind: ExportControlKind, file: File): List<String> = when (kind) {
             ExportControlKind.ELF_VERSION_SCRIPT ->

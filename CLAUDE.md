@@ -53,6 +53,11 @@ Each line is something that bit someone. Delete a line when it stops being true.
   `build/tasks/<task>/link/symbols/<platform>/`, so read `nm` or a crash address there, not in
   the jar (#192). The ELF and Windows links run twice, once with `--strip-all`, and the Windows
   link needs `--build-id` so that both DLLs keep one layout.
+- Apple's linker writes local absolute symbols (constants from x86 assembly, such as dav1d's
+  `FGData.*`) in a different order on different machines, and the UUID hashes that order. The
+  strip keeps the UUID, so the Intel Mac jar once differed between the publish runners and the
+  upload job refused it. The Mach-O links now leave those symbols out. When the upload job reports
+  other bytes, compare its `upload-mismatch-<version>-<attempt>` artifact with `macos-jni-links-<version>`.
 - The Intel Mac FFmpeg tree has assembly objects with no platform load command, so its JNI link
   prints about 170 `ld` warnings that say "assuming: macOS". They are harmless.
 - FFmpeg's configure cannot handle a `#` anywhere in its path, so the bakes build in the system

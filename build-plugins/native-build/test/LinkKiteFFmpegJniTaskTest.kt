@@ -10,6 +10,32 @@ import kotlin.test.assertTrue
 class LinkKiteFFmpegJniTaskTest {
 
     @Test
+    fun localAbsoluteSymbolsTakesOnlyTheLocalAbsoluteNamesOfAnArchiveListing() {
+        // The shape of `nm -ap` on an archive: member headers, stabs, undefined, global and local
+        // symbols. Only the local absolute ones (type a) are constants that a Mach-O link leaves out.
+        val listing = """
+
+            libdav1d.a(filmgrain_sse.o):
+            0000000000000000 a FGData
+            0000000000000004 a FGData.num_y_points
+            0000000000000000 t _dav1d_fg_apply_sse4
+            0000000000001000 T _dav1d_fgy_32x32xn_8bpc_ssse3
+                             U _memcpy
+            0000000000000000 - 00 0000    SO /tmp/filmgrain_sse.asm
+            0000000000000001 A GLOBAL_CONSTANT
+            0000000000000002 a odd*name
+
+            libvpx.a(vpx_config.o):
+            0000000000000001 a HAVE_SSE2
+            0000000000000000 a FGData
+        """.trimIndent()
+        assertEquals(
+            setOf("FGData", "FGData.num_y_points", "HAVE_SSE2"),
+            LinkKiteFFmpegJniTask.localAbsoluteSymbols(listing),
+        )
+    }
+
+    @Test
     fun everyAndroidAbiRecipePinsItsDedicatedHelperProviderAndExactLinkFlags() {
         val arm64 = LinkKiteFFmpegJniTask.AndroidAbiRecipe(
             linkTaskName = "linkKiteFFmpegJniAndroidArm64",
