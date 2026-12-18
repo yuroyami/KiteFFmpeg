@@ -290,6 +290,15 @@ jobs:
           name: maven-list-${{ inputs.version }}
           path: build/attest/maven.sha256
           if-no-files-found: error
+      # The macOS JNI links of the attested build, kept for a comparison when the upload job
+      # builds other bytes.
+      - name: Keep the macOS JNI links
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-jni-links-${{ inputs.version }}
+          path: build/tasks/_kiteffmpeg-natives-macos-*_jni@desktop-jni/
+          if-no-files-found: error
+          retention-days: 14
 
   # Only this job holds the id-token and attestations permissions, and it reads only the list.
   attest:
@@ -355,10 +364,28 @@ jobs:
           . scripts/test-signing-key.sh
           ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
-          if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-here.sha256"; then
+          if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
+            cat "${RUNNER_TEMP}/maven.diff"
+            # Keeps the files of this runner that differ, and its macOS JNI links, for a comparison
+            # with the attested build.
+            kept="${RUNNER_TEMP}/mismatch"
+            mkdir -p "${kept}/maven"
+            sed -n 's/^+[0-9a-f]\{64\}  //p' "${RUNNER_TEMP}/maven.diff" | while read -r file; do
+              mkdir -p "$(dirname "${kept}/maven/${file}")"
+              cp "$HOME/.m2/repository/${file}" "${kept}/maven/${file}"
+            done
+            cp -R build/tasks/_kiteffmpeg-natives-macos-*_jni@desktop-jni "${kept}/" || true
             echo "::error::this runner built other bytes than the attested ones; nothing was uploaded" >&2
             exit 1
           fi
+      - name: Keep the files that differ from the attested ones
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upload-mismatch-${{ inputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mismatch/
+          if-no-files-found: ignore
+          retention-days: 14
       # Uploads to the Central Portal. By default the portal releases the deployment once it has
       # validated it. With the release input off, the run switches publishingMode to manual in its
       # own checkout, so the deployment waits and a human presses Publish. Central is immutable
