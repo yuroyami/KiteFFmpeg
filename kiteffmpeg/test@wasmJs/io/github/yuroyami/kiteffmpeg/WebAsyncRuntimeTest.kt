@@ -58,6 +58,10 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         return list
     }
 
+    // Safari 26.7 stalls the JSPI runtime on a live HLS stream (#312). Remove this when it passes.
+    override fun liveSkipReason(name: String): String? =
+        if (name == "jspi" && isSafari()) "Safari stalls the JSPI runtime on a live HLS stream (#312)" else null
+
     /** The HLS stream of the Node check, served as a page would serve it. */
     private class Hls(private val live: Boolean) {
         val name = if (live) "live.m3u8" else "media.m3u8"
@@ -358,3 +362,7 @@ private external fun exportCallNames(record: JsAny): String
 
 @JsFun("(r) => { for (const key of Object.keys(r.saved)) r.m[key] = r.saved[key]; }")
 private external fun restoreExports(record: JsAny)
+
+/** True in Safari. Chrome and Edge name Safari in their user agent too, so they are left out by name. */
+@JsFun("() => typeof navigator === 'object' && /Safari\\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg\\//.test(navigator.userAgent)")
+private external fun isSafari(): Boolean

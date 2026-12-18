@@ -228,6 +228,9 @@ abstract class AsyncRuntimeContract {
 
     private val clip: ByteArray get() = DecodeContractMedia.bytes
 
+    /** Why the live HLS tests skip the runtime [name] on this engine, or null to run them. */
+    protected open fun liveSkipReason(name: String): String? = null
+
     /**
      * Runs [body] for each runtime, off the test's virtual clock: the byte sources wait in real
      * time, and a virtual timeout would fire while they do. [limitMillis] bounds each runtime.
@@ -748,6 +751,7 @@ abstract class AsyncRuntimeContract {
     /** A cut while FFmpeg waits for the next load of a live playlist (#299). */
     @Test
     fun aLivePlaylistRecoversFromACutInTheWaitForTheNextLoad() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
+        liveSkipReason(name)?.let { println("skipped $name: $it"); return@eachRuntime }
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server) { source ->
             // The second load holds the window, so FFmpeg waits half a target duration for the next.
@@ -762,6 +766,7 @@ abstract class AsyncRuntimeContract {
     /** A cut while a segment read of a live playlist waits for bytes (#299). */
     @Test
     fun aLivePlaylistRecoversFromACutInASegmentRead() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
+        liveSkipReason(name)?.let { println("skipped $name: $it"); return@eachRuntime }
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server, arm = { server.parkNextSegment = true }) { source ->
             withTimeout(10_000) { server.parked.await() }
