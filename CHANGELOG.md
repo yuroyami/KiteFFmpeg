@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- In Safari, `KiteFFmpegWeb.loadAsyncRuntime` now loads `kite-asyncify` whenever
+  `WebAsyncCodecArtifacts` names it, also when Safari has JavaScript Promise Integration (#312).
+  Before, Safari 26.7 and later got `kite-jspi`, which stalls on a live HLS stream there. Other
+  browsers keep `kite-jspi`. A page that names only `jspiUrl` still gets `kite-jspi` in Safari.
 - Wasm: the artifact id of the `wasmJs` platform is `kiteffmpeg-wasm-js` again. Kotlin Toolchain
   0.15.0 builds this release and uses the name that the Kotlin Gradle plugin uses. Releases 0.6.0
   to 0.7.0 published `kiteffmpeg-wasmjs`. A consumer that depends on `kiteffmpeg` gets the right

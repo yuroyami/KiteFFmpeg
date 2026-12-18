@@ -43,6 +43,11 @@ file beside your page. `kite-jspi` needs JavaScript Promise Integration in the b
 | Absent | Both, or `asyncifyUrl` only | `kite-asyncify` |
 | Absent | `jspiUrl` only | Fails with `FFmpegError.Unsupported` |
 
+Safari is the exception. It gets `kite-asyncify` whenever `asyncifyUrl` is given, also when it has
+Promise Integration, because its `kite-jspi` stalls on a live HLS stream
+([#312](https://github.com/yuroyami/KiteFFmpeg/issues/312)). With `jspiUrl` only, Safari gets
+`kite-jspi`, as the page asked.
+
 `WebAsyncCodecArtifacts` refuses no address and a blank address. A module that fails to load or to
 validate fails the call, and the loader never tries the other address instead. Each call creates a
 new runtime with a module of its own. Under a bundler, instantiate the module yourself and pass it

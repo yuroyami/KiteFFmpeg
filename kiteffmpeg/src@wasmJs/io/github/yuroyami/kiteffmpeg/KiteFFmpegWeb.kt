@@ -127,26 +127,23 @@ public object KiteFFmpegWeb {
      * module of [load] and [attach] is not used and not replaced.
      *
      * The module is `kite-jspi` when the engine has JavaScript Promise Integration and
-     * [artifacts] names one, and `kite-asyncify` otherwise. A module that fails to load or to
-     * validate fails this call. The other address is never tried instead.
+     * [artifacts] names one, and `kite-asyncify` otherwise. Safari is the exception: it gets
+     * `kite-asyncify` whenever [artifacts] names one, because its `kite-jspi` stalls on a live HLS
+     * stream (#312). A module that fails to load or to validate fails this call. The other
+     * address is never tried instead.
      *
      * @throws FFmpegException with [FFmpegError.Unsupported] when [artifacts] names only
      *   `kite-jspi` and the engine cannot run it, or when the address serves a plain `kite.mjs`.
      */
     public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime {
-        val jspiUrl = artifacts.jspiUrl
-        val asyncifyUrl = artifacts.asyncifyUrl
-        val (url, strategy) = when {
-            jspiUrl != null && hasPromiseIntegration() -> jspiUrl to STRATEGY_JSPI
-            asyncifyUrl != null -> asyncifyUrl to STRATEGY_ASYNCIFY
-            else -> throw FFmpegException(
+        val (url, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
+            ?: throw FFmpegException(
                 FFmpegError.Unsupported(
                     0,
                     "this engine has no JavaScript Promise Integration, which kite-jspi needs, and no " +
                         "kite-asyncify address was given. Give WebAsyncCodecArtifacts an asyncifyUrl.",
                 ),
             )
-        }
         // Waited for to the end, so an instance that arrives after a cancellation is simply
         // dropped here, unowned, and nothing keeps using it.
         val loaded = withContext(NonCancellable) { runCatching { awaitModule(loadModule(url)) } }
@@ -238,8 +235,8 @@ public object KiteFFmpegWeb {
 
     /** The version of the asynchronous bridge this library reads. */
     private const val ASYNC_BRIDGE_VERSION = 3
-    private const val STRATEGY_JSPI = "jspi"
-    private const val STRATEGY_ASYNCIFY = "asyncify"
+    internal const val STRATEGY_JSPI = "jspi"
+    internal const val STRATEGY_ASYNCIFY = "asyncify"
 
     /** The [load] still on its way, which every overlapping [load] waits for. */
     internal var inFlight: InFlightLoad? = null
@@ -301,6 +298,32 @@ internal fun requireModule(): JsAny = scopedModule ?: KiteFFmpegWeb.module ?: th
 
 /** [requireModule] for a caller that answers "nothing" when no module is loaded. */
 internal fun moduleInUseOrNull(): JsAny? = scopedModule ?: KiteFFmpegWeb.module
+
+/**
+ * The address and the strategy of the module [KiteFFmpegWeb.loadAsyncRuntime] loads, or null when
+ * the engine can run none of [artifacts]. Safari takes `kite-asyncify` when it is named (#312).
+ */
+internal fun pickAsyncModule(artifacts: WebAsyncCodecArtifacts, promiseIntegration: Boolean, safari: Boolean): Pair<String, String>? {
+    val jspiUrl = artifacts.jspiUrl
+    val asyncifyUrl = artifacts.asyncifyUrl
+    return when {
+        asyncifyUrl != null && safari -> asyncifyUrl to KiteFFmpegWeb.STRATEGY_ASYNCIFY
+        jspiUrl != null && promiseIntegration -> jspiUrl to KiteFFmpegWeb.STRATEGY_JSPI
+        asyncifyUrl != null -> asyncifyUrl to KiteFFmpegWeb.STRATEGY_ASYNCIFY
+        else -> null
+    }
+}
+
+/** True for the user agent of Safari. Chrome and Edge name Safari in theirs too, so they are left out by name. */
+internal fun isSafariUserAgent(userAgent: String): Boolean =
+    "Safari/" in userAgent && "Chrome" !in userAgent && "Chromium" !in userAgent && "Edg/" !in userAgent
+
+/** True when the engine is Safari. */
+internal fun isSafari(): Boolean = isSafariUserAgent(userAgent())
+
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("() => typeof navigator === 'object' && typeof navigator.userAgent === 'string' ? navigator.userAgent : ''")
+private external fun userAgent(): String
 
 /** True when the engine can run `kite-jspi`. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)

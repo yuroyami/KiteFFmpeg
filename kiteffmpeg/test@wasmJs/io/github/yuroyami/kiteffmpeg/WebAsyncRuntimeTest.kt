@@ -58,7 +58,8 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         return list
     }
 
-    // Safari 26.7 stalls the JSPI runtime on a live HLS stream (#312). Remove this when it passes.
+    // Safari 26.7 stalls the JSPI runtime on a live HLS stream (#312). The loader gives Safari
+    // Asyncify, so only a page that names kite-jspi alone gets it. Remove this when it passes.
     override fun liveSkipReason(name: String): String? =
         if (name == "jspi" && isSafari()) "Safari stalls the JSPI runtime on a live HLS stream (#312)" else null
 
@@ -362,7 +363,3 @@ private external fun exportCallNames(record: JsAny): String
 
 @JsFun("(r) => { for (const key of Object.keys(r.saved)) r.m[key] = r.saved[key]; }")
 private external fun restoreExports(record: JsAny)
-
-/** True in Safari. Chrome and Edge name Safari in their user agent too, so they are left out by name. */
-@JsFun("() => typeof navigator === 'object' && /Safari\\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg\\//.test(navigator.userAgent)")
-private external fun isSafari(): Boolean
