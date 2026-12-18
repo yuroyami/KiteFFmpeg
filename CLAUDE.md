@@ -137,6 +137,11 @@ Each line is something that bit someone. Delete a line when it stops being true.
   run of `ci.yml` on that commit counts, and the publish run waits while one still runs, so push,
   then start the publish. It runs `ci.yml` itself only when no run passed, for example after a push
   with `[skip ci]`, and then one flaky test stops the release; run the failed jobs again.
+- The toolchain's HTTP client sends a request again after a server error or a dropped connection,
+  and the bundle upload is no exception. Central can then publish a module from the first try,
+  refuse the second as a duplicate, and the toolchain stops the whole upload there with the other
+  modules not sent. The upload job leaves out each module that Central already serves at the
+  version, so run that job again and it sends only the rest.
 - The corpus replay job builds the C layer against Ubuntu 24.04's own FFmpeg 6.1, not the pinned
   release, so FFmpeg 7 or later API needs a version check in the C source. Nothing on this Mac
   notices; an `ubuntu:24.04` container with `libavformat-dev` and `clang-18` does. The two fuzz

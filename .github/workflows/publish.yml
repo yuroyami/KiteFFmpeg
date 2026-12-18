@@ -42,6 +42,8 @@
 # bill of materials. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
 # fresh runner, fail before the upload when any listed byte differs, upload, and compare once more.
+# The upload job uploads and compares only the modules that Central does not serve yet at the
+# version, so a rerun of that job after an upload that stopped halfway finishes the release.
 # Signatures are not subjects, because each one is made again for Central. An app author checks a
 # file with
 #   gh attestation verify <file> --repo yuroyami/KiteFFmpeg --signer-workflow yuroyami/KiteFFmpeg/.github/workflows/publish.yml
@@ -398,6 +400,8 @@ jobs:
     permissions:
       contents: read
       attestations: read
+    env:
+      KITE_MODULES: kiteffmpeg kiteffmpeg-android-natives kiteffmpeg-desktop-natives kiteffmpeg-natives-macos-arm64 kiteffmpeg-natives-macos-x64 kiteffmpeg-natives-linux-x64 kiteffmpeg-natives-linux-arm64 kiteffmpeg-natives-windows-x64 kiteffmpeg-web kiteffmpeg-web-async
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -420,16 +424,48 @@ jobs:
         with:
           name: maven-list-${{ inputs.version }}
           path: ${{ runner.temp }}/attested
+      # Central never takes a version twice, and the toolchain stops the whole upload at the first
+      # refusal. The toolchain also sends a bundle again after a server error, so Central can hold
+      # a module from the first try and refuse the second. A module that Central already serves
+      # passed the comparison below in the attempt that uploaded it, so this job leaves it out.
+      - name: The modules that Central does not serve yet
+        id: modules
+        run: |
+          set -euo pipefail
+          upload=""
+          for module in ${KITE_MODULES}; do
+            pom="https://repo1.maven.org/maven2/io/github/yuroyami/${module}/${KITE_VERSION}/${module}-${KITE_VERSION}.pom"
+            code="$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$pom")"
+            case "$code" in
+              404) upload="${upload} ${module}" ;;
+              200) echo "::notice::Central already serves ${module} ${KITE_VERSION}, so this job does not upload it" ;;
+              *) echo "::error::Central answered ${code} for ${pom}" >&2; exit 1 ;;
+            esac
+          done
+          upload="${upload# }"
+          [ -n "$upload" ] || echo "::notice::Central serves every module of ${KITE_VERSION}"
+          echo "upload=${upload}" >> "$GITHUB_OUTPUT"
       - name: This build gives the attested files
+        if: steps.modules.outputs.upload != ''
+        env:
+          UPLOAD: ${{ steps.modules.outputs.upload }}
         run: |
           set -euo pipefail
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
-          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async
+          read -ra modules <<< "$UPLOAD"
+          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
+          ./kotlin publish mavenLocal "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
-          if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
+          # The attested lines of the modules to upload. An artifact named like a module belongs to
+          # that module, and kiteffmpeg publishes all the others, one for each platform.
+          awk -v all=" ${KITE_MODULES} " -v upload=" ${UPLOAD} " '{
+            split($2, path, "/"); module = index(all, " " path[4] " ") ? path[4] : "kiteffmpeg"
+            if (index(upload, " " module " ")) print
+          }' "${RUNNER_TEMP}/attested/maven.sha256" > "${RUNNER_TEMP}/attested-upload.sha256"
+          if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
             cat "${RUNNER_TEMP}/maven.diff"
             # Keeps the files of this runner that differ, and its macOS JNI links, for a comparison
             # with the attested build.
@@ -456,7 +492,9 @@ jobs:
       # own checkout, so the deployment waits and a human presses Publish. Central is immutable
       # either way, so the version gate above is what protects a wrong number, not this switch.
       - name: Publish to Maven Central
+        if: steps.modules.outputs.upload != ''
         env:
+          UPLOAD: ${{ steps.modules.outputs.upload }}
           KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
@@ -469,10 +507,15 @@ jobs:
             sed -i '' 's/publishingMode: auto/publishingMode: manual/' library.module-template.yaml
             grep -q 'publishingMode: manual' library.module-template.yaml
           fi
-          ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async
+          read -ra modules <<< "$UPLOAD"
+          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
+          ./kotlin publish mavenCentral "${args[@]}"
       # The same comparison once more, after the upload, from an emptied Maven Local. With the
       # release input off, a failure here means: drop the deployment on the portal.
       - name: The uploaded files are the attested ones
+        if: steps.modules.outputs.upload != ''
+        env:
+          UPLOAD: ${{ steps.modules.outputs.upload }}
         run: |
           set -euo pipefail
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
@@ -480,9 +523,11 @@ jobs:
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
           mv "$HOME/.m2/repository/io/github/yuroyami" "${RUNNER_TEMP}/before-upload"
-          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async
+          read -ra modules <<< "$UPLOAD"
+          args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
+          ./kotlin publish mavenLocal "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-again.sha256"
-          if ! diff -u "${RUNNER_TEMP}/attested/maven.sha256" "${RUNNER_TEMP}/maven-again.sha256"; then
+          if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-again.sha256"; then
             echo "::error::the build gave other bytes after the upload than the attested ones" >&2
             exit 1
           fi
