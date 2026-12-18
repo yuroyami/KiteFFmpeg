@@ -48,9 +48,11 @@
 # and adds --source-ref refs/tags/v<version> or --source-digest <commit> to pin what was built.
 # A publish from the maintainer's machine carries no attestation.
 #
-# TESTS. The upload job waits for the whole of ci.yml, run on the commit being published, so a
-# commit whose tests fail cannot reach Central. A release therefore takes as long as CI plus the
-# upload, and one flaky test stops it.
+# TESTS. Nothing is built for Central before the whole of ci.yml has passed on the commit being
+# published, so a commit whose tests fail cannot reach Central. A ci.yml run on the same commit,
+# started by a push to the branch or by hand, counts: the ci-on-commit job waits for it and reuses
+# its result. ci.yml runs inside this run only when no such run passed, for example after a push
+# with [skip ci].
 name: Publish release
 
 on:
@@ -117,17 +119,69 @@ jobs:
           fi
           echo "Publishing version ${library_version}"
 
-  # ci.yml, called on this commit. Its jobs appear in this run under this job's name, and the upload
-  # waits for all of them, so a commit whose tests fail cannot reach Central, which cannot withdraw
-  # a version. One flaky test therefore stops a release; run it again.
+  # A ci.yml run that passed on this commit proves what the tests job below would prove. This job
+  # looks for one, started by a push to this branch or by hand, and waits while one still runs.
+  # Its output passed is true when one passed.
+  ci-on-commit:
+    name: a passed CI run on this commit
+    needs: check-version
+    runs-on: ubuntu-26.04
+    # CI takes about an hour. After this wait, the tests job runs ci.yml itself.
+    timeout-minutes: 180
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.find.outputs.passed }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The ci.yml runs on this commit that a push to this branch or a manual start began.
+          runs() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=100" |
+              jq --arg branch "${GITHUB_REF_NAME}" '[.workflow_runs[]
+                | select(.head_branch == $branch and (.event == "push" or .event == "workflow_dispatch"))]'
+          }
+          for minute in $(seq 1 170); do
+            if ! found="$(runs)"; then
+              echo "::warning::the GitHub API gave no answer; asking again in 60 s"
+              sleep 60
+              continue
+            fi
+            passed="$(jq -r '[.[] | select(.conclusion == "success")][0].html_url // empty' <<< "${found}")"
+            if [ -n "${passed}" ]; then
+              echo "passed=true" >> "${GITHUB_OUTPUT}"
+              echo "CI passed on this commit in ${passed}, so ci.yml does not run again here." | tee -a "${GITHUB_STEP_SUMMARY}"
+              exit 0
+            fi
+            if [ "$(jq '[.[] | select(.status != "completed")] | length' <<< "${found}")" -eq 0 ]; then
+              break
+            fi
+            if [ "${minute}" -eq 1 ]; then echo "A CI run on this commit is still running. This job waits for it."; fi
+            sleep 60
+          done
+          echo "passed=false" >> "${GITHUB_OUTPUT}"
+          echo "No CI run passed on this commit, so ci.yml runs in this run." | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  # ci.yml, called on this commit when no run of it passed there. Its jobs appear in this run under
+  # this job's name. One flaky test stops a release; run the failed jobs again.
   tests:
     name: CI on the commit being published
-    needs: check-version
+    needs: [check-version, ci-on-commit]
+    if: needs.ci-on-commit.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
 
   publish-library:
     name: build, test and list kiteffmpeg, its Android natives and its web jars
-    needs: [check-version, tests]
+    needs: [check-version, ci-on-commit, tests]
+    # The tests job is skipped when a CI run on this commit passed already. Without a status
+    # function here, a skipped need would skip this job too, so the condition reads the results.
+    if: >-
+      ${{ !cancelled() && needs.check-version.result == 'success' && needs.ci-on-commit.result == 'success'
+      && (needs.tests.result == 'success'
+      || (needs.tests.result == 'skipped' && needs.ci-on-commit.outputs.passed == 'true')) }}
     # Apple klibs (macosArm64) can only be produced on a macOS host.
     runs-on: macos-latest
     timeout-minutes: 90
@@ -143,8 +197,12 @@ jobs:
             ~/Library/Caches/JetBrains/Kotlin
             ~/.konan
           key: kotlin-toolchain-publish-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          # Releases are weeks apart, so this cache is usually gone by then. The cache of CI's macOS
+          # ratchets job holds the same two folders and stays warm, which saves most downloads.
           restore-keys: |
+            kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
             kotlin-toolchain-publish-
+            kotlin-toolchain-macos-arm64-
       # The FFmpeg trees of all 13 triples, emscripten and the FFmpeg source of the web module: the
       # same inputs for this job and the upload job (.github/actions/publish-inputs).
       - name: The FFmpeg trees, emscripten and the FFmpeg source
@@ -304,6 +362,8 @@ jobs:
   attest:
     name: signed build attestation of the files to publish
     needs: [check-version, publish-library]
+    # A status function, because the tests job can be skipped (see publish-library).
+    if: ${{ !cancelled() && needs.publish-library.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -332,6 +392,7 @@ jobs:
   upload:
     name: the attested files → Maven Central
     needs: [check-version, attest]
+    if: ${{ !cancelled() && needs.attest.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 90
     permissions:
@@ -345,8 +406,12 @@ jobs:
             ~/Library/Caches/JetBrains/Kotlin
             ~/.konan
           key: kotlin-toolchain-publish-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          # Releases are weeks apart, so this cache is usually gone by then. The cache of CI's macOS
+          # ratchets job holds the same two folders and stays warm, which saves most downloads.
           restore-keys: |
+            kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
             kotlin-toolchain-publish-
+            kotlin-toolchain-macos-arm64-
       - name: The FFmpeg trees, emscripten and the FFmpeg source
         uses: ./.github/actions/publish-inputs
         with:
@@ -428,6 +493,7 @@ jobs:
   jni-symbols:
     name: the JNI debug symbols → the GitHub release
     needs: [check-version, upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
