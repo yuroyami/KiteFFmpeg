@@ -108,7 +108,13 @@ class DesktopJniTest {
         val publishes = workflow.lines().filter { "./kotlin publish " in it }
         assertEquals(5, publishes.size, "the comment, the attested publish, the upload and its two checks")
         val modules = DesktopJni.PLATFORMS.map { DesktopJni.moduleName(it) } + DesktopJni.AGGREGATE_MODULE
-        publishes.forEach { line -> modules.forEach { assertTrue("-m $it " in "$line ", "a publish leaves out $it: $line") } }
+        // The upload job takes its modules from KITE_MODULES and leaves out only those that Central
+        // already serves, so that list must name every module, and its three publishes must use it.
+        val (fromList, named) = publishes.partition { "\"\${args[@]}\"" in it }
+        assertEquals(3, fromList.size, "the upload and its two checks build their modules from KITE_MODULES")
+        named.forEach { line -> modules.forEach { assertTrue("-m $it " in "$line ", "a publish leaves out $it: $line") } }
+        val list = workflow.lines().single { it.trimStart().startsWith("KITE_MODULES:") }
+        modules.forEach { assertTrue(" $it " in "$list ", "KITE_MODULES leaves out $it") }
         assertTrue("./kotlin do checkDesktopJni" in workflow, "the release does not run checkDesktopJni")
     }
 
