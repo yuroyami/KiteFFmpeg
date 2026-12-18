@@ -17,6 +17,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -228,15 +230,18 @@ abstract class AsyncRuntimeContract {
 
     /**
      * Runs [body] for each runtime, off the test's virtual clock: the byte sources wait in real
-     * time, and a virtual timeout would fire while they do.
+     * time, and a virtual timeout would fire while they do. [limitMillis] bounds each runtime.
      */
-    internal fun eachRuntime(body: suspend CoroutineScope.(name: String, runtime: AsyncMediaRuntime) -> Unit): TestResult = runTest {
+    internal fun eachRuntime(
+        limitMillis: Long = 30_000,
+        body: suspend CoroutineScope.(name: String, runtime: AsyncMediaRuntime) -> Unit,
+    ): TestResult = runTest(timeout = limitMillis.milliseconds * 2 + 30.seconds) {
         if (!backendReady()) return@runTest
         withContext(Dispatchers.Default) {
             for ((name, create) in runtimes()) {
                 val runtime = create()
                 try {
-                    withTimeout(30_000) { body(name, runtime) }
+                    withTimeout(limitMillis) { body(name, runtime) }
                 } finally {
                     runtime.close()
                 }
@@ -693,6 +698,7 @@ abstract class AsyncRuntimeContract {
     ): LiveCutRun = runtime.openLive(server).useAsync { source ->
         assertEquals(null, source.info.durationMicros, "$name: a live playlist has a length")
         assertTrue(source.recoversFromCancel, "$name: a live playlist does not recover")
+        liveStep(name, "cut run open")
         source.openPacketReader(source.info.streams).useAsync { reader ->
             var before = 0
             // The open reads segments too, so a trap is armed only once the source is open.
@@ -706,22 +712,31 @@ abstract class AsyncRuntimeContract {
                 }
             }
             cut(source)
+            liveStep(name, "cut run cut after $before packets")
             val error = withTimeout(10_000) { failed.await() }
             val state = source.readState
+            liveStep(name, "cut run read failed")
             reader.seek(LiveHlsServer.SEEK_MICROS)
-            LiveCutRun(before, error, state, reader.facts(LiveHlsServer.AFTER))
+            liveStep(name, "cut run seeked")
+            LiveCutRun(before, error, state, reader.facts(LiveHlsServer.AFTER)).also { liveStep(name, "cut run read on") }
         }
     }
 
     /** Reads [before] packets of a live playlist, then seeks and reads on, with no cut. */
-    private suspend fun livePlainRun(runtime: AsyncMediaRuntime, before: Int): List<String> =
+    private suspend fun livePlainRun(name: String, runtime: AsyncMediaRuntime, before: Int): List<String> =
         runtime.openLive(LiveHlsServer()).useAsync { source ->
+            liveStep(name, "plain run open")
             source.openPacketReader(source.info.streams).useAsync { reader ->
                 assertEquals(before, reader.facts(before).size, "the plain run ended early")
+                liveStep(name, "plain run read $before packets")
                 reader.seek(LiveHlsServer.SEEK_MICROS)
-                reader.facts(LiveHlsServer.AFTER)
+                liveStep(name, "plain run seeked")
+                reader.facts(LiveHlsServer.AFTER).also { liveStep(name, "plain run read on") }
             }
         }
+
+    /** One line per phase of a live run; the browser runner prints them, with times, for a slow test. */
+    private fun liveStep(name: String, step: String) = println("live $name: $step")
 
     private fun assertLiveRecovery(name: String, run: LiveCutRun, plain: List<String>) {
         assertIs<FFmpegError.ReadCancelled>(run.error, "$name: the cut read")
@@ -732,7 +747,7 @@ abstract class AsyncRuntimeContract {
 
     /** A cut while FFmpeg waits for the next load of a live playlist (#299). */
     @Test
-    fun aLivePlaylistRecoversFromACutInTheWaitForTheNextLoad() = eachRuntime { name, runtime ->
+    fun aLivePlaylistRecoversFromACutInTheWaitForTheNextLoad() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server) { source ->
             // The second load holds the window, so FFmpeg waits half a target duration for the next.
@@ -741,17 +756,25 @@ abstract class AsyncRuntimeContract {
             assertTrue(!server.loaded[2].isCompleted, "$name: the third load came before the cut")
             source.cancelRead()
         }
-        assertLiveRecovery(name, run, livePlainRun(runtime, run.before))
+        assertLiveRecovery(name, run, livePlainRun(name, runtime, run.before))
     }
 
     /** A cut while a segment read of a live playlist waits for bytes (#299). */
     @Test
-    fun aLivePlaylistRecoversFromACutInASegmentRead() = eachRuntime { name, runtime ->
+    fun aLivePlaylistRecoversFromACutInASegmentRead() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server, arm = { server.parkNextSegment = true }) { source ->
             withTimeout(10_000) { server.parked.await() }
             source.cancelRead()
         }
-        assertLiveRecovery(name, run, livePlainRun(runtime, run.before))
+        assertLiveRecovery(name, run, livePlainRun(name, runtime, run.before))
+    }
+
+    private companion object {
+        /**
+         * A live run waits for FFmpeg's playlist reloads in real time, about 8 s on a desktop. Safari
+         * on the CI runner took longer than 30 s with timers on time, so the live tests get 90 s.
+         */
+        const val LIVE_LIMIT_MILLIS = 90_000L
     }
 }

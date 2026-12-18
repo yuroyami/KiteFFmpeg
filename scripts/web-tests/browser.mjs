@@ -49,6 +49,14 @@ setInterval(() => {
   lateMax = Math.max(lateMax, now - beat - 100);
   beat = now;
 }, 100);
+// The console lines of the running test, with their time, for the report of a slow or failed test.
+let testStart = performance.now();
+let lines = [];
+const log = console.log.bind(console);
+console.log = (...args) => {
+  if (lines.length < 200) lines.push(((performance.now() - testStart) / 1000).toFixed(1) + " s " + args.join(" "));
+  log(...args);
+};
 const root = { name: "", children: [], skipped: false };
 let current = root;
 function suite(name, body, skipped) {
@@ -69,16 +77,19 @@ async function run(node, prefix) {
     const name = prefix ? prefix + "." + child.name : child.name;
     if (child.children) { await run(child, name); continue; }
     if (child.skipped) { counts.ignored++; continue; }
-    const start = performance.now();
+    testStart = performance.now();
     lateMax = 0;
+    lines = [];
+    let failed = false;
     try { await child.body(); counts.passed++; }
-    catch (error) { counts.failed++; await report("Failed " + name + ": " + (error?.stack ?? error)); }
+    catch (error) { failed = true; counts.failed++; await report("Failed " + name + ": " + (error?.stack ?? error)); }
     // A slow test is the first thing to read when a browser on a busy machine hits a timeout.
-    const seconds = (performance.now() - start) / 1000;
+    const seconds = (performance.now() - testStart) / 1000;
     if (seconds >= 5) {
       await report("Slow " + name + ": " + seconds.toFixed(1) + " s, a 100 ms timer came up to " +
         (lateMax / 1000).toFixed(1) + " s late");
     }
+    if ((failed || seconds >= 5) && lines.length > 0) await report("  " + lines.join("\\n  "));
   }
 }
 try {
