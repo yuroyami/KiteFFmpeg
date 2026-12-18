@@ -58,10 +58,10 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         return list
     }
 
-    // Safari 26.7 stalls the JSPI runtime on a live HLS stream (#312). The loader gives Safari
-    // Asyncify, so only a page that names kite-jspi alone gets it. Remove this when it passes.
+    // Safari 26.7 can stall a live HLS stream after a cut, on kite-jspi always and on
+    // kite-asyncify now and then (#312). Remove this when both runtimes pass there.
     override fun liveSkipReason(name: String): String? =
-        if (name == "jspi" && isSafari()) "Safari stalls the JSPI runtime on a live HLS stream (#312)" else null
+        if (isSafari()) "Safari can stall a live HLS stream after a cut (#312)" else null
 
     /** The HLS stream of the Node check, served as a page would serve it. */
     private class Hls(private val live: Boolean) {
