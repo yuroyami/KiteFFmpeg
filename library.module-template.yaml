@@ -13,8 +13,8 @@ settings:
     version: 2.5.0
   jvm:
     jdk:
-      version: 21
-    # Built with JDK 21, published as Java 11 bytecode against the Java 11 API,
+      version: 25
+    # Built with JDK 25, published as Java 11 bytecode against the Java 11 API,
     # so an app on Java 11 or 17 can load the jar.
     release: 11
   publishing:

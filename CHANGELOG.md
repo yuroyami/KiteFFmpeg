@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `kiteffmpeg` depends on kotlinx.coroutines 1.12.0-rc01, up from 1.11.0.
+
 ### Fixed
 
 - The desktop loader no longer follows a symbolic link at the name of its library folder. On a

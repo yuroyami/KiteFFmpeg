@@ -1,5 +1,5 @@
 [versions]
-coroutines = "1.11.0"
+coroutines = "1.12.0-rc01"
 atomicfu = "0.33.0"
 
 [libraries]

@@ -37,7 +37,7 @@ KiteFFmpeg is a Kotlin Multiplatform binding to FFmpeg's libav\* libraries, with
 
 ## Build prerequisites
 
-- **No JDK and no Gradle.** `./kotlin` downloads JDK 21 itself. The Android platforms need the Android SDK in `ANDROID_HOME`, and the Android JNI libraries need the NDK in `ANDROID_NDK_HOME`.
+- **No JDK and no Gradle.** `./kotlin` downloads JDK 25 itself. The Android platforms need the Android SDK in `ANDROID_HOME`, and the Android JNI libraries need the NDK in `ANDROID_NDK_HOME`.
 - **FFmpeg**: the fastest path on a dev machine is a system install:
   - macOS: `brew install ffmpeg`
   - Linux: the apt packages do not link (see [Building from source](docs/building-from-source.md#where-the-build-finds-ffmpeg)). Unzip this repository's `ffmpeg-<version>-lgpl-linux-x64.zip` release asset (or the `linux-arm64` one) under `native-libs/lgpl/linux-x64/`, which is what CI does.
