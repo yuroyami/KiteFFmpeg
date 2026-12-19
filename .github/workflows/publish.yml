@@ -457,7 +457,7 @@ jobs:
           . scripts/test-signing-key.sh
           read -ra modules <<< "$UPLOAD"
           args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenLocal "${args[@]}"
+          ./kotlin publish mavenLocal --non-transitive "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
           # The attested lines of the modules to upload. An artifact named like a module belongs to
           # that module, and kiteffmpeg publishes all the others, one for each platform.
@@ -509,7 +509,7 @@ jobs:
           fi
           read -ra modules <<< "$UPLOAD"
           args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenCentral "${args[@]}"
+          ./kotlin publish mavenCentral --non-transitive "${args[@]}"
       # The same comparison once more, after the upload, from an emptied Maven Local. With the
       # release input off, a failure here means: drop the deployment on the portal.
       - name: The uploaded files are the attested ones
@@ -525,7 +525,7 @@ jobs:
           mv "$HOME/.m2/repository/io/github/yuroyami" "${RUNNER_TEMP}/before-upload"
           read -ra modules <<< "$UPLOAD"
           args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
-          ./kotlin publish mavenLocal "${args[@]}"
+          ./kotlin publish mavenLocal --non-transitive "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-again.sha256"
           if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-again.sha256"; then
             echo "::error::the build gave other bytes after the upload than the attested ones" >&2
