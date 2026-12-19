@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The desktop loader no longer follows a symbolic link at the name of its library folder. On a
+  machine where users share the temporary folder, another account could plant a link there and
+  make the JVM write and load the JNI libraries through it. The loader now refuses such a link
+  and extracts into a private temporary folder instead.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

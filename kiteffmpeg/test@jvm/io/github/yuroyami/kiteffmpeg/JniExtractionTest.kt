@@ -84,4 +84,31 @@ class JniExtractionTest {
             victim.deleteRecursively()
         }
     }
+
+    /**
+     * Another account can plant a link with the folder's own name, pointing at a folder of this
+     * user's with mode 0700. The extraction must refuse it and fall back, not check, write and
+     * load through it.
+     */
+    @Test
+    fun aPlantedLinkWithTheFolderNameIsRefused() = withRoot { root ->
+        val name = withNewRoot { probe -> assertNotNull(JniExtraction.extract(probe, bundle)).name }
+        val victim = Files.createTempDirectory("jni-extraction-victim").toFile()
+        try {
+            if ("posix" in victim.toPath().fileSystem.supportedFileAttributeViews()) {
+                assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(victim.toPath())))
+            }
+            Files.createSymbolicLink(File(root, name).toPath(), victim.toPath())
+            val extracted = JniExtraction.extract(root, bundle)
+            assertEquals(null, extracted, "the extraction took a planted link as its folder")
+            assertEquals(emptyList(), victim.list()!!.toList(), "the extraction wrote through a planted link")
+        } finally {
+            victim.deleteRecursively()
+        }
+    }
+
+    private fun <T> withNewRoot(block: (File) -> T): T {
+        val root = Files.createTempDirectory("jni-extraction-probe").toFile()
+        try { return block(root) } finally { root.deleteRecursively() }
+    }
 }

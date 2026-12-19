@@ -73,11 +73,16 @@ internal object JniExtraction {
      * Makes [directory] if it is missing and says whether this process may use it: on a POSIX
      * system only when this user owns it and nobody else can write to it, because the temporary
      * folder is shared between users.
+     *
+     * No check follows a link. Another account can plant a link with this name in a shared /tmp,
+     * point it at a folder of this user's while the check runs, and at its own folder before the
+     * load. A real folder that this user owns cannot be swapped by another account in a sticky
+     * /tmp, so the writes and the load stay in the folder that was checked.
      */
     private fun ownedDirectory(directory: File): Boolean {
         val path = directory.toPath()
         val posix = "posix" in path.fileSystem.supportedFileAttributeViews()
-        if (!directory.isDirectory) {
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
             val _ = runCatching {
                 if (posix) {
                     Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
@@ -85,12 +90,12 @@ internal object JniExtraction {
                     Files.createDirectory(path)
                 }
             }
-            if (!directory.isDirectory) return false
+            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return false
         }
         if (!posix) return true
         return runCatching {
-            val owner = Files.getOwner(path).name
-            val permissions = PosixFilePermissions.toString(Files.getPosixFilePermissions(path))
+            val owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name
+            val permissions = PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS))
             owner == System.getProperty("user.name") && permissions.substring(3) == "------"
         }.getOrDefault(false)
     }
