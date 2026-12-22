@@ -98,6 +98,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_start_time
 import kotlinx.coroutines.flow.Flow
 import kotlin.js.JsAny
+import kotlin.time.TimeSource
 
 /**
  * An open container, over the codec module.
@@ -367,6 +368,7 @@ public actual class MediaSource internal constructor(
         // commonMain KDoc promises.
         val skippedBefore = corruptDataSkipped
         val declaredByIndex = streams.associateBy { it.index }
+        var busySince = TimeSource.Monotonic.markNow()
         // Every frame leaves through here so the FIRST one of each stream can be compared against
         // what the container declared. The stream comes from the loop, never from the frame: asking
         // the frame would mean reading its info on every frame, which is a dozen calls back across
@@ -377,6 +379,7 @@ public actual class MediaSource internal constructor(
             declaredByIndex[streamIndex]?.let { declared -> divergences.observe(declared) { frame.info } }
             // A frame a cancelled collector cannot receive is closed there (#199).
             handOver(frame)
+            busySince = letEventsRun(busySince)
             return frame
         }
         var reader: PacketReader? = null
@@ -387,6 +390,7 @@ public actual class MediaSource internal constructor(
             streams.forEach { decoders[it.index] = openDecoder(it, corruptData = corruptData) }
             val live = openPacketReader(streams).also { reader = it }
             while (true) {
+                busySince = letEventsRun(busySince)
                 val packet = live.read()
                 if (packet == null) {
                     // Drain every decoder before finishing: frames can still be queued inside them.
@@ -486,7 +490,9 @@ public actual class MediaSource internal constructor(
                     frame.close()
                 }
             }
+            var busySince = TimeSource.Monotonic.markNow()
             while (true) {
+                busySince = letEventsRun(busySince)
                 val packet = liveReader.read() ?: break
                 packet.use { p ->
                     while (!liveDecoder.send(p)) next()?.let { return it }

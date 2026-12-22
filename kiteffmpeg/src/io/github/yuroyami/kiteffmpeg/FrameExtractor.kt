@@ -5,8 +5,12 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.TimeSource
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /**
  * Extracts frames of one stream at many times, with one demuxer cursor and one decoder (#261).
@@ -35,7 +39,14 @@ public class FrameExtractor internal constructor(
     private val reader: PacketReader,
     private val decoder: StreamDecoder,
 ) : AutoCloseable {
-    /** Held for every call, so [close] waits for an [extract] in flight. Nothing inside suspends. */
+    /** Held for one whole [extract], so a second one waits for it. */
+    private val turn = Mutex()
+
+    /**
+     * Held for every step of a call, so [close] waits for the step in flight. Nothing inside
+     * suspends. On the web a long [extract] is several steps, with turns of the event loop between
+     * them; elsewhere it is one.
+     */
     private val lock = SynchronizedObject()
     private var closed = false
 
@@ -78,12 +89,23 @@ public class FrameExtractor internal constructor(
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun extract(atMicros: Long): Frame {
         val context = currentCoroutineContext()
-        return synchronized(lock) {
-            check(!closed) { "FrameExtractor is closed" }
-            val last = lastMicros
-            val decodeOn = last != null && !draining && atMicros > last && atMicros - last <= DECODE_ON_MICROS
-            if (!decodeOn) reposition(atMicros)
-            walkTo(atMicros, context)
+        return turn.withLock {
+            var busySince = TimeSource.Monotonic.markNow()
+            var found = synchronized(lock) {
+                check(!closed) { "FrameExtractor is closed" }
+                val last = lastMicros
+                val decodeOn = last != null && !draining && atMicros > last && atMicros - last <= DECODE_ON_MICROS
+                if (!decodeOn) reposition(atMicros)
+                walkTo(atMicros, context, busySince)
+            }
+            while (found == null) {
+                busySince = letEventsRun(busySince)
+                found = synchronized(lock) {
+                    check(!closed) { "FrameExtractor is closed" }
+                    walkTo(atMicros, context, busySince)
+                }
+            }
+            found
         }
     }
 
@@ -106,10 +128,12 @@ public class FrameExtractor internal constructor(
         walked = 0
     }
 
-    private fun walkTo(atMicros: Long, context: CoroutineContext): Frame {
+    /** The frame at [atMicros], or null when the page's events must run before the walk goes on. */
+    private fun walkTo(atMicros: Long, context: CoroutineContext, busySince: ValueTimeMark): Frame? {
         while (true) {
             context.ensureActive()
             matching(atMicros)?.let { return it }
+            if (eventsWait(busySince)) return null
             if (decoder.isDrained) {
                 lastMicros = null
                 throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}µs (beyond end of stream?)"))

@@ -143,6 +143,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `VideoEncoderSpec.color` declares, also when the frame already has the encoder's pixel format
   (#383). A BT.601 source written as BT.709 kept its BT.601 samples under the new tag. A VA-API or
   VideoToolbox encoder gets the declared colour for the pictures that are uploaded to it too (#420).
+- Web: a long `decodedFrames`, `decodeStreams`, `extractFrame` or `FrameExtractor.extract` lets the page
+  work about every 50 ms, so the page answers and a `withTimeout` or a cancel stops the decode (#339).
+  Before, the page froze until the decode ended.
 
 ## [0.8.0] - 2026-12-18
 

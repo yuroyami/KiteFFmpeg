@@ -195,6 +195,10 @@ sandbox of the Mac App Store was not examined.
 `false`. The web module is single-threaded and opens no address by itself. Every byte comes from a
 `MediaByteSource` of yours, as [Decoding frames](decoding.md) describes.
 
+Everything runs on the one thread that calls it. A decode in a page takes that thread for up to about
+50 ms at a time, then lets the page paint and answer events. For smooth playback, decode in a Web Worker,
+or use the [asynchronous runtime](async-byte-io.md), whose reads wait without the thread.
+
 The memory of the module grows and never shrinks. On a page's main thread, a source is copied into it,
 up to 512 MiB. After a large file, close everything and call `KiteFFmpegWeb.unload()`, which lets the
 browser take the memory back. The next `load()` starts a new module. In a Web Worker, the end of the
