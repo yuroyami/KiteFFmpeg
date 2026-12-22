@@ -293,7 +293,6 @@ internal object Internals {
     private external fun nativeFrameSampleAspectRatio(token: Long): Long
     private external fun nativeFrameIsHardware(token: Long): Boolean
     private external fun nativeFrameHwDownload(source: Long, destination: Long): Int
-    private external fun nativeFrameHwVideoToolbox(destination: Long, swFormat: Int, width: Int, height: Int): Int
     private external fun nativeFrameHwUpload(like: Long, source: Long, destination: Long): Int
     private external fun nativeFrameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int): Int
     private external fun nativeFrameDoviMetadata(token: Long): IntArray?
@@ -581,22 +580,6 @@ internal object Internals {
     internal fun dictNext(token: Long, previous: Long) = checked { nativeDictNext(token, previous) }
     internal fun dictKey(token: Long) = checked { nativeDictKey(token) ?: "" }
     internal fun dictValue(token: Long) = checked { nativeDictValue(token) ?: "" }
-    internal fun readDictionary(token: Long): Map<String, String> {
-        if (token == 0L) return emptyMap()
-        val result = linkedMapOf<String, String>()
-        var entry = 0L
-        try {
-            while (true) {
-                entry = dictNext(token, entry)
-                if (entry == 0L) break
-                result[dictKey(entry)] = dictValue(entry)
-            }
-        } finally {
-            if (entry != 0L) borrowedRelease(entry, KIND_DICT_ENTRY)
-            borrowedRelease(token, KIND_DICT)
-        }
-        return result
-    }
     internal fun codecParType(token: Long) = checked { nativeCodecParType(token) }
     internal fun codecParId(token: Long) = checked { nativeCodecParId(token) }
     internal fun codecParBitrate(token: Long) = checked { nativeCodecParBitrate(token) }
@@ -725,7 +708,6 @@ internal object Internals {
     internal fun frameSampleAspectRatio(token: Long) = unpackRational(checked { nativeFrameSampleAspectRatio(token) })
     internal fun frameIsHardware(token: Long) = checked { nativeFrameIsHardware(token) }
     internal fun frameHwDownload(source: Long, destination: Long) = checked { nativeFrameHwDownload(source, destination) }
-    internal fun frameHwVideoToolbox(destination: Long, swFormat: Int, width: Int, height: Int) = checked { nativeFrameHwVideoToolbox(destination, swFormat, width, height) }
     internal fun frameHwUpload(like: Long, source: Long, destination: Long) = checked { nativeFrameHwUpload(like, source, destination) }
     internal fun frameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int) =
         checked { nativeFrameHwPool(destination, type, swFormat, width, height) }
@@ -773,11 +755,9 @@ internal object Internals {
         block().also { if (it == 0L) throw FFmpegException(FFmpegError.Internal("$label returned no native handle")) }
     }
 
-    internal const val KIND_CODEC = 1
     internal const val KIND_CODEC_PAR = 3
     internal const val KIND_DICT = 4
     internal const val KIND_DICT_ENTRY = 5
-    internal const val KIND_FILTER_CTX = 6
     internal const val KIND_STREAM = 11
     private const val JVM_OK = 0
     private const val JVM_UNSUPPORTED = -2
@@ -840,14 +820,6 @@ internal fun pixelFormatFromAv(value: Int): PixelFormat = if (value < 0) PixelFo
 internal fun pixelFormatToAv(format: PixelFormat): Int = Internals.pixelFormatValue(format.name)
 internal fun sampleFormatFromAv(value: Int): SampleFormat = if (value < 0) SampleFormat.None else Internals.sampleFormatName(value)?.let(::SampleFormat) ?: SampleFormat.None
 internal fun sampleFormatToAv(format: SampleFormat): Int = Internals.sampleFormatValue(format.name)
-internal fun mediaTypeFromAv(value: Int): MediaType = when (value) {
-    Internals.mediaTypeVideo -> MediaType.Video
-    Internals.mediaTypeAudio -> MediaType.Audio
-    Internals.mediaTypeSubtitle -> MediaType.Subtitle
-    Internals.mediaTypeData -> MediaType.Data
-    Internals.mediaTypeAttachment -> MediaType.Attachment
-    else -> MediaType.Unknown
-}
 internal actual fun rescaleQ(value: Long, source: Rational, destination: Rational): Long = Internals.rescaleQ(value, source, destination)
 
 /** Leaf actual performs only the platform-specific load. [Internals.identity] then runs the gate,

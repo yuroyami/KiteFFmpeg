@@ -79,4 +79,30 @@ class CheckJniRegistrationTaskTest {
         assertTrue(rows.size > 200, "only ${rows.size} rows parsed")
         assertEquals(emptyList(), JniRegistration.mismatches(rows, sources))
     }
+
+    private val bridge = """
+        internal object Internals {
+            private external fun nativeUsed(token: Long): Int
+            private external fun nativeInner(token: Long): Int
+            private external fun nativeUnused(token: Long): Int
+            /** Also see nativeUnused. */
+            internal fun used(token: Long) = checked { nativeUsed(token) } + inner(token)
+            internal fun inner(token: Long) = checked { nativeInner(token) }
+            internal fun unused(token: Long) = checked { nativeUnused(token) }
+            private inline fun <T> checked(block: () -> T): T = block()
+        }
+    """.trimIndent() + "\n"
+
+    @Test
+    fun aMethodThatNoCodeCallsIsReported() {
+        val methods = listOf("nativeUsed", "nativeInner", "nativeUnused")
+        assertEquals(listOf("nativeUnused"), JniBridge.unused(methods, bridge, listOf("val a = Internals.used(1) // Internals.unused(1)")))
+        assertEquals(emptyList(), JniBridge.unused(methods, bridge, listOf("val a = Internals.used(1) + Internals.unused(1)")))
+        assertEquals(methods, JniBridge.unused(methods, bridge, emptyList()))
+    }
+
+    @Test
+    fun theLibraryCallsEveryRealMethod() {
+        checkJniBridge(repoRoot.resolve("native/kitecodec-jni"), repoRoot.resolve("kiteffmpeg"))
+    }
 }

@@ -9,7 +9,7 @@ import io.github.yuroyami.kiteffmpeg.buildtools.CheckFFmpegRecipesTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckReleaseTargetMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckWasmBindingMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CompareCodecContractTask
-import io.github.yuroyami.kiteffmpeg.buildtools.checkJniRegistration
+import io.github.yuroyami.kiteffmpeg.buildtools.checkJniBridge
 import java.io.File
 import java.nio.file.Path
 import org.jetbrains.amper.plugins.ExecutionAvoidance
@@ -53,10 +53,10 @@ fun checkWasmBindingMirror(moduleDir: String, repoRoot: String) {
     }.check()
 }
 
-/** Fails when a C function that `methods.def` registers does not match its JNI descriptor. */
+/** Fails when a C function that `methods.def` registers does not match its JNI descriptor, or when the library calls it nowhere. */
 @TaskAction(ExecutionAvoidance.Disabled)
-fun checkJniRegistrationTable(repoRoot: String) {
-    checkJniRegistration(File(repoRoot, "native/kitecodec-jni"))
+fun checkJniRegistrationTable(moduleDir: String, repoRoot: String) {
+    checkJniBridge(File(repoRoot, "native/kitecodec-jni"), File(moduleDir))
 }
 
 /**

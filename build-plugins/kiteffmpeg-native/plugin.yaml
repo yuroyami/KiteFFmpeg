@@ -188,6 +188,7 @@ tasks:
 
   jniRegistration:
     action: !io.github.yuroyami.kiteffmpeg.plugin.checkJniRegistrationTable
+      moduleDir: ${module.rootDir}
       repoRoot: ${project.rootDir}
 
   ffmpegRefs:

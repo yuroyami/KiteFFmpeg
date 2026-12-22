@@ -3,7 +3,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 
 /**
  * Fails the build when a C function that `methods.def` registers does not take and return what
- * its JNI descriptor says.
+ * its JNI descriptor says, and when the library no longer calls a method that it registers.
  *
  * `RegisterNatives` stores each function as an untyped pointer, so the C compiler never compares
  * a function with its descriptor. A wrong argument count or type then builds cleanly and corrupts
@@ -18,11 +18,18 @@ open class CheckJniRegistrationTask : BuildStep() {
     /** The adapter's C files, which hold every registered function's definition. */
     val sources = ConfigurableFileCollection()
 
+    /** `Internals.jvm.kt`, which declares the methods. Unset, only the C half is checked. */
+    val bridge = RegularFileProperty()
+
+    /** The Kotlin files of the JVM and Android backends, which call the bridge. */
+    val callers = ConfigurableFileCollection()
+
     fun check() {
         val definitions = sources.files.filter { it.name.endsWith(".c") }.map { it.readText() }
         val rows = JniRegistration.rows(manifest.get().asFile.readText())
         if (rows.isEmpty()) throw BuildFailure("no KJ_METHOD rows parsed from ${manifest.get().asFile.path}")
         val problems = JniRegistration.mismatches(rows, definitions)
+        if (bridge.isPresent) checkBridge(rows)
         if (problems.isEmpty()) {
             logger.lifecycle("[KiteFFmpeg jni] ${rows.size} registered functions match their descriptors")
             return
@@ -31,6 +38,63 @@ open class CheckJniRegistrationTask : BuildStep() {
             appendLine("${problems.size} registered JNI function(s) do not match their descriptor in methods.def:")
             problems.forEach { appendLine("  $it") }
         })
+    }
+
+    private fun checkBridge(rows: List<JniRegistration.Row>) {
+        val source = bridge.get().asFile.readText()
+        val unused = JniBridge.unused(rows.map { it.name }, source, callers.files.map { it.readText() }) - TEST_ONLY
+        if (unused.isEmpty()) return
+        throw BuildFailure(
+            "${unused.size} JNI method(s) have no caller in the library: ${unused.joinToString()}. " +
+                "Remove each one from Internals.jvm.kt, methods.def and the C code.",
+        )
+    }
+
+    private companion object {
+        /** The count of live handles is for the leak checks of the tests. */
+        val TEST_ONLY = setOf("nativeLiveHandles")
+    }
+}
+
+/**
+ * Reads the Kotlin half of the bridge, `Internals.jvm.kt`, as text. Each method of `methods.def` is a
+ * private `external fun` there, with one wrapper that the rest of the library calls.
+ */
+object JniBridge {
+
+    private val MEMBER = Regex("""^    (?:@\w+ )*(?:(?:private|internal|inline|const|external) )*(fun|val|var|class|data class)(?: <\w+>)? (\w+)""", RegexOption.MULTILINE)
+    private val COMMENT = Regex("""/\*.*?\*/|//[^\n]*""", RegexOption.DOT_MATCHES_ALL)
+
+    /** One member of the `Internals` object. An `external fun` is a member without a body. */
+    private class Member(val name: String, val external: Boolean, val text: String)
+
+    private fun members(bridge: String): List<Member> {
+        val body = COMMENT.replace(bridge.substringAfter("internal object Internals {").substringBefore("\n}\n"), "")
+        val starts = MEMBER.findAll(body).toList()
+        return starts.mapIndexed { index, start ->
+            val end = starts.getOrNull(index + 1)?.range?.first ?: body.length
+            Member(start.groupValues[2], " external " in start.value, body.substring(start.range.first, end))
+        }
+    }
+
+    private fun mentions(text: String, name: String): Boolean = Regex("""\b$name\b""").containsMatchIn(text)
+
+    /**
+     * The methods of [methods] that nothing calls: [bridge] never reaches them from a wrapper that one
+     * of [callers] names as `Internals.<wrapper>` or `Internals::<wrapper>`. A wrapper that only an
+     * unused wrapper calls is unused.
+     */
+    fun unused(methods: List<String>, bridge: String, callers: List<String>): List<String> {
+        val members = members(bridge).filterNot { it.external }
+        val outside = COMMENT.replace(callers.joinToString("\n") + bridge.substringAfter("\n}\n"), "")
+        val named = Regex("""\bInternals(?:\.|::)(\w+)""").findAll(outside).map { it.groupValues[1] }.toSet()
+        val reached = members.filter { it.name in named }.toMutableList()
+        var next = 0
+        while (next < reached.size) {
+            val caller = reached[next++]
+            reached += members.filter { it !in reached && mentions(caller.text, it.name) }
+        }
+        return methods.filter { method -> reached.none { mentions(it.text, method) } }
     }
 }
 

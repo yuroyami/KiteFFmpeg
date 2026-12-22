@@ -49,6 +49,22 @@ fun checkJniRegistration(jniSources: File) {
     }.check()
 }
 
+/**
+ * [checkJniRegistration] and the Kotlin half of the bridge: a method that nothing in the library calls
+ * is refused. [moduleDir] is the folder of the kiteffmpeg module.
+ */
+fun checkJniBridge(jniSources: File, moduleDir: File) {
+    CheckJniRegistrationTask().apply {
+        manifest.set(jniSources.resolve("methods.def"))
+        sources.from(jniSources.listFiles().orEmpty().filter { it.isFile && it.extension == "c" }.sorted())
+        val kotlin = listOf("src@jvmAndAndroid", "src@jvm", "src@android")
+            .flatMap { moduleDir.resolve(it).walkTopDown().filter { file -> file.isFile && file.extension == "kt" }.toList() }
+        val declarations = kotlin.singleOrNull { it.name == "Internals.jvm.kt" } ?: throw BuildFailure("no Internals.jvm.kt under $moduleDir")
+        bridge.set(declarations)
+        callers.from(kotlin - declarations)
+    }.check()
+}
+
 /** The adapter sources of a JNI folder: its C files, its headers and `methods.def`. */
 fun jniTree(dir: File): List<File> =
     dir.listFiles().orEmpty().filter { it.isFile && (it.extension == "c" || it.extension == "h" || it.name == "methods.def") }.sorted()

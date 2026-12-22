@@ -326,15 +326,6 @@ JNIEXPORT jint JNICALL kj_frame_hw_download(JNIEnv *env, jclass cls, jlong src_t
     return (jint)ffkmp_frame_hw_download(src, dst);
 }
 
-/* One hardware frame from a new VideoToolbox pool, into the blank frame dst (#273). */
-JNIEXPORT jint JNICALL kj_frame_hw_videotoolbox(JNIEnv *env, jclass cls, jlong dst_token, jint sw_format, jint width, jint height)
-{
-    kc_frame *dst = (kc_frame *)kj_handle_get(env, dst_token, KJ_KIND_FRAME);
-    (void)cls;
-    if (dst == NULL) return -1;
-    return (jint)ffkmp_frame_hw_videotoolbox(dst, sw_format, width, height);
-}
-
 /* Fills the blank frame dst from a new hardware frame pool of the named device type (#218). */
 JNIEXPORT jint JNICALL kj_frame_hw_pool(JNIEnv *env, jclass cls, jlong dst_token, jstring type, jint sw_format, jint width, jint height)
 {

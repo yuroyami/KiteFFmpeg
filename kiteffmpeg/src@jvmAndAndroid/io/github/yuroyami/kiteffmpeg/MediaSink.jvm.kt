@@ -966,7 +966,7 @@ internal class SubtitleConversion(
 
 public actual class CopyStream internal constructor(
     private val sink: MediaSink,
-    private var streamToken: Long,
+    private val streamToken: Long,
     private val sourceTimeBase: Rational,
     internal val sourceIndex: Int,
     /** This stream's place in the sink's origin. */
@@ -998,7 +998,6 @@ public actual class CopyStream internal constructor(
     }
 
     internal fun writeCopyPacket(packet: Long): Unit = sink.withMuxLock {
-        check(streamToken != 0L) { "CopyStream is closed with its MediaSink" }
         sink.checkNotClosing()
         if (sink.isOriginSettled) {
             writeRebased(packet)
