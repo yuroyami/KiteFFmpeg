@@ -37,10 +37,10 @@ public object KiteFFmpegWeb {
     /**
      * Adopts a codec module the page has already instantiated.
      *
-     * This is the reliable way to supply it and the one a bundled application should use. A
-     * bundler rewrites `import(url)` at BUILD time, so [load] can fail with "Cannot find module"
-     * inside webpack, Vite or Rollup even though the file is served correctly. Loading the module
-     * from a plain `<script type="module">` on the page and handing it here has no such problem:
+     * Use it when Vite or Rollup bundles the application. Such a bundler can rewrite `import(url)` at
+     * BUILD time, and then [load] fails with "Cannot find module" even though the file is served
+     * correctly. webpack leaves the import of [load] alone. Loading the module from a plain
+     * `<script type="module">` on the page and handing it here works under every bundler:
      *
      * ```html
      * <script type="module">
@@ -101,8 +101,9 @@ public object KiteFFmpegWeb {
     /**
      * Fetches and instantiates the codec module at [url] itself.
      *
-     * Convenient when nothing bundles the page. Under a bundler prefer [attach], for the reason
-     * given there. Calling twice is a no-op rather than a second fetch, and so is calling again
+     * A relative address resolves against the page, wherever the script of the application is, and in
+     * a worker against the worker's own script. Node resolves it against the module that holds this
+     * code. Under Vite or Rollup prefer [attach], for the reason given there. Calling twice is a no-op rather than a second fetch, and so is calling again
      * while the first call is still loading: every call that overlaps it waits for that same
      * module. A call that stops waiting, because its coroutine was cancelled, leaves the load
      * running for the others, and a load that fails is forgotten, so the next call sends a new
@@ -115,20 +116,21 @@ public object KiteFFmpegWeb {
      */
     public suspend fun load(url: String = DEFAULT_URL) {
         if (isLoaded) return
+        val address = resolveAddress(url)
         // Stored before the first suspension, so a call that overlaps this one finds it. Every call
         // used to start its own fetch and instance and adopt only the first to land, and the
         // others cost their startup work and their memory for nothing (#132).
-        val running = inFlight ?: startLoad(url)
-        if (running.url != url) {
+        val running = inFlight ?: startLoad(address)
+        if (running.url != address) {
             throw IllegalStateException(
-                "a load of ${running.url} is still in flight, so $url was not fetched. The codec " +
+                "a load of ${running.url} is still in flight, so $address was not fetched. The codec " +
                     "module owns FFmpeg's global codec registry, so a page loads one: await the " +
                     "first load, or load the same address.",
             )
         }
         // A caller that stops waiting, because its coroutine was cancelled, leaves the load running for
         // the others, and the next load of the same address takes it up if none is left.
-        val loaded = awaitModule(url, running.module)
+        val loaded = awaitModule(address, running.module)
         if (inFlight === running) inFlight = null
         // Every caller of one load resumes with the same module, and the first to resume adopts
         // it. The page may also have attached one of its own meanwhile, which stays.
@@ -167,7 +169,7 @@ public object KiteFFmpegWeb {
     /**
      * Fetches one asynchronous codec module and creates a runtime that owns it. Every call
      * creates a new runtime with a module of its own, also for the same addresses. The page's
-     * module of [load] and [attach] is not used and not replaced.
+     * module of [load] and [attach] is not used and not replaced. Relative addresses resolve as in [load].
      *
      * The module is `kite-jspi` when the engine has JavaScript Promise Integration and
      * [artifacts] names one, and `kite-asyncify` otherwise. Safari is the exception: it gets
@@ -180,7 +182,7 @@ public object KiteFFmpegWeb {
      *   [FFmpegError.Io] when the module cannot be fetched or started, and the message names the address.
      */
     public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime {
-        val (url, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
+        val (named, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
             ?: throw FFmpegException(
                 FFmpegError.Unsupported(
                     0,
@@ -188,6 +190,7 @@ public object KiteFFmpegWeb {
                         "kite-asyncify address was given. Give WebAsyncCodecArtifacts an asyncifyUrl.",
                 ),
             )
+        val url = resolveAddress(named)
         // A caller cancelled here resumes at once. The instance that arrives later has no owner.
         return adoptAsync(awaitModule(url, fetchModule(url)), strategy)
     }
@@ -286,7 +289,7 @@ public object KiteFFmpegWeb {
     /** The address a [load] fetches and the module it will resolve to. */
     internal class InFlightLoad(val url: String, val module: Promise<JsAny>)
 
-    /** The conventional name emscripten writes beside the wasm, resolved against the page. */
+    /** The conventional name emscripten writes beside the wasm, resolved against the page as [load] says. */
     public const val DEFAULT_URL: String = "./kite.mjs"
 
     /**
@@ -411,6 +414,23 @@ private external fun isAsyncOwned(module: JsAny): Boolean
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun("(m) => { if (m.kiteAsyncOwned === true) return false; m.kiteAsyncOwned = true; return true; }")
 private external fun claimAsyncOwner(module: JsAny): Boolean
+
+/**
+ * [url] as a full address: against the page's base address, or the script of a worker. JavaScript
+ * resolves the address of an `import()` against the script that contains it, which can lie in another
+ * folder than the page (#345). Node, and a worker whose script is a blob, get [url] back.
+ */
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun(
+    """(url) => {
+        const base = typeof document === 'object' && document ? document.baseURI
+            : typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGlobalScope ? globalThis.location.href
+            : undefined;
+        if (!base) return url;
+        try { return new URL(url, base).href; } catch (notAnAddress) { return url; }
+    }""",
+)
+private external fun resolveAddress(url: String): String
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 // `webpackIgnore` matters: a bundler that sees a bare `import(url)` tries to resolve it at BUILD

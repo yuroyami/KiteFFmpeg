@@ -172,9 +172,9 @@ Each line is something that bit someone. Delete a line when it stops being true.
   export directly; a silent truncation there corrupts every timestamp.
 - Exporting all 196 binding entry points defeats dead-code elimination: the raw module is 4x
   bigger and the gzipped one only about 6% bigger, so judge web size gzipped.
-- Webpack rewrites a dynamic import at build time, so the loader fails inside a bundler with
-  "Cannot find module" even though the file serves; bundled applications use the attach path
-  instead.
+- A bundler can rewrite a dynamic import at build time, and the loader then fails with "Cannot find
+  module" even though the file serves. The `webpackIgnore` comment in `loadModule` stops webpack, and
+  it must stay. Nobody checked Vite and Rollup, so applications under those two use the attach path.
 - Without cross-origin isolation headers, importing the threaded artifact hangs rather than
   erroring, which is why the default artifact stays single-threaded and why a feature detect
   must run before the import.

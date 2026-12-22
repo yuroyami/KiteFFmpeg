@@ -114,8 +114,9 @@ let browserProcess;
 let stopSession = async () => {};
 let finished = false;
 let pageWasHidden = false;
+const missedOnce = new Set();
 const server = http.createServer((request, response) => {
-  const url = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  let url = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   if (request.method === "POST" && url === "/report") {
     let body = "";
     request.on("data", (chunk) => { body += chunk; });
@@ -146,6 +147,16 @@ const server = http.createServer((request, response) => {
     response.writeHead(200, { "content-type": "text/html" });
     response.end(page);
     return;
+  }
+  // An address under /404-first/ answers 404 to the first request of a script and then the file.
+  if (url.startsWith("/404-first/")) {
+    if (url.endsWith(".mjs") && !missedOnce.has(url)) {
+      missedOnce.add(url);
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    url = url.slice("/404-first".length);
   }
   const mount = mounts.find(([prefix]) => url.startsWith(prefix) || url === prefix.replace(/\/$/, ""));
   const file = mount && (mount[0].endsWith("/") ? path.join(mount[1], url.slice(mount[0].length)) : mount[1]);

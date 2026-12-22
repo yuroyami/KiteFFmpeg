@@ -142,12 +142,12 @@ WebAssembly module:
    artifact.
 2. Unpack it beside your page, so that the page serves `kite.mjs`, `kite.wasm` and `licenses/`.
    The page does not need the `META-INF/` folder of the jar.
-3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call. Under a bundler,
-   instantiate the module from a plain `<script type="module">` and pass it to
+3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call. Under Vite or
+   Rollup, instantiate the module from a plain `<script type="module">` and pass it to
    `KiteFFmpegWeb.attach()` instead.
 
 ```kotlin
-KiteFFmpegWeb.load()                 // fetches ./kite.mjs
+KiteFFmpegWeb.load()                 // fetches kite.mjs from beside the page
 check(FFmpeg.identity.isAcceptable)
 ```
 

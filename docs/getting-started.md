@@ -46,12 +46,18 @@ WebAssembly module:
 3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call.
 
 ```kotlin
-KiteFFmpegWeb.load()                 // fetches ./kite.mjs
+KiteFFmpegWeb.load()                 // fetches kite.mjs from beside the page
 check(FFmpeg.identity.isAcceptable)
 ```
 
-Under a bundler, instantiate the module from a plain `<script type="module">` and pass it to
-`KiteFFmpegWeb.attach()` instead. A call before the module loads throws `KiteFFmpegWeb.NotLoaded`.
+`load()` looks beside the page, wherever the script of your app is. Files in another folder need
+their address, as in `load("/codec/kite.mjs")`. In a worker, a relative address starts at the
+worker's own script. A download that fails throws `FFmpegException` with `FFmpegError.Io`, and the
+next call tries again. A call before the module loads throws `KiteFFmpegWeb.NotLoaded`.
+
+webpack leaves the import of `load()` alone. Vite and Rollup can rewrite it. Under one of them,
+instantiate the module from a plain `<script type="module">` and pass it to
+`KiteFFmpegWeb.attach()` instead.
 
 The web build reads, decodes and seeks. It cannot write a file, so a transcode, a remux and a
 filter graph throw `FFmpegError.Unsupported` there. [Decoding frames](decoding.md) explains how a

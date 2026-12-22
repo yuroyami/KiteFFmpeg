@@ -28,7 +28,10 @@ import kotlin.test.fail
  */
 class KiteFFmpegWebTest {
 
-    @BeforeTest fun start() = forgetCodecModule()
+    @BeforeTest fun start() {
+        forgetCodecModule()
+        newFactory()
+    }
 
     @AfterTest fun finish() = forgetCodecModule()
 
@@ -260,8 +263,9 @@ private fun countingModuleUrl(name: String, module: JsAny): String = countingMod
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun(
     """(name, module) => {
-        globalThis.__kiteFactory = { calls: 0, module: module, fails: false, held: false, waiting: [] };
-        const source = "export default () => { const f = globalThis.__kiteFactory; f.calls++; " +
+        const records = globalThis.__kiteFactories;
+        records[records.length - 1].module = module;
+        const source = "export default () => { const f = globalThis.__kiteFactories[" + (records.length - 1) + "]; f.calls++; " +
             "if (f.fails) return Promise.reject(new Error('the factory failed')); " +
             "if (!f.held) return f.module; " +
             "return new Promise((resolve) => f.waiting.push(resolve)); }";
@@ -269,6 +273,19 @@ private fun countingModuleUrl(name: String, module: JsAny): String = countingMod
     }""",
 )
 private external fun countingModuleUrlJs(name: String, module: JsAny): String
+
+/**
+ * A new record for this test. Its addresses name it by its index, because the import of an address can
+ * still run after the test that made it.
+ */
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun(
+    """() => {
+        globalThis.__kiteFactory = { calls: 0, module: null, fails: false, held: false, waiting: [] };
+        (globalThis.__kiteFactories ??= []).push(globalThis.__kiteFactory);
+    }""",
+)
+private external fun newFactory()
 
 /** An address whose module throws while it is first evaluated, and answers [module] afterwards. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)

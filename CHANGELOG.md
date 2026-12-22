@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `loadAsyncRuntime` throw `FFmpegException` with `FFmpegError.Io`, which names the address (#342). It
   was `IllegalStateException`, which is also the type of a cancellation. The next call sends a new
   request also in browsers that keep a failed import.
+- **Breaking:** on the web, a relative address in `KiteFFmpegWeb.load` and `WebAsyncCodecArtifacts`
+  resolves against the page, as the guides say, and in a worker against the worker's script (#345). It
+  resolved against the script that holds the Kotlin code. An app that keeps the module beside its
+  script, in another folder than the page, must name that address.
 
 ### Fixed
 

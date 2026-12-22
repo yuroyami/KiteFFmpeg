@@ -666,7 +666,7 @@ public actual class MediaSource internal constructor(
     public actual fun interrupt() {
         /* Single-threaded runtime: nothing can be blocked while this runs, so the flag only
            makes later calls fail fast, which is still the honest half of the contract. */
-        if (closed) return
+        if (closed || moduleFailed(module())) return
         ffkmp_fmt_interrupt(module(), context)
     }
 

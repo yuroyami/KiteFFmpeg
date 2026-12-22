@@ -99,7 +99,9 @@ def modules_config(require_modules):
         "required": require_modules,
     }
     mounts = [("/kite-web/", web), ("/kite-web-async/", web_async),
-              ("/kite-hls-fixture.json", ROOT / "native/kitecodec-web/tests/hls-fixture.json")]
+              ("/kite-hls-fixture.json", ROOT / "native/kitecodec-web/tests/hls-fixture.json"),
+              # Beside the page, where load() looks without an address. The tests' script is in /test/.
+              ("/kite.mjs", web / "kite.mjs"), ("/kite.wasm", web / "kite.wasm")]
     return config, served(web, "kite.mjs", "/kite-web/kite.mjs"), mounts
 
 
