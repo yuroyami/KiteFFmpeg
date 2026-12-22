@@ -48,6 +48,8 @@ import kotlin.js.JsAny
  */
 public class WebRgbaConverter : AutoCloseable {
 
+    /** The module that holds [buffer]. The page can load another one after a fault or an unload. */
+    private var home: JsAny? = null
     private var buffer: Int = 0
     private var capacity: Int = 0
     private var rgbaFormat: Int = UNRESOLVED
@@ -65,9 +67,10 @@ public class WebRgbaConverter : AutoCloseable {
      */
     public fun copyInto(frame: Frame, destination: JsAny): Boolean {
         check(!closed) { "this WebRgbaConverter is closed" }
-        val module = requireModule()
+        val module = frame.module()
         val source = frame.pointer
         if (source == 0) return false
+        moveTo(module)
 
         val width = ffkmp_frame_width(module, source)
         val height = ffkmp_frame_height(module, source)
@@ -96,6 +99,17 @@ public class WebRgbaConverter : AutoCloseable {
         }
     }
 
+    /** Gives the scratch buffer back and forgets the format when the frames come from another module. */
+    private fun moveTo(module: JsAny) {
+        val previous = home
+        if (previous === module) return
+        if (previous != null && buffer != 0) wasmFree(previous, buffer)
+        buffer = 0
+        capacity = 0
+        rgbaFormat = UNRESOLVED
+        home = module
+    }
+
     /**
      * Grows the scratch buffer when a bigger frame arrives, and never shrinks it back. A module out of
      * memory drops this frame like any other that cannot be drawn, and the next frame asks again.
@@ -116,7 +130,7 @@ public class WebRgbaConverter : AutoCloseable {
      */
     private fun resolveRgba(module: JsAny): Int {
         if (rgbaFormat != UNRESOLVED) return rgbaFormat
-        rgbaFormat = withCString("rgba") { name -> ffkmp_pix_fmt_from_name(module, name) }
+        rgbaFormat = withCString(module, "rgba") { name -> ffkmp_pix_fmt_from_name(module, name) }
         return rgbaFormat
     }
 
@@ -126,7 +140,9 @@ public class WebRgbaConverter : AutoCloseable {
         val held = buffer
         buffer = 0
         capacity = 0
-        if (held != 0) wasmFree(requireModule(), held)
+        val module = home
+        home = null
+        if (held != 0 && module != null) wasmFree(module, held)
     }
 
     private companion object {

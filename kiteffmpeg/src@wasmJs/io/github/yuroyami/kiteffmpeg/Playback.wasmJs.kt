@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_side_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_stream_index
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_unref
+import kotlin.js.JsAny
 
 /** FFmpeg's AV_NOPTS_VALUE, the sentinel a stream without timestamps carries. */
 private const val NOPTS: Long = Long.MIN_VALUE
@@ -44,8 +45,13 @@ public actual class Packet internal constructor(
     public actual val newPrograms: List<Program>? = null,
 ) : AutoCloseable {
 
+    /** The codec module that holds this packet, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
+
     /** True while [NativeLedger] counts this packet as live. */
-    private val counted: Boolean = WebReaper.watch(this, moduleInUseOrNull(), pointer, WebReaper.PACKET)
+    private val counted: Boolean = WebReaper.watch(this, owner, pointer, WebReaper.PACKET)
 
     /** A closed packet throws IllegalStateException, with the message the other backends use. */
     private fun alive(): Int {
@@ -54,13 +60,13 @@ public actual class Packet internal constructor(
     }
 
     public actual val timeBase: Rational get() = base
-    public actual val streamIndex: Int get() = ffkmp_packet_stream_index(requireModule(), alive())
-    public actual val pts: Long get() = ffkmp_packet_pts(requireModule(), alive())
-    public actual val dts: Long get() = ffkmp_packet_dts(requireModule(), alive())
-    public actual val duration: Long get() = ffkmp_packet_duration(requireModule(), alive())
-    public actual val isKeyframe: Boolean get() = ffkmp_packet_is_keyframe(requireModule(), alive()) != 0
-    public actual val sizeBytes: Int get() = ffkmp_packet_size(requireModule(), alive())
-    public actual val bytePosition: Long get() = ffkmp_packet_pos(requireModule(), alive())
+    public actual val streamIndex: Int get() = ffkmp_packet_stream_index(module(), alive())
+    public actual val pts: Long get() = ffkmp_packet_pts(module(), alive())
+    public actual val dts: Long get() = ffkmp_packet_dts(module(), alive())
+    public actual val duration: Long get() = ffkmp_packet_duration(module(), alive())
+    public actual val isKeyframe: Boolean get() = ffkmp_packet_is_keyframe(module(), alive()) != 0
+    public actual val sizeBytes: Int get() = ffkmp_packet_size(module(), alive())
+    public actual val bytePosition: Long get() = ffkmp_packet_pos(module(), alive())
     public actual val hasPts: Boolean get() = pts != NOPTS
     public actual val ptsMicros: Long? get() = pts.microsOrNull(base)
     public actual val dtsMicros: Long? get() = dts.microsOrNull(base)
@@ -69,13 +75,13 @@ public actual class Packet internal constructor(
     public actual val durationMicros: Long? get() = if (duration <= 0L) null else rescaleQ(duration, base, MICRO)
 
     public actual fun copy(): Packet {
-        val cloned = ffkmp_packet_clone(requireModule(), alive())
+        val cloned = ffkmp_packet_clone(module(), alive())
         if (cloned == 0) throw FFmpegException(FFmpegError.Internal("packet clone failed"))
         return Packet(cloned, base, newContainerTags, newStreamTags, newStreams, newPrograms)
     }
 
     public actual fun copyBytes(): ByteArray {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val size = ffkmp_packet_size(m, p)
         if (size <= 0) return ByteArray(0)
@@ -83,7 +89,7 @@ public actual class Packet internal constructor(
     }
 
     public actual fun copyInto(destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         checkPacketCopyRange(ffkmp_packet_size(m, p), destination, destinationOffset, offset, length)
         if (length == 0) return 0
@@ -93,7 +99,7 @@ public actual class Packet internal constructor(
     }
 
     public actual fun sideData(type: PacketSideDataType): ByteArray? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val code = sideDataCode(type)
         val size = ffkmp_packet_side_data(m, p, code, 0, 0)
@@ -115,7 +121,7 @@ public actual class Packet internal constructor(
         if (p != 0) {
             pointer = 0
             WebReaper.forget(this, WebReaper.PACKET, counted)
-            val m = requireModule()
+            val m = module()
             ffkmp_packet_unref(m, p)
             ffkmp_packet_free(m, p)
         }
@@ -139,12 +145,17 @@ public actual class PacketReader internal constructor(
     private val onClosed: () -> Unit = {},
 ) : AutoCloseable {
 
+    /** The codec module that holds this reader's container, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
+
     private var closed = false
 
     /** The packets of the streams FFmpeg added while this reader read, until the caller chooses (#151). */
     private val held = HeldPackets<Int>(
-        sizeOf = { ffkmp_packet_size(requireModule(), it) },
-        free = { packet -> requireModule().let { ffkmp_packet_unref(it, packet); ffkmp_packet_free(it, packet) } },
+        sizeOf = { ffkmp_packet_size(module(), it) },
+        free = { packet -> module().let { ffkmp_packet_unref(it, packet); ffkmp_packet_free(it, packet) } },
     )
 
     public actual fun read(): Packet? = readUsing { m, context, packet -> ffkmp_fmt_read_frame(m, context, packet) }
@@ -153,7 +164,7 @@ public actual class PacketReader internal constructor(
     internal inline fun readUsing(readFrame: (JsAny, Int, Int) -> Int): Packet? {
         check(!closed) { "PacketReader is closed" }
         lifetime.check("packet reader")
-        val m = requireModule()
+        val m = module()
         settleWaiting(seeking = false)
         held.next(wanted)?.let { (index, packet) -> return deliver(m, index, packet) }
         val eof = ffkmp_averror_eof(m)
@@ -231,7 +242,7 @@ public actual class PacketReader internal constructor(
     ) {
         check(!closed) { "PacketReader is closed" }
         lifetime.check("packet reader")
-        val m = requireModule()
+        val m = module()
         settleWaiting(seeking = true)
         val flags = when (direction) {
             SeekDirection.Backward -> ffkmp_avseek_flag_backward(m)
@@ -255,7 +266,7 @@ public actual class PacketReader internal constructor(
     internal inline fun rewindUsing(seekFile: (JsAny, Int, Long, Long, Long, Int) -> Int): Int {
         check(!closed) { "PacketReader is closed" }
         lifetime.check("packet reader")
-        val m = requireModule()
+        val m = module()
         settleWaiting(seeking = true)
         source.beginDemuxOperation()
         return seekFile(m, context, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
@@ -293,6 +304,11 @@ public actual class StreamDecoder internal constructor(
     private val corruptData: CorruptData = CorruptData.Skip,
 ) : AutoCloseable {
 
+    /** The codec module that holds this decoder, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
+
     /** The web build carries no hardware decoder, so it has no route. */
     internal actual val hardwareRoute: Int get() = HardwareRouteState.NONE
 
@@ -316,7 +332,7 @@ public actual class StreamDecoder internal constructor(
     }
 
     private var closed = false
-    private val frame: Int = ffkmp_frame_alloc(requireModule())
+    private val frame: Int = ffkmp_frame_alloc(module())
 
     private fun alive() {
         check(!closed) { "StreamDecoder is closed" }
@@ -325,7 +341,7 @@ public actual class StreamDecoder internal constructor(
 
     public actual fun send(packet: Packet?): Boolean {
         alive()
-        val m = requireModule()
+        val m = module()
         // A null packet is the drain signal. A CLOSED packet is a caller mistake, and reading its
         // raw pointer turned the second into the first: closing a packet and sending it began the
         // drain instead of failing, so a stream could end early and silently.
@@ -364,7 +380,7 @@ public actual class StreamDecoder internal constructor(
 
     public actual fun receive(): Frame? {
         alive()
-        val m = requireModule()
+        val m = module()
         val rc = ffkmp_codecctx_receive_frame(m, context, frame)
         // Only the codec's own EOF ends the stream, and only here. EAGAIN means "not yet", which
         // is the opposite answer and used to be indistinguishable from it.
@@ -387,7 +403,7 @@ public actual class StreamDecoder internal constructor(
 
     public actual fun flush() {
         alive()
-        ffkmp_codecctx_flush(requireModule(), context)
+        ffkmp_codecctx_flush(module(), context)
         corruptDataSkipped = 0L
         isDrained = false
     }
@@ -395,7 +411,7 @@ public actual class StreamDecoder internal constructor(
     public actual fun setSkipFrame(skip: io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip) {
         alive()
         requireSkippableStream(stream)
-        val m = requireModule()
+        val m = module()
         val rc = withCString(m, "skip_frame") { k -> withCString(m, skip.ff) { v -> ffkmp_codecctx_set_opt(m, context, k, v) } }
         if (rc < 0) throw FFmpegException(webAvError(m, rc, "av_opt_set ('skip_frame')"))
     }
@@ -403,7 +419,7 @@ public actual class StreamDecoder internal constructor(
     actual override fun close() {
         if (closed) return
         closed = true
-        val m = requireModule()
+        val m = module()
         if (frame != 0) ffkmp_frame_free(m, frame)
         // Unconditional: this context was allocated here with avcodec_alloc_context3, and closing
         // the container frees the format context and its streams, never a caller's codec context.

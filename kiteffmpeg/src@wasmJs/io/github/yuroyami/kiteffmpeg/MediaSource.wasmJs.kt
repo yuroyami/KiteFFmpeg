@@ -113,6 +113,11 @@ public actual class MediaSource internal constructor(
     metadata: Map<String, String>,
 ) : AutoCloseable {
 
+    /** The codec module that holds this source, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
+
     private var closed = false
 
     /** Cleared on close, checked by every reader and decoder that borrows this container. */
@@ -145,25 +150,25 @@ public actual class MediaSource internal constructor(
      * always were here, and then by every read.
      */
     internal val table: StreamTable by lazy {
-        val m = requireModule()
+        val m = module()
         val open = readStreams(m, alive())
         StreamTable(
             open,
             readPrograms(m, context, open),
-            readStamp = { ffkmp_fmt_layout_stamp(requireModule(), context) },
-            readCount = { ffkmp_fmt_nb_streams(requireModule(), context) },
-            readEntry = { index -> readStreamEntry(requireModule(), context, index) },
-            readPrograms = { streams -> readPrograms(requireModule(), context, streams) },
+            readStamp = { ffkmp_fmt_layout_stamp(module(), context) },
+            readCount = { ffkmp_fmt_nb_streams(module(), context) },
+            readEntry = { index -> readStreamEntry(module(), context, index) },
+            readPrograms = { streams -> readPrograms(module(), context, streams) },
         )
     }
 
     public actual val streams: List<StreamInfo> get() = table.streams
 
     public actual val durationMicros: Long?
-        get() = ffkmp_fmt_duration(requireModule(), alive()).takeIf { it > 0 }
+        get() = ffkmp_fmt_duration(module(), alive()).takeIf { it > 0 }
 
     public actual val formatName: String
-        get() = utf8OrNull(requireModule(), ffkmp_fmt_iformat_name(requireModule(), alive())).orEmpty()
+        get() = utf8OrNull(module(), ffkmp_fmt_iformat_name(module(), alive())).orEmpty()
 
     /** What the open read, replaced by each read that brings new container tags (#135). */
     private var tags: Map<String, String> = metadata
@@ -176,7 +181,7 @@ public actual class MediaSource internal constructor(
      * null when nothing changed (#135).
      */
     internal fun takeTagChanges(streamIndex: Int): TagChanges? {
-        val m = requireModule()
+        val m = module()
         val changes = ffkmp_fmt_take_tag_changes(m, context, streamIndex)
         if (changes == 0) return null
         val container = if (changes and TAGS_CONTAINER != 0) {
@@ -191,7 +196,7 @@ public actual class MediaSource internal constructor(
 
     public actual val chapters: List<Chapter>
         get() {
-            val m = requireModule()
+            val m = module()
             val context = alive()
             val count = ffkmp_fmt_chapter_count(m, context)
             if (count <= 0) return emptyList()
@@ -220,7 +225,7 @@ public actual class MediaSource internal constructor(
 
     /** Read once, at the first ask, because the payloads it comes from never change after the open. */
     public actual val matroska: MatroskaSegment? by lazy {
-        val m = requireModule()
+        val m = module()
         val context = alive()
         MatroskaReader.read(formatName) { name -> readExportedBytes(m, context, name) }
     }
@@ -237,17 +242,17 @@ public actual class MediaSource internal constructor(
     public actual val unusedOpenOptions: List<String> get() = unused
 
     public actual val startTimeMicros: Long
-        get() = ffkmp_fmt_start_time(requireModule(), alive()).takeIf { it != Long.MIN_VALUE } ?: 0L
+        get() = ffkmp_fmt_start_time(module(), alive()).takeIf { it != Long.MIN_VALUE } ?: 0L
 
     public actual val bitrateBps: Long?
-        get() = ffkmp_fmt_bit_rate(requireModule(), alive()).takeIf { it > 0L }
+        get() = ffkmp_fmt_bit_rate(module(), alive()).takeIf { it > 0L }
 
     // Read on demand like durationMicros: FFmpeg settles it while it finds the stream info (#134).
     public actual val durationOrigin: DurationOrigin?
-        get() = if (durationMicros == null) null else DurationOrigin.ofCode(ffkmp_fmt_duration_origin(requireModule(), alive()))
+        get() = if (durationMicros == null) null else DurationOrigin.ofCode(ffkmp_fmt_duration_origin(module(), alive()))
 
     public actual val isSeekable: Boolean
-        get() = ffkmp_fmt_is_seekable(requireModule(), alive()) != 0
+        get() = ffkmp_fmt_is_seekable(module(), alive()) != 0
 
     public actual val primaryVideo: StreamInfo? get() = TrackSelector.Default.selectVideo(streams)
     public actual val primaryAudio: StreamInfo? get() = TrackSelector.Default.selectAudio(streams, programs, primaryVideo)
@@ -292,7 +297,7 @@ public actual class MediaSource internal constructor(
     }
 
     private fun setStreamDiscardSelection(selected: Set<Int>) {
-        val m = requireModule()
+        val m = module()
         val live = alive()
         streams.forEach { info ->
             val stream = ffkmp_fmt_stream(m, live, info.index)
@@ -312,7 +317,7 @@ public actual class MediaSource internal constructor(
     /** Restores defaults before returning the demux-cursor lease. Safe after source close. */
     internal fun closePacketReader() {
         try {
-            if (!closed) setStreamDiscardSelection(streams.mapTo(HashSet()) { it.index })
+            if (!closed && !moduleFailed(module())) setStreamDiscardSelection(streams.mapTo(HashSet()) { it.index })
         } finally {
             endPacketReader()
         }
@@ -522,7 +527,7 @@ public actual class MediaSource internal constructor(
         hardware: HardwareAccel?,
         corruptData: CorruptData,
     ): StreamDecoder {
-        val m = requireModule()
+        val m = module()
         // Applied or refused, never ignored. Every parameter below used to be
         // accepted and dropped, so a caller who asked for a particular decoder, a particular
         // option, or hardware decoding ran something else and was never told.
@@ -607,7 +612,7 @@ public actual class MediaSource internal constructor(
 
     @KiteFFmpegLowLevelApi
     public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder {
-        val m = requireModule()
+        val m = module()
         require(stream.type == MediaType.Subtitle) { "Only subtitle streams can be decoded here, got ${stream.type}" }
         // The same identity rule the packet reader applies: a StreamInfo can be forged.
         table.requireOwn(stream)
@@ -637,7 +642,7 @@ public actual class MediaSource internal constructor(
     internal inline fun pauseUsing(readPause: (JsAny, Int) -> Int): Boolean {
         val context = alive()
         beginDemuxOperation()
-        val rc = readPause(requireModule(), context)
+        val rc = readPause(module(), context)
         if (rc < 0) throw demuxFailure(rc, "pausing the source")
         if (rc == 1) paused = true
         return rc == 1
@@ -650,7 +655,7 @@ public actual class MediaSource internal constructor(
         val context = alive()
         if (!paused) return false
         beginDemuxOperation()
-        val rc = readPlay(requireModule(), context)
+        val rc = readPlay(module(), context)
         if (rc < 0) throw demuxFailure(rc, "resuming the source")
         paused = false
         return true
@@ -660,15 +665,16 @@ public actual class MediaSource internal constructor(
         /* Single-threaded runtime: nothing can be blocked while this runs, so the flag only
            makes later calls fail fast, which is still the honest half of the contract. */
         if (closed) return
-        ffkmp_fmt_interrupt(requireModule(), context)
+        ffkmp_fmt_interrupt(module(), context)
     }
 
+    // A source whose module stopped with a fault can never read again, like a closed one.
     public actual val readState: ReadState
-        get() = if (closed) ReadState.Stopped else readStateOf(ffkmp_fmt_read_state(requireModule(), context))
+        get() = if (closed || moduleFailed(module())) ReadState.Stopped else readStateOf(ffkmp_fmt_read_state(module(), context))
 
     // Read at first use. An asynchronous runtime reads it in its lane, while the module is free (#284).
     public actual val recoversFromCancel: Boolean by lazy {
-        recoversFromCancel(formatName, ffkmp_fmt_is_seekable(requireModule(), context) != 0, durationMicros)
+        recoversFromCancel(formatName, ffkmp_fmt_is_seekable(module(), context) != 0, durationMicros)
     }
 
     public actual fun cancelRead() {
@@ -678,7 +684,7 @@ public actual class MediaSource internal constructor(
     /* Single-threaded runtime: nothing reads while this runs, so the cut only marks the next read. */
     internal actual fun cutRead() {
         if (closed) return
-        ffkmp_fmt_cut(requireModule(), context)
+        ffkmp_fmt_cut(module(), context)
     }
 
     /** What [releaseAtClose] registered, run after [close] frees the context. */
@@ -696,7 +702,7 @@ public actual class MediaSource internal constructor(
         closed = true
         // Before the context goes: every reader and decoder holding it raw must stop using it.
         lifetime.closed()
-        val m = requireModule()
+        val m = module()
         // Every step runs whichever one throws, as on the other backends (#112).
         val failures = CloseFailures()
         failures.run { closeInput(m, contextSlot) }
@@ -1091,8 +1097,9 @@ internal inline fun readRational(
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun(
-    "(m, out, readFn, seekFn, size, keys, values, n, unused) => " +
-        "m._ffkmp_fmt_open_input_io(out, 0, readFn, seekFn, BigInt(size), keys, values, n, unused, 0)",
+    "(m, out, readFn, seekFn, size, keys, values, n, unused) => { try { return " +
+        "m._ffkmp_fmt_open_input_io(out, 0, readFn, seekFn, BigInt(size), keys, values, n, unused, 0); }" +
+        " catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }",
 )
 private external fun openInputIo(
     module: kotlin.js.JsAny,
@@ -1112,8 +1119,9 @@ private external fun openInputIo(
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun(
-    "(m, out, readFn, seekFn, tagsFn, size, url, location, mime, opener, keys, values, n, unused) => " +
-        "m._ffkmp_fmt_open_input_io2(out, 0, readFn, seekFn, tagsFn, BigInt(size), url, location, mime, opener, keys, values, n, unused, 0)",
+    "(m, out, readFn, seekFn, tagsFn, size, url, location, mime, opener, keys, values, n, unused) => { try { return " +
+        "m._ffkmp_fmt_open_input_io2(out, 0, readFn, seekFn, tagsFn, BigInt(size), url, location, mime, opener, " +
+        "keys, values, n, unused, 0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }",
 )
 private external fun openInputIo2(
     module: kotlin.js.JsAny,

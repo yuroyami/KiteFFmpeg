@@ -76,6 +76,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   JVM and Android refused both. A name, a path, an address or an option with a NUL is refused with
   `FFmpegError.InvalidArgument`. Before, native and the web used the text in front of the NUL, so
   `MediaSource.open` could open another file, and the JVM answered `FFmpegError.Internal`.
+- Web: a codec module that stops with a trap, such as a call through a null function, throws
+  `FFmpegException` with `FFmpegError.Internal` (#337). Before, no `catch` and no `finally` ran, and no
+  coroutine of the page ran again. What the module held can still be closed, `KiteFFmpegWeb.isLoaded`
+  is false from then on, and `load` or `attach` takes a new module.
 
 ## [0.8.0] - 2026-12-18
 

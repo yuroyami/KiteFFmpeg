@@ -35,6 +35,19 @@ class GenerateWasmBindingTaskTest {
         assertEquals("void", byName.getValue("ffkmp_frame_free").returns)
     }
 
+    /** A trap must stop at the JavaScript of the external, because Kotlin/Wasm cannot catch one (#337). */
+    @Test
+    fun everyExternalCatchesATrapInJavaScript() {
+        val declarations = GenerateWasmBindingTask.parse(real).filterNot { it.name in GenerateWasmBindingTask.HAND_WRITTEN }
+        val externals = GenerateWasmBindingTask.kotlinBinding(declarations).lines().filter { it.startsWith("@JsFun(") }
+        assertEquals(declarations.size, externals.size)
+        externals.forEach { assertTrue("catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; }" in it, it) }
+        assertEquals(
+            "(m, a0) => { try { return m._ffkmp_packet_unref(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }",
+            GenerateWasmBindingTask.guardedCall("ffkmp_packet_unref", "a0"),
+        )
+    }
+
     /** A pointer return must not be mistaken for part of the name, which is what `*` invites. */
     @Test
     fun pointerReturnsDoNotSwallowTheName() {

@@ -56,5 +56,5 @@ private external fun hasLogSink(module: JsAny): Boolean
 private external fun addLogForwarder(module: JsAny, deliver: (Int, String, String) -> Unit): Int
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, fn, level) => m._ffkmp_log_set_sink(fn, level)")
+@JsFun("(m, fn, level) => { try { m._ffkmp_log_set_sink(fn, level); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 private external fun setLogSinkIn(module: JsAny, fn: Int, level: Int)

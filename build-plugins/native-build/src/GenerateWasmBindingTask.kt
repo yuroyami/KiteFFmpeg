@@ -123,13 +123,21 @@ open class GenerateWasmBindingTask : BuildStep() {
             declarations.forEach { d ->
                 val params = parameterTypes(d.parameters)
                 val args = params.indices.joinToString(", ") { "a$it" }
-                val jsArgs = if (args.isEmpty()) "" else ", $args"
                 val ktParams = params.mapIndexed { i, t -> "a$i: " + kotlinType(t) }
                 val signature = (listOf("module: JsAny") + ktParams).joinToString(", ")
                 appendLine()
-                appendLine("@JsFun(\"(m" + jsArgs + ") => m._" + d.name + "(" + args + ")\")")
+                appendLine("@JsFun(\"" + guardedCall(d.name, args) + "\")")
                 appendLine("internal external fun " + d.name + "(" + signature + "): " + kotlinType(d.returns))
             }
+        }
+
+        /**
+         * The JavaScript of one external. The `catch` is what keeps a trap in the module from passing
+         * through every Kotlin frame: `kiteFault` marks the module as failed and throws from Kotlin (#337).
+         */
+        fun guardedCall(name: String, args: String): String {
+            val parameters = if (args.isEmpty()) "(m)" else "(m, $args)"
+            return "$parameters => { try { return m._$name($args); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }"
         }
 
         /**

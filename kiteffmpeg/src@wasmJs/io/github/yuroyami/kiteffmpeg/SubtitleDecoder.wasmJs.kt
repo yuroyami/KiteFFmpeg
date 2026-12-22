@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect_rgba
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect_text
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_times
+import kotlin.js.JsAny
 
 @KiteFFmpegLowLevelApi
 public actual class SubtitleDecoder internal constructor(
@@ -18,6 +19,11 @@ public actual class SubtitleDecoder internal constructor(
     public actual val stream: StreamInfo,
     private val lifetime: SourceLifetime,
 ) : AutoCloseable {
+
+    /** The codec module that holds this decoder, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
     private var closed = false
 
     private fun alive() {
@@ -40,18 +46,18 @@ public actual class SubtitleDecoder internal constructor(
 
     /** Decodes the packet at [packetPointer], or drains when it is 0, and assembles the result. */
     private fun decodePointer(packetPointer: Int): Subtitle? =
-        decodeSubtitleInto(requireModule(), context) { m, slot -> ffkmp_subtitle_decode(m, context, packetPointer, slot) }
+        decodeSubtitleInto(module(), context) { m, slot -> ffkmp_subtitle_decode(m, context, packetPointer, slot) }
 
     public actual fun flush() {
         alive()
-        ffkmp_codecctx_flush(requireModule(), context)
+        ffkmp_codecctx_flush(module(), context)
     }
 
     actual override fun close() {
         if (closed) return
         closed = true
         // Unconditional, like StreamDecoder: the source's close never frees a caller's context.
-        ffkmp_codecctx_free(requireModule(), context)
+        ffkmp_codecctx_free(module(), context)
     }
 }
 

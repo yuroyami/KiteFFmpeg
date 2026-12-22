@@ -18,902 +18,902 @@ import kotlin.js.JsAny
  * to a surface that exists only because the codec lives in another wasm module.
  */
 
-@JsFun("(m, a0, a1) => m._ffkmp_log_capture_component(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_component(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_component(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_log_capture_message(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_message(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_message(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_subtitle_rect_text(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_subtitle_rect_text(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect_text(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m) => m._kc_ffmpeg_configuration()")
+@JsFun("(m) => { try { return m._kc_ffmpeg_configuration(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_ffmpeg_configuration(module: JsAny): Int
 
-@JsFun("(m, a0) => m._kc_ffmpeg_library_name(a0)")
+@JsFun("(m, a0) => { try { return m._kc_ffmpeg_library_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_ffmpeg_library_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._kc_verdict_name(a0)")
+@JsFun("(m, a0) => { try { return m._kc_verdict_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_verdict_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_id_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_id_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_id_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_dict_entry_key(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_dict_entry_key(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_dict_entry_key(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_dict_entry_value(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_dict_entry_value(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_dict_entry_value(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_iformat_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_iformat_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_iformat_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_pix_fmt_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_pix_fmt_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_pix_fmt_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_sample_fmt_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_sample_fmt_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_sample_fmt_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_strerror(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_strerror(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_strerror(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_find_decoder_by_id(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_find_decoder_by_id(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_find_decoder_by_id(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_find_decoder_by_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_find_decoder_by_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_find_decoder_by_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_find_encoder_by_id(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_find_encoder_by_id(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_find_encoder_by_id(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_find_encoder_by_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_find_encoder_by_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_find_encoder_by_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m) => m._ffkmp_averror_eagain()")
+@JsFun("(m) => { try { return m._ffkmp_averror_eagain(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_averror_eagain(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_averror_eof()")
+@JsFun("(m) => { try { return m._ffkmp_averror_eof(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_averror_eof(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_avseek_flag_any()")
+@JsFun("(m) => { try { return m._ffkmp_avseek_flag_any(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_avseek_flag_any(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_avseek_flag_backward()")
+@JsFun("(m) => { try { return m._ffkmp_avseek_flag_backward(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_avseek_flag_backward(module: JsAny): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_caption_decode(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_caption_decode(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_caption_decode(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Long, a4: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_caption_decoder_open(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_caption_decoder_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_caption_decoder_open(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_caption_decoder_open2(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_caption_decoder_open2(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_caption_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_first_pix_fmt(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_first_pix_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_first_pix_fmt(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_first_sample_fmt(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_first_sample_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_first_sample_fmt(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_id(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_id(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_id(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codec_id_by_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codec_id_by_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_id_by_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codec_supports_pix_fmt(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codec_supports_pix_fmt(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_supports_pix_fmt(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_add_content_light(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_add_content_light(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_add_content_light(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_add_fallback(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_add_fallback(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_add_fallback(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_add_mastering_display(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_add_mastering_display(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_add_mastering_display(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_channels(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_channels(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_frame_size(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_frame_size(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_frame_size(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_from_par(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_from_par(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_from_par(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_height(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_height(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_open(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_open(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_pix_fmt(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_pix_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_pix_fmt(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_receive_frame(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_receive_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_receive_frame(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_receive_packet(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_receive_packet(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_receive_packet(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_route_state(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_route_state(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_route_state(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_sample_rate(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_sample_rate(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_send_frame(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_send_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_send_frame(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_send_packet(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_send_packet(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_send_packet(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_set_ch_layout_mask(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_set_ch_layout_mask(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_ch_layout_mask(module: JsAny, a0: Int, a1: Long): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5) => m._ffkmp_codecctx_set_color(a0, a1, a2, a3, a4, a5)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5) => { try { return m._ffkmp_codecctx_set_color(a0, a1, a2, a3, a4, a5); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_color(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_set_opt(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_set_opt(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_opt(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_set_sample_aspect_ratio(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_use_d3d11va(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_use_d3d11va(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_d3d11va(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_use_hw_device(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_hw_device(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_hw_device(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_use_hw_frames(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_hw_frames(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_hw_frames(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_use_videotoolbox(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_use_videotoolbox(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_videotoolbox(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_use_videotoolbox_frames(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_videotoolbox_frames(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_videotoolbox_frames(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_width(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_width(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_width(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_audio_frame_samples(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_audio_frame_samples(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_audio_frame_samples(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_bit_depth(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_bit_depth(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_bit_depth(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_channels(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_channels(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_chroma_location(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_chroma_location(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_chroma_location(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_chroma_subsampling(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_chroma_subsampling(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_chroma_subsampling(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_codec_id(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_codec_id(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_codec_id(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_codec_type(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_codec_type(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_codec_type(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_color_primaries(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_color_primaries(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_color_primaries(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_color_range(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_color_range(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_color_range(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_color_space(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_color_space(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_color_space(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_color_transfer(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_color_transfer(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_color_transfer(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecpar_content_light(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_content_light(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_content_light(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_copy_display_matrix(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_copy_display_matrix(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_copy_display_matrix(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_copy_for_mux(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_copy_for_mux(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_copy_for_mux(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_dovi_config(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_dovi_config(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_dovi_config(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecpar_extradata(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_extradata(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_extradata(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_format(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_format(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_format(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_frame_cropping(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_frame_cropping(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_frame_cropping(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_from_context(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_from_context(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_from_context(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_height(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_height(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_level(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_level(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_level(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecpar_mastering_display(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_mastering_display(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_mastering_display(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_profile(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_profile(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_sample_rate(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_sample_rate(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_spherical(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_spherical(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_spherical(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecpar_stereo3d(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_stereo3d(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_stereo3d(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_width(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_width(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_width(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_component_names(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_component_names(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_component_names(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_component_options(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_component_options(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_component_options(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m) => m._ffkmp_disposition_attached_pic()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_attached_pic(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_attached_pic(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_comment()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_comment(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_comment(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_default()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_default(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_default(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_descriptions()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_descriptions(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_descriptions(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_forced()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_forced(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_forced(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_hearing_impaired()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_hearing_impaired(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_hearing_impaired(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_disposition_visual_impaired()")
+@JsFun("(m) => { try { return m._ffkmp_disposition_visual_impaired(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_disposition_visual_impaired(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_filter_exists(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_filter_exists(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_filter_exists(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6) => m._ffkmp_fmt_add_chapter(a0, a1, a2, a3, a4, a5, a6)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6) => { try { return m._ffkmp_fmt_add_chapter(a0, a1, a2, a3, a4, a5, a6); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_add_chapter(module: JsAny, a0: Int, a1: Long, a2: Long, a3: Long, a4: Int, a5: Int, a6: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_fmt_alloc_output2(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_alloc_output2(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_alloc_output2(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_fmt_alloc_output_io(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_alloc_output_io(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_alloc_output_io(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_chapter_count(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_chapter_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_chapter_count(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_fmt_chapter_get(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_chapter_get(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_chapter_get(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_cut(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_cut(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_cut(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_duration_origin(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_duration_origin(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_duration_origin(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_fmt_exported_bytes(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_fmt_exported_bytes(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_exported_bytes(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_find_stream_info(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_find_stream_info(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_find_stream_info(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_free_output(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_free_output(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_free_output(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_free_output_io(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_free_output_io(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_free_output_io(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_io_open(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_io_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_io_open(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_is_seekable(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_is_seekable(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_is_seekable(module: JsAny, a0: Int): Int
 
-@JsFun("(m) => m._ffkmp_fmt_nested_io_available()")
+@JsFun("(m) => { try { return m._ffkmp_fmt_nested_io_available(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_nested_io_available(module: JsAny): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_open_input(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_open_input(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_open_input(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6) => m._ffkmp_fmt_open_input2(a0, a1, a2, a3, a4, a5, a6)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6) => { try { return m._ffkmp_fmt_open_input2(a0, a1, a2, a3, a4, a5, a6); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_open_input2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => m._ffkmp_fmt_open_input_io2(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => { try { return m._ffkmp_fmt_open_input_io2(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_open_input_io2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Long, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_program_count(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_program_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_count(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_fmt_program_get(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_program_get(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_get(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_fmt_program_stream(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_program_stream(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_stream(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_read_frame(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_read_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_read_frame(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_read_pause(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_read_pause(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_read_pause(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_read_play(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_read_play(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_read_play(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_read_state(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_read_state(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_read_state(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5) => m._ffkmp_fmt_seek_file(a0, a1, a2, a3, a4, a5)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5) => { try { return m._ffkmp_fmt_seek_file(a0, a1, a2, a3, a4, a5); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_seek_file(module: JsAny, a0: Int, a1: Int, a2: Long, a3: Long, a4: Long, a5: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_fmt_seek_micros(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_seek_micros(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_seek_micros(module: JsAny, a0: Int, a1: Int, a2: Long): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_fmt_set_metadata(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_set_metadata(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_set_metadata(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_fmt_set_opt(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_set_opt(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_set_opt(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_take_tag_changes(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_take_tag_changes(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_take_tag_changes(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_write_frame(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_write_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_write_frame(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_write_header(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_write_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_write_header(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_write_trailer(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_write_trailer(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_write_trailer(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_a53_cc(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_a53_cc(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_a53_cc(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_channels(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_channels(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_chroma_location(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_chroma_location(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_chroma_location(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_color_primaries(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_color_primaries(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_color_primaries(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_color_range(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_color_range(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_color_range(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_color_trc(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_color_trc(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_color_trc(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_colorspace(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_colorspace(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_colorspace(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_content_light(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_content_light(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_content_light(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_copy_to_buffer(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_copy_to_buffer(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_copy_to_buffer(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_dovi_compose_prepare(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_dovi_compose_prepare(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_dovi_compose_prepare(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_frame_dovi_compose_rows(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_frame_dovi_compose_rows(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_dovi_compose_rows(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_dovi_metadata(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_dovi_metadata(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_dovi_metadata(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_dovi_rpu(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_dovi_rpu(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_dovi_rpu(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_fill_audio(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_fill_audio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_fill_audio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_fill_video(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_fill_video(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_fill_video(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_format(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_format(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_format(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_get_buffer(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_get_buffer(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_get_buffer(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_height(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_height(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_hw_download(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_hw_download(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_download(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_frame_hw_pool(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_frame_hw_pool(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_pool(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_hw_upload(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_hw_upload(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_upload(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_frame_hw_videotoolbox(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_frame_hw_videotoolbox(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_videotoolbox(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_is_hardware(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_is_hardware(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_is_hardware(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_is_keyframe(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_is_keyframe(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_is_keyframe(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_linesize(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_linesize(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_linesize(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_mastering_display(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_mastering_display(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_mastering_display(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_nb_samples(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_nb_samples(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_nb_samples(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_plane_count(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_plane_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_plane_count(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_plane_height(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_plane_height(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_plane_height(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_plane_row_bytes(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_plane_row_bytes(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_plane_row_bytes(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_sample_rate(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_sample_rate(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_width(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_width(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_width(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => m._ffkmp_graph_build_audio(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => { try { return m._ffkmp_graph_build_audio(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_audio(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Long, a13: Long): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => m._ffkmp_graph_build_audio_multi(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => { try { return m._ffkmp_graph_build_audio_multi(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_audio_multi(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Long): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => m._ffkmp_graph_build_video(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => { try { return m._ffkmp_graph_build_video(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_video(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => m._ffkmp_graph_build_video_color(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => { try { return m._ffkmp_graph_build_video_color(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_video_color(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8) => m._ffkmp_graph_build_video_hw(a0, a1, a2, a3, a4, a5, a6, a7, a8)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8) => { try { return m._ffkmp_graph_build_video_hw(a0, a1, a2, a3, a4, a5, a6, a7, a8); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_video_hw(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => m._ffkmp_graph_build_video_multi(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => { try { return m._ffkmp_graph_build_video_multi(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_video_multi(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) => m._ffkmp_graph_build_video_multi_color(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) => { try { return m._ffkmp_graph_build_video_multi_color(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_video_multi_color(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Int, a15: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_graph_failed_requests(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_graph_failed_requests(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_failed_requests(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_graph_receive(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_graph_receive(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_receive(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_graph_send(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_graph_send(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_send(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_image_get_buffer_size(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_image_get_buffer_size(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_image_get_buffer_size(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_io_tag(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_io_tag(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_io_tag(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m) => m._ffkmp_log_capture_begin()")
+@JsFun("(m) => { try { return m._ffkmp_log_capture_begin(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_begin(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_log_capture_count(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_log_capture_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_count(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_log_capture_level(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_level(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_level(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m) => m._ffkmp_media_type_attachment()")
+@JsFun("(m) => { try { return m._ffkmp_media_type_attachment(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_attachment(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_media_type_audio()")
+@JsFun("(m) => { try { return m._ffkmp_media_type_audio(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_audio(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_media_type_data()")
+@JsFun("(m) => { try { return m._ffkmp_media_type_data(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_data(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_media_type_subtitle()")
+@JsFun("(m) => { try { return m._ffkmp_media_type_subtitle(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_subtitle(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_media_type_video()")
+@JsFun("(m) => { try { return m._ffkmp_media_type_video(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_video(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_oformat_global_header(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_oformat_global_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_oformat_global_header(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_is_discard(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_is_discard(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_is_discard(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_is_keyframe(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_is_keyframe(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_is_keyframe(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_packet_side_data(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_side_data(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_size(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_size(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_size(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_stream_index(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_stream_index(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_stream_index(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_pix_fmt_from_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_pix_fmt_from_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_pix_fmt_from_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_sample_fmt_from_name(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_sample_fmt_from_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_sample_fmt_from_name(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_samples_copy_to_buffer(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_samples_copy_to_buffer(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_samples_copy_to_buffer(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_samples_get_buffer_size(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_samples_get_buffer_size(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_samples_get_buffer_size(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_stream_copy_identity(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_stream_copy_identity(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_copy_identity(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_disposition(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_disposition(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_disposition(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_index(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_index(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_index(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_mirrored(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_mirrored(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_mirrored(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_rotation_degrees(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_rotation_degrees(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_rotation_degrees(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_stream_set_avg_frame_rate(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_avg_frame_rate(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_avg_frame_rate(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_stream_set_sample_aspect_ratio(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_subtitle_converter_convert(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_converter_convert(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_converter_convert(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_subtitle_converter_open(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_subtitle_converter_open(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_converter_open(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_subtitle_decode(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_decode(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_decode(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_subtitle_decoder_open(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_decoder_open(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_decoder_open(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_subtitle_decoder_open2(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_subtitle_decoder_open2(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7) => m._ffkmp_subtitle_rect(a0, a1, a2, a3, a4, a5, a6, a7)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7) => { try { return m._ffkmp_subtitle_rect(a0, a1, a2, a3, a4, a5, a6, a7); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_subtitle_rect_count(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_subtitle_rect_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect_count(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => m._ffkmp_subtitle_rect_rgba(a0, a1, a2, a3)")
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_subtitle_rect_rgba(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect_rgba(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_subtitle_times(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_times(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_times(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_swr_convert_frame(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_swr_convert_frame(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_swr_convert_frame(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8) => m._ffkmp_swr_create(a0, a1, a2, a3, a4, a5, a6, a7, a8)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8) => { try { return m._ffkmp_swr_create(a0, a1, a2, a3, a4, a5, a6, a7, a8); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_swr_create(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Long, a8: Long): Int
 
-@JsFun("(m) => m._kc_init()")
+@JsFun("(m) => { try { return m._kc_init(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_init(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_field_order(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_field_order(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_field_order(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_ch_layout_default_mask(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_ch_layout_default_mask(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_ch_layout_default_mask(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_ch_layout_mask(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_ch_layout_mask(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_ch_layout_mask(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_bit_rate(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_bit_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_bit_rate(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_codecpar_ch_layout_mask(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_ch_layout_mask(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_ch_layout_mask(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_fmt_bit_rate(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_bit_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_bit_rate(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_fmt_duration(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_duration(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_duration(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_fmt_layout_stamp(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_layout_stamp(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_layout_stamp(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_fmt_start_time(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_start_time(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_start_time(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_frame_ch_layout_mask(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_ch_layout_mask(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_ch_layout_mask(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_frame_duration(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_duration(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_duration(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_frame_pts(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_pts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_pts(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_packet_dts(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_dts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_dts(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_packet_duration(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_duration(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_duration(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_packet_pos(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_pos(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_pos(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_packet_pts(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_pts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_pts(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_packet_skip_start(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_skip_start(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_skip_start(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_rescale_q(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_rescale_q(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_rescale_q(module: JsAny, a0: Long, a1: Int, a2: Int, a3: Int, a4: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_stream_duration_micros(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_duration_micros(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_duration_micros(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_stream_start_time(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_start_time(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_start_time(module: JsAny, a0: Int): Long
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_alloc(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_alloc(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_alloc(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_codecpar(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_codecpar(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_codecpar(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_chapter_metadata(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_chapter_metadata(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_chapter_metadata(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_metadata(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_metadata(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_metadata(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_program_metadata(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_program_metadata(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_metadata(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_stream_metadata(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_metadata(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_metadata(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_dict_get(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_dict_get(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_dict_get(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m) => m._ffkmp_frame_alloc()")
+@JsFun("(m) => { try { return m._ffkmp_frame_alloc(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_alloc(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_frame_clone(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_clone(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_clone(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_convert_display(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_convert_display(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_convert_display(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_convert_for_encoder(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_convert_for_encoder(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_convert_for_encoder(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_convert_pixfmt(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_convert_pixfmt(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_convert_pixfmt(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m) => m._ffkmp_interrupt_new()")
+@JsFun("(m) => { try { return m._ffkmp_interrupt_new(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_interrupt_new(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_log_capture_end()")
+@JsFun("(m) => { try { return m._ffkmp_log_capture_end(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_end(module: JsAny): Int
 
-@JsFun("(m) => m._ffkmp_packet_alloc()")
+@JsFun("(m) => { try { return m._ffkmp_packet_alloc(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_alloc(module: JsAny): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_clone(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_clone(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_clone(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_new_stream(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_new_stream(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_new_stream(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_fmt_stream(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_stream(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_stream(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m) => m._kc_abi_version()")
+@JsFun("(m) => { try { return m._kc_abi_version(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_abi_version(module: JsAny): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_plane(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_plane(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_plane(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_packet_data(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_data(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_data(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_nb_streams(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_nb_streams(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_nb_streams(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_io_opaque(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_io_opaque(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_io_opaque(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0) => m._ffkmp_fmt_output_io_opaque(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_output_io_opaque(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_output_io_opaque(module: JsAny, a0: Int): Int
 
-@JsFun("(m, a0, a1) => m._ffkmp_buffersink_set_frame_size(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_buffersink_set_frame_size(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_buffersink_set_frame_size(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_buffersink_time_base(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_buffersink_time_base(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_buffersink_time_base(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_flush(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_flush(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_flush(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_codecctx_set_audio(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_codecctx_set_audio(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_audio(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Long): Unit
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_set_full_range(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_set_full_range(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_full_range(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_codecctx_set_global_header(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_set_global_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_global_header(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_codecctx_set_low_delay(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_set_low_delay(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_low_delay(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_set_threads(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_set_threads(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_threads(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) => m._ffkmp_codecctx_set_video(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)")
+@JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) => { try { return m._ffkmp_codecctx_set_video(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_video(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Long, a9: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecctx_time_base(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_time_base(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_time_base(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_codecpar_sample_aspect_ratio(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_copy_bytes(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_copy_bytes(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_copy_bytes(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_dict_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_dict_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_dict_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_fmt_avoid_negative_ts(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_avoid_negative_ts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_avoid_negative_ts(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_fmt_close_input(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_close_input(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_close_input(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_fmt_close_input_io(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_close_input_io(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_close_input_io(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_fmt_interrupt(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_interrupt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_interrupt(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_frame_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_frame_sample_aspect_ratio(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_ch_layout_default(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_ch_layout_default(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_ch_layout_default(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_format(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_format(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_format(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_height(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_height(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_height(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_nb_samples(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_nb_samples(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_nb_samples(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_pts(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_pts(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_pts(module: JsAny, a0: Int, a1: Long): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_sample_rate(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_sample_rate(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_sample_rate(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_frame_set_width(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_set_width(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_width(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_frame_unref(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_unref(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_unref(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_frame_use_best_effort_ts(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_use_best_effort_ts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_use_best_effort_ts(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_graph_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_graph_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_interrupt_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_interrupt_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_interrupt_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_interrupt_raise(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_interrupt_raise(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_interrupt_raise(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_log_capture_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_log_capture_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_packet_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_packet_move_ref(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_move_ref(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_move_ref(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0, a1, a2, a3, a4) => m._ffkmp_packet_rescale_ts(a0, a1, a2, a3, a4)")
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_packet_rescale_ts(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_rescale_ts(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_packet_set_dts(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_dts(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_dts(module: JsAny, a0: Int, a1: Long): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_packet_set_duration(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_duration(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_duration(module: JsAny, a0: Int, a1: Long): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_packet_set_pts(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_pts(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_pts(module: JsAny, a0: Int, a1: Long): Unit
 
-@JsFun("(m, a0, a1) => m._ffkmp_packet_set_stream_index(a0, a1)")
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_stream_index(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_stream_index(module: JsAny, a0: Int, a1: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_packet_unref(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_unref(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_unref(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_stream_avg_frame_rate(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_avg_frame_rate(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_avg_frame_rate(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_stream_discard_all(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_discard_all(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_discard_all(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_stream_discard_none(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_discard_none(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_discard_none(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_stream_set_time_base(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_time_base(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_time_base(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0, a1, a2) => m._ffkmp_stream_time_base(a0, a1, a2)")
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_time_base(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_time_base(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_subtitle_converter_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_subtitle_converter_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_converter_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_subtitle_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_subtitle_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_swr_free(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_swr_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_swr_free(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._kc_ffmpeg_report_get(a0)")
+@JsFun("(m, a0) => { try { return m._kc_ffmpeg_report_get(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_ffmpeg_report_get(module: JsAny, a0: Int): Unit
 
-@JsFun("(m, a0) => m._ffkmp_frame_hw_surface(a0)")
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_hw_surface(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_surface(module: JsAny, a0: Int): Int

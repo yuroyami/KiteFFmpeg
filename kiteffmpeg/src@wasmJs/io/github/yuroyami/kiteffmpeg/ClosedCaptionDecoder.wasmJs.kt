@@ -5,9 +5,15 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_caption_decoder_open2
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_flush
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decode
+import kotlin.js.JsAny
 
 @KiteFFmpegLowLevelApi
 public actual class ClosedCaptionDecoder private constructor(private val context: Int) : AutoCloseable {
+
+    /** The codec module that holds this decoder, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    private fun module(): JsAny = owner ?: requireModule()
     private var closed = false
 
     private fun alive() = check(!closed) { "ClosedCaptionDecoder is closed" }
@@ -15,7 +21,7 @@ public actual class ClosedCaptionDecoder private constructor(private val context
     public actual fun decode(captions: ByteArray, ptsMicros: Long): Subtitle? {
         alive()
         if (captions.isEmpty()) return null
-        val m = requireModule()
+        val m = module()
         // The bytes cross once, as one chunk, rather than one call per byte.
         val bytes = wasmAlloc(m, captions.size)
         try {
@@ -31,18 +37,18 @@ public actual class ClosedCaptionDecoder private constructor(private val context
     // A NULL packet is the C layer's drain.
     public actual fun drain(): Subtitle? {
         alive()
-        return decodeSubtitleInto(requireModule(), context) { module, slot -> ffkmp_subtitle_decode(module, context, 0, slot) }
+        return decodeSubtitleInto(module(), context) { module, slot -> ffkmp_subtitle_decode(module, context, 0, slot) }
     }
 
     public actual fun flush() {
         alive()
-        ffkmp_codecctx_flush(requireModule(), context)
+        ffkmp_codecctx_flush(module(), context)
     }
 
     actual override fun close() {
         if (closed) return
         closed = true
-        ffkmp_codecctx_free(requireModule(), context)
+        ffkmp_codecctx_free(module(), context)
     }
 
     public actual companion object {

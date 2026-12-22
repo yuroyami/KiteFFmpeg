@@ -15,7 +15,7 @@ import kotlin.js.JsAny
  */
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, n) => m._malloc(n)")
+@JsFun("(m, n) => { try { return m._malloc(n); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 private external fun malloc(module: JsAny, bytes: Int): Int
 
 /**
@@ -42,7 +42,7 @@ internal fun outOfCodecMemory(what: String): FFmpegException =
     FFmpegException(FFmpegError.OutOfMemory(0, "the codec module could not allocate $what"))
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, p) => m._free(p)")
+@JsFun("(m, p) => { try { m._free(p); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun wasmFree(module: JsAny, pointer: Int)
 
 /** One 32-bit signed value at [pointer], which must be 4-byte aligned as every struct field is. */
@@ -85,7 +85,15 @@ internal fun allocCString(module: JsAny, text: String): Int {
 
 /** Writes nothing when the allocation fails, because zero is an address the string would land on. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, s) => { const n = m.lengthBytesUTF8(s) + 1; const p = m._malloc(n); if (p !== 0) m.stringToUTF8(s, p, n); return p; }")
+@JsFun(
+    """(m, s) => {
+        const n = m.lengthBytesUTF8(s) + 1;
+        let p;
+        try { p = m._malloc(n); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; }
+        if (p !== 0) m.stringToUTF8(s, p, n);
+        return p;
+    }""",
+)
 private external fun stageCString(module: JsAny, text: String): Int
 
 /** Copies [length] bytes out of codec memory into a Kotlin array. */

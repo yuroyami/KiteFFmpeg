@@ -29,8 +29,15 @@ public object KiteFFmpegWeb {
 
     internal var module: JsAny? = null
 
-    /** True once [load] has completed. Every codec call before that throws [NotLoaded]. */
-    public val isLoaded: Boolean get() = module != null
+    /**
+     * True once [load] has completed. Every codec call before that throws [NotLoaded].
+     *
+     * False again after the module stopped with a fault. WebAssembly stops that way on a call through
+     * a null function, for example. The call that met it throws [FFmpegException] with
+     * [FFmpegError.Internal], and so does every later call on what the module holds, while `close()`
+     * still ends. [load] and [attach] then take a new module.
+     */
+    public val isLoaded: Boolean get() = module?.let { !moduleFailed(it) } ?: false
 
     /**
      * Adopts a codec module the page has already instantiated.
@@ -52,13 +59,15 @@ public object KiteFFmpegWeb {
      *
      * Calling twice is a no-op rather than a swap: the module holds FFmpeg's global codec registry
      * and its handle table, so a second one would be a second registry and a second set of handles.
+     * A module that stopped with a fault is the exception, because nothing can use it: a new one
+     * takes its place.
      */
     public fun attach(codecModule: JsAny) {
         // The established module answers FIRST, before validation. Re-attaching the same module is
         // the common case under a bundler that runs a setup block twice, and validating it again
         // was pointless work; validating a DIFFERENT one and then dropping it silently was worse,
         // because the caller's module never became the one in use and nothing said so.
-        val established = module
+        val established = module?.takeUnless(::moduleFailed)
         if (established != null) {
             if (established === codecModule) return
             throw IllegalStateException(
@@ -73,6 +82,7 @@ public object KiteFFmpegWeb {
         }
         val missing = missingRuntimeMethods(codecModule)
         if (missing.isNotEmpty()) throw IncompleteModule(missing)
+        guardModule(codecModule)
         requireLayout(codecModule)
         module = codecModule
         // Silent unless a sink was set, as on every other backend.
@@ -92,7 +102,7 @@ public object KiteFFmpegWeb {
      *   owns FFmpeg's global codec registry, so a page loads exactly one.
      */
     public suspend fun load(url: String = DEFAULT_URL) {
-        if (module != null) return
+        if (isLoaded) return
         // Stored before the first suspension, so a call that overlaps this one finds it. Every call
         // used to start its own fetch and instance and adopt only the first to land, and the
         // others cost their startup work and their memory for nothing (#132).
@@ -117,7 +127,7 @@ public object KiteFFmpegWeb {
         if (inFlight === running) inFlight = null
         // Every caller of one load resumes with the same module, and the first to resume adopts
         // it. The page may also have attached one of its own meanwhile, which stays.
-        if (module != null) return
+        if (isLoaded) return
         attach(loaded)
     }
 
@@ -184,6 +194,7 @@ public object KiteFFmpegWeb {
                 "jar of a KiteFFmpeg release, or link it with `./kotlin do linkKiteFFmpegAsyncWasmModules` " +
                 "in the KiteFFmpeg repository."
         }
+        guardModule(codecModule)
         requireLayout(codecModule)
         val version = asyncBridgeVersion(codecModule)
         if (version != ASYNC_BRIDGE_VERSION) {
@@ -347,7 +358,7 @@ private external fun asyncStrategy(module: JsAny): String?
 private external fun missingAsyncPieces(module: JsAny): String
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m) => m._ffkmp_async_bridge_version()")
+@JsFun("(m) => { try { return m._ffkmp_async_bridge_version(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 private external fun asyncBridgeVersion(module: JsAny): Int
 
 /** True when [module] exports `kc_abi_version`, which a module older than the check may not. */
@@ -357,7 +368,7 @@ private external fun hasAbiVersion(module: JsAny): Boolean
 
 /** [module]'s packed C ABI version, major << 16 | minor << 8. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m) => m._kc_abi_version() >>> 0")
+@JsFun("(m) => { try { return m._kc_abi_version() >>> 0; } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 private external fun moduleAbiVersion(module: JsAny): Int
 
 /** True when a runtime owns [module]. The mark lives on the module, so it lasts as long as it does. */

@@ -37,6 +37,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_image_get_buffer_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_samples_copy_to_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_samples_get_buffer_size
+import kotlin.js.JsAny
 
 /**
  * A decoded frame, as a handle into the codec module.
@@ -52,8 +53,13 @@ public actual class Frame internal constructor(
     private val timeBase: Rational,
 ) : AutoCloseable {
 
+    /** The codec module that holds this frame, also after the page loaded another one. */
+    private val owner: JsAny? = moduleInUseOrNull()
+
+    internal fun module(): JsAny = owner ?: requireModule()
+
     /** True while [NativeLedger] counts this frame as live. */
-    private val counted: Boolean = WebReaper.watch(this, moduleInUseOrNull(), pointer, WebReaper.FRAME)
+    private val counted: Boolean = WebReaper.watch(this, owner, pointer, WebReaper.FRAME)
 
     /** A closed frame throws IllegalStateException here, as it does on the JVM, Android and native. */
     private fun alive(): Int {
@@ -63,7 +69,7 @@ public actual class Frame internal constructor(
 
     public actual val info: FrameInfo
         get() {
-            val m = requireModule()
+            val m = module()
             val p = alive()
             return FrameInfo(
                 streamIndex = streamIndex,
@@ -128,7 +134,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun planesByteCount(): Int {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         // A frame with no picture or no samples holds 0 bytes, as on the native backend. FFmpeg
         // refuses to size one, so it is never asked.
@@ -157,7 +163,7 @@ public actual class Frame internal constructor(
      * (#183). Null when a plane has no pointer here, as a planar audio frame past eight channels.
      */
     internal fun planeLayout(): WebPlaneLayout? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val count = ffkmp_frame_plane_count(m, p)
         val video = type == MediaType.Video
@@ -183,7 +189,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun closedCaptions(): ByteArray? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val size = ffkmp_frame_a53_cc(m, p, 0, 0)
         if (size < 0) throw FFmpegException(webFromCode(size, "reading closed captions failed with $size"))
@@ -199,7 +205,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun dolbyVision(): DolbyVisionMetadata? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val ints = wasmAlloc(m, DOLBY_VISION_INTS * 4)
         try {
@@ -213,7 +219,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun dolbyVisionRpu(): DolbyVisionRpu? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val ints = wasmAlloc(m, DOLBY_VISION_RPU_INTS * 4)
         try {
@@ -227,7 +233,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun beginDolbyVisionComposition(): DolbyVisionComposition? {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         if (ffkmp_frame_is_hardware(m, p) != 0) throw dolbyVisionHardwareRefusal()
         val composed = ffkmp_frame_alloc(m)
@@ -254,7 +260,7 @@ public actual class Frame internal constructor(
 
     /** Copies the frame's [size] bytes through a module buffer into the start of [destination]. */
     private fun copyPlanes(destination: ByteArray, size: Int) {
-        val m = requireModule()
+        val m = module()
         val p = alive()
         val buffer = wasmAlloc(m, size)
         try {
@@ -271,7 +277,7 @@ public actual class Frame internal constructor(
     }
 
     public actual fun copy(): Frame {
-        val m = requireModule()
+        val m = module()
         val cloned = ffkmp_frame_clone(m, alive())
         if (cloned == 0) throw FFmpegException(FFmpegError.Internal("could not clone this frame"))
         return Frame(cloned, streamIndex, type, timeBase)
@@ -305,7 +311,7 @@ public actual class Frame internal constructor(
         if (p != 0) {
             pointer = 0
             WebReaper.forget(this, WebReaper.FRAME, counted)
-            ffkmp_frame_free(requireModule(), p)
+            ffkmp_frame_free(module(), p)
         }
     }
 
@@ -340,7 +346,7 @@ internal actual fun rescaleQ(value: Long, source: Rational, destination: Rationa
     ffkmp_rescale_q(requireModule(), value, source.num, source.den, destination.num, destination.den)
 
 internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRow: Int, endRowExclusive: Int) {
-    val rc = ffkmp_frame_dovi_compose_rows(requireModule(), source.pointer, output.pointer, startRow, endRowExclusive)
+    val rc = ffkmp_frame_dovi_compose_rows(source.module(), source.pointer, output.pointer, startRow, endRowExclusive)
     if (rc < 0) {
         throw FFmpegException(
             webFromCode(rc, "Dolby Vision composition of rows $startRow until $endRowExclusive failed with $rc"),

@@ -104,6 +104,8 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
     private fun freeCell(input: AsyncInput) {
         val cell = input.engineData as? Int ?: return
         input.engineData = null
+        // Nothing enters a module that stopped with a fault, and its memory goes with it.
+        if (moduleFailed(module)) return
         val slot = wasmAlloc(module, 4)
         try {
             writeInt32(module, slot, cell)
@@ -440,9 +442,10 @@ private external fun addArgument(list: JsAny, value: Int)
  */
 @JsFun(
     """(m, name, args, done, failed) => {
+        const note = (thrown) => m.kiteNoteFault ? m.kiteNoteFault(thrown) : String(thrown);
         let pending;
-        try { pending = m.kiteAsyncCall(name, args); } catch (thrown) { failed(String(thrown)); return; }
-        Promise.resolve(pending).then((value) => done(value | 0), (thrown) => failed(String(thrown)));
+        try { pending = m.kiteAsyncCall(name, args); } catch (thrown) { failed(note(thrown)); return; }
+        Promise.resolve(pending).then((value) => done(value | 0), (thrown) => failed(note(thrown)));
     }""",
 )
 private external fun callParking(module: JsAny, name: String, args: JsAny, done: (Int) -> Unit, failed: (String) -> Unit)
