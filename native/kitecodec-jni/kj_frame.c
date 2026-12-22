@@ -487,6 +487,13 @@ static jint kj_frame_fill(JNIEnv *env, jlong token, jbyteArray bytes, int audio)
     return (jint)kj_bytes_read_in_place(env, bytes, kj_frame_bytes_in, &fb);
 }
 
+/* The bytes of the packed planes of a picture, or a negative error code. No frame is allocated for it. */
+JNIEXPORT jint JNICALL kj_frame_video_bytes(JNIEnv *env, jclass cls, jint format, jint width, jint height)
+{
+    (void)env; (void)cls;
+    return (jint)ffkmp_image_get_buffer_size(format, width, height, 1);
+}
+
 JNIEXPORT jint JNICALL kj_frame_fill_video(JNIEnv *env, jclass cls, jlong token, jbyteArray bytes)
 {
     (void)cls;

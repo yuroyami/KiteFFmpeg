@@ -162,16 +162,16 @@ public actual class MediaSource internal constructor(
     public actual var corruptDataSkipped: Long = 0L
         private set
 
+    private val divergences = DivergenceRecorder()
+
+    public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
+
     /**
      * The one place the batch flows decide about damaged data.
      *
      * Under [CorruptData.Fail] it throws; otherwise it counts the loss so a caller can tell a
      * clean decode from an incomplete one, which used to be impossible.
      */
-    private val divergences = DivergenceRecorder()
-
-    public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
-
     private fun noteCorruptData(rc: Int) {
         if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
         corruptDataSkipped++

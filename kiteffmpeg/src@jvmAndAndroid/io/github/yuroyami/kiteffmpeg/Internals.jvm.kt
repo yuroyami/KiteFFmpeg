@@ -307,6 +307,7 @@ internal object Internals {
     private external fun nativeFrameSetSampleCount(token: Long, value: Int)
     private external fun nativeFrameSetChannels(token: Long, value: Int)
     private external fun nativeFrameGetBuffer(token: Long, align: Int): Int
+    private external fun nativeFrameVideoBytes(format: Int, width: Int, height: Int): Int
     private external fun nativeFrameFillVideo(token: Long, bytes: ByteArray): Int
     private external fun nativeFrameFillAudio(token: Long, bytes: ByteArray): Int
 
@@ -350,23 +351,27 @@ internal object Internals {
         Initialization(status, report, packedAbi, reportedAbi, attach)
     }
     internal val identity: FFmpegIdentity get() = initialization.report
-    internal val configuration: String get() = checked { nativeConfiguration() }
-    internal val errorEagain: Int get() = checked { nativeErrorEagain() }
-    internal val errorEof: Int get() = checked { nativeErrorEof() }
-    internal val mediaTypeVideo: Int get() = checked { nativeMediaTypeVideo() }
-    internal val mediaTypeAudio: Int get() = checked { nativeMediaTypeAudio() }
-    internal val mediaTypeSubtitle: Int get() = checked { nativeMediaTypeSubtitle() }
-    internal val mediaTypeData: Int get() = checked { nativeMediaTypeData() }
-    internal val mediaTypeAttachment: Int get() = checked { nativeMediaTypeAttachment() }
-    internal val seekFlagBackward: Int get() = checked { nativeSeekFlagBackward() }
-    internal val seekFlagAny: Int get() = checked { nativeSeekFlagAny() }
-    internal val dispositionDefault: Int get() = checked { nativeDispositionDefault() }
-    internal val dispositionForced: Int get() = checked { nativeDispositionForced() }
-    internal val dispositionHearingImpaired: Int get() = checked { nativeDispositionHearingImpaired() }
-    internal val dispositionVisualImpaired: Int get() = checked { nativeDispositionVisualImpaired() }
-    internal val dispositionAttachedPic: Int get() = checked { nativeDispositionAttachedPic() }
-    internal val dispositionDescriptions: Int get() = checked { nativeDispositionDescriptions() }
-    internal val dispositionComment: Int get() = checked { nativeDispositionComment() }
+    /** What FFmpeg answers once and never changes, so it crosses the bridge once. A refused library throws on each read. */
+    private inline fun <T> constant(crossinline read: () -> T): Lazy<T> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) { checked { read() } }
+
+    internal val configuration: String by constant { nativeConfiguration() }
+    internal val errorEagain: Int by constant { nativeErrorEagain() }
+    internal val errorEof: Int by constant { nativeErrorEof() }
+    internal val mediaTypeVideo: Int by constant { nativeMediaTypeVideo() }
+    internal val mediaTypeAudio: Int by constant { nativeMediaTypeAudio() }
+    internal val mediaTypeSubtitle: Int by constant { nativeMediaTypeSubtitle() }
+    internal val mediaTypeData: Int by constant { nativeMediaTypeData() }
+    internal val mediaTypeAttachment: Int by constant { nativeMediaTypeAttachment() }
+    internal val seekFlagBackward: Int by constant { nativeSeekFlagBackward() }
+    internal val seekFlagAny: Int by constant { nativeSeekFlagAny() }
+    internal val dispositionDefault: Int by constant { nativeDispositionDefault() }
+    internal val dispositionForced: Int by constant { nativeDispositionForced() }
+    internal val dispositionHearingImpaired: Int by constant { nativeDispositionHearingImpaired() }
+    internal val dispositionVisualImpaired: Int by constant { nativeDispositionVisualImpaired() }
+    internal val dispositionAttachedPic: Int by constant { nativeDispositionAttachedPic() }
+    internal val dispositionDescriptions: Int by constant { nativeDispositionDescriptions() }
+    internal val dispositionComment: Int by constant { nativeDispositionComment() }
 
     internal fun requireCompatible() {
         val state = initialization
@@ -435,9 +440,16 @@ internal object Internals {
     internal fun hasFilter(name: String) = checked { nativeHasFilter(name) }
     internal fun liveHandles() = checked { nativeLiveHandles() }
     internal fun rescaleQ(value: Long, source: Rational, destination: Rational) = checked { nativeRescaleQ(value, source.num, source.den, destination.num, destination.den) }
-    internal fun pixelFormatName(value: Int) = checked { nativePixelFormatName(value) }
+    private val pixelFormatNames = arrayOfNulls<String>(FORMAT_NAMES)
+    private val sampleFormatNames = arrayOfNulls<String>(FORMAT_NAMES)
+
+    /** The name of the format [value], which every frame asks for, so [names] keeps it after the first read. */
+    private inline fun formatName(names: Array<String?>, value: Int, read: () -> String?): String? =
+        names.getOrNull(value) ?: checked { read() }?.also { if (value in names.indices) names[value] = it }
+
+    internal fun pixelFormatName(value: Int) = formatName(pixelFormatNames, value) { nativePixelFormatName(value) }
     internal fun pixelFormatValue(name: String) = checked { nativePixelFormatValue(name) }
-    internal fun sampleFormatName(value: Int) = checked { nativeSampleFormatName(value) }
+    internal fun sampleFormatName(value: Int) = formatName(sampleFormatNames, value) { nativeSampleFormatName(value) }
     internal fun sampleFormatValue(name: String) = checked { nativeSampleFormatValue(name) }
     internal fun codecIdName(id: Int) = checked { nativeCodecIdName(id) }
     internal fun codecIdByName(name: String) = checked { nativeCodecIdByName(name) }
@@ -725,6 +737,8 @@ internal object Internals {
     internal fun frameSetSampleCount(token: Long, value: Int) = checked { nativeFrameSetSampleCount(token, value) }
     internal fun frameSetChannels(token: Long, value: Int) = checked { nativeFrameSetChannels(token, value) }
     internal fun frameGetBuffer(token: Long, align: Int) = checked { nativeFrameGetBuffer(token, align) }
+    /** The bytes of the packed planes of a picture, or a negative error code. */
+    internal fun frameVideoBytes(format: Int, width: Int, height: Int) = checked { nativeFrameVideoBytes(format, width, height) }
     internal fun frameFillVideo(token: Long, bytes: ByteArray) = checked { nativeFrameFillVideo(token, bytes) }
     internal fun frameFillAudio(token: Long, bytes: ByteArray) = checked { nativeFrameFillAudio(token, bytes) }
 
@@ -752,6 +766,9 @@ internal object Internals {
     private inline fun token(label: String, block: () -> Long): Long = checked {
         block().also { if (it == 0L) throw FFmpegException(FFmpegError.Internal("$label returned no native handle")) }
     }
+
+    /** More than the pixel formats that FFmpeg has. A format above it is read again each time. */
+    private const val FORMAT_NAMES = 512
 
     internal const val KIND_CODEC_PAR = 3
     internal const val KIND_DICT = 4

@@ -313,16 +313,16 @@ public actual class Frame internal constructor(
             if (format < 0) {
                 throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
             }
+            val tooShort = "frame_fill_video (need packed ${pixelFormat.name} planes for ${width}x$height)"
+            // Before the picture is allocated. A size that FFmpeg cannot count fails in the allocation.
+            if (bytes.size < Internals.frameVideoBytes(format, width, height)) check0(AVERROR_EINVAL, tooShort)
             val token = Internals.frameAlloc()
             try {
                 Internals.frameSetWidth(token, width)
                 Internals.frameSetHeight(token, height)
                 Internals.frameSetFormat(token, format)
                 check0(Internals.frameGetBuffer(token, 0), "av_frame_get_buffer (video)")
-                check0(
-                    Internals.frameFillVideo(token, bytes),
-                    "frame_fill_video (need packed ${pixelFormat.name} planes for ${width}x$height)",
-                )
+                check0(Internals.frameFillVideo(token, bytes), tooShort)
                 Internals.frameSetPts(token, ptsMicros)
                 return Frame(token, true, -1, MediaType.Video, Rational.Tb_us)
             } catch (error: Throwable) {
@@ -387,6 +387,9 @@ internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRo
         "Dolby Vision composition of rows $startRow until $endRowExclusive",
     )
 }
+
+/** `AVERROR(EINVAL)`, which every system numbers 22. */
+private const val AVERROR_EINVAL = -22
 
 private val FREE_FRAME: (Long) -> Unit = { Internals.frameFree(it) }
 private val UNREF_FRAME: (Long) -> Unit = { Internals.frameUnref(it) }

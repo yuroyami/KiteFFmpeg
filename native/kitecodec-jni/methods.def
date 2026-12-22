@@ -305,6 +305,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetSampleRate",
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetSampleCount","(JI)V",                kj_frame_set_sample_count)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetChannels", "(JI)V",                   kj_frame_set_channels)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameGetBuffer",   "(JI)I",                   kj_frame_get_buffer)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameVideoBytes",  "(III)I",                 kj_frame_video_bytes)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameFillVideo",   "(J[B)I",                  kj_frame_fill_video)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameFillAudio",   "(J[B)I",                  kj_frame_fill_audio)
 

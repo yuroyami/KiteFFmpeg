@@ -171,9 +171,8 @@ open class LinkKiteFFmpegJniTask(
     val jniPlatformHeader = Property<String>("jniPlatformHeader")
 
     /**
-     * The generated-source root consumed by Android's `jniLibs` source API. It is deliberately
-     * one level above the ABI directory, so AGP packages `arm64-v8a/...` and `x86_64/...` rather
-     * than flattening either ABI out of the AAR.
+     * The folder that the library is linked into. For Android it is `lib/` in the resources of a plain
+     * jar, with one folder per ABI, which AGP packages as native libraries of the app.
      */
     val outputDirectory = DirectoryProperty()
 
