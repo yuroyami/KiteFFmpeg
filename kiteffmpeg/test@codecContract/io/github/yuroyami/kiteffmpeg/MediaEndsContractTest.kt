@@ -187,4 +187,30 @@ class MediaEndsContractTest {
         }
         assertEquals(1, sink.closes, "a muxer that cannot open still gives the sink back once")
     }
+
+    /** MediaSink.open closes the sink of an open that fails, so the call around it must not close it again (#479). */
+    @Test
+    fun aTranscodeWhoseOutputDoesNotOpenClosesTheCallersSinkOnce() {
+        val input = videoBytes()
+        val failures = listOf(
+            "no_such_muxer" to emptyMap(),
+            "mp4" to mapOf("movflags" to "+faststart"),
+            "matroska" to mapOf("no_such_option" to "1"),
+        )
+        for ((format, options) in failures) {
+            val sink = MemorySink(seekable = true)
+            assertFailsWith<FFmpegException> {
+                runBlocking {
+                    Transcoder.transcode(
+                        input = { BytesSource(input) },
+                        output = sink,
+                        format = format,
+                        outputOptions = options,
+                        spec = TranscodeFixtures.videoSpec(Rational(25, 1)),
+                    )
+                }
+            }
+            assertEquals(1, sink.closes, "$format $options: the sink is closed once")
+        }
+    }
 }

@@ -506,7 +506,7 @@ public actual class MediaSink internal constructor(
     public actual companion object {
         @Throws(FFmpegException::class)
         public actual fun open(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink =
-            withLoggedReason { openByteSink(sink, format, options) }
+            sink.closedOnFailure { withLoggedReason { openByteSink(sink, format, options) } }
 
         private fun openByteSink(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.

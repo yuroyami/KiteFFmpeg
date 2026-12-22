@@ -32,6 +32,28 @@ public interface MediaByteSink : AutoCloseable {
 
     /** Hands on whatever the sink still buffers. Called once, after the last write. */
     public fun flush() {}
+
+    /**
+     * Releases what the sink writes to. The library calls it once: after [flush] when the
+     * [MediaSink] closes, or without a flush when [MediaSink.open] itself fails. A second call must
+     * do nothing, because a caller may close its own sink after a failure too.
+     */
+    override fun close()
+}
+
+/**
+ * Runs [open], which hands this byte sink over to a [MediaSink]. A failure closes it, because no
+ * [MediaSink] will, and an error of that close is suppressed into the failure (#479).
+ */
+internal inline fun MediaByteSink.closedOnFailure(open: () -> MediaSink): MediaSink = try {
+    open()
+} catch (failure: Throwable) {
+    try {
+        close()
+    } catch (closing: Throwable) {
+        if (closing !== failure) failure.addSuppressed(closing)
+    }
+    throw failure
 }
 
 /** FFmpeg's AVERROR(EINVAL), the same on every target this library builds for. */

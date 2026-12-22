@@ -38,16 +38,11 @@ internal class OutputEnd(
     /** Set once [open] was called or [unadopted] was closed; either way, never again. */
     private var settled = false
 
-    /** Opens the output. From here a [MediaSink] owns it, or, when the open fails, it is closed. */
+    /** Opens the output. From here a [MediaSink] owns it, or, when the open fails, that open closed it (#479). */
     fun open(): MediaSink {
         check(!settled) { "the output was already opened or released" }
         settled = true
-        return try {
-            opener()
-        } catch (failure: Throwable) {
-            closeOnto(failure)
-            throw failure
-        }
+        return opener()
     }
 
     /**

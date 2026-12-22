@@ -1503,6 +1503,7 @@ public final class io/github/yuroyami/kiteffmpeg/MediaByteOpener$DefaultImpls {
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteSink : java/lang/AutoCloseable {
+	public abstract fun close ()V
 	public fun flush ()V
 	public abstract fun getSeekable ()Z
 	public abstract fun seek (J)V

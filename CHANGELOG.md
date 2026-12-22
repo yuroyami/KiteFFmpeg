@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   older releases, which no published artifact held.
 - The build no longer reads `KITEFFMPEG_FFMPEG_SELF_CONTAINED` (#499). An FFmpeg bake already stops
   when a bundled library is missing, with or without it.
+- `MediaSink.open` with a `MediaByteSink` owns that sink from the call on, so an open that fails now
+  closes it once (#479). Before, nobody closed it. A caller that closes the sink in its own `catch`
+  closes it twice, so let a second `MediaByteSink.close` do nothing.
 
 ### Fixed
 

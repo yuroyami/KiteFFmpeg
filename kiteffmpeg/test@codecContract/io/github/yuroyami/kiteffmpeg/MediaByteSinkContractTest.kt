@@ -194,6 +194,33 @@ internal class MediaByteSinkContractTest {
         MediaSink.open(MemorySink(seekable = true), "mp4", mapOf("movflags" to "-faststart")).close()
     }
 
+    /** The open owns the byte sink from the call on, as MediaSource.open owns a byte source (#479). */
+    @Test
+    fun aFailedOpenClosesTheSinkOnceWithoutAFlush() {
+        val failures = listOf(
+            "kiteffmpegnone" to emptyMap(),
+            "mp4" to mapOf("movflags" to "+faststart"),
+            "matroska" to mapOf("no_such_option" to "1"),
+        )
+        for ((format, options) in failures) {
+            val memory = MemorySink(seekable = true)
+            assertFailsWith<FFmpegException> { MediaSink.open(memory, format, options) }
+            assertEquals(1, memory.closes, "$format $options: the sink is closed once")
+            assertEquals(0, memory.flushes, "$format $options: nothing was written, so nothing is flushed")
+        }
+    }
+
+    @Test
+    fun theCloseFailureOfAFailedOpenRidesOnTheFailureOfTheOpen() {
+        val closing = IllegalStateException("the upload stream went away")
+        val sink = object : MediaByteSink by MemorySink(seekable = true) {
+            override fun close(): Unit = throw closing
+        }
+        val failure = assertFailsWith<FFmpegException> { MediaSink.open(sink, "kiteffmpegnone") }
+        assertIs<FFmpegError.MuxerNotFound>(failure.error, "was ${failure.error}")
+        assertTrue(closing in failure.suppressedExceptions, "the close failure is lost: ${failure.suppressedExceptions}")
+    }
+
     @Test
     fun aSinkThatThrowsFailsTheWriteWithItsOwnException() {
         val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")

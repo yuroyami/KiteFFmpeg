@@ -32,7 +32,7 @@ public actual class MediaSink private constructor() : AutoCloseable {
 
         @Throws(FFmpegException::class)
         public actual fun open(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink =
-            placeholderBackendUnavailable("Opening a media sink")
+            sink.closedOnFailure { placeholderBackendUnavailable("Opening a media sink") }
     }
 }
 

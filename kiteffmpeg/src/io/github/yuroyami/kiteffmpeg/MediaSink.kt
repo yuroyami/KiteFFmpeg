@@ -100,8 +100,10 @@ public expect class MediaSink : AutoCloseable {
         /**
          * Open a sink writing into [sink], application-owned bytes, instead of a path.
          *
-         * The returned [MediaSink] owns [sink] and closes it. A container that has to seek on a
-         * sink that cannot is refused when the header is written, with [FFmpegError.InvalidArgument].
+         * This call owns [sink] from the start. The returned [MediaSink] closes it, and an open that
+         * fails closes it once before it throws, with an error of that close as a suppressed
+         * exception. A container that has to seek on a sink that cannot is refused when the header
+         * is written, with [FFmpegError.InvalidArgument].
          *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). There is no path
          *               to infer it from, so it is required.

@@ -569,6 +569,7 @@ abstract interface io.github.yuroyami.kiteffmpeg/MediaByteSink : kotlin/AutoClos
     abstract val seekable // io.github.yuroyami.kiteffmpeg/MediaByteSink.seekable|{}seekable[0]
         abstract fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/MediaByteSink.seekable.<get-seekable>|<get-seekable>(){}[0]
 
+    abstract fun close() // io.github.yuroyami.kiteffmpeg/MediaByteSink.close|close(){}[0]
     abstract fun seek(kotlin/Long) // io.github.yuroyami.kiteffmpeg/MediaByteSink.seek|seek(kotlin.Long){}[0]
     abstract fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteffmpeg/MediaByteSink.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
     open fun flush() // io.github.yuroyami.kiteffmpeg/MediaByteSink.flush|flush(){}[0]
