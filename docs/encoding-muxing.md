@@ -422,7 +422,7 @@ MediaSink.open("output.mkv").use { sink ->
 }
 ```
 
-An encoder takes either `drive` or `encode`, never both. Call `finish()` on each encoder before `close()`: an audio frame that needs another sample rate passes through a converter, and only `finish()` encodes the samples that converter still holds. `encode` blocks while the codec works, so call it from a background dispatcher.
+An encoder takes either `drive` or `encode`, never both. `finish()` says that no more frames come, and reports a failure of the last packets where you can handle it. Without it, the close of the encoder or of the sink finishes the encoder too, whichever comes first: it writes what the codec still holds, and the samples that a converter to another sample rate still holds. `encode` blocks while the codec works, so call it from a background dispatcher.
 
 For the common case of demux one file, re-encode, and mux, the [Transcoder](transcoding.md) already orchestrates this interleaving for you, including the AAC frame-size wiring and the trim rebasing. Use raw `MediaSink` when your frames come from a source a single input file cannot describe.
 
@@ -467,7 +467,7 @@ These are written into the container header, so the call has to come before any 
 
 ## Closing is not optional
 
-`close()` does three things: it flushes every encoder (draining the packets still buffered inside the codec), it writes the container trailer (the index that makes the file seekable), and it frees the native handles. A file that is never closed is truncated and usually unplayable.
+`close()` of the sink does three things: it finishes every encoder that is not finished yet (draining the packets still buffered inside the codec), it writes the container trailer (the index that makes the file seekable), and it frees the native handles. A file that is never closed is truncated and usually unplayable.
 
 `MediaSink` is `AutoCloseable`, so the idiomatic form is Kotlin's `use`:
 

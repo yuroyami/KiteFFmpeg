@@ -5,6 +5,14 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.Flow
 import kotlin.coroutines.cancellation.CancellationException
 
+/** What the sink's close does to each of its encoders: [finish] all of them, then [free] them. */
+internal class SinkEncoder(
+    /** Writes everything the encoder still holds, although the close has begun. */
+    val finish: (PacketHandle) -> Unit,
+    /** Frees the encoder as it is. */
+    val free: () -> Unit,
+)
+
 public actual class VideoEncoder internal constructor(
     internal val core: EncoderCore,
 ) : AutoCloseable {
@@ -53,6 +61,12 @@ public actual class VideoEncoder internal constructor(
         withPacket { packet -> core.finish(packet) }
         core.endDrive()
     }
+
+    /** As [SinkEncoder.finish]. */
+    internal fun finishAtClose(packet: PacketHandle): Unit = core.finish(packet)
+
+    /** As [SinkEncoder.free]. */
+    internal fun free(): Unit = core.free()
 
     actual override fun close(): Unit = core.close()
 }
@@ -115,17 +129,42 @@ public actual class AudioEncoder internal constructor(
                 pushInput?.let { input -> deliverAll(input.drain()) { core.encode(packet, it) } }
                 core.finish(packet)
             }
-            pushInput?.close()
-            pushInput = null
+            releaseInput()
             core.endDrive()
         }
     }
 
-    actual override fun close() {
-        synchronized(pushLock) {
-            pushInput?.close()
-            pushInput = null
+    /** As [SinkEncoder.finish]. */
+    internal fun finishAtClose(packet: PacketHandle): Unit = synchronized(pushLock) {
+        val failures = CloseFailures()
+        pushInput?.let { input ->
+            failures.run { deliverAll(input.drain()) { core.encode(packet, it, accepted = true) } }
+            failures.run { releaseInput() }
         }
-        core.close()
+        failures.run { core.finish(packet) }
+        failures.rethrow()
+    }
+
+    /** As [SinkEncoder.free]. */
+    internal fun free(): Unit = synchronized(pushLock) {
+        try {
+            releaseInput()
+        } finally {
+            core.free()
+        }
+    }
+
+    actual override fun close(): Unit = synchronized(pushLock) {
+        core.checkCloseable()
+        val failures = CloseFailures()
+        if (core.owesFinish()) failures.run { withPacket(::finishAtClose) }
+        failures.run { releaseInput() }
+        failures.run { core.close() }
+        failures.rethrow()
+    }
+
+    private fun releaseInput() {
+        pushInput?.close()
+        pushInput = null
     }
 }

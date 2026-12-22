@@ -12,7 +12,7 @@ public actual class MediaSink internal constructor(
 
     private enum class HeaderState { NotWritten, Written, Failed }
 
-    private val encoderCores = mutableListOf<EncoderCore>()
+    private val encoders = mutableListOf<SinkEncoder>()
 
     /** Streams declared on this sink; close() owes a real container once this is nonzero. */
     private var declaredStreams = 0
@@ -130,6 +130,22 @@ public actual class MediaSink internal constructor(
         checkUsable()
     }
 
+    /** Whether a packet can still reach the container: nothing failed under it and it is not freed. */
+    internal fun takesPackets(): Boolean = synchronized(muxLock) {
+        !closed && failure == null && headerState != HeaderState.Failed
+    }
+
+    /**
+     * Refuses the close of [what] from inside this sink's own [MediaByteSink] callback, which runs
+     * under [muxLock], inside a write that still uses the muxer and the encoder.
+     */
+    internal fun checkNotInCallback(what: String): Unit = synchronized(muxLock) {
+        check((byteSink?.callbackDepth ?: 0) == 0) {
+            "$what cannot be closed from inside its own MediaByteSink callback. Close it " +
+                "after the call that wrote returns."
+        }
+    }
+
     /** Runs [block] under the mux lock once no close has begun. A copy write holds it throughout. */
     internal fun <T> withMuxLockOpen(block: () -> T): T = synchronized(muxLock) {
         check(!closeBegun) { "MediaSink is closed" }
@@ -158,14 +174,15 @@ public actual class MediaSink internal constructor(
             opened.frames?.close()
             throw failure
         }
-        VideoEncoder(adopt(EncoderCore(this, opened.context, stream, isAudio = false, opened.frames)))
+        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.frames)).also {
+            adopt(SinkEncoder(it::finishAtClose, it::free))
+        }
     }
 
-    /** Takes [core] in, so that the close finishes it. Its first frame decides the origin with the copied streams, so they wait for it. */
-    private fun adopt(core: EncoderCore): EncoderCore {
-        encoderCores += core
+    /** Takes [encoder] in, so that the close finishes it. Its first frame decides the origin with the copied streams, so they wait for it. */
+    private fun adopt(encoder: SinkEncoder) {
+        encoders += encoder
         origin.addLane(awaited = true)
-        return core
     }
 
     /** Refuses a new stream once a close began, a stream setup failed or the header is written. */
@@ -272,7 +289,7 @@ public actual class MediaSink internal constructor(
             throw failure
         }
         AudioEncoder(
-            core = adopt(EncoderCore(this, context, stream, isAudio = true)),
+            core = EncoderCore(this, context, stream, isAudio = true),
             frameSize = context.frameSize,
             sampleFormat = opened.sampleFormat,
             // Report what the encoder actually opened with, not what was asked for, because callers
@@ -280,7 +297,7 @@ public actual class MediaSink internal constructor(
             sampleRate = context.sampleRate.takeIf { it > 0 } ?: spec.sampleRate,
             channels = context.channels.takeIf { it > 0 } ?: spec.channels,
             channelLayoutMask = context.channelLayoutMask.takeIf { it != 0L },
-        )
+        ).also { adopt(SinkEncoder(it::finishAtClose, it::free)) }
     }
 
     /**
@@ -413,25 +430,19 @@ public actual class MediaSink internal constructor(
     private fun explained(error: FFmpegError): FFmpegException = FFmpegException(error, byteSink?.takeFailure())
 
     actual override fun close() {
-        // This sink's own MediaByteSink callback runs under muxLock, inside a write that still
-        // uses the muxer, so a close from there is refused. The check runs before closeLock and
-        // holds nothing else, so the refusal never waits on a close in progress.
-        synchronized(muxLock) {
-            check((byteSink?.callbackDepth ?: 0) == 0) {
-                "A MediaSink cannot be closed from inside its own MediaByteSink callback. Close it " +
-                    "after the call that wrote returns."
-            }
-        }
+        // The check runs before closeLock and holds nothing else, so the refusal never waits on a
+        // close in progress.
+        checkNotInCallback("A MediaSink")
         synchronized(closeLock) { closeOnce() }
     }
 
     private fun closeOnce() {
         // The FIRST failure is thrown after the cleanup, with the later ones suppressed into it.
         val failures = CloseFailures()
-        val cores = synchronized(muxLock) {
+        val open = synchronized(muxLock) {
             if (closeBegun) return
             closeBegun = true
-            encoderCores.toList().also { encoderCores.clear() }
+            encoders.toList().also { encoders.clear() }
         }
         // Each encoder is finished and closed under its own lock, which also waits for an encode
         // in flight on another thread. Never under muxLock: an encode holds its encoder's lock and
@@ -441,15 +452,15 @@ public actual class MediaSink internal constructor(
             // of frames); freeing without an EOF drain silently truncates the tail. The FIRST flush
             // error is retained and thrown after cleanup: one encoder failing is not a reason to
             // skip draining the others or the trailer for what did land.
-            if (cores.isNotEmpty()) {
+            if (open.isNotEmpty()) {
                 // The flush packet is borrowed, not owed: a failed allocation is one more failure
                 // to report, and every cleanup below still runs (#112).
                 failures.run {
-                    withPacket { packet -> cores.forEach { core -> failures.run { core.finish(packet) } } }
+                    withPacket { packet -> open.forEach { encoder -> failures.run { encoder.finish(packet) } } }
                 }
             }
         } finally {
-            cores.forEach { val _ = runCatching { it.close() } }
+            open.forEach { val _ = runCatching { it.free() } }
         }
         val trailerRc = synchronized(muxLock) {
             var rc = 0

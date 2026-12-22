@@ -71,8 +71,8 @@ public expect class MediaSink : AutoCloseable {
      * The flush matters: encoders buffer (x264's lookahead holds tens of frames), so closing
      * without draining them would silently truncate the end of the output. The flush is
      * best-effort (if an encoder fails here, a trailer is still written for the data already
-     * muxed). It does nothing for encoders already drained by [VideoEncoder.drive] or
-     * [AudioEncoder.drive].
+     * muxed). It writes the samples that the converter of [AudioEncoder.encode] still holds too. It
+     * does nothing for an encoder that is finished or closed already.
      *
      * A close waits for an encode or a copy-stream write that already started on another thread,
      * and a second close waits for the first to finish. Once a close starts, a new encode or copy
@@ -365,6 +365,15 @@ public expect class VideoEncoder : AutoCloseable {
     @Throws(FFmpegException::class)
     public fun finish()
 
+    /**
+     * Finishes the encoder as [finish] does when it took frames, and then frees it, so the file
+     * keeps every frame whichever of the encoder and its [MediaSink] is closed first. Closing the
+     * sink alone does the same. An encoder whose codec or muxer failed is only freed, because the
+     * call that met the failure threw it. A second call does nothing.
+     *
+     * @throws FFmpegException when the rest cannot be written. The encoder is freed all the same.
+     * @throws IllegalStateException from inside the sink's own [MediaByteSink] call.
+     */
     override fun close()
 }
 
@@ -416,6 +425,16 @@ public expect class AudioEncoder : AutoCloseable {
     @Throws(FFmpegException::class)
     public fun finish()
 
+    /**
+     * Finishes the encoder as [finish] does when it took frames, the samples
+     * of its converter included, and then frees it, so the file
+     * keeps every frame whichever of the encoder and its [MediaSink] is closed first. Closing the
+     * sink alone does the same. An encoder whose codec or muxer failed is only freed, because the
+     * call that met the failure threw it. A second call does nothing.
+     *
+     * @throws FFmpegException when the rest cannot be written. The encoder is freed all the same.
+     * @throws IllegalStateException from inside the sink's own [MediaByteSink] call.
+     */
     override fun close()
 }
 

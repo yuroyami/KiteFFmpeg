@@ -55,6 +55,9 @@ internal class EncoderCore(
     private var driving = false
     private var drained = false
 
+    /** True once the codec or the muxer failed under this encoder. A refused frame does not set it. */
+    private var failed = false
+
     /** True once `encode` fed this encoder frame by frame. A drive is then refused (#198). */
     private var pushing = false
 
@@ -115,15 +118,19 @@ internal class EncoderCore(
         get() = if (lastPts == Long.MIN_VALUE) 0
         else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us)
 
-    /** Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame]. */
-    fun encode(packet: PacketHandle, frame: Frame): Unit = synchronized(lock) {
+    /**
+     * Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame].
+     * [accepted] marks a frame made of samples that a converter took before the sink's close began,
+     * which that close still writes.
+     */
+    fun encode(packet: PacketHandle, frame: Frame, accepted: Boolean = false): Unit = synchronized(lock) {
         try {
             // Every check is inside the ownership scope. This function consumes the frame on every
             // path, and a refusal before the `finally` left open a frame that no caller still
             // holds, such as the one a drive was handing over when the sink closed (#449).
             check(!closed) { "Encoder is closed" }
             check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
-            sink.checkNotClosing()
+            if (!accepted) sink.checkNotClosing()
             // The media type this encoder was built for. A video frame handed to an audio encoder
             // reached FFmpeg and was interpreted as samples, which is a wrong answer rather than a
             // refusal.
@@ -199,6 +206,15 @@ internal class EncoderCore(
         // driven to completion and closed, and that must not read as a lost tail.
         if (closed || drained) return
         sendAndDrain(packet, null)
+        drained = true
+    }
+
+    /**
+     * Whether a close still has a tail to write: this encoder took frames, nothing under it failed,
+     * and its sink still takes packets. A failure was told by the call that met it.
+     */
+    fun owesFinish(): Boolean = synchronized(lock) {
+        !closed && !drained && !failed && (pushing || framesEncoded > 0) && sink.takesPackets()
     }
 
     /**
@@ -268,11 +284,21 @@ internal class EncoderCore(
     private fun stepPastLastPts(): Long =
         if (isAudio) lastSampleCount.toLong().coerceAtLeast(1) else 1L
 
+    /** [pump], which marks this encoder as failed when the codec or the muxer fails. */
+    private fun sendAndDrain(packet: PacketHandle, frame: Frame?) {
+        try {
+            pump(packet, frame)
+        } catch (failure: Throwable) {
+            failed = true
+            throw failure
+        }
+    }
+
     /**
      * `avcodec_send_frame` returning EAGAIN means the output queue is full; drain packets and
      * retry the SAME frame. The previous implementation dropped the frame on EAGAIN.
      */
-    private fun sendAndDrain(packet: PacketHandle, frame: Frame?) {
+    private fun pump(packet: PacketHandle, frame: Frame?) {
         while (true) {
             val sendRc = context.send(frame)
             when {
@@ -306,7 +332,26 @@ internal class EncoderCore(
 
     fun ensureHeaderWritten() = sink.ensureHeaderWritten()
 
+    /**
+     * Finishes the encoder when it [owesFinish], and frees it on every path. Freed with frames
+     * inside, the codec would drop the end of the recording and no call would say so (#399).
+     */
     fun close(): Unit = synchronized(lock) {
+        if (closed) return
+        checkCloseable()
+        val failures = CloseFailures()
+        if (owesFinish()) failures.run { withPacket(::finish) }
+        free()
+        failures.rethrow()
+    }
+
+    /** Refuses a close from inside the sink's own byte sink call, where a drain below it still uses the codec. */
+    fun checkCloseable(): Unit = synchronized(lock) {
+        if (!closed) sink.checkNotInCallback("An encoder of this sink")
+    }
+
+    /** Frees the encoder as it is. For the sink's close, which has finished it by then. */
+    fun free(): Unit = synchronized(lock) {
         if (closed) return
         closed = true
         context.free()

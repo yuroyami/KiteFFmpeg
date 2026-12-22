@@ -58,6 +58,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   as on the JVM (#492). Before, the setup could read memory that the close had freed.
 - An encoder closes a frame that reaches it after its sink closed (#449). Before, a drive that was
   running at the close left one frame open.
+- Closing a `VideoEncoder` or an `AudioEncoder` before its `MediaSink` writes what the codec still
+  holds (#399). Before, the file lost its end without an error: 24 frames of VP9, for example. The
+  close of the sink alone now also writes the samples that the converter of `AudioEncoder.encode`
+  holds, and frees that converter. `close()` of an encoder can now throw when that write fails.
 
 - One rule on every backend for a text that a C string cannot hold (#476). A tag or a chapter title
   that was cut inside an emoji is written with U+FFFD there, and a tag ends at its first NUL. The
