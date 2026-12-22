@@ -30,19 +30,10 @@ data class ElfHardening(val relro: Boolean, val bindNow: Boolean, val stackProte
 
         /** Reads [bytes], or throws [BuildFailure] when they are not a 64-bit little-endian ELF. */
         fun read(bytes: ByteArray): ElfHardening {
-            val elf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            val magic = bytes.size >= 64 && bytes[0] == 0x7f.toByte() && bytes[1] == 'E'.code.toByte() &&
-                bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte()
-            if (!magic || bytes[4].toInt() != 2 || bytes[5].toInt() != 1) {
-                throw BuildFailure("not a 64-bit little-endian ELF file")
-            }
-            val programHeaders = elf.getLong(0x20)
-            val entrySize = elf.getShort(0x36).toInt() and 0xffff
-            val count = elf.getShort(0x38).toInt() and 0xffff
+            val elf = open(bytes)
             var relro = false
             var bindNow = false
-            for (index in 0 until count) {
-                val header = (programHeaders + index.toLong() * entrySize).toInt()
+            for (header in programHeaders(elf)) {
                 when (elf.getInt(header)) {
                     PT_GNU_RELRO -> relro = true
                     PT_DYNAMIC -> {
@@ -61,6 +52,23 @@ data class ElfHardening(val relro: Boolean, val bindNow: Boolean, val stackProte
                 }
             }
             return ElfHardening(relro, bindNow, stackProtector = contains(bytes, "__stack_chk_fail".toByteArray()))
+        }
+
+        /** [bytes] for reading, or a [BuildFailure] when they are not a 64-bit little-endian ELF. */
+        internal fun open(bytes: ByteArray): ByteBuffer {
+            val magic = bytes.size >= 64 && bytes[0] == 0x7f.toByte() && bytes[1] == 'E'.code.toByte() &&
+                bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte()
+            if (!magic || bytes[4].toInt() != 2 || bytes[5].toInt() != 1) {
+                throw BuildFailure("not a 64-bit little-endian ELF file")
+            }
+            return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        }
+
+        /** The place of each program header of [elf]. */
+        internal fun programHeaders(elf: ByteBuffer): List<Int> {
+            val first = elf.getLong(0x20).toInt()
+            val size = elf.getShort(0x36).toInt() and 0xffff
+            return List(elf.getShort(0x38).toInt() and 0xffff) { first + it * size }
         }
 
         private fun contains(haystack: ByteArray, needle: ByteArray): Boolean {

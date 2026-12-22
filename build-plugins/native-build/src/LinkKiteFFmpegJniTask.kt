@@ -96,9 +96,10 @@ class KonanJniLinkTools(val clang: String, val flags: List<String>)
  * Cross-link settings for a Linux or Windows JNI library, from the SAME konan toolchain
  * Kotlin/Native links with, so the result agrees with everything else this project ships.
  *
- * The Linux glibc floor comes from the konan sysroot, 2.19 for x64 and 2.25 for arm64. Building
- * inside a modern container instead would pin the floor at that container's glibc and quietly
- * drop older distributions. Windows links against konan's MinGW sysroot the same way.
+ * The konan sysroots carry glibc 2.19 for x64 and 2.25 for arm64, and the libraries use no symbol
+ * above 2.17 ([DesktopJni.GLIBC_FLOOR], which `DesktopJni.check` holds them to). Building inside a
+ * modern container instead would pin the floor at that container's glibc and quietly drop older
+ * distributions. Windows links against konan's MinGW sysroot the same way.
  */
 fun konanJniLinkTools(konanTarget: String): KonanJniLinkTools {
     val dependencies = konanDataDir().resolve("dependencies")

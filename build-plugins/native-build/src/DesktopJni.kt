@@ -136,7 +136,8 @@ object DesktopJni {
 
     /**
      * Fails unless [resourcesDir] holds the library of [platform] and nothing for another platform.
-     * A Linux library must also keep the hardening its link asks for, which no test can see (#224).
+     * A Linux library must also keep the hardening its link asks for, which no test can see (#224), and
+     * every library must run on the oldest system that `docs/platforms.md` names for it (#463).
      */
     fun check(platform: String, resourcesDir: File) {
         val module = moduleName(platform)
@@ -155,17 +156,33 @@ object DesktopJni {
         if (names.lastOrNull() != library || names.any { !bundle.resolve(it).isFile }) {
             throw BuildFailure("$module has no complete bundle: the manifest must list files that exist, with $library last.")
         }
-        val strays = bundle.listFiles().orEmpty().map { it.name }.filter { it != BundleHostJniTask.MANIFEST_NAME && it !in names }
+        val strays = bundle.listFiles().orEmpty().map { it.name }.filter { it != BundleHostJniTask.MANIFEST_NAME && it != BundleHostJniTask.HASHES_NAME && it !in names }
         if (strays.isNotEmpty()) throw BuildFailure("$module carries files that its manifest does not list: ${strays.sorted()}.")
+        val hashes = names.map { "${BundleHostJniTask.sha256(bundle.resolve(it))}  $it" }
+        if (bundle.resolve(BundleHostJniTask.HASHES_NAME).takeIf { it.isFile }?.readLines() != hashes) {
+            throw BuildFailure("$module does not give the hash of each file in ${BundleHostJniTask.HASHES_NAME}.")
+        }
         if (!resourcesDir.resolve("$LICENSE_ROOT/$module").resolve("COPYING.LGPLv2.1").isFile) {
             throw BuildFailure("$module carries no licence texts under $LICENSE_ROOT/$module.")
         }
         if (platform.startsWith("linux-")) {
-            val missing = ElfHardening.read(bundle.resolve(library).readBytes()).missing
+            val bytes = bundle.resolve(library).readBytes()
+            val missing = ElfHardening.read(bytes).missing
             if (missing.isNotEmpty()) throw BuildFailure("$module carries an unhardened JNI library: it lacks ${missing.joinToString()}.")
+            val newer = ElfDependencies.read(bytes).glibcAbove(GLIBC_FLOOR)
+            if (newer.isNotEmpty()) throw BuildFailure("$module needs ${newer.joinToString()}, and it must run on glibc $GLIBC_FLOOR.")
+        }
+        if (isMac(platform)) {
+            val oldest = machOMinimumVersion(bundle.resolve(library).readBytes())
+            if (oldest != BuildFFmpegTask.MACOS_DEPLOYMENT_TARGET) {
+                throw BuildFailure("$module runs on macOS $oldest and later, not on ${BuildFFmpegTask.MACOS_DEPLOYMENT_TARGET} and later.")
+            }
         }
         BuildLog.lifecycle("[KiteFFmpeg] $module carries the $platform JNI library only.")
     }
+
+    /** The oldest glibc that both Linux libraries run on. The sysroots they link against are newer, 2.19 and 2.25. */
+    const val GLIBC_FLOOR: String = "2.17"
 
     const val LICENSE_ROOT: String = "META-INF/licenses"
 }

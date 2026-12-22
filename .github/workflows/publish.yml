@@ -237,7 +237,7 @@ jobs:
                      linux-arm64/libkitecodec_jni.so windows-x64/kitecodec_jni.dll; do
             platform="${lib%%/*}"
             jar="build/tasks/_kiteffmpeg-natives-${platform}_jarJvm/kiteffmpeg-natives-${platform}-jvm.jar"
-            found="$(unzip -Z1 "${jar}" | grep '^kiteffmpeg-native/.*[^/]$' | grep -v '/manifest.txt$' || true)"
+            found="$(unzip -Z1 "${jar}" | grep '^kiteffmpeg-native/.*[^/]$' | grep -vE '/manifest\.(txt|sha256)$' || true)"
             [ "${found}" = "kiteffmpeg-native/${lib}" ] \
               || { echo "::error::${jar} must carry kiteffmpeg-native/${lib} only, and it carries: ${found:-nothing}" >&2; exit 1; }
           done
