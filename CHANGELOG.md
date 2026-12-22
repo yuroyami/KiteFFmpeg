@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   failed at the first FFmpeg call.
 - The message of a filter chain that needs a missing filter names `FFmpeg.components`, which lists the
   filters of the build (#509). It spoke of tiers, which do not exist.
+- Native: a `MediaSource.close` on another thread waits while a stream copy is set up from the source,
+  as on the JVM (#492). Before, the setup could read memory that the close had freed.
 
 - One rule on every backend for a text that a C string cannot hold (#476). A tag or a chapter title
   that was cut inside an emoji is written with U+FFFD there, and a tag ends at its first NUL. The

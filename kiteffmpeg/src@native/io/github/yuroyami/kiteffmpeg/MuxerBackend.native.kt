@@ -241,13 +241,10 @@ private class NativeEncoderContext(
     override fun free(): Unit = ffkmp_codecctx_free(context)
 }
 
-internal actual class SourceStream(val stream: CPointer<kc_stream>?, val parameters: CPointer<kc_codec_par>)
+internal actual class SourceStream(val stream: CPointer<kc_stream>, val parameters: CPointer<kc_codec_par>)
 
-internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T {
-    val parameters = codecparOf(stream)
-        ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} has no codec parameters"))
-    return block(SourceStream(streamOf(stream), parameters))
-}
+internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
+    withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
 
 internal actual val MediaSource.path: String? get() = inputPath
 

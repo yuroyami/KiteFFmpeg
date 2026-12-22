@@ -551,10 +551,16 @@ public actual class MediaSource internal constructor(
         }
     }
 
-    /** The stream behind [stream], checked to belong to this source. */
-    internal fun streamOf(stream: StreamInfo): CPointer<kc_stream>? = whileOpen {
+    /**
+     * Runs [block] with [stream] and its codec parameters, under stateLock until [block] ends, so a
+     * close on another thread waits rather than freeing what [block] reads (#492).
+     */
+    internal fun <T> withCodecParameters(stream: StreamInfo, block: (CPointer<kc_stream>, CPointer<kc_codec_par>) -> T): T = whileOpen {
         requireOwnStream(stream)
-        ffkmp_fmt_stream(ctx, stream.index.toUInt())
+        val pointer = ffkmp_fmt_stream(ctx, stream.index.toUInt())
+        val parameters = pointer?.let { ffkmp_stream_codecpar(it) }
+            ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} has no codec parameters"))
+        block(pointer, parameters)
     }
 
     /**
@@ -585,15 +591,6 @@ public actual class MediaSource internal constructor(
                 slot.value ?: throw FFmpegException(FFmpegError.Internal("the subtitle converter open returned no converter"))
             }
         }
-    }
-
-    internal fun codecparOf(stream: StreamInfo): CPointer<kc_codec_par>? = whileOpen {
-        // The copy path reached this with any index at all, so a StreamInfo belonging to ANOTHER
-        // source with a valid index here copied this file's codec parameters under that file's
-        // time base and metadata. Every other entry point already canonicalizes; the
-        // one the muxer uses did not.
-        requireOwnStream(stream)
-        ffkmp_fmt_stream(ctx, stream.index.toUInt())?.let { ffkmp_stream_codecpar(it) }
     }
 
     @Throws(FFmpegException::class, CancellationException::class)

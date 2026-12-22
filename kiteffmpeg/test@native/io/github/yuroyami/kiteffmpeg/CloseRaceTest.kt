@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -99,6 +100,33 @@ class CloseRaceTest {
             feeder.join()
         }
         assertTrue(true, "200 close-vs-feed races completed without the process dying")
+    }
+
+    /**
+     * Setting up a copy reads the source's stream and codec parameters, extra data included, so the
+     * close waits for it (#492). Each round ends with the refusal of the closed source.
+     */
+    @Test
+    fun closingASourceWhileAnotherThreadCopiesFromItNeverCrashes() = runBlocking {
+        val path = tmpPath("copy-race.mkv")
+        writeTinyVideo(path)
+        repeat(300) {
+            val source = MediaSource.open(path)
+            val video = source.primaryVideo!!
+            val sink = MediaSink.open(tmpPath("copy-race-out.mkv"))
+            val copier = async(Dispatchers.Default) {
+                var refusal: Throwable? = null
+                while (refusal == null) refusal = runCatching { sink.addCopyStream(source, video) }.exceptionOrNull()
+                refusal
+            }
+            kotlinx.coroutines.delay((it % 3).toLong())
+            source.close()
+            assertTrue(copier.await() is IllegalStateException, "the copy ends with the closed source")
+            runCatching { sink.close() }
+        }
+        platform.posix.remove(path)
+        platform.posix.remove(tmpPath("copy-race-out.mkv"))
+        Unit
     }
 
     private fun tmpPath(name: String): String {
