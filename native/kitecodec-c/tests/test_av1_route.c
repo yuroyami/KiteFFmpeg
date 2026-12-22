@@ -173,15 +173,17 @@ static void assert_same(const picture *a, int na, const picture *b, int nb)
     }
 }
 
-/* The native av1 decoder, opened with no device, and a libdav1d context beside it, unopened. */
+/* The native av1 decoder, opened with no device. With fallback_out, also a libdav1d context beside
+ * it, unopened, which the caller owns until it is added as the fallback. */
 static AVCodecContext *routed(AVCodecContext **fallback_out)
 {
     AVCodecContext *c = ffkmp_codecctx_alloc(avcodec_find_decoder_by_name("av1"));
-    AVCodecContext *fallback = ffkmp_codecctx_alloc(avcodec_find_decoder_by_name("libdav1d"));
     KC_NOT_NULL(c);
-    KC_NOT_NULL(fallback);
     KC_EQ_INT(ffkmp_codecctx_open(c, NULL), 0);
-    if (fallback_out) *fallback_out = fallback;
+    if (fallback_out) {
+        *fallback_out = ffkmp_codecctx_alloc(avcodec_find_decoder_by_name("libdav1d"));
+        KC_NOT_NULL(*fallback_out);
+    }
     return c;
 }
 
@@ -329,7 +331,7 @@ static void case_videotoolbox_gives_hardware_frames_or_falls_back(void)
     KC_NOT_NULL(fallback);
     rc = ffkmp_codecctx_use_videotoolbox(c);
     if (rc == AVERROR(ENOSYS)) {
-        kc_partial("the linked FFmpeg carries no VideoToolbox");
+        kc_note("this FFmpeg has no VideoToolbox, so only the refusal is checked");
         ffkmp_codecctx_free(c);
         ffkmp_codecctx_free(fallback);
         free_packets(p);

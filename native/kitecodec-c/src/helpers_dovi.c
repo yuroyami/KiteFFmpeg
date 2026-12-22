@@ -26,9 +26,6 @@
 #include <libavutil/mem.h>
 #include <libavutil/pixdesc.h>
 
-/* FFmpeg exports the RPU's extension blocks, level 1 among them, from 7.1 (lavu 59.12.100). */
-#define KC_DOVI_EXT_BLOCKS (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 12, 100))
-
 KC_API int ffkmp_codecpar_dovi_config(AVCodecParameters *p, int *out) {
     if (!p || !out) return AVERROR(EINVAL);
     const AVPacketSideData *sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
@@ -75,7 +72,6 @@ KC_API int ffkmp_frame_dovi_metadata(AVFrame *f, int *out) {
     out[2] = color->source_min_pq;
     out[3] = color->source_max_pq;
     out[4] = out[5] = out[6] = out[7] = 0;
-#if KC_DOVI_EXT_BLOCKS
     const AVDOVIDmData *l1 = av_dovi_find_level(dovi, 1);
     if (l1) {
         out[4] = 1;
@@ -83,12 +79,8 @@ KC_API int ffkmp_frame_dovi_metadata(AVFrame *f, int *out) {
         out[6] = l1->l1.avg_pq;
         out[7] = l1->l1.max_pq;
     }
-#endif
     return 1;
 }
-
-/* FFmpeg exports the pivots of the inverse quantization from 7.1 (lavu 59.11.100). */
-#define KC_DOVI_NLQ_PIVOTS (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 11, 100))
 
 /* The ints of one piece in ffkmp_frame_dovi_rpu's layout: mapping_idc, poly_order, three poly_coef,
  * mmr_order, mmr_constant and three rows of seven mmr_coef, a 64-bit number taking two. A curve is
@@ -206,16 +198,12 @@ KC_API int ffkmp_frame_dovi_rpu(AVFrame *f, int *out, int capacity) {
             o += 1 + 3 * 2;
         }
     }
-#if KC_DOVI_NLQ_PIVOTS
     *o++ = 1;
     if (m->nlq_method_idc == AV_DOVI_NLQ_LINEAR_DZ) {
         o[0] = m->nlq_pivots[0];
         o[1] = m->nlq_pivots[1];
     }
     o += 2;
-#else
-    o += 1 + 2;
-#endif
 
     *o++ = c->dm_metadata_id;
     *o++ = c->scene_refresh_flag;
@@ -455,12 +443,8 @@ KC_API int ffkmp_frame_dovi_compose_prepare(AVFrame *src, AVFrame *dst) {
     if (rc < 0) return rc;
     const AVDOVIColorMetadata *color = av_dovi_get_color(dovi);
     const int source_min_pq = color->source_min_pq, source_max_pq = color->source_max_pq;
-#if KC_DOVI_EXT_BLOCKS
     const AVDOVIDmData *l6 = av_dovi_find_level(dovi, 6);
     const int max_cll = l6 ? l6->l6.max_cll : 0, max_fall = l6 ? l6->l6.max_fall : 0;
-#else
-    const int max_cll = 0, max_fall = 0;
-#endif
 
     dst->format = AV_PIX_FMT_YUV420P10LE;
     dst->width = src->width;

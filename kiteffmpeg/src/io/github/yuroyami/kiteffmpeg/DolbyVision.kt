@@ -73,8 +73,7 @@ public data class DolbyVisionMetadata(
     val sourceMaxPq: Int,
     /**
      * The brightness of the frame's scene, the RPU's level 1 metadata, or null when the frame
-     * carries none. Built against an FFmpeg older than 7.1 it is always null, because FFmpeg
-     * exports the RPU's extension blocks from 7.1 on.
+     * carries none.
      */
     val sceneBrightness: DolbyVisionBrightness?,
 ) {
@@ -230,8 +229,8 @@ public sealed class DolbyVisionPiece {
  */
 public data class DolbyVisionNonlinearQuantization(
     /**
-     * `nlq_pivots`, two pivots as code values of the base layer, or null when built against an
-     * FFmpeg older than 7.1, which does not export them.
+     * `nlq_pivots`, two pivots as code values of the base layer. Null only when FFmpeg exports
+     * none, and every FFmpeg that this library builds with exports them.
      */
     val pivots: List<Int>?,
     /** The parameters of each of the three components. */

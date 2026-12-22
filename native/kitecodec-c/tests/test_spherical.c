@@ -3,9 +3,7 @@
  * MP4 says them with Google's spherical video and stereoscopic boxes or Apple's video extension
  * box, and Matroska with a track's Projection and StereoMode. FFmpeg reads all of them into the
  * stream's coded side data and applies none, and ffkmp_codecpar_spherical and
- * ffkmp_codecpar_stereo3d read them. Each file case opens a file from memory. FFmpeg older than 7.1
- * reads no video extension box and has no primary eye, baseline, disparity adjustment or field of
- * view, so against it the MOV answers that it has neither and those four read as their defaults.
+ * ffkmp_codecpar_stereo3d read them. Each file case opens a file from memory.
  *
  * An MP4 can carry Google's boxes and Apple's at once, and FFmpeg 9.0.2 lost the turn, the packing
  * or the whole file depending on their order (#160). The cases for that assemble each order from a
@@ -28,14 +26,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* FFmpeg 7.1 is the first release that reads Apple's video extension box, and the first with the
- * later stereo fields, which libavutil 59.24.100 added. */
-#define KC_APPLE_STEREO (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 24, 100))
-
-/* The cases of #160 expect values that only libavutil 59.27.100 and later name. The patch they
- * test is written against FFmpeg 9.1. */
-#define KC_ADDS_UP_CASES (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 27, 100))
 
 /* A 16x16 H.264 picture in Matroska whose track says an equirectangular projection turned by yaw
  * 90, pitch -30 and roll 15, and StereoMode 2, top and bottom with the right eye on top, set by
@@ -311,7 +301,6 @@ static const unsigned char kc_mov_spatial[] = {
     0x74, 0x63, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x24,
 };
 
-#if KC_ADDS_UP_CASES
 /* The same picture remuxed to MP4 by FFmpeg 6.1 with neither description. Its movie box comes
  * last, so a case can add boxes to its sample entry and its track without moving the media that the
  * chunk offsets point at. */
@@ -368,7 +357,6 @@ static const unsigned char kc_mp4_plain[] = {
     0x6c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x69, 0x6c,
     0x73, 0x74,
 };
-#endif
 
 typedef struct {
     const unsigned char *bytes;
@@ -459,8 +447,6 @@ static void expect_untouched(const int *out)
 {
     for (int i = 0; i < 9; i++) KC_EQ_INT(out[i], -7);
 }
-
-#if KC_ADDS_UP_CASES
 
 /* FFmpeg's patch that adds Google's and Apple's boxes up whatever order they come in. */
 #define KC_ADDS_UP_PATCH "0009-mov-add-up-the-360-and-stereo-boxes.patch"
@@ -932,8 +918,6 @@ static void case_googles_first_box_turns_its_initial_view(void)
     expect_reading(NULL, 0, unreadable, 1, 1, kc_unturned, stereo);
 }
 
-#endif
-
 static void case_matroska_equirectangular_and_bottom_top(void)
 {
     reading r;
@@ -992,7 +976,6 @@ static void case_mov_apple_box(void)
 
     kc_case("a MOV with Apple's video extension box reads half a sphere and every stereo field");
     read_file(kc_mov_spatial, (int64_t)sizeof(kc_mov_spatial), &r);
-#if KC_APPLE_STEREO
     const int spherical[9] = { AV_SPHERICAL_HALF_EQUIRECTANGULAR, 0, 0, 0, 0, 0, 0, 0, 0 };
     const int stereo[9] = { AV_STEREO3D_UNSPEC, 1, AV_STEREO3D_VIEW_PACKED, AV_PRIMARY_EYE_RIGHT,
                             64000, -150, 10000, 110500, 1000 };
@@ -1000,13 +983,6 @@ static void case_mov_apple_box(void)
     expect_ints(r.spherical, spherical, 9);
     KC_EQ_INT(r.stereo_found, 1);
     expect_ints(r.stereo, stereo, 9);
-#else
-    kc_note("FFmpeg older than 7.1 reads no video extension box");
-    KC_EQ_INT(r.spherical_found, 0);
-    expect_untouched(r.spherical);
-    KC_EQ_INT(r.stereo_found, 0);
-    expect_untouched(r.stereo);
-#endif
 }
 
 static void case_a_stream_without_either_has_neither(void)
@@ -1069,16 +1045,10 @@ static void case_unsigned_fields_keep_their_bits(void)
     avcodec_parameters_free(&par);
 
     s->type = AV_STEREO3D_SIDEBYSIDE;
-#if KC_APPLE_STEREO
     s->baseline = 0xFFFFFFF0u;
-#endif
     par = parameters_with(AV_PKT_DATA_STEREO3D, s, sizeof(*s));
     KC_EQ_INT(ffkmp_codecpar_stereo3d(par, out), 1);
-#if KC_APPLE_STEREO
     KC_EQ_INT(out[4], -16);
-#else
-    KC_EQ_INT(out[4], 0);
-#endif
     avcodec_parameters_free(&par);
 }
 
@@ -1103,11 +1073,7 @@ static void case_unknown_values_are_none(void)
         s->type = AV_STEREO3D_TOPBOTTOM;
         if (field == 0) s->type = (enum AVStereo3DType)99;
         if (field == 1) s->view = (enum AVStereo3DView)99;
-#if KC_APPLE_STEREO
         if (field == 2) s->primary_eye = (enum AVStereo3DPrimaryEye)99;
-#else
-        if (field == 2) { av_free(s); continue; }
-#endif
         par = parameters_with(AV_PKT_DATA_STEREO3D, s, sizeof(*s));
         for (int i = 0; i < 9; i++) out[i] = -7;
         KC_EQ_INT(ffkmp_codecpar_stereo3d(par, out), 0);
@@ -1162,7 +1128,6 @@ int main(void)
     case_short_side_data_is_none();
     case_null_arguments_are_refused();
 
-#if KC_ADDS_UP_CASES
     if (linked_tree_carries(KC_ADDS_UP_PATCH)) {
         case_the_two_descriptions_add_up_in_any_order();
         case_disagreeing_stereo_keeps_googles_whole();
@@ -1179,10 +1144,6 @@ int main(void)
         kc_note("the linked FFmpeg's tree does not list %s, so the cases of the initial view did not run",
                 KC_INITIAL_VIEW_PATCH);
     }
-#else
-    kc_note("FFmpeg older than 7.1 reads no video extension box, so the cases of both descriptions and of the "
-            "initial view did not run");
-#endif
 
     return kc_suite_end();
 }

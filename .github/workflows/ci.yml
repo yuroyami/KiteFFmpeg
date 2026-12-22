@@ -115,9 +115,8 @@ jobs:
         run: test -f native-libs/lgpl/macos-arm64/lib/libavformat.a
       # The patch cases of the C suites read FFmpeg's patched readers, so they need this tree, not
       # Homebrew's, on which they skip and pass (#205). Under ASan, which sees a stray read in the
-      # helper layer around them. test_args, test_buffers and test_filter stay out: they need the
-      # null muxer and filters that the reduced profile does not carry. The grep fails the step when
-      # a case reports that it did not run.
+      # helper layer around them. The list is every suite that can print "did not run", so a new
+      # patch case joins by itself. The grep fails the step when a case reports that it did not run.
       - name: Patch cases of the C suites under ASan, against the vendored tree
         working-directory: native/kitecodec-c
         env:
@@ -125,7 +124,10 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/build-host.sh asan
-          ./scripts/run-c-tests.sh asan test_editions test_language test_spherical test_nested_io | tee "${RUNNER_TEMP}/patch-cases.txt"
+          suites="$(grep -l "did not run" tests/test_*.c | xargs -n1 basename | sed 's/\.c$//')"
+          # The names are single words and must split.
+          # shellcheck disable=SC2086
+          ./scripts/run-c-tests.sh asan ${suites} | tee "${RUNNER_TEMP}/patch-cases.txt"
           if grep -q "did not run" "${RUNNER_TEMP}/patch-cases.txt"; then
             echo "::error::a patch case did not run against the vendored tree" >&2
             exit 1
@@ -234,7 +236,7 @@ jobs:
             kotlin-toolchain-identity-gate-
       - name: Install FFmpeg
         run: brew install ffmpeg
-      # ALL EIGHT suites. Passing no suite name runs the whole list, which is what run-c-tests.sh
+      # Every suite. Passing no suite name runs the whole list, which is what run-c-tests.sh
       # documents as gate behaviour.
       #
       # test_identity is the reason this job is separate: it compiles src/kitecodec_abi.c five more
@@ -250,11 +252,20 @@ jobs:
         run: |
           ./scripts/build-host.sh asan
           ./scripts/run-c-tests.sh asan
-      - name: Host C suites plain
+      #
+      # The interpose mode runs the plain binaries and refuses a build in which the allocation
+      # counts are not live, so an ownership case cannot pass with a property that nothing observed.
+      - name: Host C suites with the allocation counts required
         working-directory: native/kitecodec-c
         run: |
           ./scripts/build-host.sh plain
-          ./scripts/run-c-tests.sh plain
+          ./scripts/run-c-tests.sh interpose
+      # The suites that start threads, which are the ones a data race can show in.
+      - name: Threaded C suites under ThreadSanitizer
+        working-directory: native/kitecodec-c
+        run: |
+          ./scripts/build-host.sh tsan
+          ./scripts/run-c-tests.sh tsan test_strerror_thread test_interrupt test_log test_read_cut
       # The six kc_ functions must be exported and nothing else new must be, the identity gate's
       # undefined symbols must all be on the measured allowlist, and it must be the ONLY unit in the
       # library that writes to a stream: that permission exists for the bypass warning alone.
@@ -671,38 +682,46 @@ jobs:
           if-no-files-found: ignore
 
   replay-corpus:
-    # The committed corpus replayed under ASan and UBSan. This is a REGRESSION TEST, not a fuzz
-    # run: it takes a couple of minutes and it belongs on every push. The 30-minute fuzzer that
-    # GROWS the corpus is in fuzz.yml.
-    name: Replay the committed corpus (ASan + UBSan, ubuntu-24.04)
+    # The C suites and the committed corpus under ASan, UBSan and LeakSanitizer, against the
+    # prebuilt linux-x64 tree that the library ships, with every patch. macOS has no LeakSanitizer,
+    # so this job is the one that names a leak. The replay is a REGRESSION TEST, not a fuzz run: it
+    # takes a couple of minutes and it belongs on every push. The fuzzer is in fuzz.yml.
+    name: C suites and corpus replay (ASan + UBSan + leaks, ubuntu-24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Install clang, the sanitizer runtime and FFmpeg
+      - name: Install clang and the sanitizer runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 libclang-rt-18-dev pkg-config \
-            libavformat-dev libavcodec-dev libavfilter-dev \
-            libavutil-dev libswscale-dev libswresample-dev
-      - name: Replay the committed corpus under ASan and UBSan
-        env:
-          KC_CC: clang-18
+          sudo apt-get install -y clang-18 libclang-rt-18-dev zlib1g-dev
+      - name: Fetch the prebuilt static FFmpeg (linux-x64)
         run: |
           set -euo pipefail
-          cd native/kitecodec-c
-          mkdir -p build/asan/lib build/asan/obj
-          FF_CFLAGS="$(pkg-config --cflags libavformat libavcodec libavfilter libavutil libswscale libswresample)"
-          for source in src/*.c; do
-            # FF_CFLAGS is a list of -I flags and must word split.
-            # shellcheck disable=SC2086
-            clang-18 -std=c11 -Wall -Wextra -Werror -Werror=vla -g \
-              -fsanitize=address,undefined -fno-omit-frame-pointer -O1 \
-              $FF_CFLAGS -I include -fvisibility=hidden \
-              -c "$source" -o "build/asan/obj/$(basename "${source%.c}").o"
-          done
-          ar rcs build/asan/lib/libkitecodec_helpers_host.a build/asan/obj/*.o
-          ./scripts/replay-corpus.sh asan
+          base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
+          asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
+          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+          .github/scripts/check-prebuilt.sh "${asset}"
+          mkdir -p native-libs/lgpl/linux-x64
+          unzip -q "${asset}" -d native-libs/lgpl/linux-x64
+          test -f native-libs/lgpl/linux-x64/lib/libavformat.a
+          ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
+          rm -f "${asset}"
+      # A suite that ends with a lost allocation fails here, with the call that lost it.
+      - name: C suites under ASan, UBSan and LeakSanitizer
+        working-directory: native/kitecodec-c
+        env:
+          KC_CC: clang-18
+          KC_FFMPEG_PREFIX: ${{ github.workspace }}/native-libs/lgpl/linux-x64
+        run: |
+          ./scripts/build-host.sh asan
+          ./scripts/run-c-tests.sh asan
+      - name: Replay the committed corpus under ASan, UBSan and LeakSanitizer
+        working-directory: native/kitecodec-c
+        env:
+          KC_CC: clang-18
+          KC_FFMPEG_PREFIX: ${{ github.workspace }}/native-libs/lgpl/linux-x64
+        run: ./scripts/replay-corpus.sh asan
 
   # THE job that keeps the library honest about what it ships.
   #

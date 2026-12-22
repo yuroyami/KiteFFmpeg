@@ -323,7 +323,7 @@ static int invalid_frame_hw_download_software_src(void)
 
 static int invalid_fmt_alloc_output2(void)
 {
-    return ffkmp_fmt_alloc_output2(NULL, "kiteffmpeg-args.null", "null");
+    return ffkmp_fmt_alloc_output2(NULL, "kiteffmpeg-args.wav", "wav");
 }
 
 static int invalid_fmt_write_frame(void)
@@ -481,10 +481,12 @@ static void control_mux_packet_null(void)
     const kc_codec *codec;
     kc_codec_ctx *codec_context;
     kc_stream *stream;
-    int rc = ffkmp_fmt_alloc_output2(&context, "kiteffmpeg-args.null", "null");
+    /* WAV, because the reduced profile that the library ships has no null muxer. */
+    int rc = ffkmp_fmt_alloc_output2(&context, "/dev/null", "wav");
 
     KC_EQ_INT(rc, 0);
     KC_NOT_NULL(context);
+    KC_EQ_INT(ffkmp_fmt_io_open(context, "/dev/null"), 0);
 
     codec = ffkmp_find_encoder_by_name("pcm_s16le");
     KC_NOT_NULL(codec);
@@ -552,7 +554,7 @@ static void control_codecctx_open_null_codec(void)
 static void control_fmt_alloc_output2_null_path(void)
 {
     kc_fmt_ctx *context = NULL;
-    int rc = ffkmp_fmt_alloc_output2(&context, NULL, "null");
+    int rc = ffkmp_fmt_alloc_output2(&context, NULL, "wav");
 
     KC_EQ_INT(rc, 0);
     KC_NOT_NULL(context);
@@ -626,22 +628,26 @@ static const invalid_case invalid_cases[] = {
 
 static void control_codecctx_use_videotoolbox(void)
 {
-    /* On this Mac the attach must succeed against an allocated, unopened decoder context; a
-       build without VideoToolbox would answer ENOSYS here, which is the typed refusal the
-       Kotlin side forwards. The context is freed unopened: the attach's own contract is the
+    /* Where the linked FFmpeg carries VideoToolbox the attach must succeed against an allocated,
+       unopened decoder context. Any other build, a Linux one for example, must answer ENOSYS,
+       the typed refusal the Kotlin side forwards. The context is freed unopened: the attach's own contract is the
        thing under test, the full hardware decode is the player matrix's proof. */
     const kc_codec *codec = ffkmp_find_decoder_by_name("h264");
     kc_codec_ctx *context;
+    enum AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
+    int expected = -ENOSYS;
     int rc;
 
+    while ((type = av_hwdevice_iterate_types(type)) != AV_HWDEVICE_TYPE_NONE)
+        if (type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX) expected = 0;
     KC_NOT_NULL(codec);
     context = ffkmp_codecctx_alloc(codec);
     KC_NOT_NULL(context);
     rc = ffkmp_codecctx_use_videotoolbox(context);
-    KC_EQ_INT(rc, 0);
+    KC_EQ_INT(rc, expected);
     /* A second attach must replace, not leak; ASan holds this arm to that word. */
     rc = ffkmp_codecctx_use_videotoolbox(context);
-    KC_EQ_INT(rc, 0);
+    KC_EQ_INT(rc, expected);
     ffkmp_codecctx_free(context);
     kc_detail("rc=%d", rc);
 }
@@ -706,7 +712,7 @@ static const control_case control_cases[] = {
     { "control_codecctx_open_null_codec", "codec open accepts NULL when the context remembers its codec", control_codecctx_open_null_codec },
     { "control_fmt_alloc_output2_null_path", "output allocation accepts a NULL path with an explicit format", control_fmt_alloc_output2_null_path },
     { "control_codec_id", "codec id is null-safe and identifies selected pcm_s16le", control_codec_id },
-    { "control_codecctx_use_videotoolbox", "the VideoToolbox attach succeeds pre-open and replaces on repeat", control_codecctx_use_videotoolbox },
+    { "control_codecctx_use_videotoolbox", "the VideoToolbox attach succeeds pre-open and replaces on repeat, or is refused typed", control_codecctx_use_videotoolbox },
     { "control_codecctx_use_d3d11va", "the D3D11VA attach answers ENOSYS on a build without it", control_codecctx_use_d3d11va },
     { "control_codecctx_use_hw_device", "the CUDA and VAAPI attach answers ENOSYS on a build without them", control_codecctx_use_hw_device },
 };

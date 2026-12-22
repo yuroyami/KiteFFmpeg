@@ -231,6 +231,8 @@ A GPL tree is one that you build and own. Put it at `native-libs/gpl/<target>/`,
 KITEFFMPEG_FFMPEG_LICENSE=gpl ./kotlin build -m kiteffmpeg -p macosArm64
 ```
 
+The tree must be FFmpeg 8.0 or later, because the C layer reads fields that came with it.
+
 The license name is part of the path and of the identity report, so the build knows what it
 linked. The Android platforms always use their LGPL tree. Read [Licensing](licensing.md) before you
 ship a GPL build.

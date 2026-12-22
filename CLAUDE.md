@@ -103,11 +103,10 @@ Each line is something that bit someone. Delete a line when it stops being true.
   move until they are rebuilt and the tag is raised. `scripts/check-tree-patches.sh` runs after
   every fetch of them and fails while they lag, so adding or changing a patch turns those jobs red
   until the release is rebuilt (#175).
-- The host C suites link Homebrew's FFmpeg through pkg-config, locally and in CI, so
+- The host C suites link Homebrew's FFmpeg through pkg-config on a Mac, locally and in CI, so
   `test_nested_io` runs only its patch-free cases there. Run it against the vendored tree with
-  `KC_FFMPEG_PREFIX=native-libs/lgpl/macos-arm64`. Against that tree, `test_args`, `test_buffers`
-  and `test_filter` fail, because they need the `null` muxer and filters that the reduced profile
-  does not carry. That is not a regression.
+  `KC_FFMPEG_PREFIX=native-libs/lgpl/macos-arm64`. Every suite must pass against both, so a case may
+  use only the muxers, encoders and filters that the reduced profile carries.
 - The macOS deployment floor is one constant in the FFmpeg build task, set to 12.0 because the
   Kotlin/Native compiler imposes it, and it is read by both macOS FFmpeg branches and both
   macOS C targets.
@@ -142,13 +141,11 @@ Each line is something that bit someone. Delete a line when it stops being true.
   refuse the second as a duplicate, and the toolchain stops the whole upload there with the other
   modules not sent. The upload job leaves out each module that Central already serves at the
   version, so run that job again and it sends only the rest.
-- The corpus replay job builds the C layer against Ubuntu 24.04's own FFmpeg 6.1, not the pinned
-  release, so FFmpeg 7 or later API needs a version check in the C source. Nothing on this Mac
-  notices; an `ubuntu:24.04` container with `libavformat-dev` and `clang-18` does. The two fuzz
-  jobs link the pinned release: the prebuilt `linux-x64` tree, and an instrumented build of it
-  from `scripts/build-sanitized-ffmpeg.sh`.
-- `replay-corpus.sh` cannot link against a `KC_FFMPEG_PREFIX` tree: its link line lacks zlib and
-  the other system libraries that a static tree needs.
+- LeakSanitizer runs on Linux only. A C change that passes on this Mac can still turn the CI job
+  with the C suites red with a leak. An `ubuntu:24.04` container with `clang-18` and
+  `libclang-rt-18-dev` runs the same suites:
+  `KC_FFMPEG_PREFIX=$PWD/native-libs/lgpl/linux-x64 native/kitecodec-c/scripts/build-host.sh asan`,
+  then `run-c-tests.sh asan`.
 
 ### Kotlin and language
 

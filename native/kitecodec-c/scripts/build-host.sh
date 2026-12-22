@@ -14,22 +14,19 @@
 # are three of them rather than one:
 #
 #   plain  -O2, no runtime instrumentation. The compile-fidelity and correctness variant.
-#          This is also the only variant in which the allocation interposer works, so it is
-#          the variant that carries the leak evidence (LeakSanitizer is not supported on
-#          macOS arm64).
+#          This is also the only variant in which the allocation interposer works, so it
+#          carries the allocation counts of every ownership case.
 #   asan   -fsanitize=address,undefined -fno-omit-frame-pointer -O1. Catches the
-#          out-of-bounds class that the identity gate prevents.
+#          out-of-bounds class that the identity gate prevents. On Linux it also finds leaks,
+#          because LeakSanitizer comes with it there. macOS arm64 has no LeakSanitizer.
 #   tsan   -fsanitize=thread -O1. Keeps the threaded cases honest.
 #
 # Environment:
 #   KC_CC             compiler to use, default /usr/bin/clang
 #   KC_AR             archiver to use, default /usr/bin/ar
-#   KC_FFMPEG_PREFIX  when set, FFmpeg include and library flags are derived from it instead
-#                     of from pkg-config. Expects <prefix>/include and <prefix>/lib.
-#                     A vendored static tree (native-libs/lgpl/<triple>) also carries dav1d,
-#                     libopus and LAME, and a desktop tree libvpx, so their archives,
-#                     zlib and the macOS media frameworks are added when <prefix>/lib/libdav1d.a
-#                     exists.
+#   KC_FFMPEG_PREFIX  when set, the FFmpeg include and library flags come from it instead of from
+#                     pkg-config. See scripts/ffmpeg-flags.sh. A vendored static tree
+#                     (native-libs/lgpl/<triple>) works, on macOS and on Linux.
 #   KC_BUILD_REF      the FFmpeg ref this build claims to target, default n8.0. Reaches the
 #   KC_BUILD_LICENSE  identity report of src/kitecodec_abi.c as -D defines, the same three the
 #                     shipped archive gets from CompileKiteFFmpegCTask.buildDefines. They are
@@ -40,7 +37,7 @@
 #
 # Outputs, all under build/<variant>/ which is gitignored:
 #   lib/libkitecodec_helpers_host.a   the extracted helper layer plus the identity gate
-#   lib/libkc_interpose_alloc.dylib   the allocation interposer
+#   lib/libkc_interpose_alloc.dylib   the allocation interposer, .so on Linux
 #   bin/test_*                        one binary per test suite
 #
 set -euo pipefail
@@ -56,53 +53,13 @@ esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
-CC="${KC_CC:-/usr/bin/clang}"
 AR="${KC_AR:-/usr/bin/ar}"
-[ -x "$CC" ] || { echo "build-host.sh: no compiler at $CC" >&2; exit 1; }
 [ -x "$AR" ] || { echo "build-host.sh: no archiver at $AR" >&2; exit 1; }
 
-# The six FFmpeg libraries the helper layer needs, in link order.
-FFMPEG_LIBS="libavformat libavcodec libavfilter libavutil libswscale libswresample"
-
-if [ -n "${KC_FFMPEG_PREFIX:-}" ]; then
-    [ -d "$KC_FFMPEG_PREFIX/include" ] || {
-        echo "build-host.sh: KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX has no include directory" >&2
-        exit 1
-    }
-    FF_CFLAGS="-I$KC_FFMPEG_PREFIX/include"
-    FF_LDFLAGS="-L$KC_FFMPEG_PREFIX/lib"
-    FF_LIBS="-lavformat -lavcodec -lavfilter -lavutil -lswscale -lswresample"
-    if [ -f "$KC_FFMPEG_PREFIX/lib/libdav1d.a" ]; then
-        FF_LIBS="$FF_LIBS -ldav1d"
-        # libavcodec draws on libopus and LAME in a tree baked since #220, and on libvpx in a
-        # desktop tree baked since #219.
-        for bundled in opus mp3lame vpx; do
-            if [ -f "$KC_FFMPEG_PREFIX/lib/lib$bundled.a" ]; then FF_LIBS="$FF_LIBS -l$bundled"; fi
-        done
-        FF_LIBS="$FF_LIBS -lz"
-        if [ "$(uname -s)" = "Darwin" ]; then
-            FF_LIBS="$FF_LIBS -framework AudioToolbox -framework VideoToolbox -framework CoreFoundation"
-            FF_LIBS="$FF_LIBS -framework CoreMedia -framework CoreVideo -framework CoreServices"
-        fi
-    fi
-    FF_ORIGIN="KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX"
-else
-    command -v pkg-config >/dev/null 2>&1 || {
-        echo "build-host.sh: pkg-config not found and KC_FFMPEG_PREFIX is not set" >&2
-        exit 1
-    }
-    pkg-config --exists $FFMPEG_LIBS || {
-        echo "build-host.sh: pkg-config cannot find all of: $FFMPEG_LIBS" >&2
-        exit 1
-    }
-    # pkg-config output is used exactly as it comes. It was measured warning-clean under
-    # -Wall -Wextra -Werror against FFmpeg 8.0 here, so there is no reason to rewrite its -I
-    # into -isystem: doing that would silence a real signal from a future FFmpeg for free.
-    FF_CFLAGS="$(pkg-config --cflags $FFMPEG_LIBS)"
-    FF_LDFLAGS=""
-    FF_LIBS="$(pkg-config --libs $FFMPEG_LIBS)"
-    FF_ORIGIN="pkg-config ($(pkg-config --modversion libavcodec) libavcodec)"
-fi
+# shellcheck source=ffmpeg-flags.sh
+. "$HERE/ffmpeg-flags.sh"
+resolve_compiler
+resolve_ffmpeg
 
 BASE_FLAGS="-std=c11 -Wall -Wextra -Werror -Werror=vla -g"
 case "$VARIANT" in
@@ -116,11 +73,7 @@ esac
 # build-plugins/kiteffmpeg-native, through CompileKiteFFmpegCTask.buildDefines; here they describe the host tree the tests link against.
 KC_BUILD_REF="${KC_BUILD_REF:-n8.0}"
 KC_BUILD_LICENSE="${KC_BUILD_LICENSE:-lgpl}"
-if [ -n "${KC_FFMPEG_PREFIX:-}" ]; then
-    KC_BUILD_DIR="$KC_FFMPEG_PREFIX/lib"
-else
-    KC_BUILD_DIR="$(pkg-config --variable=libdir libavutil)"
-fi
+KC_BUILD_DIR="$FF_LIBDIR"
 BUILD_DEFINES=(
     # Host test builds only. Compiles the forced-gate-verdict seam kc_init carries, which is the
     # only way a suite can drive the refusal every constructor helper owes: the real verdict is
@@ -140,7 +93,18 @@ rm -rf "$OUT"
 mkdir -p "$OBJ" "$LIB" "$BIN"
 
 HELPER_LIB="$LIB/libkitecodec_helpers_host.a"
-INTERPOSE_LIB="$LIB/libkc_interpose_alloc.dylib"
+# The allocation interposer is a dynamic library on both systems. The C11 mode of clang hides the
+# POSIX names from the test sources on Linux and not on macOS, so the suites ask for them there. The
+# helper units get no such define, because the shipped compile has none.
+if [ "$(uname -s)" = "Darwin" ]; then
+    INTERPOSE_LIB="$LIB/libkc_interpose_alloc.dylib"
+    INTERPOSE_FLAGS="-dynamiclib -install_name @rpath/$(basename "$INTERPOSE_LIB")"
+    TEST_FLAGS=""
+else
+    INTERPOSE_LIB="$LIB/libkc_interpose_alloc.so"
+    INTERPOSE_FLAGS="-shared -fPIC -fno-builtin -Wl,-soname,$(basename "$INTERPOSE_LIB")"
+    TEST_FLAGS="-D_GNU_SOURCE"
+fi
 
 # Every suite in tests/, DERIVED from the directory rather than listed here.
 #
@@ -216,15 +180,18 @@ echo "  ar  $(basename "$HELPER_LIB") ($(echo $HELPER_SOURCES | wc -w | tr -d ' 
 
 # 2. The allocation interposer. It has to be a dynamic library: a Mach-O __DATA,__interpose
 #    section is only honoured by dyld when it arrives in a loaded image, and linking the same
-#    object straight into the executable was measured to count exactly zero.
-echo "  cc  interpose_alloc.c (dylib)"
+#    object straight into the executable was measured to count exactly zero. On Linux the dynamic
+#    linker binds malloc to this library because it comes before libc in the search order.
+echo "  cc  interpose_alloc.c ($(basename "$INTERPOSE_LIB"))"
 # shellcheck disable=SC2086
-"$CC" $BASE_FLAGS $VARIANT_FLAGS -dynamiclib \
-    -install_name "@rpath/$(basename "$INTERPOSE_LIB")" \
+"$CC" $BASE_FLAGS $VARIANT_FLAGS $TEST_FLAGS $INTERPOSE_FLAGS \
     "$ROOT/tests/interpose_alloc.c" -o "$INTERPOSE_LIB"
 
 # 3. The harness.
-compile "$ROOT/tests/harness.c" "$OBJ/harness.o"
+# shellcheck disable=SC2086
+compile "$ROOT/tests/harness.c" "$OBJ/harness.o" $TEST_FLAGS
+# shellcheck disable=SC2086
+build_link_compat "$OBJ" $BASE_FLAGS $VARIANT_FLAGS
 
 # 4. The doctored copies of the identity gate, for tests/test_identity.c.
 #
@@ -269,16 +236,18 @@ for test in $TESTS; do
     if [ "$test" = "test_jni_bridge" ]; then
         # The bridge units include <jni.h>. This suite gets the stand-in under
         # tests/fake_headers/jni instead of a JDK, so the C gate needs no Java install.
-        compile "$source" "$OBJ/$test.o" -I "$ROOT/tests/fake_headers/jni"
+        # shellcheck disable=SC2086
+        compile "$source" "$OBJ/$test.o" $TEST_FLAGS -I "$ROOT/tests/fake_headers/jni"
     else
-        compile "$source" "$OBJ/$test.o"
+        # shellcheck disable=SC2086
+        compile "$source" "$OBJ/$test.o" $TEST_FLAGS
     fi
     extra=""
     [ "$test" = "test_identity" ] && extra="$IDENTITY_OBJECTS"
     echo "  ld  $test"
     # shellcheck disable=SC2086
     "$CC" $BASE_FLAGS $VARIANT_FLAGS -o "$BIN/$test" \
-        "$OBJ/$test.o" "$OBJ/harness.o" $extra "$HELPER_LIB" "$INTERPOSE_LIB" \
+        "$OBJ/$test.o" "$OBJ/harness.o" $extra $COMPAT_OBJECTS "$HELPER_LIB" "$INTERPOSE_LIB" \
         -Wl,-rpath,"$LIB" $FF_LDFLAGS $FF_LIBS -lpthread
 done
 

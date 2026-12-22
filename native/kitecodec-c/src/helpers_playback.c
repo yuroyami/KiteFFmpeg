@@ -129,10 +129,9 @@ KC_API int ffkmp_stream_mirrored(AVStream *s) {
 }
 
 /* AV_PKT_DATA_FRAME_CROPPING, four little-endian 32-bit counts: top, bottom, left, right. FFmpeg
-   reads it from Matroska and MP4 from 7.1 (lavc 61.10.100); older releases have no such side data. */
+   reads it from Matroska and MP4. */
 KC_API int ffkmp_codecpar_frame_cropping(AVCodecParameters *p, int *out) {
     if (!p || !out) return AVERROR(EINVAL);
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 10, 100)
     const AVPacketSideData *sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
                                                          AV_PKT_DATA_FRAME_CROPPING);
     if (!sd || sd->size < 16) return 0;
@@ -141,17 +140,7 @@ KC_API int ffkmp_codecpar_frame_cropping(AVCodecParameters *p, int *out) {
         out[i] = count > INT_MAX ? INT_MAX : (int)count;
     }
     return 1;
-#else
-    return 0;
-#endif
 }
-
-/* FFmpeg's later projections and stereo fields arrived in 7.1 (lavu 59.23.100 and 59.24.100), and
-   the unspecified packing in lavu 59.27.100. */
-#define KC_SPHERICAL_APPLE (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 23, 100))
-#define KC_STEREO3D_APPLE (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 24, 100))
-#define KC_STEREO3D_UNSPEC (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 27, 100))
-#define KC_PARAMETRIC_IMMERSIVE (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(60, 7, 100))
 
 /* 1 for a projection this layer knows. The switch has no default, so an FFmpeg that adds one fails
    to compile here until it is handled. */
@@ -160,14 +149,10 @@ static int spherical_projection_known(enum AVSphericalProjection projection) {
     case AV_SPHERICAL_EQUIRECTANGULAR:
     case AV_SPHERICAL_CUBEMAP:
     case AV_SPHERICAL_EQUIRECTANGULAR_TILE:
-#if KC_SPHERICAL_APPLE
     case AV_SPHERICAL_HALF_EQUIRECTANGULAR:
     case AV_SPHERICAL_RECTILINEAR:
     case AV_SPHERICAL_FISHEYE:
-#endif
-#if KC_PARAMETRIC_IMMERSIVE
     case AV_SPHERICAL_PARAMETRIC_IMMERSIVE:
-#endif
         return 1;
     }
     return 0;
@@ -201,21 +186,16 @@ static int stereo3d_known(const AVStereo3D *s) {
     case AV_STEREO3D_SIDEBYSIDE_QUINCUNX:
     case AV_STEREO3D_LINES:
     case AV_STEREO3D_COLUMNS:
-#if KC_STEREO3D_UNSPEC
     case AV_STEREO3D_UNSPEC:
-#endif
         type = 1;
     }
     switch (s->view) {
     case AV_STEREO3D_VIEW_PACKED:
     case AV_STEREO3D_VIEW_LEFT:
     case AV_STEREO3D_VIEW_RIGHT:
-#if KC_STEREO3D_UNSPEC
     case AV_STEREO3D_VIEW_UNSPEC:
-#endif
         view = 1;
     }
-#if KC_STEREO3D_APPLE
     int eye = 0;
     switch (s->primary_eye) {
     case AV_PRIMARY_EYE_NONE:
@@ -224,9 +204,6 @@ static int stereo3d_known(const AVStereo3D *s) {
         eye = 1;
     }
     return type && view && eye;
-#else
-    return type && view;
-#endif
 }
 
 KC_API int ffkmp_codecpar_stereo3d(AVCodecParameters *p, int *out) {
@@ -239,21 +216,12 @@ KC_API int ffkmp_codecpar_stereo3d(AVCodecParameters *p, int *out) {
     out[0] = (int)s->type;
     out[1] = (s->flags & AV_STEREO3D_FLAG_INVERT) != 0;
     out[2] = (int)s->view;
-#if KC_STEREO3D_APPLE
     out[3] = (int)s->primary_eye;
     out[4] = (int)(int32_t)s->baseline;
     out[5] = s->horizontal_disparity_adjustment.num;
     out[6] = s->horizontal_disparity_adjustment.den;
     out[7] = s->horizontal_field_of_view.num;
     out[8] = s->horizontal_field_of_view.den;
-#else
-    out[3] = 0;
-    out[4] = 0;
-    out[5] = 0;
-    out[6] = 1;
-    out[7] = 0;
-    out[8] = 1;
-#endif
     return 1;
 }
 

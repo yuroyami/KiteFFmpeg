@@ -110,18 +110,21 @@ static void case_out_label_is_a_label_not_a_substring(void)
     KC_EQ_INT(build_pinned_multi("[in0]anull", &rate), 0);
     KC_EQ_INT(rate, 44100);
 
-    /* The whole point, and the reason it is not visible as a build failure. `[out]` inside a
+    /* amix reads one weight for its one input and leaves the rest of the text alone, so the option
+     * can carry any text. It is also in the reduced profile that the library ships.
+     *
+     * The whole point, and the reason it is not visible as a build failure. `[out]` inside a
      * QUOTED option value is not the graph's terminal label, and a substring search cannot tell
      * the two apart. Read as a label it made the builder skip its aformat pins, and an
      * unlabelled chain still connects to the sink, so the graph BUILT and quietly delivered the
      * input rate instead of the requested one. Nothing failed; the format was just wrong. */
     kc_case("[out] inside a quoted option value is not the terminal label");
-    KC_EQ_INT(build_pinned_multi("[in0]ametadata=mode=add:key=k:value='[out]'", &rate), 0);
+    KC_EQ_INT(build_pinned_multi("[in0]amix=inputs=1:weights='1 [out]'", &rate), 0);
     KC_EQ_INT(rate, 44100);
     kc_note("with a substring search this built too, at 48000: the pins were silently dropped");
 
     kc_case("an escaped [out] is not the terminal label either");
-    KC_EQ_INT(build_pinned_multi("[in0]ametadata=mode=add:key=k:value=x\\[out\\]", &rate), 0);
+    KC_EQ_INT(build_pinned_multi("[in0]amix=inputs=1:weights=1 \\[out\\]", &rate), 0);
     KC_EQ_INT(rate, 44100);
 }
 

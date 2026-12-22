@@ -47,16 +47,14 @@ ROOT="$(cd "$HERE/.." && pwd)"
 ALL_TARGETS="filter_video filter_audio codec_option format_option metadata format_name codec_name muxer_name demux decode subtitle hls_opener"
 TARGETS="${*:-$ALL_TARGETS}"
 
-CC="${KC_CC:-/usr/bin/clang}"
 SECONDS_PER_TARGET="${KC_FUZZ_SECONDS:-300}"
 JOBS="${KC_FUZZ_JOBS:-1}"
 MAX_LEN="${KC_FUZZ_MAX_LEN:-8192}"
 ARTIFACTS="${KC_ARTIFACT_DIR:-$ROOT/build/fuzz-artifacts}"
 
-[ -x "$CC" ] || command -v "$CC" >/dev/null 2>&1 || {
-    echo "run-fuzz.sh: no compiler at $CC" >&2
-    exit 1
-}
+# shellcheck source=ffmpeg-flags.sh
+. "$HERE/ffmpeg-flags.sh"
+resolve_compiler
 
 # ── The preflight, which is the whole point of this script on this machine ─────────────────────
 #
@@ -89,44 +87,7 @@ if ! "$CC" -fsanitize=fuzzer -o "$PREFLIGHT_DIR/preflight" "$PREFLIGHT_DIR/prefl
 fi
 echo "run-fuzz.sh: libFuzzer links on this toolchain, proceeding"
 
-# ── FFmpeg flags. Same environment contract as build-host.sh and replay-corpus.sh ──────────────
-FFMPEG_LIBS="libavformat libavcodec libavfilter libavutil libswscale libswresample"
-if [ -n "${KC_FFMPEG_PREFIX:-}" ]; then
-    [ -d "$KC_FFMPEG_PREFIX/include" ] || {
-        echo "run-fuzz.sh: KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX has no include directory" >&2
-        exit 1
-    }
-    FF_CFLAGS="-I$KC_FFMPEG_PREFIX/include"
-    FF_LDFLAGS="-L$KC_FFMPEG_PREFIX/lib"
-    FF_LIBS="-lavformat -lavcodec -lavfilter -lavutil -lswscale -lswresample"
-    # A prefix is a static tree, such as the prebuilt ones this repository ships, so the archives
-    # bring no dependencies of their own: dav1d, libopus, LAME and libvpx when the tree carries
-    # them, and the system libraries FFmpeg's objects call (#205). A Linux tree also carries the
-    # libva loader, which defines the libva entry points of FFmpeg's VAAPI code (#217).
-    for bundled in dav1d opus mp3lame vpx kiteffmpeg_va; do
-        if [ -f "$KC_FFMPEG_PREFIX/lib/lib$bundled.a" ]; then FF_LIBS="$FF_LIBS -l$bundled"; fi
-    done
-    FF_LIBS="$FF_LIBS -lz -lm -lpthread -ldl -latomic"
-    FF_ORIGIN="KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX"
-else
-    command -v pkg-config >/dev/null 2>&1 || {
-        echo "run-fuzz.sh: pkg-config not found and KC_FFMPEG_PREFIX is not set" >&2
-        exit 1
-    }
-    # FFMPEG_LIBS is a list of six module names and must word split. Annotated rather than
-    # quoted, three times below, because quoting it would pass one nonexistent module name.
-    # shellcheck disable=SC2086
-    pkg-config --exists $FFMPEG_LIBS || {
-        echo "run-fuzz.sh: pkg-config cannot find all of: $FFMPEG_LIBS" >&2
-        exit 1
-    }
-    # shellcheck disable=SC2086
-    FF_CFLAGS="$(pkg-config --cflags $FFMPEG_LIBS)"
-    FF_LDFLAGS=""
-    # shellcheck disable=SC2086
-    FF_LIBS="$(pkg-config --libs $FFMPEG_LIBS)"
-    FF_ORIGIN="pkg-config ($(pkg-config --modversion libavcodec) libavcodec)"
-fi
+resolve_ffmpeg
 
 # The fuzz build is its own variant and never reuses build-host.sh's archive. The helper units have
 # to carry the same coverage instrumentation as the target, or the fuzzer is guided by the harness
@@ -168,17 +129,8 @@ for source in $HELPER_SOURCES; do
     HELPER_OBJECTS="$HELPER_OBJECTS $object"
 done
 
-# A tree whose LAME was compiled against an old glibc with finite math calls __pow_finite and its
-# kin, which a link against a glibc of 2.31 or later cannot reach. The shim gives them back.
-COMPAT_OBJECTS=""
-if [ -n "${KC_FFMPEG_PREFIX:-}" ] && [ -f "$KC_FFMPEG_PREFIX/lib/libmp3lame.a" ] &&
-    # Read whole, not piped into grep -q, which exits early and fails the pipe under pipefail.
-    [ -n "$(nm -u "$KC_FFMPEG_PREFIX/lib/libmp3lame.a" 2>/dev/null | grep '_finite$' || true)" ]; then
-    echo "  cc  finite_math_compat.c (the tree's LAME calls glibc's old finite-math names)"
-    # shellcheck disable=SC2086
-    "$CC" $BASE_FLAGS $FUZZ_FLAGS -c "$ROOT/fuzz/finite_math_compat.c" -o "$OBJ/finite_math_compat.o"
-    COMPAT_OBJECTS="$OBJ/finite_math_compat.o"
-fi
+# shellcheck disable=SC2086
+build_link_compat "$OBJ" $BASE_FLAGS $FUZZ_FLAGS
 
 echo "  cc  kc_fuzz.c"
 # shellcheck disable=SC2086

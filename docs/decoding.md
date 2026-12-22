@@ -271,7 +271,7 @@ source.primaryAudio?.audio?.let { a ->
 
 ### 360 degree and stereo video
 
-A 360 degree video is an ordinary picture that its container says to wrap around the viewer, and a stereo video holds the views of both eyes in each picture. FFmpeg reads what the container says and applies none of it, so a renderer that draws the picture as it comes shows a stretched panorama, or both views at once. `stream.video?.spherical` and `stream.video?.stereo3d` pass it on, and each is null when the container says nothing. They come from Google's spherical video and stereoscopic boxes in MP4, the XML document of Google's first spherical box in an MP4 track, Apple's video extension box in MP4 and MOV, which FFmpeg reads from 7.1 on, and a Matroska track's `Projection` and `StereoMode`.
+A 360 degree video is an ordinary picture that its container says to wrap around the viewer, and a stereo video holds the views of both eyes in each picture. FFmpeg reads what the container says and applies none of it, so a renderer that draws the picture as it comes shows a stretched panorama, or both views at once. `stream.video?.spherical` and `stream.video?.stereo3d` pass it on, and each is null when the container says nothing. They come from Google's spherical video and stereoscopic boxes in MP4, the XML document of Google's first spherical box in an MP4 track, Apple's video extension box in MP4 and MOV, and a Matroska track's `Projection` and `StereoMode`.
 
 ```kotlin
 val video = stream.video ?: return
@@ -593,7 +593,6 @@ A few things to know:
 - The frame must be in memory. Download a hardware frame with `downloadFromHardware()` first.
 - Reshaping happens at each chroma sample, and the result is interpolated to every pixel.
 - A profile 7 stream with a full enhancement layer adds a residual that FFmpeg does not decode, so its composition is the base layer's share of the picture. `usesEnhancementLayer` says when a frame is one of those.
-- Built against an FFmpeg older than 7.1, which exports no extension blocks, `sceneBrightness` is always null and the composed picture carries no content light level.
 
 `frame.dolbyVisionRpu()` reads the whole RPU, for a caller that composes the picture somewhere else, such as in a shader, or wants to look inside it: the header, each component's reshaping curve in pieces between pivots, the inverse quantization of an enhancement layer's residual, and the color matrices and signal levels. Every number is the one FFmpeg's decoder holds, which is the one `ffprobe -show_frames` prints for that frame. Coefficients are fixed-point numbers over two to the power of `header.coefficientLog2Denominator`, and `coefficientValue` turns one into a `Double`:
 
@@ -605,8 +604,6 @@ frame.dolbyVisionRpu()?.let { rpu ->
     uploadLumaCurve(luma.pivots, polynomials)
 }
 ```
-
-Built against an FFmpeg older than 7.1, the inverse quantization's two pivots read null.
 
 ## Subtitles
 

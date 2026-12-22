@@ -131,21 +131,13 @@ static void kc_put_seconds(kc_text *t, int64_t us) {
     kc_put_text(t, tmp);
 }
 
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 1, 100)
-#define KC_OPT_ARRAY AV_OPT_TYPE_FLAG_ARRAY
-#else
-#define KC_OPT_ARRAY 0
-#endif
-
 /* FFmpeg's help name of a type, without the angle brackets. */
 static const char *kc_option_type_name(int type) {
     switch (type) {
     case AV_OPT_TYPE_FLAGS: return "flags";
     case AV_OPT_TYPE_INT: return "int";
     case AV_OPT_TYPE_INT64: return "int64";
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 17, 100)
     case AV_OPT_TYPE_UINT: return "unsigned";
-#endif
     case AV_OPT_TYPE_UINT64: return "uint64";
     case AV_OPT_TYPE_DOUBLE: return "double";
     case AV_OPT_TYPE_FLOAT: return "float";
@@ -169,7 +161,6 @@ static const char *kc_option_type_name(int type) {
 /* "=" and the default as av_opt_set takes it back, or nothing when the option declares none. */
 static void kc_put_default(kc_text *t, const AVOption *o) {
     int type = (int)o->type;
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 1, 100)
     if (type & AV_OPT_TYPE_FLAG_ARRAY) {
         const AVOptionArrayDef *arr = o->default_val.arr;
         if (arr && arr->def) {
@@ -178,14 +169,11 @@ static void kc_put_default(kc_text *t, const AVOption *o) {
         }
         return;
     }
-#endif
     switch (type) {
     case AV_OPT_TYPE_FLAGS:
     case AV_OPT_TYPE_INT:
     case AV_OPT_TYPE_INT64:
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 17, 100)
     case AV_OPT_TYPE_UINT:
-#endif
     case AV_OPT_TYPE_CONST:
         kc_put_char(t, '=');
         kc_put_int64(t, o->default_val.i64);
@@ -266,7 +254,7 @@ static void kc_put_options(kc_text *t, const AVClass *cls, char table, int direc
         kc_put_char(t, '\t');
         kc_put_text(t, o->name);
         kc_put_char(t, '\t');
-        kc_put_text(t, kc_option_type_name((int)o->type & ~KC_OPT_ARRAY));
+        kc_put_text(t, kc_option_type_name((int)o->type & ~AV_OPT_TYPE_FLAG_ARRAY));
         kc_put_char(t, '\t');
         kc_put_text(t, o->unit);
         kc_put_char(t, '\t');
@@ -276,7 +264,7 @@ static void kc_put_options(kc_text *t, const AVClass *cls, char table, int direc
         kc_put_char(t, '\t');
         kc_put_default(t, o);
         kc_put_char(t, '\t');
-        if ((int)o->type & KC_OPT_ARRAY) kc_put_char(t, 'a');
+        if ((int)o->type & AV_OPT_TYPE_FLAG_ARRAY) kc_put_char(t, 'a');
         if (o->flags & AV_OPT_FLAG_DEPRECATED) kc_put_char(t, 'd');
         if (o->flags & AV_OPT_FLAG_READONLY) kc_put_char(t, 'r');
         kc_put_char(t, '\t');

@@ -1339,8 +1339,8 @@ KC_API int ffkmp_stream_mirrored(kc_stream *s);
 /* The container's crop of a stream's pictures, from a Matroska track's PixelCrop elements or an MP4
  * track's clean aperture, which FFmpeg reads and does not apply: out[4] gets the rows at the top,
  * the rows at the bottom, the columns at the left and the columns at the right that are not part
- * of the image. Returns 1 when the stream has one, 0 when it has none or FFmpeg is older than 7.1,
- * which does not read it, and AVERROR(EINVAL) for a NULL argument. */
+ * of the image. Returns 1 when the stream has one, 0 when it has none, and
+ * AVERROR(EINVAL) for a NULL argument. */
 KC_API int ffkmp_codecpar_frame_cropping(kc_codec_par *p, int *out);
 /* How a stream's pictures map onto a sphere, from MP4's spherical video boxes, Apple's video
  * extension box or a Matroska Projection element, which FFmpeg reads and does not apply. out[9]
@@ -1354,9 +1354,8 @@ KC_API int ffkmp_codecpar_spherical(kc_codec_par *p, int *out);
  * FFmpeg's AVStereo3DType, 1 when the views are inverted, the AVStereo3DView, the
  * AVStereo3DPrimaryEye, the bits of the unsigned baseline in micrometres, and the numerator and
  * denominator of the horizontal disparity adjustment and of the horizontal field of view in
- * degrees. Against an FFmpeg older than 7.1, which has none of the last four, they read as none,
- * zero, 0/1 and 0/1. Returns 1 when the stream has one, 0 when it has none or a value this layer
- * does not know, and AVERROR(EINVAL) for a NULL argument. */
+ * degrees. Returns 1 when the stream has one, 0 when it has none or a value this layer does not
+ * know, and AVERROR(EINVAL) for a NULL argument. */
 KC_API int ffkmp_codecpar_stereo3d(kc_codec_par *p, int *out);
 /* The samples per channel an audio packet of frame_bytes bytes holds, as FFmpeg reads it from the
  * codec (av_get_audio_frame_duration2): from the bytes for PCM and the codecs that code each sample
@@ -1492,8 +1491,7 @@ KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c);
  * ffkmp_frame_dovi_metadata reads the RPU a decoder attached to a frame into out[8]: the base
  * layer's bit depth, whether the composition uses an enhancement layer's residual (0 or 1), the
  * source's lowest and highest level, whether level 1 is present (0 or 1), and level 1's lowest,
- * average and highest level. Levels are 12-bit PQ codes. Built against an FFmpeg older than 7.1,
- * which exports no extension block, level 1 is never present.
+ * average and highest level. Levels are 12-bit PQ codes.
  *
  * Both return 1 when there is one, 0 when there is none, and AVERROR(EINVAL) for a NULL argument.
  *
@@ -1504,8 +1502,8 @@ KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c);
  * mapping_chroma_format_idc, nlq_method_idc, num_x_partitions and num_y_partitions; each of the
  * three curves as num_pivots, nine pivots and eight pieces, each piece as mapping_idc, poly_order,
  * three poly_coef, mmr_order, mmr_constant and three rows of seven mmr_coef; each component's
- * nlq_offset, vdr_in_max, linear_deadzone_slope and linear_deadzone_threshold; whether this FFmpeg
- * exports nlq_pivots (0 or 1), then the two pivots; and the colour's dm_metadata_id,
+ * nlq_offset, vdr_in_max, linear_deadzone_slope and linear_deadzone_threshold; whether FFmpeg
+ * exports nlq_pivots (always 1), then the two pivots; and the colour's dm_metadata_id,
  * scene_refresh_flag, ycc_to_rgb_matrix, ycc_to_rgb_offset, rgb_to_lms_matrix, signal_eotf, its
  * three parameters (the last as its 32 bits), signal_bit_depth, signal_color_space,
  * signal_chroma_format, signal_full_range_flag, source_min_pq, source_max_pq and source_diagonal.

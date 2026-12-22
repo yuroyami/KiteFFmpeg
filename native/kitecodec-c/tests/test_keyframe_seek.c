@@ -402,19 +402,19 @@ static void case_a_selection_changed_after_a_seek(void)
 #define TINY_PACKETS 200000
 
 /* Writes one keyframe and then TINY_PACKETS packets of one byte with no keyframe among them, as
- * NUT, which stores what it is given and parses nothing. Returns 0, or -1 when this FFmpeg cannot
- * write it. */
+ * Matroska, which stores each packet as one block. FFmpeg has no parser for WMV2, so the reader
+ * gives each block back as it is. Returns 0, or -1 when this FFmpeg cannot write it. */
 static int write_tiny_fixture(const char *path)
 {
     AVFormatContext *oc = NULL;
     AVPacket *pkt = NULL;
     int ok = -1;
-    if (avformat_alloc_output_context2(&oc, NULL, "nut", path) < 0) return -1;
+    if (avformat_alloc_output_context2(&oc, NULL, "matroska", path) < 0) return -1;
     AVStream *st = avformat_new_stream(oc, NULL);
     pkt = av_packet_alloc();
     if (!st || !pkt) goto done;
     st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
-    st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+    st->codecpar->codec_id = AV_CODEC_ID_WMV2;
     st->codecpar->width = 64;
     st->codecpar->height = 48;
     st->time_base = (AVRational){ 1, 1000 };
@@ -443,9 +443,9 @@ done:
 static void case_a_look_stops_on_many_tiny_packets(void)
 {
     kc_case("a look over a long run of one-byte packets stops on its budget, not after holding them all");
-    KC_CHECKF(write_tiny_fixture(tiny_path) == 0, "this FFmpeg cannot write the NUT fixture");
+    KC_CHECKF(write_tiny_fixture(tiny_path) == 0, "this FFmpeg cannot write the Matroska fixture");
     kc_fmt_ctx *ctx = NULL;
-    KC_CHECKF(ffkmp_fmt_open_input(&ctx, tiny_path) >= 0, "the NUT fixture does not open");
+    KC_CHECKF(ffkmp_fmt_open_input(&ctx, tiny_path) >= 0, "the Matroska fixture does not open");
     int held = 0;
     int too_far = kc_test_look(ctx, 0, INT64_MAX, &held);
     ffkmp_fmt_close_input(&ctx);
@@ -465,7 +465,7 @@ int main(void)
     const char *slash = tmp[strlen(tmp) - 1] == '/' ? "" : "/";
     snprintf(mp4_path, sizeof(mp4_path), "%s%skc_keyframe_seek_%ld.mp4", tmp, slash, (long)getpid());
     snprintf(ts_path, sizeof(ts_path), "%s%skc_keyframe_seek_%ld.ts", tmp, slash, (long)getpid());
-    snprintf(tiny_path, sizeof(tiny_path), "%s%skc_keyframe_seek_%ld.nut", tmp, slash, (long)getpid());
+    snprintf(tiny_path, sizeof(tiny_path), "%s%skc_keyframe_seek_%ld.mkv", tmp, slash, (long)getpid());
     atexit(remove_fixtures);
     if (write_fixture(mp4_path, "mp4") < 0 || write_fixture(ts_path, "mpegts") < 0) {
         kc_case("the fixtures can be written");

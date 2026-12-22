@@ -20,9 +20,8 @@
  * lasts, two minutes for #EXTINF:120. A watchdog raises the open's interrupt cell after
  * KC_FUZZ_BUDGET_SECONDS, which ends that wait the way a caller's interrupt does.
  *
- * It needs a tree with the trust_io_open patch, which the fuzz job's prebuilt tree carries. With
- * an FFmpeg that lacks it, the open answers ENOSYS and the target tests nothing, so it says so
- * once rather than passing quietly.
+ * It needs a tree with the trust_io_open patch, which every tree of this repository carries. With
+ * an FFmpeg that lacks it, the open answers ENOSYS and the target would test nothing, so it stops.
  */
 
 /* clock_gettime and CLOCK_REALTIME under -std=c11 on Linux. */
@@ -172,12 +171,8 @@ static size_t next_part(const uint8_t *data, size_t size, size_t from) {
 
 static int run_input(const uint8_t *data, size_t size, kc_interrupt *cell) {
     if (!ffkmp_fmt_nested_io_available()) {
-        static int said = 0;
-        if (!said) {
-            fprintf(stderr, "fuzz_hls_opener: the linked FFmpeg lacks trust_io_open, so this target tests nothing\n");
-            said = 1;
-        }
-        return 0;
+        fprintf(stderr, "fuzz_hls_opener: the linked FFmpeg lacks trust_io_open, so this target can test nothing\n");
+        exit(1);
     }
 
     size_t end = next_part(data, size, 0);

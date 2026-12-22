@@ -6,8 +6,6 @@
 #         variant is one of: plain asan tsan, and the mode `interpose` runs the plain binaries
 #         with KC_REQUIRE_ALLOC_ACCOUNTING=1, so a build in which the allocation interposer is
 #         not effective FAILS instead of recording every ownership property as partial
-#         (the mechanism is kiteplayer-rt's, ported, and the two harnesses are a pair: a fix to
-#         either lands in both)
 #         suite names are the file stems, for example test_buffers. With none given, ALL of them
 #         run, which is what a gate does. CI passes no suite name for exactly that reason.
 #
@@ -45,13 +43,11 @@ SUITES="${*:-$ALL_SUITES}"
     exit 1
 }
 
-# Sanitizer options, per variant.
-#
-# detect_leaks=0 is set explicitly rather than left to the default, because it is the fact that
-# one fact: LeakSanitizer is not supported on macOS arm64, and asking for it
-# gets "detect_leaks is not supported on this platform" instead of leak evidence. The local leak
-# instrument is the allocation interposer in the plain variant; LSan runs in the Linux CI job.
-export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"
+# Sanitizer options, per variant. LeakSanitizer is part of the asan variant on Linux, where a suite
+# that ends with a lost allocation fails. macOS arm64 has no LeakSanitizer and stops on the option,
+# so there the leak evidence is the allocation interposer in the plain variant.
+if [ "$(uname -s)" = "Darwin" ]; then DETECT_LEAKS=0; else DETECT_LEAKS=1; fi
+export ASAN_OPTIONS="detect_leaks=$DETECT_LEAKS:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"
 export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
 export TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1"
 
@@ -66,7 +62,8 @@ echo "  binaries   $BIN"
 case "$MODE" in
     plain)     echo "  allocation accounting is live in this variant" ;;
     interpose) echo "  allocation accounting is REQUIRED: a suite that cannot observe it fails" ;;
-    asan)      echo "  allocation accounting reads zero here: the ASan runtime owns the allocator" ;;
+    asan)      echo "  allocation accounting reads zero here: the ASan runtime owns the allocator"
+               echo "  leak detection $([ "$DETECT_LEAKS" = 1 ] && echo on || echo "off, macOS has none")" ;;
     tsan)      echo "  allocation accounting reads zero here: the TSan runtime owns the allocator" ;;
 esac
 echo

@@ -19,7 +19,6 @@
 #include <libavutil/mem.h>
 #include <libavutil/pixfmt.h>
 
-#define KC_TEST_EXT_BLOCKS (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 12, 100))
 #define DENOM 23
 
 static int64_t coef(double v) { return (int64_t)llround(v * (double)(1 << DENOM)); }
@@ -104,7 +103,6 @@ static AVDOVIMetadata *make_rpu(size_t *size, int luma_mmr, int residual)
     color->ycc_to_rgb_offset[2] = av_make_q(1 << 27, 1 << 28);
     color->source_min_pq = 7;
     color->source_max_pq = 3079;
-#if KC_TEST_EXT_BLOCKS
     dovi->num_ext_blocks = 2;
     av_dovi_get_ext(dovi, 0)->level = 1;
     av_dovi_get_ext(dovi, 0)->l1.min_pq = 12;
@@ -115,7 +113,6 @@ static AVDOVIMetadata *make_rpu(size_t *size, int luma_mmr, int residual)
     av_dovi_get_ext(dovi, 1)->l6.min_luminance = 1;
     av_dovi_get_ext(dovi, 1)->l6.max_cll = 943;
     av_dovi_get_ext(dovi, 1)->l6.max_fall = 400;
-#endif
     return dovi;
 }
 
@@ -429,16 +426,11 @@ static void case_metadata(void)
     KC_EQ_INT(out[1], 0);
     KC_EQ_INT(out[2], 7);
     KC_EQ_INT(out[3], 3079);
-#if KC_TEST_EXT_BLOCKS
     KC_EQ_INT(out[4], 1);
     KC_EQ_INT(out[5], 12);
     KC_EQ_INT(out[6], 819);
     KC_EQ_INT(out[7], 2081);
     kc_detail("level 1 read");
-#else
-    KC_EQ_INT(out[4], 0);
-    kc_detail("FFmpeg before 7.1 exports no level 1");
-#endif
     av_frame_remove_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
     attach_rpu(frame, 0, 1);
     KC_EQ_INT(ffkmp_frame_dovi_metadata(frame, out), 1);
@@ -457,7 +449,6 @@ static void case_metadata(void)
 #define RPU_NLQ (RPU_CURVES + 3 * RPU_CURVE)
 #define RPU_NLQ_PIVOTS (RPU_NLQ + 3 * 7)
 #define RPU_COLOR (RPU_NLQ_PIVOTS + 3)
-#define KC_TEST_NLQ_PIVOTS (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 11, 100))
 
 static int64_t rpu_i64(const int *out, int at) { return (int64_t)(((uint64_t)(uint32_t)out[at] << 32) | (uint32_t)out[at + 1]); }
 
@@ -512,10 +503,8 @@ static AVFrame *rpu_frame(void)
     m->nlq[1].nlq_offset = 1023;
     m->nlq[1].vdr_in_max = UINT64_C(0x8000000000000001);
     m->nlq[2].linear_deadzone_threshold = UINT64_C(0x500000003);
-#if KC_TEST_NLQ_PIVOTS
     m->nlq_pivots[0] = 64;
     m->nlq_pivots[1] = 940;
-#endif
     c->dm_metadata_id = 6;
     c->scene_refresh_flag = 1;
     c->ycc_to_rgb_offset[0] = av_make_q(-3, 7);
@@ -588,17 +577,10 @@ static void case_rpu(void)
     KC_EQ_INT(out[RPU_NLQ + 7], 1023);
     KC_EQ_I64(rpu_i64(out, RPU_NLQ + 7 + 1), (int64_t)UINT64_C(0x8000000000000001));
     KC_EQ_I64(rpu_i64(out, RPU_NLQ + 14 + 5), INT64_C(0x500000003));
-#if KC_TEST_NLQ_PIVOTS
     KC_EQ_INT(out[RPU_NLQ_PIVOTS], 1);
     KC_EQ_INT(out[RPU_NLQ_PIVOTS + 1], 64);
     KC_EQ_INT(out[RPU_NLQ_PIVOTS + 2], 940);
     kc_detail("nlq pivots read");
-#else
-    KC_EQ_INT(out[RPU_NLQ_PIVOTS], 0);
-    KC_EQ_INT(out[RPU_NLQ_PIVOTS + 1], 0);
-    KC_EQ_INT(out[RPU_NLQ_PIVOTS + 2], 0);
-    kc_detail("FFmpeg before 7.1 exports no nlq pivots");
-#endif
     KC_EQ_INT(out[RPU_COLOR + 0], 6);
     KC_EQ_INT(out[RPU_COLOR + 1], 1);
     for (int i = 0; i < 9; i++) {
@@ -632,7 +614,7 @@ static void case_rpu(void)
     KC_EQ_INT(ffkmp_frame_dovi_rpu(frame, out, KC_DOVI_RPU_INTS), 1);
     KC_EQ_INT(out[RPU_MAPPING + 3], AV_DOVI_NLQ_NONE);
     for (int i = RPU_NLQ; i < RPU_NLQ_PIVOTS; i++) KC_EQ_INT(out[i], 0);
-    KC_EQ_INT(out[RPU_NLQ_PIVOTS], KC_TEST_NLQ_PIVOTS);
+    KC_EQ_INT(out[RPU_NLQ_PIVOTS], 1);
     KC_EQ_INT(out[RPU_NLQ_PIVOTS + 1], 0);
     KC_EQ_INT(out[RPU_NLQ_PIVOTS + 2], 0);
 
@@ -741,14 +723,10 @@ static void case_prepare_picture(void)
     KC_CHECK(fabs(av_q2d(display->max_luminance) - 1000.0) < 1.5);
     KC_CHECK(av_q2d(display->min_luminance) < 0.001);
     kc_detail("max %.2f min %.5f nits", av_q2d(display->max_luminance), av_q2d(display->min_luminance));
-#if KC_TEST_EXT_BLOCKS
     sd = av_frame_get_side_data(dst, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
     KC_NOT_NULL(sd);
     KC_EQ_INT((int)((const AVContentLightMetadata *)sd->data)->MaxCLL, 943);
     KC_EQ_INT((int)((const AVContentLightMetadata *)sd->data)->MaxFALL, 400);
-#else
-    KC_NULL(av_frame_get_side_data(dst, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL));
-#endif
     av_frame_free(&src);
     av_frame_free(&dst);
 }

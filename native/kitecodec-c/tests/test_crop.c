@@ -1,22 +1,17 @@
 /* The container's crop of a stream's pictures (#147).
  *
- * Matroska says it with PixelCrop elements and MP4 with a clean aperture box. FFmpeg 7.1 and later
- * read both into the stream's coded side data as AV_PKT_DATA_FRAME_CROPPING and apply neither, and
- * ffkmp_codecpar_frame_cropping reads it. Each case opens a file from memory. Against an FFmpeg
- * older than 7.1, which reads no crop, every file answers that it has none.
+ * Matroska says it with PixelCrop elements and MP4 with a clean aperture box. FFmpeg
+ * reads both into the stream's coded side data as AV_PKT_DATA_FRAME_CROPPING and applies neither, and
+ * ffkmp_codecpar_frame_cropping reads it. Each case opens a file from memory.
  */
 
 #include "harness.h"
 
 #include "kitecodec_helpers.h"
 
-#include <libavcodec/version.h>
 #include <libavformat/avio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* FFmpeg reads a container's crop from 7.1 (lavc 61.10.100). */
-#define KC_READS_CROP (LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 10, 100))
 
 /* A 16x16 H.264 picture in Matroska whose track says PixelCropBottom 8, set by mkvpropedit. */
 static const unsigned char kc_mkv_cropped[] = {
@@ -165,15 +160,11 @@ static void expect_bottom_eight(const unsigned char *bytes, int64_t size)
     int out[4] = { -1, -1, -1, -1 };
     int found = crop_of(bytes, size, out);
     kc_detail("found=%d top=%d bottom=%d left=%d right=%d", found, out[0], out[1], out[2], out[3]);
-#if KC_READS_CROP
     KC_EQ_INT(found, 1);
     KC_EQ_INT(out[0], 0);
     KC_EQ_INT(out[1], 8);
     KC_EQ_INT(out[2], 0);
     KC_EQ_INT(out[3], 0);
-#else
-    KC_EQ_INT(found, 0);
-#endif
 }
 
 static void case_a_matroska_pixel_crop_is_read(void)

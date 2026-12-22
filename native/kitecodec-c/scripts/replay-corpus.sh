@@ -29,7 +29,8 @@
 #
 # Environment, same contract as build-host.sh:
 #   KC_CC             compiler to use, default /usr/bin/clang
-#   KC_FFMPEG_PREFIX  when set, FFmpeg include and library flags come from it instead of pkg-config
+#   KC_FFMPEG_PREFIX  when set, FFmpeg include and library flags come from it instead of pkg-config.
+#                     See scripts/ffmpeg-flags.sh. A static tree of native-libs/ works.
 #   KC_FFMPEG_LOG     when set to 1, FFmpeg's own diagnostics are kept instead of silenced
 #
 set -euo pipefail
@@ -60,52 +61,10 @@ case "$VARIANT" in
 esac
 TARGETS="${*:-$ALL_TARGETS}"
 
-CC="${KC_CC:-/usr/bin/clang}"
-# A bare NAME resolves through PATH, an explicit path does not. `[ -x clang-18 ]` tests a file
-# named clang-18 in the CURRENT DIRECTORY, so the Linux CI job, which sets KC_CC=clang-18 and has
-# clang-18 installed at /usr/bin, was told there was no compiler and exited 1 every run after a
-# thirty-minute fuzz. Resolve first, then test what was resolved.
-case "$CC" in
-    */*) ;;                                    # an explicit path, absolute or relative: use as given
-    *)   CC="$(command -v "$CC" || true)" ;;   # a bare name: ask PATH, exactly as the shell would
-esac
-[ -n "$CC" ] && [ -x "$CC" ] || {
-    echo "replay-corpus.sh: no compiler at ${KC_CC:-/usr/bin/clang}" >&2
-    exit 1
-}
-
-# FFmpeg flags. Resolved the same way and from the same environment variables as build-host.sh.
-# The duplication is deliberate: this script must not source that one, because that one builds and
-# would wipe build/<variant> out from under a replay.
-FFMPEG_LIBS="libavformat libavcodec libavfilter libavutil libswscale libswresample"
-if [ -n "${KC_FFMPEG_PREFIX:-}" ]; then
-    [ -d "$KC_FFMPEG_PREFIX/include" ] || {
-        echo "replay-corpus.sh: KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX has no include directory" >&2
-        exit 1
-    }
-    FF_CFLAGS="-I$KC_FFMPEG_PREFIX/include"
-    FF_LDFLAGS="-L$KC_FFMPEG_PREFIX/lib"
-    FF_LIBS="-lavformat -lavcodec -lavfilter -lavutil -lswscale -lswresample"
-    FF_ORIGIN="KC_FFMPEG_PREFIX=$KC_FFMPEG_PREFIX"
-else
-    command -v pkg-config >/dev/null 2>&1 || {
-        echo "replay-corpus.sh: pkg-config not found and KC_FFMPEG_PREFIX is not set" >&2
-        exit 1
-    }
-    # FFMPEG_LIBS is a list of six module names and must word split. Annotated rather than
-    # quoted, three times below, because quoting it would pass one nonexistent module name.
-    # shellcheck disable=SC2086
-    pkg-config --exists $FFMPEG_LIBS || {
-        echo "replay-corpus.sh: pkg-config cannot find all of: $FFMPEG_LIBS" >&2
-        exit 1
-    }
-    # shellcheck disable=SC2086
-    FF_CFLAGS="$(pkg-config --cflags $FFMPEG_LIBS)"
-    FF_LDFLAGS=""
-    # shellcheck disable=SC2086
-    FF_LIBS="$(pkg-config --libs $FFMPEG_LIBS)"
-    FF_ORIGIN="pkg-config ($(pkg-config --modversion libavcodec) libavcodec)"
-fi
+# shellcheck source=ffmpeg-flags.sh
+. "$HERE/ffmpeg-flags.sh"
+resolve_compiler
+resolve_ffmpeg
 
 BASE_FLAGS="-std=c11 -Wall -Wextra -Werror -Werror=vla -g"
 case "$VARIANT" in
@@ -127,9 +86,9 @@ HELPER_LIB="$ROOT/build/$VARIANT/lib/libkitecodec_helpers_host.a"
 }
 
 # Sanitizer options, identical to run-c-tests.sh so a finding here reads the same as a finding
-# there. detect_leaks=0 is explicit because LeakSanitizer is unsupported on macOS arm64 and asking
-# for it returns a message instead of evidence.
-export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"
+# there: leaks too, except on macOS, whose AddressSanitizer stops on that option.
+if [ "$(uname -s)" = "Darwin" ]; then DETECT_LEAKS=0; else DETECT_LEAKS=1; fi
+export ASAN_OPTIONS="detect_leaks=$DETECT_LEAKS:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"
 export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
 export TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1"
 
@@ -206,7 +165,7 @@ build_one() {
         -c "$source" -o "$OBJ/fuzz_$target.o"
     # shellcheck disable=SC2086
     "$CC" $BASE_FLAGS $VARIANT_FLAGS -o "$BIN/${target}_replay" \
-        "$OBJ/fuzz_$target.o" "$OBJ/kc_fuzz.o" "$OBJ/replay_main.o" "$HELPER_LIB" \
+        "$OBJ/fuzz_$target.o" "$OBJ/kc_fuzz.o" "$OBJ/replay_main.o" $COMPAT_OBJECTS "$HELPER_LIB" \
         $FF_LDFLAGS $FF_LIBS
     echo "  ld  ${target}_replay"
 }
@@ -219,6 +178,8 @@ build_shared() {
     "$CC" $BASE_FLAGS $VARIANT_FLAGS $FF_CFLAGS -I "$ROOT/include" -I "$ROOT/fuzz" \
         -c "$ROOT/fuzz/replay_main.c" -o "$OBJ/replay_main.o"
     echo "  cc  kc_fuzz.c replay_main.c"
+    # shellcheck disable=SC2086
+    build_link_compat "$OBJ" $BASE_FLAGS $VARIANT_FLAGS
 }
 
 # ── prove_power: the deliberate defects ──────────────────────────────────────────────────────
@@ -334,7 +295,7 @@ PY
             -c "$ROOT/fuzz/fuzz_$target.c" -o "$OBJ/fuzz_${target}_mutant.o"
         # shellcheck disable=SC2086
         "$CC" $BASE_FLAGS $VARIANT_FLAGS -o "$BIN/${target}_replay_mutant" \
-            "$OBJ/fuzz_${target}_mutant.o" "$OBJ/kc_fuzz.o" "$OBJ/replay_main.o" "$mlib" \
+            "$OBJ/fuzz_${target}_mutant.o" "$OBJ/kc_fuzz.o" "$OBJ/replay_main.o" $COMPAT_OBJECTS "$mlib" \
             $FF_LDFLAGS $FF_LIBS
         echo "  ld         ${target}_replay_mutant"
     done

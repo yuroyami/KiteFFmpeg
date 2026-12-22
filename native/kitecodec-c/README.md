@@ -30,6 +30,7 @@ directory.
 | `include/kitecodec_ffmpeg_versions.h` | Private. The only place the gate reads FFmpeg's version macros, and the one file the identity test replaces. |
 | `src/helpers_*.c` | One translation unit per subsystem: build, codec, codecpar, display, dovi, error, filter, format, frame, hdr, hwaccel, log, packet, playback, stream, subtitle and swr. |
 | `src/kitecodec_abi.c` | The gate: the frozen header versions, the runtime comparison, the report and the diagnostic bypass. |
+| `scripts/ffmpeg-flags.sh` | The compiler and the FFmpeg flags, which the build, replay and fuzz scripts read. |
 | `scripts/build-host.sh` | Builds the host test binaries for one variant. |
 | `scripts/run-c-tests.sh` | Runs every suite for one variant, or the plain binaries in the `interpose` mode, where allocation counting is required. |
 | `scripts/symbol-audit.sh` | Checks what the compiled archive needs, exports and keeps private, and the declaration shapes. |
@@ -39,7 +40,7 @@ directory.
 | `scripts/run-fuzz.sh` | Runs the libFuzzer targets. It refuses on a host whose clang has no fuzzer runtime. |
 | `fuzz/` | The fuzz targets, their committed corpus and a README on what is fuzzed and what is not. |
 | `tests/harness.h`, `tests/harness.c` | The assertion and reporting API every suite uses. |
-| `tests/interpose_alloc.c` | The allocation interposer, the local leak instrument. |
+| `tests/interpose_alloc.c` | The allocation interposer, which counts allocations per case. |
 | `tests/test_*.c` | The suites, one binary each. Both scripts find them in this directory, so adding a file adds a suite. |
 | `tests/fake_headers/` | Doctored copies of the private versions header for the identity test, and a stand-in `jni.h` for `test_jni_bridge`, which compiles the JNI units without a JDK. |
 | `coupling-baseline.txt` | The ceilings on direct FFmpeg use from Kotlin, both zero. |
@@ -125,8 +126,18 @@ while you write a suite:
 ```
 
 FFmpeg flags come from `pkg-config` for the six libraries, or from `KC_FFMPEG_PREFIX` when that is
-set, which may point at a vendored static tree. `KC_CC` and `KC_AR` override the compiler and the
+set, which may point at a vendored static tree. Every suite passes against the reduced profile of
+such a tree, so a case may use only the muxers, encoders and filters that the profile carries. `KC_CC` and `KC_AR` override the compiler and the
 archiver, which default to `/usr/bin/clang` and `/usr/bin/ar`.
+
+On Linux the scripts need clang, its sanitizer runtime and a static tree, because no distribution
+ships the FFmpeg that this repository patches:
+
+```bash
+sudo apt-get install clang-18 libclang-rt-18-dev zlib1g-dev
+export KC_CC=clang-18 KC_FFMPEG_PREFIX="$PWD/../../native-libs/lgpl/linux-x64"
+./scripts/build-host.sh asan && ./scripts/run-c-tests.sh asan && ./scripts/replay-corpus.sh
+```
 
 The cinterop API has its own check, which needs a klib instead of a host binary. The cinterop
 definition parses only the three public headers. The libav headers are private to the C archive:
@@ -150,7 +161,7 @@ ASan and TSan cannot be combined, which is why there are three variants rather t
 | Variant | Flags on top of `-std=c11 -Wall -Wextra -Werror -Werror=vla -g` | What it is for |
 |---|---|---|
 | `plain` | `-O2` | Compile fidelity, correctness, and allocation pairing. |
-| `asan` | `-fsanitize=address,undefined -fno-omit-frame-pointer -O1` | The out of bounds and undefined behavior class. |
+| `asan` | `-fsanitize=address,undefined -fno-omit-frame-pointer -O1` | The out of bounds and undefined behavior class, and on Linux every leak. |
 | `tsan` | `-fsanitize=thread -O1` | The threaded cases, starting with `ffkmp_strerror`. |
 
 The helper units also get `-fvisibility=hidden`, matching the shipped compile in
@@ -163,9 +174,11 @@ and cannot sit in a unit that never calls it, because that would be an unused fu
 
 ## The allocation interposer
 
-LeakSanitizer is not supported on macOS arm64, so `tests/interpose_alloc.c` counts allocations
-through the Mach-O `__DATA,__interpose` section, and it is the local leak check. Three measured
-facts about it can each mislead you if you do not know them:
+`tests/interpose_alloc.c` counts the allocations of each case. LeakSanitizer looks once, when a
+suite ends, and macOS arm64 has none, so there the interposer is the only leak check. On Linux it
+is a shared library that defines `malloc` and its family, and the dynamic linker binds every call to
+it because it comes before libc. On macOS it uses the Mach-O `__DATA,__interpose` section. Three
+measured facts about macOS can each mislead you if you do not know them:
 
 * A library that simply defines its own `malloc` counts exactly zero. The two-level namespace binds
   every call to libSystem's definition, so the shadowing one is never reached. The interpose section
@@ -256,7 +269,7 @@ cover the core contracts:
 | Check | Shows | Cannot show |
 |---|---|---|
 | The allocation interposer | Exact allocation and free pairing per ownership helper, and that nothing is left live at the end of a case. | Anything under `asan` or `tsan`, where the sanitizer owns the allocator; those cases report a partial. |
-| ASan with UBSan | An out of bounds read or write, and a signed overflow, named at the byte and the line. | A leak, because LeakSanitizer is unsupported here. A race, because it cannot be combined with TSan. |
+| ASan with UBSan | An out of bounds read or write, and a signed overflow, named at the byte and the line. On Linux, a leak, named at the call that allocated it. | A leak on macOS arm64, which has no LeakSanitizer. A race, because it cannot be combined with TSan. |
 | TSan | A real data race between two threads. | Memory ordering strength: a release store downgraded to relaxed is still atomic. |
 
 Two limits of a macOS arm64 host shape all of the above:
@@ -264,7 +277,8 @@ Two limits of a macOS arm64 host shape all of the above:
 * **No libFuzzer.** Apple clang and Kotlin/Native's LLVM both lack `libclang_rt.fuzzer_osx.a`, so
   `run-fuzz.sh` refuses to run here. The fuzzer only runs in the Linux CI job. Locally, only the
   corpus replay runs, which is a regression test over the committed seeds and nothing more.
-* **No LeakSanitizer**, which is why the interposer exists.
+* **No LeakSanitizer.** The interposer counts there. The Linux CI job runs every suite and the corpus
+  with leak detection on.
 
 This directory has no lock-free audio ring and no real-time device callback. Those belong to a
 player. Putting them here would make a player's real-time core depend on a codec binding.

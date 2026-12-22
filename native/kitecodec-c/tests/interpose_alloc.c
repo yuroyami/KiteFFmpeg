@@ -1,10 +1,15 @@
 /* Allocation interposer for the KiteFFmpeg C tests.
  *
- * Why this file exists. LeakSanitizer is not supported on macOS arm64: an ASan and UBSan
- * binary built by Apple clang 17 answers ASAN_OPTIONS=detect_leaks=1 with "AddressSanitizer:
- * detect_leaks is not supported on this platform". The 29
- * ownership helpers still need leak evidence on the proving machine, so this file is the local
- * instrument, and LSan in the Linux CI job is the corroboration.
+ * Why this file exists. LeakSanitizer is not supported on macOS arm64, so this file counts the
+ * allocations there. On Linux the asan variant also runs LeakSanitizer, which names the call that
+ * leaked. The two answer different questions: this file counts per case, and LeakSanitizer looks
+ * once, when the suite ends.
+ *
+ * On Linux there is no interpose section. This library defines malloc and its family itself, and
+ * the dynamic linker binds every call of the process to it, those inside glibc included, because
+ * the library comes before libc in the search order. Each wrapper calls the glibc entry point
+ * behind the public name, such as __libc_malloc, so there is no recursion and no dlsym. The rest
+ * of this comment is about macOS.
  *
  * How it works, and the two traps it avoids.
  *
@@ -21,9 +26,9 @@
  * arrives through DYLD_INSERT_LIBRARIES. build-host.sh links it, because that needs no
  * environment variable and survives a binary being run by hand.
  *
- * Measured scope. In the plain variant the counters are live. Under asan and tsan they read
- * zero, because each sanitizer runtime replaces the allocator before dyld reaches this
- * section, so kc_alloc_active() returns 0 there and a suite records the gap with kc_partial().
+ * Measured scope, on both systems. In the plain variant the counters are live. Under asan and tsan they read
+ * zero, because each sanitizer runtime replaces the allocator before the loader reaches this
+ * library, so kc_alloc_active() returns 0 there and a suite records the gap with kc_partial().
  *
  * posix_memalign is not decoration. FFmpeg's av_malloc goes through posix_memalign on this
  * platform, and av_free goes through free: an av_frame_alloc and av_frame_free pair measured
@@ -39,9 +44,9 @@
 
 #include "harness.h"
 
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
-#include <sys/mman.h>
 #include <sys/types.h>
 
 static _Atomic long long n_malloc;
@@ -51,8 +56,6 @@ static _Atomic long long n_posix_memalign;
 static _Atomic long long n_aligned_alloc;
 static _Atomic long long n_valloc;
 static _Atomic long long n_free;
-static _Atomic long long n_mmap;
-static _Atomic long long n_munmap;
 static _Atomic long long n_live;
 
 static void bump(_Atomic long long *counter, long long by)
@@ -76,32 +79,75 @@ void kc_alloc_snapshot(kc_alloc_counts *out)
     out->aligned_alloc_calls = read_counter(&n_aligned_alloc);
     out->valloc_calls = read_counter(&n_valloc);
     out->free_calls = read_counter(&n_free);
-    out->mmap_calls = read_counter(&n_mmap);
-    out->munmap_calls = read_counter(&n_munmap);
     out->live_blocks = read_counter(&n_live);
 }
 
-static void *kc_malloc(size_t size)
+/* One body for each wrapper on both systems. WRAPPED is the name it is compiled under, and REAL
+ * the function it stands for. */
+#ifdef __APPLE__
+#define KC_WRAPPER static
+#define WRAPPED(name) kc_##name
+#define REAL(name) name
+#else
+#define KC_WRAPPER
+#define WRAPPED(name) name
+#define REAL(name) real_##name
+
+/* glibc keeps these names for exactly this use, and declares them in no header. */
+extern void *__libc_malloc(size_t size);
+extern void *__libc_calloc(size_t count, size_t size);
+extern void *__libc_realloc(void *old, size_t size);
+extern void *__libc_memalign(size_t alignment, size_t size);
+extern void *__libc_valloc(size_t size);
+extern void __libc_free(void *block);
+
+#define real_malloc __libc_malloc
+#define real_calloc __libc_calloc
+#define real_realloc __libc_realloc
+#define real_aligned_alloc __libc_memalign
+#define real_valloc __libc_valloc
+#define real_free __libc_free
+
+static int real_posix_memalign(void **out, size_t alignment, size_t size)
 {
-    void *block = malloc(size);
+    if (alignment % sizeof(void *) != 0 || alignment == 0 || (alignment & (alignment - 1)) != 0)
+        return EINVAL;
+    void *block = __libc_memalign(alignment, size);
+    if (block == NULL)
+        return ENOMEM;
+    *out = block;
+    return 0;
+}
+
+/* The old name of aligned_alloc. A call that no wrapper counts, with its free counted, would read
+ * as one block too few. */
+void *memalign(size_t alignment, size_t size)
+{
+    return aligned_alloc(alignment, size);
+}
+#endif
+
+KC_WRAPPER void *WRAPPED(malloc)(size_t size)
+{
+    void *block = REAL(malloc)(size);
     bump(&n_malloc, 1);
     if (block != NULL)
         bump(&n_live, 1);
     return block;
 }
 
-static void *kc_calloc(size_t count, size_t size)
+KC_WRAPPER void *WRAPPED(calloc)(size_t count, size_t size)
 {
-    void *block = calloc(count, size);
+    void *block = REAL(calloc)(count, size);
     bump(&n_calloc, 1);
     if (block != NULL)
         bump(&n_live, 1);
     return block;
 }
 
-static void *kc_realloc(void *old, size_t size)
+KC_WRAPPER void *WRAPPED(realloc)(void *old, size_t size)
 {
-    void *block = realloc(old, size);
+    void *block = REAL(realloc)(old, size);
     bump(&n_realloc, 1);
     /* Net effect on live blocks, case by case. A grow in place, and a move to a fresh block,
      * are both net zero: one block goes away and one appears. */
@@ -114,55 +160,44 @@ static void *kc_realloc(void *old, size_t size)
     return block;
 }
 
-static int kc_posix_memalign(void **out, size_t alignment, size_t size)
+KC_WRAPPER int WRAPPED(posix_memalign)(void **out, size_t alignment, size_t size)
 {
-    int rc = posix_memalign(out, alignment, size);
+    int rc = REAL(posix_memalign)(out, alignment, size);
     bump(&n_posix_memalign, 1);
-    if (rc == 0 && out != NULL && *out != NULL)
+    if (rc == 0 && *out != NULL)
         bump(&n_live, 1);
     return rc;
 }
 
-static void *kc_aligned_alloc(size_t alignment, size_t size)
+KC_WRAPPER void *WRAPPED(aligned_alloc)(size_t alignment, size_t size)
 {
-    void *block = aligned_alloc(alignment, size);
+    void *block = REAL(aligned_alloc)(alignment, size);
     bump(&n_aligned_alloc, 1);
     if (block != NULL)
         bump(&n_live, 1);
     return block;
 }
 
-static void *kc_valloc(size_t size)
+KC_WRAPPER void *WRAPPED(valloc)(size_t size)
 {
-    void *block = valloc(size);
+    void *block = REAL(valloc)(size);
     bump(&n_valloc, 1);
     if (block != NULL)
         bump(&n_live, 1);
     return block;
 }
 
-static void kc_free(void *block)
+KC_WRAPPER void WRAPPED(free)(void *block)
 {
     /* free(NULL) is legal and allocates nothing, so it must not move either counter. */
     if (block != NULL) {
         bump(&n_free, 1);
         bump(&n_live, -1);
     }
-    free(block);
+    REAL(free)(block);
 }
 
-static void *kc_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset)
-{
-    bump(&n_mmap, 1);
-    return mmap(addr, length, prot, flags, fd, offset);
-}
-
-static int kc_munmap(void *addr, size_t length)
-{
-    bump(&n_munmap, 1);
-    return munmap(addr, length);
-}
-
+#ifdef __APPLE__
 typedef struct {
     const void *replacement;
     const void *original;
@@ -177,6 +212,5 @@ kc_interposers[] __attribute__((section("__DATA,__interpose"))) = {
     { (const void *)&kc_aligned_alloc,   (const void *)&aligned_alloc },
     { (const void *)&kc_valloc,          (const void *)&valloc },
     { (const void *)&kc_free,            (const void *)&free },
-    { (const void *)&kc_mmap,            (const void *)&mmap },
-    { (const void *)&kc_munmap,          (const void *)&munmap },
 };
+#endif

@@ -186,12 +186,9 @@ long kc_firstnonzero(const void *start, size_t bytes);
 /* ---- Allocation accounting ---- */
 
 /* Counters maintained by tests/interpose_alloc.c through the Mach-O __DATA,__interpose
- * section. `live_blocks` is the net count of allocations that have not been freed, which is
+ * section, or through the ELF search order on Linux. `live_blocks` is the net count of allocations that have not been freed, which is
  * the number an ownership test actually wants: it already accounts for realloc growing a
- * block in place, for realloc(NULL, n) allocating and for realloc(p, 0) freeing.
- *
- * mmap and munmap are counted but deliberately kept out of live_blocks: libmalloc maps its
- * own regions, so those counts carry allocator noise rather than test-owned lifetime. */
+ * block in place, for realloc(NULL, n) allocating and for realloc(p, 0) freeing. */
 typedef struct {
     long long malloc_calls;
     long long calloc_calls;
@@ -200,18 +197,15 @@ typedef struct {
     long long aligned_alloc_calls;
     long long valloc_calls;
     long long free_calls;
-    long long mmap_calls;
-    long long munmap_calls;
     long long live_blocks;
 } kc_alloc_counts;
 
 /* 1 when the interposer actually observes this process's allocations.
  *
- * Measured on this machine: 1 in the `plain` variant, 0 under `asan` and `tsan`, because both
- * sanitizer runtimes replace the allocator before dyld gets to our interpose section. So the
- * allocation-pairing evidence comes from the plain run, and the sanitizer runs contribute
- * their own findings instead. LeakSanitizer is not an option here at all: it is unsupported on
- * macOS arm64, which is why this interposer exists.
+ * 1 in the `plain` variant, 0 under `asan` and `tsan`, because both sanitizer runtimes replace
+ * the allocator before the loader gets to the interposer. So the allocation-pairing evidence
+ * comes from the plain run, and the sanitizer runs contribute their own findings instead. The
+ * asan run includes LeakSanitizer on Linux, which macOS arm64 does not have.
  *
  * A suite that needs the counters must call this and, when it returns 0, record the gap with
  * kc_partial() rather than quietly asserting nothing. */

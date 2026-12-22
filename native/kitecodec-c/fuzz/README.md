@@ -13,7 +13,7 @@ green replay does not mean that the library was fuzzed.
 |---|---|---|---|
 | libFuzzer, `LLVMFuzzerTestOneInput` | `ubuntu-24.04`, the `fuzz-linux` job of `.github/workflows/fuzz.yml`, five minutes per target | ASan, UBSan, LeakSanitizer, coverage guidance | A search for unknown inputs. It links the prebuilt `linux-x64` tree with its patches, which is not instrumented, so for the byte targets the coverage guidance comes from the helper layer alone. |
 | libFuzzer, `LLVMFuzzerTestOneInput` | `ubuntu-24.04`, the `fuzz-linux-instrumented` job of `.github/workflows/fuzz.yml`, three minutes per target | ASan inside FFmpeg too, UBSan, LeakSanitizer, coverage guidance inside FFmpeg | The same search against an FFmpeg that `scripts/build-sanitized-ffmpeg.sh` builds from the shipped recipe and patches with ASan and coverage on, so a stray read inside a patched reader is seen. |
-| Corpus replay, `replay_main.c` | any host, `scripts/replay-corpus.sh`, and the `ci.yml` workflow on every push | ASan, UBSan | A regression test for the inputs in the corpus and nothing more. |
+| Corpus replay, `replay_main.c` | any host, `scripts/replay-corpus.sh`, and the `ci.yml` workflow on every push, against the prebuilt `linux-x64` tree | ASan, UBSan, and LeakSanitizer on Linux | A regression test for the inputs in the corpus and nothing more. |
 
 libFuzzer cannot link on macOS, because neither Apple clang nor the LLVM of Kotlin/Native ships
 `libclang_rt.fuzzer_osx.a`. `-fsanitize=fuzzer-no-link` compiles there, but it adds coverage
@@ -38,7 +38,7 @@ regression on every input that the corpus holds.
 | `fuzz_demux.c` | `ffkmp_fmt_open_input_io`, `ffkmp_fmt_find_stream_info`, `ffkmp_fmt_read_frame`, `ffkmp_fmt_seek_micros`, `ffkmp_fmt_seek_file` with the player's three seek windows, the stream HDR readers, and the stream, metadata and chapter getters | Container bytes reach a demuxer through the custom read callback, as they do from `MediaSource.open(MediaByteSource)`. Every input is opened twice: seekable with its size known, and as a stream with neither. |
 | `fuzz_decode.c` | the same open, then `ffkmp_codecctx_send_packet`, `ffkmp_codecctx_receive_frame`, the frame HDR readers, the frame copies and the pixel conversion, with and without the decoder budgets | Every packet that a demuxer reads goes to its stream's decoder, and every frame goes through the copies that a caller reads it with. |
 | `fuzz_subtitle.c` | the same open, then the eight `ffkmp_subtitle_` functions: open, decode, times, rectangle count and geometry, the RGBA conversion, the text, and free | Every subtitle packet goes to its stream's subtitle decoder, and each image rectangle is converted from the index plane and palette that the decoder built from the input. |
-| `fuzz_hls_opener.c` | `ffkmp_fmt_open_input_io2` with an in-memory nested opener that serves the playlist's segments and its AES-128 key from the input, then every packet to the end | KiteFFmpeg's own AES-128 reader (key and IV parsing, block reads, the padding strip), the nested open and close paths and the redirect location, which no other target reaches (#229). Needs a tree with the `trust_io_open` patch; with one that lacks it, it says so once and tests nothing. |
+| `fuzz_hls_opener.c` | `ffkmp_fmt_open_input_io2` with an in-memory nested opener that serves the playlist's segments and its AES-128 key from the input, then every packet to the end | KiteFFmpeg's own AES-128 reader (key and IV parsing, block reads, the padding strip), the nested open and close paths and the redirect location, which no other target reaches (#229). Needs a tree with the `trust_io_open` patch, and fails against one that lacks it. |
 
 The file header of each target says what it does, what matrix it runs and what a finding would look
 like.
@@ -94,7 +94,7 @@ keeps every seed under the `-max_len` of 8192 that `run-fuzz.sh` passes.
 test picture for three frames and a sine tone, encoded with bit-exact flags. Two were written by
 hand for the patched readers (#205): `mp4_spherical_stereo_elng.mp4` is `mp4_h264_aac.mp4` with an
 `st3d`, an `sv3d` and an `elng` box added to its video track, and `mkv_editions_bcp47.mkv` is a
-Matroska file of one subtitle line written element by element. FFmpeg 6.1 reads both. Each `corrupt_*` seed is
+Matroska file of one subtitle line written element by element. Each `corrupt_*` seed is
 one of those files with bytes changed at fixed offsets, so it can be made again.
 
 **The description overflow length vectors.** The seeds include descriptions of length 0, 2047, 2048,

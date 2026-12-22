@@ -272,32 +272,21 @@ KC_API void  ffkmp_codecctx_set_audio(
     c->time_base.num = 1; c->time_base.den = sample_rate ? sample_rate : 1;
     c->bit_rate = bit_rate;
 }
-/* First sample format the encoder supports, used to pick a sane default (e.g. aac → fltp).
-   avcodec_get_supported_config landed in FFmpeg 7.1 (lavc 61.13); distro FFmpeg 6.x still
-   exposes the deprecated AVCodec.sample_fmts array, so version-gate to support both. */
+/* First sample format the encoder supports, used to pick a sane default (e.g. aac → fltp). */
 KC_API int   ffkmp_codec_first_sample_fmt(const AVCodec *codec) {
     if (!codec) return -1;
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
     const enum AVSampleFormat *fmts = NULL;
     if (avcodec_get_supported_config(NULL, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0,
                                      (const void **)&fmts, NULL) < 0 || !fmts) return -1;
     return fmts[0] == AV_SAMPLE_FMT_NONE ? -1 : (int)fmts[0];
-#else
-    if (!codec->sample_fmts || codec->sample_fmts[0] == AV_SAMPLE_FMT_NONE) return -1;
-    return (int)codec->sample_fmts[0];
-#endif
 }
-/* Pixel-format twin of the sample-format query above, same 7.1 version gate. */
+/* Pixel-format twin of the sample-format query above. */
 static const enum AVPixelFormat* ffkmp_codec_pix_fmts_(const AVCodec *codec) {
     if (!codec) return NULL;
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
     const enum AVPixelFormat *fmts = NULL;
     if (avcodec_get_supported_config(NULL, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0,
                                      (const void **)&fmts, NULL) < 0) return NULL;
     return fmts;
-#else
-    return codec->pix_fmts;
-#endif
 }
 KC_API int ffkmp_codec_first_pix_fmt(const AVCodec *codec) {
     const enum AVPixelFormat *fmts = ffkmp_codec_pix_fmts_(codec);

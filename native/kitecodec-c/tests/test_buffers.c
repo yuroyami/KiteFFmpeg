@@ -852,7 +852,7 @@ static void case_pad_names_across_the_two_digit_boundary(void)
     int fr_dens[11];
     int sar_nums[11];
     int sar_dens[11];
-    char description[512];
+    char description[1024];
     int at = 0;
     int i;
     for (i = 0; i < 11; i++) {
@@ -866,9 +866,14 @@ static void case_pad_names_across_the_two_digit_boundary(void)
         fr_dens[i] = 1;
         sar_nums[i] = 1;
         sar_dens[i] = 1;
-        at += snprintf(description + at, sizeof(description) - (size_t)at, "[in%d]", i);
+        /* One overlay per input after the first, each over the result of the one before. */
+        if (i == 0) continue;
+        if (i == 1) at += snprintf(description + at, sizeof(description) - (size_t)at, "[in0]");
+        else at += snprintf(description + at, sizeof(description) - (size_t)at, ";[o%d]", i - 1);
+        at += snprintf(description + at, sizeof(description) - (size_t)at, "[in%d]overlay", i);
+        at += i == 10 ? snprintf(description + at, sizeof(description) - (size_t)at, "[out]")
+                      : snprintf(description + at, sizeof(description) - (size_t)at, "[o%d]", i);
     }
-    snprintf(description + at, sizeof(description) - (size_t)at, "mix=inputs=11[out]");
     /* Eleven inputs, so the pad names cross from one digit to two and "in10" is rendered by
      * both ffkmp_graph_build_video_multi and ffkmp_graph_finish_multi_. The graph is expected to build: if a name were truncated, the
      * label the description asks for would not exist and the parse would fail. That makes this
