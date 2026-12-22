@@ -247,6 +247,20 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         }
     }
 
+    /** The page's module must answer at once, and an asynchronous one can answer a Promise (#344). */
+    @Test
+    fun thePageRefusesAnAsynchronousModuleAndARuntimeStillTakesIt() = eachRuntime { name, _ ->
+        KiteFFmpegWeb.module = null
+        val module = instantiate(asyncModuleUrl("kite-$name.mjs")!!).await<JsAny>()
+        val failure = assertFailsWith<FFmpegException>("$name: attach") { KiteFFmpegWeb.attach(module) }
+        assertIs<FFmpegError.Unsupported>(failure.error, name)
+        assertTrue("attachAsyncRuntime" in failure.error.message, failure.error.message)
+        assertTrue(!KiteFFmpegWeb.isLoaded, "$name: the refused module counts as loaded")
+        KiteFFmpegWeb.attachAsyncRuntime(module).useAsync { runtime ->
+            runtime.open(AsyncBytes(DecodeContractMedia.bytes)).useAsync { assertTrue(it.info.streams.isNotEmpty(), name) }
+        }
+    }
+
     @Test
     fun aModuleHasOneOwner() = eachRuntime { name, _ ->
         val file = if (name == "jspi") "kite-jspi.mjs" else "kite-asyncify.mjs"

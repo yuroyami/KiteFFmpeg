@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   its frame failed only at `receive`, and now its open fails.
 - Web: a cancelled `KiteFFmpegWeb.loadAsyncRuntime` returns at once (#334). Before, it waited until the
   download ended.
+- Web: `KiteFFmpegWeb.load` and `attach` refuse `kite-jspi` and `kite-asyncify` with
+  `FFmpegError.Unsupported` (#344). With `kite-jspi`, the end of the file read as success and a read
+  loop never ended.
 
 ## [0.8.0] - 2026-12-18
 

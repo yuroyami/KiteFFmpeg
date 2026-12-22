@@ -56,6 +56,9 @@ public object KiteFFmpegWeb {
      * and its handle table, so a second one would be a second registry and a second set of handles.
      * A module that stopped with a fault is the exception, because nothing can use it: a new one
      * takes its place.
+     *
+     * @throws FFmpegException with [FFmpegError.Unsupported] for `kite-jspi` and `kite-asyncify`, which
+     *   belong to [attachAsyncRuntime], and for a module of another C layout.
      */
     public fun attach(codecModule: JsAny) {
         // The established module answers FIRST, before validation. Re-attaching the same module is
@@ -74,6 +77,17 @@ public object KiteFFmpegWeb {
         check(!isAsyncOwned(codecModule)) {
             "this codec module belongs to an asynchronous runtime. A module has one owner: attach " +
                 "kite.mjs here, and give kite-jspi or kite-asyncify to attachAsyncRuntime."
+        }
+        // Exports of kite-jspi answer a Promise, which this backend would read as 0, the code of
+        // success, also at the end of a file (#344).
+        asyncStrategy(codecModule)?.let { strategy ->
+            throw FFmpegException(
+                FFmpegError.Unsupported(
+                    0,
+                    "this codec module is kite-$strategy, whose calls can wait for bytes. Serve kite.mjs here, " +
+                        "and give this module to attachAsyncRuntime.",
+                ),
+            )
         }
         val missing = missingRuntimeMethods(codecModule)
         if (missing.isNotEmpty()) throw IncompleteModule(missing)
