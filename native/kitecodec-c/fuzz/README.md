@@ -12,9 +12,13 @@ green replay does not mean that the library was fuzzed.
 
 | Driver | Where | Tools | What a pass means |
 |---|---|---|---|
-| libFuzzer, `LLVMFuzzerTestOneInput` | `ubuntu-24.04`, the `fuzz-linux` job of `.github/workflows/fuzz.yml`, five minutes per target | ASan, UBSan, LeakSanitizer, coverage guidance | A search for unknown inputs. It links the prebuilt `linux-x64` tree with its patches, which is not instrumented, so for the byte targets the coverage guidance comes from the helper layer alone. |
-| libFuzzer, `LLVMFuzzerTestOneInput` | `ubuntu-24.04`, the `fuzz-linux-instrumented` job of `.github/workflows/fuzz.yml`, three minutes per target | ASan inside FFmpeg too, UBSan, LeakSanitizer, coverage guidance inside FFmpeg | The same search against an FFmpeg that `scripts/build-sanitized-ffmpeg.sh` builds from the shipped recipe and patches with ASan and coverage on, so a stray read inside a patched reader is seen. |
+| libFuzzer, `LLVMFuzzerTestOneInput` | `ubuntu-24.04`, the `fuzz-linux-instrumented` job of `.github/workflows/fuzz.yml`, every night and on a change of the C layer: 12 minutes for each of `demux`, `decode`, `subtitle` and `hls_opener`, one minute for each other target | ASan inside FFmpeg too, UBSan, LeakSanitizer, coverage guidance inside FFmpeg | A search for unknown inputs, against an FFmpeg that `scripts/build-sanitized-ffmpeg.sh` builds from the shipped recipe and patches with ASan and coverage on, so a stray read inside a patched reader is seen. |
 | Corpus replay, `replay_main.c` | any host, `scripts/replay-corpus.sh`, and the `ci.yml` workflow on every push, against the prebuilt `linux-x64` tree | ASan, UBSan, and LeakSanitizer on Linux | A regression test for the inputs in the corpus and nothing more. |
+
+Each run of the workflow starts from the inputs that earlier runs found. It restores
+`build/fuzz/corpus` from the cache `fuzz-corpus-<run id>`, shrinks it with libFuzzer's `-merge=1` at
+the end, and saves it. So the coverage at `INITED` of one night is about the coverage at `DONE` of
+the night before. The committed corpus never grows by itself.
 
 libFuzzer cannot link on macOS, because neither Apple clang nor the LLVM of Kotlin/Native ships
 `libclang_rt.fuzzer_osx.a`. `-fsanitize=fuzzer-no-link` compiles there, but it adds coverage
@@ -94,7 +98,7 @@ cuts a longer one there. `scripts/check-fuzz-readers.sh` checks this.
 | `corpus/demux/` | Small files that 17 demuxers open: MP4 with its index before the media, after it, with a rotation, and with the `st3d`, `sv3d` and `elng` boxes the patched MP4 reader adds up, with a clean aperture box, and with a Dolby Vision record; Matroska with chapters and tags, and with two editions, the second the default, and a track that names its language in BCP 47, for the patched Matroska reader; WebM, Ogg, WAV, FLAC, MP3 with ID3 tags, ADTS AAC, MPEG-TS, also with two programmes, AVI, FLV, raw H.264, IVF, AIFF, CAF, QuickTime, SubRip, WebVTT and ASS. A concat script and an SDP file that each point at something a fuzz run must never open. Ten deliberately corrupted inputs, named `corrupt_*`: truncated files, sizes that lie, changed header bytes, a bad page checksum, random bytes and an empty file. |
 | `corpus/decode/` | One small file per decoder: H.264, HEVC, VP8, VP9, AV1, MPEG-4, MJPEG, GIF, APNG, MPEG-2, Theora, FFV1, ProRes, AAC, MP3, Opus, Vorbis, FLAC, PCM, AC-3, ALAC and WavPack. H.264 with CEA-608 captions in a SEI message before each picture, and Dolby Vision profile 5 HEVC with an RPU on each frame. Fourteen deliberately corrupted inputs, named `corrupt_*`: twelve with an intact container and changed bytes inside the coded frames, random bytes and an empty file. |
 | `corpus/subtitle/` | The SubRip, WebVTT and ASS seeds of `corpus/demux/`, the same SubRip and ASS in Matroska, SubRip as MP4 timed text, and `pgs.sup`, the Blu-ray display set that `tests/test_subtitle.c` builds byte by byte: a 4 by 2 image, then a clear. Five deliberately corrupted inputs, named `corrupt_*`: the Blu-ray set truncated inside its object, with an object size that its run-length data does not hold, and with changed run-length bytes, plus random bytes and an empty file. |
-| `corpus/hls_opener/` | An AES-128 playlist with one encrypted MPEG-TS segment of AAC and its key, the same encrypted segment read as two byte ranges, a plain playlist of two segments, the same playlist naming its segments through `EXT-X-DEFINE` variables for the patched HLS reader, a playlist that names a file the input does not hold, and a live playlist that waits for its reload. The segment is one second of a sine made by the `ffmpeg` command line and encrypted with `openssl enc -aes-128-cbc`; the playlists of two segments hold its first 18 transport packets twice. |
+| `corpus/hls_opener/` | An AES-128 playlist with one encrypted MPEG-TS segment of AAC and its key, the same encrypted segment read as two byte ranges, a plain playlist of two segments, the same playlist naming its segments through `EXT-X-DEFINE` variables for the patched HLS reader, a playlist that names a file the input does not hold, a live playlist that waits for its reload until the watchdog ends it in the replay, and one that FFmpeg loads again at once. The segment is one second of a sine made by the `ffmpeg` command line and encrypted with `openssl enc -aes-128-cbc`; the playlists of two segments hold its first 18 transport packets twice. |
 | `corpus/caption/` | The caption bytes of `tests/test_captions.c`, a pop-on caption, a roll-up caption in real time, a CC2 caption beside a CC1 caption, a CC3 caption between XDS packets, and pairs that a packet cuts off. |
 
 **The media seeds.** The ffmpeg command line tool made them from its own test sources: a 32 by 32
@@ -115,7 +119,7 @@ The 1048576 vector is **generated** into `build/<variant>/fuzz/generated/filter_
 `scripts/replay-corpus.sh`, and it is replayed through the same driver over the same code path. It
 is not committed for two reasons. One megabyte of padding would be many times the size of the rest of
 the corpus. And libFuzzer derives `-max_len` from the largest seed when the flag is absent, so a
-megabyte seed would spend the five-minute budget on length instead of shape. `run-fuzz.sh` passes
+megabyte seed would spend the budget on length instead of shape. `run-fuzz.sh` passes
 an explicit `-max_len` for the same reason.
 
 The vector is generated for `filter_audio` only. The next section says why.

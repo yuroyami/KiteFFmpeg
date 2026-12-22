@@ -28,8 +28,13 @@
 # Environment:
 #   KC_CC             compiler to use. Default /usr/bin/clang here, clang-18 or similar in CI.
 #   KC_FUZZ_SECONDS   wall clock budget per target, default 300, five minutes.
-#   KC_FUZZ_JOBS      parallel libFuzzer workers per target, default 1. CI uses 1 so the five
-#                     minutes is five minutes of one process and the budget means what it says.
+#   KC_FUZZ_MEDIA_SECONDS  the budget of demux, decode, subtitle and hls_opener, which have the most
+#                     code to reach. Default KC_FUZZ_SECONDS.
+#   KC_FUZZ_SHRINK    when set to 1, each target ends with libFuzzer's -merge=1, which leaves only the
+#                     inputs of build/fuzz/corpus/<target> that still add coverage. The nightly run
+#                     keeps that directory from one night to the next, so it must not grow forever.
+#   KC_FUZZ_JOBS      parallel libFuzzer workers per target, default 1. CI uses 1 so the budget
+#                     is the time of one process and means what it says.
 #   KC_FUZZ_MAX_LEN   maximum generated input length, default 8192. Explicit on purpose: with no
 #                     flag libFuzzer derives it from the largest seed, and the description overflow vectors
 #                     would push it to 4096 or beyond and spend the budget on padding.
@@ -47,6 +52,7 @@ ALL_TARGETS="$(cd "$ROOT/fuzz" && ls fuzz_*.c | sed 's/^fuzz_//; s/\.c$//' | tr 
 TARGETS="${*:-$ALL_TARGETS}"
 
 SECONDS_PER_TARGET="${KC_FUZZ_SECONDS:-300}"
+MEDIA_SECONDS="${KC_FUZZ_MEDIA_SECONDS:-$SECONDS_PER_TARGET}"
 JOBS="${KC_FUZZ_JOBS:-1}"
 MAX_LEN="${KC_FUZZ_MAX_LEN:-8192}"
 ARTIFACTS="${KC_ARTIFACT_DIR:-$ROOT/build/fuzz-artifacts}"
@@ -78,7 +84,7 @@ if ! "$CC" -fsanitize=fuzzer -o "$PREFLIGHT_DIR/preflight" "$PREFLIGHT_DIR/prefl
     echo >&2
     echo "  This is expected on macOS: libclang_rt.fuzzer_osx.a" >&2
     echo "  ships with neither Apple clang nor konan's LLVM. The real fuzzer runs in the" >&2
-    echo "  fuzz-linux job of .github/workflows/fuzz.yml on ubuntu-24.04." >&2
+    echo "  fuzz-linux-instrumented job of .github/workflows/fuzz.yml on ubuntu-24.04." >&2
     echo "  The local gate is:  ./scripts/build-host.sh asan && ./scripts/replay-corpus.sh" >&2
     echo "  which replays the committed corpus through the same target bodies under ASan and" >&2
     echo "  UBSan. It is a regression test, not a fuzz run." >&2
@@ -105,7 +111,7 @@ mkdir -p "$OBJ" "$BIN" "$CORPUS_WORK" "$ARTIFACTS"
 echo "  compiler   $CC ($("$CC" --version | head -1))"
 echo "  ffmpeg     $FF_ORIGIN"
 echo "  flags      $BASE_FLAGS $FUZZ_FLAGS"
-echo "  budget     ${SECONDS_PER_TARGET}s per target, $JOBS job(s), max_len $MAX_LEN"
+echo "  budget     ${SECONDS_PER_TARGET}s per target, ${MEDIA_SECONDS}s per media target, $JOBS job(s), max_len $MAX_LEN"
 echo "  artifacts  $ARTIFACTS"
 echo
 
@@ -114,6 +120,9 @@ echo
 # is corroboration and not a duplicate.
 export ASAN_OPTIONS="detect_leaks=1:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"
 export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
+
+# A live playlist ends at its first wait instead of after five seconds; see fuzz_hls_opener.c.
+export KC_FUZZ_SHORT_WAIT=1
 
 HELPER_SOURCES="$(find "$ROOT/src" -maxdepth 1 -name '*.c' | sort)"
 [ -n "$HELPER_SOURCES" ] || { echo "run-fuzz.sh: no .c sources under $ROOT/src" >&2; exit 1; }
@@ -177,11 +186,16 @@ for target in $TARGETS; do
         parallel_flags="-jobs=$JOBS -workers=$JOBS"
     fi
 
-    echo "=== $target for ${SECONDS_PER_TARGET}s"
+    case "$target" in
+        demux|decode|subtitle|hls_opener) seconds="$MEDIA_SECONDS" ;;
+        *) seconds="$SECONDS_PER_TARGET" ;;
+    esac
+
+    echo "=== $target for ${seconds}s, from $(find "$work" -type f | wc -l | tr -d ' ') kept inputs"
     set +e
     # shellcheck disable=SC2086
     "$BIN/fuzz_$target" \
-        -max_total_time="$SECONDS_PER_TARGET" \
+        -max_total_time="$seconds" \
         -max_len="$MAX_LEN" \
         -timeout=25 \
         -rss_limit_mb=4096 \
@@ -199,6 +213,26 @@ for target in $TARGETS; do
         echo "=== $target: FINDING, libFuzzer exited $code" >&2
         echo "    artifacts under $ARTIFACTS with the prefix $target-" >&2
         failed="$failed $target"
+    fi
+
+    if [ "${KC_FUZZ_SHRINK:-0}" = "1" ]; then
+        # The merge writes into an empty directory and that takes the place of the old one, so a merge
+        # that fails leaves the inputs as they were.
+        shrunk="$work.shrunk"
+        rm -rf "$shrunk"
+        mkdir -p "$shrunk"
+        if "$BIN/fuzz_$target" -merge=1 -max_len="$MAX_LEN" -timeout=25 -rss_limit_mb=4096 \
+                -malloc_limit_mb=3072 -artifact_prefix="$ARTIFACTS/$target-merge-" \
+                "$shrunk" "$work" "$seeds" > "$OUT/merge-$target.log" 2>&1; then
+            echo "=== $target: kept $(find "$shrunk" -type f | wc -l | tr -d ' ') of" \
+                "$(find "$work" -type f | wc -l | tr -d ' ') inputs"
+            rm -rf "$work"
+            mv "$shrunk" "$work"
+        else
+            echo "=== $target: the merge failed, so every input stays" >&2
+            tail -5 "$OUT/merge-$target.log" >&2
+            rm -rf "$shrunk"
+        fi
     fi
     echo
 done

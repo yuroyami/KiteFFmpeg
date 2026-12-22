@@ -101,7 +101,7 @@ export TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1"
 #      whole committed corpus is 38077 bytes would be 27 times everything else, and there would be
 #      two of them, single input and multi input.
 #   2. libFuzzer derives -max_len from the largest seed when the flag is absent, and generating
-#      inputs up to a megabyte would spend the five minute budget on length instead of on shape.
+#      inputs up to a megabyte would spend the budget on length instead of on shape.
 #      run-fuzz.sh passes an explicit -max_len for this reason and the CI job cannot use the seed
 #      anyway.
 #

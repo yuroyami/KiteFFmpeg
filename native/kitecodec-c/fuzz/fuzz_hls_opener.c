@@ -20,11 +20,18 @@
  * lasts, two minutes for #EXTINF:120. A watchdog raises the open's interrupt cell after
  * KC_FUZZ_BUDGET_SECONDS, which ends that wait the way a caller's interrupt does.
  *
+ * Most inputs that a fuzz run makes from a playlist are live, and at that limit it tried 4 to 9
+ * inputs a second (#322). So with KC_FUZZ_SHORT_WAIT set, which run-fuzz.sh does, the first sleep
+ * raises the interrupt instead of waiting, and so does the end of a second load of the playlist.
+ * The replay sets nothing, so the seed live_reload_wait.bin still waits for the watchdog there. The
+ * opener serves the playlist again as index.m3u8, so a playlist of segments of no length is loaded
+ * again without a wait.
+ *
  * It needs a tree with the trust_io_open patch, which every tree of this repository carries. With
  * an FFmpeg that lacks it, the open answers ENOSYS and the target would test nothing, so it stops.
  */
 
-/* clock_gettime and CLOCK_REALTIME under -std=c11 on Linux. */
+/* clock_gettime, clock_nanosleep and CLOCK_REALTIME under -std=c11 on Linux. */
 #define _POSIX_C_SOURCE 200809L
 
 #include "kc_fuzz.h"
@@ -70,6 +77,25 @@ static void *watch(void *arg) {
     return NULL;
 }
 
+/* The cell of the input that this thread runs with short waits, or NULL. */
+static _Thread_local kc_interrupt *short_wait_cell;
+
+#ifdef __linux__
+/* FFmpeg's av_usleep calls nanosleep, and this definition takes the place of the C library's in this
+ * program. Another thread, or a run with long waits, still sleeps. On macOS the C library's stays,
+ * and the watchdog alone ends a wait. */
+int nanosleep(const struct timespec *wanted, struct timespec *left) {
+    if (short_wait_cell != NULL) {
+        ffkmp_interrupt_raise(short_wait_cell);
+        return 0;
+    }
+    int rc = clock_nanosleep(CLOCK_MONOTONIC, 0, wanted, left);
+    if (rc == 0) return 0;
+    errno = rc;
+    return -1;
+}
+#endif
+
 /* The eight bytes that cut the input into its parts. Rare in media, and plain in a seed file. */
 static const uint8_t KC_PART[8] = { '\n', '#', '#', 'K', 'C', 'F', '#', '\n' };
 
@@ -87,6 +113,7 @@ typedef struct {
 typedef struct {
     part files[KC_FUZZ_MAX_FILES];
     int count;
+    part playlist;
     int opened;
     int closed;
 } network;
@@ -116,11 +143,13 @@ static int64_t cursor_seek(void *opaque, int64_t offset, int whence) {
     return target;
 }
 
-/* The part a nested URL names, or NULL: `f<digit>` for a file, `key` for the last part. */
+/* The part a nested URL names, or NULL: `f<digit>` for a file, `key` for the last part and
+ * `index.m3u8` for the playlist, which FFmpeg opens again to reload it. */
 static const part *named(const network *net, const char *url) {
     size_t base = strlen(KC_BASE);
     if (strncmp(url, KC_BASE, base) != 0) return NULL;
     const char *name = url + base;
+    if (strcmp(name, "index.m3u8") == 0) return &net->playlist;
     if (strcmp(name, "key") == 0) return net->count > 0 ? &net->files[net->count - 1] : NULL;
     if (name[0] == 'f' && name[1] >= '0' && name[1] <= '9' && name[2] == '\0') {
         int index = name[1] - '0';
@@ -158,6 +187,10 @@ static int network_location(void *opaque, void *source, char *buf, int cap) {
 static void network_close(void *opaque, void *source) {
     network *net = (network *)opaque;
     net->closed++;
+    /* The top playlist came through the byte source, so this was its second load. */
+    if (((const served *)source)->at.bytes == net->playlist.data && short_wait_cell != NULL) {
+        ffkmp_interrupt_raise(short_wait_cell);
+    }
     free(source);
 }
 
@@ -179,6 +212,8 @@ static int run_input(const uint8_t *data, size_t size, kc_interrupt *cell) {
     cursor top = { data, (int64_t)end, 0 };
     network net;
     memset(&net, 0, sizeof(net));
+    net.playlist.data = data;
+    net.playlist.size = (int64_t)end;
     size_t at = end;
     while (at < size && net.count < KC_FUZZ_MAX_FILES) {
         size_t from = at + sizeof(KC_PART);
@@ -240,7 +275,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     watchdog dog = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, cell };
     pthread_t thread;
     if (pthread_create(&thread, NULL, watch, &dog) != 0) abort();
+    if (getenv("KC_FUZZ_SHORT_WAIT") != NULL) short_wait_cell = cell;
     int result = run_input(data, size, cell);
+    short_wait_cell = NULL;
     pthread_mutex_lock(&dog.lock);
     dog.done = 1;
     pthread_cond_signal(&dog.wake);

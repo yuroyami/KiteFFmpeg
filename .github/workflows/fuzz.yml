@@ -1,13 +1,14 @@
 # Coverage-guided fuzzing of the C entry points: the string parsers, and the demuxer and decoder
 # byte paths.
 #
-# WHY THIS IS NOT IN ci.yml ANY MORE (moved 2026-08-24). It fuzzes every target for five minutes,
-# so it takes most of an hour by design, and jobs run in parallel: that ONE job was the reason a
-# full CI run measured 31 minutes while every other job finished inside four. Fuzzing is valuable
-# BECAUSE it runs long, which is exactly why it should not be the thing standing between a push and
-# the answer to "does this still build". The cheap half, replaying the committed corpus under ASan
-# and UBSan, stayed in ci.yml as its own job and still runs on every push; that is a regression
-# test, and this is the search.
+# WHY THIS IS NOT IN ci.yml. It takes more than an hour by design, and a search is valuable because it
+# runs long, so it must not stand between a push and the answer to "does this still build". The cheap
+# half, replaying the committed corpus under ASan and UBSan, is a job of ci.yml and runs on every
+# push. That is a regression test, and this is the search.
+#
+# Each run starts from the inputs that the last one found, kept in the cache `fuzz-corpus-<run id>`
+# (#322). Nothing is committed by itself: growing the committed corpus is a decision somebody makes
+# after reading the new inputs.
 #
 # It still guards what it was built to guard: any change under native/kitecodec-c/ fuzzes on push
 # and on pull request, because that is the code these targets exercise. Everything else gets it
@@ -24,12 +25,8 @@
 # detect_leaks=1 on an ASan binary built by Apple clang answers "detect_leaks is not supported on
 # this platform". run-fuzz.sh turns it on here.
 #
-# STATUS, corrected 2026-08-24. This job's comment used to say it had never been executed, because
-# there is no Linux host on the proving machine and it was written from local compile checks only.
-# It has now run for real and PASSED, twice, on 2026-08-23 and 2026-08-24: six targets, five
-# minutes each, plus the corpus replay. The one classification worry that note raised has not
-# materialised yet, and the budget flags in run-fuzz.sh (-max_len, -rss_limit_mb, -malloc_limit_mb,
-# -timeout) are what keep an out-of-memory or a timeout rare rather than hidden.
+# The flags -max_len, -rss_limit_mb, -malloc_limit_mb and -timeout of run-fuzz.sh keep an
+# out-of-memory or a timeout rare rather than hidden.
 name: Fuzz
 
 on:
@@ -50,8 +47,7 @@ on:
 permissions:
   contents: read
 
-# The prebuilt static FFmpeg the fuzz job links, the one CI tests and the library embeds, with every
-# patch under native/patches/ffmpeg (#205). `./kotlin check ffmpegRefs` holds both pins to ci.yml's.
+# The prebuilt static FFmpeg whose recipe the fuzz job builds, the one CI tests and the library embeds. `./kotlin check ffmpegRefs` holds both pins to ci.yml's.
 env:
   FFMPEG_VERSION: n9.1
   FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
@@ -61,72 +57,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  fuzz-linux:
-    name: Fuzz the C entry points (libFuzzer, ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    # Twelve targets at five minutes each is 60 minutes of fuzzing, plus the FFmpeg tree's fetch and
-    # the instrumented build of the helper layer.
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      # clang-18 is ubuntu-24.04's default clang. libclang-rt-18-dev is the package that actually
-      # carries libclang_rt.fuzzer.a, and it is the whole reason this job can exist: without it the
-      # link fails exactly as it does on macOS, and run-fuzz.sh's preflight says so and exits 3
-      # rather than burying the reason in a linker error.
-      #
-      # The demux and decode targets fuzz the FFmpeg the library embeds, with its patches, from the
-      # prebuilt linux-x64 tree CI tests (#205). It used to be Ubuntu's FFmpeg 6.1, which has none of
-      # the patches, so the patched parsers were never fuzzed and the nested opener answered ENOSYS
-      # to every opener. The tree is not instrumented: libFuzzer steers by the helper layer's
-      # branches, and inside FFmpeg the sanitizers see a crash, and a bad free or copy through the
-      # calls they intercept, but not every stray read.
-      - name: Install clang and the libFuzzer runtime
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-18 libclang-rt-18-dev
-      - name: Fetch the prebuilt static FFmpeg (linux-x64)
-        run: |
-          set -euo pipefail
-          base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
-          asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
-          .github/scripts/check-prebuilt.sh "${asset}"
-          mkdir -p native-libs/lgpl/linux-x64
-          unzip -q "${asset}" -d native-libs/lgpl/linux-x64
-          test -f native-libs/lgpl/linux-x64/lib/libavformat.a
-          ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
-          rm -f "${asset}"
-      - name: Fuzz every target, five minutes each
-        env:
-          KC_CC: clang-18
-          KC_FFMPEG_PREFIX: ${{ github.workspace }}/native-libs/lgpl/linux-x64
-          KC_FUZZ_SECONDS: 300
-          KC_ARTIFACT_DIR: ${{ github.workspace }}/fuzz-artifacts
-        run: ./native/kitecodec-c/scripts/run-fuzz.sh
-      # Any crash, timeout or out-of-memory artifact libFuzzer saved. Uploaded on failure only,
-      # because on success there are none and an empty artifact is noise. The corpus a run grew is
-      # deliberately NOT uploaded or committed: growing the committed corpus is a decision somebody
-      # makes after reading the new inputs, never a side effect of CI.
-      - name: Upload crash artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fuzz-artifacts
-          path: fuzz-artifacts/**
-          retention-days: 14
-          if-no-files-found: ignore
-
   fuzz-linux-instrumented:
     name: Fuzz the patched FFmpeg itself (ASan and coverage inside FFmpeg, ubuntu-24.04)
     runs-on: ubuntu-24.04
-    # The instrumented FFmpeg build takes about 15 minutes on a cold cache, then twelve targets at
-    # three minutes each.
-    timeout-minutes: 90
+    # The instrumented FFmpeg build takes about 15 minutes on a cold cache. Then the four media targets
+    # run for 12 minutes each and the others for one minute each, and each one ends with a merge.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      # The job above links the prebuilt tree, which has no instrumentation. This one builds FFmpeg
-      # from the same recipe and patches with ASan and libFuzzer's coverage on (#205), so libFuzzer
-      # steers through the patched readers and ASan sees a stray read inside them.
+      # clang-18 is ubuntu-24.04's default clang, and libclang-rt-18-dev carries libclang_rt.fuzzer.a.
+      # Without it the link fails as it does on macOS, and run-fuzz.sh says so and exits 3.
+      #
+      # The prebuilt tree has no instrumentation. This job builds FFmpeg from the same recipe and
+      # patches with ASan and libFuzzer's coverage on (#205), so libFuzzer steers through the patched
+      # readers and ASan sees a stray read inside them.
       # scripts/build-sanitized-ffmpeg.sh takes the profile from the prebuilt tree's configure line,
       # so the instrumented build cannot drift from the shipped one.
       - name: Install clang, the libFuzzer runtime and nasm
@@ -160,13 +104,32 @@ jobs:
           ./scripts/build-sanitized-ffmpeg.sh native-libs/lgpl/linux-x64 "${RUNNER_TEMP}/ffmpeg" build/sanitized-ffmpeg
       - name: Confirm the instrumented tree carries every patch
         run: ./scripts/check-tree-patches.sh build/sanitized-ffmpeg
-      - name: Fuzz every target against the instrumented FFmpeg, three minutes each
+      # The newest cache of any earlier run. A branch reads its own caches and those of main.
+      - name: Restore the inputs that earlier runs found
+        uses: actions/cache/restore@v6
+        with:
+          path: native/kitecodec-c/build/fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz every target against the instrumented FFmpeg
+        id: fuzz
         env:
           KC_CC: clang-18
           KC_FFMPEG_PREFIX: ${{ github.workspace }}/build/sanitized-ffmpeg
-          KC_FUZZ_SECONDS: 180
+          KC_FUZZ_SECONDS: 60
+          KC_FUZZ_MEDIA_SECONDS: 720
+          KC_FUZZ_SHRINK: 1
           KC_ARTIFACT_DIR: ${{ github.workspace }}/fuzz-artifacts-instrumented
         run: ./native/kitecodec-c/scripts/run-fuzz.sh
+      # Saved after a finding too: the other targets found inputs, and the input that failed is an
+      # artifact and not in the corpus.
+      - name: Save the inputs for the next run
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@v6
+        with:
+          path: native/kitecodec-c/build/fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+      # Any crash, timeout or out-of-memory input that libFuzzer saved.
       - name: Upload crash artifacts
         if: failure()
         uses: actions/upload-artifact@v7
