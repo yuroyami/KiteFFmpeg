@@ -119,6 +119,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A VideoToolbox encoder that does not open fails a transcode with `FFmpegError.EncoderUnavailable`
   with both values of `videoDecoding` (#439). Before, `VideoDecoding.Hardware` gave another error. An
   encoder that refuses the pictures on the device is now tried once with pictures in main memory.
+- `Frame.encodeImage` and the video encoders give samples that match the range and the matrix they are
+  tagged with, whatever the thread converted before (#367). A JPEG could come out grey, and an encoder
+  with a declared colour could lose its darkest and brightest detail.
+- Pixel conversions read chroma from where the frame declares it, and put it where the target reads it
+  (#426). Colour in a PNG from `encodeImage`, and in RGB pictures encoded to 4:2:0, landed half a pixel
+  beside the picture.
 
 ## [0.8.0] - 2026-12-18
 

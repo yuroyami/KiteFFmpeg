@@ -1,7 +1,7 @@
 /* ffkmp_frame_convert_pixfmt, and the swscale step it shares with ffkmp_frame_convert_display.
  *
- * The helper keeps one SwsContext per thread and rebuilds it only when the geometry or the formats
- * change. Every case here asserts the behaviour as it is, and the numbers are measured rather than
+ * The helper keeps one SwsContext per thread and rebuilds it only when the geometry, a format or a
+ * colour tag that it is built from changes. Every case here asserts the behaviour as it is, and the numbers are measured rather than
  * chosen.
  *
  * The baseline has four parts.
@@ -50,6 +50,7 @@
 #include "harness.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,8 +60,11 @@
 
 #include "kitecodec_helpers.h"
 
+#include <libavcodec/avcodec.h>
+#include <libavutil/common.h>
 #include <libavutil/frame.h>
 #include <libavutil/log.h>
+#include <libavutil/pixdesc.h>
 #include <libavutil/pixfmt.h>
 
 /* ---- The measured baselines, and the only ratcheting numbers in this file ----
@@ -461,6 +465,400 @@ static void case_round_trip(void)
     ffkmp_frame_free(rgba);
 }
 
+/* ---- Range and matrix, whatever the thread converted before (#367) ---- */
+
+/* One flat colour from a tagged frame into a format, a matrix and a range, with the samples it
+ * must give. The encoder names the target, as a declared VideoEncoderSpec.color does. */
+struct colour_row {
+    const char *name;
+    int src_format, y, u, v, src_space, src_range;
+    int dst_format, dst_space, dst_range;
+    int expected[3];
+};
+
+static const struct colour_row colour_rows[] = {
+    { "white, yuv420p full to nv12 limited",
+      AV_PIX_FMT_YUV420P, 255, 128, 128, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG,
+      AV_PIX_FMT_NV12, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, { 235, 128, 128 } },
+    { "white, yuv420p10le full to p010le limited",
+      AV_PIX_FMT_YUV420P10LE, 1023, 512, 512, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG,
+      AV_PIX_FMT_P010LE, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, { 940, 512, 512 } },
+    { "white, yuv420p limited to nv12 full",
+      AV_PIX_FMT_YUV420P, 235, 128, 128, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_NV12, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, { 255, 128, 128 } },
+    { "red, BT.601 to BT.709",
+      AV_PIX_FMT_YUV420P, 81, 90, 240, AVCOL_SPC_SMPTE170M, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, { 63, 102, 240 } },
+    { "red, BT.709 to BT.601",
+      AV_PIX_FMT_YUV420P, 63, 102, 240, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_YUV420P, AVCOL_SPC_SMPTE170M, AVCOL_RANGE_MPEG, { 81, 90, 240 } },
+    { "black, yuv420p limited to yuvj420p",
+      AV_PIX_FMT_YUV420P, 16, 128, 128, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_YUVJ420P, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, { 0, 128, 128 } },
+    { "white, yuvj420p to yuv420p limited",
+      AV_PIX_FMT_YUVJ420P, 255, 128, 128, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG,
+      AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, { 235, 128, 128 } },
+    { "white, gray limited to yuv420p full",
+      AV_PIX_FMT_GRAY8, 235, 128, 128, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, { 255, 128, 128 } },
+    { "white, gray full to yuv420p limited",
+      AV_PIX_FMT_GRAY8, 255, 128, 128, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_JPEG,
+      AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, { 235, 128, 128 } },
+    { "white, gray limited to rgb24",
+      AV_PIX_FMT_GRAY8, 235, 128, 128, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_RGB24, AVCOL_SPC_RGB, AVCOL_RANGE_JPEG, { 255, 255, 255 } },
+    { "white, gray limited to gray full",
+      AV_PIX_FMT_GRAY8, 235, 128, 128, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG,
+      AV_PIX_FMT_GRAY8, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, { 255, -1, -1 } },
+};
+#define COLOUR_ROWS ((int)(sizeof(colour_rows) / sizeof(colour_rows[0])))
+
+/* The address of one sample of component c, and how far its value is shifted, by descriptor. */
+static uint8_t *sample_at(const AVFrame *f, int c, int x, int y)
+{
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)f->format);
+    const AVComponentDescriptor *k = &d->comp[c];
+    return f->data[k->plane] + (ptrdiff_t)y * f->linesize[k->plane] + (ptrdiff_t)x * k->step + k->offset;
+}
+
+static int read_sample(const AVFrame *f, int c, int x, int y)
+{
+    const AVComponentDescriptor *k = &av_pix_fmt_desc_get((enum AVPixelFormat)f->format)->comp[c];
+    const uint8_t *p = sample_at(f, c, x, y);
+    if (c >= av_pix_fmt_desc_get((enum AVPixelFormat)f->format)->nb_components) return -1;
+    return k->depth > 8 ? (p[0] | p[1] << 8) >> k->shift : p[0];
+}
+
+static void write_sample(AVFrame *f, int c, int x, int y, int value)
+{
+    const AVComponentDescriptor *k = &av_pix_fmt_desc_get((enum AVPixelFormat)f->format)->comp[c];
+    uint8_t *p = sample_at(f, c, x, y);
+    if (k->depth > 8) {
+        value <<= k->shift;
+        p[0] = (uint8_t)value;
+        p[1] = (uint8_t)(value >> 8);
+    } else {
+        p[0] = (uint8_t)value;
+    }
+}
+
+/* A frame whose every sample of component c is value(c, x, y), x and y in that component's grid. */
+static AVFrame *frame_of(int format, int width, int height, int (*value)(int c, int x, int y))
+{
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)format);
+    int rgb = (d->flags & AV_PIX_FMT_FLAG_RGB) != 0;
+    AVFrame *f = bare_frame(width, height, format);
+    int c, x, y;
+    if (f == NULL) return NULL;
+    if (ffkmp_frame_get_buffer(f, 0) < 0) {
+        ffkmp_frame_free(f);
+        return NULL;
+    }
+    for (c = 0; c < d->nb_components; c++) {
+        int chroma = !rgb && (c == 1 || c == 2);
+        int w = chroma ? AV_CEIL_RSHIFT(width, d->log2_chroma_w) : width;
+        int h = chroma ? AV_CEIL_RSHIFT(height, d->log2_chroma_h) : height;
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++) write_sample(f, c, x, y, value(c, x, y));
+    }
+    return f;
+}
+
+static __thread const int *flat_values;
+static int flat_value(int c, int x, int y)
+{
+    (void)x;
+    (void)y;
+    return flat_values[c];
+}
+
+static AVCodecContext *encoder_like(int format, int space, int range, int chroma)
+{
+    AVCodecContext *enc = avcodec_alloc_context3(NULL);
+    if (enc == NULL) return NULL;
+    enc->pix_fmt = (enum AVPixelFormat)format;
+    enc->colorspace = (enum AVColorSpace)space;
+    enc->color_range = (enum AVColorRange)range;
+    enc->chroma_sample_location = (enum AVChromaLocation)chroma;
+    return enc;
+}
+
+static AVFrame *colour_row_source(const struct colour_row *row)
+{
+    const int values[4] = { row->y, row->u, row->v, 0 };
+    AVFrame *src;
+    flat_values = values;
+    src = frame_of(row->src_format, 64, 48, flat_value);
+    if (src == NULL) return NULL;
+    src->colorspace = (enum AVColorSpace)row->src_space;
+    src->color_range = (enum AVColorRange)row->src_range;
+    return src;
+}
+
+/* Converts one row and writes the worst distance from the expected samples, or -1. */
+static int colour_row_off(const struct colour_row *row, int got[3])
+{
+    AVFrame *src = colour_row_source(row), *dst = NULL;
+    AVCodecContext *enc = encoder_like(row->dst_format, row->dst_space, row->dst_range, 0);
+    int worst = -1, c;
+    if (src != NULL && enc != NULL) dst = ffkmp_frame_convert_for_encoder(src, enc);
+    if (dst != NULL && (int)dst->color_range == row->dst_range && (int)dst->colorspace == row->dst_space) {
+        worst = 0;
+        for (c = 0; c < 3; c++) {
+            int d = abs((got[c] = read_sample(dst, c, 11, 9)) - row->expected[c]);
+            if (d > worst) worst = d;
+        }
+    }
+    ffkmp_frame_free(dst);
+    ffkmp_frame_free(src);
+    avcodec_free_context(&enc);
+    return worst;
+}
+
+struct colour_job {
+    int first, second;    /* rows to convert in turn on one new thread, first -1 for none */
+    int off, got[3];
+};
+
+static void *run_colour_job(void *arg)
+{
+    struct colour_job *job = arg;
+    int ignored[3];
+    if (job->first >= 0) (void)colour_row_off(&colour_rows[job->first], ignored);
+    job->off = colour_row_off(&colour_rows[job->second], job->got);
+    return NULL;
+}
+
+static void case_samples_match_the_tags(void)
+{
+    int second, first;
+    for (second = 0; second < COLOUR_ROWS; second++) {
+        const struct colour_row *row = &colour_rows[second];
+        kc_case("%s, on a new thread and after each other conversion", row->name);
+        for (first = -1; first < COLOUR_ROWS; first++) {
+            struct colour_job job = { first, second, 0, { -1, -1, -1 } };
+            pthread_t thread;
+            KC_EQ_INT(pthread_create(&thread, NULL, run_colour_job, &job), 0);
+            KC_EQ_INT(pthread_join(thread, NULL), 0);
+            KC_CHECKF(job.off >= 0 && job.off <= 1,
+                      "after %s: samples (%d, %d, %d), expected (%d, %d, %d)",
+                      first < 0 ? "nothing" : colour_rows[first].name, job.got[0], job.got[1],
+                      job.got[2], row->expected[0], row->expected[1], row->expected[2]);
+        }
+    }
+
+    kc_case("a second conversion of the same kind builds no new context");
+    if (!kc_alloc_active()) {
+        kc_partial("allocation pairing not observable in this variant");
+        return;
+    }
+    for (second = 0; second < COLOUR_ROWS; second++) {
+        const struct colour_row *row = &colour_rows[second];
+        AVFrame *src = colour_row_source(row), *dst;
+        AVCodecContext *enc = encoder_like(row->dst_format, row->dst_space, row->dst_range, 0);
+        kc_alloc_counts before;
+        KC_NOT_NULL(src);
+        KC_NOT_NULL(enc);
+        ffkmp_frame_free(ffkmp_frame_convert_for_encoder(src, enc));
+        kc_alloc_snapshot(&before);
+        dst = ffkmp_frame_convert_for_encoder(src, enc);
+        KC_CHECKF(kc_alloc_new_delta(&before) == KC_BASELINE_PER_CALL_STEADY,
+                  "%s: the second conversion cost %lld allocating calls, a cache hit costs %d",
+                  row->name, kc_alloc_new_delta(&before), KC_BASELINE_PER_CALL_STEADY);
+        KC_NOT_NULL(dst);
+        ffkmp_frame_free(dst);
+        ffkmp_frame_free(src);
+        avcodec_free_context(&enc);
+    }
+}
+
+/* ---- Where the chroma samples sit (#426) ---- */
+
+/* The red channel of the pictures below, at a point in luma columns or rows. The luma is flat, so
+ * the picture is chroma alone. */
+static double wave_cr(double at) { return 60.0 * sin(2.0 * 3.14159265358979 * at / 24.0); }
+
+/* Where chroma sample i of the frame being built sits, and along which axis the picture varies. */
+static __thread double chroma_offset;
+static __thread int chroma_axis_rows;
+
+static int wave_value(int c, int x, int y)
+{
+    int i = chroma_axis_rows ? y : x;
+    return c == 0 ? 126 : c == 1 ? 128 : (int)lround(128.0 + wave_cr(2.0 * i + chroma_offset));
+}
+
+/* A colour edge at 128.5: each chroma sample is the mean of the two columns' width around it. */
+static int edge_value(int c, int x, int y)
+{
+    double at = 2.0 * x + chroma_offset, share = (at + 1.0 - 128.5) / 2.0;
+    (void)y;
+    share = share < 0.0 ? 0.0 : share > 1.0 ? 1.0 : share;
+    return c == 0 ? 126 : c == 1 ? 128 : (int)lround(98.0 + 60.0 * share);
+}
+
+/* BT.709 limited range, red of a neutral blue difference: 255/219 * 110 + 1.5748 * 255/224 * cr. */
+static double red_of(double cr) { return 255.0 / 219.0 * 110.0 + 1.5748 * 255.0 / 224.0 * cr; }
+
+static AVFrame *chroma_picture(int format, int location, double offset, int rows, int (*value)(int, int, int))
+{
+    AVFrame *f;
+    chroma_offset = offset;
+    chroma_axis_rows = rows;
+    f = frame_of(format, 256, 256, value);
+    if (f == NULL) return NULL;
+    f->colorspace = AVCOL_SPC_BT709;
+    f->color_range = AVCOL_RANGE_MPEG;
+    f->chroma_location = (enum AVChromaLocation)location;
+    return f;
+}
+
+static double wave_rms(const AVFrame *rgb, int rows)
+{
+    double sum = 0.0;
+    int i;
+    for (i = 16; i < 240; i++) {
+        double off = read_sample(rgb, 0, rows ? 100 : i, rows ? i : 100) - red_of(wave_cr(i));
+        sum += off * off;
+    }
+    return sqrt(sum / 224.0);
+}
+
+static void case_declared_chroma_position(void)
+{
+    struct position {
+        const char *name;
+        int location;
+        double across, down;
+    };
+    static const struct position positions[] = {
+        { "none, which reads as centred", AVCHROMA_LOC_UNSPECIFIED, 0.5, 0.5 },
+        { "left", AVCHROMA_LOC_LEFT, 0.0, 0.5 },
+        { "centre", AVCHROMA_LOC_CENTER, 0.5, 0.5 },
+        { "top-left", AVCHROMA_LOC_TOPLEFT, 0.0, 0.0 },
+        { "top", AVCHROMA_LOC_TOP, 0.5, 0.0 },
+        { "bottom-left", AVCHROMA_LOC_BOTTOMLEFT, 0.0, 1.0 },
+        { "bottom", AVCHROMA_LOC_BOTTOM, 0.5, 1.0 },
+    };
+    size_t i;
+    int rows, col;
+    AVFrame *src, *dst;
+
+    for (i = 0; i < sizeof(positions) / sizeof(positions[0]); i++) {
+        double rms[2];
+        kc_case("chroma declared %s lands where it was sampled", positions[i].name);
+        for (rows = 0; rows < 2; rows++) {
+            src = chroma_picture(AV_PIX_FMT_YUV420P, positions[i].location,
+                                 rows ? positions[i].down : positions[i].across, rows, wave_value);
+            KC_NOT_NULL(src);
+            dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24);
+            KC_NOT_NULL(dst);
+            rms[rows] = wave_rms(dst, rows);
+            KC_CHECKF(rms[rows] < 4.0, "RMS error %.2f %s the picture", rms[rows], rows ? "down" : "across");
+            ffkmp_frame_free(dst);
+            ffkmp_frame_free(src);
+        }
+        kc_detail("RMS error %.2f across, %.2f down", rms[0], rms[1]);
+    }
+
+    kc_case("a colour edge at 128.5 with chroma on the left column lands within 0.2");
+    src = chroma_picture(AV_PIX_FMT_YUV420P, AVCHROMA_LOC_LEFT, 0.0, 0, edge_value);
+    KC_NOT_NULL(src);
+    dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24);
+    KC_NOT_NULL(dst);
+    {
+        double low = read_sample(dst, 0, 100, 100), high = read_sample(dst, 0, 160, 100);
+        double middle = (low + high) / 2.0, edge = 0.0;
+        for (col = 100; col < 160; col++) {
+            double a = read_sample(dst, 0, col, 100), b = read_sample(dst, 0, col + 1, 100);
+            if (a < middle && b >= middle) edge = col + (middle - a) / (b - a);
+        }
+        KC_CHECKF(fabs(edge - 128.5) <= 0.2, "the edge lands at %.2f", edge);
+        kc_detail("the edge lands at %.2f", edge);
+    }
+    ffkmp_frame_free(dst);
+    ffkmp_frame_free(src);
+}
+
+static void case_chroma_position_of_a_result(void)
+{
+    struct target {
+        const char *name;
+        enum AVCodecID codec;
+        int format, declared;
+        int expected;
+        double across;
+    };
+    static const struct target targets[] = {
+        { "H.264", AV_CODEC_ID_H264, AV_PIX_FMT_YUV420P, AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_LEFT, 0.0 },
+        { "MPEG-4", AV_CODEC_ID_MPEG4, AV_PIX_FMT_YUV420P, AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_LEFT, 0.0 },
+        { "JPEG", AV_CODEC_ID_MJPEG, AV_PIX_FMT_YUVJ420P, AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_CENTER, 0.5 },
+        { "an encoder that declares top-left", AV_CODEC_ID_HEVC, AV_PIX_FMT_YUV420P, AVCHROMA_LOC_TOPLEFT,
+          AVCHROMA_LOC_TOPLEFT, 0.0 },
+    };
+    AVFrame *wave, *rgb, *yuv;
+    size_t t;
+    int i;
+
+    /* The picture in 4:4:4 first, so its RGB carries no subsampling error of its own. */
+    chroma_offset = 0.0;
+    wave = chroma_picture(AV_PIX_FMT_YUV420P, AVCHROMA_LOC_LEFT, 0.0, 0, wave_value);
+    KC_NOT_NULL(wave);
+    rgb = ffkmp_frame_convert_pixfmt(wave, AV_PIX_FMT_RGB24);
+    KC_NOT_NULL(rgb);
+    for (i = 0; i < 256; i++) {
+        int row;
+        for (row = 0; row < 256; row++)
+            for (t = 0; t < 3; t++) {
+                /* Cr moves red by 1.5748 and green by -0.4681, in the units of red_of. */
+                double cr = 255.0 / 224.0 * wave_cr(i), grey = 255.0 / 219.0 * 110.0;
+                write_sample(rgb, (int)t, i, row,
+                             (int)lround(t == 0 ? grey + 1.5748 * cr : t == 1 ? grey - 0.4681 * cr : grey));
+            }
+    }
+    ffkmp_frame_free(wave);
+
+    for (t = 0; t < sizeof(targets) / sizeof(targets[0]); t++) {
+        AVCodecContext *enc = encoder_like(targets[t].format, AVCOL_SPC_BT709,
+                                           targets[t].codec == AV_CODEC_ID_MJPEG ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG,
+                                           targets[t].declared);
+        double worst = 0.0;
+        KC_NOT_NULL(enc);
+        enc->codec_id = targets[t].codec;
+        kc_case("RGB for %s gets the chroma position that a decoder reads, and says it", targets[t].name);
+        yuv = ffkmp_frame_convert_for_encoder(rgb, enc);
+        KC_NOT_NULL(yuv);
+        KC_EQ_INT((int)yuv->chroma_location, targets[t].expected);
+        for (i = 8; i < 120; i++) {
+            double scale = targets[t].codec == AV_CODEC_ID_MJPEG ? 255.0 / 224.0 : 1.0;
+            double off = fabs(read_sample(yuv, 2, i, 50) - 128.0 - scale * wave_cr(2.0 * i + targets[t].across));
+            if (off > worst) worst = off;
+        }
+        /* Half a pixel of a wave with this period and height is 7.8 levels at its steepest. */
+        KC_CHECKF(worst <= 3.0, "a chroma sample is %.1f off its position", worst);
+        kc_detail("worst sample %.1f off", worst);
+        ffkmp_frame_free(yuv);
+        avcodec_free_context(&enc);
+    }
+    ffkmp_frame_free(rgb);
+
+    kc_case("a 4:2:0 source keeps its position for an encoder that declares none");
+    {
+        AVCodecContext *enc = encoder_like(AV_PIX_FMT_NV12, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, 0);
+        KC_NOT_NULL(enc);
+        enc->codec_id = AV_CODEC_ID_HEVC;
+        wave = chroma_picture(AV_PIX_FMT_YUV420P, AVCHROMA_LOC_TOPLEFT, 0.0, 0, wave_value);
+        KC_NOT_NULL(wave);
+        yuv = ffkmp_frame_convert_for_encoder(wave, enc);
+        KC_NOT_NULL(yuv);
+        KC_EQ_INT((int)yuv->chroma_location, (int)AVCHROMA_LOC_TOPLEFT);
+        for (i = 0; i < 128; i++) KC_EQ_INT(read_sample(yuv, 2, i, 50), read_sample(wave, 2, i, 50));
+        ffkmp_frame_free(yuv);
+        ffkmp_frame_free(wave);
+        avcodec_free_context(&enc);
+    }
+}
+
 /* ---- Allocation, the actual baseline ---- */
 
 /* The one case that asserts MEASURED COUNTS rather than properties. Every number it compares
@@ -478,6 +876,10 @@ static void case_allocation_baseline(void)
 
     KC_NOT_NULL(even);
     KC_NOT_NULL(odd);
+
+    /* The context this thread holds first must be of the same kind as the next one, so that the
+     * blocks freed with it match the blocks of the one that replaces it. */
+    ffkmp_frame_free(ffkmp_frame_convert_pixfmt(odd, AV_PIX_FMT_RGBA));
 
     kc_case("one conversion, held: the caller owns the frame and its buffer");
     kc_alloc_snapshot(&before);
@@ -529,8 +931,8 @@ static void case_allocation_baseline(void)
         per_call_even = steady;
         kc_detail("rebuild=%d, cache hit=%d allocating calls, 8 repeats, all identical",
                   KC_BASELINE_PER_CALL_REBUILD, KC_BASELINE_PER_CALL_STEADY);
-        kc_note("sws_getCachedContext keeps one context per thread. Only a shape change (size or");
-        kc_note("either pixel format) pays construction again, which is what perf blocker 3 asked");
+        kc_note("one context is kept per thread. Only a change of what it is built from (size,");
+        kc_note("format, matrix, range or chroma position) pays construction again, which is what was asked");
         kc_note("for; the four remaining calls are the destination frame and its buffer.");
     } else {
         kc_partial("allocation pairing not observable in this variant");
@@ -631,7 +1033,7 @@ static void case_guard_paths(void)
         kc_alloc_snapshot(&before);
         dst = ffkmp_frame_convert_pixfmt(src, rows[i].dst_format);
         KC_NULL(dst);
-        /* Not BALANCED: a refusal that reached sws_getCachedContext RELEASES the context the
+        /* Not BALANCED: a refusal that reached the scaler cache RELEASES the context the
          * cache was holding, so the window legitimately ends NEGATIVE. What no refusal may do is
          * leave a block behind, which is what a positive delta would mean. */
         KC_CHECKF(kc_alloc_live_delta(&before) <= 0,
@@ -732,6 +1134,9 @@ int main(int argc, char **argv)
     case_ten_bit_destination();
     case_odd_dimensions();
     case_round_trip();
+    case_samples_match_the_tags();
+    case_declared_chroma_position();
+    case_chroma_position_of_a_result();
     case_allocation_baseline();
     case_guard_paths();
     case_invalid_destination_format();

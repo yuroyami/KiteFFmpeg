@@ -165,21 +165,28 @@ KC_API kc_frame* ffkmp_frame_clone(const kc_frame *f);
 
 /* Ownership. Returns a new caller-owned kc_frame with its own buffers, or NULL. Release it
  * with ffkmp_frame_free. The SwsContext is CACHED per calling thread and reused while the
- * geometry and formats match, so it outlives the call and nothing about it reaches the caller
- * either way. The cache is freed when its thread ends. Both pixel formats are validated before swscale sees them: a value outside the
+ * geometry, the formats and the colour tags it was built from match, so it outlives the call and
+ * nothing about it reaches the caller either way: the result never depends on what the thread
+ * converted before (#367). The cache is freed when its thread ends. Both pixel formats are validated before swscale sees them: a value outside the
  * enum, a hardware format, or one swscale cannot read or write returns NULL rather than
  * asserting inside libswscale. The colour tags on the result describe the OUTPUT,
  * not the source: an RGB destination is full range with an RGB matrix. The conversion is exact:
  * every 8-bit result is within 1 of what the source's colour matrix gives, chroma is interpolated
- * rather than repeated, and the bytes are the same on every architecture (#164).
+ * rather than repeated, and the bytes are the same on every architecture (#164). Chroma is read
+ * from where the source declares its samples to sit, and as centred when it declares nothing
+ * (#426). A result with fewer chroma samples than pixels keeps the position of such a source, has
+ * centred chroma when it is made from any other, and says so in its chroma location. A grey
+ * source that declares no range is full range, as FFmpeg reads it.
  */
 KC_API kc_frame* ffkmp_frame_convert_pixfmt(const kc_frame *src, int dst_fmt);
 
 /* Ownership, caching and refusals as ffkmp_frame_convert_pixfmt. Converts src into what the
  * encoder enc takes: its pixel format, made with the colour matrix and in the range it declares,
  * and tagged with them, so the pixels say what the stream says (#195). A matrix or range the
- * encoder leaves unspecified is taken as ffkmp_frame_convert_pixfmt takes it. A NULL encoder is
- * NULL.
+ * encoder leaves unspecified is taken as ffkmp_frame_convert_pixfmt takes it. Chroma goes where the
+ * encoder declares it. When it declares nothing, a subsampled source keeps its position, and any
+ * other source gets the position a decoder assumes for the codec: centred for JPEG and MPEG-1, and
+ * on the left column for every other (#426). A NULL encoder is NULL.
  */
 KC_API kc_frame* ffkmp_frame_convert_for_encoder(const kc_frame *src, const kc_codec_ctx *enc);
 
@@ -188,7 +195,9 @@ KC_API kc_frame* ffkmp_frame_convert_for_encoder(const kc_frame *src, const kc_c
  * RGB format of 3 or 4 bytes per pixel, rgba among them; any other format returns NULL. The
  * conversion is swscale's fast one rather than the exact one: up to 3 off the colour matrix, with
  * each chroma sample repeated across a pair of pixels in a row rather than interpolated, for
- * about a seventh of the time on a 1080p frame (#164). Two steps are added. A YCgCo picture uses
+ * about a seventh of the time on a 1080p frame (#164). An 8-bit 4:2:0 source of even height, which
+ * takes the path that repeats chroma, is drawn the same whatever chroma position it declares; every
+ * other source is read from its position. Two steps are added. A YCgCo picture uses
  * the YCgCo matrix. A PQ or HLG picture is tone mapped to SDR: BT.2020 primaries fold to BT.709,
  * and luminance rolls off from the source's peak to 203 nit reference white, encoded as gamma 2.2.
  * A PQ picture's peak is its MaxCLL, else its mastering display's peak, each only between 100 and
@@ -1522,7 +1531,9 @@ KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c);
  *
  * ffkmp_frame_dovi_compose_rows composes rows row_start up to row_end of src into the dst that
  * prepare gave a picture to. A band starts on an even row and ends on an even row or at the height.
- * Bands that do not overlap may run at the same time on different threads. It returns 0, or
+ * Bands that do not overlap may run at the same time on different threads. The base layer's chroma
+ * is read from the row its chroma location names, and from halfway between two rows when it names
+ * none (#426). It returns 0, or
  * AVERROR(EINVAL) for a band out of range, a dst that prepare did not make for src, or a src that
  * lost its metadata. */
 KC_API int ffkmp_codecpar_dovi_config(kc_codec_par *p, int *out);

@@ -70,9 +70,25 @@ KC_API AVFrame* ffkmp_frame_convert_pixfmt(const AVFrame *src, int dst_fmt) {
     return kc_sws_convert(src, dst_fmt, KC_SWS_EXACT);
 }
 
+/* Where a decoder reads the chroma of a stream that does not say: JPEG and MPEG-1 centre it, and
+   the later video formats put it on the left column (#426). */
+static enum AVChromaLocation kc_codec_chroma(const AVCodecContext *enc) {
+    enum AVCodecID id = enc->codec ? enc->codec->id : enc->codec_id;
+    return id == AV_CODEC_ID_MJPEG || id == AV_CODEC_ID_LJPEG || id == AV_CODEC_ID_MPEG1VIDEO
+         ? AVCHROMA_LOC_CENTER : AVCHROMA_LOC_LEFT;
+}
+
 KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCodecContext *enc) {
+    kc_sws_target target;
     if (!enc) return NULL;
-    return kc_sws_convert_to(src, enc->pix_fmt, KC_SWS_EXACT, enc->colorspace, enc->color_range);
+    memset(&target, 0, sizeof target);
+    target.format = enc->pix_fmt;
+    target.flags = KC_SWS_EXACT;
+    target.space = enc->colorspace;
+    target.range = enc->color_range;
+    target.chroma = enc->chroma_sample_location;
+    target.chroma_made = kc_codec_chroma(enc);
+    return kc_sws_run(src, &target);
 }
 
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align) {
