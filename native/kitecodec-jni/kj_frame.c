@@ -180,6 +180,22 @@ JNIEXPORT jlong JNICALL kj_frame_clone(JNIEnv *env, jclass cls, jlong token)
     return copy_token;
 }
 
+/* AVERROR_PATCHWELCOME, which FFmpegError.fromCode answers with Unsupported. */
+#define KJ_PATCHWELCOME (-0x45574150)
+
+/* The exception of a conversion that answered NULL: a colour matrix without a conversion by name,
+ * and any other cause without one (#461). */
+static void kj_throw_conversion(JNIEnv *env, const kc_frame *frame, int format, const kc_codec_ctx *context)
+{
+    char matrix[64], reason[128];
+    if (ffkmp_frame_refused_matrix(frame, format, context, matrix, (int)sizeof matrix)) {
+        snprintf(reason, sizeof reason, "no pixel conversion for the colour matrix %s", matrix);
+        kj_throw_ffmpeg(env, KJ_PATCHWELCOME, reason);
+    } else {
+        kj_throw_handle(env, "frame pixel-format conversion failed");
+    }
+}
+
 JNIEXPORT jlong JNICALL kj_frame_convert(JNIEnv *env, jclass cls, jlong token, jint format)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
@@ -189,7 +205,7 @@ JNIEXPORT jlong JNICALL kj_frame_convert(JNIEnv *env, jclass cls, jlong token, j
     if (frame == NULL) return 0;
     converted = ffkmp_frame_convert_pixfmt(frame, (int)format);
     if (converted == NULL) {
-        kj_throw_handle(env, "frame pixel-format conversion failed");
+        kj_throw_conversion(env, frame, (int)format, NULL);
         return 0;
     }
     converted_token = kj_handle_put_checked(env, KJ_KIND_FRAME, converted);
@@ -209,7 +225,7 @@ JNIEXPORT jlong JNICALL kj_frame_convert_for_encoder(JNIEnv *env, jclass cls, jl
     if (context == NULL) return 0;
     converted = ffkmp_frame_convert_for_encoder(frame, context);
     if (converted == NULL) {
-        kj_throw_handle(env, "frame pixel-format conversion failed");
+        kj_throw_conversion(env, frame, -1, context);
         return 0;
     }
     converted_token = kj_handle_put_checked(env, KJ_KIND_FRAME, converted);

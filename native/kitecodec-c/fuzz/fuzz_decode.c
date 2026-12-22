@@ -39,6 +39,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define KC_FUZZ_MAX_DECODERS 8
 #define KC_FUZZ_MAX_PACKETS 4096
@@ -170,6 +171,13 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
             }
             total += read_planes(converted, rgba, width);
             ffkmp_frame_free(converted);
+        } else {
+            /* A matrix that a stream declares and nothing converts, by its name. */
+            char matrix[64] = "";
+            if (ffkmp_frame_refused_matrix(frame, rgba, NULL, matrix, (int)sizeof matrix) == 1
+                && (matrix[0] == '\0' || memchr(matrix, '\0', sizeof matrix) == NULL)) {
+                abort();
+            }
         }
         /* The display converter, which tone maps PQ and HLG and reads the YCgCo matrix: code
            KiteFFmpeg wrote itself, fed only by decoded frames (#229). */

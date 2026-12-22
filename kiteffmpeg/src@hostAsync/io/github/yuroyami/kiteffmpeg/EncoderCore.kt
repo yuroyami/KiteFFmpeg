@@ -181,9 +181,7 @@ internal class EncoderCore(
         if (pixelFormat == PixelFormat.None || given == PixelFormat.None || pixelFormat == given) return null
         // Made with the matrix and in the range the encoder declares, which a frame from RGBA
         // bytes otherwise took from its height and its own range (#195).
-        return context.converted(frame) ?: throw FFmpegException(
-            FFmpegError.Internal("Could not convert frame from ${given.name} to ${pixelFormat.name} for the encoder"),
-        )
+        return context.converted(frame)
     }
 
     /** Refuses a frame of another size than the encoder's. */

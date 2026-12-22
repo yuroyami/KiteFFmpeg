@@ -135,9 +135,8 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
 
     override fun receive(packet: PacketHandle): Int = Internals.codecCtxReceivePacket(token, packet.token)
 
-    override fun converted(frame: Frame): Frame? {
+    override fun converted(frame: Frame): Frame {
         val converted = frame.locked { Internals.frameConvertForEncoder(it, token) }
-        if (converted == 0L) return null
         return Frame(converted, ownsToken = true, streamIndex = frame.streamIndex, streamType = frame.streamType, streamTimeBase = frame.streamTimeBase)
     }
 

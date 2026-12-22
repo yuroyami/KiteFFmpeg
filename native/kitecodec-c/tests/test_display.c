@@ -286,6 +286,58 @@ static void case_ycgco(void)
     check_ycgco(AV_PIX_FMT_YUV420P, 126, 150, 110, AVCOL_RANGE_MPEG);
 }
 
+/* ---- A PQ or HLG picture that declares its transfer alone (#437) ---- */
+
+static void case_bare_hdr_is_bt2020(void)
+{
+    static const int transfers[2] = { AVCOL_TRC_SMPTE2084, AVCOL_TRC_ARIB_STD_B67 };
+    /* 10-bit limited samples of a red, a green, a blue, a skin tone and a grey, BT.2020 NCL. */
+    static const int samples[][3] = { {260, 432, 800}, {440, 260, 300}, {120, 780, 490}, {500, 470, 560}, {500, 512, 512} };
+    int t, s, format, row;
+    for (t = 0; t < 2; t++)
+        for (format = 0; format < 2; format++) {
+            kc_case("%s in %s with the transfer alone is drawn as with every BT.2020 tag",
+                    t ? "HLG" : "PQ", format ? "yuv420p" : "yuv444p10");
+            for (s = 0; s < 5; s++) {
+                AVFrame *f, *bare, *tagged;
+                if (format) {
+                    f = flat_yuv(AV_PIX_FMT_YUV420P, 32, 16, samples[s][0] / 4, samples[s][1] / 4, samples[s][2] / 4,
+                                 AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG);
+                } else {
+                    int x, y, p;
+                    f = av_frame_alloc();
+                    KC_NOT_NULL(f);
+                    f->width = 32;
+                    f->height = 16;
+                    f->format = AV_PIX_FMT_YUV444P10;
+                    f->color_range = AVCOL_RANGE_MPEG;
+                    KC_EQ_INT(av_frame_get_buffer(f, 0), 0);
+                    for (p = 0; p < 3; p++)
+                        for (y = 0; y < 16; y++)
+                            for (x = 0; x < 32; x++)
+                                ((uint16_t *)(f->data[p] + (ptrdiff_t)y * f->linesize[p]))[x] = (uint16_t)samples[s][p];
+                }
+                KC_NOT_NULL(f);
+                f->color_trc = transfers[t];
+                f->color_primaries = AVCOL_PRI_UNSPECIFIED;
+                f->colorspace = AVCOL_SPC_UNSPECIFIED;
+                bare = ffkmp_frame_convert_display(f, AV_PIX_FMT_RGBA);
+                f->color_primaries = AVCOL_PRI_BT2020;
+                f->colorspace = AVCOL_SPC_BT2020_NCL;
+                tagged = ffkmp_frame_convert_display(f, AV_PIX_FMT_RGBA);
+                KC_NOT_NULL(bare);
+                KC_NOT_NULL(tagged);
+                for (row = 0; row < 16; row++)
+                    KC_EQ_MEM(bare->data[0] + (ptrdiff_t)row * bare->linesize[0],
+                              tagged->data[0] + (ptrdiff_t)row * tagged->linesize[0], 32 * 4);
+                KC_EQ_INT(bare->color_primaries, AVCOL_PRI_BT709);
+                ffkmp_frame_free(bare);
+                ffkmp_frame_free(tagged);
+                av_frame_free(&f);
+            }
+        }
+}
+
 /* ---- FCC, on the plain conversion every backend's Frame.convert uses ---- */
 
 static void case_fcc(void)
@@ -536,6 +588,7 @@ int main(void)
     case_peak_comes_from_the_frame();
     case_sdr_is_the_fast_conversion();
     case_ycgco();
+    case_bare_hdr_is_bt2020();
     case_fcc();
     case_refusals();
     case_no_leak();

@@ -113,8 +113,8 @@ internal interface EncoderContext {
     /** Fills [packet] with the next packet the encoder has. */
     fun receive(packet: PacketHandle): Int
 
-    /** [frame] in the encoder's pixel format, matrix and range, as a frame the caller closes. Null when FFmpeg cannot convert it. */
-    fun converted(frame: Frame): Frame?
+    /** [frame] in the encoder's pixel format, matrix and range, as a frame the caller closes. Throws when it cannot be converted. */
+    fun converted(frame: Frame): Frame
 
     fun free()
 }

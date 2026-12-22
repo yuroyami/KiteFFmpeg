@@ -7,6 +7,7 @@
  *
  *   YCgCo, whose inverse matrix feeds both chroma planes into red and blue. swscale's coefficient
  *   table holds four numbers, one chroma plane per colour, so it cannot express it.
+ *   The exact conversion takes the same step, in kc_convert.h (#461).
  *   PQ and HLG, which are tone mapped to SDR: linear light per channel, BT.2020 primaries folded
  *   to BT.709, luminance rolled off through the ITU-R BT.2390 EETF from the source's peak to 203
  *   nit reference white, then gamma 2.2. The source's peak is the frame's MaxCLL when it lies
@@ -27,81 +28,6 @@
 #include <math.h>
 #include <pthread.h>
 #include <string.h>
-
-/* Byte offsets of red, green, blue and alpha (-1 for none) inside one pixel of `step` bytes. */
-typedef struct kc_rgb8 {
-    int r, g, b, a, step;
-} kc_rgb8;
-
-/* Accepts exactly the packed 8-bit RGB formats of 3 or 4 bytes per pixel, rgba and bgr0 among
- * them, and fills in where each component sits. */
-static int kc_rgb8_layout(int fmt, kc_rgb8 *out) {
-    const AVPixFmtDescriptor *d;
-    int i;
-    if (fmt == AV_PIX_FMT_NONE) return 0;
-    d = av_pix_fmt_desc_get((enum AVPixelFormat)fmt);
-    if (!d || !(d->flags & AV_PIX_FMT_FLAG_RGB)) return 0;
-    if (d->flags & (AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_PAL |
-                    AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_FLOAT)) return 0;
-    if (d->nb_components < 3 || d->nb_components > 4) return 0;
-    for (i = 0; i < d->nb_components; i++) {
-        if (d->comp[i].plane != 0 || d->comp[i].depth != 8 || d->comp[i].shift != 0) return 0;
-        if (d->comp[i].step != d->comp[0].step) return 0;
-    }
-    if (d->comp[0].step != 3 && d->comp[0].step != 4) return 0;
-    out->r = d->comp[0].offset;
-    out->g = d->comp[1].offset;
-    out->b = d->comp[2].offset;
-    out->a = d->nb_components == 4 ? d->comp[3].offset : -1;
-    out->step = d->comp[0].step;
-    return 1;
-}
-
-static uint8_t kc_clamp_byte(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
-
-/* ════════════ YCgCo ════════════ */
-
-/* swscale only upsamples the chroma and reduces the depth here, into yuv444p with the source's
- * range, and the matrix runs below: R = Y - Cg + Co, G = Y + Cg, B = Y - Cg - Co, with Cg in the
- * first chroma plane and Co in the second (ITU-T H.273, matrix 8). Studio range scales luma by
- * 255/219 and chroma by 255/224 first, in 16.16 fixed point. */
-static AVFrame *kc_convert_ycgco(const AVFrame *src, int dst_fmt, const kc_rgb8 *lay) {
-    AVFrame *yuv, *dst;
-    int full = src->color_range == AVCOL_RANGE_JPEG;
-    int x, y;
-    yuv = kc_sws_convert(src, AV_PIX_FMT_YUV444P, KC_SWS_FAST);
-    if (!yuv) return NULL;
-    dst = av_frame_alloc();
-    if (!dst) goto fail;
-    dst->width = src->width;
-    dst->height = src->height;
-    dst->format = dst_fmt;
-    if (av_frame_get_buffer(dst, 0) < 0) goto fail;
-    for (y = 0; y < src->height; y++) {
-        const uint8_t *py = yuv->data[0] + (ptrdiff_t)y * yuv->linesize[0];
-        const uint8_t *pg = yuv->data[1] + (ptrdiff_t)y * yuv->linesize[1];
-        const uint8_t *po = yuv->data[2] + (ptrdiff_t)y * yuv->linesize[2];
-        uint8_t *out = dst->data[0] + (ptrdiff_t)y * dst->linesize[0];
-        for (x = 0; x < src->width; x++, out += lay->step) {
-            int luma = full ? py[x] * 65536 : (py[x] - 16) * 76310;
-            int cg = (pg[x] - 128) * (full ? 65536 : 74607);
-            int co = (po[x] - 128) * (full ? 65536 : 74607);
-            out[lay->r] = kc_clamp_byte((luma - cg + co + 32768) / 65536);
-            out[lay->g] = kc_clamp_byte((luma + cg + 32768) / 65536);
-            out[lay->b] = kc_clamp_byte((luma - cg - co + 32768) / 65536);
-            if (lay->a >= 0) out[lay->a] = 255;
-        }
-    }
-    if (av_frame_copy_props(dst, src) < 0) goto fail;
-    dst->color_range = AVCOL_RANGE_JPEG;
-    dst->colorspace = AVCOL_SPC_RGB;
-    av_frame_free(&yuv);
-    return dst;
-fail:
-    av_frame_free(&dst);
-    av_frame_free(&yuv);
-    return NULL;
-}
 
 /* ════════════ Tone map ════════════ */
 
@@ -381,8 +307,8 @@ static void kc_tone_map_wide(const kc_tone_law *law, const AVFrame *wide, AVFram
 }
 
 /* Maps an 8-bit picture in place, each byte read as the 16-bit code it stands for, shifted as
-   swscale shifts it, through the law's 256-entry tables. A source of 8 bits a component comes here, since the cut to 8 bits loses
-   nothing of it, and so does a YCgCo picture, whose matrix runs on bytes. */
+   swscale shifts it, through the law's 256-entry tables. A source of 8 bits a component comes here,
+   since the cut to 8 bits loses nothing of it. */
 static void kc_tone_map_bytes(const kc_tone_law *law, AVFrame *f, const kc_rgb8 *lay) {
     int last_r = -1, last_g = -1, last_b = -1;
     uint8_t out[3] = {0, 0, 0};
@@ -403,28 +329,11 @@ static void kc_tone_map_bytes(const kc_tone_law *law, AVFrame *f, const kc_rgb8 
     }
 }
 
-/* A YCgCo-tagged picture with chroma planes to read. The tag on an RGB or grey format changes
- * nothing, so those take the ordinary conversion. */
-static int kc_is_ycgco(const AVFrame *src) {
-    const AVPixFmtDescriptor *d;
-    if (src->colorspace != AVCOL_SPC_YCGCO || src->format == AV_PIX_FMT_NONE) return 0;
-    d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
-    return d && !(d->flags & AV_PIX_FMT_FLAG_RGB) && d->nb_components >= 3;
-}
-
-/* A source with more than 8 bits in a component, whose steps an 8-bit cut would merge. */
-static int kc_is_deep(const AVFrame *src) {
-    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
-    return d && d->comp[0].depth > 8;
-}
-
 KC_API AVFrame* ffkmp_frame_convert_display(const AVFrame *src, int dst_fmt) {
     kc_rgb8 lay;
     AVFrame *dst;
-    int hdr;
     if (!src || !kc_rgb8_layout(dst_fmt, &lay)) return NULL;
-    hdr = src->color_trc == AVCOL_TRC_SMPTE2084 || src->color_trc == AVCOL_TRC_ARIB_STD_B67;
-    if (!hdr) return kc_is_ycgco(src) ? kc_convert_ycgco(src, dst_fmt, &lay) : kc_sws_convert(src, dst_fmt, KC_SWS_FAST);
+    if (!kc_is_hdr_transfer(src->color_trc)) return kc_sws_convert(src, dst_fmt, KC_SWS_FAST);
     {
         kc_tone_law law;
         kc_ratio_table *own = NULL;
@@ -440,11 +349,13 @@ KC_API AVFrame* ffkmp_frame_convert_display(const AVFrame *src, int dst_fmt) {
             table = own;
         }
         law.hlg = src->color_trc == AVCOL_TRC_ARIB_STD_B67;
-        law.gamut2020 = src->color_primaries == AVCOL_PRI_BT2020;
+        /* A PQ or HLG picture that declares no primaries is BT.2020, as kc_frame_space answers for
+           its matrix (#437). */
+        law.gamut2020 = src->color_primaries == AVCOL_PRI_BT2020 || src->color_primaries == AVCOL_PRI_UNSPECIFIED;
         law.ratio = table->ratio;
-        if (kc_is_ycgco(src) || !kc_is_deep(src)) {
+        if (!kc_is_deep(src)) {
             law.eotf = law.hlg ? kc_tone.hlg_eotf8 : kc_tone.pq_eotf8;
-            dst = kc_is_ycgco(src) ? kc_convert_ycgco(src, dst_fmt, &lay) : kc_sws_convert(src, dst_fmt, KC_SWS_FAST);
+            dst = kc_sws_convert(src, dst_fmt, KC_SWS_FAST);
             if (dst) kc_tone_map_bytes(&law, dst, &lay);
         } else {
             /* Planar 16-bit costs about what packed 8-bit does in swscale; packed rgba64 costs

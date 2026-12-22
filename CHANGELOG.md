@@ -127,6 +127,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   beside the picture.
 - The Dolby Vision composer reads the chroma row of the base layer from its declared position (#426).
   Colour on an Ultra HD disc, whose chroma sits on the upper row, came out half a row too low.
+- `Frame.encodeImage` and the video encoders convert a YCgCo picture with its own matrix, so a lossless
+  screen recording keeps its colours in a PNG (#461). A picture that declares a matrix with no conversion
+  here, such as ICtCp, fails with `FFmpegError.Unsupported`, which names the matrix. Before, it was
+  converted with a guessed one.
+- A PQ or HLG picture that declares only its transfer is converted as BT.2020 everywhere, as `ColorInfo`
+  answers for it (#437). On the web canvas its saturated colours were dull.
 
 ## [0.8.0] - 2026-12-18
 

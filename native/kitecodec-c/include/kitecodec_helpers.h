@@ -176,19 +176,33 @@ KC_API kc_frame* ffkmp_frame_clone(const kc_frame *f);
  * from where the source declares its samples to sit, and as centred when it declares nothing
  * (#426). A result with fewer chroma samples than pixels keeps the position of such a source, has
  * centred chroma when it is made from any other, and says so in its chroma location. A grey
- * source that declares no range is full range, as FFmpeg reads it.
+ * source that declares no range is full range, as FFmpeg reads it. A YCgCo source uses the YCgCo
+ * matrix (#461). A PQ or HLG source that declares no matrix is BT.2020 (#437), and any other is
+ * guessed from its size. A source that declares a matrix with no conversion here, ICtCp among
+ * them, returns NULL when its samples would have to change, and ffkmp_frame_refused_matrix names
+ * it. YUV made from RGB is limited range, and tagged with that and with the matrix used (#389).
  */
 KC_API kc_frame* ffkmp_frame_convert_pixfmt(const kc_frame *src, int dst_fmt);
 
 /* Ownership, caching and refusals as ffkmp_frame_convert_pixfmt. Converts src into what the
  * encoder enc takes: its pixel format, made with the colour matrix and in the range it declares,
  * and tagged with them, so the pixels say what the stream says (#195). A matrix or range the
- * encoder leaves unspecified is taken as ffkmp_frame_convert_pixfmt takes it. Chroma goes where the
+ * encoder leaves unspecified is taken as ffkmp_frame_convert_pixfmt takes it, and one that a YUV
+ * source leaves unspecified is taken as the encoder's, so those samples are tagged, not changed. Chroma goes where the
  * encoder declares it. When it declares nothing, a subsampled source keeps its position, and any
  * other source gets the position a decoder assumes for the codec: centred for JPEG and MPEG-1, and
  * on the left column for every other (#426). A NULL encoder is NULL.
  */
 KC_API kc_frame* ffkmp_frame_convert_for_encoder(const kc_frame *src, const kc_codec_ctx *enc);
+
+/* Why one of the two conversions above answered NULL for a colour matrix. Returns 1 and writes the
+ * name of the matrix, as FFmpeg spells it, NUL terminated into the size bytes of buf, when src
+ * declares a matrix that no conversion here reads and the target needs its samples changed, or when
+ * enc declares one that no conversion here writes. Else 0, with buf untouched. dst_fmt is the target
+ * of ffkmp_frame_convert_pixfmt, and is not read when enc is not NULL. A 64 byte buf takes every
+ * name. Reads one tag of the frame.
+ */
+KC_API int ffkmp_frame_refused_matrix(const kc_frame *src, int dst_fmt, const kc_codec_ctx *enc, char *buf, int size);
 
 /* Ownership, caching and refusals as ffkmp_frame_convert_pixfmt, with a cache of its own. A
  * picture for a screen, converted once per frame drawn, into dst_fmt, which must be a packed 8-bit
@@ -197,13 +211,14 @@ KC_API kc_frame* ffkmp_frame_convert_for_encoder(const kc_frame *src, const kc_c
  * each chroma sample repeated across a pair of pixels in a row rather than interpolated, for
  * about a seventh of the time on a 1080p frame (#164). An 8-bit 4:2:0 source of even height, which
  * takes the path that repeats chroma, is drawn the same whatever chroma position it declares; every
- * other source is read from its position. Two steps are added. A YCgCo picture uses
- * the YCgCo matrix. A PQ or HLG picture is tone mapped to SDR: BT.2020 primaries fold to BT.709,
+ * other source is read from its position. One step is added. A PQ or HLG picture is tone mapped to SDR: BT.2020 primaries, declared or not,
+ * fold to BT.709,
  * and luminance rolls off from the source's peak to 203 nit reference white, encoded as gamma 2.2.
  * A PQ picture's peak is its MaxCLL, else its mastering display's peak, each only between 100 and
  * 10000 nits, else 1000 nits; HLG maps from 1000 nits. A source deeper than 8 bits is tone mapped
  * from a 16-bit intermediate before the cut to 8 bits (#231). The result's tags say so. Every other picture gives the fast conversion's bytes, with the tags
- * ffkmp_frame_convert_pixfmt gives.
+ * ffkmp_frame_convert_pixfmt gives. A screen must show something, so a matrix with no conversion
+ * here is drawn with the matrix that the picture's size suggests, and not refused.
  */
 KC_API kc_frame* ffkmp_frame_convert_display(const kc_frame *src, int dst_fmt);
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align);

@@ -56,6 +56,35 @@ static int kc_sws_cs_for(enum AVColorSpace spc, int width, int height) {
     }
 }
 
+/* The matrix of a frame's samples. A PQ or HLG picture that declares none is BT.2020, as
+   resolveDeclaredColor answers on the Kotlin side (#230, #437), and any other that declares none is
+   guessed from its size by kc_sws_cs_for. */
+static int kc_is_hdr_transfer(int trc) { return trc == AVCOL_TRC_SMPTE2084 || trc == AVCOL_TRC_ARIB_STD_B67; }
+
+static enum AVColorSpace kc_frame_space(const AVFrame *f) {
+    if (f->colorspace == AVCOL_SPC_UNSPECIFIED && kc_is_hdr_transfer(f->color_trc)) return AVCOL_SPC_BT2020_NCL;
+    return f->colorspace;
+}
+
+/* Whether kc_sws_cs_for answers for this matrix rather than guessing. An RGB tag or the reserved
+   number on YUV samples says as little as no tag, so those take the guess. YCgCo has a conversion
+   of its own below, and every other declared matrix has none (#461). */
+static int kc_space_has_table(enum AVColorSpace spc) {
+    switch (spc) {
+        case AVCOL_SPC_BT709:
+        case AVCOL_SPC_SMPTE170M:
+        case AVCOL_SPC_BT470BG:
+        case AVCOL_SPC_SMPTE240M:
+        case AVCOL_SPC_FCC:
+        case AVCOL_SPC_BT2020_NCL:
+        case AVCOL_SPC_BT2020_CL:
+        case AVCOL_SPC_UNSPECIFIED:
+        case AVCOL_SPC_RESERVED:
+        case AVCOL_SPC_RGB:          return 1;
+        default:                     return 0;
+    }
+}
+
 /* Is this format one swscale can actually take on the named side?
 
    libswscale ASSERTS on a format outside the enum rather than returning an error, so an arbitrary
@@ -97,6 +126,8 @@ typedef struct kc_sws_cached {
 
 /* What a conversion makes. A width or height of 0 keeps the source's. An unspecified matrix keeps
    the source's, and an unspecified range is full for RGB and the yuvj formats, else the source's.
+   `adopts` reads YUV samples that declare no matrix or no range as the target's own, so they are
+   tagged and not changed; without it they are read as kc_frame_space and the limited range say.
    chroma is where the result's chroma samples sit: unspecified keeps the position of a source that
    has a chroma grid of its own, and gives chroma_made to a source that has none. An encoder
    declares its colour, and the pixels must match what it declares (#195). */
@@ -105,6 +136,7 @@ typedef struct kc_sws_target {
     enum AVColorSpace space;
     enum AVColorRange range;
     enum AVChromaLocation chroma, chroma_made;
+    int adopts;
 } kc_sws_target;
 
 static void kc_sws_free(void *value) {
@@ -154,6 +186,54 @@ static void kc_chroma_pos(enum AVChromaLocation location, const AVPixFmtDescript
     if (av_chroma_location_enum_to_pos(&x, &y, location) < 0) return;
     if (d->log2_chroma_w) *h = x * ((1 << d->log2_chroma_w) - 1);
     if (d->log2_chroma_h) *v = y * ((1 << d->log2_chroma_h) - 1);
+}
+
+/* Whether samples in `from` must change to be samples in `to`. A target that names none needs no
+   change. Two numbers of one table are one matrix. */
+static int kc_space_differs(enum AVColorSpace from, enum AVColorSpace to, int width, int height) {
+    if (to == AVCOL_SPC_UNSPECIFIED || to == AVCOL_SPC_RGB || from == to) return 0;
+    if (!kc_space_has_table(from) || !kc_space_has_table(to)) return 1;
+    return memcmp(sws_getCoefficients(kc_sws_cs_for(from, width, height)),
+                  sws_getCoefficients(kc_sws_cs_for(to, width, height)), 4 * sizeof(int)) != 0;
+}
+
+static int kc_adopts(const AVFrame *src, const kc_sws_target *target) {
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
+    return target->adopts && !kc_desc_is_rgb(d) && !kc_desc_is_grey(d);
+}
+
+/* The matrix the source's samples are read with. */
+static enum AVColorSpace kc_source_space(const AVFrame *src, const kc_sws_target *target) {
+    if (src->colorspace == AVCOL_SPC_UNSPECIFIED && target->space != AVCOL_SPC_UNSPECIFIED &&
+        target->space != AVCOL_SPC_RGB && kc_adopts(src, target)) return target->space;
+    return kc_frame_space(src);
+}
+
+/* Whether the source's samples are full range. A yuvj format is full range by its definition,
+   whatever its tag says, so a yuvj source is read full. A grey frame that says nothing is full range
+   too, as FFmpeg reads it. */
+static int kc_source_full(const AVFrame *src, const kc_sws_target *target) {
+    if (src->color_range == AVCOL_RANGE_JPEG || kc_pixfmt_is_jpeg(src->format)) return 1;
+    if (src->color_range != AVCOL_RANGE_UNSPECIFIED) return 0;
+    if (kc_desc_is_grey(av_pix_fmt_desc_get((enum AVPixelFormat)src->format))) return 1;
+    return kc_adopts(src, target) && target->range == AVCOL_RANGE_JPEG;
+}
+
+/* The declared matrix that keeps a conversion from giving right colours, or AVCOL_SPC_UNSPECIFIED
+   when none does: the source's when its samples must change and no table reads them, else the
+   target's when no table writes it. RGB and grey samples have no matrix of their own. */
+static enum AVColorSpace kc_refused_space(const AVFrame *src, const kc_sws_target *target) {
+    const AVPixFmtDescriptor *from = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
+    const AVPixFmtDescriptor *to = av_pix_fmt_desc_get((enum AVPixelFormat)target->format);
+    const enum AVColorSpace space = kc_source_space(src, target), dst_space = target->space;
+    int from_yuv, to_yuv;
+    if (!from || !to || kc_desc_is_grey(from) || kc_desc_is_grey(to)) return AVCOL_SPC_UNSPECIFIED;
+    from_yuv = !kc_desc_is_rgb(from);
+    to_yuv = !kc_desc_is_rgb(to);
+    if (from_yuv && to_yuv && !kc_space_differs(space, dst_space, src->width, src->height)) return AVCOL_SPC_UNSPECIFIED;
+    if (from_yuv && !kc_space_has_table(space) && space != AVCOL_SPC_YCGCO) return space;
+    if (to_yuv && !kc_space_has_table(dst_space)) return dst_space;
+    return AVCOL_SPC_UNSPECIFIED;
 }
 
 /* Builds the context of a key, in the order libswscale/graph.c takes. swscale chooses its code
@@ -234,35 +314,40 @@ static struct SwsContext *kc_sws_context(const kc_sws_key_fields *key, struct Sw
    full-range, which is what every RGB consumer expects. Frame properties (SAR, colour tags,
    timestamps, duration) are carried over with av_frame_copy_props instead of losing everything but
    pts. Hardware frames are refused: their data pointers are opaque handles, not planes; download
-   first. */
-static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
+   first.
+
+   This is the swscale step alone, which knows the matrices swscale has a table for. kc_sws_run
+   below is the conversion. */
+static AVFrame *kc_sws_step(const AVFrame *src, const kc_sws_target *target) {
     const AVPixFmtDescriptor *src_desc, *dst_desc;
     struct SwsContext *context, *own;
     kc_sws_key_fields key;
     enum AVChromaLocation src_chroma, dst_chroma = AVCHROMA_LOC_UNSPECIFIED;
     AVFrame *dst;
-    int src_rgb, dst_rgb, dst_named, src_full, dst_full;
-    if (!src || src->width <= 0 || src->height <= 0) return NULL;
-    if (src->hw_frames_ctx) return NULL;
-    /* Both sides, before anything allocates: an unusable source format asserts inside swscale
-       exactly as an unusable destination one does. */
-    if (!kc_pixfmt_convertible(src->format, 0)) return NULL;
-    if (!kc_pixfmt_convertible(target->format, 1)) return NULL;
+    enum AVColorSpace src_space, dst_space;
+    int src_rgb, dst_rgb, src_full, dst_full;
     src_desc = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
     dst_desc = av_pix_fmt_desc_get((enum AVPixelFormat)target->format);
     src_rgb = kc_desc_is_rgb(src_desc);
     dst_rgb = kc_desc_is_rgb(dst_desc);
-    /* A yuvj format is full range by its definition, whatever its tag says, so a yuvj source is
-       read full and a yuvj destination is written full. Without that, a limited frame converted
-       for a JPEG kept 16 to 235 under a format every reader takes as 0 to 255 (#193). A grey frame
-       that says nothing is full range too, as FFmpeg reads it. */
-    src_full = src->color_range == AVCOL_RANGE_JPEG || kc_pixfmt_is_jpeg(src->format) ||
-               (kc_desc_is_grey(src_desc) && src->color_range == AVCOL_RANGE_UNSPECIFIED);
+    /* A yuvj destination is written full, whatever is asked for. Without that, a limited frame
+       converted for a JPEG kept 16 to 235 under a format every reader takes as 0 to 255 (#193). */
+    src_full = kc_source_full(src, target);
     dst_full = dst_rgb || kc_pixfmt_is_jpeg(target->format) ? 1
              : target->range == AVCOL_RANGE_JPEG ? 1
              : target->range == AVCOL_RANGE_MPEG ? 0
+             : src_rgb ? kc_desc_is_grey(dst_desc)
              : src_full;
-    dst_named = !dst_rgb && target->space != AVCOL_SPC_UNSPECIFIED && target->space != AVCOL_SPC_RGB;
+    /* The matrix of the result. YUV made from RGB has the one that was used for it, by the
+       picture's size when nobody named one, and never the RGB tag of its source (#389). */
+    src_space = kc_source_space(src, target);
+    dst_space = dst_rgb ? AVCOL_SPC_RGB
+              : target->space != AVCOL_SPC_UNSPECIFIED && target->space != AVCOL_SPC_RGB ? target->space
+              : !src_rgb ? src->colorspace
+              : kc_desc_is_grey(dst_desc) ? AVCOL_SPC_UNSPECIFIED
+              : kc_is_hdr_transfer(src->color_trc) ? AVCOL_SPC_BT2020_NCL
+              : kc_sws_cs_for(AVCOL_SPC_UNSPECIFIED, src->width, src->height) == SWS_CS_ITU709 ? AVCOL_SPC_BT709
+              : AVCOL_SPC_SMPTE170M;
     src_chroma = kc_desc_is_subsampled(src_desc) ? src->chroma_location : AVCHROMA_LOC_UNSPECIFIED;
     if (kc_desc_is_subsampled(dst_desc))
         dst_chroma = target->chroma != AVCHROMA_LOC_UNSPECIFIED ? target->chroma
@@ -274,16 +359,18 @@ static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
     key.src_w = src->width;
     key.src_h = src->height;
     key.src_format = kc_pixfmt_plain(src->format);
-    key.src_cs = kc_sws_cs_for(src->colorspace, src->width, src->height);
+    key.src_cs = kc_sws_cs_for(src_space, src->width, src->height);
     key.src_full = src_rgb ? 0 : src_full;   /* swscale's own spelling for RGB */
     kc_chroma_pos(src_chroma, src_desc, &key.src_chr_h, &key.src_chr_v);
     key.dst_w = target->width > 0 ? target->width : src->width;
     key.dst_h = target->height > 0 ? target->height : src->height;
     key.dst_format = kc_pixfmt_plain(target->format);
-    key.dst_cs = dst_named ? kc_sws_cs_for(target->space, src->width, src->height) : key.src_cs;
-    /* Grey has no matrix, so it takes the other side's rather than a chain through RGB. */
-    if (kc_desc_is_grey(src_desc)) key.src_cs = key.dst_cs;
-    if (kc_desc_is_grey(dst_desc)) key.dst_cs = key.src_cs;
+    key.dst_cs = dst_rgb ? key.src_cs : kc_sws_cs_for(dst_space, src->width, src->height);
+    /* Samples that keep their matrix take one table on both sides, and so does grey, which has no
+       matrix, rather than a chain through RGB. RGB has only the other side's. */
+    if (src_rgb || kc_desc_is_grey(src_desc)) key.src_cs = key.dst_cs;
+    else if (kc_desc_is_grey(dst_desc) || (!dst_rgb && !kc_space_differs(src_space, dst_space, src->width, src->height)))
+        key.dst_cs = key.src_cs;
     key.dst_full = dst_rgb ? 0 : dst_full;
     kc_chroma_pos(dst_chroma, dst_desc, &key.dst_chr_h, &key.dst_chr_v);
     context = kc_sws_context(&key, &own);
@@ -306,22 +393,181 @@ static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
     /* Then the tags copy_props gets WRONG for a converted frame, because they describe the
        source's encoding rather than this output's. The pixels above were produced
        full range for an RGB destination, and their matrix is RGB, not the source's YUV one; a
-       consumer trusting the copied tags would convert a second time and crush the range.
+       consumer trusting the copied tags would convert a second time and crush the range. YUV from
+       RGB and every grey result state their range, because a reader assumes another one.
        Primaries and transfer describe the light itself, not the encoding, so they stay. */
     dst->color_range = dst_full ? AVCOL_RANGE_JPEG
-                     : target->range == AVCOL_RANGE_MPEG ? AVCOL_RANGE_MPEG : src->color_range;
-    if (dst_rgb) dst->colorspace = AVCOL_SPC_RGB;
-    else if (dst_named) dst->colorspace = target->space;
+                     : target->range == AVCOL_RANGE_MPEG || src_rgb || kc_desc_is_grey(dst_desc) ? AVCOL_RANGE_MPEG
+                     : src->color_range;
+    dst->colorspace = dst_space;
     dst->chroma_location = dst_chroma;
 done:
     sws_freeContext(own);
     return dst;
 }
 
+/* ════════════ YCgCo ════════════ */
+
+/* Byte offsets of red, green, blue and alpha (-1 for none) inside one pixel of `step` bytes. */
+typedef struct kc_rgb8 {
+    int r, g, b, a, step;
+} kc_rgb8;
+
+/* Accepts exactly the packed 8-bit RGB formats of 3 or 4 bytes per pixel, rgba and bgr0 among
+ * them, and fills in where each component sits. */
+static int kc_rgb8_layout(int fmt, kc_rgb8 *out) {
+    const AVPixFmtDescriptor *d;
+    int i;
+    if (fmt == AV_PIX_FMT_NONE) return 0;
+    d = av_pix_fmt_desc_get((enum AVPixelFormat)fmt);
+    if (!d || !(d->flags & AV_PIX_FMT_FLAG_RGB)) return 0;
+    if (d->flags & (AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_PAL |
+                    AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_FLOAT)) return 0;
+    if (d->nb_components < 3 || d->nb_components > 4) return 0;
+    for (i = 0; i < d->nb_components; i++) {
+        if (d->comp[i].plane != 0 || d->comp[i].depth != 8 || d->comp[i].shift != 0) return 0;
+        if (d->comp[i].step != d->comp[0].step) return 0;
+    }
+    if (d->comp[0].step != 3 && d->comp[0].step != 4) return 0;
+    out->r = d->comp[0].offset;
+    out->g = d->comp[1].offset;
+    out->b = d->comp[2].offset;
+    out->a = d->nb_components == 4 ? d->comp[3].offset : -1;
+    out->step = d->comp[0].step;
+    return 1;
+}
+
+static uint8_t kc_clamp_byte(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
+static uint16_t kc_clamp_word(int64_t v) { return (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v); }
+
+/* A YCgCo-tagged picture with chroma planes to read. The tag on an RGB or grey format changes
+ * nothing, so those take the ordinary conversion. */
+static int kc_is_ycgco(const AVFrame *src) {
+    const AVPixFmtDescriptor *d;
+    if (src->colorspace != AVCOL_SPC_YCGCO || src->format == AV_PIX_FMT_NONE) return 0;
+    d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
+    return d && !kc_desc_is_rgb(d) && !kc_desc_is_grey(d);
+}
+
+/* A source with more than 8 bits in a component, whose steps an 8-bit cut would merge. */
+static int kc_is_deep(const AVFrame *src) {
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
+    return d && d->comp[0].depth > 8;
+}
+
+/* YCgCo feeds both chroma planes into red and blue, and swscale's coefficient table holds four
+ * numbers, one chroma plane per colour, so swscale cannot express it (#120, #461). It only upsamples
+ * the chroma here, into 4:4:4 with the source's range, and the matrix runs below: R = Y - Cg + Co,
+ * G = Y + Cg, B = Y - Cg - Co, with Cg in the first chroma plane and Co in the second (ITU-T H.273,
+ * matrix 8). Studio range scales luma by 255/219 and chroma by 255/224 first, in 16.16 fixed point.
+ *
+ * The result has 8 bits a component in dst_fmt, which must be a layout of kc_rgb8_layout, or 16 in
+ * native gbrp16 or gbrap16. */
+static AVFrame *kc_convert_ycgco(const AVFrame *src, int dst_fmt, int flags) {
+    kc_rgb8 lay;
+    kc_sws_target grid = { AV_PIX_FMT_YUV444P, 0, 0, flags, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED,
+                           AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_UNSPECIFIED, 0 };
+    const int wide = dst_fmt == AV_PIX_FMT_GBRP16 || dst_fmt == AV_PIX_FMT_GBRAP16;
+    const AVPixFmtDescriptor *from = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
+    const int alpha = (from->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
+    const int full = src->color_range == AVCOL_RANGE_JPEG || kc_pixfmt_is_jpeg(src->format);
+    AVFrame *yuv, *dst = NULL;
+    int x, y;
+    if (!wide && !kc_rgb8_layout(dst_fmt, &lay)) return NULL;
+    grid.format = wide ? (alpha ? AV_PIX_FMT_YUVA444P16 : AV_PIX_FMT_YUV444P16)
+                       : (alpha ? AV_PIX_FMT_YUVA444P : AV_PIX_FMT_YUV444P);
+    yuv = kc_sws_step(src, &grid);
+    if (!yuv) return NULL;
+    dst = av_frame_alloc();
+    if (!dst) goto fail;
+    dst->width = src->width;
+    dst->height = src->height;
+    dst->format = dst_fmt;
+    if (av_frame_get_buffer(dst, 0) < 0 || av_frame_copy_props(dst, src) < 0) goto fail;
+    for (y = 0; y < src->height; y++) {
+        const uint8_t *py = yuv->data[0] + (ptrdiff_t)y * yuv->linesize[0];
+        const uint8_t *pg = yuv->data[1] + (ptrdiff_t)y * yuv->linesize[1];
+        const uint8_t *po = yuv->data[2] + (ptrdiff_t)y * yuv->linesize[2];
+        const uint8_t *pa = alpha ? yuv->data[3] + (ptrdiff_t)y * yuv->linesize[3] : NULL;
+        if (wide) {
+            const uint16_t *wy = (const uint16_t *)py, *wg = (const uint16_t *)pg, *wo = (const uint16_t *)po;
+            uint16_t *g = (uint16_t *)(dst->data[0] + (ptrdiff_t)y * dst->linesize[0]);
+            uint16_t *b = (uint16_t *)(dst->data[1] + (ptrdiff_t)y * dst->linesize[1]);
+            uint16_t *red = (uint16_t *)(dst->data[2] + (ptrdiff_t)y * dst->linesize[2]);
+            for (x = 0; x < src->width; x++) {
+                int64_t luma = full ? (int64_t)wy[x] * 65536 : ((int64_t)wy[x] - 4096) * 76310;
+                int64_t cg = ((int64_t)wg[x] - 32768) * (full ? 65536 : 74607);
+                int64_t co = ((int64_t)wo[x] - 32768) * (full ? 65536 : 74607);
+                red[x] = kc_clamp_word((luma - cg + co + 32768) / 65536);
+                g[x] = kc_clamp_word((luma + cg + 32768) / 65536);
+                b[x] = kc_clamp_word((luma - cg - co + 32768) / 65536);
+            }
+            if (dst->data[3]) {
+                uint16_t *a = (uint16_t *)(dst->data[3] + (ptrdiff_t)y * dst->linesize[3]);
+                for (x = 0; x < src->width; x++) a[x] = pa ? ((const uint16_t *)pa)[x] : 65535;
+            }
+        } else {
+            uint8_t *out = dst->data[0] + (ptrdiff_t)y * dst->linesize[0];
+            for (x = 0; x < src->width; x++, out += lay.step) {
+                int luma = full ? py[x] * 65536 : (py[x] - 16) * 76310;
+                int cg = (pg[x] - 128) * (full ? 65536 : 74607);
+                int co = (po[x] - 128) * (full ? 65536 : 74607);
+                out[lay.r] = kc_clamp_byte((luma - cg + co + 32768) / 65536);
+                out[lay.g] = kc_clamp_byte((luma + cg + 32768) / 65536);
+                out[lay.b] = kc_clamp_byte((luma - cg - co + 32768) / 65536);
+                if (lay.a >= 0) out[lay.a] = pa ? pa[x] : 255;
+            }
+        }
+    }
+    dst->color_range = AVCOL_RANGE_JPEG;
+    dst->colorspace = AVCOL_SPC_RGB;
+    dst->chroma_location = AVCHROMA_LOC_UNSPECIFIED;
+    av_frame_free(&yuv);
+    return dst;
+fail:
+    av_frame_free(&dst);
+    av_frame_free(&yuv);
+    return NULL;
+}
+
+/* ════════════ The conversion ════════════ */
+
+/* Converts src into what `target` names, whatever matrix src has. The exact conversion refuses a
+   declared matrix that nothing here reads or writes, which kc_refused_space names. The fast one is
+   for a screen, which must show something: it takes the matrix that the picture's size suggests. */
+static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
+    const AVPixFmtDescriptor *to;
+    kc_rgb8 lay;
+    if (!src || src->width <= 0 || src->height <= 0) return NULL;
+    if (src->hw_frames_ctx) return NULL;
+    /* Both sides, before anything allocates: an unusable source format asserts inside swscale
+       exactly as an unusable destination one does. */
+    if (!kc_pixfmt_convertible(src->format, 0)) return NULL;
+    if (!kc_pixfmt_convertible(target->format, 1)) return NULL;
+    if (target->flags != KC_SWS_FAST &&
+        kc_refused_space(src, target) != AVCOL_SPC_UNSPECIFIED) return NULL;
+    to = av_pix_fmt_desc_get((enum AVPixelFormat)target->format);
+    if (kc_is_ycgco(src) && !kc_desc_is_grey(to) &&
+        (kc_desc_is_rgb(to) || kc_space_differs(src->colorspace, target->space, src->width, src->height))) {
+        const int alpha = (av_pix_fmt_desc_get((enum AVPixelFormat)src->format)->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
+        const int resized = (target->width > 0 && target->width != src->width) ||
+                            (target->height > 0 && target->height != src->height);
+        AVFrame *rgb, *dst;
+        if (!kc_is_deep(src) && !resized && kc_rgb8_layout(target->format, &lay))
+            return kc_convert_ycgco(src, target->format, target->flags);
+        rgb = kc_convert_ycgco(src, kc_is_deep(src) ? (alpha ? AV_PIX_FMT_GBRAP16 : AV_PIX_FMT_GBRP16)
+                                                    : (alpha ? AV_PIX_FMT_RGBA : AV_PIX_FMT_RGB24), target->flags);
+        dst = rgb ? kc_sws_step(rgb, target) : NULL;
+        av_frame_free(&rgb);
+        return dst;
+    }
+    return kc_sws_step(src, target);
+}
+
 /* kc_sws_run into a format alone, with KC_SWS_EXACT or KC_SWS_FAST. */
 static AVFrame *kc_sws_convert(const AVFrame *src, int dst_fmt, int flags) {
     kc_sws_target target = { dst_fmt, 0, 0, flags, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED,
-                             AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_CENTER };
+                             AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_CENTER, 0 };
     return kc_sws_run(src, &target);
 }
 

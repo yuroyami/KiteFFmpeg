@@ -39,6 +39,7 @@ import ffmpeg.ffkmp_frame_set_nb_samples
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_set_sample_rate
 import ffmpeg.ffkmp_frame_set_width
+import ffmpeg.ffkmp_frame_refused_matrix
 import ffmpeg.ffkmp_frame_unref
 import ffmpeg.ffkmp_image_get_buffer_size
 import ffmpeg.ffkmp_packet_alloc
@@ -60,7 +61,9 @@ import ffmpeg.ffkmp_frame_hw_download
 import ffmpeg.ffkmp_frame_is_hardware
 import ffmpeg.ffkmp_frame_is_keyframe
 import ffmpeg.ffkmp_frame_sample_aspect_ratio
+import ffmpeg.kc_codec_ctx
 import ffmpeg.kc_frame
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
@@ -71,6 +74,7 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 
 /**
@@ -350,7 +354,7 @@ public actual class Frame internal constructor(
             val targetFmt = fullRange ?: ffkmp_codec_first_pix_fmt(encoder)
             if (targetFmt < 0) throw FFmpegException(FFmpegError.Internal("Encoder '${codec.name}' advertises no pixel formats"))
             converted = ffkmp_frame_convert_pixfmt(nativeFrame, targetFmt)
-                ?: throw FFmpegException(FFmpegError.Internal("Pixel format conversion failed"))
+                ?: throw conversionFailure(nativeFrame, targetFmt, null)
             sendFrame = converted
         } else {
             sendFrame = nativeFrame
@@ -509,6 +513,29 @@ public actual class Frame internal constructor(
         }
     }
 }
+
+/**
+ * The exception of a conversion that answered NULL, into [format] or for the encoder [context]: a colour
+ * matrix without a conversion by name (#461), and any other cause without one.
+ */
+internal fun conversionFailure(
+    frame: CPointer<kc_frame>,
+    format: Int,
+    context: CPointer<kc_codec_ctx>?,
+): FFmpegException = memScoped {
+    val matrix = allocArray<ByteVar>(MATRIX_NAME_BYTES)
+    if (ffkmp_frame_refused_matrix(frame, format, context, matrix, MATRIX_NAME_BYTES) == 0) {
+        return FFmpegException(FFmpegError.Internal("frame pixel-format conversion failed"))
+    }
+    FFmpegException(
+        FFmpegError.Unsupported(
+            FFmpegError.AVERROR_PATCHWELCOME,
+            "no pixel conversion for the colour matrix ${matrix.toKString()}",
+        ),
+    )
+}
+
+private const val MATRIX_NAME_BYTES = 64
 
 internal actual fun rescaleQ(value: Long, source: Rational, destination: Rational): Long =
     ffkmp_rescale_q(value, source.num, source.den, destination.num, destination.den)

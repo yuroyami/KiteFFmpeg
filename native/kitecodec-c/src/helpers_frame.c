@@ -13,6 +13,9 @@
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
 
+#include <stdio.h>
+#include <string.h>
+
 /* ════════════ AVFrame ════════════ */
 
 KC_API AVFrame* ffkmp_frame_alloc(void)        { return KC_GATE_OPEN() ? av_frame_alloc() : NULL; }
@@ -78,9 +81,9 @@ static enum AVChromaLocation kc_codec_chroma(const AVCodecContext *enc) {
          ? AVCHROMA_LOC_CENTER : AVCHROMA_LOC_LEFT;
 }
 
-KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCodecContext *enc) {
+/* What an encoder takes. */
+static kc_sws_target kc_encoder_target(const AVCodecContext *enc) {
     kc_sws_target target;
-    if (!enc) return NULL;
     memset(&target, 0, sizeof target);
     target.format = enc->pix_fmt;
     target.flags = KC_SWS_EXACT;
@@ -88,7 +91,32 @@ KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCode
     target.range = enc->color_range;
     target.chroma = enc->chroma_sample_location;
     target.chroma_made = kc_codec_chroma(enc);
+    target.adopts = 1;
+    return target;
+}
+
+KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCodecContext *enc) {
+    kc_sws_target target;
+    if (!enc) return NULL;
+    target = kc_encoder_target(enc);
     return kc_sws_run(src, &target);
+}
+
+KC_API int ffkmp_frame_refused_matrix(const AVFrame *src, int dst_fmt, const AVCodecContext *enc, char *buf, int size) {
+    kc_sws_target target;
+    enum AVColorSpace refused;
+    const char *name;
+    if (!src || !buf || size <= 0 || src->format < 0) return 0;
+    memset(&target, 0, sizeof target);
+    target.space = AVCOL_SPC_UNSPECIFIED;
+    target.format = dst_fmt;
+    if (enc) target = kc_encoder_target(enc);
+    refused = kc_refused_space(src, &target);
+    if (refused == AVCOL_SPC_UNSPECIFIED) return 0;
+    name = av_color_space_name(refused);
+    if (name) snprintf(buf, (size_t)size, "%s", name);
+    else snprintf(buf, (size_t)size, "number %d", (int)refused);
+    return 1;
 }
 
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align) {

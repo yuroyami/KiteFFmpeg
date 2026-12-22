@@ -231,8 +231,10 @@ private class NativeEncoderContext(
 
     override fun receive(packet: PacketHandle): Int = ffkmp_codecctx_receive_packet(context, packet.pointer)
 
-    override fun converted(frame: Frame): Frame? {
-        val converted = frame.withNative { ffkmp_frame_convert_for_encoder(it, context) } ?: return null
+    override fun converted(frame: Frame): Frame {
+        val converted = frame.withNative {
+            ffkmp_frame_convert_for_encoder(it, context) ?: throw conversionFailure(it, -1, context)
+        }
         return Frame(converted, ownsPointer = true, streamIndex = frame.streamIndex, streamType = frame.streamType, streamTimeBase = frame.streamTimeBase)
     }
 

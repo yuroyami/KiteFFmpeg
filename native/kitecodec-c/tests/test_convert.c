@@ -859,6 +859,178 @@ static void case_chroma_position_of_a_result(void)
     }
 }
 
+/* ---- Matrices that swscale has no table for (#461) ---- */
+
+static AVFrame *flat_frame(int format, int width, int height, int a, int b, int c, int space, int range)
+{
+    const int values[4] = { a, b, c, 0 };
+    AVFrame *f;
+    flat_values = values;
+    f = frame_of(format, width, height, flat_value);
+    if (f == NULL) return NULL;
+    f->colorspace = (enum AVColorSpace)space;
+    f->color_range = (enum AVColorRange)range;
+    return f;
+}
+
+/* The full range YCgCo samples of a colour, from ITU-T H.273 at the given depth. */
+static AVFrame *ycgco_frame(int format, int depth, int r, int g, int b)
+{
+    const int half = 1 << (depth - 1), scale = 1 << (depth - 8);
+    r *= scale;
+    g *= scale;
+    b *= scale;
+    return flat_frame(format, 64, 48, (r + 2 * g + b + 2) / 4, half + (2 * g - r - b) / 4, half + (r - b) / 2,
+                      AVCOL_SPC_YCGCO, AVCOL_RANGE_JPEG);
+}
+
+static void expect_rgb(const AVFrame *f, int r, int g, int b, int tolerance)
+{
+    const int expected[3] = { r, g, b };
+    const int down = av_pix_fmt_desc_get((enum AVPixelFormat)f->format)->comp[0].depth - 8;
+    int c;
+    for (c = 0; c < 3; c++) {
+        int got = read_sample(f, c, 33, 21) >> down;
+        KC_CHECKF(abs(got - expected[c]) <= tolerance, "%s channel %d is %d, expected %d",
+                  av_get_pix_fmt_name((enum AVPixelFormat)f->format), c, got, expected[c]);
+    }
+}
+
+static void case_ycgco_is_exact(void)
+{
+    static const int colours[3][3] = { { 255, 0, 0 }, { 0, 255, 0 }, { 0, 0, 255 } };
+    static const int to_709[3][3] = { { 63, 102, 240 }, { 173, 42, 26 }, { 32, 240, 118 } };
+    int i;
+    for (i = 0; i < 3; i++) {
+        const int *rgb = colours[i];
+        AVFrame *src = ycgco_frame(AV_PIX_FMT_YUV444P, 8, rgb[0], rgb[1], rgb[2]), *dst;
+        AVCodecContext *enc;
+        kc_case("a YCgCo picture of %d, %d, %d keeps its colour in the exact conversion", rgb[0], rgb[1], rgb[2]);
+        KC_NOT_NULL(src);
+        dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24);
+        KC_NOT_NULL(dst);
+        expect_rgb(dst, rgb[0], rgb[1], rgb[2], 2);
+        KC_EQ_INT((int)dst->colorspace, (int)AVCOL_SPC_RGB);
+        ffkmp_frame_free(dst);
+        enc = encoder_like(AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, 0);
+        KC_NOT_NULL(enc);
+        dst = ffkmp_frame_convert_for_encoder(src, enc);
+        KC_NOT_NULL(dst);
+        KC_CHECKF(abs(read_sample(dst, 0, 9, 9) - to_709[i][0]) <= 1 &&
+                  abs(read_sample(dst, 1, 9, 9) - to_709[i][1]) <= 1 &&
+                  abs(read_sample(dst, 2, 9, 9) - to_709[i][2]) <= 1,
+                  "BT.709 samples (%d, %d, %d), expected (%d, %d, %d)", read_sample(dst, 0, 9, 9),
+                  read_sample(dst, 1, 9, 9), read_sample(dst, 2, 9, 9), to_709[i][0], to_709[i][1], to_709[i][2]);
+        ffkmp_frame_free(dst);
+        ffkmp_frame_free(src);
+        src = ycgco_frame(AV_PIX_FMT_YUV420P10LE, 10, rgb[0], rgb[1], rgb[2]);
+        KC_NOT_NULL(src);
+        dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB48LE);
+        KC_NOT_NULL(dst);
+        expect_rgb(dst, rgb[0], rgb[1], rgb[2], 2);
+        ffkmp_frame_free(dst);
+        ffkmp_frame_free(src);
+        /* An encoder that declares YCgCo too, or no matrix, gets the samples as they are. */
+        src = ycgco_frame(AV_PIX_FMT_YUV420P, 8, rgb[0], rgb[1], rgb[2]);
+        KC_NOT_NULL(src);
+        enc->pix_fmt = AV_PIX_FMT_NV12;
+        enc->colorspace = i == 0 ? AVCOL_SPC_UNSPECIFIED : AVCOL_SPC_YCGCO;
+        enc->color_range = AVCOL_RANGE_JPEG;
+        dst = ffkmp_frame_convert_for_encoder(src, enc);
+        KC_NOT_NULL(dst);
+        KC_EQ_INT((int)dst->colorspace, (int)AVCOL_SPC_YCGCO);
+        KC_EQ_INT(read_sample(dst, 0, 9, 9), read_sample(src, 0, 9, 9));
+        KC_EQ_INT(read_sample(dst, 1, 9, 9), read_sample(src, 1, 9, 9));
+        KC_EQ_INT(read_sample(dst, 2, 9, 9), read_sample(src, 2, 9, 9));
+        ffkmp_frame_free(dst);
+        ffkmp_frame_free(src);
+        avcodec_free_context(&enc);
+    }
+}
+
+static void case_a_matrix_without_a_conversion_is_named(void)
+{
+    char name[64] = "untouched";
+    AVFrame *src = flat_frame(AV_PIX_FMT_YUV420P10LE, 32, 32, 500, 512, 512, AVCOL_SPC_ICTCP, AVCOL_RANGE_MPEG), *dst;
+    AVFrame *rgb = flat_frame(AV_PIX_FMT_RGB24, 32, 32, 200, 30, 60, AVCOL_SPC_RGB, AVCOL_RANGE_JPEG);
+    AVCodecContext *enc = encoder_like(AV_PIX_FMT_P010LE, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG, 0);
+    KC_NOT_NULL(src);
+    KC_NOT_NULL(rgb);
+    KC_NOT_NULL(enc);
+
+    kc_case("a declared matrix with no conversion is refused and named, and drawn on a screen");
+    KC_NULL(ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24));
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, AV_PIX_FMT_RGB24, NULL, name, (int)sizeof name), 1);
+    KC_EQ_STR(name, "ictcp");
+    dst = ffkmp_frame_convert_display(src, AV_PIX_FMT_RGBA);
+    KC_NOT_NULL(dst);
+    ffkmp_frame_free(dst);
+
+    kc_case("its samples still reach an encoder that keeps them, tag and all");
+    dst = ffkmp_frame_convert_for_encoder(src, enc);
+    KC_NOT_NULL(dst);
+    KC_EQ_INT((int)dst->colorspace, (int)AVCOL_SPC_ICTCP);
+    KC_EQ_INT(read_sample(dst, 0, 5, 5), 500);
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, -1, enc, name, (int)sizeof name), 0);
+    ffkmp_frame_free(dst);
+    enc->colorspace = AVCOL_SPC_BT2020_NCL;
+    KC_NULL(ffkmp_frame_convert_for_encoder(src, enc));
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, -1, enc, name, (int)sizeof name), 1);
+    KC_EQ_STR(name, "ictcp");
+
+    kc_case("an encoder that declares a matrix with no conversion refuses RGB and names its own");
+    enc->colorspace = AVCOL_SPC_YCGCO;
+    KC_NULL(ffkmp_frame_convert_for_encoder(rgb, enc));
+    KC_EQ_INT(ffkmp_frame_refused_matrix(rgb, -1, enc, name, (int)sizeof name), 1);
+    KC_EQ_STR(name, "ycgco");
+
+    kc_case("a matrix number that FFmpeg has no name for is named by its number");
+    src->colorspace = (enum AVColorSpace)77;
+    KC_NULL(ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24));
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, AV_PIX_FMT_RGB24, NULL, name, (int)sizeof name), 1);
+    KC_EQ_STR(name, "number 77");
+
+    kc_case("an RGB tag on YUV samples and the reserved number read as no matrix");
+    src->colorspace = AVCOL_SPC_RGB;
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, AV_PIX_FMT_RGB24, NULL, name, (int)sizeof name), 0);
+    dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24);
+    KC_NOT_NULL(dst);
+    ffkmp_frame_free(dst);
+    src->colorspace = AVCOL_SPC_RESERVED;
+    dst = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB24);
+    KC_NOT_NULL(dst);
+    ffkmp_frame_free(dst);
+    KC_EQ_INT(ffkmp_frame_refused_matrix(NULL, AV_PIX_FMT_RGB24, NULL, name, (int)sizeof name), 0);
+    KC_EQ_INT(ffkmp_frame_refused_matrix(src, AV_PIX_FMT_RGB24, NULL, NULL, 0), 0);
+
+    ffkmp_frame_free(src);
+    ffkmp_frame_free(rgb);
+    avcodec_free_context(&enc);
+}
+
+/* A PQ or HLG picture that declares no matrix is BT.2020, whatever its size (#437). */
+static void case_hdr_without_a_matrix(void)
+{
+    static const int transfers[2] = { AVCOL_TRC_SMPTE2084, AVCOL_TRC_ARIB_STD_B67 };
+    int i, c;
+    for (i = 0; i < 2; i++) {
+        AVFrame *src = flat_frame(AV_PIX_FMT_YUV420P10LE, 64, 48, 400, 400, 700, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG);
+        AVFrame *bare, *tagged;
+        kc_case("%s without a matrix converts as BT.2020", i ? "HLG" : "PQ");
+        KC_NOT_NULL(src);
+        src->color_trc = (enum AVColorTransferCharacteristic)transfers[i];
+        bare = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB48LE);
+        src->colorspace = AVCOL_SPC_BT2020_NCL;
+        tagged = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_RGB48LE);
+        KC_NOT_NULL(bare);
+        KC_NOT_NULL(tagged);
+        for (c = 0; c < 3; c++) KC_EQ_INT(read_sample(bare, c, 9, 9), read_sample(tagged, c, 9, 9));
+        ffkmp_frame_free(bare);
+        ffkmp_frame_free(tagged);
+        ffkmp_frame_free(src);
+    }
+}
+
 /* ---- Allocation, the actual baseline ---- */
 
 /* The one case that asserts MEASURED COUNTS rather than properties. Every number it compares
@@ -1137,6 +1309,9 @@ int main(int argc, char **argv)
     case_samples_match_the_tags();
     case_declared_chroma_position();
     case_chroma_position_of_a_result();
+    case_ycgco_is_exact();
+    case_a_matrix_without_a_conversion_is_named();
+    case_hdr_without_a_matrix();
     case_allocation_baseline();
     case_guard_paths();
     case_invalid_destination_format();
