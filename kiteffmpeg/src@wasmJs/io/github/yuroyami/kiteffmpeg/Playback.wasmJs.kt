@@ -103,12 +103,12 @@ public actual class Packet internal constructor(
         val code = sideDataCode(type)
         val size = ffkmp_packet_side_data(m, p, code, 0, 0)
         if (size == NO_SIDE_DATA) return null
-        if (size < 0) throw FFmpegException(webFromCode(size, "reading packet side data failed with $size"))
+        if (size < 0) throw FFmpegException(webAvError(m, size, "reading packet side data"))
         if (size == 0) return ByteArray(0)
         val buffer = wasmAlloc(m, size)
         try {
             val copied = ffkmp_packet_side_data(m, p, code, buffer, size)
-            if (copied < 0) throw FFmpegException(webFromCode(copied, "reading packet side data failed with $copied"))
+            if (copied < 0) throw FFmpegException(webAvError(m, copied, "reading packet side data"))
             return readBytes(m, buffer, copied)
         } finally {
             wasmFree(m, buffer)
@@ -254,7 +254,7 @@ public actual class PacketReader internal constructor(
         val (min, max) = seekWindow(target, direction, notEarlierThan?.let { it + startTimeMicros })
         source.beginDemuxOperation()
         val rc = seekFile(m, context, min, target, max, flags)
-        if (rc < 0) throw source.demuxFailure(rc, "seeking to ${micros}us")
+        if (rc < 0) throw source.seekFailure(rc, "seeking to ${micros}us")
     }
 
     internal actual fun rewindToFirstByte(): Int =

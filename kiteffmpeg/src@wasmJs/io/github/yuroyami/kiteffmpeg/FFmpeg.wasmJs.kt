@@ -59,11 +59,11 @@ public actual object FFmpeg {
         val m = requireModule()
         val code = componentCode(kind)
         val needed = ffkmp_component_names(m, code, 0, 0)
-        if (needed < 0) throw FFmpegException(webFromCode(needed, "listing components failed with $needed"))
+        if (needed < 0) throw FFmpegException(webAvError(m, needed, "listing components"))
         val buffer = wasmAlloc(m, needed + 1)
         try {
             val written = ffkmp_component_names(m, code, buffer, needed + 1)
-            if (written < 0) throw FFmpegException(webFromCode(written, "listing components failed with $written"))
+            if (written < 0) throw FFmpegException(webAvError(m, written, "listing components"))
             return componentList(utf8OrNull(m, buffer).orEmpty())
         } finally {
             wasmFree(m, buffer)
@@ -76,11 +76,11 @@ public actual object FFmpeg {
         return withCString(m, name) { cName ->
             val needed = ffkmp_component_options(m, code, cName, 0, 0)
             if (needed == NO_SUCH_COMPONENT) return@withCString null
-            if (needed < 0) throw FFmpegException(webFromCode(needed, "listing component options failed with $needed"))
+            if (needed < 0) throw FFmpegException(webAvError(m, needed, "listing component options"))
             val buffer = wasmAlloc(m, needed + 1)
             try {
                 val written = ffkmp_component_options(m, code, cName, buffer, needed + 1)
-                if (written < 0) throw FFmpegException(webFromCode(written, "listing component options failed with $written"))
+                if (written < 0) throw FFmpegException(webAvError(m, written, "listing component options"))
                 componentOptionList(utf8OrNull(m, buffer).orEmpty())
             } finally {
                 wasmFree(m, buffer)

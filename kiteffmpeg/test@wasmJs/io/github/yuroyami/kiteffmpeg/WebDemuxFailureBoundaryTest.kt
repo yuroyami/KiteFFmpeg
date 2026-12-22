@@ -103,6 +103,27 @@ class WebDemuxFailureBoundaryTest {
         }
     }
 
+    /** The code alone names no reason, and the web's numbers are not those of Linux (#348). */
+    @Test fun aFailedReadCarriesTheTextOfFFmpegAndItsCode() {
+        Fixture().use { fixture ->
+            val media = fixture.open()
+            fixture.action = { phase -> if (phase == "read") WASM_EIO else 0 }
+            val failure = assertFailsWith<FFmpegException> { media.openPacketReader(media.streams).use { it.read()?.close() } }
+            assertEquals("reading a packet: error text for $WASM_EIO (code=$WASM_EIO)", failure.error.message)
+        }
+    }
+
+    @Test fun aStreamThatCannotSeekByTimeSaysSo() {
+        Fixture().use { fixture ->
+            val media = fixture.open()
+            fixture.action = { phase -> if (phase == "seek") -1 else 0 }
+            val failure = assertFailsWith<FFmpegException> {
+                media.openPacketReader(media.streams).use { it.seek(0, SeekDirection.Backward, null) }
+            }
+            assertEquals("seeking to 0us: this stream cannot seek by time (code=-1)", failure.error.message)
+        }
+    }
+
     @Test fun aRecoveredOpenFailureDoesNotCauseAnUnrelatedStreamProbeFailure() {
         for (index in listOf(-1, 0)) {
             Fixture().use { fixture ->

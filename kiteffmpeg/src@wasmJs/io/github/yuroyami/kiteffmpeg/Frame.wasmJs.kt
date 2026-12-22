@@ -192,7 +192,7 @@ public actual class Frame internal constructor(
         val m = module()
         val p = alive()
         val size = ffkmp_frame_a53_cc(m, p, 0, 0)
-        if (size < 0) throw FFmpegException(webFromCode(size, "reading closed captions failed with $size"))
+        if (size < 0) throw FFmpegException(webAvError(m, size, "reading closed captions"))
         if (size == 0) return null
         val buffer = wasmAlloc(m, size)
         try {
@@ -210,7 +210,7 @@ public actual class Frame internal constructor(
         val ints = wasmAlloc(m, DOLBY_VISION_INTS * 4)
         try {
             val rc = ffkmp_frame_dovi_metadata(m, p, ints)
-            if (rc < 0) throw FFmpegException(webFromCode(rc, "reading Dolby Vision metadata failed with $rc"))
+            if (rc < 0) throw FFmpegException(webAvError(m, rc, "reading Dolby Vision metadata"))
             if (rc == 0) return null
             return dolbyVisionMetadataOf(IntArray(DOLBY_VISION_INTS) { readInt32(m, ints + it * 4) })
         } finally {
@@ -224,7 +224,7 @@ public actual class Frame internal constructor(
         val ints = wasmAlloc(m, DOLBY_VISION_RPU_INTS * 4)
         try {
             val rc = ffkmp_frame_dovi_rpu(m, p, ints, DOLBY_VISION_RPU_INTS)
-            if (rc < 0) throw FFmpegException(webFromCode(rc, "reading the Dolby Vision RPU failed with $rc"))
+            if (rc < 0) throw FFmpegException(webAvError(m, rc, "reading the Dolby Vision RPU"))
             if (rc == 0) return null
             return dolbyVisionRpuOf(IntArray(DOLBY_VISION_RPU_INTS) { readInt32(m, ints + it * 4) })
         } finally {
@@ -242,7 +242,7 @@ public actual class Frame internal constructor(
             ffkmp_frame_free(m, composed)
             if (rc == 0) return null
             throw dolbyVisionPrepareFailure(
-                webFromCode(rc, "preparing a Dolby Vision composition failed with $rc"),
+                webAvError(m, rc, "preparing a Dolby Vision composition"),
                 pixelFormatOf(m, ffkmp_frame_format(m, p)),
             )
         }
@@ -347,7 +347,7 @@ internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRo
     val rc = ffkmp_frame_dovi_compose_rows(source.module(), source.pointer, output.pointer, startRow, endRowExclusive)
     if (rc < 0) {
         throw FFmpegException(
-            webFromCode(rc, "Dolby Vision composition of rows $startRow until $endRowExclusive failed with $rc"),
+            webAvError(source.module(), rc, "Dolby Vision composition of rows $startRow until $endRowExclusive"),
         )
     }
 }

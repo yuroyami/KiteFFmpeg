@@ -100,6 +100,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   loop never ended.
 - Web: `KiteFFmpegWeb.load` and `attach` compare a codec module with the C ABI version of this release
   (#346). The number was four minor versions behind, so a module of an older release passed.
+- Web: the message of a failed read, seek, pause or resume holds FFmpeg's own text with the code, as in
+  "reading a packet: I/O error (code=-29)" (#348). So do the ones about side data, captions, Dolby
+  Vision and component lists. A stream that cannot seek by time says so.
 
 ## [0.8.0] - 2026-12-18
 
