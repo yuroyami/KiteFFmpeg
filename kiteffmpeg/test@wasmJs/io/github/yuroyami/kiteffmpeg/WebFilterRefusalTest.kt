@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.FilterChain
 import io.github.yuroyami.kiteffmpeg.dsl.Scale
+import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -44,5 +45,23 @@ class WebFilterRefusalTest {
         val failure = assertFailsWith<FFmpegException> { FilterChain(listOf(Scale(16, 16))).requireAvailable() }
         assertIs<FFmpegError.Unsupported>(failure.error)
         assertTrue("no filter graph on the web" in failure.message.orEmpty(), failure.message.orEmpty())
+    }
+
+    /** Decoding works on the web, so no refusal may say that nothing does (#350). */
+    @Test
+    fun everyRefusalOfAnOutputSaysThatDecodingWorks() = runTest {
+        val refused = mapOf<String, suspend () -> Unit>(
+            "Transcoder.transcode" to { Transcoder.transcode(input = "in.mp4", output = "out.mp4") },
+            "Remuxer.remux" to { Remuxer.remux(input = "in.mp4", output = "out.mkv") },
+            "MediaSink.open" to { MediaSink.open("out.mp4").close() },
+            "Resampler" to { Resampler(AudioSpec(48_000, 2, SampleFormat.FltP), AudioSpec(44_100, 2, SampleFormat.S16)).close() },
+        )
+        for ((name, call) in refused) {
+            val failure = assertFailsWith<FFmpegException>(name) { call() }
+            assertIs<FFmpegError.Unsupported>(failure.error, name)
+            val message = failure.message.orEmpty()
+            assertFalse("not implemented" in message, "$name: $message")
+            assertTrue("Decoding works on the web" in message, "$name: $message")
+        }
     }
 }

@@ -103,6 +103,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: the message of a failed read, seek, pause or resume holds FFmpeg's own text with the code, as in
   "reading a packet: I/O error (code=-29)" (#348). So do the ones about side data, captions, Dolby
   Vision and component lists. A stream that cannot seek by time says so.
+- Web: `Transcoder`, `Remuxer`, `MediaSink` and `Resampler` say that decoding works and that the web build
+  writes no files (#350). They said that decoding was not implemented yet.
 
 ## [0.8.0] - 2026-12-18
 

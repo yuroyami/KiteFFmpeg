@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
-internal const val PLACEHOLDER_BACKEND_UNAVAILABLE: String =
-    "KiteFFmpeg uses a placeholder backend on this target; decoding and encoding are not implemented yet."
+/** Why this target refuses an operation: js has no codec at all, and `wasmJs` decodes but writes no files. */
+internal expect val unavailableReason: String
 
 internal val placeholderUnavailableIdentity: FFmpegIdentity = FFmpegIdentity(
     status = FFmpegError.AVERROR_PATCHWELCOME,
@@ -34,14 +34,14 @@ internal val placeholderUnavailableIdentity: FFmpegIdentity = FFmpegIdentity(
     buildProvisioningDir = "none",
     runtimeVersionInfo = "unavailable",
     runtimeLicense = "unavailable",
-    provisioning = PLACEHOLDER_BACKEND_UNAVAILABLE,
+    provisioning = unavailableReason,
 )
 
 internal fun placeholderBackendUnavailable(operation: String): Nothing {
     throw FFmpegException(
         FFmpegError.Unsupported(
             FFmpegError.AVERROR_PATCHWELCOME,
-            "$operation is unavailable. $PLACEHOLDER_BACKEND_UNAVAILABLE",
+            "$operation is unavailable. $unavailableReason",
         ),
     )
 }
