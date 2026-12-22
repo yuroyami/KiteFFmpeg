@@ -25,6 +25,9 @@ public actual class MediaSink private constructor() : AutoCloseable {
 
     actual override fun close(): Unit = Unit
 
+    @Throws(FFmpegException::class)
+    public actual fun discard(): Unit = Unit
+
     public actual companion object {
         @Throws(FFmpegException::class)
         public actual fun open(path: String, format: String?, options: Map<String, String>): MediaSink =

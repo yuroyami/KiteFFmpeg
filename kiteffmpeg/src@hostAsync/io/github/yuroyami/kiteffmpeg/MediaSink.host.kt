@@ -503,6 +503,9 @@ public actual class MediaSink internal constructor(
         finishFailure?.let { throw it }
     }
 
+    @Throws(FFmpegException::class)
+    public actual fun discard(): Unit = throw UnsupportedOperationException("MediaSink.discard is declared and not implemented yet")
+
     public actual companion object {
         @Throws(FFmpegException::class)
         public actual fun open(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink =

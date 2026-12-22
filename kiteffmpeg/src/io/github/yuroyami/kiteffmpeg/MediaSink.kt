@@ -84,6 +84,26 @@ public expect class MediaSink : AutoCloseable {
      */
     override fun close()
 
+    /**
+     * Frees this sink without finishing the output, for an export that failed or was cancelled. It
+     * drains no encoder and writes no trailer, so it does not take the time that [close] can.
+     *
+     * An output that holds nothing yet stays as it was: a path keeps the file that was there, or
+     * stays empty. The header is written with the first packet, so this holds until then. An output
+     * that did begin is left unfinished, and most players refuse such a file, so delete it. A
+     * [MediaByteSink] is closed without a flush.
+     *
+     * Like [close] it waits for an encode or a copy-stream write that already started on another
+     * thread, frees the encoders and refuses a call from inside this sink's own [MediaByteSink]
+     * call. Whichever of the two comes first decides how the output ends, and the other does
+     * nothing.
+     *
+     * @throws FFmpegException when the output file does not close. An exception of
+     *         [MediaByteSink.close] passes through.
+     */
+    @Throws(FFmpegException::class)
+    public fun discard()
+
     /** Opens sinks. */
     public companion object {
         /**
