@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * A closed packet, packet reader, stream decoder or media source throws [IllegalStateException] on
@@ -99,6 +100,19 @@ class WebClosedObjectTest {
         assertEquals("MediaSource is closed", refusal.message)
         assertFailsWith<IllegalStateException> { source.durationMicros }
         assertFailsWith<IllegalStateException> { source.openPacketReader(emptyList()) }
+    }
+
+    /** An app that shuts down cancels a read of a source that is already closed (#336). */
+    @Test
+    fun cancelReadOnAClosedSourceReturns() {
+        val module = fakeModelCodecModule()
+        useCodecModule(module)
+        val source = MediaSource.open(OneByteSource(), emptyMap())
+        source.close()
+        source.cancelRead()
+        assertEquals(ReadState.Stopped, source.readState)
+        // Fixed at the open: the fake is a seekable Matroska file with a duration, which recovers.
+        assertTrue(source.recoversFromCancel, "a closed source forgot that its reads recover")
     }
 
     @Test

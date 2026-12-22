@@ -672,12 +672,17 @@ public actual class MediaSource internal constructor(
     public actual val readState: ReadState
         get() = if (closed || moduleFailed(module())) ReadState.Stopped else readStateOf(ffkmp_fmt_read_state(module(), context))
 
+    /** What [recoversFromCancel] answered, or null while nothing asked. */
+    private var recovers: Boolean? = null
+
     // Read at first use. An asynchronous runtime reads it in its lane, while the module is free (#284).
-    public actual val recoversFromCancel: Boolean by lazy {
-        recoversFromCancel(formatName, ffkmp_fmt_is_seekable(module(), context) != 0, durationMicros)
-    }
+    // The close reads it at the latest, so that a closed source still answers (#336).
+    public actual val recoversFromCancel: Boolean
+        get() = recovers
+            ?: recoversFromCancel(formatName, ffkmp_fmt_is_seekable(module(), alive()) != 0, durationMicros).also { recovers = it }
 
     public actual fun cancelRead() {
+        if (closed || moduleFailed(module())) return
         if (recoversFromCancel) cutRead() else interrupt()
     }
 
@@ -699,6 +704,8 @@ public actual class MediaSource internal constructor(
     /** [close] with FFmpeg's close call given by the caller, which an asynchronous runtime waits for. */
     internal inline fun closeUsing(closeInput: (JsAny, Int) -> Unit) {
         if (closed) return
+        // Best effort: a failure here must not keep the source open.
+        if (recovers == null) recovers = runCatching { recoversFromCancel }.getOrDefault(false)
         closed = true
         // Before the context goes: every reader and decoder holding it raw must stop using it.
         lifetime.closed()

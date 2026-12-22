@@ -80,6 +80,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `FFmpegException` with `FFmpegError.Internal` (#337). Before, no `catch` and no `finally` ran, and no
   coroutine of the page ran again. What the module held can still be closed, `KiteFFmpegWeb.isLoaded`
   is false from then on, and `load` or `attach` takes a new module.
+- Web: `MediaSource.cancelRead()` on a closed source returns, as on the JVM and native (#336).
+  `recoversFromCancel` still answers after a close.
 
 ## [0.8.0] - 2026-12-18
 
