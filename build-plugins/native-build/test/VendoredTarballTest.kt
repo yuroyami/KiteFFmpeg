@@ -37,10 +37,9 @@ class VendoredTarballTest {
     private fun pin(sha256: String) = PinnedTarball("lib", "1.0", "https://example.com/lib-1.0.tar.gz", sha256)
 
     @Test
-    fun `the pinned tarball passes and its state is its digest`() {
+    fun `the pinned tarball passes`() {
         val (file, digest) = tarball()
         VendoredTarball.requirePinned(file, pin(digest))
-        assertEquals(digest, VendoredTarball.state(file))
     }
 
     @Test
@@ -49,7 +48,6 @@ class VendoredTarballTest {
         val refusal = assertFailsWith<BuildFailure> { VendoredTarball.requirePinned(missing, pin("0".repeat(64))) }
         assertTrue("curl -fL -o" in refusal.message.orEmpty(), refusal.message)
         assertTrue("https://example.com/lib-1.0.tar.gz" in refusal.message.orEmpty(), refusal.message)
-        assertEquals("absent", VendoredTarball.state(missing))
     }
 
     @Test

@@ -36,7 +36,6 @@ class LinuxHardwareDecodeRecipeTest {
         }
         return task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             sdkPath = { "/SDK/$it" },
             ndkToolchainBin = { bin.toFile() },
@@ -130,8 +129,6 @@ class LinuxHardwareDecodeRecipeTest {
     fun theLinuxTreesBundleTheShimArchiveLast() {
         linux.forEach { target ->
             assertEquals(VaapiShim.ARCHIVE, StaticLinkFlags.bundledArchives(target).last())
-            val flags = StaticLinkFlags.forTarget(target, FFmpegLicense.LGPL, isStaticVendored = true)
-            assertTrue(flags.indexOf("-lkiteffmpeg_va") in 0 until flags.indexOf("-ldl"), flags.toString())
         }
         (TargetTriple.entries - linux).forEach { target ->
             assertFalse(VaapiShim.ARCHIVE in StaticLinkFlags.bundledArchives(target), "${target.dirName} bundles the libva loader")

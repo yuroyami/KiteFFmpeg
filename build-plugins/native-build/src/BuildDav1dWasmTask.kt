@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.io.File
 import java.nio.file.Files
 
 /**
@@ -24,19 +23,10 @@ open class BuildDav1dWasmTask : BuildStep() {
 
     val sourceDir = DirectoryProperty()
 
-    /** The commit the checkout holds and a digest of any change in it, from [VendoredCheckout.state]. */
-    val sourceState: String
-        get() = VendoredCheckout.state(sourceDir.get().asFile)
-
     /** The patches from `native/patches/dav1d`, applied to a scratch copy of the source. */
     val sourcePatches = ConfigurableFileCollection()
 
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile dav1d for wasm32 with emscripten, on one thread."
-    }
 
     fun run() {
         val source = sourceDir.get().asFile
@@ -57,12 +47,13 @@ open class BuildDav1dWasmTask : BuildStep() {
             source.copyRecursively(copy, overwrite = true)
             copy.resolve(".git").deleteRecursively()
             val patches = BuildFFmpegTask.orderedPatches(sourcePatches.files)
-            patches.forEach { patch -> runIn(copy, BuildFFmpegTask.patchCommand(patch)) }
+            patches.forEach { patch -> runIn("dav1d wasm", copy, BuildFFmpegTask.patchCommand(patch)) }
 
             val cross = scratch.resolve("emscripten.cross").apply { writeText(crossFile(emcc, emar, emranlib)) }
             val build = scratch.resolve("build")
             val install = scratch.resolve("install")
             runIn(
+                "dav1d wasm",
                 copy,
                 listOf(
                     meson, "setup", build.absolutePath, copy.absolutePath,
@@ -75,8 +66,8 @@ open class BuildDav1dWasmTask : BuildStep() {
                     "-Denable_asm=false",
                 ),
             )
-            runIn(build, listOf(ninja))
-            runIn(build, listOf(ninja, "install"))
+            runIn("dav1d wasm", build, listOf(ninja))
+            runIn("dav1d wasm", build, listOf(ninja, "install"))
             BuildFFmpegTask.writePatchEvidence(patches, install.toPath(), PATCH_EVIDENCE, "dav1d")
 
             check(install.resolve("lib/libdav1d.a").isFile) { "meson install produced no lib/libdav1d.a under $install" }
@@ -92,20 +83,6 @@ open class BuildDav1dWasmTask : BuildStep() {
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
-    }
-
-    private fun which(tool: String): String? =
-        ProcessBuilder("which", tool).redirectErrorStream(true).start().let { proc ->
-            val path = proc.inputStream.bufferedReader().readText().trim()
-            if (proc.waitFor() == 0 && path.isNotEmpty()) path else null
-        }
-
-    private fun runIn(workDir: File, command: List<String>) {
-        logger.lifecycle("[KiteFFmpeg dav1d wasm] " + command.joinToString(" "))
-        val proc = ProcessBuilder(command).directory(workDir).redirectErrorStream(true).start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {

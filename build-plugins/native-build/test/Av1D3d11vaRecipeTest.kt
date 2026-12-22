@@ -36,7 +36,6 @@ class Av1D3d11vaRecipeTest {
         }
         return task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             sdkPath = { "/SDK/$it" },
             ndkToolchainBin = { bin.toFile() },

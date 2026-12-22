@@ -112,15 +112,6 @@ fun konancCommand(konanc: File, arguments: List<String>, javaHome: File, javaFea
 /** Written into an unpacked Kotlin/Native folder once every file of it is in place. */
 private const val COMPLETE_MARK = ".kiteffmpeg-complete"
 
-/**
- * The `konanc` of [kotlinVersion]. On a fresh machine a plugin task can run before the Kotlin Toolchain
- * has downloaded Kotlin/Native, so this then downloads it from Maven Central into `~/.konan`. Several
- * tasks start at once on a cold machine, so the download runs under [konanSetup] and checks again
- * once it holds it.
- */
-fun requireKonanc(kotlinVersion: String): File =
-    findKonanc(kotlinVersion) ?: konanSetup { findKonanc(kotlinVersion) ?: downloadKonanc(kotlinVersion) }
-
 /** Downloads and unpacks Kotlin/Native [kotlinVersion]. The caller holds [konanSetup]. */
 private fun downloadKonanc(kotlinVersion: String): File {
     val os = System.getProperty("os.name").orEmpty()
@@ -278,9 +269,4 @@ fun androidNdkHome(): File {
     return newestNdk(sdk.resolve("ndk")) ?: throw BuildFailure(
         "No Android NDK found. Set ANDROID_NDK_HOME, or install an NDK under ${sdk.resolve("ndk")}.",
     )
-}
-
-/** Fails when [path] is missing, with the command that builds it. */
-fun requireTree(path: File, what: String, command: String) {
-    if (!path.exists()) throw BuildFailure("No $what at $path. Run `./kotlin do $command` first.")
 }

@@ -23,11 +23,6 @@ open class BundleHostJniTask : BuildStep() {
 
     val outputDir = DirectoryProperty()
 
-    init {
-        group = "kiteffmpeg"
-        description = "Bundles the desktop JNI library and its non-system dependencies for its platform jar."
-    }
-
     /**
      * Mach-O only. An ELF or Windows library built here links FFmpeg statically and needs nothing
      * but the platform's own system libraries, so there is no dependency to bundle, no load command

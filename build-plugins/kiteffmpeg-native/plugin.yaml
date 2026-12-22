@@ -172,11 +172,6 @@ tasks:
       resourcesDir: ${taskOutputDir}/resources
 
   # Checks. They read the repository and always run.
-  cinteropCoupling:
-    action: !io.github.yuroyami.kiteffmpeg.plugin.checkCinteropCoupling
-      moduleDir: ${module.rootDir}
-      repoRoot: ${project.rootDir}
-
   releaseTargetMirror:
     action: !io.github.yuroyami.kiteffmpeg.plugin.checkReleaseTargetMirror
       repoRoot: ${project.rootDir}
@@ -891,7 +886,6 @@ generated:
         isTest: true
 
 checks:
-  - cinteropCoupling
   - releaseTargetMirror
   - wasmBindingMirror
   - jniRegistration

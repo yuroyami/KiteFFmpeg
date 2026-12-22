@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `kiteffmpeg` depends on kotlinx.coroutines 1.12.0-rc01, up from 1.11.0.
 - An FFmpeg tree of your own must be FFmpeg 8.0 or later (#324). The C layer dropped its code for
   older releases, which no published artifact held.
+- The build no longer reads `KITEFFMPEG_FFMPEG_SELF_CONTAINED` (#499). An FFmpeg bake already stops
+  when a bundled library is missing, with or without it.
 
 ### Fixed
 

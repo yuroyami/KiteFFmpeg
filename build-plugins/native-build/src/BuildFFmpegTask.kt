@@ -45,10 +45,7 @@ import kotlin.io.path.deleteRecursively
  * `git clone --depth 1 --branch n9.1 https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg`.
  * Before it compiles anything the task refuses a checkout at any other commit and one that git
  * does not call clean, counting untracked and ignored files (#145); a change to FFmpeg belongs in
- * a patch under [sourcePatches]. Up-to-date checking is input/output based, and the pin, the
- * checkout's state ([sourceState]) and the patches are inputs beside the target and the licence,
- * so moving or editing the checkout runs the task again, which then refuses it, while an untouched
- * checkout keeps a built tree UP-TO-DATE.
+ * a patch under [sourcePatches]. [Bakes.ffmpeg] skips the task when the tree is current.
  */
 open class BuildFFmpegTask : BuildStep() {
 
@@ -64,19 +61,9 @@ open class BuildFFmpegTask : BuildStep() {
     val sourceCommit = Property<String>("sourceCommit")
 
     /**
-     * The FFmpeg source checkout, `<repoRoot>/vendor/ffmpeg`. Not hashed as an input directory,
-     * which would read its ten thousand files on every build; [sourceState] stands for it.
+     * The FFmpeg source checkout, `<repoRoot>/vendor/ffmpeg`.
      */
     val sourceDir = DirectoryProperty()
-
-    /**
-     * The commit [sourceDir] holds, followed by a digest of every change when git does not call it
-     * clean, as [VendoredCheckout.state] reads it. Git finds the changed files by comparing each
-     * one's recorded size and time, so this costs what `git status` costs rather than a read of
-     * every file.
-     */
-    val sourceState: String
-        get() = VendoredCheckout.state(sourceDir.get().asFile)
 
     /**
      * Committed source patches from `native/patches/ffmpeg`, applied in name order to the SCRATCH
@@ -90,16 +77,6 @@ open class BuildFFmpegTask : BuildStep() {
      * API 36 MediaCodec decoder requires (measured 2026-08-12).
      */
     val sourcePatches = ConfigurableFileCollection()
-
-    /**
-     * Whether the produced tree must be fully self-contained: every third-party archive FFmpeg
-     * links present as a `.a` inside it. False (the default) for local development, where linking
-     * a dependency from the host is fine. True for anything that becomes a Release asset, where a
-     * missing archive means the zip cannot link on a consumer's machine.
-     *
-     * Set with the environment variable `KITEFFMPEG_FFMPEG_SELF_CONTAINED=true`.
-     */
-    val requireSelfContained = Property<Boolean>("requireSelfContained")
 
     /** Headers that go on the include path ahead of the sysroot's, such as the dxva.h shim of #213. */
     val compatHeaders = ConfigurableFileCollection()
@@ -119,20 +96,17 @@ open class BuildFFmpegTask : BuildStep() {
     val outputDir = DirectoryProperty()
 
     init {
-        group = "kiteffmpeg"
-        description = "Cross-compile FFmpeg for the given Kotlin/Native target."
         license.convention(FFmpegLicense.LGPL)
     }
 
     fun run() {
         val target = target.get()
-        val license = license.get()
+        require(license.get() != FFmpegLicense.GPL) {
+            if (target.isMobileApple) IOS_GPL_REFUSAL else LGPL_ONLY_REFUSAL
+        }
         val sourceDir = sourceDir.get().asFile
         val outputDir = outputDir.get().asFile
 
-        require(license != FFmpegLicense.GPL) {
-            if (target.isMobileApple) IOS_GPL_REFUSAL else LGPL_ONLY_REFUSAL
-        }
         VendoredCheckout.requirePristine(
             sourceDir,
             PinnedSource("FFmpeg", SOURCE_URL, sourceRef.get(), sourceCommit.get()),
@@ -147,7 +121,7 @@ open class BuildFFmpegTask : BuildStep() {
             copySourceTree(sourceDir.toPath(), scratchSource)
 
             val patches = orderedPatches(sourcePatches.files)
-            patches.forEach { patchFile -> runIn(scratchSource.toFile(), patchCommand(patchFile)) }
+            patches.forEach { patchFile -> runIn("build", scratchSource.toFile(), patchCommand(patchFile)) }
 
             // The deps trees ride to the scratch exactly like the FFmpeg source does: this
             // checkout path can contain a '#', and pkg-config shell-escapes it in emitted -I/-L
@@ -165,7 +139,6 @@ open class BuildFFmpegTask : BuildStep() {
             val hardware = stageHardware(target, scratch.resolve("hw").toFile())
             val configureArgs = configureArguments(
                 target = target,
-                license = license,
                 installPrefix = scratchInstall.toAbsolutePath().toString(),
                 dav1dRoot = deps.getValue("dav1d"),
                 lameRoot = deps.getValue("lame"),
@@ -175,6 +148,7 @@ open class BuildFFmpegTask : BuildStep() {
             val env = configureEnv(deps, hardware.pkgConfigDirs)
             val configureOutput = mutableListOf<String>()
             runIn(
+                "build",
                 scratchBuild.toFile(),
                 listOf(scratchSource.resolve("configure").toAbsolutePath().toString()) + configureArgs,
                 env,
@@ -201,21 +175,21 @@ open class BuildFFmpegTask : BuildStep() {
                         "Read ffbuild/config.log in $scratch for the check that failed.",
                 )
             }
-            runIn(scratchBuild.toFile(), listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
-            runIn(scratchBuild.toFile(), listOf("make", "install"), env)
+            runIn("build", scratchBuild.toFile(), listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
+            runIn("build", scratchBuild.toFile(), listOf("make", "install"), env)
 
             writeConfigureEvidence(scratchBuild.resolve("ffbuild/config.log"), scratchInstall)
             writePatchEvidence(patches, scratchInstall)
             ExternalLibraries.writeRecord(libraries, scratchInstall)
             verifyInstall(scratchInstall, target)
             hardware.install(scratchInstall)
-            bundleThirdPartyArchives(target, license, scratchInstall.toFile())
+            bundleThirdPartyArchives(deps, scratchInstall.resolve("lib").toFile())
             bundleLicenses(deps, scratchInstall)
             verifyInstall(scratchInstall, target)
             replaceOutputTree(scratchInstall, outputDir.toPath(), target)
             succeeded = true
             logger.lifecycle(
-                "[KiteFFmpeg] FFmpeg ${sourceRef.get()} (${license.dirName}) installed into $outputDir",
+                "[KiteFFmpeg] FFmpeg ${sourceRef.get()} (${license.get().dirName}) installed into $outputDir",
             )
         } catch (failure: Throwable) {
             logger.error("[KiteFFmpeg] FFmpeg scratch retained after failure: $scratch")
@@ -242,7 +216,6 @@ open class BuildFFmpegTask : BuildStep() {
         )
         val args = configureArguments(
             target = target.get(),
-            license = license.get(),
             installPrefix = "/stub/install",
             sdkPath = { "/stub/sdk" },
             ndkToolchainBin = { stubNdkToolchainBin() },
@@ -272,7 +245,6 @@ open class BuildFFmpegTask : BuildStep() {
 
     internal fun configureArguments(
         target: TargetTriple,
-        license: FFmpegLicense,
         installPrefix: String,
         sdkPath: (String) -> String = ::xcrunSdkPath,
         ndkToolchainBin: () -> File = ::ndkToolchainBin,
@@ -282,9 +254,6 @@ open class BuildFFmpegTask : BuildStep() {
         compatInclude: File? = null,
         hardwareIncludes: List<File> = emptyList(),
     ): List<String> {
-        require(license != FFmpegLicense.GPL) {
-            if (target.isMobileApple) IOS_GPL_REFUSAL else LGPL_ONLY_REFUSAL
-        }
         val profileArgs = when {
             target.isAndroid -> androidArgs(target, ndkToolchainBin())
             target.isMobileApple -> mobileAppleArgs(target, sdkPath)
@@ -361,68 +330,17 @@ open class BuildFFmpegTask : BuildStep() {
     }
 
     /**
-     * Copy the third-party static archives FFmpeg was linked against into the vendored tree's
-     * `lib/`, so `native-libs/<license>/<target>` is self-contained and has exactly the layout the
-     * published release zip does.
-     *
-     * Since the portable profiles this means the cross-built archives from the deps trees:
-     * `libdav1d.a`, and `libopus.a` and `libmp3lame.a` since #220, all mandatory in every bake.
-     * `make install` only installs FFmpeg's own libraries, so without this copy the tree links
-     * only on the machine that baked the deps.
+     * Copies the static archives of the bundled libraries into the `lib/` of the tree, so
+     * `native-libs/lgpl/<target>` is self-contained and has exactly the layout the published release
+     * zip does. `make install` installs only FFmpeg's own libraries, so without this copy the tree
+     * links only on the machine that baked the deps.
      */
-    private fun bundleThirdPartyArchives(target: TargetTriple, license: FFmpegLicense, outputDir: File) {
-        val wanted = StaticLinkFlags.thirdPartyArchives(target, license)
-        if (wanted.isEmpty()) return
-
-        val libDir = outputDir.resolve("lib").also { it.mkdirs() }
-        val searchDirs = thirdPartySearchDirs(target).filter { it.isDirectory }
-        val missing = mutableListOf<String>()
-        wanted.forEach { archive ->
-            if (libDir.resolve(archive).isFile) return@forEach
-            val found = searchDirs.map { it.resolve(archive) }.firstOrNull { it.isFile }
-            if (found == null) missing += archive else found.copyTo(libDir.resolve(archive), overwrite = true)
+    private fun bundleThirdPartyArchives(deps: Map<String, File>, libDir: File) {
+        deps.forEach { (name, root) ->
+            val archive = BUNDLED_ARCHIVES.getValue(name)
+            root.resolve("lib/$archive").copyTo(libDir.resolve(archive), overwrite = true)
         }
-        if (missing.isEmpty()) {
-            logger.lifecycle("[KiteFFmpeg] bundled ${wanted.size} third-party static archives into $libDir")
-            return
-        }
-
-        // Some package managers ship a few of these as shared libraries only. Homebrew's svt-av1
-        // is the standing example. A dev build can still link against the host's dylib, so warn
-        // rather than block; a build destined for a Release asset cannot, so make it fatal there.
-        val explanation =
-            "These static third-party archives are not installed on this machine: " +
-                "${missing.joinToString()}.\n" +
-                "They are linked INTO libavcodec.a. Searched: ${searchDirs.joinToString()}.\n" +
-                "Their package likely ships shared libraries only; the fix is to build those " +
-                "dependencies statically from source. Never substitute the shared library into " +
-                "the tree, which silently stops it being self-contained."
-        if (requireSelfContained.getOrElse(false)) {
-            throw BuildFailure(
-                "$explanation\n" +
-                    "KITEFFMPEG_FFMPEG_SELF_CONTAINED=true was set (a distributable build), so " +
-                    "this is fatal: the resulting zip would not link on a consumer's machine.",
-            )
-        }
-        logger.warn(
-            "warning: [KiteFFmpeg] $outputDir is NOT self-contained.\n" +
-                "$explanation\n" +
-                "Local builds link these from the host instead, which is fine for development. " +
-                "Set KITEFFMPEG_FFMPEG_SELF_CONTAINED=true to make this a hard failure.",
-        )
-    }
-
-    /** Where the static archives live: the cross-built deps tree, nothing host-managed. */
-    private fun thirdPartySearchDirs(target: TargetTriple): List<File> = bundledDeps(target).map { name ->
-        outputDir.get().asFile.parentFile.parentFile.resolve("deps/${target.dirName}/$name/lib")
-    } + when (target) {
-        TargetTriple.LinuxX64 -> listOf(
-            File("/usr/lib/x86_64-linux-gnu"), File("/usr/lib"), File("/usr/local/lib"),
-        )
-        TargetTriple.LinuxArm64 -> listOf(
-            File("/usr/lib/aarch64-linux-gnu"), File("/usr/lib"), File("/usr/local/lib"),
-        )
-        else -> emptyList()
+        logger.lifecycle("[KiteFFmpeg] bundled ${deps.size} third-party static archives into $libDir")
     }
 
     /**
@@ -480,8 +398,8 @@ open class BuildFFmpegTask : BuildStep() {
             val compiler = listOf(tools.clang, "-target", tools.triple, "--sysroot=${tools.sysroot}")
             val objectFile = root.resolve("kiteffmpeg_va.o")
             val archive = root.resolve("lib/${VaapiShim.ARCHIVE}").also { it.parentFile.mkdirs() }
-            runIn(root, VaapiShim.compileCommand(compiler, root.resolve("include"), source, objectFile))
-            runIn(root, listOf(tools.ar, "rcs", archive.absolutePath, objectFile.absolutePath))
+            runIn("build", root, VaapiShim.compileCommand(compiler, root.resolve("include"), source, objectFile))
+            runIn("build", root, listOf(tools.ar, "rcs", archive.absolutePath, objectFile.absolutePath))
             val pkgconfig = root.resolve("lib/pkgconfig").also { it.mkdirs() }
             listOf("libva", "libva-drm").forEach { module ->
                 pkgconfig.resolve("$module.pc").writeText(VaapiShim.pkgConfig(module, version))
@@ -712,9 +630,7 @@ open class BuildFFmpegTask : BuildStep() {
     )
 
     private fun konanCrossTools(target: TargetTriple): KonanTools {
-        val konanRoot = System.getenv("KONAN_DATA_DIR")?.let(::File)
-            ?: File(System.getProperty("user.home"), ".konan")
-        val dependencies = konanRoot.resolve("dependencies")
+        val dependencies = konanDataDir().resolve("dependencies")
         require(dependencies.isDirectory) {
             "No konan dependencies at ${dependencies.absolutePath}. They arrive with the " +
                 "Kotlin/Native distribution, so a build that has already compiled Kotlin/Native " +
@@ -952,18 +868,6 @@ open class BuildFFmpegTask : BuildStep() {
         ) + encodeArgs + appleHwaccelDecodeArgs(macos = false) + crossArgs
     }
 
-    /** Resolves an Apple SDK sysroot via `xcrun`, so the path tracks the installed Xcode. */
-    private fun xcrunSdkPath(sdkName: String): String {
-        val proc = ProcessBuilder("xcrun", "--sdk", sdkName, "--show-sdk-path")
-            .redirectErrorStream(true)
-            .start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        check(proc.waitFor() == 0 && output.isNotEmpty()) {
-            "xcrun --sdk $sdkName --show-sdk-path failed: $output"
-        }
-        return output
-    }
-
     /**
      * Android profile: LGPL (no `--enable-gpl`, no third-party libs), NDK clang toolchain,
      * MediaCodec hardware video encode/decode. `--enable-jni` is required by the MediaCodec
@@ -1011,47 +915,6 @@ open class BuildFFmpegTask : BuildStep() {
             // the same nasm the dav1d build already needs, and 32-bit ARM builds its NEON with the
             // NDK's clang. FFmpeg picks its NEON functions at run time, from the CPU it finds.
             (cpu?.let { listOf("--cpu=$it") } ?: emptyList())
-    }
-
-    private fun ndkToolchainBin(): File {
-        val fromEnv = sequenceOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME")
-            .mapNotNull { System.getenv(it) }
-            .map(::File)
-            .firstOrNull { it.isDirectory }
-        val ndk = fromEnv ?: run {
-            val sdkNdk = File(System.getProperty("user.home"), "Library/Android/sdk/ndk")
-                .takeIf { it.isDirectory }
-                ?: File(System.getProperty("user.home"), "Android/Sdk/ndk").takeIf { it.isDirectory }
-            sdkNdk?.let(::newestNdk)
-                ?: error(
-                    "Android NDK not found. Set ANDROID_NDK_HOME or install one via the SDK manager."
-                )
-        }
-        val prebuilt = ndk.resolve("toolchains/llvm/prebuilt")
-        val hostDir = prebuilt.listFiles { f: File -> f.isDirectory }?.firstOrNull()
-            ?: error("No prebuilt toolchain under $prebuilt")
-        return hostDir.resolve("bin")
-    }
-
-    /** Runs [command] in [workDir] and logs its output. [capture], when given, also keeps each line. */
-    private fun runIn(
-        workDir: File,
-        command: List<String>,
-        env: Map<String, String> = emptyMap(),
-        capture: MutableList<String>? = null,
-    ) {
-        logger.lifecycle("[KiteFFmpeg build] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines ->
-            lines.forEach { line ->
-                logger.lifecycle("  $line")
-                capture?.add(line)
-            }
-        }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     /**
@@ -1212,15 +1075,6 @@ open class BuildFFmpegTask : BuildStep() {
                 ?.trim('"', '\'')
                 ?.takeIf { it.isNotEmpty() }
 
-
-        /** Reads `LIBAVUTIL_VERSION_MAJOR` out of a vendored `libavutil/version.h`, or null. */
-        fun readVendoredAvutilMajor(versionHeaderText: String): Int? =
-            Regex("""^\s*#define\s+LIBAVUTIL_VERSION_MAJOR\s+(\d+)""", RegexOption.MULTILINE)
-                .find(versionHeaderText)
-                ?.groupValues
-                ?.get(1)
-                ?.toIntOrNull()
-
         /**
          * The `CONFIG_*` macros that configure must set to 1 for [target]. configure turns off a
          * component whose header check fails and says nothing, so the bake reads
@@ -1279,9 +1133,6 @@ open class BuildFFmpegTask : BuildStep() {
                 .findAll(configComponents).map { it.groupValues[1] }.toSet()
             return required.filter { it !in enabled }
         }
-
-        /** Homebrew's prefix on Apple silicon; Intel Macs use /usr/local (override via the property). */
-        const val DEFAULT_HOMEBREW_PREFIX = "/opt/homebrew"
 
         /** The libraries built into `native-libs/deps/<target>/<name>` and bundled into every tree. */
         val BUNDLED_DEPS: List<String> = listOf("dav1d", "opus", "lame")

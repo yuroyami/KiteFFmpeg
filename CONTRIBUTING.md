@@ -156,8 +156,7 @@ tier at the step named in its output, and `--dry-run` prints the commands only.
 ./scripts/check-gate.sh tier1
 ```
 
-It runs `./kotlin check cinteropCoupling` and `./kotlin do checkFFmpegRecipes`, the deleted-surface check,
-the JNI source-discipline check, the plain C build and its suites, and the em dash scan.
+It runs `./kotlin do checkFFmpegRecipes`, the JNI source-discipline check, the plain C build and its suites, and the em dash scan.
 
 Tier 1 cannot catch data races, wrong-architecture archives, cinterop surface changes,
 real-media regressions, or anything about a target it did not build. It does catch a vendored
@@ -173,7 +172,7 @@ platform folder (`src@<platform>` or `test@<platform>`).
 
 Tier 2 is Tier 1 plus a build of every platform and the `abi` and `klibAbi` checks (see
 [Binary compatibility](#binary-compatibility)), the wasm binding and release target mirrors, the
-JNI registration and FFmpeg release pin checks, the dependency hygiene script, host cinterop and the klib metadata diff,
+JNI registration and FFmpeg release pin checks, the dependency hygiene script, the check that the cinterop klib binds helpers only,
 the build logic tests, the interpose, AddressSanitizer and ThreadSanitizer C runs, the symbol
 audit, the corpus replay, the macOS arm64 tests, the JVM tests with the JNI boundary harness, the
 comparison of the JVM and macOS codec contract transcripts, the end-to-end transcode, and

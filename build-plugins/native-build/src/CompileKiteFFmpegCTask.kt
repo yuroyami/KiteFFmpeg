@@ -13,9 +13,7 @@ import java.io.File
  * `static inline` C inside `ffmpeg.def`. Text in a def file has no translation unit, so it had no
  * object file, no sanitizer run, no coverage and no test other than whatever Kotlin happened to
  * call. Compiling it here gives it all of those and gives the helpers real
- * external linkage, which is what the metadata differential of
- * `native/kitecodec-c/scripts/klib-metadata-diff.sh` measures as one added
- * `@kotlinx/cinterop/internal/CCall.Direct` annotation per helper.
+ * external linkage, so cinterop binds each one with a direct call.
  *
  * **Why the compiler is konan's and not Apple's.** The archive is embedded in a klib and is linked
  * into whatever the consumer builds by Kotlin/Native's own linker. Using the compiler
@@ -73,8 +71,7 @@ open class CompileKiteFFmpegCTask(
      * frozen expectation, one byte different from a forced recompile's truth. These files are what
      * the frozen `LIB*_VERSION_INT` macros and the identity report actually read, so their content
      * is a real input; a listed file that does not exist (a library without `version_major.h`)
-     * contributes nothing and is fine. `klib-metadata-diff.sh`'s two-bakings assertion is the
-     * backstop that reads both halves of the built klib and refuses a disagreement.
+     * contributes nothing and is fine.
      */
     val ffmpegVersionHeaders = ConfigurableFileCollection()
 
@@ -118,8 +115,6 @@ open class CompileKiteFFmpegCTask(
     val outputDir = DirectoryProperty()
 
     init {
-        group = "kiteffmpeg"
-        description = "Compile the FFmpeg helper layer into a static archive for one Kotlin/Native target."
         llvmPackageName.convention(DEFAULT_LLVM_PACKAGE)
     }
 
@@ -236,23 +231,6 @@ open class CompileKiteFFmpegCTask(
             standardOutput = stdout
         }
         return stdout.toString().trim()
-    }
-
-    /**
-     * Resolves an Apple SDK sysroot. Called from [compile] only, never while the build reads its
-     * configuration.
-     */
-    private fun xcrunSdkPath(sdkName: String): String {
-        val stdout = ByteArrayOutputStream()
-        execOperations.exec {
-            commandLine("xcrun", "--sdk", sdkName, "--show-sdk-path")
-            standardOutput = stdout
-        }
-        val path = stdout.toString().trim()
-        if (path.isEmpty() || !File(path).isDirectory) {
-            throw BuildFailure("xcrun --sdk $sdkName --show-sdk-path returned '$path', which is not a directory.")
-        }
-        return path
     }
 
     /**

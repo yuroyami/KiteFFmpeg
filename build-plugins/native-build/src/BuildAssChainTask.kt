@@ -34,10 +34,6 @@ open class BuildAssChainTask : BuildStep() {
 
     val vendorDir = DirectoryProperty()
 
-    /** Each checkout's pin, the commit it holds and a digest of any change in it. */
-    val sourceState: String
-        get() = sourcesState(vendorDir.get().asFile)
-
     /**
      * Committed patches from `native/patches/libass`, applied in name order to the scratch copy of
      * libass, exactly as `BuildFFmpegTask` applies its own. Content-tracked, so editing one rebuilds.
@@ -45,11 +41,6 @@ open class BuildAssChainTask : BuildStep() {
     val sourcePatches = ConfigurableFileCollection()
 
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile the libass chain (fribidi, freetype, harfbuzz, libass) for one target."
-    }
 
     fun run() {
         val target = target.get()
@@ -85,9 +76,9 @@ open class BuildAssChainTask : BuildStep() {
                 // dependencies; the built-in option reaches them either way.
                 setup.add("-Dpkg_config_path=${pkgconfig.absolutePath}")
                 cross?.let { setup.addAll(listOf("--cross-file", it.absolutePath)) }
-                runIn(source, setup, env)
-                runIn(build, listOf(ninja), env)
-                runIn(build, listOf(ninja, "install"), env)
+                runIn("ass-chain", source, setup, env)
+                runIn("ass-chain", build, listOf(ninja), env)
+                runIn("ass-chain", build, listOf(ninja, "install"), env)
             }
 
             // -Dbin=false: fribidi's command-line tools are no use to a static chain anywhere, and
@@ -163,12 +154,12 @@ open class BuildAssChainTask : BuildStep() {
         val source = scratch.resolve("src-libass")
         copyTreeKeepingExecutableBits(vendor.resolve("libass"), source)
         val patches = BuildFFmpegTask.orderedPatches(sourcePatches.files)
-        patches.forEach { patch -> runIn(source, BuildFFmpegTask.patchCommand(patch), env) }
+        patches.forEach { patch -> runIn("ass-chain", source, BuildFFmpegTask.patchCommand(patch), env) }
         // CFLAGS set on purpose: unset, autoconf's AC_PROG_CC picks "-g -O2", so every libass
         // object carried DWARF that each library linked from the chain inherited, a third of the
         // published Android adapter (#191). The meson members build with --buildtype release.
         val fullEnv = env + toolchainEnv(target, scratch) + ("CFLAGS" to LIBASS_CFLAGS)
-        runIn(source, listOf("autoreconf", "-ivf"), fullEnv)
+        runIn("ass-chain", source, listOf("autoreconf", "-ivf"), fullEnv)
         val configure = mutableListOf(
             source.resolve("configure").absolutePath,
             "--prefix=${install.absolutePath}",
@@ -183,9 +174,9 @@ open class BuildAssChainTask : BuildStep() {
         }
         hostTripleFor(target)?.let { configure += "--host=$it" }
         val build = scratch.resolve("build-libass").also(File::mkdirs)
-        runIn(build, configure, fullEnv)
-        runIn(build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), fullEnv)
-        runIn(build, listOf("make", "install"), fullEnv)
+        runIn("ass-chain", build, configure, fullEnv)
+        runIn("ass-chain", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), fullEnv)
+        runIn("ass-chain", build, listOf("make", "install"), fullEnv)
         BuildFFmpegTask.writePatchEvidence(patches, install.toPath(), LIBASS_PATCH_EVIDENCE, "libass")
     }
 
@@ -276,23 +267,6 @@ open class BuildAssChainTask : BuildStep() {
                 "ftver.rc for every windows host. Put `llvm-windres` on PATH (an Android NDK's " +
                 "llvm toolchain ships one, so does Homebrew's llvm formula).",
         )
-    }
-
-    /**
-     * Copies a checkout into the scratch tree WITH its executable bits intact.
-     *
-     * `File.copyRecursively` drops permissions, which stays invisible until a build actually
-     * executes one of the copied files. libass is where it surfaces: its x86 assembly path runs
-     * `ltnasm.sh` through libtool and dies with "Permission denied". Nothing caught this before
-     * because no x86 chain target had ever been built here; the Apple and Android arm64 targets
-     * never enter `libass/x86` at all.
-     */
-    private fun copyTreeKeepingExecutableBits(from: File, to: File) {
-        from.copyRecursively(to, overwrite = true)
-        from.walkTopDown().forEach { original ->
-            if (!original.isFile || !original.canExecute()) return@forEach
-            to.resolve(original.relativeTo(from).path).setExecutable(true)
-        }
     }
 
     /** CC/CXX/AR/RANLIB for autotools cross builds; empty for the host. */
@@ -504,48 +478,6 @@ ${windres?.let { "                windres = '$it'\n" } ?: ""}
         return listOf("-arch", arch, "-isysroot", xcrunSdkPath(sdkName), minFlag)
     }
 
-    private fun ndkToolchainBin(): File {
-        val fromEnv = sequenceOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME")
-            .mapNotNull { System.getenv(it) }
-            .map(::File)
-            .firstOrNull { it.isDirectory }
-        val ndk = fromEnv ?: run {
-            val sdkNdk = File(System.getProperty("user.home"), "Library/Android/sdk/ndk")
-                .takeIf { it.isDirectory }
-                ?: File(System.getProperty("user.home"), "Android/Sdk/ndk").takeIf { it.isDirectory }
-            sdkNdk?.let(::newestNdk)
-                ?: throw BuildFailure("Android NDK not found. Set ANDROID_NDK_HOME or install one via the SDK manager.")
-        }
-        val prebuilt = ndk.resolve("toolchains/llvm/prebuilt")
-        val hostDir = prebuilt.listFiles { f: File -> f.isDirectory }?.firstOrNull()
-            ?: throw BuildFailure("No prebuilt toolchain under $prebuilt")
-        return hostDir.resolve("bin")
-    }
-
-    private fun xcrunSdkPath(sdkName: String): String {
-        val proc = ProcessBuilder("xcrun", "--sdk", sdkName, "--show-sdk-path")
-            .redirectErrorStream(true).start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        check(proc.waitFor() == 0 && output.isNotEmpty()) { "xcrun --sdk $sdkName --show-sdk-path failed: $output" }
-        return output
-    }
-
-    private fun which(tool: String): String? =
-        System.getenv("PATH").orEmpty().split(File.pathSeparator)
-            .map { File(it, tool) }
-            .firstOrNull { it.canExecute() }
-            ?.absolutePath
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg ass-chain] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
-    }
-
     companion object {
         /** libass's C flags: optimised, without debug info, as the meson members of the chain (#191). */
         const val LIBASS_CFLAGS: String = "-O2"
@@ -615,11 +547,6 @@ ${windres?.let { "                windres = '$it'\n" } ?: ""}
                         "has to be its pinned commit and nothing else.",
                 )
             }
-        }
-
-        /** One line per checkout of [SOURCES] under [vendor]: its pin and what it holds. */
-        fun sourcesState(vendor: File): String = SOURCES.joinToString("\n") { source ->
-            "${source.name} ${source.commit}: ${VendoredCheckout.state(vendor.resolve(source.name))}"
         }
     }
 }

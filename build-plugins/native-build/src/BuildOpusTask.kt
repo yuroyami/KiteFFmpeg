@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.io.File
 import java.nio.file.Files
 
 /**
@@ -22,16 +21,7 @@ open class BuildOpusTask : BuildStep() {
     /** `vendor/opus/<file name of [SOURCE]>`. */
     val sourceTarball = RegularFileProperty()
 
-    /** The tarball's SHA-256, or `absent`, from [VendoredTarball.state]. */
-    val sourceState: String
-        get() = VendoredTarball.state(sourceTarball.get().asFile)
-
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile libopus as a static library for the given target."
-    }
 
     fun run() {
         val target = target.get()
@@ -60,9 +50,9 @@ open class BuildOpusTask : BuildStep() {
             )
             // The macOS floor rides the environment, as in the dav1d build.
             val env = BuildFFmpegTask.macosDeploymentEnv(target)
-            runIn(source, withCross, env)
-            runIn(build, listOf(ninja), env)
-            runIn(build, listOf(ninja, "install"), env)
+            runIn("opus", source, withCross, env)
+            runIn("opus", build, listOf(ninja), env)
+            runIn("opus", build, listOf(ninja, "install"), env)
 
             check(install.resolve("lib/libopus.a").isFile) { "meson install produced no lib/libopus.a under $install" }
             output.deleteRecursively()
@@ -78,22 +68,6 @@ open class BuildOpusTask : BuildStep() {
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
-    }
-
-    private fun which(tool: String): String? =
-        System.getenv("PATH").orEmpty().split(File.pathSeparator)
-            .map { File(it, tool) }
-            .firstOrNull { it.canExecute() }
-            ?.absolutePath
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg opus] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {

@@ -14,8 +14,6 @@ import java.security.MessageDigest
  */
 object FFmpegInterop {
 
-    const val DEFINITION_NAME: String = "ffmpeg.def"
-
     fun writeDefinition(
         vendoredTemplate: File,
         systemTemplate: File,
@@ -151,6 +149,15 @@ object FFmpegInterop {
         definition.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.startsWith("staticLibraries") && '=' in it }
+            ?.substringAfter('=')
+            ?.split(Regex("\\s+"))
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+    /** The flags on the `linkerOpts.<family>` line of a definition, where a family is `osx`, `linux`, `mingw` and so on. */
+    fun linkerFlags(definition: String, family: String): List<String> =
+        definition.lineSequence()
+            .firstOrNull { it.substringBefore('=').trim() == "linkerOpts.$family" && '=' in it }
             ?.substringAfter('=')
             ?.split(Regex("\\s+"))
             ?.filter { it.isNotEmpty() }

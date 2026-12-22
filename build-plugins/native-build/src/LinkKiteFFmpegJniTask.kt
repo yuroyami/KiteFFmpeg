@@ -101,9 +101,7 @@ class KonanJniLinkTools(val clang: String, val flags: List<String>)
  * drop older distributions. Windows links against konan's MinGW sysroot the same way.
  */
 fun konanJniLinkTools(konanTarget: String): KonanJniLinkTools {
-    val konanRoot = System.getenv("KONAN_DATA_DIR")?.let(::File)
-        ?: File(System.getProperty("user.home"), ".konan")
-    val dependencies = konanRoot.resolve("dependencies")
+    val dependencies = konanDataDir().resolve("dependencies")
     val llvmBin = CompileKiteFFmpegCTask.resolveLlvmBinDir(
         dependencies,
         CompileKiteFFmpegCTask.DEFAULT_LLVM_PACKAGE,

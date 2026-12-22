@@ -131,30 +131,4 @@ internal object MesonCrossFile {
         file.writeText(text)
         return file
     }
-
-    private fun ndkToolchainBin(): File {
-        val fromEnv = sequenceOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME")
-            .mapNotNull { System.getenv(it) }
-            .map(::File)
-            .firstOrNull { it.isDirectory }
-        val ndk = fromEnv ?: run {
-            val sdkNdk = File(System.getProperty("user.home"), "Library/Android/sdk/ndk")
-                .takeIf { it.isDirectory }
-                ?: File(System.getProperty("user.home"), "Android/Sdk/ndk").takeIf { it.isDirectory }
-            sdkNdk?.let(::newestNdk)
-                ?: throw BuildFailure("Android NDK not found. Set ANDROID_NDK_HOME or install one via the SDK manager.")
-        }
-        val prebuilt = ndk.resolve("toolchains/llvm/prebuilt")
-        val hostDir = prebuilt.listFiles { f: File -> f.isDirectory }?.firstOrNull()
-            ?: throw BuildFailure("No prebuilt toolchain under $prebuilt")
-        return hostDir.resolve("bin")
-    }
-
-    private fun xcrunSdkPath(sdkName: String): String {
-        val proc = ProcessBuilder("xcrun", "--sdk", sdkName, "--show-sdk-path")
-            .redirectErrorStream(true).start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        check(proc.waitFor() == 0 && output.isNotEmpty()) { "xcrun --sdk $sdkName --show-sdk-path failed: $output" }
-        return output
-    }
 }

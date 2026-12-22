@@ -35,7 +35,6 @@ class VideoEncoderRecipeTest {
         }
         return task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             sdkPath = { "/SDK/$it" },
             ndkToolchainBin = { bin.toFile() },
@@ -124,19 +123,14 @@ class VideoEncoderRecipeTest {
         desktop.forEach { target ->
             assertEquals(
                 listOf("libdav1d.a", "libopus.a", "libmp3lame.a", "libvpx.a"),
-                StaticLinkFlags.thirdPartyArchives(target, FFmpegLicense.LGPL).take(4),
-                target.dirName,
-            )
-            assertEquals(
-                listOf("-ldav1d", "-lopus", "-lmp3lame", "-lvpx"),
-                StaticLinkFlags.forTarget(target, FFmpegLicense.LGPL, isStaticVendored = true).take(4),
+                StaticLinkFlags.bundledArchives(target).take(4),
                 target.dirName,
             )
         }
         mobile.forEach { target ->
             assertEquals(
                 listOf("libdav1d.a", "libopus.a", "libmp3lame.a"),
-                StaticLinkFlags.thirdPartyArchives(target, FFmpegLicense.LGPL),
+                StaticLinkFlags.bundledArchives(target),
                 target.dirName,
             )
         }

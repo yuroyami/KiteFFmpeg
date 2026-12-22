@@ -103,8 +103,6 @@ jobs:
         run: bash .github/scripts/fetch-pinned-tarballs.sh
       # The bake builds dav1d first since FFmpeg was embedded, so one command builds both.
       - name: Build FFmpeg (NDK, dav1d inside)
-        env:
-          KITEFFMPEG_FFMPEG_SELF_CONTAINED: true
         run: |
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           # `do` is a command of the kotlin script here, not the shell keyword.
@@ -154,11 +152,7 @@ jobs:
       - name: Fetch the pinned release tarballs
         run: bash .github/scripts/fetch-pinned-tarballs.sh
       # The bake builds dav1d first since FFmpeg was embedded, so one command builds both.
-      # KITEFFMPEG_FFMPEG_SELF_CONTAINED=true: a Release asset must link on a machine that has
-      # nothing installed; with the portable profile the only bundleable archive is dav1d itself.
       - name: Build FFmpeg (dav1d inside)
-        env:
-          KITEFFMPEG_FFMPEG_SELF_CONTAINED: true
         run: |
           # `do` is a command of the kotlin script here, not the shell keyword.
           # shellcheck disable=SC1010
@@ -210,8 +204,6 @@ jobs:
       # The bake builds dav1d first since FFmpeg was embedded, so one command builds both
       # (dav1d cross-compiles with the same konan toolchain).
       - name: Build FFmpeg (dav1d inside)
-        env:
-          KITEFFMPEG_FFMPEG_SELF_CONTAINED: true
         run: |
           # `do` is a command of the kotlin script here, not the shell keyword.
           # shellcheck disable=SC1010

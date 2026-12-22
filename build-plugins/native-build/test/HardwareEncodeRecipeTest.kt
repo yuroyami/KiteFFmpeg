@@ -39,7 +39,6 @@ class HardwareEncodeRecipeTest {
         }
         return task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             sdkPath = { "/SDK/$it" },
             ndkToolchainBin = { bin.toFile() },
@@ -142,10 +141,8 @@ class HardwareEncodeRecipeTest {
 
     @Test
     fun everyWindowsLinkNamesTheMediaFoundationGuidLibrary() {
-        val native = StaticLinkFlags.forTarget(TargetTriple.MingwX64, FFmpegLicense.LGPL, isStaticVendored = true)
+        val native = FFmpegInterop.linkerFlags(repoRoot.resolve("kiteffmpeg/interop/ffmpeg.def").readText(), "mingw")
         assertTrue("-lmfuuid" in native, native.toString())
-        val def = repoRoot.resolve("kiteffmpeg/interop/ffmpeg.def").readLines().single { it.startsWith("linkerOpts.mingw") }
-        assertTrue(" -lmfuuid" in def, def)
         val windows = LinkKiteFFmpegJniTask.DESKTOP_JNI_RECIPES.single { it.isWindows }
         val jni = LinkKiteFFmpegJniTask.desktopLinkFlags(windows, emptyList(), emptyList())
         listOf("-lmfuuid", "-lstrmiids").forEach { assertTrue(it in jni, "the Windows JNI link lacks $it: $jni") }

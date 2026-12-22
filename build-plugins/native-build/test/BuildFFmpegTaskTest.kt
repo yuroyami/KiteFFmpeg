@@ -147,7 +147,6 @@ class BuildFFmpegTaskTest {
 
             val arm64 = task.configureArguments(
                 target = TargetTriple.AndroidArm64,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install-arm64",
                 dav1dRoot = java.io.File("/stub/dav1d"),
                 lameRoot = java.io.File("/stub/lame"),
@@ -155,7 +154,6 @@ class BuildFFmpegTaskTest {
             )
             val x64 = task.configureArguments(
                 target = TargetTriple.AndroidX64,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install-x64",
                 dav1dRoot = java.io.File("/stub/dav1d"),
                 lameRoot = java.io.File("/stub/lame"),
@@ -198,7 +196,6 @@ class BuildFFmpegTaskTest {
 
         val device = task.configureArguments(
             target = TargetTriple.IosArm64,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -206,7 +203,6 @@ class BuildFFmpegTaskTest {
         )
         val simulator = task.configureArguments(
             target = TargetTriple.IosSimulatorArm64,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -261,18 +257,19 @@ class BuildFFmpegTaskTest {
             ),
             simulator,
         )
+    }
 
-        val refusal = assertFailsWith<IllegalArgumentException> {
-            task.configureArguments(
-                target = TargetTriple.IosArm64,
-                license = FFmpegLicense.GPL,
-                installPrefix = "/must-not-resolve",
-                dav1dRoot = java.io.File("/stub/dav1d"),
-                lameRoot = java.io.File("/stub/lame"),
-                sdkPath = { error("GPL refusal must happen before SDK resolution") },
-            )
+    /** This project bakes LGPL only (2026-08-21), and the task says so before it reads anything. */
+    @Test
+    fun aGplBakeIsRefusedOnEveryTarget() {
+        TargetTriple.entries.forEach { target ->
+            val task = BuildFFmpegTask().apply {
+                this.target.set(target)
+                license.set(FFmpegLicense.GPL)
+            }
+            val refusal = assertFailsWith<IllegalArgumentException> { task.run() }
+            assertEquals(if (target.isMobileApple) IOS_GPL_REFUSAL else LGPL_ONLY_REFUSAL, refusal.message, target.dirName)
         }
-        assertEquals(IOS_GPL_REFUSAL, refusal.message)
     }
 
     /**
@@ -284,7 +281,6 @@ class BuildFFmpegTaskTest {
         val task = BuildFFmpegTask().apply { name = "ffmpeg" }
         fun arguments(target: TargetTriple) = task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -314,19 +310,6 @@ class BuildFFmpegTaskTest {
             ) + tail,
             arguments(TargetTriple.TvosSimulatorArm64),
         )
-        listOf(TargetTriple.TvosArm64, TargetTriple.TvosSimulatorArm64).forEach { target ->
-            val refusal = assertFailsWith<IllegalArgumentException> {
-                task.configureArguments(
-                    target = target,
-                    license = FFmpegLicense.GPL,
-                    installPrefix = "/must-not-resolve",
-                    dav1dRoot = java.io.File("/stub/dav1d"),
-                    lameRoot = java.io.File("/stub/lame"),
-                    sdkPath = { error("GPL refusal must happen before SDK resolution") },
-                )
-            }
-            assertEquals(IOS_GPL_REFUSAL, refusal.message)
-        }
     }
 
     /**
@@ -345,7 +328,6 @@ class BuildFFmpegTaskTest {
         ).forEach { target ->
             val args = task.configureArguments(
                 target = target,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -366,7 +348,6 @@ class BuildFFmpegTaskTest {
             listOf(TargetTriple.AndroidX64, TargetTriple.AndroidArm32).forEach { target ->
                 val args = task.configureArguments(
                     target = target,
-                    license = FFmpegLicense.LGPL,
                     installPrefix = "/scratch/install",
                     dav1dRoot = java.io.File("/stub/dav1d"),
                     lameRoot = java.io.File("/stub/lame"),
@@ -382,7 +363,6 @@ class BuildFFmpegTaskTest {
         assertTrue(
             "--disable-asm" in task.configureArguments(
                 target = TargetTriple.IosX64,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -397,7 +377,6 @@ class BuildFFmpegTaskTest {
 
         fun argumentsFor(target: TargetTriple) = task.configureArguments(
             target = target,
-            license = FFmpegLicense.LGPL,
             installPrefix = "/scratch/install-${target.dirName}",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -491,7 +470,6 @@ class BuildFFmpegTaskTest {
         listOf(TargetTriple.LinuxX64, TargetTriple.LinuxArm64, TargetTriple.MingwX64).forEach { target ->
             val arguments = task.configureArguments(
                 target = target,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
             dav1dRoot = java.io.File("/stub/dav1d"),
             lameRoot = java.io.File("/stub/lame"),
@@ -507,18 +485,6 @@ class BuildFFmpegTaskTest {
             assertTrue("--enable-zlib" in arguments, "zlib is in every sysroot here ($target)")
             assertFalse("--enable-bzlib" in arguments, "no sysroot here carries bzlib ($target)")
             assertFalse("--enable-lzma" in arguments, "no sysroot here carries lzma ($target)")
-            // GPL is refused everywhere since 2026-08-21: this project bakes LGPL only.
-            val refusal = assertFailsWith<IllegalArgumentException> {
-                task.configureArguments(
-                    target = target,
-                    license = FFmpegLicense.GPL,
-                    installPrefix = "/scratch/install",
-            dav1dRoot = java.io.File("/stub/dav1d"),
-            lameRoot = java.io.File("/stub/lame"),
-                    konanBin = ::fakeKonanTools,
-                )
-            }
-            assertEquals(LGPL_ONLY_REFUSAL, refusal.message)
         }
     }
 
@@ -534,7 +500,6 @@ class BuildFFmpegTaskTest {
 
             val arguments = task.configureArguments(
                 target = TargetTriple.AndroidArm64,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
                 dav1dRoot = java.io.File("/stub/dav1d"),
                 lameRoot = java.io.File("/stub/lame"),
@@ -551,9 +516,8 @@ class BuildFFmpegTaskTest {
     }
 
     @Test
-    fun theBundledArchivesAndLinkFlagsRideEveryProfile() {
-        // Every triple bundles libdav1d.a, libopus.a and libmp3lame.a and leads its link set with
-        // their flags: dav1d is the ONLY software AV1 route FFmpeg has, and libopus and LAME are
+    fun everyProfileBundlesTheSameArchives() {
+        // Every triple bundles libdav1d.a, libopus.a and libmp3lame.a: dav1d is the ONLY software AV1 route FFmpeg has, and libopus and LAME are
         // its Opus and MP3 encoders (#220). Since FFmpeg was embedded none is optional. The
         // desktop triples add libvpx.a (#219).
         TargetTriple.entries.forEach { target ->
@@ -562,18 +526,8 @@ class BuildFFmpegTaskTest {
                 if (target == TargetTriple.LinuxX64 || target == TargetTriple.LinuxArm64) listOf("libkiteffmpeg_va.a") else emptyList()
             assertEquals(
                 listOf("libdav1d.a", "libopus.a", "libmp3lame.a") + video,
-                StaticLinkFlags.thirdPartyArchives(target, FFmpegLicense.LGPL),
+                StaticLinkFlags.bundledArchives(target),
                 "$target must bundle exactly dav1d, libopus and LAME, on the desktop libvpx, and on Linux the libva loader",
-            )
-            assertEquals(
-                listOf("-ldav1d", "-lopus", "-lmp3lame") + video.map { "-l" + it.removePrefix("lib").removeSuffix(".a") },
-                StaticLinkFlags.forTarget(target, FFmpegLicense.LGPL, isStaticVendored = true).take(3 + video.size),
-                "$target must name the bundled archives first, before anything that draws from them",
-            )
-            assertEquals(
-                emptyList(),
-                StaticLinkFlags.forTarget(target, FFmpegLicense.LGPL, isStaticVendored = false),
-                "a shared system FFmpeg resolves its own dependencies ($target)",
             )
         }
     }
@@ -590,40 +544,6 @@ class BuildFFmpegTaskTest {
         // Every triple since the full-coverage release (2026-08-22): the release workflow ships a
         // dav1d flavour for each one, so the task must write a cross file for each one.
         assertEquals(TargetTriple.entries.toSet(), BuildDav1dTask.SUPPORTED_TARGETS)
-    }
-
-    @Test
-    fun appleStaticLinkSetsAreExactlyZlibPlusTheMediaFrameworks() {
-        // macOS joined the same portable Apple profile as iOS (2026-08-22), and tvOS joined it too
-        // (#267), so ALL seven Apple triples share one link set: zlib plus the media frameworks.
-        // AudioToolbox is named because every Apple profile requests --enable-audiotoolbox, so the
-        // static archives hold undefined references into it exactly as they do into VideoToolbox.
-        listOf(
-            TargetTriple.IosArm64, TargetTriple.IosSimulatorArm64, TargetTriple.IosX64,
-            TargetTriple.TvosArm64, TargetTriple.TvosSimulatorArm64,
-            TargetTriple.MacosArm64, TargetTriple.MacosX64,
-        ).forEach { target ->
-            // The two macOS triples also bundle the desktop video encoders (#219).
-            // Both Linux triples add the libva loader last (#217).
-            val video = (if (target.isDesktop) listOf("libvpx.a") else emptyList()) +
-                if (target == TargetTriple.LinuxX64 || target == TargetTriple.LinuxArm64) listOf("libkiteffmpeg_va.a") else emptyList()
-            val videoFlags = if (target.isDesktop) listOf("-lvpx") else emptyList()
-            assertEquals(listOf("libdav1d.a", "libopus.a", "libmp3lame.a") + video, StaticLinkFlags.thirdPartyArchives(target, FFmpegLicense.LGPL))
-            assertEquals(emptyList(), StaticLinkFlags.hostFallbackSearchFlags(target, "/host", true))
-            assertEquals(
-                listOf(
-                    "-ldav1d", "-lopus", "-lmp3lame",
-                ) + videoFlags + listOf(
-                    "-lz",
-                    "-framework", "CoreFoundation",
-                    "-framework", "CoreMedia",
-                    "-framework", "CoreVideo",
-                    "-framework", "VideoToolbox",
-                    "-framework", "AudioToolbox",
-                ),
-                StaticLinkFlags.forTarget(target, FFmpegLicense.LGPL, true),
-            )
-        }
     }
 
     @Test
@@ -1192,7 +1112,6 @@ class BuildFFmpegTaskTest {
         fun ccFor(target: TargetTriple): String =
             task.configureArguments(
                 target = target,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
                 dav1dRoot = java.io.File("/stub/dav1d"),
                 lameRoot = java.io.File("/stub/lame"),
@@ -1220,7 +1139,6 @@ class BuildFFmpegTaskTest {
         fun floorIn(target: TargetTriple): String =
             task.configureArguments(
                 target = target,
-                license = FFmpegLicense.LGPL,
                 installPrefix = "/scratch/install",
                 dav1dRoot = java.io.File("/stub/dav1d"),
                 lameRoot = java.io.File("/stub/lame"),

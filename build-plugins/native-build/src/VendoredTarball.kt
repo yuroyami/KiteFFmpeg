@@ -30,9 +30,6 @@ data class PinnedTarball(val name: String, val version: String, val url: String,
 /** Proves that a vendored tarball is the pinned file, and unpacks it. */
 object VendoredTarball {
 
-    /** `absent`, or the SHA-256 of [file]. Never throws, so a task can declare it as an input. */
-    fun state(file: File): String = if (file.isFile) sha256(file) else "absent"
-
     /** Refuses unless [file] exists and has [tarball]'s SHA-256. */
     fun requirePinned(file: File, tarball: PinnedTarball) {
         val path = file.absolutePath

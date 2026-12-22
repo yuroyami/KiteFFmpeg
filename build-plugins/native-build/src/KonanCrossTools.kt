@@ -1,7 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.io.File
-
 /**
  * The konan cross toolchain for one desktop [TargetTriple]: clang, its binutils, the triple and
  * the sysroot Kotlin/Native itself links against.
@@ -79,9 +77,7 @@ internal data class KonanCross(
 
     companion object {
         fun resolve(target: TargetTriple, log: (String) -> Unit): KonanCross {
-            val konanRoot = System.getenv("KONAN_DATA_DIR")?.let(::File)
-                ?: File(System.getProperty("user.home"), ".konan")
-            val dependencies = konanRoot.resolve("dependencies")
+            val dependencies = konanDataDir().resolve("dependencies")
             if (!dependencies.isDirectory) {
                 throw BuildFailure(
                     "No konan dependencies at ${dependencies.absolutePath}. They arrive with the " +

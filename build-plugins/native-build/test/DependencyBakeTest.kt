@@ -68,15 +68,15 @@ class DependencyBakeTest {
             bake.second(repoRoot, target) {}
         }
         assertEquals(listOf("dav1d", "opus", "lame", "vpx"), Bakes.dependencyRecords(repoRoot, target).map { it.substringBefore("-tree=") })
-        val ffmpeg = Bakes.ffmpegTask(repoRoot, target, selfContained = false)
-        val before = Bakes.ffmpegInputs(repoRoot, ffmpeg, selfContained = false)
+        val ffmpeg = Bakes.ffmpegTask(repoRoot, target)
+        val before = Bakes.ffmpegInputs(repoRoot, ffmpeg)
         listOf("dav1d", "opus", "lame", "vpx").forEach { name ->
             val record = tree(name).resolve(BakeStamp.FILE_NAME)
             val kept = record.readText()
             record.writeText(kept.replace("value ", "value new-"))
-            assertNotEquals(before, Bakes.ffmpegInputs(repoRoot, ffmpeg, selfContained = false), "the FFmpeg record ignores a new $name release")
+            assertNotEquals(before, Bakes.ffmpegInputs(repoRoot, ffmpeg), "the FFmpeg record ignores a new $name release")
             record.writeText(kept)
         }
-        assertEquals(before, Bakes.ffmpegInputs(repoRoot, ffmpeg, selfContained = false))
+        assertEquals(before, Bakes.ffmpegInputs(repoRoot, ffmpeg))
     }
 }

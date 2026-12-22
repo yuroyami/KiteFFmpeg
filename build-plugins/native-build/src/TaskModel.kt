@@ -77,11 +77,6 @@ class ConfigurableFileCollection {
 
     fun from(vararg paths: Any): ConfigurableFileCollection = apply { roots.addAll(paths) }
 
-    fun setFrom(vararg paths: Any) {
-        roots.clear()
-        roots.addAll(paths)
-    }
-
     val files: Set<File>
         get() = buildSet { roots.forEach { addRoot(it) } }
 
@@ -106,8 +101,6 @@ class ConfigurableFileCollection {
         }
 
     val isEmpty: Boolean get() = files.isEmpty()
-
-    val asPath: String get() = files.joinToString(File.pathSeparator) { it.absolutePath }
 
     private fun MutableSet<File>.addRoot(root: Any) {
         when (root) {
@@ -138,8 +131,6 @@ object BuildLog {
 /** The base of every build step: a name for messages, a log and a scratch directory. */
 abstract class BuildStep {
     var name: String = this::class.simpleName ?: "build step"
-    var group: String? = null
-    var description: String? = null
     val logger: BuildLog get() = BuildLog
 
     private var scratch: File? = null

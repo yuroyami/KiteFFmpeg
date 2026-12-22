@@ -3,9 +3,9 @@
 # its own JDK, Kotlin/Native and Node, so no job sets up Java or Gradle.
 #
 #   - macOS arm64  → the VENDORED LGPL profile, built from source. This job carries the ratchets
-#                    (public API, cinterop coupling, klib metadata, deleted surface). The vendored
-#                    tree is pinned at n9.1 by the build, so the frozen metadata constants describe
-#                    the FFmpeg the project actually ships.
+#                    (public API, the C surface, the cinterop boundary, the mirrors). The vendored
+#                    tree is pinned at n9.1 by the build, so they describe the FFmpeg the project
+#                    actually ships.
 #   - Linux x64    → the prebuilt static tree from this repo's own companion release. A distro
 #                    FFmpeg cannot work: Ubuntu's libav* .so files need glibc 2.29/2.34, while
 #                    Kotlin/Native links its own 2.19 sysroot, so ld.lld refuses.
@@ -80,11 +80,9 @@ jobs:
           key: kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
           restore-keys: |
             kotlin-toolchain-macos-arm64-
-      # THE VENDORED TREE, not Homebrew. klib-metadata-baseline.txt freezes 24 FFmpeg version
-      # constants down to their micro values, and a pin against the moving Homebrew formula is a
-      # calendar, not a gate. The vendored LGPL tree is pinned at n9.1 by the build, and the
-      # committed baseline matches it with zero drift. FFmpegPaths prefers native-libs/ over any
-      # system install, so building the tree is selecting it.
+      # THE VENDORED TREE, not Homebrew, whose formula moves. The vendored LGPL tree is pinned at
+      # n9.1 by the build. FFmpegPaths prefers native-libs/ over any system install, so building the
+      # tree is selecting it.
       #
       # Same cache key as the vendored-lgpl job, so whichever runs first pays for the build and the
       # other restores it.
@@ -158,31 +156,26 @@ jobs:
       # - abi and klibAbi compare the JVM and klib API with the committed dumps in kiteffmpeg/api, so
       #   a public API change fails here instead of shipping. Re-dump with `./kotlin do updateAbi`
       #   and `./kotlin do updateKlibAbi` after a full build.
-      # - cinteropCoupling recounts the Kotlin-to-FFmpeg coupling and fails when it grew.
       # - wasmBindingMirror regenerates the web binding in memory from signature-baseline.txt and
       #   compares it with the committed copy that compiles.
       # - releaseTargetMirror fails when release-binaries.yml forgets a target of the TargetTriple enum.
       # - jniRegistration and ffmpegRefs check the JNI registration table and the FFmpeg release pins.
-      # check-deleted-surface.sh holds the fifteen deleted ffkmp_ names dead. It needs no build output.
-      - name: Public API baseline + coupling + deleted surface + wasm mirror + dependency hygiene
+      - name: Public API baseline + wasm mirror + dependency hygiene
         run: |
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           ./kotlin build -m kiteffmpeg
-          ./kotlin check abi klibAbi cinteropCoupling wasmBindingMirror releaseTargetMirror jniRegistration ffmpegRefs
-          ./native/kitecodec-c/scripts/check-deleted-surface.sh
+          ./kotlin check abi klibAbi wasmBindingMirror releaseTargetMirror jniRegistration ffmpegRefs
           ./native/kitecodec-jni/scripts/source-discipline.sh
           ./scripts/check-dependency-hygiene.sh
-      # The third ratchet, and the only guard on the cinterop klib: the klib API check covers
-      # kiteffmpeg's own klib, and the cinterop klib holds every FFmpeg binding and every ffkmp_
-      # helper. klib-metadata-diff.sh --check dumps its metadata and fails when it differs from the
-      # committed baseline. Deliberate changes re-baseline with --update in the same commit.
+      # check-klib-opaque.sh fails when the cinterop klib binds anything that is not a KiteFFmpeg
+      # helper. The symbol audit in the identity gate job compares the C surface itself.
       #
       # The archive listing prints what the C helper compile built, per target, so the log says which
       # targets got one. `file` on an ar archive names the format and not the architecture, so the
       # objects are listed too.
-      - name: Cinterop metadata baseline + the C archives that were built
+      - name: Cinterop boundary + the C archives that were built
         run: |
-          ./native/kitecodec-c/scripts/klib-metadata-diff.sh --check
+          ./native/kitecodec-c/scripts/check-klib-opaque.sh
           find build/tasks -path '*_kiteffmpeg_ffmpegInterop*' -name libkitecodec.a | sort | while read -r archive; do
             echo "$archive: $(file -b "$archive")"
           done
@@ -199,8 +192,8 @@ jobs:
           ./kotlin test -m kiteffmpeg -p jvm
           # shellcheck disable=SC1010
           ./kotlin do compareCodecContract
-      # The tests of the build plugins. They cover the coupling ratchet and the C compile task,
-      # including its wrong-architecture refusal.
+      # The tests of the build plugins. They cover the FFmpeg recipes, the link flags and the C
+      # compile task, including its wrong-architecture refusal.
       - name: Build-logic tests
         run: ./kotlin test -m native-build
       - name: Link sample
@@ -266,7 +259,8 @@ jobs:
         run: |
           ./scripts/build-host.sh tsan
           ./scripts/run-c-tests.sh tsan test_strerror_thread test_interrupt test_log test_read_cut
-      # The six kc_ functions must be exported and nothing else new must be, the identity gate's
+      # The archive must export exactly the functions that the headers and signature-baseline.txt
+      # state, the identity gate's
       # undefined symbols must all be on the measured allowlist, and it must be the ONLY unit in the
       # library that writes to a stream: that permission exists for the bypass warning alone.
       - name: Symbol audit of the host archive

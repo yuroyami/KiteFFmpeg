@@ -1,9 +1,57 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class FFmpegInteropTest {
+
+    private val repoRoot = File(checkNotNull(System.getProperty("kiteffmpeg.repo.root"))).canonicalFile
+
+    /** The definition that every published klib is built from. Its flags are the ones of a consumer's link. */
+    private val shipped = repoRoot.resolve("kiteffmpeg/interop/ffmpeg.def").readText()
+
+    /**
+     * Every Apple profile turns on VideoToolbox and AudioToolbox, so the static archives hold undefined
+     * references into the media frameworks, and all three Apple families need the same list.
+     */
+    @Test
+    fun theAppleLinksNameZlibAndTheMediaFrameworks() {
+        val frameworks = listOf("CoreFoundation", "CoreMedia", "CoreVideo", "VideoToolbox", "AudioToolbox")
+        listOf("osx", "ios", "tvos").forEach { family ->
+            assertEquals(listOf("-lz") + frameworks.flatMap { listOf("-framework", it) }, FFmpegInterop.linkerFlags(shipped, family), family)
+        }
+    }
+
+    @Test
+    fun theLinuxAndAndroidLinksNameTheirPlatformLibraries() {
+        assertEquals(listOf("-lz", "-lm", "-ldl", "-lpthread"), FFmpegInterop.linkerFlags(shipped, "linux"))
+        assertEquals(listOf("-lmediandk", "-landroid", "-llog", "-lz"), FFmpegInterop.linkerFlags(shipped, "android"))
+    }
+
+    /**
+     * zlib and iconv are named by their static archives. A plain `-lz -liconv` takes the import
+     * libraries beside them, and every app then needs zlib1.dll and libiconv-2.dll (#186).
+     */
+    @Test
+    fun theWindowsLinkTakesZlibAndIconvFromTheirStaticArchives() {
+        assertEquals(
+            listOf(
+                "-l:libz.a", "-l:libiconv.a",
+                "-lws2_32", "-lbcrypt", "-lsecur32", "-lmfplat", "-lole32", "-lstrmiids", "-lmfuuid", "-luuid",
+            ),
+            FFmpegInterop.linkerFlags(shipped, "mingw"),
+        )
+    }
+
+    /** GNU ld reads the archives left to right, so each one comes before the ones it draws from. */
+    @Test
+    fun theDefinitionEmbedsTheBundledArchivesAfterLibavcodec() {
+        val embedded = FFmpegInterop.staticLibraries(shipped)
+        assertEquals("libkitecodec.a", embedded.first())
+        assertEquals(StaticLinkFlags.BUNDLED_ARCHIVES, embedded.takeLast(StaticLinkFlags.BUNDLED_ARCHIVES.size))
+        assertEquals(BuildFFmpegTask.REQUIRED_LIBS.map { "$it.a" }.toSet(), embedded.drop(1).dropLast(StaticLinkFlags.BUNDLED_ARCHIVES.size).toSet())
+    }
 
     @Test
     fun theAndroidDefinitionEmbedsOnlyTheMergedArchive() {

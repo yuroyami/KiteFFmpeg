@@ -11,9 +11,6 @@ import java.io.File
  */
 object Bakes {
 
-    /** `true` makes a release bake fail when a dependency is not inside the tree as a `.a`. */
-    const val SELF_CONTAINED_ENV: String = "KITEFFMPEG_FFMPEG_SELF_CONTAINED"
-
     /** Where the emscripten LLVM tools are, for the web FFmpeg builds. */
     const val EMSCRIPTEN_LLVM_BIN_ENV: String = "KITEFFMPEG_EMSCRIPTEN_LLVM_BIN"
 
@@ -27,11 +24,9 @@ object Bakes {
     fun selectedLicense(target: TargetTriple): FFmpegLicense =
         if (!target.isAndroid && System.getenv(LICENSE_ENV).equals("gpl", ignoreCase = true)) FFmpegLicense.GPL else FFmpegLicense.LGPL
 
-    val selfContainedRequested: Boolean get() = System.getenv(SELF_CONTAINED_ENV).toBoolean()
-
     val autoBakeRequested: Boolean get() = System.getenv(AUTO_BAKE_ENV).toBoolean()
 
-    fun ffmpegTask(repoRoot: File, target: TargetTriple, selfContained: Boolean = selfContainedRequested): BuildFFmpegTask =
+    fun ffmpegTask(repoRoot: File, target: TargetTriple): BuildFFmpegTask =
         BuildFFmpegTask().apply {
             name = "buildFFmpegFor${target.commandSuffix}"
             this.target.set(target)
@@ -50,7 +45,6 @@ object Bakes {
                 libvaHeaders.set(repoRoot.resolve("vendor/libva/${LibvaHeaders.SOURCE.fileName}"))
                 vaapiShimSource.set(repoRoot.resolve(VaapiShim.SOURCE_PATH))
             }
-            requireSelfContained.set(selfContained)
             sourceDir.set(repoRoot.resolve("vendor/ffmpeg"))
             outputDir.set(repoRoot.resolve("native-libs/${FFmpegLicense.LGPL.dirName}/${target.dirName}"))
         }
@@ -84,16 +78,15 @@ object Bakes {
     fun ffmpeg(
         repoRoot: File,
         target: TargetTriple,
-        selfContained: Boolean = selfContainedRequested,
         kotlinVersion: String = KOTLIN_VERSION,
     ) {
         dav1d(repoRoot, target, kotlinVersion)
         opus(repoRoot, target, kotlinVersion)
         lame(repoRoot, target, kotlinVersion)
         if (target.isDesktop) vpx(repoRoot, target, kotlinVersion)
-        val task = ffmpegTask(repoRoot, target, selfContained)
+        val task = ffmpegTask(repoRoot, target)
         val output = task.outputDir.get().asFile
-        val inputs = ffmpegInputs(repoRoot, task, selfContained)
+        val inputs = ffmpegInputs(repoRoot, task)
         val evidence = output.resolve(BuildFFmpegTask.CONFIGURE_EVIDENCE_RELATIVE_PATH)
         val stale = if (evidence.isFile) {
             BuildFFmpegTask.staleReason(evidence.readText().trim(), task.expectedRecipeFingerprint().toList())
@@ -103,13 +96,7 @@ object Bakes {
         }
         val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" +
             StaticLinkFlags.bundledArchives(target).map { "lib/$it" }
-        // A self-contained bake must have run as one: an older tree may link libraries of the host.
-        val current = stale == null && if (selfContained) {
-            output.resolve(BakeStamp.FILE_NAME).let { it.isFile && it.readText() == inputs }
-        } else {
-            BakeStamp.isCurrent(output, inputs, required, "the FFmpeg tree of ${target.dirName}")
-        }
-        if (current) return
+        if (stale == null && BakeStamp.isCurrent(output, inputs, required, "the FFmpeg tree of ${target.dirName}")) return
         stale?.let { BuildLog.lifecycle("[KiteFFmpeg] baking FFmpeg for ${target.dirName}: $it") }
         ensureKonanSysroot(target.konanTargetName, kotlinVersion)
         task.run()
@@ -117,7 +104,7 @@ object Bakes {
     }
 
     /** The inputs that the bake record of the FFmpeg tree of [task] holds. */
-    fun ffmpegInputs(repoRoot: File, task: BuildFFmpegTask, selfContained: Boolean): String {
+    fun ffmpegInputs(repoRoot: File, task: BuildFFmpegTask): String {
         val target = task.target.get()
         // The bundled libraries are inputs too: a new release of one must reach the tree that
         // carries its archive, and FFmpeg's configure line does not change with it.
@@ -128,8 +115,7 @@ object Bakes {
         ) + desktopBundled(target) + hardwareStampValues(target) + dependencyRecords(repoRoot, target)
         return BakeStamp.inputs(
             task.name,
-            listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get(), "selfContained=$selfContained") +
-                floors(target) + bundled,
+            listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + floors(target) + bundled,
             ffmpegStampFiles(task),
         )
     }
@@ -350,7 +336,7 @@ object Bakes {
     /** What `checkFFmpegRecipes` compares: the recipe each LGPL tree would be baked with now. */
     fun ffmpegRecipeExpectations(repoRoot: File): List<FFmpegRecipeExpectation> =
         TargetTriple.entries.map { target ->
-            val task = ffmpegTask(repoRoot, target, selfContained = false)
+            val task = ffmpegTask(repoRoot, target)
             FFmpegRecipeExpectation(
                 task.name,
                 task.outputDir.get().asFile.absolutePath,

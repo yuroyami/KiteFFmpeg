@@ -15,10 +15,9 @@ directory.
 - `include/kitecodec_abi.h` holds the C ABI version, `KITECODEC_C_ABI_MAJOR` and
   `KITECODEC_C_ABI_MINOR`, and `kc_abi_version()` reports it at run time. The major moves when a
   declaration changes shape, the minor when something is added compatibly.
-- Three committed baselines hold the surface: `exported-symbols-baseline.txt` (the exported names),
-  `signature-baseline.txt` (the declaration shapes) and `klib-metadata-baseline.txt` (what cinterop
-  binds). `scripts/symbol-audit.sh` refuses any change to the first two unless the ABI version
-  rises in the same commit.
+- One committed file states the surface: `signature-baseline.txt`, the declarations of the three
+  public headers. `scripts/symbol-audit.sh` compares the headers, the compiled archive and that file,
+  and refuses to rewrite the file unless the ABI version rises in the same commit.
 
 ## Layout
 
@@ -34,8 +33,7 @@ directory.
 | `scripts/build-host.sh` | Builds the host test binaries for one variant. |
 | `scripts/run-c-tests.sh` | Runs every suite for one variant, or the plain binaries in the `interpose` mode, where allocation counting is required. |
 | `scripts/symbol-audit.sh` | Checks what the compiled archive needs, exports and keeps private, and the declaration shapes. |
-| `scripts/klib-metadata-diff.sh` | Checks the cinterop klib against its baseline and rejects any raw libav binding. |
-| `scripts/check-deleted-surface.sh` | Checks that nothing in this repository, or in a KitePlayer checkout beside it, refers to a helper whose status in `deleted-surface.txt` is deleted. |
+| `scripts/check-klib-opaque.sh` | Rejects any raw libav binding in the cinterop klib. |
 | `scripts/replay-corpus.sh` | Replays every committed fuzz seed through its target under ASan and UBSan. |
 | `scripts/run-fuzz.sh` | Runs the libFuzzer targets. It refuses on a host whose clang has no fuzzer runtime. |
 | `fuzz/` | The fuzz targets, their committed corpus and a README on what is fuzzed and what is not. |
@@ -43,7 +41,6 @@ directory.
 | `tests/interpose_alloc.c` | The allocation interposer, which counts allocations per case. |
 | `tests/test_*.c` | The suites, one binary each. Both scripts find them in this directory, so adding a file adds a suite. |
 | `tests/fake_headers/` | Doctored copies of the private versions header for the identity test, and a stand-in `jni.h` for `test_jni_bridge`, which compiles the JNI units without a JDK. |
-| `coupling-baseline.txt` | The ceilings on direct FFmpeg use from Kotlin, both zero. |
 | `probe/` | `report_offsets.c` and `opener_offsets.c`, which `../../scripts/wasm-report-offsets.sh` uses to state the byte layouts the web binding reads and writes; `wasm_link_probe.c`, a link check of the web archive run by `../../scripts/wasm-link-probe.sh`; and a browser demo page. None is part of a gate. |
 | `build/` | Output. Gitignored. |
 
@@ -108,7 +105,6 @@ There is no make, no cmake and no ninja here. A checkout path can contain `#`, a
 a comment at an unescaped `#`, so the scripts drive clang directly.
 
 ```bash
-./scripts/check-deleted-surface.sh
 ./scripts/build-host.sh plain && ./scripts/run-c-tests.sh plain
 ./scripts/build-host.sh asan  && ./scripts/run-c-tests.sh asan
 ./scripts/build-host.sh tsan  && ./scripts/run-c-tests.sh tsan
@@ -144,9 +140,24 @@ definition parses only the three public headers. The libav headers are private t
 
 ```bash
 (cd ../.. && ./kotlin build -m kiteffmpeg -p macosArm64)
-./scripts/klib-metadata-diff.sh --check  # exits non-zero on any difference
-./scripts/klib-metadata-diff.sh --update # re-baseline after reading and accepting a change
+./scripts/check-klib-opaque.sh
 ```
+
+## Adding a helper
+
+1. Declare it in `include/kitecodec_helpers.h` with `KC_API` and its contract, and define it in the
+   `src/helpers_*.c` file of its subsystem.
+2. Raise `KITECODEC_C_ABI_MINOR` in `include/kitecodec_abi.h`, or the major when a declaration
+   changes shape.
+3. Run `./scripts/symbol-audit.sh --write-signature-baseline`. It reads the headers only.
+4. Run `./kotlin do generateWasmBinding` in the repository root, because the web binding is written
+   from that file.
+5. Add its cases to a suite in `tests/`, and to `tests/test_ownership.c` when it allocates, frees or
+   moves a reference.
+
+`./scripts/symbol-audit.sh` then checks the archive, the headers and the file against each other.
+
+## How a change reaches the klib
 
 Editing a `.c` body reaches the klib because the `ffmpegInterop<Platform>` task of
 `build-plugins/kiteffmpeg-native` takes the C sources as an input. It rebuilds the archive and writes

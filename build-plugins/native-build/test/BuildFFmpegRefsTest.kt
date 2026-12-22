@@ -96,17 +96,6 @@ class BuildFFmpegRefsTest {
         assertNull(BuildFFmpegTask.readWorkflowFFmpegVersion("  FFMPEG_VERSION:\n"))
     }
 
-    @Test
-    fun theAvutilMajorReaderReadsARealHeader() {
-        assertEquals(
-            60,
-            BuildFFmpegTask.readVendoredAvutilMajor(
-                "#define LIBAVUTIL_VERSION_MAJOR  60\n#define LIBAVUTIL_VERSION_MINOR   8\n",
-            ),
-        )
-        assertNull(BuildFFmpegTask.readVendoredAvutilMajor("#define SOMETHING_ELSE 1\n"))
-    }
-
     /**
      * The sites this repository actually has, read the way the root build script reads them.
      * (The plugin's DEFAULT_FFMPEG_VERSION site died with the plugin on 2026-08-22.)

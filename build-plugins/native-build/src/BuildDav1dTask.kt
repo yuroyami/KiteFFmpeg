@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.io.File
 import java.nio.file.Files
 
 /**
@@ -27,16 +26,7 @@ open class BuildDav1dTask : BuildStep() {
 
     val sourceDir = DirectoryProperty()
 
-    /** The commit the checkout holds and a digest of any change in it, from [VendoredCheckout.state]. */
-    val sourceState: String
-        get() = VendoredCheckout.state(sourceDir.get().asFile)
-
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile dav1d as a static library for the given target."
-    }
 
     fun run() {
         val target = target.get()
@@ -68,9 +58,9 @@ open class BuildDav1dTask : BuildStep() {
             // The macOS floor rides the environment rather than c_args, because a -Dc_args on the
             // command line would replace the Intel cross file's own c_args and drop its -arch.
             val env = BuildFFmpegTask.macosDeploymentEnv(target)
-            runIn(source, setup, env)
-            runIn(build, listOf(ninja), env)
-            runIn(build, listOf(ninja, "install"), env)
+            runIn("dav1d", source, setup, env)
+            runIn("dav1d", build, listOf(ninja), env)
+            runIn("dav1d", build, listOf(ninja, "install"), env)
 
             check(install.resolve("lib/libdav1d.a").isFile) {
                 "meson install produced no lib/libdav1d.a under $install"
@@ -94,22 +84,6 @@ open class BuildDav1dTask : BuildStep() {
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
-    }
-
-    private fun which(tool: String): String? =
-        System.getenv("PATH").orEmpty().split(File.pathSeparator)
-            .map { File(it, tool) }
-            .firstOrNull { it.canExecute() }
-            ?.absolutePath
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg dav1d] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {

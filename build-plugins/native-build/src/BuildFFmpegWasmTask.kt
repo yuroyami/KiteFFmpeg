@@ -24,8 +24,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
 
     /**
      * The FFmpeg source checkout, `<repoRoot>/vendor/ffmpeg`, which must hold exactly
-     * [sourceCommit] with nothing changed beside it, as [BuildFFmpegTask] requires. [sourceState]
-     * stands for its content.
+     * [sourceCommit] with nothing changed beside it, as [BuildFFmpegTask] requires.
      */
     val sourceDir = DirectoryProperty()
 
@@ -34,10 +33,6 @@ open class BuildFFmpegWasmTask : BuildStep() {
 
     /** The full commit [sourceRef] names upstream, the only one the checkout may hold. */
     val sourceCommit = Property<String>("sourceCommit")
-
-    /** The commit the checkout holds and a digest of any change in it, from [VendoredCheckout.state]. */
-    val sourceState: String
-        get() = VendoredCheckout.state(sourceDir.get().asFile)
 
     /**
      * The committed patches from `native/patches/ffmpeg`, applied to the scratch copy before
@@ -91,7 +86,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             val prefix = workspace.resolve("install")
             BuildFFmpegTask.copySourceTree(source.toPath(), build)
             val patches = BuildFFmpegTask.orderedPatches(sourcePatches.files)
-            patches.forEach { patchFile -> runIn(build.toFile(), BuildFFmpegTask.patchCommand(patchFile), emptyMap()) }
+            patches.forEach { patchFile -> runIn("wasm", build.toFile(), BuildFFmpegTask.patchCommand(patchFile), quiet = true) }
 
             // The dav1d install rides to the scratch for the '#' reason above: pkg-config escapes
             // it in the -I and -L flags it emits. PKG_CONFIG_LIBDIR makes dav1d the only package
@@ -109,9 +104,9 @@ open class BuildFFmpegWasmTask : BuildStep() {
                 put("PATH", "${emscriptenLlvmBin.get()}:${System.getenv("PATH").orEmpty()}")
                 if (dav1d != null) put("PKG_CONFIG_LIBDIR", dav1d.resolve("lib/pkgconfig").absolutePath)
             }
-            runIn(build.toFile(), listOf("./configure") + configureArgs(variantName, prefix), env)
-            runIn(build.toFile(), listOf("make", "-j", Runtime.getRuntime().availableProcessors().toString()), env)
-            runIn(build.toFile(), listOf("make", "install"), env)
+            runIn("wasm", build.toFile(), listOf("./configure") + configureArgs(variantName, prefix), env, quiet = true)
+            runIn("wasm", build.toFile(), listOf("make", "-j", Runtime.getRuntime().availableProcessors().toString()), env, quiet = true)
+            runIn("wasm", build.toFile(), listOf("make", "install"), env, quiet = true)
 
             BuildFFmpegTask.writeConfigureEvidence(build.resolve("ffbuild/config.log"), prefix)
             BuildFFmpegTask.writePatchEvidence(patches, prefix)
@@ -241,16 +236,6 @@ open class BuildFFmpegWasmTask : BuildStep() {
             "$tool is not on PATH. Install emscripten (brew install emscripten) before running this task."
         }
         return path
-    }
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg wasm] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.info("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {

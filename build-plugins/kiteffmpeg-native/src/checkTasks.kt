@@ -4,7 +4,6 @@ import io.github.yuroyami.kiteffmpeg.buildtools.Bakes
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildFFmpegTask
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildFailure
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildLog
-import io.github.yuroyami.kiteffmpeg.buildtools.CheckCinteropCouplingTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckFFmpegRecipesTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckReleaseTargetMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckWasmBindingMirrorTask
@@ -20,21 +19,6 @@ import org.jetbrains.amper.plugins.TaskAction
  * The checks take their folders as strings and always run. They are fast, and an @Input on the
  * module folder would make the toolchain scan its build output before every run.
  */
-
-/** Fails when the Kotlin code of the module uses more FFmpeg C types than the committed baseline allows. */
-@TaskAction(ExecutionAvoidance.Disabled)
-fun checkCinteropCoupling(moduleDir: String, repoRoot: String) {
-    val root = File(repoRoot)
-    val c = root.resolve("native/kitecodec-c")
-    CheckCinteropCouplingTask().apply {
-        sourceDir.set(File(moduleDir))
-        baselineFile.set(c.resolve("coupling-baseline.txt"))
-        cDeclarationFiles.from(
-            c.resolve("include").walkTopDown().filter { it.isFile && it.extension == "h" }.toList(),
-            c.resolve("src").walkTopDown().filter { it.isFile && it.extension == "c" }.toList(),
-        )
-    }.check()
-}
 
 /** Fails when the release workflow and the `TargetTriple` enum name different targets. */
 @TaskAction(ExecutionAvoidance.Disabled)

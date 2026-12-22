@@ -21,16 +21,7 @@ open class BuildVpxTask : BuildStep() {
     /** `vendor/libvpx/<file name of [SOURCE]>`. */
     val sourceTarball = RegularFileProperty()
 
-    /** The tarball's SHA-256, or `absent`, from [VendoredTarball.state]. */
-    val sourceState: String
-        get() = VendoredTarball.state(sourceTarball.get().asFile)
-
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile libvpx (VP9 encoder only) as a static library for the given desktop target."
-    }
 
     fun run() {
         val target = target.get()
@@ -58,9 +49,9 @@ open class BuildVpxTask : BuildStep() {
             }
             val env = BuildFFmpegTask.macosDeploymentEnv(target) + toolchainEnv(target) +
                 listOfNotNull(assembler?.let { "AS" to it.absolutePath })
-            runIn(build, configureArguments(source, install, target), env)
-            runIn(build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
-            runIn(build, listOf("make", "install"), env)
+            runIn("vpx", build, configureArguments(source, install, target), env)
+            runIn("vpx", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
+            runIn("vpx", build, listOf("make", "install"), env)
 
             val archive = install.resolve("lib/libvpx.a")
             check(archive.isFile) { "make install produced no lib/libvpx.a under $install" }
@@ -104,22 +95,6 @@ open class BuildVpxTask : BuildStep() {
             )
         }
         else -> error("BuildVpxTask has no toolchain for ${target.dirName}")
-    }
-
-    private fun which(tool: String): String? =
-        System.getenv("PATH").orEmpty().split(File.pathSeparator)
-            .map { File(it, tool) }
-            .firstOrNull { it.canExecute() }
-            ?.absolutePath
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg vpx] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {

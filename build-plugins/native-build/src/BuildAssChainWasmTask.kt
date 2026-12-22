@@ -24,19 +24,10 @@ open class BuildAssChainWasmTask : BuildStep() {
 
     val vendorDir = DirectoryProperty()
 
-    /** Each checkout's pin, the commit it holds and a digest of any change in it. */
-    val sourceState: String
-        get() = BuildAssChainTask.sourcesState(vendorDir.get().asFile)
-
     /** The patches from `native/patches/libass`, applied to libass as [BuildAssChainTask] applies them. */
     val sourcePatches = ConfigurableFileCollection()
 
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile the libass chain (fribidi, freetype, harfbuzz, libass) for wasm32 with emscripten."
-    }
 
     fun run() {
         val vendor = vendorDir.get().asFile
@@ -94,9 +85,9 @@ open class BuildAssChainWasmTask : BuildStep() {
                     "-Dpkg_config_path=${pkgconfig.absolutePath}",
                 )
                 setup.addAll(options)
-                runIn(source, setup, env)
-                runIn(build, listOf(ninja), env)
-                runIn(build, listOf(ninja, "install"), env)
+                runIn("ass-chain wasm", source, setup, env)
+                runIn("ass-chain wasm", build, listOf(ninja), env)
+                runIn("ass-chain wasm", build, listOf(ninja, "install"), env)
             }
             mesonBuild("fribidi", listOf("-Ddocs=false", "-Dtests=false", "-Dbin=false"))
             // freetype takes its own bundled zlib: emscripten's libc has none, and the port flag
@@ -119,7 +110,7 @@ open class BuildAssChainWasmTask : BuildStep() {
             val source = scratch.resolve("src-libass")
             copyTreeKeepingExecutableBits(vendor.resolve("libass"), source)
             val patches = BuildFFmpegTask.orderedPatches(sourcePatches.files)
-            patches.forEach { patch -> runIn(source, BuildFFmpegTask.patchCommand(patch), env) }
+            patches.forEach { patch -> runIn("ass-chain wasm", source, BuildFFmpegTask.patchCommand(patch), env) }
             val toolchain = env + mapOf(
                 "CC" to emcc, "CXX" to emxx, "AR" to emar, "RANLIB" to emranlib,
                 // configure's link probes must not try to produce and run a native binary.
@@ -127,9 +118,10 @@ open class BuildAssChainWasmTask : BuildStep() {
                 // Without it autoconf picks "-g -O2" and libass carries DWARF (#191).
                 "CFLAGS" to BuildAssChainTask.LIBASS_CFLAGS,
             )
-            runIn(source, listOf("autoreconf", "-ivf"), toolchain)
+            runIn("ass-chain wasm", source, listOf("autoreconf", "-ivf"), toolchain)
             val build = scratch.resolve("build-libass").also(File::mkdirs)
             runIn(
+                "ass-chain wasm",
                 build,
                 listOf(
                     source.resolve("configure").absolutePath,
@@ -141,8 +133,8 @@ open class BuildAssChainWasmTask : BuildStep() {
                 ),
                 toolchain,
             )
-            runIn(build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), toolchain)
-            runIn(build, listOf("make", "install"), toolchain)
+            runIn("ass-chain wasm", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), toolchain)
+            runIn("ass-chain wasm", build, listOf("make", "install"), toolchain)
             BuildFFmpegTask.writePatchEvidence(
                 patches, install.toPath(), BuildAssChainTask.LIBASS_PATCH_EVIDENCE, "libass",
             )
@@ -163,29 +155,5 @@ open class BuildAssChainWasmTask : BuildStep() {
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
-    }
-
-    private fun copyTreeKeepingExecutableBits(from: File, to: File) {
-        from.copyRecursively(to, overwrite = true)
-        from.walkTopDown().forEach { original ->
-            if (!original.isFile || !original.canExecute()) return@forEach
-            to.resolve(original.relativeTo(from).path).setExecutable(true)
-        }
-    }
-
-    private fun which(tool: String): String? =
-        ProcessBuilder("which", tool).redirectErrorStream(true).start().let { proc ->
-            val path = proc.inputStream.bufferedReader().readText().trim()
-            if (proc.waitFor() == 0 && path.isNotEmpty()) path else null
-        }
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg ass-chain wasm] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 }

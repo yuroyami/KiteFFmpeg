@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -40,23 +39,6 @@ data class PinnedSource(val name: String, val url: String, val tag: String, val 
  * inherits and which would otherwise point the call at the repository that ran the hook.
  */
 object VendoredCheckout {
-
-    /**
-     * What a build would read from [dir], in one line that changes whenever that does: `absent`,
-     * a reason it is not a checkout of its own, the commit it holds when git calls it clean, or
-     * that commit followed by a digest of every change. Never throws, so a task can declare it as
-     * an input and leave the refusal to [requirePristine], which then gets to run.
-     */
-    fun state(dir: File): String = try {
-        when (val reading = read(dir)) {
-            is Reading.Absent -> "absent"
-            is Reading.Unreadable -> "unreadable: ${reading.reason}"
-            is Reading.Checkout ->
-                if (reading.isClean) reading.head else "${reading.head} with changes ${reading.changeDigest(dir)}"
-        }
-    } catch (failure: Exception) {
-        "unreadable: $failure"
-    }
 
     /**
      * Refuses unless [dir] is a git checkout of its own at [source]'s commit with nothing changed,
@@ -126,7 +108,6 @@ object VendoredCheckout {
     /** One line of `git status`: its two status letters and the path, as git prints it. */
     internal data class Change(val code: String, val path: String) {
         val display: String get() = "$code $path"
-        val isUntrackedOrIgnored: Boolean get() = code == "??" || code == "!!"
     }
 
     internal sealed class Reading {
@@ -134,29 +115,6 @@ object VendoredCheckout {
         data class Unreadable(val reason: String) : Reading()
         data class Checkout(val head: String, val changes: List<Change>, val hidden: List<String>) : Reading() {
             val isClean: Boolean get() = changes.isEmpty() && hidden.isEmpty()
-
-            /**
-             * A digest of every change: git's own status, the difference of the tracked files from
-             * the commit, and the size and time of each untracked or ignored file. Their content
-             * is not read, because an ignored tree can be a whole build; any edit moves its time.
-             */
-            fun changeDigest(dir: File): String {
-                val digest = MessageDigest.getInstance("SHA-256")
-                fun add(bytes: ByteArray) {
-                    digest.update(bytes.size.toString().toByteArray())
-                    digest.update(':'.code.toByte())
-                    digest.update(bytes)
-                }
-                changes.forEach { add(it.display.toByteArray()) }
-                hidden.forEach { add("hidden $it".toByteArray()) }
-                val diff = git(dir, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv", "--no-color")
-                add(if (diff.code == 0) diff.out else "diff failed: ${diff.errText}".toByteArray())
-                changes.filter { it.isUntrackedOrIgnored }.forEach { change ->
-                    val file = dir.resolve(change.path)
-                    add("${change.path} ${file.length()} ${file.lastModified()}".toByteArray())
-                }
-                return "sha256:" + digest.digest().joinToString("") { "%02x".format(it) }
-            }
         }
     }
 

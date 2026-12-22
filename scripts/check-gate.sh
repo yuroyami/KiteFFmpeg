@@ -50,9 +50,7 @@ if ! "$DRY_RUN"; then
 fi
 
 base() {
-    kotlin check cinteropCoupling
     kotlin do checkFFmpegRecipes
-    run native/kitecodec-c/scripts/check-deleted-surface.sh
     run native/kitecodec-jni/scripts/source-discipline.sh
     # run-c-tests.sh never builds, so the build comes first.
     run native/kitecodec-c/scripts/build-host.sh plain
@@ -66,9 +64,9 @@ ratchets() {
     kotlin check abi klibAbi wasmBindingMirror releaseTargetMirror jniRegistration ffmpegRefs
     run ./scripts/check-dependency-hygiene.sh
 }
-cinterop_metadata() {
+cinterop_boundary() {
     kotlin build -m kiteffmpeg -p macosArm64
-    run native/kitecodec-c/scripts/klib-metadata-diff.sh --check
+    run native/kitecodec-c/scripts/check-klib-opaque.sh
 }
 build_logic() { kotlin test -m native-build; }
 c_sanitizers() {
@@ -98,7 +96,7 @@ linux() { run ./scripts/linux-tests.sh; }
 
 STEPS=(base)
 if [ "$TIER" = tier2 ]; then
-    STEPS=(base ratchets cinterop_metadata build_logic c_sanitizers macos jvm jni e2e linux)
+    STEPS=(base ratchets cinterop_boundary build_logic c_sanitizers macos jvm jni e2e linux)
 fi
 FROM="${FROM:-${STEPS[0]}}"
 case " ${STEPS[*]} " in

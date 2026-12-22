@@ -42,14 +42,14 @@ class NdkVersionOrderTest {
         }
     }
 
+    /** Only the two shared lookups search an NDK folder, and both take the newest one by its version. */
     @Test
-    fun everyBuildTaskThatLooksForAnNdkUsesTheSharedOrder() {
+    fun onlyTheSharedLookupsPickAnNdkAndBothUseTheSharedOrder() {
         val sources = File(checkNotNull(System.getProperty("kiteffmpeg.repo.root")))
-            .resolve("build-plugins/native-build/src")
-        listOf("BuildFFmpegTask.kt", "BuildAssChainTask.kt", "MesonCrossFile.kt", "BuildLameTask.kt").forEach { name ->
-            val text = sources.resolve(name).readText()
-            assertTrue("::newestNdk" in text, "$name must pick its NDK with newestNdk")
-            assertFalse("maxByOrNull { it.name }" in text, "$name still picks an NDK by its folder name")
-        }
+            .resolve("build-plugins/native-build/src").listFiles().orEmpty().filter { it.extension == "kt" }
+        val lookups = sources.filter { "Library/Android/sdk" in it.readText() }
+        assertEquals(setOf("HostTools.kt", "ToolchainLocations.kt"), lookups.map { it.name }.toSet())
+        lookups.forEach { assertTrue("newestNdk" in it.readText(), "${it.name} must pick its NDK with newestNdk") }
+        sources.forEach { assertFalse("maxByOrNull { it.name }" in it.readText(), "${it.name} picks a folder by its name") }
     }
 }

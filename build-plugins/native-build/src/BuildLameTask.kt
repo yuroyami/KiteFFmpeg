@@ -21,16 +21,7 @@ open class BuildLameTask : BuildStep() {
     /** `vendor/lame/<file name of [SOURCE]>`. */
     val sourceTarball = RegularFileProperty()
 
-    /** The tarball's SHA-256, or `absent`, from [VendoredTarball.state]. */
-    val sourceState: String
-        get() = VendoredTarball.state(sourceTarball.get().asFile)
-
     val outputDir = DirectoryProperty()
-
-    init {
-        group = "kiteffmpeg"
-        description = "Cross-compile libmp3lame as a static library for the given target."
-    }
 
     fun run() {
         val target = target.get()
@@ -45,9 +36,9 @@ open class BuildLameTask : BuildStep() {
             val install = scratch.resolve("install")
             // The macOS floor rides the environment, as in the meson builds.
             val env = BuildFFmpegTask.macosDeploymentEnv(target) + toolchainEnv(target) + ("CFLAGS" to CFLAGS)
-            runIn(source, configureArguments(source, install, target), env)
-            runIn(source, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
-            runIn(source, listOf("make", "install"), env)
+            runIn("lame", source, configureArguments(source, install, target), env)
+            runIn("lame", source, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
+            runIn("lame", source, listOf("make", "install"), env)
 
             val archive = checkNotNull(installedArchive(install)) { "make install produced no lib/libmp3lame.a under $install" }
             check(install.resolve("include/lame/lame.h").isFile) { "make install produced no include/lame/lame.h under $install" }
@@ -104,41 +95,6 @@ open class BuildLameTask : BuildStep() {
                 "RANLIB" to "${konan.ar} s",
             )
         }
-    }
-
-    private fun ndkToolchainBin(): File {
-        val fromEnv = sequenceOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME")
-            .mapNotNull { System.getenv(it) }
-            .map(::File)
-            .firstOrNull { it.isDirectory }
-        val ndk = fromEnv ?: run {
-            val sdkNdk = File(System.getProperty("user.home"), "Library/Android/sdk/ndk")
-                .takeIf { it.isDirectory }
-                ?: File(System.getProperty("user.home"), "Android/Sdk/ndk").takeIf { it.isDirectory }
-            sdkNdk?.let(::newestNdk)
-                ?: throw BuildFailure("Android NDK not found. Set ANDROID_NDK_HOME or install one via the SDK manager.")
-        }
-        val prebuilt = ndk.resolve("toolchains/llvm/prebuilt")
-        val hostDir = prebuilt.listFiles { f: File -> f.isDirectory }?.firstOrNull()
-            ?: throw BuildFailure("No prebuilt toolchain under $prebuilt")
-        return hostDir.resolve("bin")
-    }
-
-    private fun xcrunSdkPath(sdkName: String): String {
-        val proc = ProcessBuilder("xcrun", "--sdk", sdkName, "--show-sdk-path").redirectErrorStream(true).start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        check(proc.waitFor() == 0 && output.isNotEmpty()) { "xcrun --sdk $sdkName --show-sdk-path failed: $output" }
-        return output
-    }
-
-    private fun runIn(workDir: File, command: List<String>, env: Map<String, String>) {
-        logger.lifecycle("[KiteFFmpeg lame] " + command.joinToString(" "))
-        val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
-        builder.environment().putAll(env)
-        val proc = builder.start()
-        proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle("  $it") } }
-        val code = proc.waitFor()
-        check(code == 0) { "Command exited with $code: ${command.joinToString(" ")}" }
     }
 
     companion object {
