@@ -78,6 +78,28 @@ class EncodeIdentityTest {
         assertEquals(ColorPrimaries.Unspecified, filled.color?.primaries, "BT.2020 was a guess for a PQ stream")
     }
 
+    /** An RGB picture is encoded with the YUV matrix it is converted with, and never tagged RGB (#389). */
+    @Test
+    fun theRgbTagOfAnRgbPictureIsNotCopiedToAYuvEncoder() {
+        val rgb = ColorInfo(matrix = ColorMatrix.Rgb, fullRange = true, rangeSpecified = true, matrixSpecified = true)
+        val small = checkNotNull(spec.inheriting(frame(rgb), sdrStream).color)
+        assertEquals(ColorMatrix.Smpte170m, small.matrix)
+        assertEquals(false, small.fullRange)
+        assertEquals(true, small.rangeSpecified)
+        val large = checkNotNull(spec.copy(width = 1280, height = 720).inheriting(frame(rgb), sdrStream).color)
+        assertEquals(ColorMatrix.Bt709, large.matrix)
+        val hdrRgb = rgb.copy(transfer = ColorTransfer.SmpteSt2084, transferSpecified = true)
+        assertEquals(ColorMatrix.Bt2020Ncl, spec.inheriting(frame(hdrRgb), sdrStream).color?.matrix)
+        // An RGB picture that states its range alone gets the range of the converted samples too.
+        val ranged = frame(ColorInfo(fullRange = true, rangeSpecified = true)).copy(pixelFormat = PixelFormat.Bgra)
+        assertEquals(false, spec.inheriting(ranged, sdrStream).color?.fullRange)
+        // An encoder that takes RGB keeps the tag, and so does a picture that is YUV already.
+        val kept = rgb.copy(primariesSpecified = false, transferSpecified = false)
+        assertEquals(kept, spec.copy(pixelFormat = PixelFormat.Rgb24).inheriting(frame(rgb), sdrStream).color)
+        val full = ColorInfo(ColorMatrix.Bt709, fullRange = true, rangeSpecified = true, matrixSpecified = true)
+        assertEquals(full, spec.inheriting(frame(full), sdrStream).color)
+    }
+
     /** A PQ or HLG stream that declares only its transfer is guessed as BT.2020, not by its height (#230). */
     @Test
     fun anHdrTransferAloneIsGuessedAsBt2020() {

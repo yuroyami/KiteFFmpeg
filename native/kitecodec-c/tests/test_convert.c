@@ -462,6 +462,21 @@ static void case_round_trip(void)
               yuv->data[2][0], max_rgba_deviation(back, 200, 30, 60, 255));
     ffkmp_frame_free(back);
     ffkmp_frame_free(yuv);
+
+    kc_case("yuv made from RGB is limited range and tagged with the matrix used for it");
+    rgba->colorspace = AVCOL_SPC_RGB;
+    rgba->color_range = AVCOL_RANGE_JPEG;
+    yuv = ffkmp_frame_convert_pixfmt(rgba, AV_PIX_FMT_YUV420P);
+    KC_NOT_NULL(yuv);
+    KC_EQ_INT((int)yuv->colorspace, (int)AVCOL_SPC_SMPTE170M);
+    KC_EQ_INT((int)yuv->color_range, (int)AVCOL_RANGE_MPEG);
+    KC_CHECKF(abs(yuv->data[0][0] - 88) <= 1, "luma %u, expected 88", yuv->data[0][0]);
+    ffkmp_frame_free(yuv);
+    rgba->color_trc = AVCOL_TRC_SMPTE2084;
+    yuv = ffkmp_frame_convert_pixfmt(rgba, AV_PIX_FMT_YUV420P);
+    KC_NOT_NULL(yuv);
+    KC_EQ_INT((int)yuv->colorspace, (int)AVCOL_SPC_BT2020_NCL);
+    ffkmp_frame_free(yuv);
     ffkmp_frame_free(rgba);
 }
 

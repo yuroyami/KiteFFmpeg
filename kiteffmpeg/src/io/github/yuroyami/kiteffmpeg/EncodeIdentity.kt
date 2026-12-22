@@ -96,13 +96,15 @@ internal suspend fun firstEncodedFrameInfo(
  * This spec with the colour, pixel shape and HDR metadata it leaves null copied from [first], the
  * first frame the encoder receives, or from [stream] when there is no such frame. Only what the
  * source declares is copied: a guessed colour field stays unset, and so does a square pixel. A
- * field a raw option already sets is left alone, because the option guard would refuse both.
+ * field a raw option already sets is left alone, because the option guard would refuse both. The
+ * colour of an RGB picture is changed to what its samples become in a YUV encoder: see [asEncoded].
  */
 internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo): VideoEncoderSpec {
     val video = stream.video
     val sourceColor = (first?.color ?: video?.color)?.withoutGuesses()
         ?.let { withDolbyVisionBaseLayer(it, video?.dolbyVision) }
         ?.takeUnless { it.isUnspecified }
+        ?.let { asEncoded(it, first?.pixelFormat ?: video?.pixelFormat ?: PixelFormat.None) }
     val sourceShape = (first?.sampleAspectRatio ?: video?.sampleAspectRatio)?.takeUnless { it == Rational(1, 1) }
     // A frame is the authority once there is one: a filter that drops the HDR metadata, such as
     // a tone mapper, must not have it put back from the container.
@@ -113,6 +115,28 @@ internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo):
         hdr = hdr ?: sourceHdr,
     )
 }
+
+/**
+ * [color] of a picture in [format] as the samples have it once this encoder has them. A YUV encoder
+ * gets RGB converted to limited range, with the matrix the size of the picture suggests, or BT.2020 for
+ * PQ and HLG. ITU-T H.264, E.2.1, allows the RGB matrix over 4:4:4 samples only, and libvpx refuses
+ * to open with it (#389).
+ */
+private fun VideoEncoderSpec.asEncoded(color: ColorInfo, format: PixelFormat): ColorInfo {
+    if (pixelFormat.isRgb || (color.matrix != ColorMatrix.Rgb && !format.isRgb)) return color
+    return color.copy(
+        matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(width, height).matrix,
+        fullRange = false,
+        rangeSpecified = true,
+        matrixSpecified = true,
+    )
+}
+
+/** Red, green and blue samples or a palette of them, by FFmpeg's name for the format. */
+private val PixelFormat.isRgb: Boolean
+    get() = RGB_FORMAT_NAMES.any { it in name }
+
+private val RGB_FORMAT_NAMES = listOf("rgb", "bgr", "gbr", "pal8")
 
 /** True when [inheriting] has a field to fill, so the peek is worth a second open. */
 internal val VideoEncoderSpec.inheritsAnything: Boolean

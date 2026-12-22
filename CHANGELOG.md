@@ -133,6 +133,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   converted with a guessed one.
 - A PQ or HLG picture that declares only its transfer is converted as BT.2020 everywhere, as `ColorInfo`
   answers for it (#437). On the web canvas its saturated colours were dull.
+- `Transcoder` writes an RGB source, such as a PNG or a screen recording, with the YUV matrix and the
+  limited range its pictures are converted with (#389). It copied the RGB tag of the source, so VP9
+  refused to open and other encoders wrote a file that players show in wrong colours.
 
 ## [0.8.0] - 2026-12-18
 
