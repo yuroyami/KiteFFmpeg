@@ -144,7 +144,7 @@ open(path, "w").write(head + "0" * (length - len(head)))
 ' 1048576 "$dir/d27_generated_multi_len_1048576"
             ;;
         *)
-            # The other targets have no length vector the plan names, so they get none. An
+            # The other targets have no length vector, so they get none. An
             # empty generated directory is not an error and the counts below say zero.
             ;;
     esac

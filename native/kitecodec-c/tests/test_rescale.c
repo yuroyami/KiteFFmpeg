@@ -171,7 +171,7 @@ static void case_rescale_q_beats_the_naive_multiply(void)
     kc_case("the naive 64 bit multiply overflows where rescale_q is exact");
     got = ffkmp_rescale_q(pts, 1, 1000000000, 1, 1000000);
     KC_EQ_I64(got, exact);
-    /* The same value computed the way KitePlayer used to compute it: pts * 1000000 first, then
+    /* The same value computed without a 128 bit intermediate: pts * 1000000 first, then
      * divide by the time base. The product is 10^19, past INT64_MAX at 9.22e18, so the Long
      * arithmetic wrapped and every timestamp after that point was wrong.
      *
@@ -478,11 +478,9 @@ static void case_fmt_seek_micros_guard(void)
     kc_detail("rc=%d", ffkmp_fmt_seek_micros(NULL, 0, 1000000));
     kc_note("its 128 bit rescale of micros into the stream time base is not observable from here:");
     kc_note("the value feeds av_seek_frame, so proving it needs a demuxable container, which");
-    kc_note("belongs to the suite that owns demuxing. Two hazards measured in a child process");
-    kc_note("while writing this file, recorded and not asserted: a stream_index at or past");
-    kc_note("nb_streams indexes ctx->streams out of bounds with no check, and a hand built");
-    kc_note("context with no iformat faults inside av_seek_frame. Both are caller discipline");
-    kc_note("today rather than helper guarantees.");
+    kc_note("belongs to the suite that owns demuxing. A stream_index outside the context is");
+    kc_note("refused, which test_ownership asserts. One hazard is recorded and not asserted: a");
+    kc_note("hand built context with no iformat faults inside av_seek_frame.");
 }
 
 /* ---- ffkmp_buffersink_time_base, read from a real graph ---- */
@@ -598,7 +596,7 @@ static void case_plane_heights(void)
         }
     }
 
-    /* The rows the plan names: a subsampled format at an odd height is where AV_CEIL_RSHIFT and a
+    /* The rows that matter most: a subsampled format at an odd height is where AV_CEIL_RSHIFT and a
      * plain shift part company, and dropping the last chroma row is a visible corruption. */
     kc_case("yuv420p at 1081 rows gives 541 chroma rows, not the 540 a shift would give");
     ffkmp_frame_set_format(f, AV_PIX_FMT_YUV420P);
@@ -701,7 +699,7 @@ int main(void)
 {
     kc_suite_begin("test_rescale");
 
-    kc_case("the helper set was enumerated here: 13 helpers, not the plan's ten");
+    kc_case("the helper set was enumerated here: 13 helpers");
     kc_detail("2 macro, 4 with 128 bit intermediates, 6 AVRational out params, 1 AV_CEIL_RSHIFT");
 
     case_macro_crossings();

@@ -37,7 +37,7 @@
 
 #include <stdlib.h>
 
-/* Pinned output, per plan: a real format, a real rate, a real channel count. `,aformat=` plus all
+/* Pinned output: a real format, a real rate, a real channel count. `,aformat=` plus all
  * three pins is the longest append the builders can make, which is the case that matters for the
  * running-length checks. */
 #define PIN_SAMPLE_FMT   AV_SAMPLE_FMT_FLTP

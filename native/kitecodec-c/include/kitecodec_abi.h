@@ -113,9 +113,8 @@ typedef struct kc_ffmpeg_report {
     int32_t status;
 
     /* 0 when the gate was not bypassed. Otherwise the ORIGINAL negative status, so the fact that a
-     * diagnostic bypass was used travels with every diagnostic dump a bug report carries. Plan
-     * section 15.6 question 3 makes that mandatory: no investigation may start from a silently
-     * bypassed gate. Note the shape: when the bypass fires, `status` becomes KC_STATUS_OK and this
+     * diagnostic bypass was used travels with every diagnostic dump a bug report carries,
+     * and no investigation starts from a silently bypassed gate. Note the shape: when the bypass fires, `status` becomes KC_STATUS_OK and this
      * field holds what the verdict would have been, so a caller that only looks at `status`
      * continues, and a caller that reports state sees the whole truth. */
     int32_t bypassed;

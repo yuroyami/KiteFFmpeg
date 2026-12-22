@@ -14,6 +14,7 @@
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
 #include <libavutil/mem.h>
+#include <libavutil/pixfmt.h>
 #include <libavutil/samplefmt.h>
 #include <string.h>
 
@@ -267,6 +268,38 @@ static void case_a_waiting_graph_names_the_input_it_waits_for(void)
     av_frame_free(&out);
 }
 
+/* ── the colour a graph's input declares ───────────────────────────────────────────────── */
+
+static void case_a_graph_input_declares_the_colour_it_is_given(void)
+{
+    kc_filter_graph *graph = NULL;
+    kc_filter_ctx *src = NULL;
+    kc_filter_ctx *sink = NULL;
+
+    kc_case("a video graph carries the matrix and range of its input, and unspecified ones stay out");
+    KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P,
+                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG), 0);
+    KC_NOT_NULL(src);
+    KC_EQ_INT(av_buffersink_get_colorspace(sink), AVCOL_SPC_BT709);
+    KC_EQ_INT(av_buffersink_get_color_range(sink), AVCOL_RANGE_JPEG);
+    ffkmp_graph_free(&graph);
+
+    KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P,
+                                            1, 25, 25, 1, 1, 1,
+                                            AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED), 0);
+    KC_EQ_INT(av_buffersink_get_colorspace(sink), AVCOL_SPC_UNSPECIFIED);
+    ffkmp_graph_free(&graph);
+
+    src = (kc_filter_ctx *)0xdead;
+    sink = (kc_filter_ctx *)0xdead;
+    KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, NULL, 64, 64, AV_PIX_FMT_YUV420P,
+                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG),
+              AVERROR(EINVAL));
+    KC_NULL(graph);
+    KC_NULL(src);
+    KC_NULL(sink);
+}
+
 int main(void)
 {
     kc_suite_begin("test_filter");
@@ -276,6 +309,7 @@ int main(void)
     case_audio_fill_matches_its_reading_twin();
     case_an_audio_graph_takes_the_frames_own_layout();
     case_a_waiting_graph_names_the_input_it_waits_for();
+    case_a_graph_input_declares_the_colour_it_is_given();
 
     return kc_suite_end();
 }

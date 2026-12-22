@@ -1,6 +1,6 @@
 /* The only place src/kitecodec_abi.c reaches into FFmpeg.
  *
- * PRIVATE to the identity gate. It is deliberately NOT part of the def file's `headers` line, so
+ * PRIVATE to the identity gate. It is deliberately NOT part of the `headers` line of ffmpeg.def, so
  * cinterop never binds it and no FFmpeg type ever arrives through kitecodec_abi.h. That header stays
  * opaque; this one is where the FFmpeg contact is concentrated.
  *

@@ -96,8 +96,8 @@ header wins, no copy is renamed, and the link fails on an undefined `kc_<case>_i
 A helper whose contract its signature cannot express carries that contract as the comment directly
 above its declaration in `include/kitecodec_helpers.h`: who owns a returned object, which calls
 take a reference rather than copy, which leave a frame or packet blank, and what a graph frees on
-failure. Every helper that allocates, frees or moves a reference has a case in
-`tests/test_ownership.c` that asserts the pairing, so the words and the tests cover the same set.
+failure. Every helper that allocates, frees or moves a reference has a case that asserts the pairing,
+in `tests/test_ownership.c` or in the suite of its own subject, such as `tests/test_subtitle.c`.
 
 ## Building and running
 

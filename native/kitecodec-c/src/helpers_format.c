@@ -205,8 +205,6 @@ KC_API int  ffkmp_fmt_open_input(AVFormatContext **out, const char *path) {
     if (rc < 0) { av_freep(&cell); return rc; }
     *out = c; return 0;
 }
-/* Frees the packets a checked seek of the context read and still holds (#155); defined with it. */
-static void kc_held_drop(const AVFormatContext *ctx);
 
 KC_API void ffkmp_fmt_close_input(AVFormatContext **ctx) {
     if (!ctx || !*ctx) return;
@@ -227,13 +225,14 @@ KC_API void ffkmp_fmt_close_input(AVFormatContext **ctx) {
    which has no option for it: avformat_open_input takes the format as an argument. */
 #define KC_FORCED_FORMAT_KEY "kiteffmpeg_input_format"
 
-/* The open's option dictionary from the pairs, with the forced format taken out of it: *forced is
-   that demuxer, or NULL when none is named. A name this build does not carry answers
-   AVERROR_DEMUXER_NOT_FOUND. On failure nothing is left allocated. */
+
 /* The HLS option the trust_io_open patch adds. Only ffkmp_fmt_open_input_io2 sets it, together with
    the io_open that decides every URL, so kc_open_options refuses it from callers. */
 #define KC_TRUST_IO_OPEN_KEY "trust_io_open"
 
+/* The open's option dictionary from the pairs, with the forced format taken out of it: *forced is
+   that demuxer, or NULL when none is named. A name this build does not carry answers
+   AVERROR_DEMUXER_NOT_FOUND. On failure nothing is left allocated. */
 static int kc_open_options(const char *const *keys, const char *const *values, int n,
                            AVDictionary **options, const AVInputFormat **forced) {
     *options = NULL;

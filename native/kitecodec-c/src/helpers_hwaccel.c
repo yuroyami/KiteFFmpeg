@@ -22,7 +22,8 @@
    the answer is the device's own format when offered. When it is NOT offered, which happens
    mid-stream when the hardware refuses a profile or a resolution change, or from the start for a
    codec the device has no hwaccel for, the default negotiation takes over and decoding continues
-   in software; the Kotlin side notices the downgrade on the frames themselves
+   in software, when the decoder has a software path. FFmpeg's own AV1 decoder has none and fails there,
+   so a hardware open of AV1 has libdav1d beside it (ffkmp_codecctx_add_fallback). The Kotlin side notices the downgrade on the frames themselves
    (ffkmp_frame_is_hardware turns false), which is what a player's fallback report reads. */
 static enum AVPixelFormat ffkmp_pick_format_(
         AVCodecContext *ctx, const enum AVPixelFormat *formats, enum AVPixelFormat wanted) {
@@ -128,14 +129,7 @@ KC_API int ffkmp_codecctx_use_hw_device(AVCodecContext *c, const char *type) {
     return AVERROR(EINVAL);
 }
 
-/* The software download a fallback path pays for. Copies a hardware frame's pixels into
-   dst, which must be a blank allocated frame, and carries the presentation properties (pts,
-   colour, rotation side data) with them, because a downloaded frame that forgot its timestamp
-   would be worse than no frame. dst is left blank again when the copy fails, so ownership stays
-   single: the caller frees both frames exactly as it allocated them. A src that is not a
-   hardware frame is refused rather than copied, because the caller reaching this function on a
-   software frame means its is-hardware bookkeeping is wrong and copying would hide that. */
-/* The encoder then reads each CVPixelBuffer as it is. videotoolboxenc.c asserts that every frame
+/* Makes a VideoToolbox encoder take hardware frames. The encoder then reads each CVPixelBuffer as it is. videotoolboxenc.c asserts that every frame
    it receives is a hardware frame, so the caller uploads any software frame first (#273). */
 KC_API int ffkmp_codecctx_use_videotoolbox_frames(AVCodecContext *c, int sw_pix_fmt) {
     if (!c || !av_pix_fmt_desc_get((enum AVPixelFormat)sw_pix_fmt)) return AVERROR(EINVAL);
@@ -233,6 +227,13 @@ KC_API int ffkmp_frame_hw_upload(const AVFrame *like, const AVFrame *src, AVFram
     return rc;
 }
 
+/* The software download a fallback path pays for. Copies a hardware frame's pixels into
+   dst, which must be a blank allocated frame, and carries the presentation properties (pts,
+   colour, rotation side data) with them, because a downloaded frame that forgot its timestamp
+   would be worse than no frame. dst is left blank again when the copy fails, so ownership stays
+   single: the caller frees both frames exactly as it allocated them. A src that is not a
+   hardware frame is refused rather than copied, because the caller reaching this function on a
+   software frame means its is-hardware bookkeeping is wrong and copying would hide that. */
 KC_API int ffkmp_frame_hw_download(AVFrame *src, AVFrame *dst) {
     int rc;
     if (!src || !dst) return AVERROR(EINVAL);

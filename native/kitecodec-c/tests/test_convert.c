@@ -390,7 +390,7 @@ static void case_ten_bit_destination(void)
     KC_EQ_INT(ffkmp_frame_format(dst), AV_PIX_FMT_P010LE);
     luma = (unsigned)dst->data[0][0] | ((unsigned)dst->data[0][1] << 8);
     /* 235 in 8 bits becomes 235 << 8 in P010's 16 bit little-endian container, which is the
-     * alignment the plan is about. Asserting it here means a conversion that started
+     * alignment this case is about. Asserting it here means a conversion that started
      * shifting by 6 instead of 8 would fail this case rather than a renderer. */
     KC_EQ_INT((int)luma, 235 << 8);
     kc_detail("luma word %u, expected %u", luma, 235u << 8);

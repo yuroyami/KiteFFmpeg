@@ -54,7 +54,7 @@ if [ -n "$MANIFEST_HITS" ]; then HITS="${HITS:+$HITS
 if [ -n "$HITS" ]; then echo "FAIL: direct libav/libsw call:"; echo "$HITS"; FAIL=1
 else echo "  ok: no direct libav or libsw call"; fi
 
-# The opaque headers deliberately rename the eleven FFmpeg objects to kc_* handles. Catching the
+# The opaque headers deliberately rename the FFmpeg objects to kc_* handles. Catching the
 # complete raw AV*/Sws*/Swr* identifier families also rejects a locally reproduced struct or typedef
 # and constants that would otherwise rebuild a second FFmpeg surface without an include or call.
 HITS=$(awk '

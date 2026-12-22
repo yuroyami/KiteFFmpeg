@@ -19,8 +19,8 @@
 #      same number.
 #   3. What does it keep to itself? The four trailing-underscore helpers, which are `static` and
 #      must never appear as external symbols.
-#   4. Does anything print? Nothing but the identity gate's diagnostic bypass warning, which plan
-#      section 15.6 question 3 requires to be loud. Check 5 pins that to one source file.
+#   4. Does anything print? Nothing but the identity gate's diagnostic bypass warning, which has
+#      to be loud. Check 5 pins that to one source file.
 #   5. Did any public C declaration change shape? Check 7 compares normalized declaration records
 #      from the helper, handle and ABI headers, including opaque alias targets and aggregate bodies.
 #

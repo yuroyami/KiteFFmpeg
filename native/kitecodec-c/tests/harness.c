@@ -50,19 +50,13 @@ void kc_suite_begin(const char *suite)
     /* Probe the interposer once here, so its own allocation never lands inside a case window
      * and no suite has to remember to warm it up. */
     (void)kc_alloc_active();
-    /* Ported from kiteplayer-rt's harness, where this mechanism existed first. The two
-     * harnesses are separate files by design and stay that way: this one links FFmpeg and that
-     * one must not, and their assertion vocabularies have diverged by domain. They are peers,
-     * not one library with two copies, so nothing is shared across the repositories. What IS
-     * shared is the obligation: a defect found in either is checked against the other, which is
-     * how this hard failure and the realloc term in new_calls came back here. Without it, every
-     * KC_ALLOC_* assertion degrades to a recorded partial when the interposer is not effective,
-     * and the review measured that one word in interpose_alloc.c's section name makes exactly
+    /* Without this check every KC_ALLOC_* assertion degrades to a recorded partial when the
+     * interposer is not effective. One wrong word in interpose_alloc.c's section name makes exactly
      * that happen with the whole ownership gate still green: "39 cases, 39 passed, 39 with a
-     * property this variant cannot observe". Deferral 2's ownership guarantee is carried by
-     * these assertions, so "cannot observe" must be available as a hard failure: the interpose
-     * gate step sets KC_REQUIRE_ALLOC_ACCOUNTING=1 and a blind interposer fails the suite
-     * instead of hollowing it. */
+     * property this variant cannot observe". The ownership guarantee is carried by these
+     * assertions, so "cannot observe" must be available as a hard failure: the interpose gate step
+     * sets KC_REQUIRE_ALLOC_ACCOUNTING=1 and a blind interposer fails the suite instead of
+     * hollowing it. */
     require = getenv("KC_REQUIRE_ALLOC_ACCOUNTING");
     require_alloc_accounting = (require != NULL && require[0] == '1');
     if (require_alloc_accounting && !kc_alloc_active()) {
@@ -125,10 +119,9 @@ void kc_partial(const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(reason, sizeof(reason), fmt, args);
     va_end(args);
-    /* The second half of the mechanism kc_suite_begin describes, and it was missing: begin
-     * refuses a blind interposer, but a case that skipped a required property for any other
-     * reason still recorded a partial and passed. kiteplayer-rt's harness has failed on this
-     * since the mechanism was written there. */
+    /* The second half of the mechanism kc_suite_begin describes: begin refuses
+     * a blind interposer, and this refuses a case that skipped a required property for any other
+     * reason. */
     if (require_alloc_accounting)
         kc_fail_at(__FILE__, __LINE__, "a property was skipped while it was required: %s", reason);
     cases_partial++;

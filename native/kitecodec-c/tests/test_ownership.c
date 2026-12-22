@@ -5,9 +5,9 @@
  *
  * What "ownership helper" means here, stated so the coverage claim is checkable. An exported
  * helper belongs in this suite when its body reaches a libav function that allocates a heap
- * object, frees one, or moves a reference. Applied mechanically to the nine src/helpers_*.c units
- * that selects 39 of the 157 exported helpers, listed below by section, and every one of them is
- * called by a case here. The two internal
+ * object, frees one, or moves a reference. The list below names the ones with a
+ * case here, by section. The others have their case in the suite of their own subject, such as
+ * test_subtitle.c, test_swr.c, test_interrupt.c and test_input_io.c. The two internal
  * helpers ffkmp_graph_finish_ and ffkmp_graph_finish_multi_ also allocate
  * (avfilter_inout_alloc, av_strdup); they are static and unreachable by name, so they are
  * covered through the four graph builders that call them.
@@ -23,7 +23,8 @@
  *   Codecs  (8)  codecctx_alloc, codecctx_free, codecctx_open, codecctx_from_par,
  *                codecctx_set_audio, codecctx_set_opt, codecpar_from_context,
  *                codecpar_copy_for_mux
- *   Demux   (4)  fmt_open_input, fmt_close_input, fmt_find_stream_info, fmt_read_frame
+ *   Demux   (5)  fmt_open_input, fmt_close_input, fmt_find_stream_info, fmt_read_frame,
+ *                dict_free
  *   Mux     (9)  fmt_alloc_output2, fmt_set_opt, fmt_set_metadata, fmt_new_stream, fmt_io_open,
  *                fmt_write_header, fmt_write_frame, fmt_write_trailer, fmt_free_output
  *   Graphs  (7)  graph_build_video, graph_build_audio, graph_build_video_multi,
@@ -314,8 +315,7 @@ static void case_frame_clone_refuses_null(int measure)
     OWN_LIVE_EXACTLY(measure, &before, 0, "net");
 }
 
-/* First of the three awkward helpers by plan order but kept next to the frame cases
- * because that is what it returns. */
+/* One of the three awkward helpers, kept next to the frame cases because a frame is what it returns. */
 static void case_frame_convert_pixfmt_is_caller_owned(int measure)
 {
     AVFrame *src = video_frame(32, 32, AV_PIX_FMT_YUV420P);
@@ -687,6 +687,29 @@ static void case_fmt_find_stream_info(int measure)
     /* find_stream_info allocates parser and probe state per stream. close_input owes all of
      * it back, and this is the window that says so. */
     ffkmp_fmt_close_input(&in);
+    OWN_LIVE_EXACTLY(measure, &before, 0, "net");
+}
+
+static void case_dict_free_releases_the_ignored_options(int measure)
+{
+    static const char *const keys[] = { "kc_no_such_option" };
+    static const char *const values[] = { "1" };
+    kc_alloc_counts before;
+    AVFormatContext *in = NULL;
+    AVDictionary *unused = NULL;
+    AVDictionaryEntry *entry;
+    kc_alloc_snapshot(&before);
+    KC_EQ_INT(ffkmp_fmt_open_input2(&in, wav_path, keys, values, 1, &unused, NULL), 0);
+    entry = ffkmp_dict_get(unused, NULL);
+    KC_NOT_NULL(entry);
+    KC_CHECK(strcmp(entry->key, keys[0]) == 0);
+    ffkmp_fmt_close_input(&in);
+    /* The caller owns the remainder, so it outlives the source. */
+    OWN_LIVE_POSITIVE(measure, &before, "remainder");
+    ffkmp_dict_free(&unused);
+    KC_NULL(unused);
+    ffkmp_dict_free(&unused);
+    ffkmp_dict_free(NULL);
     OWN_LIVE_EXACTLY(measure, &before, 0, "net");
 }
 
@@ -1152,6 +1175,7 @@ static const own_case cases[] = {
     { "codecpar_copy_for_mux deep copies extradata",      case_codecpar_copy_for_mux },
     { "fmt_open_input then fmt_close_input",              case_fmt_open_input_close_input },
     { "fmt_find_stream_info then fmt_close_input",        case_fmt_find_stream_info },
+    { "open_input2 then dict_free of what it ignored",    case_dict_free_releases_the_ignored_options },
     { "fmt_open_input refuses a missing file",            case_fmt_open_input_refuses_a_missing_file },
     { "fmt_close_input tolerates nothing to close",       case_fmt_close_input_tolerates_nothing_to_close },
     { "fmt_alloc_output2 infers the container",           case_fmt_alloc_output2_infers_the_container },

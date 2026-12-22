@@ -285,6 +285,39 @@ static void case_a_held_caption_comes_out_of_the_drain(void)
     ffkmp_fmt_close_input(&ctx);
 }
 
+static void case_a_caption_stream_answers_in_real_time_when_asked(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    kc_codec_ctx *c = (kc_codec_ctx *)0x1;
+    kc_packet *pkt = ffkmp_packet_alloc();
+    kc_subtitle *s = NULL;
+    int shown = 0;
+    int64_t start, end;
+
+    kc_case("the caption stream the drain had to complete answers from its own packets in real time");
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(NULL, 0, 1, &c), AVERROR(EINVAL));
+    KC_NULL(c);
+    KC_NOT_NULL(pkt);
+    KC_EQ_INT(ffkmp_fmt_open_input(&ctx, scc_path), 0);
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 1, 1, &c), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 1, &c), 0);
+    while (ffkmp_fmt_read_frame(ctx, pkt) >= 0) {
+        const char *text;
+        KC_EQ_INT(ffkmp_subtitle_decode(c, pkt, &s), 0);
+        ffkmp_packet_unref(pkt);
+        if (s == NULL) continue;
+        KC_EQ_INT(ffkmp_subtitle_times(s, &start, &end), 0);
+        KC_CHECKF(end == INT64_MIN, "a real-time answer ends at %lld us", (long long)end);
+        text = ffkmp_subtitle_rect_count(s) > 0 ? ffkmp_subtitle_rect_text(s, 0) : NULL;
+        if (text != NULL && strstr(text, "HELLO") != NULL) shown++;
+        ffkmp_subtitle_free(&s);
+    }
+    KC_CHECKF(shown > 0, "no packet showed the caption");
+    ffkmp_codecctx_free(c);
+    ffkmp_packet_free(pkt);
+    ffkmp_fmt_close_input(&ctx);
+}
+
 /* A CEA-608 byte with its odd parity bit set, as a caption pair carries it. */
 static unsigned char odd_parity(unsigned char b)
 {
@@ -566,6 +599,7 @@ int main(void)
     case_a_blu_ray_subtitle_decodes_to_its_image();
     case_a_decoder_that_holds_nothing_drains_to_nothing();
     case_a_held_caption_comes_out_of_the_drain();
+    case_a_caption_stream_answers_in_real_time_when_asked();
     case_the_captions_frames_carry_decode_without_a_stream();
     case_captions_in_real_time_show_as_the_screen_changes();
     case_each_caption_channel_reads_only_its_own_caption();

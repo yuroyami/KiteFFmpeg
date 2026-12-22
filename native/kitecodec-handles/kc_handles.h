@@ -2,7 +2,7 @@
  *
  * WHY THIS IS ITS OWN DIRECTORY. The table was written for JNI and lived in
  * `native/kitecodec-jni/kj_handles.c`. The web binding needs exactly the same guarantee for the
- * same reason, and the owner chose one implementation over two copies: this
+ * same reason, and there is one implementation and not two copies: this
  * table is what turns a stale, zero, double-closed or wrong-kind token into a typed error instead
  * of memory corruption, and two copies of that are how a fixed bug survives in the one nobody
  * edited.
@@ -26,8 +26,9 @@
  * FilterGraph, and the sink with its encoders) holds its own lock across each native call and
  * across its close, and MediaSource refuses to close while a decode flow or packet reader is open.
  * JvmHandleCloseRaceTest races a use against a close and fails when such a lock is missing.
- * MediaSource.interrupt is the one call without the lock, so that it can reach a source another
- * thread is blocked on; its contract forbids calling it during or after close. The web runtime is
+ * MediaSource.interrupt does not take that lock, so that it can reach a source another thread is
+ * blocked on. It has a small lock of its own, which a close takes before it frees the source, so an
+ * interrupt during or after a close is safe too. The web runtime is
  * single threaded, so nothing there can close a handle during a call.
  */
 

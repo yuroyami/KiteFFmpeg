@@ -22,8 +22,7 @@
 #include <math.h>
 
 /* ════════════ Playback additions ════════════
-   Everything below exists for KitePlayer. A batch transcoder reads a file once, front to back, and
-   needs none of it. A player needs to drive demuxing and decoding as separate stages, to flush a
+   A batch transcoder reads a file once, front to back, and needs none of what follows. A player needs to drive demuxing and decoding as separate stages, to flush a
    decoder after a seek, to know a frame's colour metadata before it can draw it correctly, and to
    reach a frame's pixels without copying them. */
 

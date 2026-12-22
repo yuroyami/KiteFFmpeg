@@ -2,7 +2,7 @@
 #
 # Build and run the libFuzzer targets. This is the REAL fuzzer, and it does not run on macOS.
 #
-# Measured again while writing this script rather than quoted from the plan:
+# Measured while writing this script:
 #
 #   /usr/bin/clang -fsanitize=fuzzer            Apple clang 17.0.0 (clang-1700.3.19.1)
 #     ld: library '.../lib/clang/17/lib/darwin/libclang_rt.fuzzer_osx.a' not found      exit 1
@@ -115,7 +115,7 @@ echo "  budget     ${SECONDS_PER_TARGET}s per target, ${MEDIA_SECONDS}s per medi
 echo "  artifacts  $ARTIFACTS"
 echo
 
-# LeakSanitizer IS available on Linux, unlike here, and the plan asks for it in this job. It is the
+# LeakSanitizer IS available on Linux, unlike on macOS. It is the
 # one instrument the macOS side cannot have, so it is the reason the Linux job
 # is corroboration and not a duplicate.
 export ASAN_OPTIONS="detect_leaks=1:abort_on_error=1:print_stacktrace=1:strict_string_checks=1"

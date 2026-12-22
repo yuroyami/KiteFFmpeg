@@ -2,7 +2,8 @@
  * matrix table every conversion shares.
  *
  * The tone map is held to an oracle that is not this code: the expected bytes below are what
- * KitePlayer's HdrToneMap.mapInPlace wrote for the same inputs on the JVM, recorded for this file.
+ * another implementation of the same tone map, in Kotlin on the JVM, wrote for the same inputs. They
+ * were recorded for this file.
  * A source frame in rgba converts to rgba as a plain copy, so those cases measure the tone map
  * alone. The helper's tables can move a channel by one code value next to a rounding boundary,
  * and none of these pixels is next to one, so the bytes are compared exactly. The YCgCo and FCC cases compute their expected colour here in floating point from the
@@ -100,9 +101,9 @@ static void expect_near(int actual, double expected, const char *what)
         KC_FAIL("%s: actual %d, expected %.2f within 1", what, actual, expected);
 }
 
-/* ---- The tone map against KitePlayer's HdrToneMap ---- */
+/* ---- The tone map against the recorded bytes ---- */
 
-/* Input red, green, blue, then the bytes HdrToneMap.mapInPlace wrote. */
+/* Input red, green, blue, then the recorded bytes. */
 static const int PQ_2020[][6] = {
     {0, 0, 0, 0, 0, 0},           {64, 64, 64, 48, 48, 48},    {128, 128, 128, 180, 180, 180},
     {180, 180, 180, 255, 255, 254}, {230, 230, 230, 255, 255, 255}, {255, 255, 255, 255, 255, 255},
@@ -126,7 +127,7 @@ static void case_tone_map(const char *name, const int (*rows)[6], int count, int
 {
     AVFrame *src, *dst;
     int i;
-    kc_case("%s maps to the bytes of KitePlayer's HdrToneMap", name);
+    kc_case("%s maps to the recorded bytes", name);
     src = rgba_row(rows, count, trc, primaries);
     KC_NOT_NULL(src);
     dst = ffkmp_frame_convert_display(src, AV_PIX_FMT_RGBA);

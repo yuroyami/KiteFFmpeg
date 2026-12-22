@@ -24,8 +24,7 @@
    tables only that ignores it, which is also why one colour used to convert to different bytes in
    a frame with an odd number of rows. Accurate rounding keeps every frame off that fast path. Full
    chroma input is the same care from RGB to YUV, and bit-exact keeps SIMD from rounding its own
-   way, as swscale's header recommends beside accurate rounding. Accurate rounding and the two full
-   chroma flags are mpv's default quality flags. On x86-64 swscale takes about 11 ms for a 1080p
+   way, as swscale's header recommends beside accurate rounding. On x86-64 swscale takes about 11 ms for a 1080p
    yuv420p frame to rgba, where the fast path takes under 1 ms, and from RGB to YUV about an eighth
    longer than the fast path. */
 #define KC_SWS_EXACT (SWS_BILINEAR | SWS_ACCURATE_RND | SWS_BITEXACT | SWS_FULL_CHR_H_INT | SWS_FULL_CHR_H_INP)
@@ -48,7 +47,7 @@ static int kc_sws_cs_for(enum AVColorSpace spc, int width, int height) {
         case AVCOL_SPC_BT2020_NCL:
         case AVCOL_SPC_BT2020_CL:        return SWS_CS_BT2020;
         default:
-            /* Undeclared colour is normal; guess as mpv and libplacebo do, and as ColorInfo.guessFor
+            /* Undeclared colour is normal; guess as common players do, and as ColorInfo.guessFor
                does on the Kotlin side: 709 from 1280 wide or above 576 lines, so a 1280x536 scope
                film is HD, and 601 below that (#194). */
             return width >= 1280 || height > 576 ? SWS_CS_ITU709 : SWS_CS_ITU601;

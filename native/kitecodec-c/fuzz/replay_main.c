@@ -2,7 +2,7 @@
  *
  * Coverage-guided fuzzing cannot run on this host at all: the runtime
  * archive libclang_rt.fuzzer_osx.a is absent from Apple clang 17 and from konan's LLVM 21, and
- * Homebrew LLVM is not installed, so -fsanitize=fuzzer fails at the link. The plan's answer is
+ * Homebrew LLVM is not installed, so -fsanitize=fuzzer fails at the link. The answer is
  * two drivers over one body. This is the second one, and what it earns is smaller and honest: it
  * replays a committed corpus under ASan and UBSan as an ordinary regression test. It discovers
  * nothing. It only refuses to forget.

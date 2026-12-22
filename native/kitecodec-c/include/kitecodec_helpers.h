@@ -31,8 +31,8 @@
 /* Errors & macros */
 
 /* Thread affinity. The returned pointer is into
- * `static __thread char buf[256]` at def line 37, which is the only static storage in
- * the whole helper layer. Two consequences, and both are contract rather than accident:
+ * a static buffer of 256 bytes that each thread has its own copy of. Two consequences, and both
+ * are contract rather than accident:
  * the storage is per thread, so a pointer must never be shared between threads; and the
  * next ffkmp_strerror call on the same thread overwrites it, so the string must be
  * copied or consumed before calling again. It must never be stored.
@@ -373,23 +373,19 @@ KC_API int   ffkmp_codecctx_open(kc_codec_ctx *c, const kc_codec *codec);
  */
 KC_API int   ffkmp_codecctx_from_par(kc_codec_ctx *c, kc_codec_par *p);
 
-/* The def's header removal forces this raw-int wrapper before the typed outcome model lands
- * later; a NULL packet is passed through to flush, while a NULL context is refused.
+/* FFmpeg's own answer as it is. A NULL packet is passed through to flush, while a NULL context is refused.
  */
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet);
 
-/* The def's header removal forces this raw-int wrapper before the typed outcome model lands
- * later; a NULL context or output frame is refused.
+/* FFmpeg's own answer as it is. A NULL context or output frame is refused.
  */
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
 
-/* The def's header removal forces this raw-int wrapper before the typed outcome model lands
- * later; a NULL frame is passed through to flush, while a NULL context is refused.
+/* FFmpeg's own answer as it is. A NULL frame is passed through to flush, while a NULL context is refused.
  */
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
 
-/* The def's header removal forces this raw-int wrapper before the typed outcome model lands
- * later; a NULL context or output packet is refused.
+/* FFmpeg's own answer as it is. A NULL context or output packet is refused.
  */
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet);
 KC_API void  ffkmp_codecctx_set_video(
@@ -460,13 +456,11 @@ KC_API int ffkmp_codecctx_add_mastering_display(kc_codec_ctx *c, const int *q, i
 KC_API int ffkmp_codecctx_add_content_light(kc_codec_ctx *c, int max_cll, int max_fall);
 KC_API const kc_codec* ffkmp_find_decoder_by_id(int id);
 
-/* The def's header removal forces this pointer wrapper before the typed outcome model lands
- * later; a NULL name returns NULL.
+/* Looks the codec up by its name in FFmpeg. A NULL name returns NULL.
  */
 KC_API const kc_codec* ffkmp_find_encoder_by_name(const char *name);
 
-/* The def's header removal forces this pointer wrapper before the typed outcome model lands
- * later; a NULL name returns NULL.
+/* Looks the codec up by its name in FFmpeg. A NULL name returns NULL.
  */
 KC_API const kc_codec* ffkmp_find_decoder_by_name(const char *name);
 /* The codec id implemented by a selected static codec descriptor. NULL returns zero. This lets
@@ -1163,8 +1157,7 @@ KC_API int ffkmp_stream_set_avg_frame_rate(kc_stream *s, int num, int den);
 
 /* Filter graphs (single-input video / audio) */
 
-/* The def's header removal forces this boolean wrapper before the typed outcome model lands
- * later; a NULL or unknown name returns 0 and a known filter returns 1.
+/* Whether this build carries the filter. A NULL or unknown name returns 0 and a known filter returns 1.
  */
 KC_API int ffkmp_filter_exists(const char *name);
 
@@ -1232,8 +1225,8 @@ KC_API int ffkmp_graph_build_audio(
 /* Ownership. On success the caller owns the graph through *out_graph and releases it with
  * ffkmp_graph_free; the sink and the n source contexts belong to the graph and must never be
  * freed separately. On failure the graph is freed inside the call and *out_graph and
- * *out_sink are NULL, but out_srcs is NOT cleared and its filled entries point into the
- * freed graph. Read out_srcs only when the call returned 0. NULL output slots, a NULL
+ * *out_sink are NULL. The n entries of out_srcs are NULL too, but a call refused for its own
+ * arguments can leave them as they were. NULL output slots, a NULL
  * description, nonpositive n or a NULL parameter array are refused with AVERROR(EINVAL).
  */
 KC_API int ffkmp_graph_build_video_multi(
@@ -1264,8 +1257,8 @@ KC_API int ffkmp_graph_build_video_multi_color(
 /* Ownership. On success the caller owns the graph through *out_graph and releases it with
  * ffkmp_graph_free; the sink and the n source contexts belong to the graph and must never be
  * freed separately. On failure the graph is freed inside the call and *out_graph and
- * *out_sink are NULL, but out_srcs is NOT cleared and its filled entries point into the
- * freed graph. Read out_srcs only when the call returned 0. NULL output slots, nonpositive n
+ * *out_sink are NULL. The n entries of out_srcs are NULL too, but a call refused for its own
+ * arguments can leave them as they were. NULL output slots, nonpositive n
  * or a NULL parameter array are refused with AVERROR(EINVAL). With one input a NULL or empty
  * description selects `anull`; multiple inputs require an explicit graph.
  */

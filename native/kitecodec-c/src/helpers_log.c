@@ -3,7 +3,8 @@
  * FFmpeg prints through one process-wide callback, and its default one prints every line. This unit
  * replaces it with a forwarder that hands each line to the caller's sink, or drops it when there is
  * none. The sink and its level are two atomics, so a line logged on one of FFmpeg's worker threads
- * while another thread changes them sees either the old pair or the new one, never a torn pointer.
+ * never sees a torn pointer. While another thread changes the pair, a line can meet the new level with
+ * the old sink, which only decides whether that one line is forwarded.
  *
  * The forwarder also fills the calling thread's open captures (kc_log_capture), which are the
  * thread's own and need no lock: only the thread that began a capture ever reaches it. */

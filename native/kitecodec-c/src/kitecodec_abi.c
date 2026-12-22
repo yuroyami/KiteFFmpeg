@@ -1,9 +1,4 @@
-/* HAND WRITTEN. Unlike its nine neighbours under src/, this unit is not generated from ffmpeg.def:
- * there was never any identity gate in the def to extract. scripts/verify-lift.sh
- * compares only the nine generated helper units against the def body, so this file is outside that
- * comparison by construction and editing it is normal work rather than a gate failure.
- *
- * The FFmpeg header versus runtime identity gate. See include/kitecodec_abi.h for the contract, the
+/* The FFmpeg header versus runtime identity gate. See include/kitecodec_abi.h for the contract, the
  * policy and why the report has the shape it has.
  *
  * Three properties of this file are load bearing rather than incidental.
@@ -144,8 +139,8 @@ static void kc_append_name(char *dst, size_t capacity, const char *name)
  *
  * This is the ONLY place the C layer writes to a stream. scripts/symbol-audit.sh asserts that, both
  * as an allowlist entry with this reason and as a source level check that no other unit mentions
- * stderr, so "the library does not print" stays true everywhere except the one path the plan
- * requires to be loud. */
+ * stderr, so "the library does not print" stays true everywhere except the one path that
+ * has to be loud. */
 static void kc_warn_bypassed(const kc_ffmpeg_report *report)
 {
     char found[KC_TEXT_PATH];

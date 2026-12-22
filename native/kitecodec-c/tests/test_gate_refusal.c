@@ -38,6 +38,9 @@ int main(void)
 
     kc_case("a rejected gate refuses every pointer-returning constructor");
     {
+        /* The stream needs a real output: with NULL in its place, an open gate answers NULL too. */
+        kc_fmt_ctx *output = NULL;
+        KC_EQ_INT(ffkmp_fmt_alloc_output2(&output, "kc_gate_refusal.out", "mp4"), 0);
         kc_test_force_gate_status(1, KC_STATUS_MAJOR_MISMATCH);
         KC_NULL(ffkmp_frame_alloc());
         KC_NULL(ffkmp_packet_alloc());
@@ -45,8 +48,10 @@ int main(void)
         KC_NULL(ffkmp_find_encoder_by_name("aac"));
         KC_NULL(ffkmp_find_decoder_by_name("h264"));
         KC_NULL(ffkmp_find_decoder_by_id(27));
-        KC_NULL(ffkmp_fmt_new_stream(NULL, NULL));
+        KC_NULL(ffkmp_fmt_new_stream(output, NULL));
         kc_test_force_gate_status(0, KC_STATUS_OK);
+        KC_NOT_NULL(ffkmp_fmt_new_stream(output, NULL));
+        ffkmp_fmt_free_output(&output);
         kc_detail("frame, packet, codec context, three lookups, stream: all NULL");
     }
 

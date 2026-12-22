@@ -1,7 +1,6 @@
-/* ffkmp_strerror and the only piece of static storage in the whole helper layer.
+/* ffkmp_strerror and its static storage, `static __thread char buf[256]` in src/helpers_error.c.
  *
- * `static __thread char buf[256]` at ffmpeg.def line 37 is the single static
- * object in the 949 line body. The header now states the contract (see the comment above the
+ * The header states the contract (see the comment above the
  * declaration of ffkmp_strerror in include/kitecodec_helpers.h); this suite is the other half of
  * the thread affinity contract and proves it.
  *
@@ -279,7 +278,7 @@ static void case_single_thread_invalidation(void)
 
 static void case_message_bounds(void)
 {
-    /* buf[256] is one of the nine fixed buffers, and driving buffers to
+    /* buf[256] is one of the fixed buffers of the layer, and driving buffers to
      * their limit is tests/test_buffers.c's job, not this suite's. What belongs here is the part
      * of the storage contract a caller depends on: whatever code is passed, the result is a NUL
      * terminated C string inside the 256 bytes, so reading it can never run off the end. */
