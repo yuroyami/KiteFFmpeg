@@ -94,6 +94,7 @@ your usual `dependencies { }` block. On Android the library needs `minSdk` 26 an
 | --- | --- |
 | An iOS or tvOS app with a static framework (`isStatic = true`) | Linker flags in Xcode ([iOS setup](#ios-setup)) |
 | Any iOS or tvOS app | An entry in the privacy manifest ([iOS setup](#ios-setup)) |
+| A macOS app for the JVM that you sign yourself | Your own signature on the FFmpeg library ([Platform support](docs/platforms.md#a-macos-app-that-you-sign-yourself)) |
 | A web app (`wasmJs`) | The FFmpeg WebAssembly module beside the page ([Web setup](#web-setup)) |
 
 <a name="ios-setup"></a>

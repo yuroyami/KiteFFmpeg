@@ -35,14 +35,32 @@ The JVM looks for the JNI library in this order:
 
 1. The path in the system property `kiteffmpeg.jni.path`.
 2. `java.library.path`, which is how a packager such as `jpackage` supplies its own copy.
-3. The copy on the classpath for this operating system and processor, at
+3. The copy on the class path or the module path for this operating system and processor, at
    `kiteffmpeg-native/<os>-<arch>/`, extracted once to a temporary directory.
 
 On a platform that has no jar, and with neither property set, the first call throws
-`UnsatisfiedLinkError`, naming `os.name` and `os.arch` and the two properties. Only `amd64` or
-`x86_64` and `aarch64` or `arm64` on macOS, Linux and Windows name a bundle; any other processor,
-such as 32-bit ARM, RISC-V or 32-bit x86, gets that error rather than a library built for another
-one.
+`UnsatisfiedLinkError`, naming `os.name` and `os.arch` and the two properties. Five platforms have a
+jar: macOS and Linux on arm64 and x64, and Windows on x64. Any other one, such as Windows on Arm,
+32-bit ARM, RISC-V or 32-bit x86, gets that error rather than a library built for another one.
+
+A library from the first two places must be of the same release as the jar. The first call refuses
+another one and names both versions. [Troubleshooting](troubleshooting.md#the-jvm-does-not-load-the-native-library)
+lists what else can stop the load.
+
+#### The oldest system of each library
+
+| Platform | Oldest system | What the library needs from it |
+| --- | --- | --- |
+| macOS arm64, macOS x64 | macOS 12.0 | `libz`, `libSystem` and frameworks of the system |
+| Linux x64, Linux arm64 | glibc 2.17 | `libc`, `libm`, `libdl`, `libpthread` and `libz.so.1` |
+| Windows x64 | Not measured | DLLs of Windows only |
+
+The table says what the linker of the system accepts. No library was started on a system that old.
+
+- The Linux libraries need glibc. A system with musl in its place, such as Alpine Linux, cannot load
+  them.
+- A small Linux image without `libz.so.1` cannot load them either. On Debian and Ubuntu the package
+  is `zlib1g`.
 
 #### One jar per platform
 
@@ -75,6 +93,36 @@ dependencies {
 In Maven, put the same module in an `<exclusion>`. The Kotlin Toolchain has no exclusions, so a
 Toolchain project gets all five libraries. A JVM without the library of its platform fails the
 first call with `UnsatisfiedLinkError`, which names the artifact to add.
+
+#### A macOS app that you sign yourself
+
+An app that people download needs a Developer ID signature and a notarization, and the notarization
+asks for the hardened runtime. Under that runtime a process loads only libraries that the same
+developer signed. The macOS libraries of KiteFFmpeg have an ad hoc signature, which names no
+developer, so the first call fails with "mapping process and mapped file (non-platform) have
+different Team IDs".
+
+With Compose Desktop there is nothing to do. Its plugin signs each library inside a jar, and its
+default entitlements turn the library check off.
+
+With another packager:
+
+1. Take `libkitecodec_jni.dylib` out of the `kiteffmpeg-natives-macos-<arch>` jar, and leave that jar
+   out of the app.
+2. Sign the library:
+
+   ```sh
+   codesign --force --options runtime --timestamp --sign "<Developer ID>" libkitecodec_jni.dylib
+   ```
+
+3. Put it into the app folder, and start the JVM with
+   `-Dkiteffmpeg.jni.path=$APPDIR/libkitecodec_jni.dylib`. `jpackage` fills in `$APPDIR` when it is
+   part of `--java-options`.
+
+The entitlement `com.apple.security.cs.disable-library-validation` also makes the library load. Users
+of other Java libraries report that the notary service refuses an ad hoc signature inside a jar, so
+the steps above do not rely on it. No app went through the notary service with these steps, and the
+sandbox of the Mac App Store was not examined.
 
 ### The web
 
@@ -172,7 +220,7 @@ and has not decoded anything yet. The CI jobs and their runner images are those 
 
 | Platform | Hardware decoders | Run on |
 | --- | --- | --- |
-| macOS, iOS, tvOS | VideoToolbox for H.264, HEVC and AV1. On macOS 11 and later, also VP9. | H.264 on macOS: CI at `a47c3504`, the `macos-arm64` and `vendored-lgpl` jobs, and an M2 Mac at commit `8a68a55c` (2026-12-03). AV1 on the M2 Mac fell back to `libdav1d` at commit `a7618b79` (2026-12-04), because the M2 has no AV1 decoder. HEVC, VP9, AV1 in hardware, iOS and tvOS: built, not run. |
+| macOS, iOS, tvOS | VideoToolbox for H.264, HEVC and AV1. On macOS, also VP9. | H.264 on macOS: CI at `a47c3504`, the `macos-arm64` and `vendored-lgpl` jobs, and an M2 Mac at commit `8a68a55c` (2026-12-03). AV1 on the M2 Mac fell back to `libdav1d` at commit `a7618b79` (2026-12-04), because the M2 has no AV1 decoder. HEVC, VP9, AV1 in hardware, iOS and tvOS: built, not run. |
 | Windows | Direct3D 11 for H.264, HEVC, VP9, AV1, MPEG-2, VC-1 and WMV3. | Built, not run. The `windows-x64` job at `a47c3504` has no GPU, and checks that the request refuses typed and that a hardware transcode of AV1 decodes in software. |
 | Android | MediaCodec for H.264, HEVC, AV1, VP8, VP9, MPEG-2, MPEG-4, AAC, MP3, AMR-NB and AMR-WB. A transcode decodes a source of more than 8 bits on the CPU. The decoder option `p010_output` asks a decoder that lists P010 for 10-bit pictures, from Android 13. | Built, not run. |
 | Linux | NVDEC through CUDA (`HardwareAccel.Cuda`) and VA-API (`HardwareAccel.Vaapi`) for H.264, HEVC, VP9 and AV1, among others. V4L2 M2M decoders for H.263, H.264, HEVC, MPEG-1, MPEG-2, MPEG-4, VC-1, VP8 and VP9, which you ask for by name, for example `DecoderId("h264_v4l2m2m")`. They need a board whose kernel has a V4L2 memory-to-memory decoder. | NVDEC and VA-API: built, not run. The `linux-x64` and `linux-arm64` jobs at `a47c3504` have no GPU, and check that both refuse typed and that a hardware transcode decodes in software. V4L2 M2M: built, not run. |
