@@ -933,6 +933,22 @@ static void case_nested_open_fails_cleanly(void)
     }
 }
 
+static void case_nested_getter_that_throws_fails_the_address(void)
+{
+    static const char *const getters[] = { "size", "seekable", "location" };
+    int closes = 0;
+    size_t i;
+
+    kc_case("a nested source whose size, seekable or location throws fails the address and is handed back once");
+    for (i = 0; i < sizeof getters / sizeof getters[0]; i++) {
+        begin_failing_open();
+        throwing_getter = getters[i];
+        KC_EQ_INT(open_nested(&closes), KC_IO_ERR);
+        KC_EQ_INT(closes, 1);
+        end_failing_open();
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_jni_bridge");
@@ -946,6 +962,7 @@ int main(void)
     case_output_open_fails_cleanly();
     case_input_open_fails_cleanly();
     case_nested_open_fails_cleanly();
+    case_nested_getter_that_throws_fails_the_address();
 
     io_state.vm = &fake_vm;
     io_state.cb = &java_source;

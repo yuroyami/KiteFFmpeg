@@ -125,6 +125,30 @@ class HlsByteSourceContractTest {
         assertEquals(opener.opened, opener.closed, "every nested source must be closed once")
     }
 
+    /** The web twin is `WebNestedDemandReadTest.failedMetadataClosesTheTransferredSourceOnceAndRetainsTheCause`. */
+    @Test
+    fun aNestedSourceWhoseMetadataThrowsFailsTheAddressAndIsClosedOnce() {
+        for (field in listOf("size", "seekable", "location")) {
+            val thrown = OpenerFailure("the $field getter failed")
+            var closed = 0
+            var reads = 0
+            fun answer(name: String) { if (field == name) throw thrown }
+            val source = object : MediaByteSource by MemorySource(segment) {
+                override val size: Long? get() = answer("size").let { segment.size.toLong() }
+                override val seekable: Boolean get() = answer("seekable").let { true }
+                override val location: String? get() = answer("location").let { null }
+                override fun read(into: ByteArray, offset: Int, length: Int): Int { reads++; return -1 }
+                override fun close() { closed++ }
+            }
+            val result = runCatching { openPlaylist({ url -> source.takeIf { url == SEGMENT_URL } }) ?: return }
+            result.getOrNull()?.close()
+            val error = assertIs<FFmpegException>(result.exceptionOrNull(), "the open went on after $field threw")
+            assertSame(thrown, error.cause, field)
+            assertEquals(1, closed, "$field: the source must be closed once")
+            assertEquals(0, reads, "$field: a source that failed was read")
+        }
+    }
+
     @Test
     fun aRefusedSegmentFailsTheOpenAndOpensNothing() {
         val opener = RecordingOpener(emptyMap())

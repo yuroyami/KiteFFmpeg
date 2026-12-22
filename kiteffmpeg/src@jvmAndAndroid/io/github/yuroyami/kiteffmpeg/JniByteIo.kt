@@ -82,37 +82,21 @@ internal class JniByteIo(
         -2L
     }
 
-    /** Called from C for a nested source: the total size, or -1 when it is unknown or the getter threw. */
-    @Suppress("unused")
-    fun size(): Long = try {
-        io.size ?: -1L
-    } catch (t: Throwable) {
-        failure = t
-        -1L
-    }
-
-    /** Called from C for a nested source. False when the getter threw. */
-    @Suppress("unused")
-    fun seekable(): Boolean = try {
-        io.seekable
-    } catch (t: Throwable) {
-        failure = t
-        false
-    }
-
     /**
-     * Called from C for a nested source, once, as it opens: its [MediaByteSource.location], null
-     * when it has none or names an empty one. Unlike the getters above, this one lets the exception
-     * through, parked first, because C then fails the address rather than resolving its playlist
-     * against the wrong place.
+     * Called from C for a nested source, once, as it opens: the total size, or -1 when it is unknown.
+     * This getter and the two below let an exception through, parked first, because C then fails the
+     * address rather than reading a source that has already failed.
      */
     @Suppress("unused")
-    fun location(): String? = try {
-        io.openedLocation()
-    } catch (t: Throwable) {
-        failure = t
-        throw t
-    }
+    fun size(): Long = parked { io.size ?: -1L }
+
+    /** Called from C for a nested source, once, as it opens. */
+    @Suppress("unused")
+    fun seekable(): Boolean = parked { io.seekable }
+
+    /** The [MediaByteSource.location] of a nested source, called as [size] is: null when it has none or names an empty one. */
+    @Suppress("unused")
+    fun location(): String? = parked { io.openedLocation() }
 
     /**
      * Called from C after every read of the input that returned bytes: the tags those bytes brought,
@@ -121,8 +105,10 @@ internal class JniByteIo(
      * Never called for a nested source, because FFmpeg reads no tags from one.
      */
     @Suppress("unused")
-    fun tags(): Array<String>? = try {
-        io.takeTags()?.ffmpegTagPairs()
+    fun tags(): Array<String>? = parked { io.takeTags()?.ffmpegTagPairs() }
+
+    private inline fun <T> parked(read: () -> T): T = try {
+        read()
     } catch (t: Throwable) {
         failure = t
         throw t

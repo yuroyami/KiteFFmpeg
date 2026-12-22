@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   make the JVM write and load the JNI libraries through it. The loader now refuses such a link
   and extracts into a private temporary folder instead.
 
+- JVM and Android: a nested byte source whose `size` or `seekable` throws now fails its address, as
+  on native and the web (#403). Before, FFmpeg read it as a source of unknown size that cannot seek.
+- Android: an output over a `MediaByteSink`, or an HLS segment, that cannot open because a shrinker
+  removed a method or the heap is full no longer ends a debuggable app (#458). It throws, or fails
+  the address. A refused handle in the metadata of a chapter or program is an `FFmpegException`.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

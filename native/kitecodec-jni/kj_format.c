@@ -861,9 +861,9 @@ static void kj_io_state_free(JNIEnv *env, kj_io_state *st)
 
 /* Serves one nested URL on a thread that has a JNIEnv. The Kotlin opener answers with a JniByteIo,
  * or null to decline. It lets its own exception through, and that is how a failure differs from a
- * refusal here: the exception is cleared and reported as KC_IO_ERR. The source's location is read
- * here, once, while the source opens; a getter that throws fails the address like a failed open,
- * because resolving its playlist against the address it was asked for would be wrong. */
+ * refusal here: the exception is cleared and reported as KC_IO_ERR. The source's size, seekability
+ * and location are read here, once, while the source opens, and a getter that throws fails the
+ * address like a failed open. */
 static int kj_nested_open_with(JNIEnv *env, kj_opener_state *os, const char *url, int ranged,
                                int64_t offset, int64_t length, void **source, int64_t *size,
                                int *seekable)
@@ -871,11 +871,10 @@ static int kj_nested_open_with(JNIEnv *env, kj_opener_state *os, const char *url
     jstring jurl = kj_string_new(env, url);
     jobject io;
     jlong total;
-    jboolean can_seek;
+    jboolean can_seek = JNI_FALSE;
     jbyteArray local_buffer;
-    jstring jlocation;
     char *location = NULL;
-    int location_failed = 0;
+    jboolean failed;
     kj_io_state *st;
     if (jurl == NULL) {
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
@@ -888,26 +887,28 @@ static int kj_nested_open_with(JNIEnv *env, kj_opener_state *os, const char *url
     (*env)->DeleteLocalRef(env, jurl);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return KC_IO_ERR; }
     if (io == NULL) return KC_IO_REFUSED;
-    /* JniByteIo answers these two without throwing; the checks only guard the JNI rule. */
+    /* JniByteIo parks the exception of each getter and lets it through, and any of them fails the
+     * address: a source that failed once is not read as one of unknown size. location answers null for
+     * an empty address, and kj_string_dup refuses an embedded NUL by throwing. */
     total = (*env)->CallLongMethod(env, io, os->size);
-    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); total = -1; }
-    can_seek = (*env)->CallBooleanMethod(env, io, os->seekable);
-    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); can_seek = JNI_FALSE; }
-    /* JniByteIo parks the getter's exception and lets it through, and it answers null for an empty
-     * address. kj_string_dup refuses an embedded NUL by throwing, which fails the address too. */
-    jlocation = (jstring)(*env)->CallObjectMethod(env, io, os->location);
-    if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionClear(env);
-        location_failed = 1;
-    } else if (jlocation != NULL) {
-        location = kj_string_dup(env, jlocation);
-        if (location == NULL) {
-            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-            location_failed = 1;
+    failed = (*env)->ExceptionCheck(env);
+    if (!failed) {
+        can_seek = (*env)->CallBooleanMethod(env, io, os->seekable);
+        failed = (*env)->ExceptionCheck(env);
+    }
+    if (!failed) {
+        jstring jlocation = (jstring)(*env)->CallObjectMethod(env, io, os->location);
+        failed = (*env)->ExceptionCheck(env);
+        if (jlocation != NULL) {
+            if (!failed) {
+                location = kj_string_dup(env, jlocation);
+                failed = location == NULL;
+            }
+            (*env)->DeleteLocalRef(env, jlocation);
         }
     }
-    if (jlocation != NULL) (*env)->DeleteLocalRef(env, jlocation);
-    if (location_failed) {
+    if (failed) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->CallVoidMethod(env, os->opener, os->close, io);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->DeleteLocalRef(env, io);
