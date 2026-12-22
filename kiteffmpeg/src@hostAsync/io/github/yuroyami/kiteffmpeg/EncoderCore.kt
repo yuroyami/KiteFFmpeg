@@ -117,13 +117,13 @@ internal class EncoderCore(
 
     /** Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame]. */
     fun encode(packet: PacketHandle, frame: Frame): Unit = synchronized(lock) {
-        check(!closed) { "Encoder is closed" }
-        check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
-        sink.checkNotClosing()
         try {
-            // Inside the ownership scope, not before it. This function consumes the frame on every
-            // path, and a restamp that threw used to escape before the `finally` existed, leaking
-            // the frame it had promised to close.
+            // Every check is inside the ownership scope. This function consumes the frame on every
+            // path, and a refusal before the `finally` left open a frame that no caller still
+            // holds, such as the one a drive was handing over when the sink closed (#449).
+            check(!closed) { "Encoder is closed" }
+            check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
+            sink.checkNotClosing()
             // The media type this encoder was built for. A video frame handed to an audio encoder
             // reached FFmpeg and was interpreted as samples, which is a wrong answer rather than a
             // refusal.

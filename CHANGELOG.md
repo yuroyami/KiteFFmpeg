@@ -56,6 +56,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   filters of the build (#509). It spoke of tiers, which do not exist.
 - Native: a `MediaSource.close` on another thread waits while a stream copy is set up from the source,
   as on the JVM (#492). Before, the setup could read memory that the close had freed.
+- An encoder closes a frame that reaches it after its sink closed (#449). Before, a drive that was
+  running at the close left one frame open.
 
 - One rule on every backend for a text that a C string cannot hold (#476). A tag or a chapter title
   that was cut inside an emoji is written with U+FFFD there, and a tag ends at its first NUL. The
