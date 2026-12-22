@@ -914,12 +914,14 @@ static int kj_nested_open_with(JNIEnv *env, kj_opener_state *os, const char *url
         return KC_IO_ERR;
     }
     st = (kj_io_state *)calloc(1, sizeof(kj_io_state));
-    local_buffer = st != NULL ? (*env)->NewByteArray(env, KJ_IO_BUFFER_SIZE) : NULL;
+    local_buffer = NULL;
     if (st != NULL) {
         st->vm = os->vm;
         st->read = os->read;
         st->seek = os->seek;
+        /* The array comes last: a failed one leaves OutOfMemoryError pending, and no JNI call may follow. */
         st->cb = (*env)->NewGlobalRef(env, io);
+        local_buffer = (*env)->NewByteArray(env, KJ_IO_BUFFER_SIZE);
         st->buffer = local_buffer != NULL ? (*env)->NewGlobalRef(env, local_buffer) : NULL;
         st->location = location;
         location = NULL;
@@ -1277,7 +1279,8 @@ JNIEXPORT jlong JNICALL kj_fmt_alloc_output_io(JNIEnv *env, jclass cls, jobject 
     }
     cb_class = (*env)->GetObjectClass(env, cb);
     st->write = (*env)->GetMethodID(env, cb_class, "write", "([BI)I");
-    st->seek = (*env)->GetMethodID(env, cb_class, "seek", "(J)J");
+    /* A failed lookup leaves NoSuchMethodError pending, and no JNI call may follow it. */
+    st->seek = st->write != NULL ? (*env)->GetMethodID(env, cb_class, "seek", "(J)J") : NULL;
     (*env)->DeleteLocalRef(env, cb_class);
     if (st->write == NULL || st->seek == NULL) {
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);

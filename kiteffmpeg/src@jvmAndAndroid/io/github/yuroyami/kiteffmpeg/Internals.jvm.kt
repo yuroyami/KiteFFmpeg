@@ -535,11 +535,11 @@ internal object Internals {
     internal fun fmtReadState(token: Long): Int = checked { nativeFmtReadState(token) }
     internal fun fmtChapterCount(token: Long) = checked { nativeFmtChapterCount(token) }
     internal fun fmtChapterGet(token: Long, index: Int, outFields: LongArray) = checked { nativeFmtChapterGet(token, index, outFields) }
-    internal fun fmtChapterMetadata(token: Long, index: Int) = nativeFmtChapterMetadata(token, index)
+    internal fun fmtChapterMetadata(token: Long, index: Int) = checked { nativeFmtChapterMetadata(token, index) }
     internal fun fmtProgramCount(token: Long) = checked { nativeFmtProgramCount(token) }
     internal fun fmtProgramGet(token: Long, index: Int, outFields: IntArray) = checked { nativeFmtProgramGet(token, index, outFields) }
     internal fun fmtProgramStream(token: Long, index: Int, position: Int) = checked { nativeFmtProgramStream(token, index, position) }
-    internal fun fmtProgramMetadata(token: Long, index: Int) = nativeFmtProgramMetadata(token, index)
+    internal fun fmtProgramMetadata(token: Long, index: Int) = checked { nativeFmtProgramMetadata(token, index) }
     internal fun fmtExportedBytes(token: Long, name: String) = checked { nativeFmtExportedBytes(token, name) }
     internal fun fmtCloseInput(token: Long) = checked { nativeFmtCloseInput(token) }
     internal fun fmtFindStreamInfo(token: Long) = checked { nativeFmtFindStreamInfo(token) }

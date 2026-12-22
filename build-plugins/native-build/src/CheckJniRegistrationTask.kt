@@ -3,7 +3,8 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 
 /**
  * Fails the build when a C function that `methods.def` registers does not take and return what
- * its JNI descriptor says, and when the library no longer calls a method that it registers.
+ * its JNI descriptor says, when the library no longer calls a method that it registers, and when
+ * `Internals.jvm.kt` calls one without the step that types its failure.
  *
  * `RegisterNatives` stores each function as an untyped pointer, so the C compiler never compares
  * a function with its descriptor. A wrong argument count or type then builds cleanly and corrupts
@@ -42,6 +43,13 @@ open class CheckJniRegistrationTask : BuildStep() {
 
     private fun checkBridge(rows: List<JniRegistration.Row>) {
         val source = bridge.get().asFile.readText()
+        val unchecked = JniBridge.unchecked(source)
+        if (unchecked.isNotEmpty()) {
+            throw BuildFailure(
+                "Internals.jvm.kt calls a native method outside checked { }, so an internal exception reaches the " +
+                    "caller of the library: ${unchecked.joinToString()}.",
+            )
+        }
         val unused = JniBridge.unused(rows.map { it.name }, source, callers.files.map { it.readText() }) - TEST_ONLY
         if (unused.isEmpty()) return
         throw BuildFailure(
@@ -96,6 +104,31 @@ object JniBridge {
         }
         return methods.filter { method -> reached.none { mentions(it.text, method) } }
     }
+
+    /**
+     * The native calls of [bridge] outside `checked { }`, each as `<wrapper> calls <method>`. That
+     * block turns an internal exception of the bridge into an `FFmpegException`. `token(...) { }`,
+     * `constant { }` and `formatName(...) { }` hold one. [START] runs before anything can be checked.
+     */
+    fun unchecked(bridge: String): List<String> = members(bridge).filterNot { it.external || it.name == START }.flatMap { member ->
+        val guarded = GUARD.findAll(member.text).map { it.range.last..closing(member.text, it.range.last) }.toList()
+        NATIVE_CALL.findAll(member.text).filter { call -> guarded.none { call.range.first in it } }
+            .map { "${member.name} calls ${it.groupValues[1]}" }
+    }
+
+    /** The index of the brace that closes the one at [open]. */
+    private fun closing(text: String, open: Int): Int {
+        var depth = 0
+        for (i in open until text.length) {
+            if (text[i] == '{') depth++
+            if (text[i] == '}' && --depth == 0) return i
+        }
+        return text.length
+    }
+
+    private const val START = "initialization"
+    private val GUARD = Regex("""\b(?:checked|constant|token\("[^"]*"\)|formatName\([^)]*\))\s*\{""")
+    private val NATIVE_CALL = Regex("""\b(native[A-Z]\w*)\s*\(""")
 }
 
 /** Parsing and comparison for [CheckJniRegistrationTask], kept apart so a test can drive it with text. */

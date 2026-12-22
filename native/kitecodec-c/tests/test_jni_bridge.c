@@ -1,11 +1,15 @@
 /* The Java bridge under native/kitecodec-jni, on paths that no JVM test can reach.
  *
  * WHY A C SUITE. Every call into the bridge comes from Java, so a JVM test can only drive what a
- * working JVM lets happen. Two paths are out of its reach:
+ * working JVM lets happen. Three paths are out of its reach:
  *   - A handle minted while a Java exception is pending. In the open calls, the only JNI calls that
  *     could raise that exception fail only when the JVM is out of memory.
  *   - A byte-source callback on a thread the JVM does not know. FFmpeg runs the callbacks on the
  *     thread that called into it, and every such call arrives from Java on an attached thread.
+ *   - A failed method lookup or allocation inside an open. A shrinker without the keep rules causes
+ *     the first and a full heap the second. The JNI specification allows only a short list of calls
+ *     while the exception of such a failure is pending. A debuggable Android app ends the process at
+ *     any other call, and a desktop JVM lets it pass, so the fakes here count each one.
  * This suite compiles the bridge units into itself against the stand-in
  * tests/fake_headers/jni/jni.h and drives them with a fake JNIEnv and JavaVM, so it can make both
  * happen on purpose.
@@ -47,7 +51,7 @@ struct _jobject {
 };
 
 struct _jmethodID {
-    const char *name;
+    char name[16];
 };
 
 static char *copy_text(const char *text)
@@ -99,6 +103,20 @@ static void fake_free(jobject object)
     free(object);
 }
 
+/* The objects the bridge made during one failing open. The JVM would collect them, and here the end of
+ * the case does. */
+static int collecting;
+static jobject made[16];
+static size_t made_count;
+
+static jobject collected(jobject object)
+{
+    if (!collecting) return object;
+    KC_CHECK(made_count < sizeof made / sizeof made[0]);
+    made[made_count++] = object;
+    return object;
+}
+
 /* ---- The pending Java exception, per thread as in JNI ---- */
 
 static _Thread_local int pending;
@@ -118,6 +136,16 @@ static void clear_pending(void)
     pending_reason = NULL;
 }
 
+/* The JNI calls the specification forbids while an exception is pending, that the bridge made. */
+static _Thread_local int forbidden_calls;
+static _Thread_local const char *first_forbidden;
+
+static void needs_no_exception(const char *call)
+{
+    if (!pending) return;
+    if (forbidden_calls++ == 0) first_forbidden = call;
+}
+
 /* ---- The fake JNIEnv ---- */
 
 static jboolean env_exception_check(JNIEnv *env)
@@ -135,6 +163,7 @@ static void env_exception_clear(JNIEnv *env)
 static jsize env_array_length(JNIEnv *env, jarray array)
 {
     (void)env;
+    needs_no_exception("GetArrayLength");
     KC_CHECK(array != NULL && array->kind == FAKE_ARRAY);
     return array->length;
 }
@@ -142,6 +171,7 @@ static jsize env_array_length(JNIEnv *env, jarray array)
 static jobject env_array_get(JNIEnv *env, jobjectArray array, jsize index)
 {
     (void)env;
+    needs_no_exception("GetObjectArrayElement");
     KC_CHECK(array != NULL && array->kind == FAKE_ARRAY);
     KC_CHECK(index >= 0 && index < array->length);
     return array->elements[index];
@@ -172,6 +202,24 @@ static struct _jobject java_source = { .kind = FAKE_PLAIN };
 static int java_read_throws;
 static int java_seek_throws;
 
+/* The Java side of a nested open: the JniByteOpener, and the JniByteIo that its open answers. */
+static struct _jobject java_opener = { .kind = FAKE_PLAIN };
+static struct _jobject nested_source = { .kind = FAKE_PLAIN };
+
+/* The method, lookup or allocation that fails, by name, or NULL for none. A failed global reference is
+ * counted down instead, because the bridge makes several. */
+static const char *throwing_getter;
+static const char *failing_lookup;
+static int failing_bytes;
+static int failing_global;
+static int global_refs;
+static int nested_closes;
+
+static int is_failing(const char *wanted, const char *name)
+{
+    return wanted != NULL && strcmp(wanted, name) == 0;
+}
+
 /* A Java read that fills up to 16 bytes with 0x5a, or throws. */
 static jint env_call_int(JNIEnv *caller, jobject object, jmethodID method, ...)
 {
@@ -180,6 +228,7 @@ static jint env_call_int(JNIEnv *caller, jobject object, jmethodID method, ...)
     jint want;
     jint count;
     (void)caller;
+    needs_no_exception("CallIntMethod");
     KC_CHECK(object == &java_source && method == &read_method);
     va_start(args, method);
     into = va_arg(args, jbyteArray);
@@ -202,6 +251,12 @@ static jlong env_call_long(JNIEnv *caller, jobject object, jmethodID method, ...
     jlong offset;
     jint whence;
     (void)caller;
+    needs_no_exception("CallLongMethod");
+    if (object == &nested_source) {
+        KC_EQ_STR(method->name, "size");
+        if (is_failing(throwing_getter, "size")) raise_pending("the size getter threw");
+        return 4096;
+    }
     KC_CHECK(object == &java_source && method == &seek_method);
     va_start(args, method);
     offset = va_arg(args, jlong);
@@ -231,43 +286,104 @@ static void env_set_bytes(JNIEnv *caller, jbyteArray array, jsize start, jsize l
     memcpy(array->bytes + start, buf, (size_t)length);
 }
 
+static JavaVM fake_vm;
+
+static jint env_get_vm(JNIEnv *caller, JavaVM **vm)
+{
+    (void)caller;
+    needs_no_exception("GetJavaVM");
+    *vm = &fake_vm;
+    return JNI_OK;
+}
+
+/* Each fake object stands for its own class: nothing here reads the difference. */
+static jclass env_object_class(JNIEnv *caller, jobject object)
+{
+    (void)caller;
+    needs_no_exception("GetObjectClass");
+    return object;
+}
+
+static jmethodID env_method_id(JNIEnv *caller, jclass cls, const char *name, const char *sig)
+{
+    static struct _jmethodID ids[16];
+    size_t i = 0;
+    (void)caller; (void)cls; (void)sig;
+    needs_no_exception("GetMethodID");
+    if (is_failing(failing_lookup, name)) {
+        raise_pending("NoSuchMethodError");
+        return NULL;
+    }
+    while (ids[i].name[0] != '\0' && strcmp(ids[i].name, name) != 0) i++;
+    KC_CHECK(i + 1 < sizeof ids / sizeof ids[0]);
+    snprintf(ids[i].name, sizeof ids[i].name, "%s", name);
+    return &ids[i];
+}
+
+/* JniByteOpener.open and openRange, and JniByteIo.location, which has none to name. */
+static jobject env_call_object(JNIEnv *caller, jobject object, jmethodID method, ...)
+{
+    (void)caller;
+    needs_no_exception("CallObjectMethod");
+    if (object == &java_opener) return &nested_source;
+    KC_CHECK(object == &nested_source);
+    KC_EQ_STR(method->name, "location");
+    if (is_failing(throwing_getter, "location")) raise_pending("the location getter threw");
+    return NULL;
+}
+
+static jboolean env_call_boolean(JNIEnv *caller, jobject object, jmethodID method, ...)
+{
+    (void)caller;
+    needs_no_exception("CallBooleanMethod");
+    KC_CHECK(object == &nested_source);
+    KC_EQ_STR(method->name, "seekable");
+    if (is_failing(throwing_getter, "seekable")) raise_pending("the seekable getter threw");
+    return JNI_TRUE;
+}
+
+/* JniByteOpener.close, which takes the nested source back. */
+static void env_call_void(JNIEnv *caller, jobject object, jmethodID method, ...)
+{
+    va_list args;
+    (void)caller;
+    needs_no_exception("CallVoidMethod");
+    KC_CHECK(object == &java_opener);
+    KC_EQ_STR(method->name, "close");
+    va_start(args, method);
+    KC_CHECK(va_arg(args, jobject) == &nested_source);
+    va_end(args);
+    nested_closes++;
+}
+
+static jobject env_new_global(JNIEnv *caller, jobject object)
+{
+    (void)caller;
+    needs_no_exception("NewGlobalRef");
+    if (failing_global > 0 && --failing_global == 0) return NULL;
+    global_refs++;
+    return object;
+}
+
+static void env_delete_global(JNIEnv *caller, jobject object)
+{
+    (void)caller;
+    (void)object;
+    global_refs--;
+}
+
+static jbyteArray env_new_bytes(JNIEnv *caller, jsize length)
+{
+    (void)caller;
+    needs_no_exception("NewByteArray");
+    if (failing_bytes) {
+        raise_pending("OutOfMemoryError");
+        return NULL;
+    }
+    return collected(fake_bytes(length));
+}
+
 /* The members no case in this suite reaches. Each one fails loudly rather than guessing. */
-static jint env_unexpected_get_vm(JNIEnv *env, JavaVM **vm)
-{
-    (void)env; (void)vm;
-    KC_FAIL("the bridge called GetJavaVM, which no case here expects");
-}
-
-static jclass env_unexpected_object_class(JNIEnv *env, jobject object)
-{
-    (void)env; (void)object;
-    KC_FAIL("the bridge called GetObjectClass, which no case here expects");
-}
-
-static jmethodID env_unexpected_method_id(JNIEnv *env, jclass cls, const char *name, const char *sig)
-{
-    (void)env; (void)cls; (void)name; (void)sig;
-    KC_FAIL("the bridge called GetMethodID, which no case here expects");
-}
-
-static jobject env_unexpected_new_global(JNIEnv *env, jobject object)
-{
-    (void)env; (void)object;
-    KC_FAIL("the bridge called NewGlobalRef, which no case here expects");
-}
-
-static void env_unexpected_delete_global(JNIEnv *env, jobject object)
-{
-    (void)env; (void)object;
-    KC_FAIL("the bridge called DeleteGlobalRef, which no case here expects");
-}
-
-static jbyteArray env_unexpected_new_bytes(JNIEnv *env, jsize length)
-{
-    (void)env; (void)length;
-    KC_FAIL("the bridge called NewByteArray, which no case here expects");
-}
-
 static void env_unexpected_set_ints(JNIEnv *env, jintArray array, jsize start, jsize length,
                                     const jint *buf)
 {
@@ -283,20 +399,23 @@ static void env_unexpected_set_longs(JNIEnv *env, jlongArray array, jsize start,
 }
 
 static const struct JNINativeInterface_ fake_env_functions = {
-    .GetJavaVM = env_unexpected_get_vm,
+    .GetJavaVM = env_get_vm,
     .ExceptionCheck = env_exception_check,
     .ExceptionClear = env_exception_clear,
-    .GetObjectClass = env_unexpected_object_class,
-    .GetMethodID = env_unexpected_method_id,
+    .GetObjectClass = env_object_class,
+    .GetMethodID = env_method_id,
+    .CallObjectMethod = env_call_object,
+    .CallBooleanMethod = env_call_boolean,
+    .CallVoidMethod = env_call_void,
     .CallIntMethod = env_call_int,
     .CallLongMethod = env_call_long,
-    .NewGlobalRef = env_unexpected_new_global,
-    .DeleteGlobalRef = env_unexpected_delete_global,
+    .NewGlobalRef = env_new_global,
+    .DeleteGlobalRef = env_delete_global,
     .DeleteLocalRef = env_delete_local,
     .GetArrayLength = env_array_length,
     .GetObjectArrayElement = env_array_get,
     .SetObjectArrayElement = env_array_set,
-    .NewByteArray = env_unexpected_new_bytes,
+    .NewByteArray = env_new_bytes,
     .GetByteArrayRegion = env_get_bytes,
     .SetByteArrayRegion = env_set_bytes,
     .SetIntArrayRegion = env_unexpected_set_ints,
@@ -390,7 +509,7 @@ jstring kj_string_new(JNIEnv *caller, const char *c)
         raise_pending("the JVM ran out of memory building a string");
         return NULL;
     }
-    return fake_string(c);
+    return collected(fake_string(c));
 }
 
 jbyteArray kj_bytes_new(JNIEnv *caller, const void *data, int32_t len)
@@ -684,6 +803,136 @@ static void case_known_thread_is_left_alone(void)
     KC_EQ_INT(attached_here, 1);
 }
 
+/* ---- Cases: a failed lookup or allocation of an open makes no JNI call while its exception is pending ---- */
+
+static void begin_failing_open(void)
+{
+    clear_pending();
+    collecting = 1;
+    forbidden_calls = 0;
+    first_forbidden = NULL;
+    global_refs = 0;
+    nested_closes = 0;
+}
+
+static void end_failing_open(void)
+{
+    failing_lookup = NULL;
+    failing_bytes = 0;
+    failing_global = 0;
+    throwing_getter = NULL;
+    clear_pending();
+    while (made_count > 0) fake_free(made[--made_count]);
+    collecting = 0;
+    KC_CHECKF(forbidden_calls == 0, "the bridge called %s while an exception was pending",
+              first_forbidden != NULL ? first_forbidden : "nothing");
+    KC_EQ_INT(global_refs, 0);
+}
+
+static void case_output_open_fails_cleanly(void)
+{
+    static const char *const lookups[] = { "write", "seek" };
+    size_t i;
+
+    kc_case("an output whose write or seek is not found names the keep rules, with no call in between");
+    for (i = 0; i < sizeof lookups / sizeof lookups[0]; i++) {
+        begin_failing_open();
+        failing_lookup = lookups[i];
+        KC_EQ_I64(kj_fmt_alloc_output_io(env, NULL, &java_source, NULL, JNI_TRUE), 0);
+        KC_EQ_STR(pending_reason, "custom io output: JniByteSink methods not found (keep rules?)");
+        end_failing_open();
+    }
+
+    kc_case("an output open whose array or reference cannot be made fails the same way");
+    for (i = 0; i < 3; i++) {
+        begin_failing_open();
+        if (i == 0) failing_bytes = 1;
+        failing_global = (int)i;
+        KC_EQ_I64(kj_fmt_alloc_output_io(env, NULL, &java_source, NULL, JNI_TRUE), 0);
+        KC_CHECK(pending);
+        end_failing_open();
+    }
+}
+
+static jlong open_input_io(void)
+{
+    return kj_fmt_open_input_io(env, NULL, &java_source, JNI_TRUE, 64, NULL, NULL, NULL, &java_opener,
+                                NULL, NULL, NULL, 0);
+}
+
+static void case_input_open_fails_cleanly(void)
+{
+    static const char *const lookups[] = {
+        "read", "seek", "tags", "open", "openRange", "close", "size", "seekable", "location",
+    };
+    size_t i;
+
+    kc_case("a byte source whose methods are not found makes no call while the exception is pending");
+    for (i = 0; i < sizeof lookups / sizeof lookups[0]; i++) {
+        begin_failing_open();
+        failing_lookup = lookups[i];
+        KC_EQ_I64(open_input_io(), 0);
+        KC_NOT_NULL(pending_reason);
+        KC_CHECKF(strstr(pending_reason, "keep rules?") != NULL, "%s", pending_reason);
+        end_failing_open();
+    }
+
+    kc_case("a byte source whose array or references cannot be made does the same");
+    for (i = 0; i < 4; i++) {
+        begin_failing_open();
+        if (i == 0) failing_bytes = 1;
+        failing_global = (int)i;
+        KC_EQ_I64(open_input_io(), 0);
+        KC_CHECK(pending);
+        end_failing_open();
+    }
+}
+
+/* One nested open through the bridge's own callback, and what it answered. */
+static int open_nested(int *closes)
+{
+    void *source = NULL;
+    int64_t size = 0;
+    int seekable = 0;
+    kj_opener_state *os = kj_opener_state_new(env, &fake_vm, &java_opener, &java_source, &read_method, &seek_method);
+    int rc;
+    KC_NOT_NULL(os);
+    rc = kj_nested_open(os, "http://example.test/seg0.ts", &source, &size, &seekable);
+    *closes = nested_closes;
+    KC_CHECKF(!pending, "a nested open left an exception pending");
+    if (rc == 0) {
+        KC_EQ_I64(size, 4096);
+        KC_EQ_INT(seekable, 1);
+        kj_nested_close(os, source);
+    }
+    kj_opener_state_free(env, os);
+    return rc;
+}
+
+static void case_nested_open_fails_cleanly(void)
+{
+    int closes = 0;
+    int i;
+
+    kc_case("a nested source opens, and is handed back once");
+    begin_failing_open();
+    KC_EQ_INT(open_nested(&closes), 0);
+    KC_EQ_INT(closes, 0);
+    KC_EQ_INT(nested_closes, 1);
+    end_failing_open();
+
+    kc_case("a nested open whose array or references cannot be made fails the address and hands the source back");
+    for (i = 0; i < 3; i++) {
+        begin_failing_open();
+        if (i == 0) failing_bytes = 1;
+        /* The first global reference is the opener's own. */
+        failing_global = i == 0 ? 0 : i + 1;
+        KC_EQ_INT(open_nested(&closes), KC_IO_ERR);
+        KC_EQ_INT(closes, 1);
+        end_failing_open();
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_jni_bridge");
@@ -693,6 +942,10 @@ int main(void)
     case_borrowed_mint_refused_while_pending();
     case_open_reports_its_unused_option();
     case_open_whose_report_fails_keeps_nothing();
+
+    case_output_open_fails_cleanly();
+    case_input_open_fails_cleanly();
+    case_nested_open_fails_cleanly();
 
     io_state.vm = &fake_vm;
     io_state.cb = &java_source;

@@ -102,7 +102,16 @@ class CheckJniRegistrationTaskTest {
     }
 
     @Test
-    fun theLibraryCallsEveryRealMethod() {
+    fun aNativeCallOutsideCheckedIsReported() {
+        assertEquals(emptyList(), JniBridge.unchecked(bridge))
+        val broken = bridge.replace("internal fun inner(token: Long) = checked { nativeInner(token) }", "internal fun inner(token: Long) = nativeInner(token)")
+        assertEquals(listOf("inner calls nativeInner"), JniBridge.unchecked(broken))
+        val after = bridge.replace("checked { nativeUsed(token) }", "checked { 0 } + nativeUsed(token)")
+        assertEquals(listOf("used calls nativeUsed"), JniBridge.unchecked(after))
+    }
+
+    @Test
+    fun theRealBridgeCallsAndChecksEveryMethod() {
         checkJniBridge(repoRoot.resolve("native/kitecodec-jni"), repoRoot.resolve("kiteffmpeg"))
     }
 }
