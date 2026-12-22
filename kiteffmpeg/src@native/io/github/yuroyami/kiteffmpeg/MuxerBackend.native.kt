@@ -42,6 +42,7 @@ import ffmpeg.ffkmp_fmt_write_frame
 import ffmpeg.ffkmp_fmt_write_header
 import ffmpeg.ffkmp_fmt_write_trailer
 import ffmpeg.ffkmp_frame_convert_for_encoder
+import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
@@ -230,6 +231,8 @@ private class NativeEncoderContext(
         else frame.withNative { ffkmp_codecctx_send_frame(context, it) }
 
     override fun receive(packet: PacketHandle): Int = ffkmp_codecctx_receive_packet(context, packet.pointer)
+
+    override fun suits(frame: Frame): Boolean = frame.withNative { ffkmp_frame_suits_encoder(it, context) } != 0
 
     override fun converted(frame: Frame): Frame {
         val converted = frame.withNative {

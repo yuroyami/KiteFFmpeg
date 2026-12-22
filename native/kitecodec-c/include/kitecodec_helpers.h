@@ -191,9 +191,19 @@ KC_API kc_frame* ffkmp_frame_convert_pixfmt(const kc_frame *src, int dst_fmt);
  * source leaves unspecified is taken as the encoder's, so those samples are tagged, not changed. Chroma goes where the
  * encoder declares it. When it declares nothing, a subsampled source keeps its position, and any
  * other source gets the position a decoder assumes for the codec: centred for JPEG and MPEG-1, and
- * on the left column for every other (#426). A NULL encoder is NULL.
+ * on the left column for every other (#426). An encoder that takes hardware frames gets the pixel
+ * format inside them, for the caller to upload (#420). A NULL encoder is NULL.
  */
 KC_API kc_frame* ffkmp_frame_convert_for_encoder(const kc_frame *src, const kc_codec_ctx *enc);
+
+/* Whether enc takes the frame as it is, 1, or needs ffkmp_frame_convert_for_encoder first, 0: the
+ * pixel format is another one, or the matrix, the range or the chroma position that the frame
+ * declares is not the one that the encoder declares (#383). A value that either side leaves
+ * unspecified counts as equal, and so do two numbers of one matrix, such as those of BT.601. A
+ * hardware frame, whose pixels are out of reach, answers 1, and so does a NULL argument. Reads the
+ * tags of the frame only.
+ */
+KC_API int ffkmp_frame_suits_encoder(const kc_frame *frame, const kc_codec_ctx *enc);
 
 /* Why one of the two conversions above answered NULL for a colour matrix. Returns 1 and writes the
  * name of the matrix, as FFmpeg spells it, NUL terminated into the size bytes of buf, when src

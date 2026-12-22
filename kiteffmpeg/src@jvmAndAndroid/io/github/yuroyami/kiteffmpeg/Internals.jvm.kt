@@ -277,6 +277,7 @@ internal object Internals {
     private external fun nativeFrameClone(token: Long): Long
     private external fun nativeFrameConvert(token: Long, format: Int): Long
     private external fun nativeFrameConvertForEncoder(token: Long, context: Long): Long
+    private external fun nativeFrameSuitsEncoder(token: Long, context: Long): Boolean
     private external fun nativeFrameDuration(token: Long): Long
     private external fun nativeFrameSampleCount(token: Long): Int
     private external fun nativeFrameSampleRate(token: Long): Int
@@ -695,6 +696,7 @@ internal object Internals {
     internal fun frameConvert(token: Long, format: Int) = token("frame conversion") { nativeFrameConvert(token, format) }
     internal fun frameConvertForEncoder(token: Long, context: Long) =
         token("frame conversion") { nativeFrameConvertForEncoder(token, context) }
+    internal fun frameSuitsEncoder(token: Long, context: Long) = checked { nativeFrameSuitsEncoder(token, context) }
     internal fun frameDuration(token: Long) = checked { nativeFrameDuration(token) }
     internal fun frameSampleCount(token: Long) = checked { nativeFrameSampleCount(token) }
     internal fun frameSampleRate(token: Long) = checked { nativeFrameSampleRate(token) }

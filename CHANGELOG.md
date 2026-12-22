@@ -136,6 +136,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Transcoder` writes an RGB source, such as a PNG or a screen recording, with the YUV matrix and the
   limited range its pictures are converted with (#389). It copied the RGB tag of the source, so VP9
   refused to open and other encoders wrote a file that players show in wrong colours.
+- A video encoder gets samples in the matrix, the range and the chroma position that
+  `VideoEncoderSpec.color` declares, also when the frame already has the encoder's pixel format
+  (#383). A BT.601 source written as BT.709 kept its BT.601 samples under the new tag. A VA-API or
+  VideoToolbox encoder gets the declared colour for the pictures that are uploaded to it too (#420).
 
 ## [0.8.0] - 2026-12-18
 

@@ -233,6 +233,17 @@ JNIEXPORT jlong JNICALL kj_frame_convert_for_encoder(JNIEnv *env, jclass cls, jl
     return converted_token;
 }
 
+JNIEXPORT jboolean JNICALL kj_frame_suits_encoder(JNIEnv *env, jclass cls, jlong token, jlong context_token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    kc_codec_ctx *context;
+    (void)cls;
+    if (frame == NULL) return JNI_FALSE;
+    context = (kc_codec_ctx *)kj_handle_get(env, context_token, KJ_KIND_CODEC_CTX);
+    if (context == NULL) return JNI_FALSE;
+    return ffkmp_frame_suits_encoder(frame, context) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL kj_frame_duration(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

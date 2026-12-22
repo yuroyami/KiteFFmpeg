@@ -23,7 +23,6 @@ internal class EncoderCore(
     private val codecTimeBase = context.timeBase
     private val width = context.width
     private val height = context.height
-    private val pixelFormat = context.pixelFormat
     private val streamIndex = stream.index
 
     /**
@@ -159,8 +158,8 @@ internal class EncoderCore(
 
     /**
      * [frame] as the encoder takes it, as another frame the caller closes: uploaded for an encoder
-     * that takes hardware frames, or converted to the encoder's pixel format. Null when the encoder
-     * takes [frame] as it is.
+     * that takes hardware frames, or converted to the encoder's pixel format and to the colour it
+     * declares, or both. Null when the encoder takes [frame] as it is.
      *
      * Video frames do NOT necessarily arrive in the encoder's pixel format: a filter graph's
      * buffersink is left unconstrained on purpose (so `scale`/`overlay` can negotiate freely), and
@@ -176,12 +175,16 @@ internal class EncoderCore(
         // them) happily accept a wrong-sized frame and produce a corrupt stream rather than
         // failing, so there is no backstop behind this check.
         requireEncoderSize(frame.info)
-        if (device != null && !frame.info.isHardware) return device.upload(frame)
-        val given = frame.info.pixelFormat
-        if (pixelFormat == PixelFormat.None || given == PixelFormat.None || pixelFormat == given) return null
         // Made with the matrix and in the range the encoder declares, which a frame from RGBA
-        // bytes otherwise took from its height and its own range (#195).
-        return context.converted(frame)
+        // bytes otherwise took from its height and its own range (#195), and a frame that has the
+        // pixel format already kept as they were (#383).
+        val converted = if (context.suits(frame)) null else context.converted(frame)
+        if (device == null || frame.info.isHardware) return converted
+        return try {
+            device.upload(converted ?: frame)
+        } finally {
+            converted?.close()
+        }
     }
 
     /** Refuses a frame of another size than the encoder's. */

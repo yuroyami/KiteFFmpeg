@@ -1023,6 +1023,81 @@ static void case_a_matrix_without_a_conversion_is_named(void)
     avcodec_free_context(&enc);
 }
 
+/* Which frames an encoder takes as they are (#383). */
+static void case_a_frame_suits_an_encoder(void)
+{
+    struct row {
+        const char *name;
+        int format, space, range, chroma;
+        int enc_format, enc_space, enc_range, enc_chroma;
+        int suits;
+    };
+    enum { NONE = AVCOL_SPC_UNSPECIFIED, B709 = AVCOL_SPC_BT709, N601 = AVCOL_SPC_SMPTE170M, P601 = AVCOL_SPC_BT470BG,
+           ANY = AVCOL_RANGE_UNSPECIFIED, LIM = AVCOL_RANGE_MPEG, FUL = AVCOL_RANGE_JPEG, YUV = AV_PIX_FMT_YUV420P };
+    static const struct row rows[] = {
+        { "the same tags", YUV, B709, LIM, AVCHROMA_LOC_LEFT, YUV, B709, LIM, AVCHROMA_LOC_LEFT, 1 },
+        { "a frame that declares nothing", YUV, NONE, ANY, 0, YUV, B709, FUL, AVCHROMA_LOC_TOPLEFT, 1 },
+        { "an encoder that declares nothing", YUV, B709, FUL, AVCHROMA_LOC_TOPLEFT, YUV, NONE, ANY, 0, 1 },
+        { "two numbers of BT.601", YUV, P601, LIM, 0, YUV, N601, LIM, 0, 1 },
+        { "another matrix", YUV, N601, LIM, 0, YUV, B709, LIM, 0, 0 },
+        { "another range", YUV, B709, FUL, 0, YUV, B709, LIM, 0, 0 },
+        { "another chroma position", YUV, B709, LIM, AVCHROMA_LOC_LEFT, YUV, B709, LIM, AVCHROMA_LOC_TOPLEFT, 0 },
+        { "a chroma position without subsampling", AV_PIX_FMT_YUV444P, B709, LIM, AVCHROMA_LOC_LEFT,
+          AV_PIX_FMT_YUV444P, B709, LIM, AVCHROMA_LOC_TOPLEFT, 1 },
+        { "another pixel format", YUV, B709, LIM, 0, AV_PIX_FMT_NV12, B709, LIM, 0, 0 },
+        { "RGB for an RGB encoder", AV_PIX_FMT_RGB24, AVCOL_SPC_RGB, FUL, 0, AV_PIX_FMT_RGB24, B709, LIM, 0, 1 },
+        { "YCgCo for a BT.709 encoder", YUV, AVCOL_SPC_YCGCO, LIM, 0, YUV, B709, LIM, 0, 0 },
+    };
+    size_t i;
+    AVFrame *f;
+    AVCodecContext *enc;
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        const struct row *r = &rows[i];
+        kc_case("%s %s the encoder", r->name, r->suits ? "suits" : "does not suit");
+        f = flat_frame(r->format, 32, 32, 81, 90, 240, r->space, r->range);
+        enc = encoder_like(r->enc_format, r->enc_space, r->enc_range, r->enc_chroma);
+        KC_NOT_NULL(f);
+        KC_NOT_NULL(enc);
+        f->chroma_location = (enum AVChromaLocation)r->chroma;
+        KC_EQ_INT(ffkmp_frame_suits_encoder(f, enc), r->suits);
+        ffkmp_frame_free(f);
+        avcodec_free_context(&enc);
+    }
+
+    kc_case("a frame that declares nothing is tagged as the encoder declares, with its samples kept");
+    f = flat_frame(YUV, 32, 32, 81, 90, 240, NONE, ANY);
+    enc = encoder_like(AV_PIX_FMT_NV12, B709, FUL, 0);
+    KC_NOT_NULL(f);
+    KC_NOT_NULL(enc);
+    {
+        AVFrame *dst = ffkmp_frame_convert_for_encoder(f, enc);
+        KC_NOT_NULL(dst);
+        KC_EQ_INT(read_sample(dst, 0, 3, 3), 81);
+        KC_EQ_INT(read_sample(dst, 1, 3, 3), 90);
+        KC_EQ_INT(read_sample(dst, 2, 3, 3), 240);
+        KC_EQ_INT((int)dst->colorspace, B709);
+        KC_EQ_INT((int)dst->color_range, FUL);
+        KC_EQ_INT(ffkmp_frame_suits_encoder(dst, enc), 1);
+        ffkmp_frame_free(dst);
+    }
+
+    kc_case("an encoder of hardware frames is given the pixels inside them");
+    enc->pix_fmt = AV_PIX_FMT_VAAPI;
+    enc->sw_pix_fmt = AV_PIX_FMT_NV12;
+    KC_EQ_INT(ffkmp_frame_suits_encoder(f, enc), 0);
+    {
+        AVFrame *dst = ffkmp_frame_convert_for_encoder(f, enc);
+        KC_NOT_NULL(dst);
+        KC_EQ_INT(dst->format, AV_PIX_FMT_NV12);
+        KC_EQ_INT(ffkmp_frame_suits_encoder(dst, enc), 1);
+        ffkmp_frame_free(dst);
+    }
+    KC_EQ_INT(ffkmp_frame_suits_encoder(NULL, enc), 1);
+    KC_EQ_INT(ffkmp_frame_suits_encoder(f, NULL), 1);
+    ffkmp_frame_free(f);
+    avcodec_free_context(&enc);
+}
+
 /* A PQ or HLG picture that declares no matrix is BT.2020, whatever its size (#437). */
 static void case_hdr_without_a_matrix(void)
 {
@@ -1327,6 +1402,7 @@ int main(int argc, char **argv)
     case_ycgco_is_exact();
     case_a_matrix_without_a_conversion_is_named();
     case_hdr_without_a_matrix();
+    case_a_frame_suits_an_encoder();
     case_allocation_baseline();
     case_guard_paths();
     case_invalid_destination_format();

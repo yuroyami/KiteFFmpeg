@@ -113,6 +113,9 @@ internal interface EncoderContext {
     /** Fills [packet] with the next packet the encoder has. */
     fun receive(packet: PacketHandle): Int
 
+    /** Whether the encoder takes [frame] as it is: the pixel format is its own, and so is every colour tag both declare. */
+    fun suits(frame: Frame): Boolean
+
     /** [frame] in the encoder's pixel format, matrix and range, as a frame the caller closes. Throws when it cannot be converted. */
     fun converted(frame: Frame): Frame
 

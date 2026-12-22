@@ -206,6 +206,12 @@ public class VideoEncoderSpec(
      * [ColorInfo.rangeSpecified] says so. A colour read from a stream or a frame fills its silences
      * with guesses, so pass its [ColorInfo.withoutGuesses] to write only what the source declared.
      * Null declares nothing, except that [Transcoder] then copies it from the source.
+     *
+     * The encoder's samples are made with the declared matrix, range and chroma location: a software
+     * frame that declares another one is converted, whatever its pixel format is. A value that the
+     * frame or this colour leaves unspecified changes no samples. Primaries and transfer are labels
+     * only, so an HDR picture needs a filter to become SDR. A hardware frame that goes straight to a
+     * hardware encoder keeps its samples and gets the label.
      */
     public val color: ColorInfo? = null,
     /**

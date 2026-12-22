@@ -221,7 +221,8 @@ KC_API int ffkmp_frame_hw_upload(const AVFrame *like, const AVFrame *src, AVFram
     }
     rc = av_hwframe_get_buffer(like->hw_frames_ctx, dst, 0);
     if (rc >= 0) rc = av_hwframe_transfer_data(dst, pixels, 0);
-    if (rc >= 0) rc = av_frame_copy_props(dst, src);
+    /* From the converted frame, whose colour tags are those of the pixels (#420). */
+    if (rc >= 0) rc = av_frame_copy_props(dst, pixels);
     if (rc < 0) av_frame_unref(dst);
     av_frame_free(&converted);
     return rc;

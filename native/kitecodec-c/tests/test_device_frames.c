@@ -14,6 +14,7 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixfmt.h>
 
+#include <stdlib.h>
 #include <string.h>
 
 /* A yuv420p picture of w x h whose bytes follow their position, so a wrong plane or row shows. */
@@ -122,6 +123,65 @@ static void case_an_upload_comes_back_byte_for_byte(void)
     av_frame_free(&down);
 }
 
+/* A red RGBA picture, in the steps of an encoder that takes hardware frames and declares BT.709
+ * (#420). Any pool will do: VideoToolbox, VA-API, CUDA or a Vulkan device of this machine. */
+static void case_an_upload_holds_the_declared_colour(void)
+{
+    static const char *const types[] = { "videotoolbox", "vaapi", "cuda", "vulkan", "d3d11va" };
+    static const int red_709[3] = { 63, 102, 240 };
+    AVFrame *rgba = av_frame_alloc(), *pool = av_frame_alloc(), *up = av_frame_alloc(), *down = av_frame_alloc();
+    AVCodecContext *enc = avcodec_alloc_context3(NULL);
+    AVFrame *converted;
+    size_t t;
+    int x, y, rc = -1;
+
+    kc_case("an uploaded picture has the matrix, the range and the tags that the encoder declares");
+    KC_NOT_NULL(rgba);
+    KC_NOT_NULL(pool);
+    KC_NOT_NULL(up);
+    KC_NOT_NULL(down);
+    KC_NOT_NULL(enc);
+    for (t = 0; t < sizeof(types) / sizeof(types[0]) && rc != 0; t++)
+        rc = ffkmp_frame_hw_pool(pool, types[t], AV_PIX_FMT_NV12, 640, 360);
+    if (rc != 0) {
+        kc_note("no hardware frame pool opens on this machine, so the case is skipped");
+    } else {
+        rgba->width = 640;
+        rgba->height = 360;
+        rgba->format = AV_PIX_FMT_RGBA;
+        KC_EQ_INT(av_frame_get_buffer(rgba, 0), 0);
+        for (y = 0; y < 360; y++)
+            for (x = 0; x < 640 * 4; x++) rgba->data[0][y * rgba->linesize[0] + x] = x % 4 == 0 || x % 4 == 3 ? 255 : 0;
+        KC_EQ_INT(ffkmp_codecctx_use_hw_frames(enc, pool), 0);
+        enc->colorspace = AVCOL_SPC_BT709;
+        enc->color_range = AVCOL_RANGE_MPEG;
+        KC_EQ_INT(ffkmp_frame_suits_encoder(rgba, enc), 0);
+        converted = ffkmp_frame_convert_for_encoder(rgba, enc);
+        KC_NOT_NULL(converted);
+        KC_EQ_INT(ffkmp_frame_hw_upload(pool, converted, up), 0);
+        KC_EQ_INT((int)up->colorspace, (int)AVCOL_SPC_BT709);
+        KC_EQ_INT((int)up->color_range, (int)AVCOL_RANGE_MPEG);
+        KC_EQ_INT(ffkmp_frame_hw_download(up, down), 0);
+        KC_CHECKF(abs(down->data[0][0] - red_709[0]) <= 2 && abs(down->data[1][0] - red_709[1]) <= 2 &&
+                  abs(down->data[1][1] - red_709[2]) <= 2, "the upload holds %d, %d, %d, and BT.709 red is 63, 102, 240",
+                  down->data[0][0], down->data[1][0], down->data[1][1]);
+        av_frame_free(&converted);
+
+        kc_case("an upload that converts a frame itself tags the picture with what it made");
+        av_frame_unref(up);
+        rgba->colorspace = AVCOL_SPC_RGB;
+        rgba->color_range = AVCOL_RANGE_JPEG;
+        KC_EQ_INT(ffkmp_frame_hw_upload(pool, rgba, up), 0);
+        KC_EQ_INT((int)up->colorspace, (int)AVCOL_SPC_SMPTE170M);
+        KC_EQ_INT((int)up->color_range, (int)AVCOL_RANGE_MPEG);
+    }
+    av_frame_free(&rgba);
+    av_frame_free(&pool);
+    av_frame_free(&up);
+    av_frame_free(&down);
+    avcodec_free_context(&enc);
+}
+
 static void case_scale_vt_scales_hardware_frames(void)
 {
     AVFrame *soft = software_picture(64, 48);
@@ -208,6 +268,7 @@ int main(void)
 
     case_refusals();
     case_an_upload_comes_back_byte_for_byte();
+    case_an_upload_holds_the_declared_colour();
     case_scale_vt_scales_hardware_frames();
     case_a_pool_of_any_device_type();
 
