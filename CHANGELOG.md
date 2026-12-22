@@ -65,6 +65,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   holds (#399). Before, the file lost its end without an error: 24 frames of VP9, for example. The
   close of the sink alone now also writes the samples that the converter of `AudioEncoder.encode`
   holds, and frees that converter. `close()` of an encoder can now throw when that write fails.
+- `CopyStream.write` refuses a packet of another stream with `FFmpegError.InvalidArgument`, which names
+  both stream numbers (#427). Before, the sound could go into the picture track without an error.
 
 - One rule on every backend for a text that a C string cannot hold (#476). A tag or a chapter title
   that was cut inside an emoji is written with U+FFFD there, and a tag ends at its first NUL. The

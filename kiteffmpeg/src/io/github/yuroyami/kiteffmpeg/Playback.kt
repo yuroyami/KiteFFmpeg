@@ -446,18 +446,27 @@ internal fun requireSkippableStream(stream: StreamInfo) {
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 internal fun requireOwnStream(packet: Packet?, stream: StreamInfo) {
-    if (packet == null) return
-    val index = packet.streamIndex
-    if (index != stream.index) {
-        throw FFmpegException(
-            FFmpegError.InvalidArgument(
-                0,
-                "this packet belongs to stream $index and this decoder decodes stream " +
-                    "${stream.index}. Route packets to the decoder for their own stream.",
-            ),
-        )
-    }
+    if (packet == null || packet.streamIndex == stream.index) return
+    throw foreignPacket(
+        "this packet belongs to stream ${packet.streamIndex} and this decoder decodes stream " +
+            "${stream.index}. Route packets to the decoder for their own stream.",
+    )
 }
+
+/**
+ * Refuses a packet that does not belong to the copy of stream [index], for [CopyStream.write]. The
+ * muxer takes it without a word, and the sound then lies in the picture track (#427).
+ */
+@OptIn(KiteFFmpegLowLevelApi::class)
+internal fun requireCopiedStream(packet: Packet, index: Int) {
+    if (packet.streamIndex == index) return
+    throw foreignPacket(
+        "this packet belongs to stream ${packet.streamIndex} and this copy writes stream $index. " +
+            "Write packets to the copy of their own stream.",
+    )
+}
+
+private fun foreignPacket(message: String): FFmpegException = FFmpegException(FFmpegError.InvalidArgument(0, message))
 
 /** The refusal of a packet sent after the drain signal and before a flush, on every backend. */
 internal const val DRAINED_DECODER_SEND: String =

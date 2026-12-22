@@ -31,6 +31,7 @@ public actual class CopyStream internal constructor(
      */
     @KiteFFmpegLowLevelApi
     public actual fun write(packet: Packet) {
+        requireCopiedStream(packet, sourceIndex)
         // A copy, for the reason the expect declaration gives: av_interleaved_write_frame takes
         // ownership of the payload and the rebase rewrites the stream index and the timestamps.
         packet.copy().use { owned -> owned.withHandle(::writeCopyPacket) }

@@ -140,8 +140,12 @@ public expect class CopyStream {
      * timeline, and then writes them in the order they came. Subtitle and data streams are not
      * waited for.
      *
+     * @throws FFmpegException with [FFmpegError.InvalidArgument], which names both stream numbers,
+     *         when [packet] belongs to another stream than the one this copies. Nothing is written,
+     *         and the sink stays usable.
      * @throws IllegalStateException when [packet] is closed, or when this stream's sink is.
      */
+    @Throws(FFmpegException::class)
     @KiteFFmpegLowLevelApi
     public fun write(packet: Packet)
 }
