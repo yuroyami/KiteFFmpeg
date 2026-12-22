@@ -116,6 +116,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A transcode or a remux that fails or is cancelled before its first packet keeps the file that was at
   the output path (#402). Before, an empty container replaced it. A header that fails keeps the old
   file too, for every use of `MediaSink`.
+- A VideoToolbox encoder that does not open fails a transcode with `FFmpegError.EncoderUnavailable`
+  with both values of `videoDecoding` (#439). Before, `VideoDecoding.Hardware` gave another error. An
+  encoder that refuses the pictures on the device is now tried once with pictures in main memory.
 
 ## [0.8.0] - 2026-12-18
 

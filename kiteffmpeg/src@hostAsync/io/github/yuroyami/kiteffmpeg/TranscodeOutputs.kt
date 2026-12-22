@@ -7,6 +7,8 @@ package io.github.yuroyami.kiteffmpeg
  */
 internal class TranscodeOutputs private constructor(
     val video: VideoEncoder?,
+    /** The frame pool that [video] takes its pictures from, or null when it takes them from main memory. */
+    val device: DeviceFrames?,
     /** The video encoder that opened, which the progress reports (#218). */
     val videoEncoderId: EncoderId?,
     val audio: AudioEncoder?,
@@ -22,7 +24,8 @@ internal class TranscodeOutputs private constructor(
         /**
          * Adds to [sink] everything that [request] writes, which must all exist before the header.
          * [videoSpec] and [audioSpec] are the request's, with what they inherit from the source.
-         * With [device] the video encoder takes hardware frames.
+         * With [device] the video encoder takes hardware frames, unless it refuses them. Then
+         * [device] is closed, and [TranscodeOutputs.device] is null.
          */
         fun open(
             sink: MediaSink,
@@ -33,15 +36,14 @@ internal class TranscodeOutputs private constructor(
             audioSpec: AudioEncoderSpec?,
             device: DeviceFrames?,
         ): TranscodeOutputs {
-            var videoEncoderId: EncoderId? = null
-            val video = when {
-                videoSpec == null -> null
-                device != null -> sink.addDeviceVideoEncoder(videoSpec, device.softwareFormat).also {
-                    videoEncoderId = EncoderId(codecLookups.encoderFor(videoSpec.codec, videoSpec.encoder))
-                }
-                else -> openTranscodeVideoEncoder(videoSpec, platformHardwareHost()) { sink.addVideoEncoder(it) }
-                    .let { (encoder, id) -> videoEncoderId = id; encoder }
+            val opened = videoSpec?.let { spec ->
+                openTranscodeVideoEncoder(
+                    spec, platformHardwareHost(), device,
+                    openOnDevice = { onDevice, frames -> sink.addDeviceVideoEncoder(onDevice, frames.softwareFormat) },
+                    openInMemory = { sink.addVideoEncoder(it) },
+                )
             }
+            val video = opened?.encoder
             if (video != null && streams.video != null && keepsSourceOrientation(request.videoFilter)) {
                 sink.inheritOrientation(video, source, streams.video)
             }
@@ -54,7 +56,7 @@ internal class TranscodeOutputs private constructor(
                 emptyMap()
             }
             return TranscodeOutputs(
-                video, videoEncoderId, audio, videoCopy, audioCopy, subtitleCopies,
+                video, opened?.device, opened?.id, audio, videoCopy, audioCopy, subtitleCopies,
                 openConversions(sink, source, streams, request.subtitleCodec),
             )
         }

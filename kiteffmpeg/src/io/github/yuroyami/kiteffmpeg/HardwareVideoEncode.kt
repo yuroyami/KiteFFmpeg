@@ -116,3 +116,35 @@ internal inline fun <T> openTranscodeVideoEncoder(spec: VideoEncoderSpec, host: 
     val (encoder, id) = openVideoEncoder(spec, encoderCandidates(host, spec.codec), open)
     return encoder to (id ?: EncoderId(codecLookups.encoderFor(spec.codec, null)))
 }
+
+/** The video encoder of a transcode, which one it is, and the frame pool it takes its pictures from, or null for main memory. */
+internal class OpenedTranscodeEncoder<T>(val encoder: T, val id: EncoderId, val device: DeviceFrames?)
+
+/**
+ * As the other [openTranscodeVideoEncoder], for a transcode that can keep its pictures on [device].
+ * [openOnDevice] is tried first. When it refuses, [device] is closed and [openInMemory] is tried
+ * once, so a refused encoder gives the same error with and without a device (#439). The refusal of
+ * the device rides on that error. Without a [device] only [openInMemory] runs.
+ */
+internal inline fun <T> openTranscodeVideoEncoder(
+    spec: VideoEncoderSpec,
+    host: HardwareHost,
+    device: DeviceFrames?,
+    openOnDevice: (VideoEncoderSpec, DeviceFrames) -> T,
+    openInMemory: (VideoEncoderSpec) -> T,
+): OpenedTranscodeEncoder<T> {
+    val refusal = if (device == null) null else try {
+        val (encoder, id) = openTranscodeVideoEncoder(spec, host) { openOnDevice(it, device) }
+        return OpenedTranscodeEncoder(encoder, id, device)
+    } catch (failure: FFmpegException) {
+        device.close()
+        failure
+    }
+    try {
+        val (encoder, id) = openTranscodeVideoEncoder(spec, host, openInMemory)
+        return OpenedTranscodeEncoder(encoder, id, device = null)
+    } catch (failure: FFmpegException) {
+        refusal?.let(failure::addSuppressed)
+        throw failure
+    }
+}

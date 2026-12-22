@@ -40,14 +40,14 @@ internal suspend fun transcodeHere(
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
                 TranscodeOutputs.open(sink, source, streams, request, videoSpec, audioSpec, device).use { outputs ->
-                    val framePath = if (device != null) VideoFramePath.Device else VideoFramePath.Memory
+                    val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
                         outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath, publish,
                     )
                     withPacket { videoPacket ->
                         withPacket { audioPacket ->
                             TranscodeRun(
-                                source, streams, request, outputs, device, progress, currentCoroutineContext(), videoPacket, audioPacket,
+                                source, streams, request, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket,
                             ).use { run ->
                                 run.openGraphs()
                                 run.pump()
@@ -68,7 +68,8 @@ internal suspend fun transcodeHere(
                 // cancelled or failed transcode lost what they held (#202).
             }
         } finally {
-            // After the sink's close, which drains the encoder of the frames it holds.
+            // After the sink's close, which drains the encoder of the frames it holds. The pool is
+            // closed already when the encoder refused its frames.
             device?.close()
         }
     }
@@ -100,7 +101,6 @@ private class TranscodeRun(
     private val streams: TranscodeStreams,
     private val request: TranscodeRequest,
     private val outputs: TranscodeOutputs,
-    private val device: DeviceFrames?,
     private val progress: TranscodeProgressReport,
     /**
      * Checked before every encoded frame, because one input packet can make any number of them: a
@@ -111,6 +111,7 @@ private class TranscodeRun(
     private val audioPacket: PacketHandle,
 ) : AutoCloseable {
 
+    private val device = outputs.device
     private val startMicros = request.startMicros
     private val endMicros = request.endMicros
     private val videoIndex = streams.video?.index

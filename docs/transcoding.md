@@ -242,7 +242,7 @@ On Linux and Windows, a transcode to H.264, HEVC or AV1 with `encoder = null` tr
 | Linux | NVENC, VA-API |
 
 - When no encoder of the list opens, the transcode fails with `FFmpegError.EncoderUnavailable`. Its `encoders` property lists each encoder it tried, in order, and its message gives the reason of each one.
-- A spec that names its encoder opens only that encoder. When it does not open, the transcode fails with `FFmpegError.EncoderUnavailable`, which names it.
+- A spec that names its encoder opens only that encoder. When it does not open, the transcode fails with `FFmpegError.EncoderUnavailable`, which names it. With `VideoDecoding.Hardware` a VideoToolbox encoder that refuses the pictures on the device is tried once more with pictures in main memory before that.
 - `TranscodeProgress.videoEncoder` reports the encoder that opened.
 - Other systems and other formats keep the encoder that FFmpeg picks for the format.
 
