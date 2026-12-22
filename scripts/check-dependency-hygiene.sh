@@ -133,8 +133,6 @@ if [ "$MODE" = "--falsify" ]; then
     echo "== FALSIFICATION arm: each rule is planted in turn and must be caught"
     echo
     scratch=$(mktemp -d)
-    trap 'rm -rf "$scratch"' EXIT
-
     # Every file any plant touches, backed up once and restored after each one. A plant that
     # forgot to restore would leave the next plant testing two violations at a time, and the arm
     # would still print "caught" for the wrong reason.
@@ -142,6 +140,10 @@ if [ "$MODE" = "--falsify" ]; then
     TOUCHED="$CATALOG $TEMPLATE kotlin $MODULE"
     for f in $TOUCHED; do cp -p "$f" "$scratch/$(echo "$f" | tr / _)"; done
     restore() { for f in $TOUCHED; do cp -p "$scratch/$(echo "$f" | tr / _)" "$f"; done; }
+    # Also after Ctrl-C, so that no planted violation stays in the real files (#510).
+    trap 'restore; rm -rf "$scratch"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 
     caught=0
     total=0

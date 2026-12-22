@@ -16,6 +16,10 @@
 # exactly those under native/patches/libass, byte for byte, so a chain built before a patch was
 # added or changed is refused rather than shipped (#152). CHAIN.txt in the zip names them too.
 #
+# CHAIN.txt takes the releases, their commits and the compiler of the web objects from the record that
+# the bake leaves in the chain, .kiteffmpeg-bake-inputs.txt, never from vendor/ or the emcc of the day,
+# which can both be newer than the archives (#510).
+#
 # Attach the zips to the release named by kiteplayer-libass/build.gradle.kts (assChainReleaseTag),
 # for example:  gh release create ass-chain-r3 dist/ass-chain-*.zip dist/ass-chain-*.sha256
 set -euo pipefail
@@ -71,11 +75,26 @@ for target in "${targets[@]}"; do
     exit 1
   fi
 
-  # The compiler of the web objects, so a consumer that links them can check it (#228). A wasm32
-  # zip is refused without one, as an assignment lets set -e see the failure.
+  # What the chain was made from. A chain baked before the record named it is refused.
+  record="${src}/.kiteffmpeg-bake-inputs.txt"
+  recorded() {
+    local found
+    found="$(sed -n "s/^value $1=\(..*\)\$/\1/p" "${record}" 2>/dev/null || true)"
+    if [ -z "${found}" ] || [[ "${found}" == *$'\n'* ]]; then
+      echo "::error::${record} names no single $1; run ./kotlin do buildAssChainFor<Target> again" >&2
+      return 1
+    fi
+    echo "${found}"
+  }
+  sources=""
+  for name in fribidi freetype harfbuzz libass; do
+    release="$(recorded "${name}")"
+    sources="${sources}  ${name} ${release%@*} (commit ${release##*@})"$'\n'
+  done
+  # The compiler of the web objects, so a consumer that links them can check it (#228).
   compiler=""
   if [ "${target}" = "wasm32" ]; then
-    compiler="$(emcc --version | sed -n 1p)"
+    compiler="$(recorded emcc)"
   fi
 
   stage="$(mktemp -d)"
@@ -92,9 +111,7 @@ for target in "${targets[@]}"; do
   {
     echo "ass-chain for ${target}"
     echo "built by KiteFFmpeg :kiteffmpeg:buildAssChainFor* from:"
-    for name in fribidi freetype harfbuzz libass; do
-      echo "  ${name} $(git -C "vendor/${name}" describe --tags --always 2>/dev/null || echo unknown)"
-    done
+    printf '%s' "${sources}"
     echo "with these patches to libass, from native/patches/libass:"
     echo "${expected_patches}" | sed 's/^/  /'
     if [ -n "${compiler}" ]; then echo "compiled with: ${compiler}"; fi

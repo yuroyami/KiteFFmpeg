@@ -862,7 +862,7 @@ class BuildFFmpegTaskTest {
                 configureEvidence = "./configure\n",
                 machine = ObjectMachine.MachOArm64,
             )
-            val longName = "a_very_long_object_name.o".padEnd(28, ' ')
+            val longName = "a_very_long_object_name.o".padEnd(28, '\u0000')
             val bsd = arArchiveOf(
                 longName.toByteArray(Charsets.US_ASCII) + objectHead(ObjectMachine.MachOArm64),
                 memberName = "#1/${longName.length}",

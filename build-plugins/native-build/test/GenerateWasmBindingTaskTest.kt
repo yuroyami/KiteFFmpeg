@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class GenerateWasmBindingTaskTest {
@@ -66,5 +67,22 @@ class GenerateWasmBindingTaskTest {
         val parsed = GenerateWasmBindingTask.parse(broken)
         assertEquals(1, parsed.size)
         assertEquals("ffkmp_ok", parsed.single().name)
+    }
+
+    @Test
+    fun aTypeWithNoKnownKotlinTypeFailsTheGenerator() {
+        listOf("double", "float", "size_t", "long").forEach { type ->
+            assertFailsWith<IllegalStateException>(type) { GenerateWasmBindingTask.kotlinType(type) }
+        }
+        val declaration = GenerateWasmBindingTask.Declaration("double", "ffkmp_new", "void")
+        assertFailsWith<IllegalStateException> { GenerateWasmBindingTask.kotlinBinding(listOf(declaration)) }
+    }
+
+    @Test
+    fun theIntegerTypesKeepTheirWidth() {
+        mapOf(
+            "void" to "Unit", "int" to "Int", "unsigned" to "Int", "int32_t" to "Int", "uint32_t" to "Int",
+            "int64_t" to "Long", "const char*" to "Int", "int64_t *" to "Int", "kc_io_seek_fn" to "Int",
+        ).forEach { (c, kotlin) -> assertEquals(kotlin, GenerateWasmBindingTask.kotlinType(c), c) }
     }
 }

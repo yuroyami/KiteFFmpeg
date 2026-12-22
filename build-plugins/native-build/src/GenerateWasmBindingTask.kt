@@ -71,16 +71,25 @@ open class GenerateWasmBindingTask : BuildStep() {
          * one on the Kotlin side. `int64_t` is `Long`, which Kotlin/Wasm does carry across the
          * boundary. That was verified by compiling one before this was written rather than assumed,
          * because a type that silently truncated would corrupt every timestamp in the player.
+         *
+         * A type that is not listed fails the generator, so that no function gets a wrong binding (#510).
          */
         fun kotlinType(cType: String): String {
-            val t = cType.trim()
+            val t = cType.trim().removePrefix("const ").trim()
             return when {
                 t == "void" -> "Unit"
                 "*" in t -> "Int"
-                "int64_t" in t -> "Long"
-                else -> "Int"
+                t in LONG_TYPES -> "Long"
+                t in INT_TYPES -> "Int"
+                // A callback is an index in the function table of the module.
+                t in CALLBACK_TYPES -> "Int"
+                else -> error("The web binding has no Kotlin type for the C type '$cType'. Add it to GenerateWasmBindingTask.")
             }
         }
+
+        private val INT_TYPES = setOf("int", "unsigned", "unsigned int", "int32_t", "uint32_t")
+        private val LONG_TYPES = setOf("int64_t", "uint64_t")
+        private val CALLBACK_TYPES = setOf("kc_io_read_fn", "kc_io_write_fn", "kc_io_seek_fn", "kc_io_tags_fn")
 
         /** Splits a C parameter list into its types. `void` and an empty list both mean none. */
         fun parameterTypes(parameters: String): List<String> {
