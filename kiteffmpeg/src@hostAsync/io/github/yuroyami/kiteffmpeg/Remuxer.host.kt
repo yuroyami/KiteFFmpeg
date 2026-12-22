@@ -129,7 +129,7 @@ public actual object Remuxer {
 
             if (startMicros > 0) source.seekMicros(startMicros)
 
-            output.open().use { sink ->
+            output.open().useForRun { sink ->
                 if (metadata.isNotEmpty()) sink.setMetadata(metadata)
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))

@@ -5,6 +5,9 @@
 #include <pthread.h>
 #include <stddef.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 #include <libavformat/avformat.h>
 #include <libavutil/aes.h>
@@ -1000,9 +1003,47 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
     }
 }
 
+/* Whether url is a file on disk or a name that is still free, where a header can be made in memory
+   first. A FIFO or a device is opened before the header, because the muxer asks whether it can seek. */
+static int kc_url_is_plain_file(const char *url) {
+    const char *protocol = avio_find_protocol_name(url);
+    if (!protocol || strcmp(protocol, "file")) return 0;
+    if (!strncmp(url, "file:", 5)) url += 5;
+#if defined(_WIN32)
+    return strncmp(url, "\\\\.\\", 4) && strncmp(url, "//./", 4);
+#else
+    struct stat st;
+    return stat(url, &st) != 0 || S_ISREG(st.st_mode);
+#endif
+}
+
+/* Writes the header into memory, and into the file at ctx->url only once it is whole. Opening the
+   file empties it, so a header that failed after that lost what was there (#402). */
+static int kc_write_header_then_open(AVFormatContext *ctx) {
+    uint8_t *header = NULL;
+    AVIOContext *file = NULL;
+    int size, rc, opened;
+    if ((rc = avio_open_dyn_buf(&ctx->pb)) < 0) return rc;
+    rc = avformat_write_header(ctx, NULL);
+    size = avio_close_dyn_buf(ctx->pb, &header);
+    ctx->pb = NULL;
+    if (rc >= 0 && (opened = avio_open(&file, ctx->url, AVIO_FLAG_WRITE)) < 0) rc = opened;
+    if (rc >= 0) {
+        avio_write(file, header, size);
+        ctx->pb = file;
+    }
+    av_free(header);
+    return rc;
+}
+
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     if (!ctx) return AVERROR(EINVAL);
     kc_mux_settle_codec_tags(ctx);
+    if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
+        int rc;
+        if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
+        if ((rc = avio_open(&ctx->pb, ctx->url, AVIO_FLAG_WRITE)) < 0) return rc;
+    }
     return avformat_write_header(ctx, NULL);
 }
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {

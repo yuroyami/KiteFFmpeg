@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `MediaSink.discard()` gives an output up (#402): it drains no encoder and writes no trailer, so it
+  returns sooner than `close()`. An output that holds nothing yet stays as it was.
+
 ### Changed
 
 - `kiteffmpeg` depends on kotlinx.coroutines 1.12.0-rc01, up from 1.11.0.
@@ -108,6 +113,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A cancelled `Transcoder.transcode` or `Remuxer.remux` always ends as a cancel. Before, the error of
   the FFmpeg call that the cancel interrupted, "Immediate exit requested", could reach the caller in
   its place.
+- A transcode or a remux that fails or is cancelled before its first packet keeps the file that was at
+  the output path (#402). Before, an empty container replaced it. A header that fails keeps the old
+  file too, for every use of `MediaSink`.
 
 ## [0.8.0] - 2026-12-18
 

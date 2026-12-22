@@ -61,4 +61,7 @@ internal class ByteSinkBridge(val sink: MediaByteSink) {
         failures.run { sink.close() }
         failures.rethrow()
     }
+
+    /** Closes the caller's sink without a flush, for an output that is given up. */
+    fun abandon(): Unit = sink.close()
 }

@@ -487,7 +487,7 @@ Transcoder.transcode(input, output, spec = videoSpec, dispatcher = transcodes)
 
 `onProgress` still runs in the caller's coroutine context, not on `dispatcher`, so a UI caller can update its views from it directly. The reports reach the caller as it becomes free to take them. When it is busy, older reports are skipped and only the newest is delivered, and the last one arrives before `transcode` returns.
 
-Canceling the coroutine that called `transcode` stops the work within one packet of the input. `transcode` then throws `CancellationException`, but only after the work has stopped and every decoder, encoder, filter graph and file it opened is closed. The output of a canceled transcode still gets its trailer, so it is a valid file that holds the part written before the cancellation. Delete it if you do not want a short file. A read that blocks inside FFmpeg itself, such as a network input that stops sending, is not interrupted by the cancellation; it ends when the read returns.
+Canceling the coroutine that called `transcode` stops the work within one packet of the input. `transcode` then throws `CancellationException`, but only after the work has stopped and every decoder, encoder, filter graph and file it opened is closed. A transcode that wrote something still gets its trailer, so the output is a valid file that holds the part written before the cancellation. Delete it if you do not want a short file. A transcode that is canceled or fails before its first packet leaves the output as it was: an older file at that path keeps its bytes. The same holds for `Remuxer.remux`. A read that blocks inside FFmpeg itself, such as a network input that stops sending, is not interrupted by the cancellation; it ends when the read returns.
 
 ## Error handling
 

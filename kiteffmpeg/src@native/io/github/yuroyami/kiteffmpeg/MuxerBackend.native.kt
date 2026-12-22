@@ -35,7 +35,6 @@ import ffmpeg.ffkmp_fmt_alloc_output2
 import ffmpeg.ffkmp_fmt_avoid_negative_ts
 import ffmpeg.ffkmp_fmt_free_output
 import ffmpeg.ffkmp_fmt_free_output_io
-import ffmpeg.ffkmp_fmt_io_open
 import ffmpeg.ffkmp_fmt_new_stream
 import ffmpeg.ffkmp_fmt_set_metadata
 import ffmpeg.ffkmp_fmt_set_opt
@@ -107,7 +106,6 @@ private class NativeMuxer(
         ffkmp_fmt_new_stream(ctx, null) ?: throw FFmpegException(FFmpegError.Internal("avformat_new_stream returned NULL")),
     )
 
-    override fun openFile(path: String): Int = ffkmp_fmt_io_open(ctx, path.forCArgument())
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)

@@ -163,6 +163,56 @@ static void case_a_refused_write_fails_the_operation(void)
     free(m.data);
 }
 
+static const char *const OUTPUT_PATH = "kc_output_io_header.tmp";
+
+static long file_size(const char *path)
+{
+    long size = -1;
+    FILE *file = fopen(path, "rb");
+    if (!file) return -1;
+    if (fseek(file, 0, SEEK_END) == 0) size = ftell(file);
+    fclose(file);
+    return size;
+}
+
+/* A WAV header refuses the video stream, and a WAV header with PCM succeeds over the same path. */
+static void case_a_header_that_fails_keeps_the_old_file(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *video;
+    FILE *old = fopen(OUTPUT_PATH, "wb");
+
+    kc_case("write_header opens the output itself, and only once the header is made");
+    KC_NOT_NULL(old);
+    fputs("an earlier file", old);
+    fclose(old);
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, "wav"), 0);
+    video = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(video);
+    video->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    video->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+    video->codecpar->width = 16;
+    video->codecpar->height = 16;
+    KC_CHECK(ffkmp_fmt_write_header(ctx) < 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+    KC_EQ_INT(file_size(OUTPUT_PATH), 15);
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, "wav"), 0);
+    add_pcm_stream(ctx);
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    KC_EQ_INT(write_packets(ctx, 5), 0);
+    KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+    KC_CHECK(file_size(OUTPUT_PATH) > 5 * 320);
+    remove(OUTPUT_PATH);
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "no/such/folder/out.wav", "wav"), 0);
+    add_pcm_stream(ctx);
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), AVERROR(ENOENT));
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+}
+
 int main(void)
 {
     kc_suite_begin("test_output_io");
@@ -171,6 +221,7 @@ int main(void)
     case_a_matroska_file_lands_in_memory();
     case_a_muxer_that_seeks_refuses_an_unseekable_sink();
     case_a_refused_write_fails_the_operation();
+    case_a_header_that_fails_keeps_the_old_file();
 
     return kc_suite_end();
 }

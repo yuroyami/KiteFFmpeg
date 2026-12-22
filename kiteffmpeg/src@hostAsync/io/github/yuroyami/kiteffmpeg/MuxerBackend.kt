@@ -28,8 +28,7 @@ internal interface MuxerBackend {
     /** A new stream in the container. FFmpeg cannot take one back out. */
     fun newStream(): MuxerStream
 
-    /** Opens the file at [path] for the output, which empties it. Not for a byte sink. */
-    fun openFile(path: String): Int
+    /** Writes the header. It opens the output file first when there is one, and keeps the old file when it fails. */
     fun writeHeader(): Int
 
     /** Writes [packet] and takes its payload. */

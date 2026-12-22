@@ -3,6 +3,21 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
+/**
+ * Runs [block] over this sink and closes it. When [block] fails, [MediaSink.endAfter] decides how the
+ * output ends, for the runs that own their sink from its open to its end: [Transcoder] and [Remuxer].
+ */
+internal inline fun <R> MediaSink.useForRun(block: (MediaSink) -> R): R {
+    val result = try {
+        block(this)
+    } catch (failure: Throwable) {
+        endAfter(failure)
+        throw failure
+    }
+    close()
+    return result
+}
+
 public actual class MediaSink internal constructor(
     private val muxer: MuxerBackend,
     /** Where the output goes; null when [byteSink] takes the bytes instead. */
@@ -375,8 +390,7 @@ public actual class MediaSink internal constructor(
 
     internal fun ensureHeaderWritten(): Unit = synchronized(muxLock) {
         check(!closed) { "MediaSink is closed" }
-        // A poisoned sink's stream table does not describe its contents, so no header is started:
-        // the avio_open before it would truncate the output first (#216).
+        // A poisoned sink's stream table does not describe its contents, so no header is started (#216).
         checkUsable()
         when (headerState) {
             HeaderState.Written -> return
@@ -392,7 +406,7 @@ public actual class MediaSink internal constructor(
         if (!origin.isSettled && (origin.isHolding || sourceChapters != null)) {
             origin.settle(fallback = sourceChapters?.requestedOriginMicros ?: 0L)
         }
-        // Flip to Failed BEFORE attempting: if avio_open/write_header throws, close() must
+        // Flip to Failed BEFORE attempting: if write_header throws, close() must
         // NOT call av_write_trailer on a context whose header never landed (undefined
         // behavior in FFmpeg). Only a successful write_header reaches Written.
         headerState = HeaderState.Failed
@@ -404,8 +418,6 @@ public actual class MediaSink internal constructor(
         // them, so the failure is typed outside it (#200).
         try {
             withLoggedReason {
-                // A byte sink's output is already open: its bytes go to the caller, not to a path.
-                outputPath?.let { path -> check0(muxer.openFile(path), "avio_open") }
                 val rc = muxer.writeHeader()
                 if (rc < 0) throw explained(avError(rc))
             }
@@ -439,11 +451,7 @@ public actual class MediaSink internal constructor(
     private fun closeOnce() {
         // The FIRST failure is thrown after the cleanup, with the later ones suppressed into it.
         val failures = CloseFailures()
-        val open = synchronized(muxLock) {
-            if (closeBegun) return
-            closeBegun = true
-            encoders.toList().also { encoders.clear() }
-        }
+        val open = beginClose() ?: return
         // Each encoder is finished and closed under its own lock, which also waits for an encode
         // in flight on another thread. Never under muxLock: an encode holds its encoder's lock and
         // then takes muxLock for its writes.
@@ -504,7 +512,44 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun discard(): Unit = throw UnsupportedOperationException("MediaSink.discard is declared and not implemented yet")
+    public actual fun discard() {
+        checkNotInCallback("A MediaSink")
+        synchronized(closeLock) { discardOnce() }
+    }
+
+    private fun discardOnce() {
+        val open = beginClose() ?: return
+        // Outside muxLock for the reason that closeOnce gives. A free waits for an encode in flight.
+        open.forEach { val _ = runCatching { it.free() } }
+        val rc = synchronized(muxLock) {
+            origin.discard()
+            closed = true
+            muxer.free()
+        }
+        val sinkFailure = byteSink?.let { sink -> runCatching { sink.abandon() }.exceptionOrNull() }
+        if (rc < 0) throw explained(avError(rc)).also { e -> sinkFailure?.let(e::addSuppressed) }
+        sinkFailure?.let { throw it }
+    }
+
+    /**
+     * Ends this sink after a run over it stopped with [cause]. An output that has a header is
+     * finished, so it stays a valid file of what the run wrote. Without one nothing was written, and
+     * the output is left as it was (#402). A failure here rides on [cause].
+     */
+    internal fun endAfter(cause: Throwable) {
+        try {
+            if (headerWritten) close() else discard()
+        } catch (failure: Throwable) {
+            if (failure !== cause) cause.addSuppressed(failure)
+        }
+    }
+
+    /** Marks this sink as closing and hands over its encoders, or answers null when a close already began. */
+    private fun beginClose(): List<SinkEncoder>? = synchronized(muxLock) {
+        if (closeBegun) return null
+        closeBegun = true
+        encoders.toList().also { encoders.clear() }
+    }
 
     public actual companion object {
         @Throws(FFmpegException::class)

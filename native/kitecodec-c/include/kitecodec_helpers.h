@@ -1113,6 +1113,10 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
 
 /* Ownership. Allocates muxer private state onto the context, released when the context is
  * freed. Once it has succeeded, write the trailer before freeing the context.
+ *
+ * A context with no output open yet opens the path it was allocated with, as ffkmp_fmt_io_open
+ * does. A plain file is opened only once the header is made, so a header that fails leaves the file
+ * at that path as it was.
  */
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 

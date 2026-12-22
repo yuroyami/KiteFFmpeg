@@ -33,7 +33,6 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
 
     override fun newStream(): MuxerStream = JvmMuxerStream(Internals.fmtNewStream(format))
 
-    override fun openFile(path: String): Int = Internals.fmtIoOpen(format, path)
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)

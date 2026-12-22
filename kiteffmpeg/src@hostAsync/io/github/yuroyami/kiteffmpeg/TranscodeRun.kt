@@ -35,7 +35,7 @@ internal suspend fun transcodeHere(
             }
             val audioSpec = request.audioSpec?.inheriting(streams.audio)
 
-            output.open().use { sink ->
+            output.open().useForRun { sink ->
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
@@ -63,7 +63,7 @@ internal suspend fun transcodeHere(
                         }
                     }
                 }
-                // The encoders are the sink's: its close, which this use runs next, drains each one
+                // The encoders are the sink's: its close, which useForRun runs next, drains each one
                 // and then frees it. Closing them here first made that drain skip them, so a
                 // cancelled or failed transcode lost what they held (#202).
             }

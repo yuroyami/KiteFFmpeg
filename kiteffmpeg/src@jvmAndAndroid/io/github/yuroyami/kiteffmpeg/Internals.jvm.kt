@@ -147,7 +147,6 @@ internal object Internals {
     private external fun nativeFmtAllocOutput(path: String?, format: String?): Long
     private external fun nativeFmtFreeOutput(token: Long): Int
     private external fun nativeFmtNewStream(format: Long, codec: Long): Long
-    private external fun nativeFmtIoOpen(token: Long, path: String): Int
     private external fun nativeFmtAvoidNegativeTs(token: Long)
     private external fun nativeFmtWriteHeader(token: Long): Int
     private external fun nativeFmtWriteFrame(token: Long, packet: Long): Int
@@ -560,7 +559,6 @@ internal object Internals {
     /** Returns the close result: negative when the final flush or file close failed. */
     internal fun fmtFreeOutput(token: Long): Int = checked { nativeFmtFreeOutput(token) }
     internal fun fmtNewStream(format: Long, codec: Long = 0) = token("output stream allocation") { nativeFmtNewStream(format, codec) }
-    internal fun fmtIoOpen(token: Long, path: String) = checked { nativeFmtIoOpen(token, path.forCArgument()) }
     internal fun fmtAvoidNegativeTs(token: Long) = checked { nativeFmtAvoidNegativeTs(token) }
     internal fun fmtWriteHeader(token: Long) = checked { nativeFmtWriteHeader(token) }
     internal fun fmtWriteFrame(token: Long, packet: Long) = checked { nativeFmtWriteFrame(token, packet) }

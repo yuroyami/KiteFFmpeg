@@ -482,14 +482,6 @@ JNIEXPORT jlong JNICALL kj_fmt_new_stream(JNIEnv *env, jclass cls, jlong fmt_tok
     return kj_handle_put_borrowed(env, KJ_KIND_STREAM, stream, fmt_token);
 }
 
-JNIEXPORT jint JNICALL kj_fmt_io_open(JNIEnv *env, jclass cls, jlong token, jstring path)
-{
-    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
-    char *p; int rc; (void)cls; if (ctx == NULL) return -1;
-    p = kj_string_dup(env, path); if (p == NULL) return -1;
-    rc = ffkmp_fmt_io_open(ctx, p); free(p); return (jint)rc;
-}
-
 JNIEXPORT void JNICALL kj_fmt_avoid_negative_ts(JNIEnv *env, jclass cls, jlong token)
 { kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX); (void)cls; if (ctx) ffkmp_fmt_avoid_negative_ts(ctx); }
 JNIEXPORT jint JNICALL kj_fmt_write_header(JNIEnv *env, jclass cls, jlong token)
