@@ -168,6 +168,24 @@ public object KiteFFmpegWeb {
     }
 
     /**
+     * Drops the codec module of [load] and [attach], so that the browser can take its memory back. The
+     * next [load] or [attach] takes a new module, and until then every codec call throws [NotLoaded].
+     *
+     * The memory of a WebAssembly module grows and never shrinks. On the main thread of a page, a
+     * source is copied into the module, up to 512 MiB, and its close gives that memory back to the
+     * module only. Call this after a large file. A module that the page itself still references stays.
+     *
+     * It does nothing when no module is loaded, and it does not stop a [load] that is still on its way.
+     * The modules of asynchronous runtimes are apart: closing the runtime drops its module.
+     *
+     * @throws IllegalStateException while a source, a decoder, a packet or a frame of the module is
+     *   open. The message counts them, and all of them still work.
+     */
+    public fun unload() {
+        TODO("the next commit drops the module")
+    }
+
+    /**
      * Fetches one asynchronous codec module and creates a runtime that owns it. Every call
      * creates a new runtime with a module of its own, also for the same addresses. The page's
      * module of [load] and [attach] is not used and not replaced. Relative addresses resolve as in [load].

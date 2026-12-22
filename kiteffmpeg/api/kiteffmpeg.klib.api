@@ -3587,6 +3587,7 @@ final object io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb { // io.github.yuroyami
 
     final fun attach(kotlin.js/JsAny) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attach|attach(kotlin.js.JsAny){}[0]
     final fun attachAsyncRuntime(kotlin.js/JsAny): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny){}[0]
+    final fun unload() // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.unload|unload(){}[0]
     final suspend fun load(kotlin/String = ...) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.load|load(kotlin.String){}[0]
     final suspend fun loadAsyncRuntime(io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.loadAsyncRuntime|loadAsyncRuntime(io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts){}[0]
 
