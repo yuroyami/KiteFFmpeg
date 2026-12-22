@@ -4,7 +4,7 @@ tasks:
   jniArm64:
     action: !io.github.yuroyami.kiteffmpeg.androidjni.linkAndroidJni
       abi: arm64-v8a
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       jniSources: ${project.rootDir}/native/kitecodec-jni
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src
@@ -16,7 +16,7 @@ tasks:
   jniArm32:
     action: !io.github.yuroyami.kiteffmpeg.androidjni.linkAndroidJni
       abi: armeabi-v7a
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       jniSources: ${project.rootDir}/native/kitecodec-jni
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src
@@ -28,7 +28,7 @@ tasks:
   jniX64:
     action: !io.github.yuroyami.kiteffmpeg.androidjni.linkAndroidJni
       abi: x86_64
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       jniSources: ${project.rootDir}/native/kitecodec-jni
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src

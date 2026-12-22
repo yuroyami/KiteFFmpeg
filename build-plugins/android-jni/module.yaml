@@ -13,6 +13,3 @@ settings:
       version: 25
     # The bytecode target it had on JDK 21.
     release: 21
-
-pluginInfo:
-  settingsClass: io.github.yuroyami.kiteffmpeg.androidjni.AndroidJniSettings

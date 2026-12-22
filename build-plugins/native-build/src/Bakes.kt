@@ -68,7 +68,11 @@ object Bakes {
             .let { pins -> if (pins.isEmpty()) pins else pins + NvCodecHeaders.NOTICE_RULE }
             .let { values -> if (AmfHeaders.usedBy(target)) values + AmfHeaders.NOTICE_RULE else values }
 
-    /** The Kotlin/Native version whose konan sysroots the Linux and Windows bakes compile against. */
+    /**
+     * The Kotlin/Native version whose konan sysroots the Linux and Windows bakes compile against, the
+     * `settings.kotlin.version` of every module. The plugins pass that setting. `KotlinVersionTest`
+     * holds each module and this constant to one version (#494).
+     */
     const val KOTLIN_VERSION: String = "2.5.0"
 
     /**

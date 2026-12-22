@@ -9,7 +9,4 @@ interface KiteFFmpegNativeSettings {
      * A system FFmpeg is only a fallback for local work on the host's own target.
      */
     val homebrewPrefix: String get() = "/opt/homebrew"
-
-    /** The Kotlin/Native version whose sysroots the C builds use. Keep it equal to `settings.kotlin.version`. */
-    val kotlinVersion: String get() = "2.5.0"
 }

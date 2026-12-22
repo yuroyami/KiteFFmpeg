@@ -4,7 +4,7 @@ tasks:
   jni:
     action: !io.github.yuroyami.kiteffmpeg.desktopjni.linkDesktopJni
       platform: ${pluginSettings.platform}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       jniSources: ${project.rootDir}/native/kitecodec-jni
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src

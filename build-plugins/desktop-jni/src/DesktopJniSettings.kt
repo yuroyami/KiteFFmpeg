@@ -9,7 +9,4 @@ interface DesktopJniSettings {
 
     /** The folder of `native-libs/lgpl/` that the library links: the platform name, or `mingw-x64` for `windows-x64`. */
     val ffmpegTree: String
-
-    /** The Kotlin/Native version whose sysroots the C helper layer compiles against. */
-    val kotlinVersion: String get() = "2.5.0"
 }

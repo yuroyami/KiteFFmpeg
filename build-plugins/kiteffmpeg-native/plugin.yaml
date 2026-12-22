@@ -7,7 +7,7 @@ tasks:
       konanTarget: macos_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -20,7 +20,7 @@ tasks:
       konanTarget: ios_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -33,7 +33,7 @@ tasks:
       konanTarget: ios_simulator_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -46,7 +46,7 @@ tasks:
       konanTarget: ios_x64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -59,7 +59,7 @@ tasks:
       konanTarget: tvos_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -72,7 +72,7 @@ tasks:
       konanTarget: tvos_simulator_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -85,7 +85,7 @@ tasks:
       konanTarget: linux_x64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -98,7 +98,7 @@ tasks:
       konanTarget: linux_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -111,7 +111,7 @@ tasks:
       konanTarget: mingw_x64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -124,7 +124,7 @@ tasks:
       konanTarget: android_arm64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -137,7 +137,7 @@ tasks:
       konanTarget: android_arm32
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -150,7 +150,7 @@ tasks:
       konanTarget: android_x64
       repoRoot: ${project.rootDir}
       homebrewPrefix: ${pluginSettings.homebrewPrefix}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
@@ -161,7 +161,7 @@ tasks:
   jniHarness:
     action: !io.github.yuroyami.kiteffmpeg.plugin.linkJniHarness
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       jniSources: ${project.rootDir}/native/kitecodec-jni
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src
@@ -203,35 +203,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-arm64/dav1d
 
   bakeOpusMacosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-arm64/opus
 
   bakeLameMacosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-arm64/lame
 
   bakeVpxMacosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeVpx
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-arm64/vpx
 
   bakeFFmpegMacosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dMacosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusMacosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameMacosArm64.action.outputDir}
@@ -243,42 +243,42 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: MacosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-arm64/ass-chain
 
   bakeDav1dMacosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-x64/dav1d
 
   bakeOpusMacosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-x64/opus
 
   bakeLameMacosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-x64/lame
 
   bakeVpxMacosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeVpx
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-x64/vpx
 
   bakeFFmpegMacosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dMacosX64.action.outputDir}
       opusTree: ${tasks.bakeOpusMacosX64.action.outputDir}
       lameTree: ${tasks.bakeLameMacosX64.action.outputDir}
@@ -290,35 +290,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: MacosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/macos-x64/ass-chain
 
   bakeDav1dIosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: IosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-arm64/dav1d
 
   bakeOpusIosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: IosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-arm64/opus
 
   bakeLameIosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: IosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-arm64/lame
 
   bakeFFmpegIosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: IosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dIosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameIosArm64.action.outputDir}
@@ -329,35 +329,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: IosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-arm64/ass-chain
 
   bakeDav1dIosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: IosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-simulator-arm64/dav1d
 
   bakeOpusIosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: IosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-simulator-arm64/opus
 
   bakeLameIosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: IosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-simulator-arm64/lame
 
   bakeFFmpegIosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: IosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dIosSimulatorArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosSimulatorArm64.action.outputDir}
       lameTree: ${tasks.bakeLameIosSimulatorArm64.action.outputDir}
@@ -368,35 +368,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: IosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-simulator-arm64/ass-chain
 
   bakeDav1dIosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: IosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-x64/dav1d
 
   bakeOpusIosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: IosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-x64/opus
 
   bakeLameIosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: IosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-x64/lame
 
   bakeFFmpegIosX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: IosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dIosX64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosX64.action.outputDir}
       lameTree: ${tasks.bakeLameIosX64.action.outputDir}
@@ -407,35 +407,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: IosX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/ios-x64/ass-chain
 
   bakeDav1dTvosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: TvosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-arm64/dav1d
 
   bakeOpusTvosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: TvosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-arm64/opus
 
   bakeLameTvosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: TvosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-arm64/lame
 
   bakeFFmpegTvosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: TvosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dTvosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusTvosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameTvosArm64.action.outputDir}
@@ -446,35 +446,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: TvosArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-arm64/ass-chain
 
   bakeDav1dTvosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: TvosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-simulator-arm64/dav1d
 
   bakeOpusTvosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: TvosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-simulator-arm64/opus
 
   bakeLameTvosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: TvosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-simulator-arm64/lame
 
   bakeFFmpegTvosSimulatorArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: TvosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dTvosSimulatorArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusTvosSimulatorArm64.action.outputDir}
       lameTree: ${tasks.bakeLameTvosSimulatorArm64.action.outputDir}
@@ -485,42 +485,42 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: TvosSimulatorArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/tvos-simulator-arm64/ass-chain
 
   bakeDav1dLinuxX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-x64/dav1d
 
   bakeOpusLinuxX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-x64/opus
 
   bakeLameLinuxX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-x64/lame
 
   bakeVpxLinuxX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeVpx
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-x64/vpx
 
   bakeFFmpegLinuxX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dLinuxX64.action.outputDir}
       opusTree: ${tasks.bakeOpusLinuxX64.action.outputDir}
       lameTree: ${tasks.bakeLameLinuxX64.action.outputDir}
@@ -532,42 +532,42 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: LinuxX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-x64/ass-chain
 
   bakeDav1dLinuxArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-arm64/dav1d
 
   bakeOpusLinuxArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-arm64/opus
 
   bakeLameLinuxArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-arm64/lame
 
   bakeVpxLinuxArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeVpx
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-arm64/vpx
 
   bakeFFmpegLinuxArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dLinuxArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusLinuxArm64.action.outputDir}
       lameTree: ${tasks.bakeLameLinuxArm64.action.outputDir}
@@ -579,42 +579,42 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: LinuxArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/linux-arm64/ass-chain
 
   bakeDav1dMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/dav1d
 
   bakeOpusMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/opus
 
   bakeLameMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/lame
 
   bakeVpxMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeVpx
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/vpx
 
   bakeFFmpegMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dMingwX64.action.outputDir}
       opusTree: ${tasks.bakeOpusMingwX64.action.outputDir}
       lameTree: ${tasks.bakeLameMingwX64.action.outputDir}
@@ -626,35 +626,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: MingwX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/ass-chain
 
   bakeDav1dAndroidArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: AndroidArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm64/dav1d
 
   bakeOpusAndroidArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: AndroidArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm64/opus
 
   bakeLameAndroidArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: AndroidArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm64/lame
 
   bakeFFmpegAndroidArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: AndroidArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dAndroidArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidArm64.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidArm64.action.outputDir}
@@ -665,35 +665,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: AndroidArm64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm64/ass-chain
 
   bakeDav1dAndroidArm32:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: AndroidArm32
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm32/dav1d
 
   bakeOpusAndroidArm32:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: AndroidArm32
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm32/opus
 
   bakeLameAndroidArm32:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: AndroidArm32
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm32/lame
 
   bakeFFmpegAndroidArm32:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: AndroidArm32
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dAndroidArm32.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidArm32.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidArm32.action.outputDir}
@@ -704,35 +704,35 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: AndroidArm32
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-arm32/ass-chain
 
   bakeDav1dAndroidX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeDav1d
       target: AndroidX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-x64/dav1d
 
   bakeOpusAndroidX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeOpus
       target: AndroidX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-x64/opus
 
   bakeLameAndroidX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeLame
       target: AndroidX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-x64/lame
 
   bakeFFmpegAndroidX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: AndroidX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       dav1dTree: ${tasks.bakeDav1dAndroidX64.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidX64.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidX64.action.outputDir}
@@ -743,7 +743,7 @@ tasks:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeAssChain
       target: AndroidX64
       repoRoot: ${project.rootDir}
-      kotlinVersion: ${pluginSettings.kotlinVersion}
+      kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/android-x64/ass-chain
 
   bakeAllFFmpeg:
