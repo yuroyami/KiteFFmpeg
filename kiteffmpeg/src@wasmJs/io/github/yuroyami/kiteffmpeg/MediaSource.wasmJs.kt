@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decoder_open2
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_content_light
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_mastering_display
@@ -574,9 +575,8 @@ public actual class MediaSource internal constructor(
                 FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = null)),
             )
         }
-        val ctx = ffkmp_codecctx_alloc(m, codec)
-        if (ctx == 0) throw FFmpegException(FFmpegError.Internal("allocating a decoder failed"))
-        try {
+        val ctx = allocated(ffkmp_codecctx_alloc(m, codec), "a decoder")
+        val frame = try {
             // What FFmpeg logged while it refused rides on the exception (#170).
             withLoggedReason {
                 val parRc = ffkmp_codecctx_from_par(m, ctx, par)
@@ -600,11 +600,13 @@ public actual class MediaSource internal constructor(
                 val openRc = ffkmp_codecctx_open(m, ctx, codec)
                 if (openRc < 0) throw FFmpegException(webAvError(m, openRc, "avcodec_open2"))
             }
+            // Inside the try, so that a module with no room for the frame gives the context back.
+            allocated(ffkmp_frame_alloc(m), "the frame of a decoder")
         } catch (failure: Throwable) {
             ffkmp_codecctx_free(m, ctx)
             throw failure
         }
-        return StreamDecoder(ctx, stream, lifetime, corruptData)
+        return StreamDecoder(ctx, stream, lifetime, frame, corruptData)
     }
 
     @KiteFFmpegLowLevelApi

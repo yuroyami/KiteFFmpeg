@@ -129,6 +129,44 @@ class WebAllocationFailureTest {
         return if (media != null && failFrom == null) allocationCalls(module) else null
     }
 
+    /**
+     * FFmpeg's own allocators answer zero too (#341). Each one fails in turn, and a decoder that found
+     * no room for its frame gives its context back.
+     */
+    @Test
+    fun everyAllocatorOfFFmpegThatFailsIsOutOfMemory() {
+        val module = fakeDecodeCodecModule()
+        useCodecModule(module)
+        setFakeDecodeScript(module, "gg")
+        MediaSource.open(Source(ByteArray(64))).use { source ->
+            val stream = source.streams[0]
+            val contexts = fakeLiveDecoders(module)
+            withFailingExport(module, "_ffkmp_codecctx_alloc") { assertOutOfMemory { source.openDecoder(stream) } }
+            withFailingExport(module, "_ffkmp_frame_alloc") { assertOutOfMemory { source.openDecoder(stream) } }
+            assertEquals(contexts, fakeLiveDecoders(module), "a decoder with no frame kept its context")
+            source.openPacketReader(listOf(stream)).use { reader ->
+                withFailingExport(module, "_ffkmp_packet_alloc") { assertOutOfMemory { reader.read() } }
+                source.openDecoder(stream).use { decoder ->
+                    val packet = reader.read() ?: fail("the script has a packet")
+                    withFailingExport(module, "_ffkmp_packet_clone") { assertOutOfMemory { packet.copy() } }
+                    assertTrue(decoder.send(packet))
+                    packet.close()
+                    withFailingExport(module, "_ffkmp_frame_clone") { assertOutOfMemory { decoder.receive() } }
+                }
+            }
+        }
+        assertEquals(0, fakeFrameBalance(module), "a frame was never freed")
+    }
+
+    private fun withFailingExport(module: JsAny, name: String, block: () -> Unit) {
+        val real = failExport(module, name)
+        try {
+            block()
+        } finally {
+            restoreExport(module, name, real)
+        }
+    }
+
     @Test
     fun aFrameOutOfMemoryReadsNoCaptionsFromAddressZero() {
         val module = withCaptionedFrame(withFailingAllocations(fakeCodecModule()))
@@ -174,6 +212,15 @@ class WebAllocationFailureTest {
     }""",
 )
 private external fun withFailingAllocations(module: JsAny): JsAny
+
+/** Makes the allocator [name] answer zero, and answers the real one. */
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("(m, name) => { const real = m[name] ?? null; m[name] = () => 0; return real; }")
+private external fun failExport(module: JsAny, name: String): JsAny?
+
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("(m, name, real) => { if (real) m[name] = real; else delete m[name]; }")
+private external fun restoreExport(module: JsAny, name: String, real: JsAny?)
 
 /** Makes allocation [n] and every one after it fail, counting from the next one as the first. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)

@@ -82,6 +82,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is false from then on, and `load` or `attach` takes a new module.
 - Web: `MediaSource.cancelRead()` on a closed source returns, as on the JVM and native (#336).
   `recoversFromCancel` still answers after a close.
+- Web and native: when FFmpeg has no memory for a packet, a frame or a decoder, the error is
+  `FFmpegError.OutOfMemory` instead of `Internal` (#341). On the web, a decoder that found no memory for
+  its frame failed only at `receive`, and now its open fails.
 
 ## [0.8.0] - 2026-12-18
 

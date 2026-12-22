@@ -45,4 +45,4 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
 }
 
 internal actual fun allocatePacket(): PacketHandle =
-    PacketHandle(ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL")))
+    PacketHandle(ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL")))

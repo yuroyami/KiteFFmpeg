@@ -187,7 +187,7 @@ public actual class Packet internal constructor(
     @Throws(FFmpegException::class)
     public actual fun copy(): Packet = locked { live ->
         val cloned = ffkmp_packet_clone(live)
-            ?: throw FFmpegException(FFmpegError.Internal("packet clone failed"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "packet clone failed"))
         Packet(cloned, timeBase, newContainerTags, newStreamTags, newStreams, newPrograms)
     }
 
@@ -261,7 +261,7 @@ public actual class PacketReader internal constructor(
 ) : AutoCloseable {
 
     private val scratch: CPointer<kc_packet> = ffkmp_packet_alloc()
-        ?: throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL"))
+        ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL"))
     private var closed = false
 
     /** The packets of the streams FFmpeg added while this reader read, until the caller chooses (#151). */
@@ -300,7 +300,7 @@ public actual class PacketReader internal constructor(
 
             val owned = ffkmp_packet_alloc() ?: run {
                 ffkmp_packet_unref(scratch)
-                throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL"))
+                throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL"))
             }
             // Moves the reference. The compressed payload is not copied, so queueing packets ahead
             // of the decoders costs a pointer swap per packet and nothing else.
@@ -438,7 +438,7 @@ public actual class StreamDecoder internal constructor(
 ) : AutoCloseable {
 
     private val landing: CPointer<kc_frame> = ffkmp_frame_alloc()
-        ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+        ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
     private var closed = false
 
     /**
@@ -541,7 +541,7 @@ public actual class StreamDecoder internal constructor(
         // Promoting it here means everything downstream sees one usable timestamp field.
         ffkmp_frame_use_best_effort_ts(landing)
         val cloned = ffkmp_frame_clone(landing)
-            ?: throw FFmpegException(FFmpegError.Internal("av_frame_clone returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
         return Frame(
             nativeFrame = cloned,
             ownsPointer = true,
@@ -650,7 +650,7 @@ public actual class StreamDecoder internal constructor(
             }
 
             val codecCtx = ffkmp_codecctx_alloc(codec)
-                ?: throw FFmpegException(FFmpegError.Internal("avcodec_alloc_context3 returned NULL"))
+                ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
             try {
                 configure(codecCtx)
                 // The hardware decoder attach, in the same pre-open moment. A build
@@ -696,12 +696,12 @@ internal fun openAv1Route(
     val native = ffkmp_find_decoder_by_name(Av1Route.HARDWARE_DECODER) ?: return null
     val software = ffkmp_find_decoder_by_name(Av1Route.FALLBACK_DECODER) ?: return null
     val fallback = ffkmp_codecctx_alloc(software)
-        ?: throw FFmpegException(FFmpegError.Internal("avcodec_alloc_context3 returned NULL"))
+        ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
     var fallbackOwned = true
     try {
         configure(fallback)
         val routed = ffkmp_codecctx_alloc(native)
-            ?: throw FFmpegException(FFmpegError.Internal("avcodec_alloc_context3 returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
         try {
             configure(routed)
             attachHardware(routed, hardware)

@@ -75,8 +75,7 @@ public actual class Packet internal constructor(
     public actual val durationMicros: Long? get() = if (duration <= 0L) null else rescaleQ(duration, base, MICRO)
 
     public actual fun copy(): Packet {
-        val cloned = ffkmp_packet_clone(module(), alive())
-        if (cloned == 0) throw FFmpegException(FFmpegError.Internal("packet clone failed"))
+        val cloned = allocated(ffkmp_packet_clone(module(), alive()), "a copy of a packet")
         return Packet(cloned, base, newContainerTags, newStreamTags, newStreams, newPrograms)
     }
 
@@ -169,8 +168,7 @@ public actual class PacketReader internal constructor(
         held.next(wanted)?.let { (index, packet) -> return deliver(m, index, packet) }
         val eof = ffkmp_averror_eof(m)
         while (true) {
-            val packet = ffkmp_packet_alloc(m)
-            if (packet == 0) throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL"))
+            val packet = allocated(ffkmp_packet_alloc(m), "a packet")
             source.beginDemuxOperation()
             val rc = readFrame(m, context, packet)
             if (rc < 0) {
@@ -301,6 +299,8 @@ public actual class StreamDecoder internal constructor(
     private val context: Int,
     public actual val stream: StreamInfo,
     private val lifetime: SourceLifetime,
+    /** The frame [receive] decodes into. This decoder frees it. */
+    private val frame: Int,
     private val corruptData: CorruptData = CorruptData.Skip,
 ) : AutoCloseable {
 
@@ -332,7 +332,6 @@ public actual class StreamDecoder internal constructor(
     }
 
     private var closed = false
-    private val frame: Int = ffkmp_frame_alloc(module())
 
     private fun alive() {
         check(!closed) { "StreamDecoder is closed" }
@@ -396,8 +395,7 @@ public actual class StreamDecoder internal constructor(
         if (rc < 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.
-        val owned = io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame)
-        if (owned == 0) throw FFmpegException(FFmpegError.Internal("cloning the decoded frame failed"))
+        val owned = allocated(io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame), "a decoded frame")
         return Frame(owned, stream.index, stream.type, stream.timeBase)
     }
 
@@ -420,7 +418,7 @@ public actual class StreamDecoder internal constructor(
         if (closed) return
         closed = true
         val m = module()
-        if (frame != 0) ffkmp_frame_free(m, frame)
+        ffkmp_frame_free(m, frame)
         // Unconditional: this context was allocated here with avcodec_alloc_context3, and closing
         // the container frees the format context and its streams, never a caller's codec context.
         // Skipping it when the source went first leaked one context per decoder.

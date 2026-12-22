@@ -37,6 +37,15 @@ internal fun wasmAlloc(module: JsAny, bytes: Int): Int {
 /** [wasmAlloc] for the one caller that answers a failure without throwing: zero when it failed. */
 internal fun wasmAllocOrZero(module: JsAny, bytes: Int): Int = if (bytes < 0) 0 else malloc(module, maxOf(bytes, 1))
 
+/**
+ * [pointer], which one of FFmpeg's own allocators answered for [what]. Those answer zero too when the
+ * module is out of memory, and the failure is the same [FFmpegError.OutOfMemory] (#341).
+ */
+internal fun allocated(pointer: Int, what: String): Int {
+    if (pointer == 0) throw outOfCodecMemory(what)
+    return pointer
+}
+
 /** The failure of an allocation in the codec module, naming what it was for. */
 internal fun outOfCodecMemory(what: String): FFmpegException =
     FFmpegException(FFmpegError.OutOfMemory(0, "the codec module could not allocate $what"))

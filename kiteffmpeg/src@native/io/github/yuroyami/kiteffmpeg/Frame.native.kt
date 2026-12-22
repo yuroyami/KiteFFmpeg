@@ -253,7 +253,7 @@ public actual class Frame internal constructor(
     public actual fun beginDolbyVisionComposition(): DolbyVisionComposition? = withNative { source ->
         if (ffkmp_frame_is_hardware(source) != 0) throw dolbyVisionHardwareRefusal()
         val composed = ffkmp_frame_alloc()
-            ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
         val rc = ffkmp_frame_dovi_compose_prepare(source, composed)
         if (rc <= 0) {
             ffkmp_frame_free(composed)
@@ -264,7 +264,7 @@ public actual class Frame internal constructor(
         val cloned = ffkmp_frame_clone(source)
         if (cloned == null) {
             output.close()
-            throw FFmpegException(FFmpegError.Internal("av_frame_clone returned NULL"))
+            throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
         }
         val reference = Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
         DolbyVisionComposition(reference, output, ffkmp_frame_height(source))
@@ -310,14 +310,14 @@ public actual class Frame internal constructor(
     @Throws(FFmpegException::class)
     public actual fun copy(): Frame = withNative {
         val cloned = ffkmp_frame_clone(nativeFrame)
-            ?: throw FFmpegException(FFmpegError.Internal("av_frame_clone returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
         Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
     }
 
     @Throws(FFmpegException::class)
     public actual fun downloadFromHardware(): Frame = withNative {
         val downloaded = ffkmp_frame_alloc()
-            ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
         val rc = ffkmp_frame_hw_download(nativeFrame, downloaded)
         if (rc < 0) {
             ffkmp_frame_free(downloaded)
@@ -358,7 +358,7 @@ public actual class Frame internal constructor(
 
         try {
             val ctx = ffkmp_codecctx_alloc(encoder)
-                ?: throw FFmpegException(FFmpegError.Internal("avcodec_alloc_context3 returned NULL"))
+                ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
             try {
                 ffkmp_codecctx_set_video(
                     ctx, width, height,
@@ -369,7 +369,7 @@ public actual class Frame internal constructor(
                 ffkmp_codecctx_set_full_range(ctx)  // mjpeg refuses limited-range yuv since FFmpeg 7
                 check0(ffkmp_codecctx_open(ctx, encoder), "avcodec_open2 (image encoder)")
                 val packet = ffkmp_packet_alloc()
-                    ?: throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL"))
+                    ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL"))
                 // A single image needs pts 0, but when no conversion happened sendFrame IS the
                 // caller's frame, and stamping it would silently destroy the timestamp of a frame
                 // the caller may still want to encode into a video. Restore it below.
@@ -447,7 +447,7 @@ public actual class Frame internal constructor(
             val fmt = pixelFormatToAv(pixelFormat)
             if (fmt < 0) throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
             val raw = ffkmp_frame_alloc()
-                ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+                ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
             try {
                 ffkmp_frame_set_width(raw, width)
                 ffkmp_frame_set_height(raw, height)
@@ -487,7 +487,7 @@ public actual class Frame internal constructor(
             val fmt = sampleFormatToAv(sampleFormat)
             if (fmt < 0) throw FFmpegException(FFmpegError.Internal("Unknown sample format '${sampleFormat.name}'"))
             val raw = ffkmp_frame_alloc()
-                ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+                ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
             try {
                 ffkmp_frame_set_nb_samples(raw, sampleCount)
                 ffkmp_frame_set_sample_rate(raw, sampleRate)
@@ -521,7 +521,7 @@ internal object FrameOps {
         timeBase: Rational = Rational(1, 1_000_000),
     ): Frame {
         val raw = ffkmp_frame_alloc()
-            ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
         return Frame(raw, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = timeBase)
     }
 
@@ -547,7 +547,7 @@ private val UNREF_FRAME: (CPointer<kc_frame>) -> Unit = { ffkmp_frame_unref(it) 
 
 internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = withNative {
     val cloned = ffkmp_frame_clone(nativeFrame)
-        ?: throw FFmpegException(FFmpegError.Internal("av_frame_clone returned NULL"))
+        ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
     ffkmp_frame_set_pts(cloned, pts)
     Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = timeBase)
 }

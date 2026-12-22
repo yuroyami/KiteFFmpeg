@@ -236,8 +236,7 @@ public actual class Frame internal constructor(
         val m = module()
         val p = alive()
         if (ffkmp_frame_is_hardware(m, p) != 0) throw dolbyVisionHardwareRefusal()
-        val composed = ffkmp_frame_alloc(m)
-        if (composed == 0) throw FFmpegException(FFmpegError.Internal("could not allocate a frame"))
+        val composed = allocated(ffkmp_frame_alloc(m), "a frame")
         val rc = ffkmp_frame_dovi_compose_prepare(m, p, composed)
         if (rc <= 0) {
             ffkmp_frame_free(m, composed)
@@ -251,7 +250,7 @@ public actual class Frame internal constructor(
         val cloned = ffkmp_frame_clone(m, p)
         if (cloned == 0) {
             output.close()
-            throw FFmpegException(FFmpegError.Internal("could not clone this frame"))
+            throw outOfCodecMemory("a copy of a frame")
         }
         return DolbyVisionComposition(Frame(cloned, streamIndex, type, timeBase), output, ffkmp_frame_height(m, p))
     }
@@ -278,8 +277,7 @@ public actual class Frame internal constructor(
 
     public actual fun copy(): Frame {
         val m = module()
-        val cloned = ffkmp_frame_clone(m, alive())
-        if (cloned == 0) throw FFmpegException(FFmpegError.Internal("could not clone this frame"))
+        val cloned = allocated(ffkmp_frame_clone(m, alive()), "a copy of a frame")
         return Frame(cloned, streamIndex, type, timeBase)
     }
 
