@@ -27,7 +27,7 @@ internal actual object JniLibrary {
         synchronized(this) {
             if (loaded) return
             val override = System.getProperty("kiteffmpeg.jni.path")
-            if (!override.isNullOrBlank()) System.load(override) else loadBundledOrInstalled()
+            loadRegistered { if (!override.isNullOrBlank()) System.load(override) else loadBundledOrInstalled() }
             loaded = true
         }
     }

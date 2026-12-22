@@ -9,12 +9,10 @@ import kotlin.test.assertTrue
 class JniIdentityTest {
     @Test
     fun identityHasAllTypedFieldsAndTheCurrentAbi() {
-        // The pin is deliberate: an ABI bump nobody wrote down must fail here. 4.1 tells a live
-        // source's server that playback paused or resumed; move this with KITECODEC_C_ABI_MAJOR and
-        // _MINOR only.
+        // A C ABI bump that the Kotlin constants do not follow must fail here (#385).
         val identity = FFmpeg.identity
         assertTrue(identity.isAcceptable, identity.describe())
-        assertEquals("6.7", identity.cAbiVersion)
+        assertEquals("$JNI_ABI_MAJOR.$JNI_ABI_MINOR", identity.cAbiVersion)
         assertEquals(
             listOf("libavutil", "libavcodec", "libavformat", "libavfilter", "libswscale", "libswresample"),
             identity.libraries.map { it.name },

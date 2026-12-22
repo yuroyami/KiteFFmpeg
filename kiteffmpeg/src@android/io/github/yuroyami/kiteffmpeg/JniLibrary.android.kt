@@ -8,7 +8,7 @@ internal actual object JniLibrary {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
-            System.loadLibrary("kitecodec_jni")
+            loadRegistered { System.loadLibrary("kitecodec_jni") }
             loaded = true
         }
     }

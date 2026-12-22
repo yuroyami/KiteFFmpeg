@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   removed a method or the heap is full no longer ends a debuggable app (#458). It throws, or fails
   the address. A refused handle in the metadata of a chapter or program is an `FFmpegException`.
 
+- JVM and Android: the first call refuses a JNI library of another release and names both C ABI
+  versions (#385). Such a library can come from `kiteffmpeg.jni.path` or `java.library.path`. Before,
+  the version check compared the library with itself. A library that asks for a method the jar does
+  not have now fails with an `UnsatisfiedLinkError` that names the likely reasons.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

@@ -326,29 +326,25 @@ internal object Internals {
     private data class Initialization(
         val gateStatus: Int,
         val report: FFmpegIdentity,
-        val packedAbi: Int,
-        val reportedAbi: Int,
         val attachStatus: Int?,
     )
 
     /** Object construction itself does not load native code. The first identity/operation loads
-     * the binary and copies the full report. A rejected runtime remains readable through
-     * FFmpeg.identity; only accepted identity/ABI pairs proceed to the JavaVM handoff. */
+     * the binary, refuses one of another release, and copies the full report. A rejected FFmpeg remains
+     * readable through FFmpeg.identity; only an accepted one proceeds to the JavaVM handoff. */
     private val initialization: Initialization by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         JniLibrary.ensureLoaded()
+        abiRefusal(nativeAbiVersion())?.let { throw FFmpegException(FFmpegError.Unsupported(0, it)) }
         val status = nativeInit()
         val report = parseIdentity(nativeIdentityReport())
-        val packedAbi = nativeAbiVersion()
-        val reportedAbi = (report.cAbiVersion.substringBefore('.').toInt() shl 16) or
-            (report.cAbiVersion.substringAfter('.').toInt() shl 8)
-        val attach = if (status == 0 && report.isAcceptable && packedAbi == reportedAbi) {
+        val attach = if (status == 0 && report.isAcceptable) {
             // FFmpeg prints every line until a sink is set, and this library starts silent.
             nativeSetLogLevel(FFmpegLog.QUIET)
             nativeAttachCurrentVm()
         } else {
             null
         }
-        Initialization(status, report, packedAbi, reportedAbi, attach)
+        Initialization(status, report, attach)
     }
     internal val identity: FFmpegIdentity get() = initialization.report
     /** What FFmpeg answers once and never changes, so it crosses the bridge once. A refused library throws on each read. */
@@ -375,14 +371,6 @@ internal object Internals {
 
     internal fun requireCompatible() {
         val state = initialization
-        if (state.packedAbi != state.reportedAbi) {
-            throw FFmpegException(
-                FFmpegError.Internal(
-                    "KiteFFmpeg C ABI report disagrees with kc_abi_version: " +
-                        "report=${state.report.cAbiVersion}, packed=${state.packedAbi}",
-                ),
-            )
-        }
         if (state.gateStatus != 0 || !state.report.isAcceptable) {
             throw FFmpegException(FFmpegError.IncompatibleFFmpegRuntime(state.report))
         }

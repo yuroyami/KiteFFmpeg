@@ -22,6 +22,10 @@
 // the same return type, and one matching JNI type per argument. There is deliberately no second
 // native-registration list.
 //
+// A release that only adds rows must raise KITECODEC_C_ABI_MINOR, and JNI_ABI_MINOR in JniAbi.kt with
+// it. An older library otherwise loads under the newer Kotlin code, and the first call of a new row
+// throws UnsatisfiedLinkError (#385). A changed or removed row already stops the load.
+//
 // The two exception classes the adapter throws (kj_util.c) and the keep rule must name:
 //   io.github.yuroyami.kiteffmpeg.JniHandleException
 //   io.github.yuroyami.kiteffmpeg.JniNativeException
