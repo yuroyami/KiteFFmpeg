@@ -1,0 +1,148 @@
+package io.github.yuroyami.kiteffmpeg
+
+/*
+ * The backend half of a MediaSink: FFmpeg's own calls and nothing that decides anything, as
+ * FilterBackend is for a FilterGraph. The JVM and Android implement it over their JNI handles, and
+ * native over its pointers. The sink, its encoders and its copied streams stand on it.
+ *
+ * A call that answers an Int answers FFmpeg's return code, negative for a failure. Every other call
+ * throws an FFmpegException when FFmpeg refuses.
+ */
+
+/** One output container. The sink makes every call under its mux lock. */
+internal interface MuxerBackend {
+    /** True for a container that wants its encoders' parameter sets in the header. */
+    val wantsGlobalHeader: Boolean
+
+    fun setOption(key: String, value: String): Int
+    fun setMetadata(key: String, value: String): Int
+    fun addChapter(chapter: Chapter): Int
+
+    /** A configurable encoder of the FFmpeg name [encoder], or null when the build has none. */
+    fun newEncoder(encoder: String): EncoderContext?
+
+    /** A new stream in the container. FFmpeg cannot take one back out. */
+    fun newStream(): MuxerStream
+
+    /** Opens the file at [path] for the output, which empties it. Not for a byte sink. */
+    fun openFile(path: String): Int
+    fun writeHeader(): Int
+
+    /** Writes [packet] and takes its payload. */
+    fun writePacket(packet: PacketHandle): Int
+    fun writeTrailer(): Int
+
+    /** Closes the output and frees the container with its streams. Called once. */
+    fun free(): Int
+}
+
+/** One stream of a [MuxerBackend]. */
+internal interface MuxerStream {
+    val index: Int
+
+    /** The time base of the stream's packets, read fresh, because writing the header can change it. */
+    var timeBase: Rational
+
+    fun setSampleAspectRatio(ratio: Rational): Int
+    fun setFrameRate(rate: Rational): Int
+
+    /** Describes the stream as what the opened [encoder] writes. */
+    fun takeParameters(encoder: EncoderContext): Int
+
+    /** Describes the stream as a copy of [source]. */
+    fun copyParameters(source: SourceStream): Int
+
+    /** Copies the tags and the disposition flags of [source]. */
+    fun copyIdentity(source: SourceStream): Int
+    fun copyDisplayMatrix(source: SourceStream): Int
+
+    /** How many samples an audio packet of [bytes] bytes holds, or 0 when its codec does not say. */
+    fun audioSamplesIn(bytes: Int): Int
+
+    /** A converter from the text subtitle [stream] of [source] into [codec], which describes this stream too. */
+    fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter
+
+    /** Lets go of the stream, which stays in the container. */
+    fun release()
+}
+
+/** One encoder: configured, then opened once, then fed. */
+internal interface EncoderContext {
+    /** The sample format the encoder lists first, or null when it lists none. */
+    val firstSampleFormat: SampleFormat?
+
+    fun setVideo(width: Int, height: Int, format: PixelFormat, frameRate: Rational, bitrateBps: Long, keyframeInterval: Int)
+    fun setAudio(sampleRate: Int, format: SampleFormat, channels: Int, bitrateBps: Long)
+
+    /** Sets the colour from FFmpeg's numbers, in the order of [ColorInfo.encoderValues]. */
+    fun setColor(values: IntArray): Int
+    fun setSampleAspectRatio(ratio: Rational): Int
+
+    /** Adds the mastering display that [MasteringDisplay.toInts] made. */
+    fun addMasteringDisplay(values: IntArray, flags: Int): Int
+    fun addContentLight(light: ContentLightLevel): Int
+    fun setChannelLayout(mask: Long): Int
+    fun setOption(key: String, value: String): Int
+
+    /** Makes the encoder take VideoToolbox frames whose pixels are in [format]. */
+    fun useVideoToolboxFrames(format: PixelFormat): Int
+
+    /** Makes the encoder take the frames of [frames]. */
+    fun useFrames(frames: DeviceFrames)
+    fun setGlobalHeader()
+    fun open(): Int
+
+    // What the opened encoder settled on, which can differ from what it was asked for.
+    val timeBase: Rational
+    val width: Int
+    val height: Int
+    val pixelFormat: PixelFormat
+    val frameSize: Int
+    val sampleRate: Int
+    val channels: Int
+
+    /** The channel layout's mask, or 0 when it has none. */
+    val channelLayoutMask: Long
+
+    /** Sends [frame], or the end of the input when it is null. [frame] stays the caller's. */
+    fun send(frame: Frame?): Int
+
+    /** Fills [packet] with the next packet the encoder has. */
+    fun receive(packet: PacketHandle): Int
+
+    /** [frame] in the encoder's pixel format, matrix and range, as a frame the caller closes. Null when FFmpeg cannot convert it. */
+    fun converted(frame: Frame): Frame?
+
+    fun free()
+}
+
+/** A text subtitle decoder and an encoder behind it. */
+internal interface SubtitleConverter : AutoCloseable {
+    /** Converts [packet] into [output], and answers whether [output] now holds a subtitle. */
+    fun convert(packet: PacketHandle, output: PacketHandle): Boolean
+}
+
+/** One stream of an input, as a [MuxerStream] copies from it. It lives as long as [withStream]'s block. */
+internal expect class SourceStream
+
+/** Runs [block] with [stream] of this source, which stays open until [block] ends. */
+internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
+
+/** The path this source reads, or null for a byte source. */
+internal expect val MediaSource.path: String?
+
+/** A container of [format], or of the extension of [path], that writes a file. Nothing is opened yet. */
+internal expect fun allocateMuxer(path: String, format: String?): MuxerBackend
+
+/** A container of [format] that writes into [sink]. */
+internal expect fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend
+
+/** Restamps [frame] with [pts] on its encoder's time base. */
+internal expect fun stampFrame(frame: Frame, pts: Long)
+
+/** Runs [block] while a close of this frame waits. Throws when the frame is closed already. */
+internal expect fun <R> Frame.leased(block: () -> R): R
+
+/** Runs [block] with the payload of this packet, which a close waits for. Throws when it is closed. */
+@KiteFFmpegLowLevelApi
+internal expect fun <R> Packet.withHandle(block: (PacketHandle) -> R): R

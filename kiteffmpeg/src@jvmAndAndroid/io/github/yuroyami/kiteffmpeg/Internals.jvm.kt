@@ -812,13 +812,12 @@ internal fun unpackRational(value: Long): Rational {
     val denominator = value.toInt()
     return Rational((value ushr 32).toInt(), if (denominator == 0) 1 else denominator)
 }
-internal fun avError(code: Int): FFmpegError = FFmpegError.fromCode(code, "${Internals.strerror(code)} (code=$code)")
-internal fun check0(code: Int, label: String) {
-    if (code < 0) {
-        val error = avError(code)
-        throw FFmpegException(FFmpegError.fromCode(code, "$label: ${error.message}"))
-    }
+internal actual object FFErrors {
+    actual val EAGAIN: Int get() = Internals.errorEagain
+    actual val EOF: Int get() = Internals.errorEof
 }
+
+internal actual fun avError(code: Int): FFmpegError = FFmpegError.fromCode(code, "${Internals.strerror(code)} (code=$code)")
 internal fun pixelFormatFromAv(value: Int): PixelFormat = if (value < 0) PixelFormat.None else Internals.pixelFormatName(value)?.let(::PixelFormat) ?: PixelFormat.None
 internal fun pixelFormatToAv(format: PixelFormat): Int = Internals.pixelFormatValue(format.name)
 internal fun sampleFormatFromAv(value: Int): SampleFormat = if (value < 0) SampleFormat.None else Internals.sampleFormatName(value)?.let(::SampleFormat) ?: SampleFormat.None

@@ -1,0 +1,539 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+
+public actual class MediaSink internal constructor(
+    private val muxer: MuxerBackend,
+    /** Where the output goes; null when [byteSink] takes the bytes instead. */
+    private val outputPath: String?,
+    private val byteSink: ByteSinkBridge? = null,
+) : AutoCloseable {
+
+    private enum class HeaderState { NotWritten, Written, Failed }
+
+    private val encoderCores = mutableListOf<EncoderCore>()
+
+    /** Streams declared on this sink; close() owes a real container once this is nonzero. */
+    private var declaredStreams = 0
+    private var headerState = HeaderState.NotWritten
+
+    /**
+     * Two flags because the close WRITES on its way out. [closeBegun] flips at the
+     * top of close, under [muxLock], and is what a second close, every add, a new encode and a copy
+     * write check: nothing new may start once a close exists. [closed] flips only after the muxer is
+     * freed, and is what the packet write checks: the close's own flush writes are legal, and so are
+     * the writes of an encode that started before the close, which the close waits for.
+     */
+    private var closeBegun = false
+    private var closed = false
+
+    /** Held for a whole close, so a second close returns only once the first one has finished. */
+    private val closeLock = SynchronizedObject()
+
+    /**
+     * The failure that made this sink unusable, if one has.
+     *
+     * `avformat_new_stream` MUTATES the format context and runs before the setup that can still
+     * fail, so a refused encoder used to leave a real, half-configured stream inside the muxer and
+     * hand back an ordinary-looking sink. Adding another stream on top of that, or writing a
+     * header over it, produces a container whose stream table does not describe its contents.
+     * FFmpeg offers no way to take a stream back out, so the sink is finished and says so.
+     */
+    private var failure: Throwable? = null
+
+    private fun checkUsable() {
+        failure?.let {
+            throw IllegalStateException(
+                "This MediaSink failed while a stream was being added and cannot be used again. " +
+                    "Its muxer already holds a stream that could not be configured, and FFmpeg " +
+                    "offers no way to remove one. Close it, delete the output, and open a new " +
+                    "sink. The original failure is attached.",
+                it,
+            )
+        }
+    }
+
+    /** Records a failure that struck after the muxer was mutated, and rethrows it unchanged. */
+    private fun poison(error: Throwable): Nothing {
+        if (failure == null) failure = error
+        throw error
+    }
+
+    /**
+     * Reentrant lock serializing everything that touches the shared muxer state: header
+     * write, `av_interleaved_write_frame`, the shared timeline base, and a whole copy-stream
+     * write. Each encoder's codec calls run under that encoder's own lock instead, so a video and
+     * an audio encoder driven from concurrent coroutines only serialize at the muxer boundary,
+     * which libavformat requires anyway. Lock order is close, encoder, frame, then this one.
+     */
+    private val muxLock = SynchronizedObject()
+
+    /**
+     * One timeline origin for the WHOLE output, and the copied packets that wait for it (#153).
+     * Rebasing every stream by its own first timestamp would erase the relative offset between
+     * streams (video's first packet after a seek is the keyframe, audio's is later) and desync
+     * A/V by up to a GOP.
+     */
+    private val origin = OutputOrigin<HeldCopy> { it.packet.free() }
+
+    /** A copied packet waiting for the origin: a reference of its own, written by [stream]. */
+    private class HeldCopy(val stream: CopyStream, val packet: PacketHandle)
+
+    /**
+     * The output's origin, for an encoder's first frame, which shows from [candidateMicros]: the
+     * origin when it is decided, and otherwise decided now, as the earlier of [candidateMicros] and
+     * what the copied streams have shown, because the encoder rebases its frames before it
+     * encodes them.
+     */
+    internal fun claimBaseMicros(candidateMicros: Long): Long = synchronized(muxLock) {
+        if (!origin.isSettled) settleOrigin(atMost = candidateMicros)
+        origin.micros
+    }
+
+    /** True once the origin is decided and copied packets are written as they come. Under [muxLock]. */
+    internal val isOriginSettled: Boolean get() = origin.isSettled
+
+    /** The origin, in microseconds. Under [muxLock], once [isOriginSettled]. */
+    internal val originMicros: Long get() = origin.micros
+
+    /**
+     * Holds [packet], a reference of its own, for [stream] until the origin is decided, and decides
+     * it once every audio and video stream has shown its earliest time. Under [muxLock].
+     */
+    internal fun holdCopy(stream: CopyStream, lane: Int, packet: PacketHandle, shownMicros: Long, decodedMicros: Long) {
+        if (origin.hold(lane, HeldCopy(stream, packet), shownMicros, decodedMicros)) settleOrigin()
+    }
+
+    /**
+     * Decides the origin, at [atMost] when that is earlier than anything shown, writes the header
+     * when it is not written yet, and then the packets held for the origin. Under [muxLock].
+     */
+    private fun settleOrigin(atMost: Long = Long.MAX_VALUE) {
+        if (!origin.isSettled) origin.settle(atMost, fallback = sourceChapters?.requestedOriginMicros ?: 0L)
+        if (headerState == HeaderState.Written) releaseHeld() else ensureHeaderWritten()
+    }
+
+    private fun releaseHeld() {
+        if (origin.isHolding) origin.release { _, held -> held.stream.writeHeld(held.packet) }
+    }
+
+    /** A source's chapters, placed when the header is written: see [setSourceChapters]. */
+    private var sourceChapters: SourceChapters? = null
+
+    private val headerWritten: Boolean get() = synchronized(muxLock) { headerState == HeaderState.Written }
+
+    /** Refuses once a close began, so an encode never starts on a sink that is going away. */
+    internal fun checkNotClosing(): Unit = synchronized(muxLock) {
+        check(!closeBegun) { "MediaSink is closed" }
+        // An encoder or copy stream added before the failure writes nothing after it (#216).
+        checkUsable()
+    }
+
+    /** Runs [block] under the mux lock once no close has begun. A copy write holds it throughout. */
+    internal fun <T> withMuxLockOpen(block: () -> T): T = synchronized(muxLock) {
+        check(!closeBegun) { "MediaSink is closed" }
+        checkUsable()
+        block()
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null) }
+
+    /**
+     * A VideoToolbox encoder that takes hardware frames whose pixels are in [softwareFormat], for a
+     * transcode whose pictures stay on the device (#273). It refuses software frames.
+     */
+    internal fun addDeviceVideoEncoder(spec: VideoEncoderSpec, softwareFormat: PixelFormat): VideoEncoder =
+        withLoggedReason { addVideoEncoderLogged(spec, softwareFormat) }
+
+    private fun addVideoEncoderLogged(spec: VideoEncoderSpec, deviceFormat: PixelFormat?): VideoEncoder = synchronized(muxLock) {
+        requireNoTypedVideoOptionCollision(spec)
+        checkOpenForStreams("encoders")
+        val opened = muxer.openVideoEncoder(spec, deviceFormat)
+        val stream = try {
+            newStreamFor(opened.context, spec.sampleAspectRatio, spec.frameRate)
+        } catch (failure: Throwable) {
+            opened.context.free()
+            opened.frames?.close()
+            throw failure
+        }
+        VideoEncoder(adopt(EncoderCore(this, opened.context, stream, isAudio = false, opened.frames)))
+    }
+
+    /** Takes [core] in, so that the close finishes it. Its first frame decides the origin with the copied streams, so they wait for it. */
+    private fun adopt(core: EncoderCore): EncoderCore {
+        encoderCores += core
+        origin.addLane(awaited = true)
+        return core
+    }
+
+    /** Refuses a new stream once a close began, a stream setup failed or the header is written. */
+    private fun checkOpenForStreams(what: String) {
+        check(!closeBegun) { "MediaSink is closed" }
+        checkUsable()
+        check(!headerWritten) { "Cannot add $what after the muxer has started writing." }
+    }
+
+    /**
+     * Gives [encoder]'s stream the display matrix of [stream] in [source], so an encoded picture
+     * keeps the source's orientation and a phone's portrait clip still plays upright (#270). Before
+     * the header; nothing happens when the source has no matrix.
+     */
+    internal fun inheritOrientation(encoder: VideoEncoder, source: MediaSource, stream: StreamInfo): Unit = synchronized(muxLock) {
+        check(!headerWritten) { "The orientation must be set before the muxer writes its header." }
+        source.withStream(stream) { from ->
+            check0(encoder.core.stream.copyDisplayMatrix(from), "display matrix copy")
+        }
+    }
+
+    /**
+     * Refuses a copy from [source] when it reads the file this sink is to write. The header
+     * truncates that file, and the source goes on reading what its buffers still hold, so the
+     * caller's media would be gone and the copy would still look as if it worked (#146).
+     */
+    private fun refuseCopyFromOwnFile(source: MediaSource) {
+        val output = outputPath ?: return
+        val input = source.path ?: return
+        refuseSameFile(input, output)
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream =
+        withLoggedReason { addCopyStreamLogged(source, stream) }
+
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo): CopyStream = synchronized(muxLock) {
+        checkOpenForStreams("streams")
+        // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
+        refuseCopyFromOwnFile(source)
+        source.withStream(stream) { from ->
+            configureNewStream { output ->
+                // The only way to reach the poison from a test. Inert unless a test armed it, and
+                // self-disarming, so production always takes the false branch.
+                MuxFaults.failIfArmed("addCopyStream")
+                check0(output.copyParameters(from), "avcodec_parameters_copy")
+                // The packets keep their bytes; this keeps what names them: language, title and every
+                // other tag, and the disposition flags.
+                check0(output.copyIdentity(from), "stream identity copy")
+                // Seed the output time-base with the input's, or with the samples for audio that is
+                // counted (#154); the muxer may still rewrite it when it writes the header, which is
+                // why the copy re-reads it per packet.
+                output.timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, stream.audio?.sampleRate ?: 0)
+                CopyStream(
+                    sink = this,
+                    stream = output,
+                    sourceTimeBase = stream.timeBase,
+                    sourceIndex = stream.index,
+                    // Subtitle and data streams are sparse, so the origin does not wait for them.
+                    lane = origin.addLane(awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video),
+                    sampleRate = stream.audio?.sampleRate ?: 0,
+                )
+            }
+        }
+    }
+
+    /**
+     * An output stream that carries the text subtitle [stream] converted to [codec], for
+     * `Transcoder`'s subtitleCodec. It keeps the stream's language, title and disposition, and its
+     * packets arrive on the input stream's time base, so they write like copied packets.
+     */
+    internal fun addSubtitleConversion(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConversion =
+        synchronized(muxLock) {
+            checkOpenForStreams("streams")
+            source.withStream(stream) { from ->
+                configureNewStream { output ->
+                    val converter = output.openSubtitleConverter(source, stream, codec)
+                    try {
+                        check0(output.copyIdentity(from), "stream identity copy")
+                        output.timeBase = stream.timeBase
+                    } catch (failure: Throwable) {
+                        converter.close()
+                        throw failure
+                    }
+                    val copy = CopyStream(this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0)
+                    SubtitleConversion(copy, converter)
+                }
+            }
+        }
+
+    @Throws(FFmpegException::class)
+    public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec) }
+
+    private fun addAudioEncoderLogged(spec: AudioEncoderSpec): AudioEncoder = synchronized(muxLock) {
+        requireNoTypedAudioOptionCollision(spec)
+        requireLayoutMatchesChannels(spec)
+        checkOpenForStreams("encoders")
+        val opened = muxer.openAudioEncoder(spec)
+        val context = opened.context
+        val stream = try {
+            newStreamFor(context)
+        } catch (failure: Throwable) {
+            context.free()
+            throw failure
+        }
+        AudioEncoder(
+            core = adopt(EncoderCore(this, context, stream, isAudio = true)),
+            frameSize = context.frameSize,
+            sampleFormat = opened.sampleFormat,
+            // Report what the encoder actually opened with, not what was asked for, because callers
+            // (Transcoder builds its aformat pin from these) must resample to the real values.
+            sampleRate = context.sampleRate.takeIf { it > 0 } ?: spec.sampleRate,
+            channels = context.channels.takeIf { it > 0 } ?: spec.channels,
+            channelLayoutMask = context.channelLayoutMask.takeIf { it != 0L },
+        )
+    }
+
+    /**
+     * Adds a stream to the container and runs [configure] on it. The container HAS the stream from
+     * then on and FFmpeg cannot take one back, so a failure of [configure] leaves a half-configured
+     * stream in the muxer, and poisons the sink.
+     */
+    private inline fun <T> configureNewStream(configure: (MuxerStream) -> T): T {
+        val stream = muxer.newStream()
+        try {
+            return configure(stream).also { declaredStreams += 1 }
+        } catch (failure: Throwable) {
+            stream.release()
+            poison(failure)
+        }
+    }
+
+    /**
+     * Create the muxer stream for an opened encoder and copy its parameters over. A
+     * [sampleAspectRatio] goes on the stream too, because Matroska reads the stream's and never
+     * the codec parameters'. A video encoder's [frameRate] goes on it as the average rate, as
+     * FFmpeg's command line does: the encoder hands back packets with no duration, and the muxer
+     * gives each one frame at that rate, so the last frame does not end where it starts (#143).
+     */
+    private fun newStreamFor(
+        encoder: EncoderContext,
+        sampleAspectRatio: Rational? = null,
+        frameRate: Rational? = null,
+    ): MuxerStream = configureNewStream { stream ->
+        check0(stream.takeParameters(encoder), "avcodec_parameters_from_context")
+        sampleAspectRatio?.let { ratio -> check0(stream.setSampleAspectRatio(ratio), "stream sample aspect ratio") }
+        frameRate?.let { rate -> check0(stream.setFrameRate(rate), "stream frame rate") }
+        stream.timeBase = encoder.timeBase
+        stream
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun setChapters(chapters: List<Chapter>): Unit = synchronized(muxLock) {
+        check(!headerWritten) { "Chapters must be set before the muxer writes its header." }
+        check(!closeBegun) { "MediaSink is closed" }
+        checkUsable()
+        addChapters(chapters)
+    }
+
+    /**
+     * A source's chapters for an output cut from it, placed on the output's timeline when the
+     * header is written, against the origin the output's media claimed by then (#144). Placed
+     * any earlier, they would have to guess that origin, and a copy cut between keyframes starts
+     * at the keyframe before the cut rather than at the cut.
+     */
+    internal fun setSourceChapters(chapters: SourceChapters): Unit = synchronized(muxLock) {
+        check(!headerWritten) { "Chapters must be set before the muxer writes its header." }
+        check(!closeBegun) { "MediaSink is closed" }
+        checkUsable()
+        sourceChapters = chapters
+    }
+
+    private fun addChapters(chapters: List<Chapter>) {
+        chapters.forEach { chapter -> check0(muxer.addChapter(chapter), "adding chapter ${chapter.id}") }
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun setMetadata(metadata: Map<String, String>): Unit = synchronized(muxLock) {
+        check(!headerWritten) { "Metadata must be set before the muxer writes its header." }
+        check(!closeBegun) { "MediaSink is closed" }
+        // A POISONED sink refuses here too: a title in a container whose stream table will never
+        // describe its contents buys nothing. Under muxLock as every other muxer touch is, because
+        // av_dict_set mutates the format context.
+        checkUsable()
+        metadata.forEach { (k, v) ->
+            check0(muxer.setMetadata(k, v), "av_dict_set (metadata '$k')")
+        }
+    }
+
+    internal fun ensureHeaderWritten(): Unit = synchronized(muxLock) {
+        check(!closed) { "MediaSink is closed" }
+        // A poisoned sink's stream table does not describe its contents, so no header is started:
+        // the avio_open before it would truncate the output first (#216).
+        checkUsable()
+        when (headerState) {
+            HeaderState.Written -> return
+            HeaderState.Failed -> throw FFmpegException(
+                FFmpegError.Internal("The muxer header failed to write earlier, so this sink is unusable")
+            )
+            HeaderState.NotWritten -> {}
+        }
+        // A source's chapters are placed against the origin, and held packets are written once
+        // the header is, so a header that carries either decides the origin now. With nothing
+        // shown yet that is the requested start, so whatever the output writes later shares the
+        // chapters' origin.
+        if (!origin.isSettled && (origin.isHolding || sourceChapters != null)) {
+            origin.settle(fallback = sourceChapters?.requestedOriginMicros ?: 0L)
+        }
+        // Flip to Failed BEFORE attempting: if avio_open/write_header throws, close() must
+        // NOT call av_write_trailer on a context whose header never landed (undefined
+        // behavior in FFmpeg). Only a successful write_header reaches Written.
+        headerState = HeaderState.Failed
+        sourceChapters?.let { pending ->
+            sourceChapters = null
+            addChapters(pending.placedAt(origin.micros))
+        }
+        // The log lines are attached when the capture ends, and the header's cause is read from
+        // them, so the failure is typed outside it (#200).
+        try {
+            withLoggedReason {
+                // A byte sink's output is already open: its bytes go to the caller, not to a path.
+                outputPath?.let { path -> check0(muxer.openFile(path), "avio_open") }
+                val rc = muxer.writeHeader()
+                if (rc < 0) throw explained(avError(rc))
+            }
+        } catch (failure: FFmpegException) {
+            throw headerFailure(failure, byteSink?.seekable)
+        }
+        headerState = HeaderState.Written
+        releaseHeld()
+    }
+
+    internal fun writePacket(packet: PacketHandle): Unit = synchronized(muxLock) {
+        // A writer that blocked on this lock while close ran must not hand its packet to the
+        // freed muxer. close() frees under this lock and sets the flag there, so a late writer
+        // fails typed instead.
+        check(!closed) { "MediaSink is closed" }
+        ensureHeaderWritten()
+        val rc = muxer.writePacket(packet)
+        if (rc < 0) throw explained(avError(rc))
+    }
+
+    /** [error] as an exception, with what the byte sink threw, when it threw, as its cause. */
+    private fun explained(error: FFmpegError): FFmpegException = FFmpegException(error, byteSink?.takeFailure())
+
+    actual override fun close() {
+        // This sink's own MediaByteSink callback runs under muxLock, inside a write that still
+        // uses the muxer, so a close from there is refused. The check runs before closeLock and
+        // holds nothing else, so the refusal never waits on a close in progress.
+        synchronized(muxLock) {
+            check((byteSink?.callbackDepth ?: 0) == 0) {
+                "A MediaSink cannot be closed from inside its own MediaByteSink callback. Close it " +
+                    "after the call that wrote returns."
+            }
+        }
+        synchronized(closeLock) { closeOnce() }
+    }
+
+    private fun closeOnce() {
+        // The FIRST failure is thrown after the cleanup, with the later ones suppressed into it.
+        val failures = CloseFailures()
+        val cores = synchronized(muxLock) {
+            if (closeBegun) return
+            closeBegun = true
+            encoderCores.toList().also { encoderCores.clear() }
+        }
+        // Each encoder is finished and closed under its own lock, which also waits for an encode
+        // in flight on another thread. Never under muxLock: an encode holds its encoder's lock and
+        // then takes muxLock for its writes.
+        try {
+            // Flush BEFORE freeing the contexts. Encoders buffer (libx264's lookahead holds tens
+            // of frames); freeing without an EOF drain silently truncates the tail. The FIRST flush
+            // error is retained and thrown after cleanup: one encoder failing is not a reason to
+            // skip draining the others or the trailer for what did land.
+            if (cores.isNotEmpty()) {
+                // The flush packet is borrowed, not owed: a failed allocation is one more failure
+                // to report, and every cleanup below still runs (#112).
+                failures.run {
+                    withPacket { packet -> cores.forEach { core -> failures.run { core.finish(packet) } } }
+                }
+            }
+        } finally {
+            cores.forEach { val _ = runCatching { it.close() } }
+        }
+        val trailerRc = synchronized(muxLock) {
+            var rc = 0
+            try {
+                // Declared streams and no packet means the header never wrote itself on demand.
+                // The sink still owes a real container: header now, trailer below, or an explicit
+                // failure. Copied packets still waiting for the origin go out before the trailer,
+                // deciding it if nothing has.
+                val owesHeader = headerState == HeaderState.NotWritten && declaredStreams > 0
+                // A poisoned sink owes no container: its output is left as it was (#216).
+                if (failure == null && headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) {
+                    failures.run { settleOrigin() }
+                }
+                if (headerState == HeaderState.Written) {
+                    rc = muxer.writeTrailer()
+                }
+            } finally {
+                origin.discard()
+                // The output file's own close. A trailer that wrote fine can still be lost
+                // when the final flush hits a full disk, and discarding this reported that
+                // file as written. The trailer's own error wins when both fail:
+                // it happened first and describes the container, not the medium.
+                val closeRc = muxer.free()
+                if (rc >= 0 && closeRc < 0) rc = closeRc
+                closed = true
+            }
+            rc
+        }
+        // The byte sink's own flush and close, once the muxer let go of it; a failure there is the
+        // last word on whether the bytes arrived.
+        val finishFailure = byteSink?.let { sink -> runCatching { sink.finish() }.exceptionOrNull() }
+        failures.first?.let { failure ->
+            finishFailure?.let(failure::addSuppressed)
+            throw failure
+        }
+        // A failed trailer means the file on disk is broken (e.g. mp4 moov never written), and
+        // surfacing that beats handing the caller a corrupt output with a green checkmark.
+        // The custom output's own failure stays reachable beside the container's (#112).
+        if (trailerRc < 0) throw explained(avError(trailerRc)).also { e -> finishFailure?.takeIf { it !== e }?.let(e::addSuppressed) }
+        finishFailure?.let { throw it }
+    }
+
+    public actual companion object {
+        @Throws(FFmpegException::class)
+        public actual fun open(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink =
+            withLoggedReason { openByteSink(sink, format, options) }
+
+        private fun openByteSink(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink {
+            // The FFmpeg identity gate. Before the first allocation.
+            requireCompatibleFFmpeg()
+            val bridge = ByteSinkBridge(sink)
+            val muxer = try {
+                allocateMuxer(bridge, format)
+            } catch (failure: FFmpegException) {
+                throw outputAllocFailure(failure, format, null)
+            }
+            muxer.configure(options) { refuseSecondPassOnByteSink(options) }
+            return MediaSink(muxer, outputPath = null, byteSink = bridge)
+        }
+
+        @Throws(FFmpegException::class)
+        public actual fun open(path: String, format: String?, options: Map<String, String>): MediaSink =
+            withLoggedReason { openPath(path, format, options) }
+
+        private fun openPath(path: String, format: String?, options: Map<String, String>): MediaSink {
+            // The FFmpeg identity gate. Before the first allocation.
+            requireCompatibleFFmpeg()
+            val muxer = try {
+                allocateMuxer(path, format)
+            } catch (failure: FFmpegException) {
+                throw outputAllocFailure(failure, format, path)
+            }
+            muxer.configure(options)
+            return MediaSink(muxer, path)
+        }
+
+        /** Sets [options] once [check] accepted them. A refusal frees the container. */
+        private inline fun MuxerBackend.configure(options: Map<String, String>, check: () -> Unit = {}) {
+            try {
+                check()
+                options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set (muxer option '$key')") }
+            } catch (failure: Throwable) {
+                free()
+                throw failure
+            }
+        }
+    }
+}

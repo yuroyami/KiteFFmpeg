@@ -1,0 +1,181 @@
+package io.github.yuroyami.kiteffmpeg
+
+/** The JVM half of a [MediaSink]: the muxer's own calls over its JNI handle tokens. */
+private class JvmMuxer(private val format: Long, private val freeOutput: (Long) -> Int) : MuxerBackend {
+
+    override val wantsGlobalHeader: Boolean get() = Internals.fmtGlobalHeader(format)
+
+    override fun setOption(key: String, value: String): Int = Internals.fmtSetOpt(format, key, value)
+    override fun setMetadata(key: String, value: String): Int = Internals.fmtSetMetadata(format, key, value)
+
+    override fun addChapter(chapter: Chapter): Int {
+        val tags = chapter.metadata.entries.toList()
+        return Internals.fmtAddChapter(
+            format,
+            chapter.id,
+            chapter.startMicros,
+            chapter.endMicros,
+            tags.map { it.key }.toTypedArray().takeIf { it.isNotEmpty() },
+            tags.map { it.value }.toTypedArray().takeIf { it.isNotEmpty() },
+        )
+    }
+
+    override fun newEncoder(encoder: String): EncoderContext? {
+        val codec = Internals.findEncoderByName(encoder)
+        if (codec == 0L) return null
+        try {
+            return JvmEncoderContext(codec, Internals.codecCtxAlloc(codec))
+        } catch (failure: Throwable) {
+            Internals.codecRelease(codec)
+            throw failure
+        }
+    }
+
+    override fun newStream(): MuxerStream = JvmMuxerStream(Internals.fmtNewStream(format))
+
+    override fun openFile(path: String): Int = Internals.fmtIoOpen(format, path)
+    override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
+    override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
+    override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
+    override fun free(): Int = freeOutput(format)
+}
+
+private class JvmMuxerStream(private val token: Long) : MuxerStream {
+
+    /** The stream's codec parameters for [audioSamplesIn], taken once because each take holds a handle. */
+    private var parameters = 0L
+
+    override val index: Int = Internals.streamIndex(token)
+
+    override var timeBase: Rational
+        get() = Internals.streamTimeBase(token)
+        set(value) = Internals.streamSetTimeBase(token, value)
+
+    override fun setSampleAspectRatio(ratio: Rational): Int = Internals.streamSetSar(token, ratio)
+    override fun setFrameRate(rate: Rational): Int = Internals.streamSetAvgFrameRate(token, rate)
+
+    override fun takeParameters(encoder: EncoderContext): Int =
+        withParameters { Internals.codecParFromContext(it, (encoder as JvmEncoderContext).token) }
+
+    override fun copyParameters(source: SourceStream): Int = withParameters { Internals.codecParCopy(it, source.parameters) }
+    override fun copyIdentity(source: SourceStream): Int = Internals.streamCopyIdentity(token, source.stream)
+    override fun copyDisplayMatrix(source: SourceStream): Int =
+        withParameters { Internals.codecParCopyDisplayMatrix(it, source.parameters) }
+
+    override fun audioSamplesIn(bytes: Int): Int {
+        if (parameters == 0L) parameters = Internals.streamCodecPar(token)
+        return Internals.codecParAudioFrameSamples(parameters, bytes)
+    }
+
+    override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter =
+        JvmSubtitleConverter(withParameters { source.openSubtitleConverter(stream, codec, it) })
+
+    override fun release() {
+        if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)
+        Internals.borrowedRelease(token, Internals.KIND_STREAM)
+    }
+
+    private inline fun <T> withParameters(block: (Long) -> T): T {
+        val taken = Internals.streamCodecPar(token)
+        try {
+            return block(taken)
+        } finally {
+            Internals.borrowedRelease(taken, Internals.KIND_CODEC_PAR)
+        }
+    }
+}
+
+private class JvmSubtitleConverter(private val token: Long) : SubtitleConverter {
+    override fun convert(packet: PacketHandle, output: PacketHandle): Boolean =
+        Internals.subtitleConverterConvert(token, packet.token, output.token) == 1
+
+    override fun close(): Unit = Internals.subtitleConverterFree(token)
+}
+
+private class JvmEncoderContext(private var codec: Long, val token: Long) : EncoderContext {
+
+    override val firstSampleFormat: SampleFormat?
+        get() = Internals.codecFirstSampleFormat(codec).takeIf { it >= 0 }?.let(::sampleFormatFromAv)
+
+    override fun setVideo(width: Int, height: Int, format: PixelFormat, frameRate: Rational, bitrateBps: Long, keyframeInterval: Int): Unit =
+        Internals.codecCtxSetVideo(token, width, height, pixelFormatToAv(format), frameRate, frameRate.inverse, bitrateBps, keyframeInterval)
+
+    override fun setAudio(sampleRate: Int, format: SampleFormat, channels: Int, bitrateBps: Long): Unit =
+        Internals.codecCtxSetAudio(token, sampleRate, sampleFormatToAv(format), channels, bitrateBps)
+
+    override fun setColor(values: IntArray): Int {
+        val (primaries, transfer, matrix, range, chroma) = values
+        return Internals.codecCtxSetColor(token, primaries, transfer, matrix, range, chroma)
+    }
+
+    override fun setSampleAspectRatio(ratio: Rational): Int = Internals.codecCtxSetSar(token, ratio)
+    override fun addMasteringDisplay(values: IntArray, flags: Int): Int = Internals.codecCtxAddMastering(token, values, flags)
+    override fun addContentLight(light: ContentLightLevel): Int = Internals.codecCtxAddLight(token, light.maxCll, light.maxFall)
+    override fun setChannelLayout(mask: Long): Int = Internals.codecCtxSetChannelLayout(token, mask)
+    override fun setOption(key: String, value: String): Int = Internals.codecCtxSetOpt(token, key, value)
+    override fun useVideoToolboxFrames(format: PixelFormat): Int =
+        Internals.codecCtxUseVideoToolboxFrames(token, pixelFormatToAv(format))
+
+    override fun useFrames(frames: DeviceFrames): Unit = (frames as JvmDeviceFrames).attachTo(token)
+    override fun setGlobalHeader(): Unit = Internals.codecCtxGlobalHeader(token)
+
+    override fun open(): Int = Internals.codecCtxOpen(token, codec).also { releaseCodec() }
+
+    override val timeBase: Rational get() = Internals.codecCtxTimeBase(token)
+    override val width: Int get() = Internals.codecCtxWidth(token)
+    override val height: Int get() = Internals.codecCtxHeight(token)
+    override val pixelFormat: PixelFormat get() = pixelFormatFromAv(Internals.codecCtxPixelFormat(token))
+    override val frameSize: Int get() = Internals.codecCtxFrameSize(token)
+    override val sampleRate: Int get() = Internals.codecCtxSampleRate(token)
+    override val channels: Int get() = Internals.codecCtxChannels(token)
+    override val channelLayoutMask: Long get() = Internals.codecCtxChannelLayout(token)
+
+    override fun send(frame: Frame?): Int =
+        if (frame == null) Internals.codecCtxSendFrame(token, 0L)
+        else frame.locked { Internals.codecCtxSendFrame(token, it) }
+
+    override fun receive(packet: PacketHandle): Int = Internals.codecCtxReceivePacket(token, packet.token)
+
+    override fun converted(frame: Frame): Frame? {
+        val converted = frame.locked { Internals.frameConvertForEncoder(it, token) }
+        if (converted == 0L) return null
+        return Frame(converted, ownsToken = true, streamIndex = frame.streamIndex, streamType = frame.streamType, streamTimeBase = frame.streamTimeBase)
+    }
+
+    override fun free() {
+        releaseCodec()
+        Internals.codecCtxFree(token)
+    }
+
+    /** The codec's handle is needed only until the encoder is open. */
+    private fun releaseCodec() {
+        if (codec != 0L) Internals.codecRelease(codec)
+        codec = 0L
+    }
+}
+
+internal actual class SourceStream(val stream: Long, val parameters: Long)
+
+internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
+    withCodecParameters(stream) { token, parameters -> block(SourceStream(token, parameters)) }
+
+internal actual val MediaSource.path: String? get() = inputPath
+
+internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
+    muxerOver(Internals.fmtAllocOutput(path, format), Internals::fmtFreeOutput)
+
+internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend =
+    muxerOver(Internals.fmtAllocOutputIo(JniByteSink(sink), format), Internals::fmtFreeOutputIo)
+
+/** Each muxer keeps its own policy for the negative times that priming brings (see the C helper). */
+private fun muxerOver(format: Long, freeOutput: (Long) -> Int): MuxerBackend {
+    Internals.fmtAvoidNegativeTs(format)
+    return JvmMuxer(format, freeOutput)
+}
+
+internal actual fun stampFrame(frame: Frame, pts: Long): Unit = frame.locked { Internals.frameSetPts(it, pts) }
+
+internal actual fun <R> Frame.leased(block: () -> R): R = locked { block() }
+
+@KiteFFmpegLowLevelApi
+internal actual fun <R> Packet.withHandle(block: (PacketHandle) -> R): R = locked { block(PacketHandle(it)) }

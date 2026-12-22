@@ -32,9 +32,9 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 
 /** Cached AVERROR codes. Read once at first call (lazy through `by lazy`). */
-internal object FFErrors {
-    val EAGAIN: Int by lazy { ffkmp_averror_eagain() }
-    val EOF: Int    by lazy { ffkmp_averror_eof() }
+internal actual object FFErrors {
+    actual val EAGAIN: Int by lazy { ffkmp_averror_eagain() }
+    actual val EOF: Int    by lazy { ffkmp_averror_eof() }
 }
 
 /**
@@ -152,16 +152,9 @@ internal fun CPointer<kc_ffmpeg_report>.toFFmpegIdentity(): FFmpegIdentity {
 }
 
 /** Wrap an FFmpeg int return code as a typed [FFmpegError] (semantic classification). */
-internal fun avError(code: Int): FFmpegError {
+internal actual fun avError(code: Int): FFmpegError {
     val msg = ffkmp_strerror(code)?.toKString() ?: "AVERROR($code)"
     return FFmpegError.fromCode(code, "$msg (code=$code)")
-}
-
-internal fun check0(rc: Int, label: String) {
-    if (rc < 0) {
-        val err = avError(rc)
-        throw FFmpegException(FFmpegError.fromCode(err.code, "$label: ${err.message}"))
-    }
 }
 
 internal fun pixelFormatFromAv(value: Int): PixelFormat {

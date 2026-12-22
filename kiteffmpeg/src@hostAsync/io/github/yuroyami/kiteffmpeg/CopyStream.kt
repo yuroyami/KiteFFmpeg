@@ -1,0 +1,144 @@
+package io.github.yuroyami.kiteffmpeg
+
+public actual class CopyStream internal constructor(
+    private val sink: MediaSink,
+    private val stream: MuxerStream,
+    private val sourceTimeBase: Rational,
+    internal val sourceIndex: Int,
+    /** This stream's place in the sink's origin. */
+    private val lane: Int,
+    /** The source's sample rate for audio, which counts the samples a packet skips, else 0. */
+    private val sampleRate: Int,
+) {
+    private val streamIndex = stream.index
+    private var baseTs = FrameInfo.NOPTS
+
+    /** True once an audio stream's first timed packet has said where it starts to show. */
+    private var audioStarted = false
+
+    /** Copied audio from a clock that cannot state every sample is placed by counting them (#154). */
+    private val timeline = if (AudioCopyTimeline.counts(sourceTimeBase, sampleRate)) {
+        AudioCopyTimeline(sourceTimeBase, sampleRate)
+    } else {
+        null
+    }
+
+    /**
+     * Write one demuxed packet through to the muxer: rebase timestamps so the output starts
+     * at ~0 (matters for trimmed copies, since players choke on a stream starting at 95s), then
+     * rescale from the source stream's time-base onto whatever the output muxer chose.
+     * `av_interleaved_write_frame` takes ownership of the payload; the packet comes back blank.
+     */
+    @KiteFFmpegLowLevelApi
+    public actual fun write(packet: Packet) {
+        // A copy, for the reason the expect declaration gives: av_interleaved_write_frame takes
+        // ownership of the payload and the rebase rewrites the stream index and the timestamps.
+        packet.copy().use { owned -> owned.withHandle(::writeCopyPacket) }
+    }
+
+    // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
+    internal fun writeCopyPacket(packet: PacketHandle): Unit = sink.withMuxLockOpen {
+        if (sink.isOriginSettled) {
+            writeRebased(packet)
+        } else {
+            // Until the origin is decided the packet waits, as a reference of its own, because
+            // the caller's packet is reused once this returns (#153).
+            val shown = shownMicros(packet)
+            val decoded = decodedMicros(packet)
+            val held = packet.reference()
+            // The sink owns it from here, written or freed, even when deciding the origin fails.
+            sink.holdCopy(this, lane, held, shown, decoded)
+        }
+    }
+
+    /**
+     * When [packet] starts to show, in microseconds, as FFmpeg reads a stream's start. Audio does
+     * not reorder, so it shows from its first packet plus the samples FFmpeg marks to be skipped
+     * there, which hide an encoder's priming and cover the packets a demuxer reads before an MP4
+     * edit list starts, so later packets add nothing. A picture shows from its presentation time,
+     * unless FFmpeg marks it as discarded.
+     */
+    private fun shownMicros(packet: PacketHandle): Long {
+        val pts = packet.pts
+        val time = if (pts != FrameInfo.NOPTS) pts else packet.dts
+        if (time == FrameInfo.NOPTS) return OutputOrigin.NOTHING
+        if (sampleRate > 0) {
+            if (audioStarted) return OutputOrigin.NOTHING
+            audioStarted = true
+            return audioShownMicros(time, sourceTimeBase, packet.skippedAtStart, sampleRate)
+        }
+        if (packet.isDiscard) return OutputOrigin.NOTHING
+        return rescaleQ(time, sourceTimeBase, Rational.Tb_us)
+    }
+
+    /** When [packet] decodes, in microseconds, or nothing when no time says. */
+    private fun decodedMicros(packet: PacketHandle): Long {
+        val dts = packet.dts
+        val time = if (dts != FrameInfo.NOPTS) dts else packet.pts
+        return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Tb_us)
+    }
+
+    /** Writes [packet], which was held for the origin, and frees it. Under the mux lock. */
+    internal fun writeHeld(packet: PacketHandle) {
+        try {
+            writeRebased(packet)
+        } finally {
+            packet.free()
+        }
+    }
+
+    /**
+     * Rebases [packet] on the sink's SHARED origin, so the relative offset between copied and
+     * encoded streams survives, rescales it and writes it. Under the mux lock.
+     */
+    private fun writeRebased(packet: PacketHandle) {
+        val pts = packet.pts
+        val dts = packet.dts
+        if (baseTs == FrameInfo.NOPTS) {
+            baseTs = rescaleQ(sink.originMicros, Rational.Tb_us, sourceTimeBase)
+        }
+        // Before the stream time base is read below, because avformat_write_header may rewrite it.
+        sink.ensureHeaderWritten()
+        packet.setStreamIndex(streamIndex)
+        val outputTimeBase = stream.timeBase
+        val timeline = timeline
+        val position = timeline?.place(
+            time = if (pts != FrameInfo.NOPTS) pts else dts,
+            skipSamples = packet.skippedAtStart,
+            frameSamples = stream.audioSamplesIn(packet.size),
+            duration = packet.duration,
+            originMicros = sink.originMicros,
+        ) ?: AudioCopyTimeline.NOTHING
+        if (position == AudioCopyTimeline.NOTHING) {
+            if (pts != FrameInfo.NOPTS) packet.pts = pts - baseTs
+            if (dts != FrameInfo.NOPTS) packet.dts = dts - baseTs
+            packet.rescale(sourceTimeBase, outputTimeBase)
+        } else {
+            // Audio shows as it decodes, so both times are the counted one, as FFmpeg's command
+            // line writes copied audio.
+            val samples = Rational(1, sampleRate)
+            val at = rescaleQ(position, samples, outputTimeBase)
+            packet.pts = at
+            packet.dts = at
+            val length = checkNotNull(timeline).lastSamples
+            packet.duration = if (length > 0L) rescaleQ(length, samples, outputTimeBase)
+                else rescaleQ(packet.duration, sourceTimeBase, outputTimeBase)
+        }
+        sink.writePacket(packet)
+    }
+}
+
+/** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
+internal class SubtitleConversion(
+    private val output: CopyStream,
+    private val converter: SubtitleConverter,
+) : AutoCloseable {
+    val sourceIndex: Int get() = output.sourceIndex
+
+    /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
+    fun convert(packet: PacketHandle): Unit = withPacket { converted ->
+        if (converter.convert(packet, converted)) output.writeCopyPacket(converted)
+    }
+
+    override fun close(): Unit = converter.close()
+}

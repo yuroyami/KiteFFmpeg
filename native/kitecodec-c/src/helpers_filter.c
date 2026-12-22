@@ -113,7 +113,7 @@ KC_API int ffkmp_graph_build_video_color(
 
     /* Don't constrain the buffersink output format, let the graph auto-negotiate. Converting
        whatever it emits into the encoder's pixel format is EncoderCore's job (see conversionFor
-       in MediaSink.native.kt), which is what makes an unpinned graph safe here. Pinning is still
+       in EncoderCore.kt), which is what makes an unpinned graph safe here. Pinning is still
        cheaper: put `format=yuv420p` last in the description and the conversion becomes a no-op. */
 
     rc = ffkmp_graph_finish_(graph, src_ctx, sink_ctx, description);

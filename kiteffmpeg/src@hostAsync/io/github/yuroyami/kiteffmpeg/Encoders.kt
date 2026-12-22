@@ -1,0 +1,131 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.flow.Flow
+import kotlin.coroutines.cancellation.CancellationException
+
+public actual class VideoEncoder internal constructor(
+    internal val core: EncoderCore,
+) : AutoCloseable {
+
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun drive(input: Flow<Frame>, onProgress: ((framesEncoded: Long) -> Unit)?, progressEveryNFrames: Int) {
+        require(progressEveryNFrames > 0) { "progressEveryNFrames must be positive" }
+        core.beginDrive()
+        try {
+            core.ensureHeaderWritten()
+            withPacket { packet ->
+                input.collect { frame ->
+                    core.encode(packet, frame)
+                    if (onProgress != null && core.framesEncoded % progressEveryNFrames == 0L) {
+                        onProgress(core.framesEncoded)
+                    }
+                }
+                core.finish(packet)
+                onProgress?.invoke(core.framesEncoded)
+            }
+            core.endDrive()
+        } finally {
+            core.releaseDrive()
+        }
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun encode(frame: Frame) {
+        var handed = false
+        try {
+            core.beginPush()
+            core.ensureHeaderWritten()
+            withPacket { packet ->
+                handed = true
+                core.encode(packet, frame)
+            }
+        } finally {
+            if (!handed) frame.close()
+        }
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun finish() {
+        if (!core.beginFinishPush()) return
+        core.ensureHeaderWritten()
+        withPacket { packet -> core.finish(packet) }
+        core.endDrive()
+    }
+
+    actual override fun close(): Unit = core.close()
+}
+
+public actual class AudioEncoder internal constructor(
+    internal val core: EncoderCore,
+    public actual val frameSize: Int,
+    public actual val sampleFormat: SampleFormat,
+    public actual val sampleRate: Int,
+    public actual val channels: Int,
+    public actual val channelLayoutMask: Long?,
+) : AutoCloseable {
+
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun drive(input: Flow<Frame>) {
+        core.beginDrive()
+        try {
+            core.ensureHeaderWritten()
+            withPacket { packet ->
+                audioForEncoder(input, sampleFormat, sampleRate, channels, frameSize, channelLayoutMask).collect { frame ->
+                    core.encode(packet, frame)
+                }
+                core.finish(packet)
+            }
+            core.endDrive()
+        } finally {
+            core.releaseDrive()
+        }
+    }
+
+    /** Guards [pushInput], which [encode], [finish] and [close] share. */
+    private val pushLock = SynchronizedObject()
+
+    /** The converter of the frame-by-frame path, made at the first [encode]. */
+    private var pushInput: AudioEncoderInput? = null
+
+    @Throws(FFmpegException::class)
+    public actual fun encode(frame: Frame): Unit = synchronized(pushLock) {
+        var handed = false
+        try {
+            core.beginPush()
+            core.ensureHeaderWritten()
+            val input = pushInput
+                ?: AudioEncoderInput(sampleFormat, sampleRate, channels, frameSize, channelLayoutMask).also { pushInput = it }
+            withPacket { packet ->
+                handed = true
+                deliverAll(input.accept(frame)) { core.encode(packet, it) }
+            }
+        } finally {
+            if (!handed) frame.close()
+        }
+    }
+
+    @Throws(FFmpegException::class)
+    public actual fun finish() {
+        synchronized(pushLock) {
+            if (!core.beginFinishPush()) return
+            core.ensureHeaderWritten()
+            withPacket { packet ->
+                pushInput?.let { input -> deliverAll(input.drain()) { core.encode(packet, it) } }
+                core.finish(packet)
+            }
+            pushInput?.close()
+            pushInput = null
+            core.endDrive()
+        }
+    }
+
+    actual override fun close() {
+        synchronized(pushLock) {
+            pushInput?.close()
+            pushInput = null
+        }
+        core.close()
+    }
+}
