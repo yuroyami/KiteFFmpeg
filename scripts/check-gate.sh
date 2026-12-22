@@ -78,6 +78,8 @@ c_sanitizers() {
         run native/kitecodec-c/scripts/run-c-tests.sh "$variant"
     done
     run native/kitecodec-c/scripts/replay-corpus.sh
+    # Plants a defect for each kind of input and requires the replay to catch it.
+    run native/kitecodec-c/scripts/replay-corpus.sh --prove-power
 }
 # The macOS tests write the codec-contract transcript that the jni step compares.
 macos() { run env KITECODEC_CONTRACT_TRANSCRIPT="$GATE_ROOT/build/contract-transcripts/macosArm64.txt" \

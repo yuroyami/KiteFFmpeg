@@ -221,7 +221,7 @@ build_mutants() {
     local mutant="$OUT/mutant-$mutation"
     rm -rf "$mutant"
     mkdir -p "$mutant/src" "$mutant/include"
-    cp "$ROOT"/src/*.c "$mutant/src/"
+    cp "$ROOT"/src/*.[ch] "$mutant/src/"
     cp "$ROOT"/include/*.h "$mutant/include/"
     echo "  copy       $mutant"
 
@@ -241,14 +241,15 @@ MUTATIONS = {
     ),
     "open_failure_buffer": (
         "helpers_format.c",
-        '    int rc = avformat_open_input(&c, NULL, forced, &options);\n'
+        '    int rc = avformat_open_input(&c, url, forced, &options);\n'
         '    if (rc < 0) {\n'
         '        av_dict_free(&options);\n'
-        '        av_freep(&pb->buffer);\n',
-        '    int rc = avformat_open_input(&c, NULL, forced, &options);\n'
+        '        kc_io_input_free(pb);\n',
+        '    int rc = avformat_open_input(&c, url, forced, &options);\n'
         '    if (rc < 0) {\n'
         '        av_dict_free(&options);\n'
-        '        av_freep(&buffer);\n',
+        '        pb->buffer = buffer;\n'
+        '        kc_io_input_free(pb);\n',
         'a failed ffkmp_fmt_open_input_io frees the buffer it allocated, not the one the '
         'I/O context holds',
     ),

@@ -208,9 +208,11 @@ catches each one, then removes it.
 ./scripts/replay-corpus.sh --prove-power
 ```
 
+The CI job that replays the corpus runs it on every push, and so does tier 2 of `check-gate.sh`.
+
 What it does, once for each defect:
 
-1. Copies `src/*.c` and `include/*.h` into `build/asan/fuzz/mutant-<name>/`. The defect is planted
+1. Copies `src/` and `include/` into `build/asan/fuzz/mutant-<name>/`. The defect is planted
    in a **copy** and never in the repository, so it is not in any commit at all.
 2. Changes exactly one place in the copy. The mutation is applied by exact text match and
    **refuses to run unless it matches exactly once**, so a helper source that changed shape fails
