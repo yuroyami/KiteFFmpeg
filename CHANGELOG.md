@@ -85,6 +85,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web and native: when FFmpeg has no memory for a packet, a frame or a decoder, the error is
   `FFmpegError.OutOfMemory` instead of `Internal` (#341). On the web, a decoder that found no memory for
   its frame failed only at `receive`, and now its open fails.
+- Web: a cancelled `KiteFFmpegWeb.loadAsyncRuntime` returns at once (#334). Before, it waited until the
+  download ended.
 
 ## [0.8.0] - 2026-12-18
 

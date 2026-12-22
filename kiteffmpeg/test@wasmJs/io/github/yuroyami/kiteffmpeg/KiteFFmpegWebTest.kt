@@ -183,6 +183,19 @@ class KiteFFmpegWebTest {
         assertEquals(1, factoryCalls())
     }
 
+    /** A slow or stalled download must not hold a caller that gave up (#334). */
+    @Test
+    fun aCancelledLoadOfARuntimeReturnsBeforeTheModuleLands() = runTest {
+        val url = countingModuleUrl("cancel-runtime", fakeCodecModule())
+        holdFactory()
+        val load = async { KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(asyncifyUrl = url)) }
+        testScheduler.runCurrent()
+        load.cancel()
+        testScheduler.runCurrent()
+        assertTrue(load.isCompleted, "the cancelled load still waits for the module")
+        releaseFactory()
+    }
+
     @Test
     fun aLoadOfAnotherAddressWhileOneIsInFlightIsRefusedByName() = runTest {
         val module = fakeCodecModule()

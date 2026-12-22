@@ -1,10 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.js.JsAny
 import kotlin.js.Promise
@@ -140,7 +136,7 @@ public object KiteFFmpegWeb {
      * [artifacts] names one, and `kite-asyncify` otherwise. Safari is the exception: it gets
      * `kite-asyncify` whenever [artifacts] names one, because its `kite-jspi` stalls on a live HLS
      * stream (#312). A module that fails to load or to validate fails this call. The other
-     * address is never tried instead.
+     * address is never tried instead. A call whose coroutine is cancelled stops waiting at once.
      *
      * @throws FFmpegException with [FFmpegError.Unsupported] when [artifacts] names only
      *   `kite-jspi` and the engine cannot run it, or when the address serves a plain `kite.mjs`.
@@ -154,11 +150,8 @@ public object KiteFFmpegWeb {
                         "kite-asyncify address was given. Give WebAsyncCodecArtifacts an asyncifyUrl.",
                 ),
             )
-        // Waited for to the end, so an instance that arrives after a cancellation is simply
-        // dropped here, unowned, and nothing keeps using it.
-        val loaded = withContext(NonCancellable) { runCatching { awaitModule(loadModule(url)) } }
-        currentCoroutineContext().ensureActive()
-        return adoptAsync(loaded.getOrThrow(), strategy)
+        // A caller cancelled here resumes at once. The instance that arrives later has no owner.
+        return adoptAsync(awaitModule(loadModule(url)), strategy)
     }
 
     /**
