@@ -32,8 +32,8 @@ runs:
                           linux-x64 linux-arm64 mingw-x64 android-arm64 android-arm32 android-x64; do
               asset="ffmpeg-${FFMPEG_VERSION}-lgpl-${triple}.zip"
               echo "fetching ${asset}"
-              curl -fL --retry 3 -o "${kept}/${asset}" "${base}/${asset}"
-              curl -fL --retry 3 -o "${kept}/${asset}.sha256" "${base}/${asset}.sha256"
+              curl -fL --retry 3 --retry-all-errors -o "${kept}/${asset}" "${base}/${asset}"
+              curl -fL --retry 3 --retry-all-errors -o "${kept}/${asset}.sha256" "${base}/${asset}.sha256"
               # The release's .sha256 is kept for the bill of materials, but the check is against
               # the digest this commit pins, which a rerun of the release cannot replace (#188).
               .github/scripts/check-prebuilt.sh "${kept}/${asset}"

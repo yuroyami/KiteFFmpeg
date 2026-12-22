@@ -140,7 +140,7 @@ jobs:
           for triple in macos-x64 ios-arm64 ios-simulator-arm64 ios-x64 tvos-arm64 tvos-simulator-arm64 \
                         linux-x64 linux-arm64 mingw-x64 android-arm64 android-arm32 android-x64; do
             asset="ffmpeg-${FFMPEG_VERSION}-lgpl-${triple}.zip"
-            curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+            curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
             .github/scripts/check-prebuilt.sh "${asset}"
             mkdir -p "native-libs/lgpl/${triple}"
             unzip -q "${asset}" -d "native-libs/lgpl/${triple}"
@@ -497,7 +497,7 @@ jobs:
           sudo apt-get install -y ffmpeg jq
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
           .github/scripts/check-prebuilt.sh "${asset}"
           mkdir -p native-libs/lgpl/linux-x64
           unzip -q "${asset}" -d native-libs/lgpl/linux-x64
@@ -537,7 +537,7 @@ jobs:
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-mingw-x64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
           .github/scripts/check-prebuilt.sh "${asset}"
           mkdir -p native-libs/lgpl/mingw-x64
           unzip -q "${asset}" -d native-libs/lgpl/mingw-x64
@@ -570,7 +570,7 @@ jobs:
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-arm64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
           .github/scripts/check-prebuilt.sh "${asset}"
           mkdir -p native-libs/lgpl/linux-arm64
           unzip -q "${asset}" -d native-libs/lgpl/linux-arm64
@@ -694,7 +694,7 @@ jobs:
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
           .github/scripts/check-prebuilt.sh "${asset}"
           mkdir -p native-libs/lgpl/linux-x64
           unzip -q "${asset}" -d native-libs/lgpl/linux-x64
@@ -905,7 +905,7 @@ jobs:
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           for triple in ${{ matrix.triples }}; do
             asset="ffmpeg-${FFMPEG_VERSION}-lgpl-${triple}.zip"
-            curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
+            curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
             .github/scripts/check-prebuilt.sh "${asset}"
             mkdir -p "native-libs/lgpl/${triple}"
             unzip -q "${asset}" -d "native-libs/lgpl/${triple}"

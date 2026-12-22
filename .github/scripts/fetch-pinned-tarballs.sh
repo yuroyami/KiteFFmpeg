@@ -27,7 +27,7 @@ fetch() {
   dest="${root}/vendor/${folder}/${name}"
   mkdir -p "${root}/vendor/${folder}"
   if [ ! -f "${dest}" ]; then
-    curl -fL --retry 3 -o "${dest}" "${url}"
+    curl -fL --retry 3 --retry-all-errors -o "${dest}" "${url}"
   fi
   actual="$( { sha256sum "${dest}" 2>/dev/null || shasum -a 256 "${dest}"; } | cut -d' ' -f1)"
   if [ "${actual}" != "${sha}" ]; then

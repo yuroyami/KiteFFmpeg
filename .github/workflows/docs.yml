@@ -69,8 +69,8 @@ jobs:
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
-          curl -fL --retry 3 -o "${asset}" "${base}/${asset}"
-          curl -fL --retry 3 -o "${asset}.sha256" "${base}/${asset}.sha256"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}.sha256" "${base}/${asset}.sha256"
           shasum -a 256 -c "${asset}.sha256"
           mkdir -p native-libs/lgpl/linux-x64
           unzip -q "${asset}" -d native-libs/lgpl/linux-x64

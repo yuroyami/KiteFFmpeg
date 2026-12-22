@@ -79,7 +79,7 @@ upstream_tags() {
         cat "$file"
     elif [ "$1" = LAME ]; then
         # Each release is a folder: .../files/lame/<version>/<file>/download.
-        curl -fsSL --retry 3 "$2" | grep -oE '/files/lame/[0-9][0-9.]*/' | cut -d/ -f4 | sort -u ||
+        curl -fsSL --retry 3 --retry-all-errors "$2" | grep -oE '/files/lame/[0-9][0-9.]*/' | cut -d/ -f4 | sort -u ||
             error "$2 did not answer"
     else
         git ls-remote --tags --refs "$2" | sed 's#.*refs/tags/##' || error "$2 did not answer"

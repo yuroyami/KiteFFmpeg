@@ -148,8 +148,8 @@ base="https://github.com/$REPOSITORY/releases/download/$asset_tag"
 for triple in $triples; do
     asset="ffmpeg-$ffmpeg_version-lgpl-$triple.zip"
     url="$base/$asset"
-    [ -f "$archives/$asset" ] || curl -fsSL --retry 3 -o "$archives/$asset" "$url"
-    [ -f "$archives/$asset.sha256" ] || curl -fsSL --retry 3 -o "$archives/$asset.sha256" "$url.sha256"
+    [ -f "$archives/$asset" ] || curl -fsSL --retry 3 --retry-all-errors -o "$archives/$asset" "$url"
+    [ -f "$archives/$asset.sha256" ] || curl -fsSL --retry 3 --retry-all-errors -o "$archives/$asset.sha256" "$url.sha256"
 
     expected=$(awk 'NR == 1 { print $1 }' "$archives/$asset.sha256")
     digest=$(shasum -a 256 "$archives/$asset" | cut -d' ' -f1)
