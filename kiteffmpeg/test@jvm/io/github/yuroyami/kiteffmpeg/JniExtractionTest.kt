@@ -1,10 +1,12 @@
 package io.github.yuroyami.kiteffmpeg
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -13,10 +15,15 @@ import kotlin.test.assertTrue
 /** The desktop loader's extraction is reused across launches instead of copied each time (#208). */
 class JniExtractionTest {
 
+    private val opened = mutableListOf<String>()
     private val bundle = listOf(
-        JniExtraction.BundleFile("libdep.so", byteArrayOf(1, 2, 3)),
-        JniExtraction.BundleFile("libkitecodec_jni.so", ByteArray(4096) { it.toByte() }),
+        file("libdep.so", byteArrayOf(1, 2, 3)),
+        file("libkitecodec_jni.so", ByteArray(4096) { it.toByte() }),
     )
+
+    /** A bundle file that notes each time it is opened. */
+    private fun file(name: String, bytes: ByteArray) =
+        JniExtraction.BundleFile(name, JniExtraction.sha256(bytes.inputStream())) { opened += name; bytes.inputStream() }
 
     private fun withRoot(block: (File) -> Unit) {
         val root = Files.createTempDirectory("jni-extraction-test").toFile()
@@ -28,9 +35,12 @@ class JniExtractionTest {
         val first = assertNotNull(JniExtraction.extract(root, bundle))
         val library = File(first, "libkitecodec_jni.so")
         library.setLastModified(1_000_000_000L)
+        assertEquals(listOf("libdep.so", "libkitecodec_jni.so"), opened)
+        opened.clear()
         val second = assertNotNull(JniExtraction.extract(root, bundle))
         assertEquals(first, second)
         assertEquals(1_000_000_000L, library.lastModified(), "the second launch rewrote the library")
+        assertEquals(emptyList(), opened, "the second launch opened a file of the bundle (#453)")
         assertEquals(1, root.listFiles()!!.size)
     }
 
@@ -45,9 +55,42 @@ class JniExtractionTest {
     @Test
     fun anotherBundleGetsAnotherFolder() = withRoot { root ->
         val first = assertNotNull(JniExtraction.extract(root, bundle))
-        val changed = listOf(JniExtraction.BundleFile("libkitecodec_jni.so", byteArrayOf(7)))
+        val changed = listOf(file("libkitecodec_jni.so", byteArrayOf(7)))
         val second = assertNotNull(JniExtraction.extract(root, changed))
         assertNotEquals(first, second)
+    }
+
+    @Test
+    fun aBundleFileThatIsNotWhatItsHashSaysIsRefused() = withRoot { root ->
+        val wrong = JniExtraction.BundleFile("libkitecodec_jni.so", JniExtraction.sha256(byteArrayOf(1).inputStream())) { byteArrayOf(2).inputStream() }
+        assertFailsWith<IOException> { JniExtraction.extract(root, listOf(wrong)) }
+        assertEquals(emptyList(), root.walk().filter { it.isFile }.toList(), "a damaged copy stayed on disk")
+    }
+
+    /** The JVM hands a path to Windows in the code page of the system, which may not hold the user's name (#487). */
+    @Test
+    fun theFolderNameIsAsciiForAnyUserName() = withRoot { root ->
+        for (user in listOf("\u0141ukasz", "\u0416\u0430\u043d\u043d\u0430")) {
+            withUserName(user) { assertNotNull(JniExtraction.extract(root, bundle)) }
+        }
+        assertTrue(root.list().orEmpty().all { name -> name.all { it.code < 127 } }, root.list().orEmpty().toList().toString())
+    }
+
+    /** `docker run --user 12345` gives the user name "?" and files that "12345" owns (#445). */
+    @Test
+    fun aUserWithoutANameKeepsTheSharedFolder() = withRoot { root ->
+        withUserName("?") {
+            val first = assertNotNull(JniExtraction.extract(root, bundle), "the loader refused the folder it just made")
+            opened.clear()
+            assertEquals(first, JniExtraction.extract(root, bundle))
+            assertEquals(emptyList(), opened)
+        }
+    }
+
+    private fun withUserName(name: String, block: () -> Unit) {
+        val before = System.getProperty("user.name")
+        System.setProperty("user.name", name)
+        try { block() } finally { System.setProperty("user.name", before) }
     }
 
     @Test

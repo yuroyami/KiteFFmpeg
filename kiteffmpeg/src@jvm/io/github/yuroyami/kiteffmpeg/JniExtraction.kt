@@ -1,9 +1,12 @@
 package io.github.yuroyami.kiteffmpeg
 
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
@@ -14,8 +17,9 @@ import java.security.MessageDigest
  * Each launch used to copy the bundle into a fresh temporary folder and rely on `deleteOnExit`.
  * Windows refuses to delete a loaded DLL, so every launch there left a 27 MB copy behind. The
  * folder is now named after the bundle's own SHA-256, so a launch finds the copy an earlier one
- * made and writes nothing. A file is rewritten only when it is missing or its bytes differ, and
- * that is checked on every launch, because the copy sits in a folder other programs can reach.
+ * made and writes nothing. A file is rewritten only when it is missing or its hash differs, and
+ * that is checked on every launch, because the copy sits in a folder other programs can reach. The
+ * check reads the copy through a small buffer and opens no file of the bundle (#453).
  *
  * At each extraction, older folders, from another version or from the old one-folder-per-launch
  * scheme, are deleted when they are more than an hour old. A delete that fails means another
@@ -24,41 +28,44 @@ import java.security.MessageDigest
  */
 internal object JniExtraction {
 
-    /** One file of the bundle: its name and its bytes. */
-    class BundleFile(val name: String, val bytes: ByteArray)
+    /** One file of the bundle: its name, the SHA-256 of its bytes in lower case hex, and the bytes. */
+    class BundleFile(val name: String, val sha256: String, val open: () -> InputStream) {
+        companion object {
+            /** A file whose hash the bundle does not say, held whole. */
+            fun of(name: String, bytes: ByteArray) = BundleFile(name, sha256(bytes.inputStream())) { bytes.inputStream() }
+        }
+    }
 
     /**
      * The folder under [root] holding [files], extracted now unless an earlier launch already did.
      * Returns null when this process cannot own such a folder (another user made it, or its
-     * permissions cannot be set), and the caller then falls back to a private temporary folder.
+     * permissions cannot be set), and the caller then falls back to [extractPrivate].
+     *
+     * @throws IOException when the folder takes no file.
      */
     fun extract(root: File, files: List<BundleFile>, now: Long = System.currentTimeMillis()): File? {
-        val digest = MessageDigest.getInstance("SHA-256")
-        files.forEach { file ->
-            digest.update(file.name.toByteArray())
-            digest.update(0)
-            digest.update(file.bytes)
-        }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }.take(HASH_CHARS)
-        val directory = File(root, "$PREFIX$hash-${userTag()}")
-        removeStale(root, keep = directory, now = now)
-        if (!ownedDirectory(directory)) return null
+        val names = files.joinToString("\n") { "${it.sha256}  ${it.name}" }
+        val hash = sha256(names.byteInputStream()).take(HASH_CHARS)
+        val user = processOwner(root)
+        val directory = File(root, "$PREFIX$hash-${userTag(user)}")
+        removeStale(root, keep = directory, now = now, user = user)
+        if (!ownedDirectory(directory, user)) return null
         // A folder in use reads as fresh, so another version's cleanup leaves it alone.
         directory.setLastModified(now)
         for (file in files) {
             val target = File(directory, file.name)
-            if (target.isFile && sameBytes(target, file.bytes)) continue
+            if (isIntact(target, file)) continue
             val partial = Files.createTempFile(directory.toPath(), ".${file.name}", ".part")
             try {
-                Files.write(partial, file.bytes)
+                write(file, partial)
                 try {
                     Files.move(partial, target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 } catch (_: AtomicMoveNotSupportedException) {
                     Files.move(partial, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
-            } catch (failure: Exception) {
+            } catch (failure: IOException) {
                 // Another process may have written the same bytes first and be holding the file.
-                if (!(target.isFile && sameBytes(target, file.bytes))) throw failure
+                if (!isIntact(target, file)) throw failure
             } finally {
                 Files.deleteIfExists(partial)
             }
@@ -66,8 +73,57 @@ internal object JniExtraction {
         return directory
     }
 
-    private fun sameBytes(file: File, bytes: ByteArray): Boolean =
-        file.length() == bytes.size.toLong() && file.readBytes().contentEquals(bytes)
+    /**
+     * A new folder under [root] holding [files], for this launch only. A clean end of the JVM deletes
+     * it, except on Windows, where a later [extract] does.
+     *
+     * @throws IOException when [root] takes no folder.
+     */
+    fun extractPrivate(root: File, files: List<BundleFile>): File {
+        val directory = Files.createTempDirectory(root.toPath(), LEGACY_PREFIX).toFile()
+        directory.deleteOnExit()
+        for (file in files) {
+            val target = File(directory, file.name)
+            target.deleteOnExit()
+            write(file, target.toPath())
+        }
+        return directory
+    }
+
+    private fun write(file: BundleFile, target: Path) {
+        file.open().use { Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING) }
+        if (!isIntact(target.toFile(), file)) throw IOException("${file.name} in the jar does not have the hash that its bundle names")
+    }
+
+    private fun isIntact(target: File, file: BundleFile): Boolean =
+        target.isFile && target.inputStream().use(::sha256) == file.sha256
+
+    /** The SHA-256 of [input] in lower case hex, read through a small buffer. */
+    fun sha256(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(BUFFER_BYTES)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * The name that the file system gives to the owner of a file this process makes, found by making
+     * one under [root]. `user.name` cannot say it: a process whose user has no name, such as one of
+     * `docker run --user 12345`, has the user name "?" and owns its files as "12345" (#445). When
+     * [root] takes no file, the user name has to do.
+     */
+    private fun processOwner(root: File): String {
+        val name = System.getProperty("user.name").orEmpty()
+        if ("posix" !in root.toPath().fileSystem.supportedFileAttributeViews()) return name
+        return runCatching {
+            val probe = Files.createTempFile(root.toPath(), PREFIX, ".owner")
+            try { Files.getOwner(probe, LinkOption.NOFOLLOW_LINKS).name } finally { Files.deleteIfExists(probe) }
+        }.getOrDefault(name)
+    }
 
     /**
      * Makes [directory] if it is missing and says whether this process may use it: on a POSIX
@@ -79,7 +135,7 @@ internal object JniExtraction {
      * load. A real folder that this user owns cannot be swapped by another account in a sticky
      * /tmp, so the writes and the load stay in the folder that was checked.
      */
-    private fun ownedDirectory(directory: File): Boolean {
+    private fun ownedDirectory(directory: File, user: String): Boolean {
         val path = directory.toPath()
         val posix = "posix" in path.fileSystem.supportedFileAttributeViews()
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -96,7 +152,7 @@ internal object JniExtraction {
         return runCatching {
             val owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name
             val permissions = PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS))
-            owner == System.getProperty("user.name") && permissions.substring(3) == "------"
+            owner == user && permissions.substring(3) == "------"
         }.getOrDefault(false)
     }
 
@@ -106,7 +162,7 @@ internal object JniExtraction {
      * delete that follows links would empty. So a link is never followed, a folder another user owns
      * is left alone, and inside a folder only regular files are deleted.
      */
-    private fun removeStale(root: File, keep: File, now: Long) {
+    private fun removeStale(root: File, keep: File, now: Long, user: String) {
         val children = root.listFiles() ?: return
         for (child in children) {
             if (child == keep) continue
@@ -123,7 +179,7 @@ internal object JniExtraction {
             // and its temporary folder is each user's own, so the check there kept every folder.
             if (path.fileSystem.supportedFileAttributeViews().contains("posix")) {
                 val owner = runCatching { Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name }.getOrNull()
-                if (owner != null && owner != System.getProperty("user.name")) continue
+                if (owner != null && owner != user) continue
             }
             // A file that will not delete is a library another process has loaded; leave it all.
             val files = child.listFiles().orEmpty()
@@ -132,13 +188,17 @@ internal object JniExtraction {
         }
     }
 
-    /** Keeps two users of one machine out of each other's folder name. */
-    private fun userTag(): String =
-        System.getProperty("user.name").orEmpty().filter { it.isLetterOrDigit() }.take(USER_CHARS).ifEmpty { "user" }
+    /**
+     * Keeps two users of one machine out of each other's folder name. A hash, so the name is ASCII:
+     * the JVM hands the path to Windows in the code page of the system, which may not hold a letter
+     * of the user's name (#487).
+     */
+    private fun userTag(user: String): String = sha256(user.byteInputStream()).take(USER_CHARS)
 
     internal const val PREFIX = "kiteffmpeg-jni-"
     internal const val LEGACY_PREFIX = "kitecodec-jni"
     internal const val STALE_AFTER_MILLIS = 60L * 60L * 1000L
     private const val HASH_CHARS = 24
-    private const val USER_CHARS = 32
+    private const val USER_CHARS = 12
+    private const val BUFFER_BYTES = 64 * 1024
 }

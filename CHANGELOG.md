@@ -34,6 +34,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the version check compared the library with itself. A library that asks for a method the jar does
   not have now fails with an `UnsatisfiedLinkError` that names the likely reasons.
 
+- JVM: a second class loader of one JVM, such as a second plugin of a host program or a web
+  application that is deployed again, loads the desktop library from a copy of its own (#332).
+  Before, every FFmpeg call in it threw `UnsatisfiedLinkError` until the JVM restarted.
+- JVM: the desktop library loads when the jars are on the module path (#369).
+- JVM: the `UnsatisfiedLinkError` of a desktop library that does not load says why (#445). It names
+  the folder, the settings that help and each earlier failure. A library on `java.library.path` that
+  does not load is logged as a warning. A user without a name, as in `docker run --user 12345`, no
+  longer writes a new copy of the library at every start.
+- JVM: the folder of the desktop library has an ASCII name, so the library loads for a Windows user
+  whose name the code page of the system does not have (#487). When the temporary folder itself has
+  such a letter, the error says so.
+- JVM: on Windows on Arm the load error no longer names an artifact that does not exist (#414).
+- JVM: a start that finds its copy of the desktop library checks it by its hash and no longer unpacks
+  the library from the jar (#453).
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
