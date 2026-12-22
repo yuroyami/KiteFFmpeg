@@ -198,6 +198,16 @@ abstract class DecodeContract {
     }
 
     @Test
+    fun aNameWithANulIsRefused() = contract {
+        val calls = listOf({ FFmpeg.hasDecoder("h264\u0000ignored") }, { FFmpeg.hasEncoder("h264\u0000ignored") }, { FFmpeg.hasFilter("scale\u0000ignored") })
+        for (call in calls) {
+            val failure = assertFailsWith<FFmpegException> { call() }
+            assertIs<FFmpegError.InvalidArgument>(failure.error)
+        }
+        assertTrue(FFmpeg.hasDecoder("h264"))
+    }
+
+    @Test
     fun frameSkippingChangesFromTheNextPacketWithNoFlush() = contract {
         open().use { source ->
             val video = assertNotNull(source.primaryVideo)

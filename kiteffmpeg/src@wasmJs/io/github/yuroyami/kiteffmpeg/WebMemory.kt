@@ -73,9 +73,12 @@ internal inline fun <R> withCString(module: JsAny, text: String, body: (Int) -> 
     }
 }
 
-/** [text] as a NUL-terminated C string in codec memory, which the caller frees. */
+/**
+ * [text] as a NUL-terminated C string in codec memory, which the caller frees. Every text that this
+ * backend hands the C side goes through here, so [forCArgument] does too.
+ */
 internal fun allocCString(module: JsAny, text: String): Int {
-    val pointer = stageCString(module, text)
+    val pointer = stageCString(module, text.forCArgument())
     if (pointer == 0) throw outOfCodecMemory("a string of ${text.length} characters")
     return pointer
 }

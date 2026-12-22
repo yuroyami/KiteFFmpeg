@@ -350,8 +350,9 @@ public actual class MediaSink internal constructor(
         // describe its contents buys nothing. Under muxLock as every other muxer touch is, because
         // av_dict_set mutates the format context.
         checkUsable()
-        metadata.forEach { (k, v) ->
-            check0(muxer.setMetadata(k, v), "av_dict_set (metadata '$k')")
+        val tags = metadata.ffmpegTagPairs().orEmpty()
+        for (index in tags.indices step 2) {
+            check0(muxer.setMetadata(tags[index], tags[index + 1]), "av_dict_set (metadata '${tags[index]}')")
         }
     }
 

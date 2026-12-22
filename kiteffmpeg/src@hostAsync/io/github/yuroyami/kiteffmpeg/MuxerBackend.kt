@@ -15,7 +15,11 @@ internal interface MuxerBackend {
     val wantsGlobalHeader: Boolean
 
     fun setOption(key: String, value: String): Int
+
+    /** Takes a tag that [ffmpegTagPairs] repaired. */
     fun setMetadata(key: String, value: String): Int
+
+    /** Repairs the tags of [chapter] with [ffmpegTagPairs]. */
     fun addChapter(chapter: Chapter): Int
 
     /** A configurable encoder of the FFmpeg name [encoder], or null when the build has none. */

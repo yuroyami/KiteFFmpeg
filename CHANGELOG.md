@@ -55,6 +55,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The message of a filter chain that needs a missing filter names `FFmpeg.components`, which lists the
   filters of the build (#509). It spoke of tiers, which do not exist.
 
+- One rule on every backend for a text that a C string cannot hold (#476). A tag or a chapter title
+  that was cut inside an emoji is written with U+FFFD there, and a tag ends at its first NUL. The
+  JVM and Android refused both. A name, a path, an address or an option with a NUL is refused with
+  `FFmpegError.InvalidArgument`. Before, native and the web used the text in front of the NUL, so
+  `MediaSource.open` could open another file, and the JVM answered `FFmpegError.Internal`.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

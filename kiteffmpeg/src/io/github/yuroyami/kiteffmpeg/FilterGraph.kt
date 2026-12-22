@@ -556,7 +556,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             sampleAspectRatio: Rational = Rational(1, 1),
         ): FilterGraph = FilterGraph(
             withLoggedReason {
-                buildVideoBackend(description, width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio)
+                buildVideoBackend(description.forCArgument(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio)
             },
         )
 
@@ -602,7 +602,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             color: GraphColor,
         ): FilterGraph = FilterGraph(
             withLoggedReason {
-                buildVideoBackend(description, width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, color)
+                buildVideoBackend(description.forCArgument(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, color)
             },
         )
 
@@ -645,7 +645,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         ): FilterGraph = FilterGraph(
             withLoggedReason {
                 buildAudioBackend(
-                    description, sampleRate, sampleFormat, channels, timeBase,
+                    description.forCArgument(), sampleRate, sampleFormat, channels, timeBase,
                     outputSampleRate, outputSampleFormat, outputChannels, channelLayoutMask, outputChannelLayoutMask,
                 )
             },
@@ -659,7 +659,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         @Throws(FFmpegException::class)
         public fun buildVideoMulti(description: String, inputs: List<VideoInput>): FilterGraph {
             require(inputs.isNotEmpty()) { "Need at least one input" }
-            return FilterGraph(withLoggedReason { buildVideoMultiBackend(description, inputs) })
+            return FilterGraph(withLoggedReason { buildVideoMultiBackend(description.forCArgument(), inputs) })
         }
 
         /**
@@ -685,7 +685,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             require(inputs.isNotEmpty()) { "Need at least one input" }
             return FilterGraph(
                 withLoggedReason {
-                    buildAudioMultiBackend(description, inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
+                    buildAudioMultiBackend(description.forCArgument(), inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
                 },
             )
         }

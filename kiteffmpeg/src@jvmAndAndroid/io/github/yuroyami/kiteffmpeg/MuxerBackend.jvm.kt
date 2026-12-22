@@ -9,14 +9,14 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
     override fun setMetadata(key: String, value: String): Int = Internals.fmtSetMetadata(format, key, value)
 
     override fun addChapter(chapter: Chapter): Int {
-        val tags = chapter.metadata.entries.toList()
+        val tags = chapter.metadata.ffmpegTagPairs()?.toList()?.chunked(2).orEmpty()
         return Internals.fmtAddChapter(
             format,
             chapter.id,
             chapter.startMicros,
             chapter.endMicros,
-            tags.map { it.key }.toTypedArray().takeIf { it.isNotEmpty() },
-            tags.map { it.value }.toTypedArray().takeIf { it.isNotEmpty() },
+            tags.map { it[0] }.toTypedArray().takeIf { it.isNotEmpty() },
+            tags.map { it[1] }.toTypedArray().takeIf { it.isNotEmpty() },
         )
     }
 

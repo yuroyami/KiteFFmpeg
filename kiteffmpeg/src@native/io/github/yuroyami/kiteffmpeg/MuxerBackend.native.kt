@@ -80,22 +80,24 @@ private class NativeMuxer(
 
     override val wantsGlobalHeader: Boolean get() = ffkmp_oformat_global_header(ctx) == 1
 
-    override fun setOption(key: String, value: String): Int = ffkmp_fmt_set_opt(ctx, key, value)
+    override fun setOption(key: String, value: String): Int =
+        ffkmp_fmt_set_opt(ctx, key.forCArgument(), value.forCArgument())
     override fun setMetadata(key: String, value: String): Int = ffkmp_fmt_set_metadata(ctx, key, value)
 
     override fun addChapter(chapter: Chapter): Int = memScoped {
-        val tags = chapter.metadata.entries.toList()
-        val keys = allocArray<CPointerVar<ByteVar>>(tags.size)
-        val values = allocArray<CPointerVar<ByteVar>>(tags.size)
-        tags.forEachIndexed { index, (key, value) ->
-            keys[index] = key.cstr.ptr
-            values[index] = value.cstr.ptr
+        val tags = chapter.metadata.ffmpegTagPairs().orEmpty()
+        val count = tags.size / 2
+        val keys = allocArray<CPointerVar<ByteVar>>(count)
+        val values = allocArray<CPointerVar<ByteVar>>(count)
+        for (index in 0 until count) {
+            keys[index] = tags[index * 2].cstr.ptr
+            values[index] = tags[index * 2 + 1].cstr.ptr
         }
-        ffkmp_fmt_add_chapter(ctx, chapter.id, chapter.startMicros, chapter.endMicros, keys, values, tags.size)
+        ffkmp_fmt_add_chapter(ctx, chapter.id, chapter.startMicros, chapter.endMicros, keys, values, count)
     }
 
     override fun newEncoder(encoder: String): EncoderContext? {
-        val codec = ffkmp_find_encoder_by_name(encoder) ?: return null
+        val codec = ffkmp_find_encoder_by_name(encoder.forCArgument()) ?: return null
         val context = ffkmp_codecctx_alloc(codec)
             ?: throw FFmpegException(FFmpegError.Internal("avcodec_alloc_context3 returned NULL"))
         return NativeEncoderContext(codec, context)
@@ -105,7 +107,7 @@ private class NativeMuxer(
         ffkmp_fmt_new_stream(ctx, null) ?: throw FFmpegException(FFmpegError.Internal("avformat_new_stream returned NULL")),
     )
 
-    override fun openFile(path: String): Int = ffkmp_fmt_io_open(ctx, path)
+    override fun openFile(path: String): Int = ffkmp_fmt_io_open(ctx, path.forCArgument())
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
@@ -199,7 +201,8 @@ private class NativeEncoderContext(
 
     override fun addContentLight(light: ContentLightLevel): Int = ffkmp_codecctx_add_content_light(context, light.maxCll, light.maxFall)
     override fun setChannelLayout(mask: Long): Int = ffkmp_codecctx_set_ch_layout_mask(context, mask)
-    override fun setOption(key: String, value: String): Int = ffkmp_codecctx_set_opt(context, key, value)
+    override fun setOption(key: String, value: String): Int =
+        ffkmp_codecctx_set_opt(context, key.forCArgument(), value.forCArgument())
     override fun useVideoToolboxFrames(format: PixelFormat): Int = ffkmp_codecctx_use_videotoolbox_frames(context, pixelFormatToAv(format))
     override fun useFrames(frames: DeviceFrames): Unit = (frames as NativeDeviceFrames).attachTo(context)
 
@@ -250,7 +253,7 @@ internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend = memScoped {
     val slot = alloc<CPointerVar<kc_fmt_ctx>>()
-    val rc = ffkmp_fmt_alloc_output2(slot.ptr, path, format)
+    val rc = ffkmp_fmt_alloc_output2(slot.ptr, path.forCArgument(), format?.forCArgument())
     if (rc < 0) throw FFmpegException(avError(rc))
     muxerOver(slot.value ?: throw FFmpegException(FFmpegError.Internal("alloc_output returned NULL")), null)
 }

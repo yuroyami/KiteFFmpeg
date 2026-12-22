@@ -163,7 +163,7 @@ internal fun pixelFormatFromAv(value: Int): PixelFormat {
     return PixelFormat(name)
 }
 
-internal fun pixelFormatToAv(format: PixelFormat): Int = ffkmp_pix_fmt_from_name(format.name)
+internal fun pixelFormatToAv(format: PixelFormat): Int = ffkmp_pix_fmt_from_name(format.name.forCArgument())
 
 internal fun sampleFormatFromAv(value: Int): SampleFormat {
     if (value < 0) return SampleFormat.None
@@ -171,4 +171,4 @@ internal fun sampleFormatFromAv(value: Int): SampleFormat {
     return SampleFormat(name)
 }
 
-internal fun sampleFormatToAv(format: SampleFormat): Int = ffkmp_sample_fmt_from_name(format.name)
+internal fun sampleFormatToAv(format: SampleFormat): Int = ffkmp_sample_fmt_from_name(format.name.forCArgument())

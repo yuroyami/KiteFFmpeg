@@ -105,14 +105,12 @@ public interface MediaByteSource : AutoCloseable {
  * would resolve against a different place than the one named.
  */
 internal fun MediaByteSource.openedLocation(): String? {
-    val location = location?.takeIf { it.isNotEmpty() } ?: return null
-    require('\u0000' !in location) { "a byte source's location cannot hold a NUL character" }
-    return location
+    return location?.takeIf { it.isNotEmpty() }?.forCArgument()
 }
 
 /**
- * The tags a [MediaByteSource.takeTags] answer hands FFmpeg, as keys and values in turn, or null
- * when none is left. Each key and value ends at its first NUL character, as the C string it crosses
+ * Tags for FFmpeg, as keys and values in turn, or null when none is left: what a
+ * [MediaByteSource.takeTags] answers, and the metadata of a file or a chapter. Each key and value ends at its first NUL character, as the C string it crosses
  * as would, and a pair whose key is then empty is left out. An unpaired surrogate becomes U+FFFD, so
  * every backend hands FFmpeg the same UTF-8 rather than each encoder's own repair, or a refusal.
  */
@@ -128,6 +126,28 @@ internal fun Map<String, String>.ffmpegTagPairs(): Array<String>? {
     return if (pairs.isEmpty()) null else pairs.toTypedArray()
 }
 
+/**
+ * This text as FFmpeg gets a name, a path, an address or an option: with each unpaired surrogate as
+ * U+FFFD, and refused with [FFmpegError.InvalidArgument] when it holds a NUL character. The C string
+ * would end there, and FFmpeg would then use a shorter text than the one the caller named.
+ */
+@Throws(FFmpegException::class)
+internal fun String.forCArgument(): String {
+    val nul = indexOf('\u0000')
+    if (nul >= 0) {
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(
+                0, "A name, a path, an address or an option cannot hold a NUL character, and this one has one at index $nul.",
+            ),
+        )
+    }
+    return forCString()
+}
+
+/**
+ * This free text, such as a title, as FFmpeg gets it: cut at the first NUL character, with each
+ * unpaired surrogate as U+FFFD.
+ */
 private fun String.forCString(): String {
     val end = indexOf('\u0000').let { if (it < 0) length else it }
     var clean = true

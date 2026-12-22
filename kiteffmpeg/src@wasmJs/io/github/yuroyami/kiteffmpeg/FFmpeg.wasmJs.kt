@@ -48,9 +48,12 @@ public actual object FFmpeg {
         withCString(name) { ptr -> ffkmp_find_decoder_by_name(requireModule(), ptr) != 0 }
 
     // The codec module compiles a few filters for its own conversions, but this backend builds no
-    // FilterGraph, so no filter is usable here whatever the module carries.
-    @Suppress("UNUSED_PARAMETER")
-    public actual fun hasFilter(name: String): Boolean = false
+    // FilterGraph, so no filter is usable here whatever the module carries. A name that no backend
+    // takes is still refused.
+    public actual fun hasFilter(name: String): Boolean {
+        name.forCArgument()
+        return false
+    }
 
     public actual fun components(kind: FFmpegComponent): List<String> {
         val m = requireModule()

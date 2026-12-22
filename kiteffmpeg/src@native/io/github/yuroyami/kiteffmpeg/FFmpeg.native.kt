@@ -40,17 +40,17 @@ public actual object FFmpeg {
 
     public actual fun hasEncoder(name: String): Boolean {
         requireCompatibleFFmpeg()
-        return ffkmp_find_encoder_by_name(name) != null
+        return ffkmp_find_encoder_by_name(name.forCArgument()) != null
     }
 
     public actual fun hasDecoder(name: String): Boolean {
         requireCompatibleFFmpeg()
-        return ffkmp_find_decoder_by_name(name) != null
+        return ffkmp_find_decoder_by_name(name.forCArgument()) != null
     }
 
     public actual fun hasFilter(name: String): Boolean {
         requireCompatibleFFmpeg()
-        return ffkmp_filter_exists(name) != 0
+        return ffkmp_filter_exists(name.forCArgument()) != 0
     }
 
     public actual fun components(kind: FFmpegComponent): List<String> {
@@ -67,11 +67,12 @@ public actual object FFmpeg {
     public actual fun options(kind: FFmpegComponent, name: String): List<FFmpegOption>? {
         requireCompatibleFFmpeg()
         val code = componentCode(kind)
-        val needed = ffkmp_component_options(code, name, null, 0)
+        val cName = name.forCArgument()
+        val needed = ffkmp_component_options(code, cName, null, 0)
         if (needed == KC_NO_SUCH_COMPONENT) return null
         if (needed < 0) throw FFmpegException(avError(needed))
         val bytes = ByteArray(needed + 1)
-        val written = bytes.usePinned { ffkmp_component_options(code, name, it.addressOf(0), bytes.size) }
+        val written = bytes.usePinned { ffkmp_component_options(code, cName, it.addressOf(0), bytes.size) }
         if (written < 0) throw FFmpegException(avError(written))
         return componentOptionList(bytes.decodeToString(0, minOf(written, needed)))
     }

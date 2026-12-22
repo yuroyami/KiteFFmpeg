@@ -269,10 +269,16 @@ class WebNestedDemandReadTest {
     }
 
     @Test fun negativeSizeAndNulLocationAreRejectedWithoutReading() {
-        for (source in listOf(Source(-1), Source().also { it.resolvedLocation = "https://example/a\u0000b" })) {
+        val nul = Source().also { it.resolvedLocation = "https://example/a\u0000b" }
+        for (source in listOf(Source(-1), nul)) {
             Bridge { source }.use { bridge ->
                 assertEquals(-2, nestedProbeStatus(bridge.open()))
-                assertIs<IllegalArgumentException>(bridge.nested.takeFailure())
+                val failure = bridge.nested.takeFailure()
+                if (source === nul) {
+                    assertIs<FFmpegError.InvalidArgument>(assertIs<FFmpegException>(failure).error)
+                } else {
+                    assertIs<IllegalArgumentException>(failure)
+                }
                 assertEquals(0, source.reads)
             }
             assertEquals(1, source.closed)

@@ -60,7 +60,7 @@ internal class NativeDeviceFrames private constructor(
             val sinkVar = arena.allocPointerTo<kc_filter_ctx>()
             val rc = like.withNative { frame ->
                 ffkmp_graph_build_video_hw(
-                    graphVar.ptr, srcVar.ptr, sinkVar.ptr, description, frame,
+                    graphVar.ptr, srcVar.ptr, sinkVar.ptr, description.forCArgument(), frame,
                     timeBase.num, timeBase.den, frameRate.num, frameRate.den,
                 )
             }

@@ -423,9 +423,9 @@ internal object Internals {
         FFmpegLog.deliver(level, component, message)
     }
 
-    internal fun hasDecoder(name: String) = checked { nativeHasDecoder(name) }
-    internal fun hasEncoder(name: String) = checked { nativeHasEncoder(name) }
-    internal fun hasFilter(name: String) = checked { nativeHasFilter(name) }
+    internal fun hasDecoder(name: String) = checked { nativeHasDecoder(name.forCArgument()) }
+    internal fun hasEncoder(name: String) = checked { nativeHasEncoder(name.forCArgument()) }
+    internal fun hasFilter(name: String) = checked { nativeHasFilter(name.forCArgument()) }
     internal fun liveHandles() = checked { nativeLiveHandles() }
     internal fun rescaleQ(value: Long, source: Rational, destination: Rational) = checked { nativeRescaleQ(value, source.num, source.den, destination.num, destination.den) }
     private val pixelFormatNames = arrayOfNulls<String>(FORMAT_NAMES)
@@ -436,11 +436,11 @@ internal object Internals {
         names.getOrNull(value) ?: checked { read() }?.also { if (value in names.indices) names[value] = it }
 
     internal fun pixelFormatName(value: Int) = formatName(pixelFormatNames, value) { nativePixelFormatName(value) }
-    internal fun pixelFormatValue(name: String) = checked { nativePixelFormatValue(name) }
+    internal fun pixelFormatValue(name: String) = checked { nativePixelFormatValue(name.forCArgument()) }
     internal fun sampleFormatName(value: Int) = formatName(sampleFormatNames, value) { nativeSampleFormatName(value) }
-    internal fun sampleFormatValue(name: String) = checked { nativeSampleFormatValue(name) }
+    internal fun sampleFormatValue(name: String) = checked { nativeSampleFormatValue(name.forCArgument()) }
     internal fun codecIdName(id: Int) = checked { nativeCodecIdName(id) }
-    internal fun codecIdByName(name: String) = checked { nativeCodecIdByName(name) }
+    internal fun codecIdByName(name: String) = checked { nativeCodecIdByName(name.forCArgument()) }
     internal fun findEncoderById(id: Int) = checked { nativeFindEncoderById(id) }
     internal fun codecName(token: Long): String? = checked { nativeCodecName(token) }
     internal fun strerror(code: Int) = checked { nativeStrerror(code) }
@@ -475,7 +475,9 @@ internal object Internals {
         values: Array<String>?,
         unusedKeysOut: Array<String?>?,
         interruptToken: Long = 0L,
-    ) = token("input open with options") { nativeFmtOpenInput2(path, keys, values, unusedKeysOut, interruptToken) }
+    ) = token("input open with options") {
+        nativeFmtOpenInput2(path.forCArgument(), keys?.forCArguments(), values?.forCArguments(), unusedKeysOut, interruptToken)
+    }
     internal fun fmtOpenInputIo(
         io: JniByteIo,
         seekable: Boolean,
@@ -489,11 +491,14 @@ internal object Internals {
         unusedKeysOut: Array<String?>?,
         interruptToken: Long = 0L,
     ) = token("custom io open") {
-        nativeFmtOpenInputIo(io, seekable, size, url, location, mimeType, opener, keys, values, unusedKeysOut, interruptToken)
+        nativeFmtOpenInputIo(
+            io, seekable, size, url?.forCArgument(), location, mimeType?.forCArgument(), opener,
+            keys?.forCArguments(), values?.forCArguments(), unusedKeysOut, interruptToken,
+        )
     }
     internal fun fmtNestedIoAvailable(): Boolean = checked { nativeFmtNestedIoAvailable() }
     internal fun fmtAllocOutputIo(cb: JniByteSink, format: String) =
-        token("custom io output") { nativeFmtAllocOutputIo(cb, format, cb.seekable) }
+        token("custom io output") { nativeFmtAllocOutputIo(cb, format.forCArgument(), cb.seekable) }
     internal fun fmtFreeOutputIo(token: Long) = checked { nativeFmtFreeOutputIo(token) }
     internal fun interruptNew() = token("interrupt cell") { nativeInterruptNew() }
     internal fun interruptRaise(token: Long) = checked { nativeInterruptRaise(token) }
@@ -505,7 +510,7 @@ internal object Internals {
     internal fun swrFree(token: Long) = checked { nativeSwrFree(token) }
     internal fun swrDefaultLayoutMask(channels: Int): Long = checked { nativeSwrDefaultLayoutMask(channels) }
     internal fun componentNames(kind: Int): String = checked { nativeComponentNames(kind) }
-    internal fun componentOptions(kind: Int, name: String): String? = checked { nativeComponentOptions(kind, name) }
+    internal fun componentOptions(kind: Int, name: String): String? = checked { nativeComponentOptions(kind, name.forCArgument()) }
     internal fun streamCopyIdentity(dstToken: Long, srcToken: Long) = checked { nativeStreamCopyIdentity(dstToken, srcToken) }
     internal fun streamSetSar(token: Long, sar: Rational) = checked { nativeStreamSetSar(token, sar.num, sar.den) }
     internal fun streamSetAvgFrameRate(token: Long, rate: Rational) = checked { nativeStreamSetAvgFrameRate(token, rate.num, rate.den) }
@@ -545,17 +550,17 @@ internal object Internals {
     /** The two answers of [fmtTakeTagChanges], `KC_TAGS_CONTAINER` and `KC_TAGS_STREAM` (#135). */
     internal const val TAGS_CONTAINER = 1
     internal const val TAGS_STREAM = 2
-    internal fun fmtSetOpt(token: Long, key: String, value: String?) = checked { nativeFmtSetOpt(token, key, value) }
+    internal fun fmtSetOpt(token: Long, key: String, value: String?) = checked { nativeFmtSetOpt(token, key.forCArgument(), value?.forCArgument()) }
     internal fun fmtStartTime(token: Long) = checked { nativeFmtStartTime(token) }
     internal fun fmtInputName(token: Long) = checked { nativeFmtInputName(token) ?: "" }
     internal fun fmtIsSeekable(token: Long) = checked { nativeFmtIsSeekable(token) }
     internal fun fmtSeekFile(token: Long, stream: Int, min: Long, target: Long, max: Long, flags: Int) = checked { nativeFmtSeekFile(token, stream, min, target, max, flags) }
     internal fun fmtMetadata(token: Long) = checked { nativeFmtMetadata(token) }
-    internal fun fmtAllocOutput(path: String?, format: String?) = token("output allocation") { nativeFmtAllocOutput(path, format) }
+    internal fun fmtAllocOutput(path: String?, format: String?) = token("output allocation") { nativeFmtAllocOutput(path?.forCArgument(), format?.forCArgument()) }
     /** Returns the close result: negative when the final flush or file close failed. */
     internal fun fmtFreeOutput(token: Long): Int = checked { nativeFmtFreeOutput(token) }
     internal fun fmtNewStream(format: Long, codec: Long = 0) = token("output stream allocation") { nativeFmtNewStream(format, codec) }
-    internal fun fmtIoOpen(token: Long, path: String) = checked { nativeFmtIoOpen(token, path) }
+    internal fun fmtIoOpen(token: Long, path: String) = checked { nativeFmtIoOpen(token, path.forCArgument()) }
     internal fun fmtAvoidNegativeTs(token: Long) = checked { nativeFmtAvoidNegativeTs(token) }
     internal fun fmtWriteHeader(token: Long) = checked { nativeFmtWriteHeader(token) }
     internal fun fmtWriteFrame(token: Long, packet: Long) = checked { nativeFmtWriteFrame(token, packet) }
@@ -614,18 +619,18 @@ internal object Internals {
     internal fun codecParCopyDisplayMatrix(destination: Long, source: Long) = checked { nativeCodecParCopyDisplayMatrix(destination, source) }
 
     internal fun findDecoderById(id: Int) = checked { nativeFindDecoderById(id) }
-    internal fun findDecoderByName(name: String) = checked { nativeFindDecoderByName(name) }
-    internal fun findEncoderByName(name: String) = checked { nativeFindEncoderByName(name) }
+    internal fun findDecoderByName(name: String) = checked { nativeFindDecoderByName(name.forCArgument()) }
+    internal fun findEncoderByName(name: String) = checked { nativeFindEncoderByName(name.forCArgument()) }
     internal fun codecId(token: Long) = checked { nativeCodecId(token) }
     internal fun codecRelease(token: Long) = checked { nativeCodecRelease(token) }
     internal fun codecCtxAlloc(codec: Long) = token("codec context allocation") { nativeCodecCtxAlloc(codec) }
     internal fun codecCtxFree(token: Long) = checked { nativeCodecCtxFree(token) }
     internal fun codecCtxFromPar(context: Long, parameters: Long) = checked { nativeCodecCtxFromPar(context, parameters) }
     internal fun codecCtxOpen(context: Long, codec: Long) = checked { nativeCodecCtxOpen(context, codec) }
-    internal fun codecCtxSetOpt(context: Long, key: String, value: String?) = checked { nativeCodecCtxSetOpt(context, key, value) }
+    internal fun codecCtxSetOpt(context: Long, key: String, value: String?) = checked { nativeCodecCtxSetOpt(context, key.forCArgument(), value?.forCArgument()) }
     internal fun codecCtxUseVideoToolbox(context: Long) = checked { nativeCodecCtxUseVideoToolbox(context) }
     internal fun codecCtxUseD3d11va(context: Long) = checked { nativeCodecCtxUseD3d11va(context) }
-    internal fun codecCtxUseHwDevice(context: Long, type: String) = checked { nativeCodecCtxUseHwDevice(context, type) }
+    internal fun codecCtxUseHwDevice(context: Long, type: String) = checked { nativeCodecCtxUseHwDevice(context, type.forCArgument()) }
     internal fun codecCtxUseVideoToolboxFrames(context: Long, swFormat: Int) = checked { nativeCodecCtxUseVideoToolboxFrames(context, swFormat) }
     internal fun codecCtxUseHwFrames(context: Long, like: Long) = checked { nativeCodecCtxUseHwFrames(context, like) }
     internal fun codecCtxAddFallback(context: Long, fallback: Long) = checked { nativeCodecCtxAddFallback(context, fallback) }
@@ -659,7 +664,7 @@ internal object Internals {
     internal fun subtitleRectText(token: Long, index: Int) = checked { nativeSubtitleRectText(token, index) }
     internal fun subtitleFree(token: Long) = checked { nativeSubtitleFree(token) }
     internal fun subtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, parToken: Long) =
-        token("subtitle converter") { nativeSubtitleConverterOpen(fmtToken, streamIndex, codec, parToken) }
+        token("subtitle converter") { nativeSubtitleConverterOpen(fmtToken, streamIndex, codec.forCArgument(), parToken) }
     internal fun subtitleConverterConvert(token: Long, inPacket: Long, outPacket: Long) =
         checked { nativeSubtitleConverterConvert(token, inPacket, outPacket) }
     internal fun subtitleConverterFree(token: Long) = checked { nativeSubtitleConverterFree(token) }
@@ -731,7 +736,7 @@ internal object Internals {
     internal fun frameFillAudio(token: Long, bytes: ByteArray) = checked { nativeFrameFillAudio(token, bytes) }
 
     internal fun graphBuildVideo(description: String, width: Int, height: Int, format: Int, timeBase: Rational, frameRate: Rational, sar: Rational, colorSpace: Int, colorRange: Int) = checked { nativeGraphBuildVideo(description, width, height, format, timeBase.num, timeBase.den, frameRate.num, frameRate.den, sar.num, sar.den, colorSpace, colorRange) }
-    internal fun graphBuildVideoHw(description: String, like: Long, timeBase: Rational, frameRate: Rational) = checked { nativeGraphBuildVideoHw(description, like, timeBase.num, timeBase.den, frameRate.num, frameRate.den) }
+    internal fun graphBuildVideoHw(description: String, like: Long, timeBase: Rational, frameRate: Rational) = checked { nativeGraphBuildVideoHw(description.forCArgument(), like, timeBase.num, timeBase.den, frameRate.num, frameRate.den) }
     internal fun graphBuildAudio(description: String?, rate: Int, format: Int, channels: Int, timeBase: Rational, outFormat: Int, outRate: Int, outChannels: Int, layoutMask: Long, outLayoutMask: Long) = checked { nativeGraphBuildAudio(description, rate, format, channels, timeBase.num, timeBase.den, outFormat, outRate, outChannels, layoutMask, outLayoutMask) }
     internal fun graphBuildVideoMulti(description: String, count: Int, widths: IntArray, heights: IntArray, formats: IntArray, tbns: IntArray, tbds: IntArray, frns: IntArray, frds: IntArray, sarns: IntArray, sards: IntArray, spaces: IntArray, ranges: IntArray) = checked { nativeGraphBuildVideoMulti(description, count, widths, heights, formats, tbns, tbds, frns, frds, sarns, sards, spaces, ranges) }
     internal fun graphBuildAudioMulti(description: String?, count: Int, rates: IntArray, formats: IntArray, channels: IntArray, tbns: IntArray, tbds: IntArray, outFormat: Int, outRate: Int, outChannels: Int, layoutMasks: LongArray, outLayoutMask: Long) = checked { nativeGraphBuildAudioMulti(description, count, rates, formats, channels, tbns, tbds, outFormat, outRate, outChannels, layoutMasks, outLayoutMask) }
@@ -765,6 +770,8 @@ internal object Internals {
     private const val JVM_OK = 0
     private const val JVM_UNSUPPORTED = -2
 }
+
+private fun Array<String>.forCArguments(): Array<String> = Array(size) { this[it].forCArgument() }
 
 internal class JniHandleException(message: String?) : RuntimeException(message)
 internal class JniNativeException(message: String?) : RuntimeException(message)

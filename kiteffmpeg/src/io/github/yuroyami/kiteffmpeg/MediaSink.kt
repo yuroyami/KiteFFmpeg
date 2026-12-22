@@ -45,6 +45,10 @@ public expect class MediaSink : AutoCloseable {
     /**
      * Container-level metadata tags (`title`, `artist`, `comment`, …). Call this before any
      * frame or packet is written, because the tags are stored in the header.
+     *
+     * A tag may hold any text. FFmpeg gets each key and value up to its first NUL character, with
+     * half of a surrogate pair, as from a text cut inside an emoji, replaced by U+FFFD. A tag
+     * whose key is then empty is left out.
      */
     @Throws(FFmpegException::class)
     public fun setMetadata(metadata: Map<String, String>)
@@ -56,7 +60,7 @@ public expect class MediaSink : AutoCloseable {
      * and video, counting the samples a stream skips at its start, or the first encoded frame when
      * that is earlier. A caller copying chapters from a [MediaSource] subtracts that time. For a
      * copy cut between keyframes it is the keyframe before the cut, not the cut itself. A chapter
-     * [Chapter.id] only has to be unique within the list.
+     * [Chapter.id] only has to be unique within the list. The tags follow the text rule of [setMetadata].
      */
     @Throws(FFmpegException::class)
     public fun setChapters(chapters: List<Chapter>)

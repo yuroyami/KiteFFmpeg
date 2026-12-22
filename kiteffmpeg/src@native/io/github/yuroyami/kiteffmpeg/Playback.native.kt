@@ -617,7 +617,7 @@ public actual class StreamDecoder internal constructor(
                 // Typed options through the existing av_opt_set funnel,
                 // between context creation and open, exactly where FFmpeg wants them.
                 options?.compile()?.forEach { (key, value) ->
-                    check0(ffkmp_codecctx_set_opt(codecCtx, key, value), "av_opt_set ('$key')")
+                    check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
                 }
             }
             if (hardware != null && Av1Route.applies(stream, hardware, decoder)) {
@@ -636,7 +636,7 @@ public actual class StreamDecoder internal constructor(
                         FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = null)),
                     )
             } else {
-                ffkmp_find_decoder_by_name(decoder.name)
+                ffkmp_find_decoder_by_name(decoder.name.forCArgument())
                     ?: throw FFmpegException(
                         FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = decoder)),
                     )
@@ -674,7 +674,7 @@ internal fun attachHardware(codecCtx: CPointer<kc_codec_ctx>, hardware: Hardware
         HardwareAccel.VideoToolbox -> checkAttach(ffkmp_codecctx_use_videotoolbox(codecCtx), "videotoolbox device attach")
         HardwareAccel.D3d11va -> checkAttach(ffkmp_codecctx_use_d3d11va(codecCtx), "d3d11va device attach")
         HardwareAccel.Cuda, HardwareAccel.Vaapi ->
-            checkAttach(ffkmp_codecctx_use_hw_device(codecCtx, hardware.name), "${hardware.name} device attach")
+            checkAttach(ffkmp_codecctx_use_hw_device(codecCtx, hardware.name.forCArgument()), "${hardware.name} device attach")
         else -> throw unattachableHardware(hardware)
     }
 }

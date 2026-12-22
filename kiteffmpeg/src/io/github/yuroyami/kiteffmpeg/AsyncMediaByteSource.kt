@@ -149,7 +149,5 @@ public suspend fun <T : AsyncCloseable, R> T.useAsync(block: suspend (T) -> R): 
  * that holds a NUL character is refused, as [MediaByteSource.location] is.
  */
 internal fun AsyncMediaByteSource.openedLocation(): String? {
-    val location = location?.takeIf { it.isNotEmpty() } ?: return null
-    require('\u0000' !in location) { "a byte source's location cannot hold a NUL character" }
-    return location
+    return location?.takeIf { it.isNotEmpty() }?.forCArgument()
 }

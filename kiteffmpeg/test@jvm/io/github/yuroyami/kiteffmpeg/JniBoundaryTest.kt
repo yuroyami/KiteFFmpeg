@@ -78,25 +78,13 @@ class JniBoundaryTest {
         val embeddedNul = assertFailsWith<FFmpegException> {
             FFmpeg.hasDecoder("mpeg4\u0000ignored")
         }
-        assertIs<FFmpegError.Internal>(embeddedNul.error)
-        assertTrue("embedded NUL" in embeddedNul.error.message)
-
-        listOf(
-            String(charArrayOf('\uD83E')),
-            String(charArrayOf('\uDE81')),
-        ).forEach { malformed ->
-            val unpairedSurrogate = assertFailsWith<FFmpegException> {
-                FFmpeg.hasFilter(malformed)
-            }
-            assertIs<FFmpegError.Internal>(unpairedSurrogate.error)
-            assertTrue("unpaired UTF-16 surrogate" in unpairedSurrogate.error.message)
-        }
-
+        assertIs<FFmpegError.InvalidArgument>(embeddedNul.error)
         val malformedPath = assertFailsWith<FFmpegException> {
             Internals.fmtAllocOutput("bad\u0000path.mp4", "mp4")
         }
-        assertIs<FFmpegError.Internal>(malformedPath.error)
+        assertIs<FFmpegError.InvalidArgument>(malformedPath.error)
 
+        // The caller of fmtSetMetadata repairs the text, so here the check in C is the only one.
         val output = contractOutputPath("mkv")
         val format = Internals.fmtAllocOutput(output, "matroska")
         try {
@@ -104,6 +92,13 @@ class JniBoundaryTest {
                 Internals.fmtSetMetadata(format, "bad\u0000key", "non-null-value")
             }
             assertIs<FFmpegError.Internal>(malformedKey.error)
+            assertTrue("embedded NUL" in malformedKey.error.message)
+
+            for (half in listOf("\uD83E", "\uDE81")) {
+                val unpairedSurrogate = assertFailsWith<FFmpegException> { Internals.fmtSetMetadata(format, "title", half) }
+                assertIs<FFmpegError.Internal>(unpairedSurrogate.error)
+                assertTrue("unpaired UTF-16 surrogate" in unpairedSurrogate.error.message)
+            }
         } finally {
             Internals.fmtFreeOutput(format)
             deleteContractPath(output)

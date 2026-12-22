@@ -580,7 +580,7 @@ public actual class MediaSource internal constructor(
         withLoggedReason {
             memScoped {
                 val slot = alloc<CPointerVar<kc_subtitle_converter>>()
-                val rc = ffkmp_subtitle_converter_open(ctx, stream.index, codec.name, outPar, slot.ptr)
+                val rc = ffkmp_subtitle_converter_open(ctx, stream.index, codec.name.forCArgument(), outPar, slot.ptr)
                 if (rc < 0) throw subtitleConversionFailure(rc, stream, codec, ::avError)
                 slot.value ?: throw FFmpegException(FFmpegError.Internal("the subtitle converter open returned no converter"))
             }
@@ -970,23 +970,25 @@ internal fun openMediaSource(
     options: Map<String, String> = emptyMap(),
     interrupt: CPointer<kc_interrupt>? = null,
 ): MediaSource {
+    val cPath = path.forCArgument()
+    val pairs = options.entries.map { (key, value) -> key.forCArgument() to value.forCArgument() }
     val arena = Arena()
     val ctxVar = arena.allocPointerTo<kc_fmt_ctx>()
     var unusedKeys: List<String> = emptyList()
     val openRc = if (options.isEmpty() && interrupt == null) {
-        ffkmp_fmt_open_input(ctxVar.ptr, path)
+        ffkmp_fmt_open_input(ctxVar.ptr, cPath)
     } else {
         // Pairs applied between allocation and open; the unconsumed remainder comes back
         // as an OWNED dictionary this block walks and frees before anything can throw past it.
         memScoped {
             val keys = allocArray<CPointerVar<ByteVar>>(options.size)
             val values = allocArray<CPointerVar<ByteVar>>(options.size)
-            options.entries.forEachIndexed { index, (key, value) ->
+            pairs.forEachIndexed { index, (key, value) ->
                 keys[index] = key.cstr.ptr
                 values[index] = value.cstr.ptr
             }
             val unusedVar = allocPointerTo<ffmpeg.kc_dict>()
-            val rc = ffkmp_fmt_open_input2(ctxVar.ptr, path, keys, values, options.size, unusedVar.ptr, interrupt)
+            val rc = ffkmp_fmt_open_input2(ctxVar.ptr, cPath, keys, values, options.size, unusedVar.ptr, interrupt)
             if (rc >= 0) {
                 val dict = unusedVar.value
                 if (dict != null) {
@@ -1324,8 +1326,8 @@ internal fun openMediaSourceIo(
             val keys = allocArray<CPointerVar<ByteVar>>(n)
             val values = allocArray<CPointerVar<ByteVar>>(n)
             options.entries.forEachIndexed { index, (key, value) ->
-                keys[index] = key.cstr.ptr
-                values[index] = value.cstr.ptr
+                keys[index] = key.forCArgument().cstr.ptr
+                values[index] = value.forCArgument().cstr.ptr
             }
             val unusedVar = allocPointerTo<ffmpeg.kc_dict>()
             // Copied by the C side, so it may live in this scope; the StableRef behind it may not.
@@ -1347,9 +1349,9 @@ internal fun openMediaSourceIo(
                 if (canSeek) byteSourceSeek else null,
                 byteSourceTags,
                 total,
-                url,
+                url?.forCArgument(),
                 location,
-                mimeType,
+                mimeType?.forCArgument(),
                 opener?.ptr,
                 keys, values, n, unusedVar.ptr, interrupt,
             )

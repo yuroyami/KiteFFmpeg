@@ -55,7 +55,7 @@ private val byteSinkSeek = staticCFunction { opaque: COpaquePointer?, offset: Lo
 internal fun allocOutputIo(state: ByteSinkState, format: String): CPointer<kc_fmt_ctx> = memScoped {
     val slot = allocPointerTo<kc_fmt_ctx>()
     val rc = ffkmp_fmt_alloc_output_io(
-        slot.ptr, format, state.ref.asCPointer(), byteSinkWrite, if (state.bridge.seekable) byteSinkSeek else null,
+        slot.ptr, format.forCArgument(), state.ref.asCPointer(), byteSinkWrite, if (state.bridge.seekable) byteSinkSeek else null,
     )
     if (rc < 0) throw FFmpegException(avError(rc))
     slot.value ?: throw FFmpegException(FFmpegError.Internal("the output open returned no context"))
