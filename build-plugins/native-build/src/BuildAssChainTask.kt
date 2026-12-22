@@ -29,9 +29,6 @@ open class BuildAssChainTask : BuildStep() {
 
     val target = Property<TargetTriple>("target")
 
-    /** One combined pin: bumping any vendored checkout means bumping this, which rebuilds. */
-    val sourceRefs = Property<String>("sourceRefs")
-
     val vendorDir = DirectoryProperty()
 
     /**
@@ -81,35 +78,11 @@ open class BuildAssChainTask : BuildStep() {
                 runIn("ass-chain", build, listOf(ninja, "install"), env)
             }
 
-            // -Dbin=false: fribidi's command-line tools are no use to a static chain anywhere, and
-            // on mingw they are actively fatal, failing to link `fribidi.exe` and taking the whole
-            // build with them long after libfribidi.a itself was fine.
-            mesonBuild("fribidi", listOf("-Ddocs=false", "-Dtests=false", "-Dbin=false"))
+            mesonBuild("fribidi", FRIBIDI_OPTIONS)
             // freetype first WITHOUT harfbuzz: the two reference each other, and libass'
             // shaping needs harfbuzz-with-freetype, not the reverse.
-            mesonBuild(
-                "freetype",
-                listOf(
-                    "-Dharfbuzz=disabled", "-Dbrotli=disabled", "-Dbzip2=disabled",
-                    "-Dpng=disabled", "-Dtests=disabled",
-                    // FreeType 2.15 links Apple's libhvf when the SDK has it, and the Xcode 27
-                    // SDKs do. A consumer's link would have to name it, and macOS 12 and iOS 15
-                    // do not carry it.
-                    "-Dhvf=disabled",
-                    // mingw takes freetype's own bundled zlib. The system one is present in the
-                    // msys2 package, but meson resolves it to a WRAPDB SUBPROJECT that ships its
-                    // own `zlib1.rc`, which drags a second file through the resource compiler for
-                    // no gain. 'internal' is freetype's vendored copy and needs neither.
-                    if (target == TargetTriple.MingwX64) "-Dzlib=internal" else "-Dzlib=system",
-                ),
-            )
-            mesonBuild(
-                "harfbuzz",
-                listOf(
-                    "--auto-features=disabled", "-Dfreetype=enabled",
-                    "-Dtests=disabled", "-Ddocs=disabled", "-Dutilities=disabled",
-                ),
-            )
+            mesonBuild("freetype", freetypeOptions(target))
+            mesonBuild("harfbuzz", HARFBUZZ_OPTIONS)
 
             buildLibass(target, vendor, scratch, install, env)
 
@@ -138,7 +111,7 @@ open class BuildAssChainTask : BuildStep() {
                     pc.readText().replace(Regex("^prefix=.*$", RegexOption.MULTILINE)) { "prefix=\${pcfiledir}/../.." },
                 )
             }
-            logger.lifecycle("[KiteFFmpeg] ass chain (${sourceRefs.get()}) for ${target.dirName} installed into $output")
+            logger.lifecycle("[KiteFFmpeg] ass chain (${releases()}) for ${target.dirName} installed into $output")
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
@@ -160,19 +133,10 @@ open class BuildAssChainTask : BuildStep() {
         // published Android adapter (#191). The meson members build with --buildtype release.
         val fullEnv = env + toolchainEnv(target, scratch) + ("CFLAGS" to LIBASS_CFLAGS)
         runIn("ass-chain", source, listOf("autoreconf", "-ivf"), fullEnv)
-        val configure = mutableListOf(
+        val configure = listOf(
             source.resolve("configure").absolutePath,
             "--prefix=${install.absolutePath}",
-            "--enable-static", "--disable-shared",
-            "--disable-fontconfig",
-        )
-        if (target.isAndroid || target.isPortableDesktop) {
-            // No system font provider is reachable here. On Android fonts arrive through
-            // ass_add_font, and the Linux/Windows chain deliberately carries no fontconfig
-            // (see the class KDoc), so the same escape hatch applies for the same reason.
-            configure += "--disable-require-system-font-provider"
-        }
-        hostTripleFor(target)?.let { configure += "--host=$it" }
+        ) + libassOptions(target) + listOfNotNull(hostTripleFor(target)?.let { "--host=$it" })
         val build = scratch.resolve("build-libass").also(File::mkdirs)
         runIn("ass-chain", build, configure, fullEnv)
         runIn("ass-chain", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), fullEnv)
@@ -508,8 +472,63 @@ ${windres?.let { "                windres = '$it'\n" } ?: ""}
         /** Where under the install's `lib/kiteffmpeg` the applied libass patches are listed. */
         const val LIBASS_PATCH_EVIDENCE = "libass-patches.txt"
 
-        /** The chain this repo builds by default; mpv-android ships the same series. */
-        const val DEFAULT_SOURCE_REFS = "fribidi-1.0.18 freetype-2.15.0 harfbuzz-15.2.0 libass-0.17.5"
+        /**
+         * fribidi's meson options. `-Dbin=false`: its command-line tools are no use to a static
+         * chain anywhere, and on mingw they fail to link `fribidi.exe` and take the whole build with
+         * them, long after libfribidi.a itself was fine.
+         */
+        val FRIBIDI_OPTIONS: List<String> = listOf("-Ddocs=false", "-Dtests=false", "-Dbin=false")
+
+        /** harfbuzz's meson options. */
+        val HARFBUZZ_OPTIONS: List<String> = listOf(
+            "--auto-features=disabled", "-Dfreetype=enabled",
+            "-Dtests=disabled", "-Ddocs=disabled", "-Dutilities=disabled",
+        )
+
+        /** freetype's meson options that every target takes, the web included. */
+        val FREETYPE_OPTIONS: List<String> = listOf(
+            "-Dharfbuzz=disabled", "-Dbrotli=disabled", "-Dbzip2=disabled", "-Dpng=disabled", "-Dtests=disabled",
+        )
+
+        /** freetype's meson options for [target]. */
+        fun freetypeOptions(target: TargetTriple): List<String> = FREETYPE_OPTIONS + listOf(
+            // FreeType 2.15 links Apple's libhvf when the SDK has it, and the Xcode 27 SDKs do. A
+            // consumer's link would have to name it, and macOS 12 and iOS 15 do not carry it.
+            "-Dhvf=disabled",
+            // mingw takes freetype's own bundled zlib. The system one is present in the msys2
+            // package, but meson resolves it to a WRAPDB SUBPROJECT that ships its own `zlib1.rc`,
+            // which drags a second file through the resource compiler for no gain. 'internal' is
+            // freetype's vendored copy and needs neither.
+            if (target == TargetTriple.MingwX64) "-Dzlib=internal" else "-Dzlib=system",
+        )
+
+        /** libass's configure options for [target], without the paths and the host triple. */
+        fun libassOptions(target: TargetTriple): List<String> = listOfNotNull(
+            "--enable-static", "--disable-shared",
+            "--disable-fontconfig",
+            // No system font provider is reachable on these. On Android fonts arrive through
+            // ass_add_font, and the Linux/Windows chain deliberately carries no fontconfig (see the
+            // class KDoc), so the same escape hatch applies for the same reason.
+            "--disable-require-system-font-provider".takeIf { target.isAndroid || target.isPortableDesktop },
+        )
+
+        /** What the bake record names of the build for [target], so a changed option bakes again (#455). */
+        fun recipe(target: TargetTriple): List<String> = named("fribidi", FRIBIDI_OPTIONS) +
+            named("freetype", freetypeOptions(target)) +
+            named("harfbuzz", HARFBUZZ_OPTIONS) +
+            named("libass", libassOptions(target) + "CFLAGS=$LIBASS_CFLAGS")
+
+        /** The [options] of one library of the chain, as the bake record names them. */
+        internal fun named(library: String, options: List<String>): List<String> = options.map { "$library $it" }
+
+        /**
+         * The releases of the chain as the bake record names them, `<name>=<tag>@<commit>`.
+         * `scripts/package-ass-chain.sh` reads them into the CHAIN.txt of a zip.
+         */
+        fun recordedSources(): List<String> = SOURCES.map { "${it.name}=${it.tag}@${it.commit}" }
+
+        /** The releases of the chain for a log line. */
+        internal fun releases(): String = SOURCES.joinToString(" ") { "${it.name} ${it.tag}" }
 
         /**
          * The four checkouts under `vendor/`, each named by its directory, with the tag

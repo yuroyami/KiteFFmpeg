@@ -239,6 +239,9 @@ open class BuildFFmpegWasmTask : BuildStep() {
     }
 
     companion object {
+        /** What the bake record names of the build of [variant]: its configure line, with a fixed prefix (#455). */
+        fun recipe(variant: String): List<String> = BuildFFmpegWasmTask().configureArgs(variant, Path.of("/install"))
+
         val VARIANTS = listOf("base", "simd", "mt")
 
         /**

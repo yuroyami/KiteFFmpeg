@@ -45,20 +45,21 @@ open class BuildDav1dTask : BuildStep() {
         try {
             val build = scratch.resolve("build")
             val install = scratch.resolve("install")
-            val setup = mutableListOf(
+            val setup = listOf(
                 meson, "setup", build.absolutePath, source.absolutePath,
                 "--prefix", install.absolutePath,
                 "--libdir", "lib",
                 "--buildtype", "release",
                 "--default-library", "static",
-                "-Denable_tools=false", "-Denable_tests=false", "-Denable_examples=false",
+            ) + MESON_OPTIONS
+            val withCross = setup + listOfNotNull(
+                MesonCrossFile.write(target, scratch) { logger.lifecycle("[KiteFFmpeg dav1d] $it") }
+                    ?.let { "--cross-file=${it.absolutePath}" },
             )
-            MesonCrossFile.write(target, scratch) { logger.lifecycle("[KiteFFmpeg dav1d] $it") }
-                ?.let { setup += listOf("--cross-file", it.absolutePath) }
             // The macOS floor rides the environment rather than c_args, because a -Dc_args on the
             // command line would replace the Intel cross file's own c_args and drop its -arch.
             val env = BuildFFmpegTask.macosDeploymentEnv(target)
-            runIn("dav1d", source, setup, env)
+            runIn("dav1d", source, withCross, env)
             runIn("dav1d", build, listOf(ninja), env)
             runIn("dav1d", build, listOf(ninja, "install"), env)
 
@@ -92,6 +93,9 @@ open class BuildDav1dTask : BuildStep() {
 
         /** The commit [DEFAULT_SOURCE_REF] names upstream, read with `git ls-remote` on 2026-11-26. */
         const val DEFAULT_SOURCE_COMMIT = "6c7bee685677fd997a431302be4fea8ea4017606"
+
+        /** The meson options that decide what the library holds. The bake record names them, so a change bakes again (#455). */
+        val MESON_OPTIONS: List<String> = listOf("-Denable_tools=false", "-Denable_tests=false", "-Denable_examples=false")
 
         /** Where dav1d's tags are cloned from. */
         const val SOURCE_URL = "https://code.videolan.org/videolan/dav1d.git"

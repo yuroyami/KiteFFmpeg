@@ -40,6 +40,13 @@ internal fun which(tool: String): String? =
         .firstOrNull { it.isFile && it.canExecute() }
         ?.absolutePath
 
+/**
+ * The first line of `emcc --version`, which the record of each web bake names, so that no module links
+ * object files of two compilers (#455). A record never holds the answer of a machine without emcc.
+ */
+internal fun emccVersionLine(): String =
+    which("emcc")?.let { captureOutput(listOf(it, "--version")).lineSequence().first().trim() } ?: "not found"
+
 /** The folder of an Apple SDK, from `xcrun`, so the path follows the installed Xcode. */
 internal fun xcrunSdkPath(sdkName: String): String {
     val path = captureOutput(listOf("xcrun", "--sdk", sdkName, "--show-sdk-path")).trim()

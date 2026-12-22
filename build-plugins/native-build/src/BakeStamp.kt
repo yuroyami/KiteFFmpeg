@@ -24,16 +24,16 @@ object BakeStamp {
     /**
      * True when [outputDir] holds every one of [requiredFiles] and its record equals [inputs].
      *
-     * A tree that has its files but no record was made before the record existed. When
-     * [reuseUnrecorded] is true, it is reused, because a rebuild takes a long time. A dependency
-     * tree passes false, because nothing then says which release it holds (#300).
+     * A tree that has its files but no record is not current, because nothing says which release and
+     * which recipe it holds (#300, #455). Only the native FFmpeg tree passes [reuseUnrecorded]: its
+     * configure record is compared with the recipe on its own, and a rebuild takes a long time.
      */
     fun isCurrent(
         outputDir: File,
         inputs: String,
         requiredFiles: List<String>,
         label: String,
-        reuseUnrecorded: Boolean = true,
+        reuseUnrecorded: Boolean = false,
     ): Boolean {
         if (requiredFiles.any { !outputDir.resolve(it).isFile }) return false
         val stamp = outputDir.resolve(FILE_NAME)

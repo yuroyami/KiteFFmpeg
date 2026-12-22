@@ -88,8 +88,10 @@ compares the libraries outside FFmpeg that configure enabled with the list that
 differ, for example after an NDK or a toolchain update. It records them in
 `lib/kiteffmpeg/ffmpeg-external-libraries.txt`.
 
-A command skips its build when the tree already matches the recipe. A tree that was built before the
-build kept a record of its inputs is reused as it is. Delete the tree to build it again.
+A command skips its build when the tree already matches the recipe. An FFmpeg tree for a native target
+that was built before the build kept a record of its inputs is reused as it is. Delete the tree to
+build it again. Every other tree without a record is built again: the bundled libraries, the libass
+chain and the web trees.
 
 To build a missing LGPL tree during a normal build, set `KITEFFMPEG_AUTO_BAKE=true`.
 

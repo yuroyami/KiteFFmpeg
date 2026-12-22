@@ -332,7 +332,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'
@@ -428,7 +428,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'

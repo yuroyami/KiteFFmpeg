@@ -76,7 +76,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: native-libs/lgpl/wasm32
-        key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-7.0.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+        key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-7.0.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
     - name: Build the web FFmpeg from the cloned source
       if: steps.ffmpeg-web.outputs.cache-hit != 'true'
       shell: bash

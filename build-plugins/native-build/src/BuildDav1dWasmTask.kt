@@ -62,9 +62,7 @@ open class BuildDav1dWasmTask : BuildStep() {
                     "--buildtype", "release",
                     "--default-library", "static",
                     "--cross-file", cross.absolutePath,
-                    "-Denable_tools=false", "-Denable_tests=false", "-Denable_examples=false",
-                    "-Denable_asm=false",
-                ),
+                ) + MESON_OPTIONS,
             )
             runIn("dav1d wasm", build, listOf(ninja))
             runIn("dav1d wasm", build, listOf(ninja, "install"))
@@ -88,6 +86,12 @@ open class BuildDav1dWasmTask : BuildStep() {
     companion object {
         /** The record of the applied patches, beside the library, as the libass chain keeps its own. */
         const val PATCH_EVIDENCE: String = "dav1d-patches.txt"
+
+        /** The options of the native dav1d, without its assembly, which wasm32 has none of. */
+        val MESON_OPTIONS: List<String> = BuildDav1dTask.MESON_OPTIONS + "-Denable_asm=false"
+
+        /** What the bake record names of the build (#455): the options and the cross file. */
+        val RECIPE: List<String> = MESON_OPTIONS + crossFile("emcc", "emar", "emranlib").lines().filter { it.isNotBlank() }
 
         /** The meson cross file for emscripten, as [BuildAssChainWasmTask] writes its own. */
         fun crossFile(emcc: String, emar: String, emranlib: String): String =

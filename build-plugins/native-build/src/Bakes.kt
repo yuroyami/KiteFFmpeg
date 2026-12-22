@@ -100,7 +100,7 @@ object Bakes {
         }
         val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" +
             StaticLinkFlags.bundledArchives(target).map { "lib/$it" }
-        if (stale == null && BakeStamp.isCurrent(output, inputs, required, "the FFmpeg tree of ${target.dirName}")) return
+        if (stale == null && BakeStamp.isCurrent(output, inputs, required, "the FFmpeg tree of ${target.dirName}", reuseUnrecorded = true)) return
         stale?.let { BuildLog.lifecycle("[KiteFFmpeg] baking FFmpeg for ${target.dirName}: $it") }
         ensureKonanSysroot(target.konanTargetName, kotlinVersion)
         task.run()
@@ -139,11 +139,11 @@ object Bakes {
         repoRoot.resolve("native-libs/deps/${target.dirName}/$name")
 
     /**
-     * Runs [build] unless the dependency tree in [output] is current, then records [inputs]. A tree
+     * Runs [build] unless the tree in [output] is current, then records [inputs]. A tree
      * without a record is built again, because nothing says which release it holds (#300).
      */
     private fun bakeDependency(output: File, inputs: String, required: List<String>, label: String, build: () -> Unit) {
-        if (BakeStamp.isCurrent(output, inputs, required, label, reuseUnrecorded = false)) return
+        if (BakeStamp.isCurrent(output, inputs, required, label)) return
         build()
         BakeStamp.record(output, inputs)
     }
@@ -169,7 +169,7 @@ object Bakes {
             outputDir.set(dependencyTree(repoRoot, target, "dav1d"))
         }
         val output = task.outputDir.get().asFile
-        val inputs = BakeStamp.inputs(task.name, listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + floors(target))
+        val inputs = BakeStamp.inputs(task.name, listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + BuildDav1dTask.MESON_OPTIONS + floors(target))
         bakeDependency(output, inputs, listOf("lib/libdav1d.a", "include/dav1d/dav1d.h"), "dav1d for ${target.dirName}") { build { task.run() } }
     }
 
@@ -247,47 +247,62 @@ object Bakes {
         bakeDependency(output, inputs, required, "libvpx for ${target.dirName}") { build { task.run() } }
     }
 
-    fun assChain(repoRoot: File, target: TargetTriple, kotlinVersion: String = KOTLIN_VERSION) {
+    fun assChain(repoRoot: File, target: TargetTriple, kotlinVersion: String = KOTLIN_VERSION) =
+        assChain(repoRoot, target, buildStep(target, kotlinVersion))
+
+    /** Bakes the libass chain of [target], with [build] as the step that builds it. */
+    internal fun assChain(repoRoot: File, target: TargetTriple, build: (run: () -> Unit) -> Unit) {
         val task = BuildAssChainTask().apply {
             name = "buildAssChainFor${target.commandSuffix}"
             this.target.set(target)
-            sourceRefs.set(BuildAssChainTask.DEFAULT_SOURCE_REFS)
             vendorDir.set(repoRoot.resolve("vendor"))
             sourcePatches.from(patches(repoRoot, "libass"))
-            outputDir.set(repoRoot.resolve("native-libs/deps/${target.dirName}/ass-chain"))
+            outputDir.set(dependencyTree(repoRoot, target, "ass-chain"))
         }
-        val output = task.outputDir.get().asFile
-        val inputs = BakeStamp.inputs(task.name, listOf(target.dirName, task.sourceRefs.get()) + floors(target), task.sourcePatches.files)
-        if (BakeStamp.isCurrent(output, inputs, ASS_CHAIN_LIBS, "the libass chain of ${target.dirName}")) return
-        ensureKonanSysroot(target.konanTargetName, kotlinVersion)
-        task.run()
-        BakeStamp.record(output, inputs)
+        val inputs = BakeStamp.inputs(
+            task.name,
+            listOf(target.dirName) + BuildAssChainTask.recordedSources() + BuildAssChainTask.recipe(target) + floors(target),
+            task.sourcePatches.files,
+        )
+        bakeDependency(task.outputDir.get().asFile, inputs, ASS_CHAIN_LIBS, "the libass chain of ${target.dirName}") {
+            build { task.run() }
+        }
     }
 
-    fun assChainWasm(repoRoot: File) {
+    /** Bakes the web libass chain, with the compiler that [emcc] names and [build] as the step that builds it. */
+    fun assChainWasm(repoRoot: File, emcc: String = emccVersionLine(), build: (run: () -> Unit) -> Unit = { it() }) {
         val task = BuildAssChainWasmTask().apply {
             name = "buildAssChainForWasm32"
-            sourceRefs.set(BuildAssChainTask.DEFAULT_SOURCE_REFS)
             vendorDir.set(repoRoot.resolve("vendor"))
             sourcePatches.from(patches(repoRoot, "libass"))
             outputDir.set(repoRoot.resolve("native-libs/deps/wasm32/ass-chain"))
         }
-        val output = task.outputDir.get().asFile
-        val inputs = BakeStamp.inputs(task.name, listOf(task.sourceRefs.get()), task.sourcePatches.files)
-        if (BakeStamp.isCurrent(output, inputs, ASS_CHAIN_LIBS, "the web libass chain")) return
-        task.run()
-        BakeStamp.record(output, inputs)
+        val inputs = BakeStamp.inputs(
+            task.name,
+            BuildAssChainTask.recordedSources() + BuildAssChainWasmTask.RECIPE + emccValue(emcc),
+            task.sourcePatches.files,
+        )
+        bakeDependency(task.outputDir.get().asFile, inputs, ASS_CHAIN_LIBS, "the web libass chain") { build { task.run() } }
     }
 
-    /** The single-threaded wasm dav1d that the `base` web FFmpeg tree links (#211). */
-    fun dav1dWasm(repoRoot: File) {
+    /**
+     * The single-threaded wasm dav1d that the `base` web FFmpeg tree links (#211), with the compiler
+     * that [emcc] names and [build] as the step that builds it.
+     */
+    fun dav1dWasm(repoRoot: File, emcc: String = emccVersionLine(), build: (run: () -> Unit) -> Unit = { it() }) {
         val task = dav1dWasmTask(repoRoot)
-        val output = task.outputDir.get().asFile
-        val inputs = BakeStamp.inputs(task.name, listOf(task.sourceRef.get(), task.sourceCommit.get()), task.sourcePatches.files)
-        if (BakeStamp.isCurrent(output, inputs, listOf("lib/libdav1d.a", "include/dav1d/dav1d.h"), "the web dav1d")) return
-        task.run()
-        BakeStamp.record(output, inputs)
+        val inputs = BakeStamp.inputs(task.name, dav1dWasmValues(task) + emccValue(emcc), task.sourcePatches.files)
+        bakeDependency(
+            task.outputDir.get().asFile, inputs, listOf("lib/libdav1d.a", "include/dav1d/dav1d.h"), "the web dav1d",
+        ) { build { task.run() } }
     }
+
+    /** What makes one web dav1d differ from another, beside its patches and its compiler. */
+    private fun dav1dWasmValues(task: BuildDav1dWasmTask): List<String> =
+        listOf("dav1d=${task.sourceRef.get()}@${task.sourceCommit.get()}") + BuildDav1dWasmTask.RECIPE.map { "dav1d $it" }
+
+    /** The compiler of a web build in its bake record. `scripts/package-ass-chain.sh` reads it into CHAIN.txt. */
+    private fun emccValue(line: String): String = "emcc=$line"
 
     private fun dav1dWasmTask(repoRoot: File): BuildDav1dWasmTask = BuildDav1dWasmTask().apply {
         name = "buildDav1dForWasm32"
@@ -299,10 +314,16 @@ object Bakes {
     }
 
     /**
-     * The web FFmpeg tree of one [variant]: `base`, `simd` or `mt`. A stale `base` tree bakes dav1d
-     * first. A current one needs no dav1d, so a tree restored from a cache links without it.
+     * The web FFmpeg tree of one [variant]: `base`, `simd` or `mt`, with the compiler that [emcc] names
+     * and [build] as the step that builds it. A stale `base` tree bakes dav1d first. A current one needs
+     * no dav1d, so a tree restored from a cache links without it.
      */
-    fun ffmpegWasm(repoRoot: File, variant: String) {
+    fun ffmpegWasm(
+        repoRoot: File,
+        variant: String,
+        emcc: String = emccVersionLine(),
+        build: (run: () -> Unit) -> Unit = { it() },
+    ) {
         val takesDav1d = BuildFFmpegWasmTask.takesDav1d(variant)
         val task = BuildFFmpegWasmTask().apply {
             name = "buildFFmpegForWasm" + if (variant == "base") "" else variant.replaceFirstChar(Char::uppercase)
@@ -317,21 +338,20 @@ object Bakes {
             dav1dDir.set(repoRoot.resolve("native-libs/deps/wasm32/dav1d"))
             outputDir.set(wasmTree(repoRoot, variant))
         }
-        val output = task.outputDir.get().asFile
-        // A new dav1d tag or patch rebuilds the tree that carries dav1d.
+        // A new dav1d release, option or patch rebuilds the tree that carries dav1d.
         val dav1d = if (takesDav1d) dav1dWasmTask(repoRoot) else null
         val inputs = BakeStamp.inputs(
             task.name,
-            listOf(variant, task.sourceRef.get(), task.sourceCommit.get()) +
-                listOfNotNull(dav1d?.let { "dav1d=${it.sourceRef.get()}@${it.sourceCommit.get()}" }),
+            listOf(variant, task.sourceRef.get(), task.sourceCommit.get()) + BuildFFmpegWasmTask.recipe(variant) +
+                dav1d?.let(::dav1dWasmValues).orEmpty() + emccValue(emcc),
             task.sourcePatches.files + dav1d?.sourcePatches?.files.orEmpty(),
         )
         val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" +
             listOfNotNull("lib/libdav1d.a".takeIf { takesDav1d })
-        if (BakeStamp.isCurrent(output, inputs, required, "the web FFmpeg tree ($variant)")) return
-        if (takesDav1d) dav1dWasm(repoRoot)
-        task.run()
-        BakeStamp.record(output, inputs)
+        bakeDependency(task.outputDir.get().asFile, inputs, required, "the web FFmpeg tree ($variant)") {
+            if (takesDav1d) dav1dWasm(repoRoot, emcc, build)
+            build { task.run() }
+        }
     }
 
     fun wasmTree(repoRoot: File, variant: String = "base"): File =

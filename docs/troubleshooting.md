@@ -93,7 +93,7 @@ packaging does not consult a vendor build log. On success, the verified install 
 sibling staging directory and replaces the output. On failure, the old output remains and the
 retained scratch path is printed for diagnosis.
 
-**4. When a build runs again.** A bake writes a record of its inputs, `.kiteffmpeg-bake-inputs.txt`, into its output tree. It runs again when the tree misses a required file, when the configure record no longer matches the recipe of this checkout, or when the input record differs: the target, the pinned tag and commit, the patches, the deployment floors, or the self-contained switch. Otherwise it prints that the tree is up to date. A tree without an input record, such as one built before the record existed, is reused. To force a rebuild, delete its output directory.
+**4. When a build runs again.** A bake writes a record of its inputs, `.kiteffmpeg-bake-inputs.txt`, into its output tree. It runs again when the tree misses a required file, when the configure record no longer matches the recipe of this checkout, or when the input record differs: the target, the pinned tag and commit, the build options, the patches, the deployment floors, or the emscripten version of a web tree. Otherwise it prints that the tree is up to date. A native FFmpeg tree without an input record, such as one built before the record existed, is reused. Every other tree without one is built again. To force a rebuild, delete its output directory.
 
 ## Android: "Android NDK not found"
 

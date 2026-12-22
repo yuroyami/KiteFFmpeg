@@ -19,9 +19,6 @@ import java.nio.file.Files
  */
 open class BuildAssChainWasmTask : BuildStep() {
 
-    /** One combined pin: bumping any vendored checkout means bumping this, which rebuilds. */
-    val sourceRefs = Property<String>("sourceRefs")
-
     val vendorDir = DirectoryProperty()
 
     /** The patches from `native/patches/libass`, applied to libass as [BuildAssChainTask] applies them. */
@@ -44,31 +41,7 @@ open class BuildAssChainWasmTask : BuildStep() {
             val install = scratch.resolve("install")
             val pkgconfig = install.resolve("lib/pkgconfig")
             val cross = scratch.resolve("emscripten.cross").apply {
-                writeText(
-                    """
-                    [binaries]
-                    c = '$emcc'
-                    cpp = '$emxx'
-                    ar = '$emar'
-                    ranlib = '$emranlib'
-                    strip = '${which("emstrip") ?: "emstrip"}'
-                    pkg-config = 'pkg-config'
-
-                    [built-in options]
-                    c_args = ['-O2']
-                    # HarfBuzz promotes its warnings to errors with pragmas in hb.hh, which no command
-                    # line flag can undo, and emscripten's clang is newer than the one it was tuned
-                    # for: -Wunused-template fires on hb-meta.hh's helper templates. The macro is
-                    # HarfBuzz's own switch for exactly this situation.
-                    cpp_args = ['-O2', '-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR']
-
-                    [host_machine]
-                    system = 'emscripten'
-                    cpu_family = 'wasm32'
-                    cpu = 'wasm32'
-                    endian = 'little'
-                    """.trimIndent() + "\n",
-                )
+                writeText(crossFile(emcc, emxx, emar, emranlib, which("emstrip") ?: "emstrip"))
             }
             val env = mapOf("PKG_CONFIG_LIBDIR" to pkgconfig.absolutePath)
             fun mesonBuild(name: String, options: List<String>) {
@@ -89,23 +62,9 @@ open class BuildAssChainWasmTask : BuildStep() {
                 runIn("ass-chain wasm", build, listOf(ninja), env)
                 runIn("ass-chain wasm", build, listOf(ninja, "install"), env)
             }
-            mesonBuild("fribidi", listOf("-Ddocs=false", "-Dtests=false", "-Dbin=false"))
-            // freetype takes its own bundled zlib: emscripten's libc has none, and the port flag
-            // would drag a second toolchain feature into a chain that is otherwise plain C.
-            mesonBuild(
-                "freetype",
-                listOf(
-                    "-Dharfbuzz=disabled", "-Dbrotli=disabled", "-Dbzip2=disabled",
-                    "-Dpng=disabled", "-Dtests=disabled", "-Dzlib=internal",
-                ),
-            )
-            mesonBuild(
-                "harfbuzz",
-                listOf(
-                    "--auto-features=disabled", "-Dfreetype=enabled",
-                    "-Dtests=disabled", "-Ddocs=disabled", "-Dutilities=disabled",
-                ),
-            )
+            mesonBuild("fribidi", BuildAssChainTask.FRIBIDI_OPTIONS)
+            mesonBuild("freetype", FREETYPE_OPTIONS)
+            mesonBuild("harfbuzz", BuildAssChainTask.HARFBUZZ_OPTIONS)
 
             val source = scratch.resolve("src-libass")
             copyTreeKeepingExecutableBits(vendor.resolve("libass"), source)
@@ -113,8 +72,7 @@ open class BuildAssChainWasmTask : BuildStep() {
             patches.forEach { patch -> runIn("ass-chain wasm", source, BuildFFmpegTask.patchCommand(patch), env) }
             val toolchain = env + mapOf(
                 "CC" to emcc, "CXX" to emxx, "AR" to emar, "RANLIB" to emranlib,
-                // configure's link probes must not try to produce and run a native binary.
-                "LDFLAGS" to "-O2",
+                "LDFLAGS" to LIBASS_LDFLAGS,
                 // Without it autoconf picks "-g -O2" and libass carries DWARF (#191).
                 "CFLAGS" to BuildAssChainTask.LIBASS_CFLAGS,
             )
@@ -126,11 +84,7 @@ open class BuildAssChainWasmTask : BuildStep() {
                 listOf(
                     source.resolve("configure").absolutePath,
                     "--prefix=${install.absolutePath}",
-                    "--host=wasm32-unknown-emscripten",
-                    "--enable-static", "--disable-shared",
-                    "--disable-fontconfig", "--disable-require-system-font-provider",
-                    "--disable-asm", "--disable-libunibreak",
-                ),
+                ) + LIBASS_OPTIONS,
                 toolchain,
             )
             runIn("ass-chain wasm", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), toolchain)
@@ -151,9 +105,63 @@ open class BuildAssChainWasmTask : BuildStep() {
                     pc.readText().replace(Regex("^prefix=.*$", RegexOption.MULTILINE)) { "prefix=\${pcfiledir}/../.." },
                 )
             }
-            logger.lifecycle("[KiteFFmpeg] ass chain (${sourceRefs.get()}) for wasm32 installed into $output")
+            logger.lifecycle("[KiteFFmpeg] ass chain (${BuildAssChainTask.releases()}) for wasm32 installed into $output")
         } finally {
             BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
+    }
+
+    companion object {
+        /**
+         * freetype takes its own bundled zlib: emscripten's libc has none, and the port flag would
+         * drag a second toolchain feature into a chain that is otherwise plain C.
+         */
+        val FREETYPE_OPTIONS: List<String> = BuildAssChainTask.FREETYPE_OPTIONS + "-Dzlib=internal"
+
+        /** libass's configure options, without the paths. */
+        val LIBASS_OPTIONS: List<String> = listOf(
+            "--host=wasm32-unknown-emscripten",
+            "--enable-static", "--disable-shared",
+            "--disable-fontconfig", "--disable-require-system-font-provider",
+            "--disable-asm", "--disable-libunibreak",
+        )
+
+        /** configure's link probes must not try to produce and run a native binary. */
+        const val LIBASS_LDFLAGS: String = "-O2"
+
+        /** What the bake record names of the build, so a changed option bakes again (#455). */
+        val RECIPE: List<String> = BuildAssChainTask.named("fribidi", BuildAssChainTask.FRIBIDI_OPTIONS) +
+            BuildAssChainTask.named("freetype", FREETYPE_OPTIONS) +
+            BuildAssChainTask.named("harfbuzz", BuildAssChainTask.HARFBUZZ_OPTIONS) +
+            BuildAssChainTask.named(
+                "libass",
+                LIBASS_OPTIONS + "CFLAGS=${BuildAssChainTask.LIBASS_CFLAGS}" + "LDFLAGS=$LIBASS_LDFLAGS",
+            ) + crossFile("emcc", "em++", "emar", "emranlib", "emstrip").lines().filter { it.isNotBlank() }
+
+        /** The meson cross file for emscripten. */
+        fun crossFile(emcc: String, emxx: String, emar: String, emranlib: String, emstrip: String): String =
+            """
+            [binaries]
+            c = '$emcc'
+            cpp = '$emxx'
+            ar = '$emar'
+            ranlib = '$emranlib'
+            strip = '$emstrip'
+            pkg-config = 'pkg-config'
+
+            [built-in options]
+            c_args = ['-O2']
+            # HarfBuzz promotes its warnings to errors with pragmas in hb.hh, which no command
+            # line flag can undo, and emscripten's clang is newer than the one it was tuned
+            # for: -Wunused-template fires on hb-meta.hh's helper templates. The macro is
+            # HarfBuzz's own switch for exactly this situation.
+            cpp_args = ['-O2', '-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR']
+
+            [host_machine]
+            system = 'emscripten'
+            cpu_family = 'wasm32'
+            cpu = 'wasm32'
+            endian = 'little'
+            """.trimIndent() + "\n"
     }
 }
