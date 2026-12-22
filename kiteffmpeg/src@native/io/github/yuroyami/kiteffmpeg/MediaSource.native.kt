@@ -551,7 +551,6 @@ public actual class MediaSource internal constructor(
         }
     }
 
-    /** Native codec parameters of a stream, for stream-copy setups ([MediaSink.addCopyStream]). */
     /** The stream behind [stream], checked to belong to this source. */
     internal fun streamOf(stream: StreamInfo): CPointer<kc_stream>? = whileOpen {
         requireOwnStream(stream)

@@ -39,7 +39,7 @@ env:
 jobs:
   # Android and the GNU targets cross-build from macOS too: the konan toolchains the Linux and
   # Windows chains use are the ones Kotlin/Native itself downloads, and the Android chain uses the
-  # NDK the runner image ships. One runner family keeps the arm64 archive format question (see
+  # NDK that .github/scripts/pinned-ndk.sh names. One runner family keeps the arm64 archive format question (see
   # BuildAssChainTask's llvm-ar note) identical to the maintainer's machine.
   chains:
     name: ${{ matrix.target }}

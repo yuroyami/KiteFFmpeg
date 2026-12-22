@@ -6,7 +6,7 @@
 # "does the web play my formats", by demuxing and decoding each matrix clip through the same wasm
 # codec the browser demo uses, and reporting per row rather than in aggregate.
 #
-# The web build carries the 17.6 LEAN codec set on purpose, so a STREAM whose codec is outside that
+# The web build carries a LEAN codec set on purpose, so a STREAM whose codec is outside that
 # set is EXPECTED to fail here and is marked accordingly. A stream failing for a reason other than
 # "codec not in the lean set" is a real finding.
 #
@@ -20,7 +20,7 @@ FF="$ROOT/native-libs/lgpl/wasm32"
 KC="$ROOT/native-libs/deps/wasm32/kiteffmpeg/libkitecodec.a"
 MEDIA="${KITE_TESTMEDIA:-$ROOT/../KitePlayer/testmedia}"
 [ -d "$MEDIA" ] || { echo "no testmedia at $MEDIA" >&2; exit 1; }
-[ -f "$KC" ] || { echo "run :kiteffmpeg:compileKiteFFmpegCForWasm first" >&2; exit 1; }
+[ -f "$KC" ] || { echo "run ./kotlin do compileKiteFFmpegCForWasm first" >&2; exit 1; }
 
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 python3 - "$ROOT/native-libs/deps/wasm32/binding/kiteffmpeg-exports.json" "$WORK/exports.json" <<'PY'
@@ -37,14 +37,14 @@ import { readFileSync, existsSync } from "node:fs";
 
 const M = await factory();
 const dir = process.argv[2];
-// The 17.5 matrix, in the order FormatMatrix.kt lists it.
+// The format matrix, in the order FormatMatrix.kt lists it.
 const ROWS = ["sync1080p30.mp4","baseline.mkv","multitrack.mkv","vp9.webm","mpeg4part2.mp4",
   "hevc4k10.mp4","rotated90ccw.mp4","truevfr720.mp4","tsoffset1400.ts","subbed.mkv","surround51.mp4",
   "audio-aac.m4a","audio-mp3.mp3","audio-flac.flac","av1.mkv","torture-truncated.mp4",
   "torture-garbage.mp4","avi-mpeg4.avi","wmv-msmpeg4.wmv","flv-flv1.flv","vob-mpeg2.vob",
   "audio-eac3.mkv","audio-dts.mkv","audio-truehd.mkv","audio-alac.m4a","asssubbed.mkv"];
 
-// What the 17.6 LEAN web tier carries, BY CODEC rather than by row.
+// What the LEAN web build carries, BY CODEC rather than by row.
 //
 // Per row was the old shape and it is exactly what hid the opus gap. vp9.webm was marked in-tier, this
 // probe decoded its video stream only, and the opus track that nothing in the build could decode

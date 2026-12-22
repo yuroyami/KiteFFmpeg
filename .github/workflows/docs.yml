@@ -63,8 +63,7 @@ jobs:
       - name: Fetch the prebuilt static FFmpeg (linux-x64)
         env:
           FFMPEG_VERSION: n9.1
-          # See ci.yml: the zips moved to a new tag on 2026-08-24 for the aac fix; ffmpeg-n8.0 is
-          # left untouched because NOTICE names it as the LGPL source offer for published artifacts.
+          # The release with the prebuilt zips, the same one as in ci.yml.
           FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
         run: |
           set -euo pipefail

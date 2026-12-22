@@ -6,8 +6,8 @@ const val IOS_GPL_REFUSAL =
     "iOS and tvOS GPL refusal: FFmpegLicense.GPL is unsupported for iOS and tvOS; use LGPL."
 
 const val LGPL_ONLY_REFUSAL =
-    "GPL refusal: KiteFFmpeg builds and publishes the LGPL flavour only (owner decision " +
-        "2026-08-21). A GPL tree is a consumer-built FFmpegSource.Local tree, never this task's."
+    "GPL refusal: KiteFFmpeg builds and publishes the LGPL flavour only. To use a GPL FFmpeg, " +
+        "build it yourself and follow \"Use a GPL FFmpeg of your own\" in docs/building-from-source.md."
 
 /** Debian's multiarch tuple for a Linux target, the directory component both lookups below need. */
 private fun multiarchTuple(target: TargetTriple): String =
@@ -70,9 +70,8 @@ internal fun stageFFmpegHeaders(systemInclude: File, destination: File) {
  *
  *   - **Vendored static**: for releases. We expect a directory tree like
  *     `<repoRoot>/native-libs/<license>/<targetTriple>/{include,lib}` populated by the
- *     `:buildFFmpegFor<Target>` tasks (and desktop-only `Gpl` variants; see `BuildFFmpegTask.kt`).
- *     iOS and tvOS support only the LGPL standard software-playback profile. The resulting binaries fully
- *     embed FFmpeg. The `<license>` segment (`lgpl` / `gpl`) keeps the two flavours from colliding.
+ *     `./kotlin do buildFFmpegFor<Target>` commands, which build LGPL trees only. A GPL tree is one that
+ *     you build yourself, and iOS and tvOS refuse it. The resulting binaries fully embed FFmpeg. The `<license>` segment (`lgpl` / `gpl`) keeps the two flavours from colliding.
  *
  * Layered: vendored static wins if present; otherwise fall back to the system install.
  */
@@ -225,12 +224,10 @@ enum class TargetTriple(val dirName: String, val commandSuffix: String) {
     /**
      * Linux and Windows: desktop targets with no cross-built third-party stack.
      *
-     * They get the reduced profile, by decision. The full desktop profile
-     * demands x264, svt-av1, opus, libass and six more libraries that have never been cross-built
-     * for these triples, and building nine dependencies three ways is not what phase W buys. The
-     * reduced profile is the 17.6 `standard` tier and plays the whole 17.5 matrix; a consumer who
-     * wants that stack builds their own tree and selects it with `KITEFFMPEG_FFMPEG_LICENSE=gpl`. (This
-     * line used to say "through the plugin". Embedding FFmpeg deleted the plugin module on 2026-08-22.)
+     * They get the reduced profile, which plays the whole format matrix. A full desktop profile
+     * demands x264, svt-av1, libass and more libraries that nobody has cross-built for these triples.
+     * Someone who wants that stack builds their own tree and selects it with
+     * `KITEFFMPEG_FFMPEG_LICENSE=gpl`.
      */
     val isPortableDesktop: Boolean get() = this == LinuxX64 || this == LinuxArm64 || this == MingwX64
 

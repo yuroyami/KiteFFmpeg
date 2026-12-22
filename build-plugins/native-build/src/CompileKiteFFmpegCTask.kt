@@ -255,17 +255,6 @@ open class CompileKiteFFmpegCTask(
         const val DEFINE_FFMPEG_DIR: String = "KC_BUILD_FFMPEG_DIR"
 
         /**
-         * Turns [defines] into `-DNAME="value"` arguments, sorted by name.
-         *
-         * The value is wrapped in C string quotes here rather than by the caller, because every one of
-         * these is read as a `const char *` in `src/kitecodec_abi.c` and a define whose value is not a
-         * string literal would compile to an identifier the unit has never heard of. No shell is
-         * involved: `ExecOperations.exec` passes argv straight through, so the quotes are literal
-         * characters clang sees and not something a shell would strip.
-         *
-         * Pure, so [CompileKiteFFmpegCTaskTest] can assert the shape without running a compile.
-         */
-        /**
          * The build metadata as a C header, one `#define` per entry, values as escaped literals.
          *
          * **Why a header and not `-D`.** `-DNAME="value"` is broken on Windows twice over. Java's
@@ -290,15 +279,22 @@ open class CompileKiteFFmpegCTask(
             }
         }
 
+        /**
+         * Turns [defines] into `-DNAME="value"` arguments, sorted by name.
+         *
+         * The value is wrapped in C string quotes here rather than by the caller, because every one of
+         * these is read as a `const char *` in `src/kitecodec_abi.c` and a define whose value is not a
+         * string literal would compile to an identifier the unit has never heard of. No shell is
+         * involved: `ExecOperations.exec` passes argv straight through, so the quotes are literal
+         * characters clang sees and not something a shell would strip.
+         *
+         * Pure, so [CompileKiteFFmpegCTaskTest] can assert the shape without running a compile.
+         */
         fun defineArguments(defines: Map<String, String>): List<String> =
             defines.entries
                 .sortedBy { it.key }
                 .map { (name, value) -> "-D$name=\"$value\"" }
 
-        /**
-         * The compiler Kotlin/Native itself uses on an arm64 Mac, per konan.properties. Overridable
-         * through [llvmPackageName] and, failing that, through [resolveLlvmBinDir]'s fallback.
-         */
         /**
          * The include flags for one compile: ours with `-I`, FFmpeg's with `-idirafter`.
          *
@@ -320,6 +316,10 @@ open class CompileKiteFFmpegCTask(
         fun includeArguments(ownInclude: String, ffmpegIncludes: List<String>): List<String> =
             listOf("-I$ownInclude") + ffmpegIncludes.map { "-idirafter$it" }
 
+        /**
+         * The compiler Kotlin/Native itself uses on an arm64 Mac, per konan.properties. Overridable
+         * through [llvmPackageName] and, failing that, through [resolveLlvmBinDir]'s fallback.
+         */
         const val DEFAULT_LLVM_PACKAGE: String = "llvm-21-aarch64-macos-essentials-97"
 
         /** `file(1)`, which reads the architecture of an object file or an archive. */
@@ -362,10 +362,8 @@ open class CompileKiteFFmpegCTask(
         /**
          * Triple and sysroot per konan target.
          *
-         * The five in the plan (macos_arm64, ios_arm64, linux_x64, android_arm64, mingw_x64) were
-         * measured working from this macOS host, and the six siblings follow the same rule; all
-         * eleven were confirmed to compile a translation unit here, and the two tvOS targets compiled
-         * the whole helper layer here when they joined (#267). The android trap is worth
+         * Each of them was measured to compile a translation unit from a macOS host, and the two tvOS
+         * targets the whole helper layer when they joined (#267). The android trap is worth
          * naming: the sysroot has to come from the `target-toolchain-*-android_ndk` package, not
          * from `target-sysroot-*-android_ndk`, whose `--sysroot` fails with
          * `'stdlib.h' file not found`.
@@ -430,17 +428,13 @@ open class CompileKiteFFmpegCTask(
         }
 
         /**
-         * The Android NDK sysroot, from the toolchain package. Using `target-sysroot-1-android_ndk`
-         * instead fails with `'stdlib.h' file not found`.
-         */
-        /**
          * Resolves a konan LLVM tool by its bare name and then by its `.exe` name: a Windows konan package ships `clang.exe`, so `File("bin/clang").canExecute()`
          * is false there and every candidate used to be rejected. Null when neither exists.
          */
         internal fun resolveTool(binDir: File, name: String): File? =
             listOf(binDir.resolve(name), binDir.resolve("$name.exe")).firstOrNull { it.canExecute() }
 
-                /**
+        /**
          * The konan HOST infix, the word konan itself uses to name per-host dependency packages:
          * the authoritative konan.properties reads `targetToolchain.linux_x64-android_arm64 =
          * target-toolchain-2-linux-android_ndk` and `targetToolchain.mingw_x64-... =
@@ -455,7 +449,11 @@ open class CompileKiteFFmpegCTask(
             else -> "linux"
         }
 
-        /** The Android NDK sysroot inside the konan dependencies tree, named after the BUILD host. */
+        /**
+         * The Android NDK sysroot inside the konan dependencies tree, named after the BUILD host. It
+         * comes from the toolchain package: with `target-sysroot-1-android_ndk` the compile stops at
+         * `'stdlib.h' file not found`.
+         */
         internal fun androidToolchainSysroot(osName: String = System.getProperty("os.name").orEmpty()): String =
             "target-toolchain-2-${konanHostInfix(osName)}-android_ndk/sysroot"
 

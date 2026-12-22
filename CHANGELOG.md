@@ -52,6 +52,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - JVM: the jar carries the keep rules for ProGuard, and `docs/platforms.md` says how to use them in a
   desktop release build (#377). Without them, a build of Compose Desktop that ProGuard has shrunk
   failed at the first FFmpeg call.
+- The message of a filter chain that needs a missing filter names `FFmpeg.components`, which lists the
+  filters of the build (#509). It spoke of tiers, which do not exist.
 
 ## [0.8.0] - 2026-12-18
 

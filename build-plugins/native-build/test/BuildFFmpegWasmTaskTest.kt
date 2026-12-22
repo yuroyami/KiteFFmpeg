@@ -96,7 +96,7 @@ class BuildFFmpegWasmTaskTest {
     private val decoderFor: Map<String, String> = mapOf("av1" to "libdav1d")
 
     /**
-     * The web tier must serve the 17.5 matrix rows it claims, and this pins the REASON rather than
+     * The web build must serve the format matrix rows it claims, and this pins the REASON rather than
      * a list somebody maintains by hand.
      *
      * An earlier version asserted the demuxer string equalled `mov,matroska` exactly. It was right

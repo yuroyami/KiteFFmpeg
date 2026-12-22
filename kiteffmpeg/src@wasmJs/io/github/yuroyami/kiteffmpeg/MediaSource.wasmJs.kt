@@ -1133,13 +1133,6 @@ private external fun openInputIo2(
 ): Int
 
 /**
- * Walks the unused-option dictionary at [slot] into its key names, then frees it.
- *
- * The dictionary is FFmpeg's own answer about which options it did not consume, and this is the
- * only place that answer exists: the key array the caller passed in is input only. Empty when the
- * slot holds NULL, which is what an open with no options or a failed open leaves behind.
- */
-/**
  * The declared colour, with FFmpeg's Unspecified values filled in by the same guess the other
  * backends make, so the three agree about a stream that declares nothing.
  *
@@ -1249,6 +1242,13 @@ internal fun readMetadata(m: kotlin.js.JsAny, dict: Int): Map<String, String> {
     return out
 }
 
+/**
+ * Walks the unused-option dictionary at [slot] into its key names, then frees it.
+ *
+ * The dictionary is FFmpeg's own answer about which options it did not consume, and this is the
+ * only place that answer exists: the key array the caller passed in is input only. Empty when the
+ * slot holds NULL, which is what an open with no options or a failed open leaves behind.
+ */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 internal fun drainUnusedKeys(m: kotlin.js.JsAny, slot: Int): List<String> {
     val dict = readInt32(m, slot)

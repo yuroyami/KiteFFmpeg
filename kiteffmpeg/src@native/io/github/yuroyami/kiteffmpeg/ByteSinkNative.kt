@@ -32,9 +32,8 @@ internal class ByteSinkState(val sink: MediaByteSink) {
     /** The parked exception, once. */
     fun takeFailure(): Throwable? = failure.also { failure = null }
 
-    /** Runs once, after the C side freed the output: disposes the ref, then flushes and closes the sink. */
     /**
-     * Flushes the caller's sink and then closes it, whatever the flush did. A flush failure is the
+     * Runs once, after the C side freed the output. Disposes the ref, then flushes the caller's sink and closes it, whatever the flush did. A flush failure is the
      * one that says the bytes did not arrive, so it is what this throws, with a failing close
      * suppressed into it rather than in its place (#112).
      */

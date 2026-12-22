@@ -18,18 +18,18 @@ import kotlin.io.path.deleteRecursively
  * resulting static archives + headers into `native-libs/<license>/<target.dirName>/{include,lib}`.
  * The Kotlin cinterop step picks them up via [FFmpegPaths].
  *
- * Every profile is LGPL and PORTABLE (owner decision 2026-08-22): the shared software playback
+ * Every profile is LGPL and PORTABLE: the shared software playback
  * core plus platform services only, no third-party desktop stack. macOS gets SDK zlib and
  * VideoToolbox/AudioToolbox exactly like iOS and tvOS, and macOS, the iPhone and the Apple TV also
  * get the VideoToolbox encoders, which do not exist on the simulators; Linux and Windows get the
- * reduced W-D4 profile.
+ * reduced profile of [portableDesktopArgs].
  * The fat macOS profile (vpx/aom/opus/lame/webp encoders, freetype/harfbuzz/fribidi/libass,
  * drawtext) is GONE: every one of those had to come from Homebrew, Homebrew ships graphite2
  * shared-only, and a Release asset that only links on a machine with Homebrew is not an asset.
  * Decoding is untouched; the read side is wide by class in [sharedCoreArgs]. Software AV1 is
  * dav1d, MANDATORY in every bake since 2026-08-22: the on/off axis is dead.
  *
- * The **Android** profile: nothing GPL, nothing external;
+ * The **Android** profile: nothing GPL, and beside dav1d, libopus and LAME nothing external;
  * hardware video encode/decode via MediaCodec (`h264_mediacodec`, `hevc_mediacodec`) plus FFmpeg's
  * native software decoders and aac encoder. Cross-compiled with the NDK toolchain (env
  * `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` / `ANDROID_NDK_LATEST_HOME`, falling back to the SDK's
@@ -300,7 +300,7 @@ open class BuildFFmpegTask : BuildStep() {
 
     /**
      * The cross-built install of the bundled library [name] for [target]. Every one is MANDATORY:
-     * dav1d since the axis died (owner decision 2026-08-22), because FFmpeg has no native software
+     * dav1d because FFmpeg has no native software
      * AV1 decoder and a build without one plays zero AV1, and libopus and LAME since #220.
      */
     private fun depRoot(target: TargetTriple, name: String): File {
@@ -425,7 +425,7 @@ open class BuildFFmpegTask : BuildStep() {
         "--disable-programs", "--disable-doc", "--disable-debug",
         "--disable-htmlpages", "--disable-manpages", "--disable-podpages", "--disable-txtpages",
 
-        // The READ side is wide by class (the plan, owner order 2026-08-13):
+        // The READ side is wide by class:
         // decoders, demuxers, parsers, bitstream filters and hwaccels compile whole, so a
         // consumer plays what FFmpeg can play and an FFmpeg bump widens coverage without
         // touching this file. Bitstream filters ride whole with the demuxers because
@@ -511,7 +511,7 @@ open class BuildFFmpegTask : BuildStep() {
         //   - eq and boxblur are `deps="gpl"` in FFmpeg's own configure, and every profile is LGPL.
         // `hue` (which has a brightness parameter), `colorlevels` and `curves` cover most of what
         // `eq` is reached for, and are available everywhere.
-        // setparams added 2026-08-17 (phase W): the project's own P010 alignment test declares an
+        // setparams added 2026-08-17: the project's own P010 alignment test declares an
         // input link's colour space and range with it, and it had never been enabled. Nobody saw
         // that because the macOS host gate resolves FFmpeg from Homebrew, which carries every
         // filter, so the VENDORED profile was only ever exercised on phones. The Linux run is what
@@ -537,14 +537,14 @@ open class BuildFFmpegTask : BuildStep() {
     )
 
     /**
-     * macOS desktop profile: the portable Apple set (owner decision 2026-08-22).
+     * macOS desktop profile: the portable Apple set.
      *
      * Structurally [mobileAppleArgs] plus VideoToolbox ENCODE, which the simulator lacks. No
      * Homebrew stack at all: the old fat profile (vpx/aom/opus/lame/webp encoders, the
      * freetype/harfbuzz/fribidi/libass text stack, drawtext) could never produce a
      * self-contained Release asset because Homebrew ships graphite2 shared-only, and KitePlayer
      * renders subtitles through its own libass chain anyway. Decoding is untouched: the read
-     * side is wide by class in [sharedCoreArgs], and software AV1 is the dav1d switch's job.
+     * side is wide by class in [sharedCoreArgs], and software AV1 is the job of dav1d.
      * aac is no longer named here: it moved to the shared encoder list on 2026-08-24, because
      * being dependency-free is a reason EVERY profile should carry it, not just this one.
      */
@@ -573,7 +573,7 @@ open class BuildFFmpegTask : BuildStep() {
     /**
      * VideoToolbox hardware DECODE. Unlike MediaCodec
      * there is no named decoder to enable: VideoToolbox decode is an hwaccel behind the ordinary
-     * `h264`/`hevc` decoders. Since the 17.4.9 wide profile the hwaccel class compiles whole, so
+     * `h264`/`hevc` decoders. The hwaccel class compiles whole, so
      * this list is a PIN rather than the sole source: it guarantees the two hwaccels a player's
      * hardware route depends on exist even if the class policy above ever changes. Decode is enabled
      * for EVERY Apple target including the simulator (decode works there on Apple silicon; it is
@@ -601,13 +601,12 @@ open class BuildFFmpegTask : BuildStep() {
      * PINNING IT IS NOT ENOUGH TO GET HARDWARE AV1, and nothing here should be read as claiming
      * otherwise. `avcodec_find_decoder(AV_CODEC_ID_AV1)` walks `codec_list` in the order
      * `allcodecs.c` declares, where `ff_libdav1d_decoder` sits ahead of `ff_av1_decoder`. So on
-     * any build that also carries dav1d, which is every KitePlayer consumer build, the lookup
+     * any build that also carries dav1d, which is every build of this repository, the lookup
      * returns libdav1d and VideoToolbox is never offered a format to negotiate.
      *
-     * The missing half is a decoder chosen BY NAME plus a policy: open native `av1` with
-     * VideoToolbox attached, and fall back to `libdav1d` in software when the hardware refuses.
-     * KiteFFmpeg has no by-name decoder path today. Until it does, this pin only guarantees the
-     * hwaccel is present for that work to use.
+     * So a hardware open of AV1 takes the native `av1` decoder by name, with the device attached and
+     * `libdav1d` beside it for the frames that the hardware refuses: see
+     * `ffkmp_codecctx_add_fallback` (#288).
      */
 
     /**
@@ -740,14 +739,14 @@ open class BuildFFmpegTask : BuildStep() {
     }
 
     /**
-     * The reduced desktop profile for Linux and Windows (decision W-D4).
+     * The reduced desktop profile for Linux and Windows.
      *
      * Software codecs, the desktop compression libraries the sysroots actually carry, and nothing
      * that needs a cross-built third-party library beyond the ones the tree bundles (dav1d, libopus
      * and LAME, and libvpx on the desktop since #219). What it costs, stated rather than
      * hidden: no libaom, no libwebp, no libass and no drawtext. Decoding is untouched, because the read side is wide
-     * by class in [sharedCoreArgs] and needs no third-party library at all, so the 17.5 conformance
-     * matrix plays in full.
+     * by class in [sharedCoreArgs] and needs no third-party library at all, so the format matrix
+     * plays in full.
      *
      * The compression libraries are per sysroot, measured rather than assumed: all three sysroots
      * carry zlib (msys2 keeps its copy at the package root rather than under the triple directory,
@@ -869,7 +868,7 @@ open class BuildFFmpegTask : BuildStep() {
     }
 
     /**
-     * Android profile: LGPL (no `--enable-gpl`, no third-party libs), NDK clang toolchain,
+     * Android profile: LGPL (no `--enable-gpl`), NDK clang toolchain,
      * MediaCodec hardware video encode/decode. `--enable-jni` is required by the MediaCodec
      * wrapper; at runtime the app must hand FFmpeg its JavaVM via `av_jni_set_java_vm` before
      * using `*_mediacodec` codecs (the surrounding KiteFFmpeg Android substrate will own that call).
@@ -902,11 +901,8 @@ open class BuildFFmpegTask : BuildStep() {
             // Adds to the dependency-free encoder set in sharedCoreArgs. vp8, vp9 and av1 joined in
             // #219, so Android encodes VP9 and AV1 where the device has the hardware.
             "--enable-encoder=h264_mediacodec,hevc_mediacodec,vp8_mediacodec,vp9_mediacodec,av1_mediacodec",
-            // Adds to the shared sw set. av1/vp9/vp8 ride along because FFmpeg has NO native
-            // software AV1 decoder (av1dec.c is a hwaccel shell): on Android the MediaCodec
-            // wrappers are the only AV1 route this profile can offer, and most devices carry
-            // an AV1 MediaCodec from Android 10 on. Software AV1 needs vendored dav1d, which
-            // is recorded in the plan rather than pretended here.
+            // Adds the hardware decoders of the device to the shared software set. Software AV1
+            // comes from dav1d, as on every other target.
             "--enable-decoder=h264_mediacodec,hevc_mediacodec,av1_mediacodec,vp9_mediacodec,vp8_mediacodec",
             "--enable-zlib",
         ) +
@@ -1044,13 +1040,6 @@ open class BuildFFmpegTask : BuildStep() {
         }
 
         /**
-         * Reads `FFMPEG_VERSION: <ref>` out of a GitHub Actions workflow's `env:` block.
-         *
-         * Returns null when the key is absent, which the caller reports as its own failure: a workflow
-         * that stopped pinning the release is a drift this check exists to catch, and silently treating
-         * it as agreement would be the wrong answer.
-         */
-        /**
          * Every FFmpeg ref a workflow CLONES, in order of appearance.
          *
          * Distinct from [readWorkflowFFmpegVersion], and the distinction is the whole point. A
@@ -1066,6 +1055,13 @@ open class BuildFFmpegTask : BuildStep() {
                 .map { it.groupValues[1] }
                 .toList()
 
+        /**
+         * Reads `FFMPEG_VERSION: <ref>` out of a GitHub Actions workflow's `env:` block.
+         *
+         * Returns null when the key is absent, which the caller reports as its own failure: a workflow
+         * that stopped pinning the release is a drift this check exists to catch, and silently treating
+         * it as agreement would be the wrong answer.
+         */
         fun readWorkflowFFmpegVersion(workflowText: String): String? =
             workflowText.lineSequence()
                 .map { it.trim() }
@@ -1363,13 +1359,6 @@ open class BuildFFmpegTask : BuildStep() {
             )
         }
 
-        /**
-         * Installs the first configure invocation recorded by FFmpeg into the output tree.
-         *
-         * FFmpeg prefixes that line with `# ` in `ffbuild/config.log`; only that exact marker is
-         * removed. The command itself is otherwise byte-for-byte stable and the installed record
-         * is always one UTF-8 line terminated by exactly one newline.
-         */
         /** The `.patch` files of [files], in the name order they are applied. */
         internal fun orderedPatches(files: Set<File>): List<File> =
             files.filter { it.name.endsWith(".patch") }.sortedBy { it.name }
@@ -1403,6 +1392,13 @@ open class BuildFFmpegTask : BuildStep() {
             Files.writeString(evidenceDir.resolve(fileName), lines, UTF_8)
         }
 
+        /**
+         * Installs the first configure invocation recorded by FFmpeg into the output tree.
+         *
+         * FFmpeg prefixes that line with `# ` in `ffbuild/config.log`; only that exact marker is
+         * removed. The command itself is otherwise byte-for-byte stable and the installed record
+         * is always one UTF-8 line terminated by exactly one newline.
+         */
         internal fun writeConfigureEvidence(configLog: Path, install: Path) {
             check(Files.isRegularFile(configLog)) {
                 "FFmpeg configure provenance is missing: $configLog"

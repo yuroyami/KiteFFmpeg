@@ -5,7 +5,7 @@
 #   scripts/package-ass-chain.sh <target> [<target> ...]     e.g. macos-arm64 android-arm64
 #   scripts/package-ass-chain.sh --all
 #
-# Reads native-libs/deps/<target>/ass-chain (the output of :kiteffmpeg:buildAssChainFor<Target>)
+# Reads native-libs/deps/<target>/ass-chain (the output of ./kotlin do buildAssChainFor<Target>)
 # and writes dist/ass-chain-<target>.zip plus dist/ass-chain-<target>.zip.sha256. The zip holds the
 # install's include/ and lib/ trees and the four libraries' license texts, taken from the vendor
 # checkouts the chain was built from: libass (ISC), HarfBuzz (MIT), FreeType (FTL), FriBidi
@@ -56,14 +56,14 @@ for target in "${targets[@]}"; do
   src="native-libs/deps/${target}/ass-chain"
   for lib in libass libharfbuzz libfreetype libfribidi; do
     if [ ! -f "${src}/lib/${lib}.a" ]; then
-      echo "::error::${src}/lib/${lib}.a is missing; run :kiteffmpeg:buildAssChainFor<Target> first" >&2
+      echo "::error::${src}/lib/${lib}.a is missing; run ./kotlin do buildAssChainFor<Target> first" >&2
       exit 1
     fi
   done
   [ -f "${src}/include/ass/ass.h" ] || { echo "::error::${src}/include/ass/ass.h is missing" >&2; exit 1; }
   evidence="${src}/lib/kiteffmpeg/libass-patches.txt"
   if [ ! -f "${evidence}" ]; then
-    echo "::error::${evidence} is missing, so this chain was built before its libass patches were recorded; rebuild it with :kiteffmpeg:buildAssChainFor<Target>" >&2
+    echo "::error::${evidence} is missing, so this chain was built before its libass patches were recorded; rebuild it with ./kotlin do buildAssChainFor<Target>" >&2
     exit 1
   fi
   if [ "$(grep -v '^#' "${evidence}")" != "${expected_patches}" ]; then
@@ -110,7 +110,7 @@ for target in "${targets[@]}"; do
   cp vendor/fribidi/COPYING "${stage}/licenses/fribidi-COPYING"
   {
     echo "ass-chain for ${target}"
-    echo "built by KiteFFmpeg :kiteffmpeg:buildAssChainFor* from:"
+    echo "built by KiteFFmpeg ./kotlin do buildAssChainFor* from:"
     printf '%s' "${sources}"
     echo "with these patches to libass, from native/patches/libass:"
     echo "${expected_patches}" | sed 's/^/  /'

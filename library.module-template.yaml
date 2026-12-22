@@ -1,5 +1,4 @@
-# Settings that the published modules share: kiteffmpeg, kiteffmpeg-android-natives, kiteffmpeg-web and
-# kiteffmpeg-web-async. Each module.yaml applies this file and adds its own product, POM name and licences.
+# Settings that the published modules share. Each of their module.yaml files applies this file and adds its own product, POM name and licences.
 # A module adds to a list of this file, so the licences are not here.
 
 # `./kotlin publish mavenLocal -m <module>` puts a build into ~/.m2 for tests in other projects.

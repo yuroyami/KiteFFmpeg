@@ -277,8 +277,8 @@ public data class FilterChain(val steps: List<FilterStep>) {
             FFmpegError.FilterNotFound(
                 FFmpegError.AVERROR_FILTER_NOT_FOUND,
                 "this FFmpeg build has no ${missing.joinToString(", ")}; " +
-                    "the chain needs a tier that carries " +
-                    if (missing.size == 1) "it" else "them",
+                    "the chain needs a build that carries " + (if (missing.size == 1) "it" else "them") +
+                    ". FFmpeg.components(FFmpegComponent.Filters) lists the filters of this build.",
             ),
         )
     }

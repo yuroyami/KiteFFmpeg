@@ -87,8 +87,8 @@ internal object MesonCrossFile {
                 endian = 'little'
                 """.trimIndent()
             }
-            // Linux and Windows cross-build with the SAME konan toolchain FFmpeg uses for them
-            // (decision W-D3): konan's clang aimed by -target over the sysroot konan ships. Anything
+            // Linux and Windows cross-build with the SAME konan toolchain FFmpeg uses for them:
+            // konan's clang aimed by -target over the sysroot konan ships. Anything
             // else can reference a glibc symbol that sysroot lacks, and the failure would land at
             // link time in a consumer's build. The link args carry -B and the gcc runtime because
             // meson LINKS a sanity program before it believes the compiler works, which is more

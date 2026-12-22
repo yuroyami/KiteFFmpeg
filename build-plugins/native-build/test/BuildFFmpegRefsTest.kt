@@ -13,11 +13,9 @@ import kotlin.test.assertTrue
  * comment asking the reader to keep them in sync, and nothing checked any of them against the vendored
  * checkout.
  *
- * The check itself runs during configuration of every build in this repository, so this file's job is
- * the part a configuration-time assertion cannot show: that it fails on disagreeing inputs, that it
- * passes on agreeing ones, and that the readers behind it read what they claim to. The pass case is
- * also proved by the repository configuring at all, and the fail case is proved here because
- * deliberately breaking a pin to watch a build fail is not something a gate can do to itself.
+ * `./kotlin check ffmpegRefs` runs the check on the real files. This class shows what that run cannot:
+ * that the check fails on disagreeing inputs, that it passes on agreeing ones, and that the readers
+ * behind it read what they claim to.
  */
 class BuildFFmpegRefsTest {
 

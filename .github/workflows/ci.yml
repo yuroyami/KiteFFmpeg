@@ -57,8 +57,8 @@ env:
   # ffmpeg-n9.1-r3 holds n9.1 built with all nineteen patches, with libopus, LAME 4.1 and libvpx inside.
   # ffmpeg-n9.0.2-r3 stays as the binaries and source offer of 0.5.0 to 0.6.0, ffmpeg-n9.0.2-r2 as
   # those of 0.4.0, and ffmpeg-n9.0.2 as those of 0.3.0. The
-  # ffmpeg-n8.0 and ffmpeg-n8.0-r2 releases stay published forever: NOTICE names them as the LGPL
-  # source offer for kitecodec-core artifacts already on Maven Central, and Central cannot withdraw a
+  # ffmpeg-n8.0 and ffmpeg-n8.0-r2 releases stay published forever, as the LGPL source
+  # offer for kitecodec-core artifacts already on Maven Central, and Central cannot withdraw a
   # version. Asset FILENAMES carry the FFmpeg version, which is what they are keyed to.
   FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
 
@@ -90,7 +90,7 @@ jobs:
       # Every FFmpeg cache key in this file carries the source patches as well as the build recipes,
       # because the build applies them and the recipe check never reads them.
       - name: Install build deps + the ffmpeg CLI (for e2e assertions only)
-        run: brew install nasm meson ninja svt-av1 aom libvpx opus lame webp freetype harfbuzz fribidi libass ffmpeg jq
+        run: brew install nasm meson ninja ffmpeg jq
       - name: Cache the vendored FFmpeg and dav1d builds
         id: ffmpeg-vendored
         uses: actions/cache@v6
@@ -751,13 +751,11 @@ jobs:
           key: kotlin-toolchain-vendored-lgpl-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
           restore-keys: |
             kotlin-toolchain-vendored-lgpl-
-      # The desktop LGPL profile links these; several (lame above all) ship no pkg-config file,
-      # which is why the FFmpeg bake passes an explicit -I/-L for the Homebrew prefix.
-      # `ffmpeg` itself is for scripts/e2e.sh's CLI generation + ffprobe assertions only. KiteFFmpeg
+      # `ffmpeg` is for scripts/e2e.sh's CLI generation + ffprobe assertions only. KiteFFmpeg
       # links the vendored tree, not this one. meson and ninja are for dav1d, which the FFmpeg build
       # needs.
       - name: Install build deps + the ffmpeg CLI (for e2e assertions)
-        run: brew install nasm meson ninja svt-av1 aom libvpx opus lame webp freetype harfbuzz fribidi libass ffmpeg jq
+        run: brew install nasm meson ninja ffmpeg jq
       # BOTH output trees: the FFmpeg build depends on a dav1d build, and dav1d installs to
       # native-libs/deps/<triple>/dav1d, NOT under native-libs/lgpl/. The key hashes both recipes, so
       # a change to either invalidates both trees together.

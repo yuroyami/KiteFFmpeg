@@ -54,9 +54,9 @@ Wikimedia Commons classifies its vectorisation as public-domain simple geometry,
 but also flags the logo as trademarked. Separately, the 2011 correspondence
 grants broad rights to the **FFmpeg Project** for 99 years; it is not a clear
 downstream branding license to KiteFFmpeg. Attribution does not itself resolve
-trademark use. Obtain appropriate clearance before publishing this derivative
-logo, or replace the FFmpeg mark with independently licensed artwork.
+trademark use. The default KiteFFmpeg logo embeds neither mark. Obtain appropriate
+clearance before you publish artwork that does.
 
-This repository therefore keeps the image clearly separated as third-party
-material. Neither source mark nor the derivative KiteFFmpeg logo is covered by
-KiteFFmpeg's Apache-2.0 license grant. Preserve this notice with any copy.
+This repository therefore keeps the source marks clearly separated as
+third-party material. Neither the source marks nor the KiteFFmpeg logo is
+covered by KiteFFmpeg's Apache-2.0 license grant. Preserve this notice with any copy.

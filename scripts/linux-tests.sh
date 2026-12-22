@@ -7,7 +7,7 @@
 #   ./scripts/linux-tests.sh                # linuxArm64, native speed on Apple silicon
 #   ./scripts/linux-tests.sh linuxX64       # linuxX64, emulated, slow
 #
-# mingwX64 is NOT here: a PE binary needs Windows, and phase W records Windows as a link claim.
+# mingwX64 is NOT here: a PE binary needs Windows, so for Windows a Mac proves only the link.
 set -euo pipefail
 
 TARGET="${1:-linuxArm64}"

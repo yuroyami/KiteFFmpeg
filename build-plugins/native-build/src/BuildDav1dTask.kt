@@ -5,8 +5,8 @@ import java.nio.file.Files
 /**
  * Cross-compiles dav1d (VideoLAN's SIMD AV1 software decoder) as a static library for one
  * [target] and installs it into `native-libs/deps/<target>/{include,lib}` where
- * [BuildFFmpegTask] picks it up when its dav1d switch is on (ACCEPTED,
- * demand-driven, optional).
+ * [BuildFFmpegTask] picks it up. Every FFmpeg bake needs it, because FFmpeg has no software AV1
+ * decoder of its own.
  *
  * Needs meson, ninja and (for x86 asm) nasm on the host, and a git checkout of dav1d at
  * [sourceDir] holding exactly [sourceCommit]: `git clone --depth 1 --branch 1.5.5

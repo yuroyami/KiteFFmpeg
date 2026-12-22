@@ -62,9 +62,8 @@ internal class JniByteSink(private val sink: MediaByteSink) {
         return error
     }
 
-    /** Runs once, after the C side freed the output: the sink's flush, then its close. */
     /**
-     * Flushes the caller's sink and then closes it, whatever the flush did. A flush failure is the
+     * Runs once, after the C side freed the output. Flushes the caller's sink and then closes it, whatever the flush did. A flush failure is the
      * one that says the bytes did not arrive, so it is what this throws, with a failing close
      * suppressed into it rather than in its place (#112).
      */

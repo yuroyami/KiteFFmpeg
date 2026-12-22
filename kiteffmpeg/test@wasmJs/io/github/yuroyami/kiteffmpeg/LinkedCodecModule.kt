@@ -18,7 +18,7 @@ internal suspend fun useLinkedCodecModule(): Boolean {
     if (url == null) {
         check(!linkedModuleRequired()) {
             "KITEFFMPEG_WEB_MODULE_REQUIRED is true, and KITEFFMPEG_WEB_MODULE names no linked kite.mjs. " +
-                "Run :kiteffmpeg:linkKiteFFmpegWasmModule first."
+                "Run ./kotlin do linkKiteFFmpegWasmModule first."
         }
         println("skipped: no linked kite.mjs, so this test decodes nothing")
         return false

@@ -2,10 +2,11 @@
 
 KiteFFmpeg's own Kotlin code is **Apache-2.0**. The FFmpeg it links against is not. FFmpeg is **LGPL-2.1 or later**, or **GPL** when built with `--enable-gpl`. The LAME MP3 encoder that every native build links is **LGPL-2.0 or later**, which you can take as LGPL-2.1 or later, so the published artifacts as a whole stay under LGPL-2.1-or-later terms. When you ship an app that embeds KiteFFmpeg, the FFmpeg license travels with your binary, and it carries obligations. This page is the practical guide to meeting them.
 
-The FFmpeg mark in KiteFFmpeg's logo is third-party artwork, and the Apache-2.0 grant of the
-Kotlin code does not cover it. The
-[artwork credits](https://github.com/yuroyami/KiteFFmpeg/blob/main/art/CREDITS.md) record its
-source and attribution.
+The KiteFFmpeg logo is the project's own artwork and holds no part of the FFmpeg mark. The FFmpeg name
+and mark belong to the FFmpeg project, and the Apache-2.0 grant of the Kotlin code covers none of
+them. The
+[artwork credits](https://github.com/yuroyami/KiteFFmpeg/blob/main/art/CREDITS.md) record the
+reference artwork, its source and its attribution.
 
 !!! warning "Not legal advice"
     This page summarizes the obligations as they are commonly understood. It also explains how KiteFFmpeg's build outputs help you meet them. It is not legal advice. For a commercial product, have a lawyer review your distribution plan.
@@ -73,7 +74,7 @@ Apple, MediaCodec on Android) or the `mpeg4` software baseline instead of x264 a
 
 The FFmpeg build is not only FFmpeg, but it is very nearly so. This list was read out of the
 published `lib/` directories rather than from the configure line, and it is short on purpose: a
-self-contained artifact can only bundle what cross-compiles for all thirteen targets.
+self-contained artifact can only bundle what cross-compiles for every native target.
 
 | Component | License | Where it is |
 |---|---|---|

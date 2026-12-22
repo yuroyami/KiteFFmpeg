@@ -210,7 +210,8 @@ about 370 KB to `kite-asyncify.wasm`, measured gzipped. That is about 19 percent
 ## What each build carries
 
 Every build except the web one comes from the same FFmpeg n9.1 recipe. It is LGPL, with no
-`--enable-gpl`. Besides dav1d it uses only what the platform itself provides: zlib, and on Linux and
+`--enable-gpl`. Every build bundles dav1d, libopus and LAME, and the desktop builds (macOS, Linux and
+Windows) also bundle libvpx. Beside these it uses only what the platform itself provides: zlib, and on Linux and
 Windows the `iconv` of the C library or the msys2 sysroot, which FFmpeg uses for subtitle character
 sets. Every build turns off the search of FFmpeg's configure for libraries, so the recipe names each
 library that a build links. The bake fails when configure enables another set, and each release

@@ -69,6 +69,6 @@ for tree in "$@"; do
         echo "  in the tree but not in the repository, or an older copy:" >&2
         printf '%s\n' "$extra" | sed 's/^/    /' >&2
     fi
-    echo "  fix: rebuild the prebuilt trees with release-binaries.yml and raise FFMPEG_ASSET_TAG, or bake this tree with :kiteffmpeg:buildFFmpegFor<Target>" >&2
+    echo "  fix: rebuild the prebuilt trees with release-binaries.yml and raise FFMPEG_ASSET_TAG, or bake this tree with ./kotlin do buildFFmpegFor<Target>" >&2
 done
 exit "$failed"

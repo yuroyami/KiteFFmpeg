@@ -156,7 +156,7 @@ open class BuildAssChainTask : BuildStep() {
      *
      * Defining it is safe to the letter: `__MINGW32_VERSION` appears in exactly ONE place in all
      * of harfbuzz, the branch above, so this buys the WIN32_LEAN_AND_MEAN path and nothing else.
-     * The alternative was a newer mingw sysroot, which decision W-D3 exists to forbid.
+     * The alternative was a newer mingw sysroot, and the libraries must link against the one Kotlin/Native ships.
      */
     private fun mingwCppDefines(target: TargetTriple): List<String> =
         if (target == TargetTriple.MingwX64) listOf("-D__MINGW32_VERSION=1") else emptyList()

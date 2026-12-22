@@ -19,8 +19,8 @@
 #   - ios-arm64 / ios-simulator-arm64 / ios-x64, tvos-arm64 / tvos-simulator-arm64,
 #     macos-arm64 / macos-x64: Xcode clang, VideoToolbox/AudioToolbox from the SDK. macOS,
 #     ios-arm64 and tvos-arm64 also get the VideoToolbox encoders; the simulators do not.
-#   - linux-x64 / linux-arm64 / mingw-x64: konan's own clang over konan's own sysroot (decision
-#     W-D3), which is the toolchain the consumer's Kotlin/Native link uses. The konan warmup step
+#   - linux-x64 / linux-arm64 / mingw-x64: konan's own clang over konan's own sysroot,
+#     which is the toolchain the consumer's Kotlin/Native link uses. The konan warmup step
 #     is what drops that toolchain into ~/.konan/dependencies.
 # Every job cross-builds dav1d first (meson/ninja/nasm) and bakes it into libavcodec: FFmpeg
 # has no native software AV1 decoder, so dav1d is the recipe, not an option. The five desktop
@@ -169,8 +169,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # linux-x64, linux-arm64 and mingw-x64 all cross-build with konan's clang over konan's sysroot
-  # (decision W-D3), so one ubuntu job family covers all three. The bake downloads that toolchain
+  # linux-x64, linux-arm64 and mingw-x64 all cross-build with konan's clang over konan's sysroot,
+  # so one ubuntu job family covers all three. The bake downloads that toolchain
   # into ~/.konan/dependencies before it compiles anything.
   linux-portable:
     name: ${{ matrix.triple }} (lgpl)

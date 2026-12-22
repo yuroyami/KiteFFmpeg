@@ -40,7 +40,7 @@ class WebAsyncRgbaTest {
         if (jspi == null || asyncify == null) {
             check(!asyncModulesRequired()) {
                 "KITEFFMPEG_WEB_MODULE_REQUIRED is true, and KITEFFMPEG_WEB_ASYNC_MODULES holds no kite-jspi.mjs " +
-                    "and kite-asyncify.mjs. Run :kiteffmpeg:linkKiteFFmpegAsyncWasmModules first."
+                    "and kite-asyncify.mjs. Run ./kotlin do linkKiteFFmpegAsyncWasmModules first."
             }
             println("skipped: no linked asynchronous modules, so this test paints nothing")
             return emptyList()

@@ -5,7 +5,7 @@
 #   scripts/test-ass-chain.sh <target>      the host's own target: macos-arm64 or linux-x64
 #
 # Compiles native/ass-chain/test_glyph_fallback.c against native-libs/deps/<target>/ass-chain, the
-# output of :kiteffmpeg:buildAssChainFor<Target> or an unpacked ass-chain-<target>.zip, which has
+# output of ./kotlin do buildAssChainFor<Target> or an unpacked ass-chain-<target>.zip, which has
 # the same layout, and runs it with the fonts in native/ass-chain/fonts. Only a chain this machine
 # can execute can be tested, so the other targets are covered by the same source and patches.
 set -euo pipefail
@@ -16,7 +16,7 @@ target="${1:?usage: $0 <target>}"
 chain="native-libs/deps/${target}/ass-chain"
 for lib in libass libharfbuzz libfreetype libfribidi; do
   if [ ! -f "${chain}/lib/${lib}.a" ]; then
-    echo "::error::${chain}/lib/${lib}.a is missing; run :kiteffmpeg:buildAssChainFor<Target> first" >&2
+    echo "::error::${chain}/lib/${lib}.a is missing; run ./kotlin do buildAssChainFor<Target> first" >&2
     exit 1
   fi
 done

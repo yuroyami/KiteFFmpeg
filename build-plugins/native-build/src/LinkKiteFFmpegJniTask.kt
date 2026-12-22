@@ -74,21 +74,6 @@ open class PrepareKiteFFmpegJniHarnessTask(
     }
 }
 
-/**
- * Compiles the `native/kitecodec-jni` adapter and links ONE shared JNI library against the opaque
- * helper archive and a static FFmpeg tree.
- *
- * The callers (the kiteffmpeg-native and android-jni plugins) link the desktop libraries of the JVM
- * jar, the test-only macOS dylibs of the JNI harness, and one Android library per
- * [ANDROID_ABI_RECIPES] entry, which goes into the jar of kiteffmpeg-android-natives. The Android
- * arms use the NDK's clang with the version script, and the 64-bit ones add the 16 KiB page flags;
- * the macOS arm uses the system clang with an `-exported_symbols_list`, because a Mach-O link does
- * not read an ELF version script. Both recipes were proved by hand before being encoded here.
- *
- * Every output must export exactly `JNI_OnLoad`: `scripts/symbol-audit.sh` asserts it per arm, and
- * an ELF PT_LOAD 0x4000 check runs beside it for the 64-bit Android arms. The audit reads the export
- * table of the Windows DLL with `llvm-objdump -p` (#301).
- */
 /** The konan clang and the flags a desktop cross link needs, resolved from the konan tree. */
 class KonanJniLinkTools(val clang: String, val flags: List<String>)
 
@@ -128,6 +113,21 @@ fun konanJniLinkTools(konanTarget: String): KonanJniLinkTools {
     return KonanJniLinkTools(clang.absolutePath, flags)
 }
 
+/**
+ * Compiles the `native/kitecodec-jni` adapter and links ONE shared JNI library against the opaque
+ * helper archive and a static FFmpeg tree.
+ *
+ * The callers (the kiteffmpeg-native and android-jni plugins) link the desktop libraries of the JVM
+ * jar, the test-only macOS dylibs of the JNI harness, and one Android library per
+ * [ANDROID_ABI_RECIPES] entry, which goes into the jar of kiteffmpeg-android-natives. The Android
+ * arms use the NDK's clang with the version script, and the 64-bit ones add the 16 KiB page flags;
+ * the macOS arm uses the system clang with an `-exported_symbols_list`, because a Mach-O link does
+ * not read an ELF version script. Both recipes were proved by hand before being encoded here.
+ *
+ * Every output must export exactly `JNI_OnLoad`: `scripts/symbol-audit.sh` asserts it per arm, and
+ * an ELF PT_LOAD 0x4000 check runs beside it for the 64-bit Android arms. The audit reads the export
+ * table of the Windows DLL with `llvm-objdump -p` (#301).
+ */
 open class LinkKiteFFmpegJniTask(
     private val execOperations: ExecOperations,
 ) : BuildStep() {

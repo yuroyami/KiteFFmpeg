@@ -12,11 +12,11 @@ import java.nio.file.Path
  * toolchains, the third-party bundling) is inapplicable here, and an enum entry would force each of
  * them to grow a branch that can never run.
  *
- * The configure shape comes from a web spike that built it five ways and measured the result. Three corrections are folded in here and
+ * The configure shape comes from an experiment that built it five ways and measured the result. Three corrections are folded in here and
  * are worth naming, because each one costs an hour to rediscover:
  *  - `--disable-postproc` does NOT exist on n8.0 and configure fails on it.
  *  - `--disable-asm` silently disables SIMD too, so the SIMD variant must not pass it.
- *  - the spike disabled avfilter, which its bare harness never needed. `libkitecodec.a` DOES need
+ *  - avfilter must stay on, although a bare decode harness never needs it. `libkitecodec.a` DOES need
  *    it: `helpers_filter.c` names `abuffer`, `abuffersink`, `anull`, `buffer` and `buffersink`, and
  *    calls `avfilter_graph_parse_ptr`. A build without it links until the first filter call.
  */
@@ -135,7 +135,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             "--disable-debug", "--disable-htmlpages", "--disable-manpages",
             "--disable-podpages", "--disable-txtpages",
             "--enable-pic",
-            // Start from nothing and add back by name: this is the 17.6 lean web tier.
+            // Start from nothing and add back by name: this is the lean web set.
             "--disable-everything", "--disable-autodetect", "--disable-network",
             "--disable-devices", "--disable-avdevice",
             "--disable-iconv", "--disable-zlib", "--disable-bzlib", "--disable-lzma",
@@ -146,7 +146,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             "--enable-demuxer=$DEMUXERS",
             "--enable-parser=$PARSERS",
             "--enable-bsf=$BSFS",
-            // avfilter, which the spike did not need and libkitecodec.a does. See the class KDoc.
+            // avfilter, which libkitecodec.a needs. See the class KDoc.
             "--enable-avfilter",
             "--enable-filter=$FILTERS",
             // data as well: an HLS key or playlist given inline as a data: address is read by
@@ -184,7 +184,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
      *
      * Deliberately NOT reusing [BuildFFmpegTask.REQUIRED_LIBS] by reference alone: that list is the
      * native profile's contract and this one is the web profile's, and they agree today only because
-     * avfilter is enabled above. If a future web tier drops a library, this is the line that should
+     * avfilter is enabled above. If a future web profile drops a library, this is the line that should
      * change and the native one should not.
      */
     private fun verifyWasmInstall(prefix: Path) {
@@ -254,14 +254,14 @@ open class BuildFFmpegWasmTask : BuildStep() {
         const val DEFAULT_EMSCRIPTEN_LLVM_BIN = "/opt/homebrew/opt/emscripten/libexec/llvm/bin"
 
         /**
-         * The 17.6 lean web set: h264, hevc, vp9, aac, mp3, flac and pcm.
+         * The lean web set: h264, hevc, vp9, aac, mp3, flac and pcm.
          *
-         * vp9 was NOT in the first draft, and the 17.5 matrix run caught it: `vp9.webm` is a
-         * MustPlay row and the web build could not decode it. The tier serves the matrix or the
+         * vp9 was NOT in the first draft, and the format matrix run caught it: `vp9.webm` is a
+         * MustPlay row and the web build could not decode it. The web build serves the matrix or the
          * matrix stops being the one definition of playing all formats, so vp9 is in.
          *
          * opus and vorbis are the same lesson one layer down. `ffprobe` says `vp9.webm`
-         * and `av1.mkv` both carry an opus track, so the tier decoded the picture of two MustPlay
+         * and `av1.mkv` both carry an opus track, so the web build decoded the picture of two MustPlay
          * rows and silently dropped their sound. vorbis rides along because it is webm's other
          * audio codec and a file using it would fail the same inaudible way.
          *

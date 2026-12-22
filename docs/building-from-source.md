@@ -66,7 +66,7 @@ git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d.git 
 bash .github/scripts/fetch-pinned-tarballs.sh   # libopus, LAME and libvpx, checked against their SHA-256
 
 ./kotlin do buildFFmpegForMacosArm64
-# or all thirteen native targets:
+# or every native target:
 ./kotlin do buildFFmpegForAll
 ```
 

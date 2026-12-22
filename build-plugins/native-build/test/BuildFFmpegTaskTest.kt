@@ -992,7 +992,7 @@ class BuildFFmpegTaskTest {
         "--disable-manpages",
         "--disable-podpages",
         "--disable-txtpages",
-        // 17.4.9 replaced the single `--disable-everything` with five class disables, so the read
+        // Five class disables stand in place of a single `--disable-everything`, so the read
         // side compiles whole and only these four classes stay curated.
         "--disable-encoders",
         "--disable-muxers",

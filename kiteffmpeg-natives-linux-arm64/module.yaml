@@ -15,7 +15,7 @@ settings:
     pom:
       name: KiteFFmpeg natives for Linux arm64
       # The JNI library embeds compiled FFmpeg (LGPL), dav1d (BSD), libopus (BSD), LAME (LGPL) and libvpx (BSD).
-      # The complete corresponding source is attached to the matching v-tag GitHub release.
+      # The complete corresponding source is attached to the GitHub release that FFMPEG_ASSET_TAG names, see NOTICE.
       licenses:
         - name: The Apache License, Version 2.0
           url: https://www.apache.org/licenses/LICENSE-2.0.txt
