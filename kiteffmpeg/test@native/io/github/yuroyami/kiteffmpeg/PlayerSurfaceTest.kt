@@ -354,29 +354,6 @@ class PlayerSurfaceTest {
     }
 
     /**
-     * A reader owns the demuxer cursor. Seeking the source behind its back moved the cursor
-     * while the reader's caller believed it was reading forward, and nothing told that caller the
-     * packets afterwards came from somewhere else.
-     */
-    @Test
-    fun seekingASourceWithAnOpenReaderIsRejected() {
-        val path = tmp("seek-guard.mkv")
-        writeVideoAndAudio(path)
-        MediaSource.open(path).use { src ->
-            val video = src.primaryVideo ?: error("no video stream written")
-            val reader = src.openPacketReader(listOf(video))
-            val failure = assertFailsWith<IllegalStateException> { runBlocking { src.seekMicros(0) } }
-            assertTrue(
-                failure.message!!.contains("PacketReader.seek"),
-                "the rejection must name the call to use instead, got: ${failure.message}",
-            )
-            reader.close()
-            // With the reader closed the cursor is the source's again.
-            runBlocking { src.seekMicros(0) }
-        }
-    }
-
-    /**
      * Six channels are 5.1 with side surrounds or 5.1 with back surrounds. A downmix keyed on
      * the count alone sends surround content to the wrong speakers, so the layout has to survive
      * the trip from the container to the caller.

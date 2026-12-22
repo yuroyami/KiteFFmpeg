@@ -8,7 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -289,6 +291,61 @@ abstract class AsyncRuntimeContract {
         }
         assertEquals(15, expected.size, "frames of the clip")
         assertEquals(expected, facts, "$name: decoded frames")
+    }
+
+    @Test
+    fun aBufferedFlowGivesEveryFrameInOrder() = eachRuntime { name, runtime ->
+        runtime.open(AsyncBytes(clip)).useAsync { source ->
+            val video = assertNotNull(source.info.primaryVideo, "$name: no video stream")
+            suspend fun times(frames: Flow<AsyncFrame>): List<Long?> {
+                source.seekMicros(0)
+                return frames.toList().map { frame -> frame.useAsync { it.ptsMicros } }
+            }
+
+            val direct = times(source.decodedFrames(video))
+            assertEquals(15, direct.size, "$name: frames of the clip")
+            assertEquals(direct, times(source.decodedFrames(video).bufferAsyncFrames(4)), "$name: buffered frames")
+            assertEquals(direct, times(source.decodedFrames(video).bufferAsyncFrames(0)), "$name: frames handed over one by one")
+            assertFailsWith<IllegalArgumentException> { source.decodedFrames(video).bufferAsyncFrames(Channel.UNLIMITED) }
+        }
+    }
+
+    @Test
+    fun theCountOfDamagedDataCanBeSetBackToZero() = eachRuntime { name, runtime ->
+        runtime.open(AsyncBytes(damaged(clip))).useAsync { source ->
+            val audio = assertNotNull(source.info.primaryAudio, "$name: no audio stream")
+            source.decodedFrames(audio).toList().forEach { it.close() }
+            assertTrue(source.corruptDataSkipped > 0, "$name: the source counted no damaged data")
+            source.resetCorruptDataSkipped()
+            assertEquals(0L, source.corruptDataSkipped, "$name: the count of the source after the reset")
+
+            source.openDecoder(audio).useAsync { decoder ->
+                suspend fun decodeAll(): Long {
+                    source.openPacketReader(listOf(audio)).useAsync { reader ->
+                        reader.seek(0)
+                        while (true) {
+                            val packet = reader.read() ?: break
+                            packet.useAsync { while (!decoder.send(it)) decoder.receive()?.close() }
+                            while (true) decoder.receive()?.close() ?: break
+                        }
+                    }
+                    return decoder.corruptDataSkipped
+                }
+
+                val first = decodeAll()
+                assertTrue(first > 0, "$name: the decoder counted no damaged data")
+                decoder.resetCorruptDataSkipped()
+                assertEquals(0L, decoder.corruptDataSkipped, "$name: the count of the decoder after the reset")
+                assertTrue(decodeAll() > 0, "$name: the decoder counts again after the reset")
+            }
+        }
+    }
+
+    /** [media] with its coded data overwritten and its MP4 boxes left alone. */
+    private fun damaged(media: ByteArray): ByteArray {
+        val name = "mdat".encodeToByteArray()
+        val mdat = (0..media.size - 4).first { at -> name.indices.all { media[at + it] == name[it] } }
+        return media.copyOf().also { for (i in mdat + 4 until it.size) it[i] = (it[i].toInt() xor 0x5A).toByte() }
     }
 
     @Test

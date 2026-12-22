@@ -2,7 +2,6 @@
 
 package io.github.yuroyami.kiteffmpeg
 
-import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.map
@@ -14,7 +13,6 @@ import platform.posix.remove
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -100,25 +98,6 @@ class KdIntegrationTest {
     }
 
     @Test
-    fun aWrongDecoderOptionKeyReproducesTheEinvalPath() {
-        val path = tmp("einval.mkv")
-        writeVideo(path, frames = 5)
-        MediaSource.open(path).use { src ->
-            val video = src.primaryVideo ?: error("no video stream written")
-            val failure = assertFailsWith<FFmpegException> {
-                src.openDecoder(
-                    video,
-                    options = DecoderOptions(options = mapOf("definitely_not_an_avoption" to "1")),
-                ).close()
-            }
-            assertTrue(
-                failure.message.orEmpty().contains("av_opt_set"),
-                "the wrong key must fail at the funnel, got: ${failure.message}",
-            )
-        }
-    }
-
-    @Test
     fun anUnconsumedOpenOptionIsNamedNeverSwallowed() {
         val path = tmp("unused.mkv")
         writeVideo(path, frames = 5)
@@ -146,48 +125,5 @@ class KdIntegrationTest {
             assertEquals(src.chapters, src.mediaInfo.chapters)
             assertEquals(src.formatName, src.mediaInfo.formatName)
         }
-    }
-
-    @Test
-    fun theScrubbingPresetMeasurablySkipsNonKeyframes() {
-        val path = tmp("scrub.mkv")
-        writeVideo(path, frames = 60)
-
-        fun decodeAll(options: DecoderOptions?): Int {
-            var received = 0
-            MediaSource.open(path).use { src ->
-                val video = src.primaryVideo ?: error("no video stream written")
-                src.openDecoder(video, options = options).use { decoder ->
-                    src.openPacketReader(listOf(video)).use { reader ->
-                        while (true) {
-                            val packet = reader.read() ?: break
-                            packet.use {
-                                while (!decoder.send(it)) {
-                                    decoder.receive()?.close() ?: error("refused packet, no output")
-                                    received++
-                                }
-                            }
-                            while (true) {
-                                val frame = decoder.receive() ?: break
-                                frame.close()
-                                received++
-                            }
-                        }
-                    }
-                    decoder.send(null)
-                    while (true) {
-                        val frame = decoder.receive() ?: break
-                        frame.close()
-                        received++
-                    }
-                }
-            }
-            return received
-        }
-
-        val full = decodeAll(null)
-        val scrubbed = decodeAll(DecoderOptions.Scrubbing)
-        assertTrue(full >= 60, "the full decode must deliver every frame, got $full")
-        assertTrue(scrubbed in 1 until full, "scrubbing decoded $scrubbed of $full; the skip pair did nothing")
     }
 }

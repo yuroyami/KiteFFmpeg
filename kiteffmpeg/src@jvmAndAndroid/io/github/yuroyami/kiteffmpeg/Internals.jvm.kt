@@ -778,7 +778,7 @@ private fun JniNativeException.asFFmpegException(): FFmpegException {
     return FFmpegException(FFmpegError.fromCode(code, text))
 }
 
-private fun parseIdentity(serialized: String): FFmpegIdentity {
+internal fun parseIdentity(serialized: String): FFmpegIdentity {
     val fields = serialized.split('\u001f')
     if (fields.size != 31) throw FFmpegException(FFmpegError.Internal("Malformed JNI identity report: expected 31 fields, got ${fields.size}"))
     fun triple(value: String): IntArray = value.split('.').map { it.toInt() }.let {
