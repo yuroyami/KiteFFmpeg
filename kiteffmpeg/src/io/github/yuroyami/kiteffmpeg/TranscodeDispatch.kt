@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +32,7 @@ internal suspend fun <P> runTranscode(
     interrupt: OpenInterrupt? = null,
     work: suspend (publish: ((P) -> Unit)?) -> Unit,
 ): Unit = coroutineScope {
+    val call = this
     val finished = atomic(false)
     val watcher = interrupt?.let { request ->
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -43,13 +45,13 @@ internal suspend fun <P> runTranscode(
     }
     try {
         if (onProgress == null) {
-            withContext(dispatcher) { cancelWins { work(null) } }
+            withContext(dispatcher) { call.cancelWins { work(null) } }
         } else {
             coroutineScope {
                 val reports = Channel<P>(Channel.CONFLATED)
                 launch(dispatcher) {
                     try {
-                        cancelWins { work { report -> reports.trySend(report) } }
+                        call.cancelWins { work { report -> reports.trySend(report) } }
                     } finally {
                         reports.close()
                     }
@@ -68,12 +70,15 @@ internal suspend fun <P> runTranscode(
  * interrupts the FFmpeg call the work waits in, and FFmpeg then answers "Immediate exit requested".
  * Coroutines report such an error in place of the cancel, so the caller saw an [FFmpegException]
  * for a cancel it asked for.
+ *
+ * This scope is the whole call. A cancel reaches it first, then the watcher that interrupts FFmpeg,
+ * and only then the coroutine of [block], so the error can arrive while that one is still active.
  */
-private suspend inline fun cancelWins(block: () -> Unit) {
+private suspend inline fun CoroutineScope.cancelWins(block: () -> Unit) {
     try {
         block()
     } catch (failure: Throwable) {
-        if (failure !is CancellationException && !currentCoroutineContext().isActive) {
+        if (failure !is CancellationException && !(isActive && currentCoroutineContext().isActive)) {
             throw CancellationException("the transcode was cancelled", failure)
         }
         throw failure

@@ -1,15 +1,20 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * A cancel interrupts the FFmpeg call that the work waits in, and FFmpeg then answers an error.
@@ -43,6 +48,44 @@ class TranscodeCancelTest {
 
     @Test
     fun aCancelDuringAWaitInFFmpegEndsAsACancelWithProgressReports() = aCancelEndsAsACancel(onProgress = {})
+
+    /** Runs each block inside the call that resumes it, but as a dispatch, which keeps an error that comes after a cancel. */
+    private object InPlace : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable): Unit = block.run()
+    }
+
+    /**
+     * A cancel reaches the interrupt before it reaches the work. With [InPlace] the interrupt is
+     * raised inside [kotlinx.coroutines.Job.cancel], so a target that stays there keeps the work
+     * without its own cancel until its FFmpeg error is out.
+     */
+    private fun anErrorThatOvertakesTheCancelEndsAsACancel(onProgress: ((Long) -> Unit)?) = runTest {
+        val interrupt = OpenInterrupt()
+        val started = CompletableDeferred<Unit>()
+        val raised = CompletableDeferred<Unit>()
+        interrupt.bind {
+            raised.complete(Unit)
+            val since = TimeSource.Monotonic.markNow()
+            while (since.elapsedNow() < 200.milliseconds) Unit
+        }
+        val transcode = launch(InPlace) {
+            runTranscode(Dispatchers.Default, onProgress, interrupt) {
+                started.complete(Unit)
+                withContext(NonCancellable) { raised.await() }
+                throw FFmpegException(FFmpegError.Internal("Immediate exit requested"))
+            }
+        }
+        started.await()
+        transcode.cancel()
+        transcode.join()
+        assertTrue(transcode.isCancelled, "the cancelled transcode did not end as a cancel")
+    }
+
+    @Test
+    fun anErrorThatOvertakesTheCancelEndsAsACancel() = anErrorThatOvertakesTheCancelEndsAsACancel(onProgress = null)
+
+    @Test
+    fun anErrorThatOvertakesTheCancelEndsAsACancelWithProgressReports() = anErrorThatOvertakesTheCancelEndsAsACancel(onProgress = {})
 
     @Test
     fun aFailureWithoutACancelStaysAFailure() = runTest {

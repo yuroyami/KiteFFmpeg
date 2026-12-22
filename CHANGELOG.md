@@ -105,6 +105,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Vision and component lists. A stream that cannot seek by time says so.
 - Web: `Transcoder`, `Remuxer`, `MediaSink` and `Resampler` say that decoding works and that the web build
   writes no files (#350). They said that decoding was not implemented yet.
+- A cancelled `Transcoder.transcode` or `Remuxer.remux` always ends as a cancel. Before, the error of
+  the FFmpeg call that the cancel interrupted, "Immediate exit requested", could reach the caller in
+  its place.
 
 ## [0.8.0] - 2026-12-18
 
