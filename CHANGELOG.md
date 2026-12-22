@@ -125,6 +125,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Pixel conversions read chroma from where the frame declares it, and put it where the target reads it
   (#426). Colour in a PNG from `encodeImage`, and in RGB pictures encoded to 4:2:0, landed half a pixel
   beside the picture.
+- The Dolby Vision composer reads the chroma row of the base layer from its declared position (#426).
+  Colour on an Ultra HD disc, whose chroma sits on the upper row, came out half a row too low.
 
 ## [0.8.0] - 2026-12-18
 

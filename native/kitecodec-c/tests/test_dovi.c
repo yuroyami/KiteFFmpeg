@@ -17,6 +17,7 @@
 #include <libavutil/frame.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/mem.h>
+#include <libavutil/pixdesc.h>
 #include <libavutil/pixfmt.h>
 
 #define DENOM 23
@@ -219,6 +220,18 @@ static double reference_reshape(const AVDOVIMetadata *dovi, int comp, const doub
 
 static double sample_at(const AVFrame *src, int comp, int x, int y);
 
+/* How many rows below the upper row of its block a chroma sample sits. */
+static double chroma_row_offset(const AVFrame *src)
+{
+    switch (src->chroma_location) {
+    case AVCHROMA_LOC_TOPLEFT:
+    case AVCHROMA_LOC_TOP:        return 0.0;
+    case AVCHROMA_LOC_BOTTOMLEFT:
+    case AVCHROMA_LOC_BOTTOM:     return 1.0;
+    default:                      return 0.5;
+    }
+}
+
 /* What one chroma site carries: its reshaped P and T, minus their offsets, and its base layer
  * chroma, which an MMR luma piece reads. */
 typedef struct { double p, t, cb, cr; } site_value;
@@ -227,7 +240,9 @@ static site_value reference_site(const AVFrame *src, const AVDOVIMetadata *dovi,
 {
     const AVDOVIColorMetadata *color = av_dovi_get_color(dovi);
     const int h = src->height;
-    double luma = 0.5 * (sample_at(src, 0, 2 * ci, 2 * cy) + sample_at(src, 0, 2 * ci, 2 * cy + 1 < h ? 2 * cy + 1 : 2 * cy));
+    const double down = chroma_row_offset(src);
+    double luma = (1.0 - down) * sample_at(src, 0, 2 * ci, 2 * cy)
+                + down * sample_at(src, 0, 2 * ci, 2 * cy + 1 < h ? 2 * cy + 1 : 2 * cy);
     double site[3] = { luma > 1.0 ? 1.0 : luma, sample_at(src, 1, ci, cy), sample_at(src, 2, ci, cy) };
     site_value v;
     v.p = reference_reshape(dovi, 1, site) - av_q2d(color->ycc_to_rgb_offset[1]);
@@ -243,16 +258,18 @@ static site_value mix(site_value a, double wa, site_value b, double wb)
     return v;
 }
 
-/* The chroma at pixel (x, y): chroma is sited on the even column, halfway between the two rows of
- * its block, so a row takes three quarters of its own site and a quarter of the neighbour on its
- * side, and an odd column takes half of each site beside it. Edges repeat the last site. */
+/* The chroma at pixel (x, y), between the two sites above and below it and the one or two beside it.
+ * Chroma is sited on the even column, and as far down its block as the frame declares, halfway when
+ * it declares nothing. Edges repeat the last site. */
 static site_value reference_chroma(const AVFrame *src, const AVDOVIMetadata *dovi, int x, int y)
 {
     const int cw = (src->width + 1) / 2, ch = (src->height + 1) / 2;
-    const int cy = y / 2, other = (y & 1) ? (cy + 1 < ch ? cy + 1 : cy) : (cy > 0 ? cy - 1 : 0);
+    const double at = (y - chroma_row_offset(src)) / 2.0, share = at - floor(at);
+    const int first = (int)floor(at);
+    const int cy = first < 0 ? 0 : first, other = first + 1 < ch ? first + 1 : ch - 1;
     const int left = x / 2, right = (x & 1) ? (left + 1 < cw ? left + 1 : left) : left;
-    site_value l = mix(reference_site(src, dovi, left, cy), 0.75, reference_site(src, dovi, left, other), 0.25);
-    site_value r = mix(reference_site(src, dovi, right, cy), 0.75, reference_site(src, dovi, right, other), 0.25);
+    site_value l = mix(reference_site(src, dovi, left, cy), 1.0 - share, reference_site(src, dovi, left, other), share);
+    site_value r = mix(reference_site(src, dovi, right, cy), 1.0 - share, reference_site(src, dovi, right, other), share);
     return mix(l, 0.5, r, 0.5);
 }
 
@@ -731,13 +748,15 @@ static void case_prepare_picture(void)
     av_frame_free(&dst);
 }
 
-static void case_matches_reference(enum AVPixelFormat format, const char *name, int luma_mmr)
+static void case_matches_reference(enum AVPixelFormat format, const char *name, int luma_mmr,
+                                   enum AVChromaLocation chroma)
 {
     AVFrame *src, *dst;
     int differing, worst;
-    kc_case("%s%s at 37x23 lands within one code of the double-precision reference", name,
-            luma_mmr ? " with an MMR luma piece" : "");
+    kc_case("%s%s, chroma %s, at 37x23 lands within one code of the double-precision reference", name,
+            luma_mmr ? " with an MMR luma piece" : "", av_chroma_location_name(chroma));
     src = base_layer(format, 37, 23, luma_mmr);
+    src->chroma_location = chroma;
     dst = compose_whole(src);
     worst = worst_difference(dst, src, &differing);
     kc_detail("worst %d, %d samples differ", worst, differing);
@@ -825,10 +844,14 @@ int main(void)
     case_rpu_refusals();
     case_prepare_refusals();
     case_prepare_picture();
-    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 0);
-    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 1);
-    case_matches_reference(AV_PIX_FMT_P010LE, "p010le", 0);
-    case_matches_reference(AV_PIX_FMT_YUV420P, "yuv420p", 0);
+    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 0, AVCHROMA_LOC_UNSPECIFIED);
+    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 1, AVCHROMA_LOC_UNSPECIFIED);
+    case_matches_reference(AV_PIX_FMT_P010LE, "p010le", 0, AVCHROMA_LOC_UNSPECIFIED);
+    case_matches_reference(AV_PIX_FMT_YUV420P, "yuv420p", 0, AVCHROMA_LOC_UNSPECIFIED);
+    case_matches_reference(AV_PIX_FMT_P010LE, "p010le", 0, AVCHROMA_LOC_LEFT);
+    case_matches_reference(AV_PIX_FMT_P010LE, "p010le", 0, AVCHROMA_LOC_TOPLEFT);
+    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 1, AVCHROMA_LOC_TOPLEFT);
+    case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 0, AVCHROMA_LOC_BOTTOMLEFT);
     case_bands();
     case_threaded_bands();
 

@@ -489,10 +489,23 @@ static inline uint16_t kc_dovi_code_(float v, float lo, float hi) { return (uint
  * which an MMR luma piece reads. */
 #define KC_DOVI_SITE 5
 
+/* How far below the upper row of its block a chroma sample sits, in rows: 0 on that row, as Ultra HD
+ * discs have it, 1 on the lower row, and halfway for every other position and for a base layer that
+ * declares none (#426). */
+static float kc_dovi_chroma_down_(const AVFrame *src) {
+    switch (src->chroma_location) {
+        case AVCHROMA_LOC_TOPLEFT:
+        case AVCHROMA_LOC_TOP:        return 0.0f;
+        case AVCHROMA_LOC_BOTTOMLEFT:
+        case AVCHROMA_LOC_BOTTOM:     return 1.0f;
+        default:                      return 0.5f;
+    }
+}
+
 /* Reshapes chroma row cy into out, one KC_DOVI_SITE group per site. The MMR luma of a site is the
- * left column's, averaged over the two rows the chroma sits between. */
+ * left column's, taken between the two rows of the block at the chroma's height, down. */
 static void kc_dovi_chroma_row_(const AVFrame *src, const AVPixFmtDescriptor *d, const kc_dovi_params *params,
-                                int cy, float norm, uint16_t *ya, uint16_t *yb, uint16_t *cb, uint16_t *cr,
+                                int cy, float down, float norm, uint16_t *ya, uint16_t *yb, uint16_t *cb, uint16_t *cr,
                                 float *out) {
     const int w = src->width, h = src->height, cw = (w + 1) / 2;
     const float *nl = params->nonlinear;
@@ -502,7 +515,7 @@ static void kc_dovi_chroma_row_(const AVFrame *src, const AVPixFmtDescriptor *d,
     kc_dovi_unpack_(src, d, 2, cy, cw, cr);
     for (int ci = 0; ci < cw; ci++) {
         const float site[3] = {
-            kc_dovi_clampf_(0.5f * (float)(ya[2 * ci] + yb[2 * ci]) * norm, 0.0f, 1.0f),
+            kc_dovi_clampf_(((1.0f - down) * (float)ya[2 * ci] + down * (float)yb[2 * ci]) * norm, 0.0f, 1.0f),
             kc_dovi_clampf_((float)cb[ci] * norm, 0.0f, 1.0f),
             kc_dovi_clampf_((float)cr[ci] * norm, 0.0f, 1.0f),
         };
@@ -539,6 +552,11 @@ KC_API int ffkmp_frame_dovi_compose_rows(AVFrame *src, AVFrame *dst, int row_sta
     const int lut_size = 1 << lut_bits, lut_shift = depth - lut_bits;
     const float norm = 1.0f / (float)((1 << depth) - 1);
     const float *nl = params.nonlinear, *lin = params.linear;
+    /* The upper row sits down / 2 of a chroma row above its own chroma, and the lower one
+     * (1 - down) / 2 below it, and each takes that share from the neighbour on its side: a quarter
+     * each for chroma halfway. */
+    const float down = kc_dovi_chroma_down_(src);
+    const float from_above = 0.5f * down, from_below = 0.5f * (1.0f - down);
 
     /* Two luma rows and one row of each chroma, twice: once for the pixels and once for reshaping a
      * chroma row. Three reshaped chroma rows, the one between the two pixel rows and its neighbours
@@ -566,16 +584,14 @@ KC_API int ffkmp_frame_dovi_compose_rows(AVFrame *src, AVFrame *dst, int row_sta
     }
 
     const int cy_first = row_start / 2;
-    kc_dovi_chroma_row_(src, d, &params, cy_first > 0 ? cy_first - 1 : 0, norm, ta, tb, tcb, tcr, above);
-    kc_dovi_chroma_row_(src, d, &params, cy_first, norm, ta, tb, tcb, tcr, middle);
+    kc_dovi_chroma_row_(src, d, &params, cy_first > 0 ? cy_first - 1 : 0, down, norm, ta, tb, tcb, tcr, above);
+    kc_dovi_chroma_row_(src, d, &params, cy_first, down, norm, ta, tb, tcb, tcr, middle);
     for (int by = row_start; by < row_end; by += 2) {
         const int cy = by / 2, pair = by + 1 < h ? 2 : 1;
-        kc_dovi_chroma_row_(src, d, &params, cy + 1 < ch ? cy + 1 : cy, norm, ta, tb, tcb, tcr, below);
-        /* Chroma sits halfway between the two rows, so each row is a quarter of a row from it and
-         * three quarters of a row from the neighbour on its side. */
+        kc_dovi_chroma_row_(src, d, &params, cy + 1 < ch ? cy + 1 : cy, down, norm, ta, tb, tcb, tcr, below);
         for (size_t i = 0; i < sites; i++) {
-            blend[0][i] = 0.75f * middle[i] + 0.25f * above[i];
-            blend[1][i] = 0.75f * middle[i] + 0.25f * below[i];
+            blend[0][i] = (1.0f - from_above) * middle[i] + from_above * above[i];
+            blend[1][i] = (1.0f - from_below) * middle[i] + from_below * below[i];
         }
         kc_dovi_unpack_(src, d, 0, by, w, y0);
         kc_dovi_unpack_(src, d, 0, by + pair - 1, w, y1);
