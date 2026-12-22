@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `MediaSink.open` with a `MediaByteSink` owns that sink from the call on, so an open that fails now
   closes it once (#479). Before, nobody closed it. A caller that closes the sink in its own `catch`
   closes it twice, so let a second `MediaByteSink.close` do nothing.
+- **Breaking:** on the web, a module that cannot be fetched or started makes `KiteFFmpegWeb.load` and
+  `loadAsyncRuntime` throw `FFmpegException` with `FFmpegError.Io`, which names the address (#342). It
+  was `IllegalStateException`, which is also the type of a cancellation. The next call sends a new
+  request also in browsers that keep a failed import.
 
 ### Fixed
 

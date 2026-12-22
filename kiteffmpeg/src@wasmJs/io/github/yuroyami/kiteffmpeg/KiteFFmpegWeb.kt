@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.js.JsAny
 import kotlin.js.Promise
 import io.github.yuroyami.kiteffmpeg.wasm.ReportLayout
@@ -92,8 +91,11 @@ public object KiteFFmpegWeb {
      * given there. Calling twice is a no-op rather than a second fetch, and so is calling again
      * while the first call is still loading: every call that overlaps it waits for that same
      * module. A call that stops waiting, because its coroutine was cancelled, leaves the load
-     * running for the others, and a load that fails is forgotten, so the next call tries again.
+     * running for the others, and a load that fails is forgotten, so the next call sends a new
+     * request.
      *
+     * @throws FFmpegException with [FFmpegError.Io] when the module cannot be fetched or started. The
+     *   message names the address. A cancellation is never this type, so a `catch` of it is safe.
      * @throws IllegalStateException when a load of another address is still in flight. The module
      *   owns FFmpeg's global codec registry, so a page loads exactly one.
      */
@@ -102,7 +104,7 @@ public object KiteFFmpegWeb {
         // Stored before the first suspension, so a call that overlaps this one finds it. Every call
         // used to start its own fetch and instance and adopt only the first to land, and the
         // others cost their startup work and their memory for nothing (#132).
-        val running = inFlight ?: InFlightLoad(url, loadModule(url)).also { inFlight = it }
+        val running = inFlight ?: startLoad(url)
         if (running.url != url) {
             throw IllegalStateException(
                 "a load of ${running.url} is still in flight, so $url was not fetched. The codec " +
@@ -110,21 +112,42 @@ public object KiteFFmpegWeb {
                     "first load, or load the same address.",
             )
         }
-        val loaded = try {
-            awaitModule(running.module)
-        } catch (stopped: CancellationException) {
-            // Only this caller stopped waiting. The load carries on for every other caller, and
-            // the next load of the same address takes it up if none is left.
-            throw stopped
-        } catch (failure: Throwable) {
-            if (inFlight === running) inFlight = null
-            throw failure
-        }
+        // A caller that stops waiting, because its coroutine was cancelled, leaves the load running for
+        // the others, and the next load of the same address takes it up if none is left.
+        val loaded = awaitModule(url, running.module)
         if (inFlight === running) inFlight = null
         // Every caller of one load resumes with the same module, and the first to resume adopts
         // it. The page may also have attached one of its own meanwhile, which stays.
         if (isLoaded) return
         attach(loaded)
+    }
+
+    /** Starts the load of [url]. One that fails forgets itself, also when no caller waits for it any more. */
+    private fun startLoad(url: String): InFlightLoad {
+        val load = InFlightLoad(url, fetchModule(url))
+        inFlight = load
+        load.module.catch { _ ->
+            if (inFlight === load) inFlight = null
+            null
+        }
+        return load
+    }
+
+    /** How often a fetch of an address failed. */
+    private val failedFetches = mutableMapOf<String, Int>()
+
+    /**
+     * Imports [url]. Many browsers keep a failed import for the life of the page, by its full address,
+     * so an address that failed gets a new fragment. The browser never sends one to the server.
+     */
+    private fun fetchModule(url: String): Promise<JsAny> {
+        val failures = failedFetches[url] ?: 0
+        val module = loadModule(if (failures == 0) url else "$url#${failures + 1}")
+        module.catch { _ ->
+            failedFetches[url] = failures + 1
+            null
+        }
+        return module
     }
 
     /**
@@ -139,7 +162,8 @@ public object KiteFFmpegWeb {
      * address is never tried instead. A call whose coroutine is cancelled stops waiting at once.
      *
      * @throws FFmpegException with [FFmpegError.Unsupported] when [artifacts] names only
-     *   `kite-jspi` and the engine cannot run it, or when the address serves a plain `kite.mjs`.
+     *   `kite-jspi` and the engine cannot run it, or when the address serves a plain `kite.mjs`. With
+     *   [FFmpegError.Io] when the module cannot be fetched or started, and the message names the address.
      */
     public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime {
         val (url, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
@@ -151,7 +175,7 @@ public object KiteFFmpegWeb {
                 ),
             )
         // A caller cancelled here resumes at once. The instance that arrives later has no owner.
-        return adoptAsync(awaitModule(loadModule(url)), strategy)
+        return adoptAsync(awaitModule(url, fetchModule(url)), strategy)
     }
 
     /**
@@ -382,12 +406,14 @@ private external fun claimAsyncOwner(module: JsAny): Boolean
 private external fun loadModule(url: String): Promise<JsAny>
 
 /**
+ * Waits for [promise], the module of [url], and answers a rejection as [FFmpegError.Io] with that address.
+ *
  * Bridges a JS promise into a suspend function without pulling in a coroutines JS dependency.
  *
  * Cancellable, so a caller that stops waiting resumes at once while the promise settles for the
  * others. A promise settles once, and a continuation already cancelled ignores it.
  */
-private suspend fun awaitModule(promise: Promise<JsAny>): JsAny =
+private suspend fun awaitModule(url: String, promise: Promise<JsAny>): JsAny =
     suspendCancellableCoroutine { continuation ->
         promise.then(
             onFulfilled = { value ->
@@ -396,7 +422,8 @@ private suspend fun awaitModule(promise: Promise<JsAny>): JsAny =
             },
             onRejected = { error ->
                 if (continuation.isActive) {
-                    continuation.resumeWith(Result.failure(IllegalStateException("codec module failed to load: $error")))
+                    val failure = FFmpegException(FFmpegError.Io(0, "the codec module at $url did not load: $error"))
+                    continuation.resumeWith(Result.failure(failure))
                 }
                 error
             },

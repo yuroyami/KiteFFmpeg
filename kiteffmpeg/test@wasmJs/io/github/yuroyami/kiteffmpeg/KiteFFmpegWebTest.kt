@@ -157,12 +157,46 @@ class KiteFFmpegWebTest {
         val module = fakeCodecModule()
         val url = countingModuleUrl("retry", module)
         setFactoryFails(true)
-        assertFailsWith<IllegalStateException> { KiteFFmpegWeb.load(url) }
+        val failure = assertFailsWith<FFmpegException> { KiteFFmpegWeb.load(url) }
+        assertIs<FFmpegError.Io>(failure.error)
+        assertTrue(url in failure.message.orEmpty(), "the failure must name the address, was: ${failure.message}")
         assertFalse(KiteFFmpegWeb.isLoaded)
         setFactoryFails(false)
         KiteFFmpegWeb.load(url)
         assertEquals(2, factoryCalls(), "the failed load was not forgotten, so the retry never fetched")
         assertSame(module, KiteFFmpegWeb.module)
+    }
+
+    /** An engine keeps a failed import by its address, so the next request needs another one (#342). */
+    @Test
+    fun aFailedImportIsImportedAgainAtAnotherAddress() = runTest {
+        val module = fakeCodecModule()
+        val url = failingImportUrl(module)
+        assertFailsWith<FFmpegException> { KiteFFmpegWeb.load(url) }
+        KiteFFmpegWeb.load(url)
+        assertSame(module, KiteFFmpegWeb.module)
+        assertEquals(2, importCount(), "the second load did not import the address again")
+    }
+
+    /** A `catch` for a failed download must not take a cancellation for one (#342). */
+    @Test
+    fun aCancelledLoadIsNotAFailedLoad() = runTest {
+        val url = countingModuleUrl("cancel-is-no-failure", fakeCodecModule())
+        holdFactory()
+        var caught = false
+        val load = async {
+            try {
+                KiteFFmpegWeb.load(url)
+            } catch (offline: FFmpegException) {
+                caught = true
+            }
+        }
+        testScheduler.runCurrent()
+        load.cancel()
+        testScheduler.runCurrent()
+        assertTrue(load.isCancelled && load.isCompleted)
+        assertFalse(caught, "the cancellation arrived as a failed load")
+        releaseFactory()
     }
 
     @Test
@@ -235,6 +269,21 @@ private fun countingModuleUrl(name: String, module: JsAny): String = countingMod
     }""",
 )
 private external fun countingModuleUrlJs(name: String, module: JsAny): String
+
+/** An address whose module throws while it is first evaluated, and answers [module] afterwards. */
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun(
+    """(module) => {
+        globalThis.__kiteImport = { count: 0, module: module };
+        return "data:text/javascript," + encodeURIComponent("const f = globalThis.__kiteImport; " +
+            "if (++f.count === 1) throw new Error('the first import failed'); export default () => f.module;");
+    }""",
+)
+private external fun failingImportUrl(module: JsAny): String
+
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("() => globalThis.__kiteImport.count")
+private external fun importCount(): Int
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun("() => globalThis.__kiteFactory.calls")
