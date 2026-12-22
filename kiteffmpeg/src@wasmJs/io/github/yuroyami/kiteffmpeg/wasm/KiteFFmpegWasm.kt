@@ -18,6 +18,10 @@ import kotlin.js.JsAny
  * to a surface that exists only because the codec lives in another wasm module.
  */
 
+/** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
+internal const val C_ABI_MAJOR: Int = 6
+internal const val C_ABI_MINOR: Int = 7
+
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_component(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_component(module: JsAny, a0: Int, a1: Int): Int
 

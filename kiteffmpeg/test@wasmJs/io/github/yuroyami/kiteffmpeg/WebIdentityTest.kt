@@ -15,8 +15,9 @@ import kotlin.test.assertTrue
  *
  * This is the layer nothing could reach before: `webIdentity` reads a 2,176-byte C struct field by
  * field at generated offsets, and a wrong offset reads the NEIGHBOURING field and answers something
- * plausible. Every assertion here fails if a number in `ReportLayout` moves without the struct
- * moving with it, which is the whole reason that file is generated rather than written.
+ * plausible. The fake report here is staged at the same offsets, so these tests check the decoding and
+ * not the numbers. RealCodecModuleTest reads the report of the linked module, and CI compares
+ * `ReportLayout` with the compiler's offsets.
  */
 class WebIdentityTest {
 

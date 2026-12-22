@@ -794,6 +794,7 @@ tasks:
   wasmBinding:
     action: !io.github.yuroyami.kiteffmpeg.plugin.generateWasmBinding
       signatureBaseline: ${project.rootDir}/native/kitecodec-c/signature-baseline.txt
+      abiHeader: ${project.rootDir}/native/kitecodec-c/include/kitecodec_abi.h
       outputDir: ${project.rootDir}/native-libs/deps/wasm32/binding
 
   wasmHelper:

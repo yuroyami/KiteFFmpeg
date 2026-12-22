@@ -35,11 +35,23 @@ class GenerateWasmBindingTaskTest {
         assertEquals("void", byName.getValue("ffkmp_frame_free").returns)
     }
 
+    /** The binding carries the version of the header, so a raised minor changes the committed copy (#346). */
+    @Test
+    fun theBindingNamesTheVersionOfTheCSurface() {
+        val header = "#define KITECODEC_C_ABI_MAJOR 6\n#define KITECODEC_C_ABI_MINOR 7\n"
+        val abi = GenerateWasmBindingTask.abiVersion(header)
+        assertEquals(GenerateWasmBindingTask.AbiVersion(6, 7), abi)
+        val binding = GenerateWasmBindingTask.kotlinBinding(emptyList(), abi)
+        assertTrue("internal const val C_ABI_MAJOR: Int = 6" in binding, binding)
+        assertTrue("internal const val C_ABI_MINOR: Int = 7" in binding, binding)
+        assertFailsWith<BuildFailure> { GenerateWasmBindingTask.abiVersion("#define KITECODEC_C_ABI_MAJOR 6\n") }
+    }
+
     /** A trap must stop at the JavaScript of the external, because Kotlin/Wasm cannot catch one (#337). */
     @Test
     fun everyExternalCatchesATrapInJavaScript() {
         val declarations = GenerateWasmBindingTask.parse(real).filterNot { it.name in GenerateWasmBindingTask.HAND_WRITTEN }
-        val externals = GenerateWasmBindingTask.kotlinBinding(declarations).lines().filter { it.startsWith("@JsFun(") }
+        val externals = GenerateWasmBindingTask.kotlinBinding(declarations, GenerateWasmBindingTask.AbiVersion(1, 2)).lines().filter { it.startsWith("@JsFun(") }
         assertEquals(declarations.size, externals.size)
         externals.forEach { assertTrue("catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; }" in it, it) }
         assertEquals(
@@ -88,7 +100,7 @@ class GenerateWasmBindingTaskTest {
             assertFailsWith<IllegalStateException>(type) { GenerateWasmBindingTask.kotlinType(type) }
         }
         val declaration = GenerateWasmBindingTask.Declaration("double", "ffkmp_new", "void")
-        assertFailsWith<IllegalStateException> { GenerateWasmBindingTask.kotlinBinding(listOf(declaration)) }
+        assertFailsWith<IllegalStateException> { GenerateWasmBindingTask.kotlinBinding(listOf(declaration), GenerateWasmBindingTask.AbiVersion(1, 2)) }
     }
 
     @Test

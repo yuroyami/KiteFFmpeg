@@ -17,10 +17,10 @@ command -v emcc >/dev/null || { echo "emcc is not on PATH" >&2; exit 1; }
 
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 emcc -O0 -I "$ROOT/native/kitecodec-c/include" \
-  "$ROOT/native/kitecodec-c/probe/report_offsets.c" -o "$WORK/offsets.js" >/dev/null 2>&1
+  "$ROOT/native/kitecodec-c/probe/report_offsets.c" -o "$WORK/offsets.js"
 node "$WORK/offsets.js" > "$WORK/offsets.json"
 emcc -O0 -I "$ROOT/native/kitecodec-c/include" \
-  "$ROOT/native/kitecodec-c/probe/opener_offsets.c" -o "$WORK/opener.js" >/dev/null 2>&1
+  "$ROOT/native/kitecodec-c/probe/opener_offsets.c" -o "$WORK/opener.js"
 node "$WORK/opener.js" > "$WORK/opener.json"
 
 python3 - "$WORK/offsets.json" "$WORK/ReportLayout.kt" <<'PY'
@@ -48,7 +48,7 @@ def camel(s):
     return head + "".join(w.capitalize() for w in rest)
 for k in order:
     lines.append("    const val %s: Int = %d" % (camel(k), o[k]))
-for k in ["LIBRARY_COUNT","TEXT_REF","TEXT_NAME","TEXT_LIST","TEXT_PATH","TEXT_SENTENCE","ABI_MAJOR","ABI_MINOR"]:
+for k in ["LIBRARY_COUNT","TEXT_REF","TEXT_NAME","TEXT_LIST","TEXT_PATH","TEXT_SENTENCE"]:
     lines.append("    const val %s: Int = %d" % (camel(k.lower()).upper() if False else k, o[k]))
 lines.append("    const val SIZE_OF: Int = %d" % o["sizeof"])
 lines.append("}")

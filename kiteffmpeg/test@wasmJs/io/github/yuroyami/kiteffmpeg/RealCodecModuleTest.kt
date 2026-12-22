@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MAJOR
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MINOR
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -79,6 +81,28 @@ class RealCodecModuleTest {
         }
 
         override fun close(): Unit = Unit
+    }
+
+    /** The report of a real module, written by C and read here at the committed offsets (#346). */
+    @Test
+    fun theLinkedModuleReportsItsVersionsAndLibraries() = runTest {
+        if (!useLinkedCodecModule()) return@runTest
+        val identity = FFmpeg.identity
+        assertEquals("$C_ABI_MAJOR.$C_ABI_MINOR", identity.cAbiVersion)
+        val release = identity.buildFFmpegRef.removePrefix("n")
+        assertTrue(Regex("""\d+\.\d+(\.\d+)?""").matches(release), "the FFmpeg tag reads '${identity.buildFFmpegRef}'")
+        assertTrue(release in identity.runtimeVersionInfo, "FFmpeg says '${identity.runtimeVersionInfo}', the build $release")
+        assertEquals(
+            listOf("libavutil", "libavcodec", "libavformat", "libavfilter", "libswscale", "libswresample"),
+            identity.libraries.map { it.name },
+        )
+        identity.libraries.forEach { library ->
+            assertTrue(library.isOk, "$library")
+            assertTrue(library.headerMajor > 0, "$library")
+            assertEquals(library.headerVersion, library.runtimeVersion, library.name)
+        }
+        assertEquals("lgpl", identity.buildLicenseFlavour)
+        assertTrue(identity.configurationsAgree)
     }
 
     @Test

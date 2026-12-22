@@ -3,7 +3,8 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.js.JsAny
 import kotlin.js.Promise
-import io.github.yuroyami.kiteffmpeg.wasm.ReportLayout
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MAJOR
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MINOR
 
 /**
  * Loads the codec, which on the web is a separate wasm module fetched over the network.
@@ -266,13 +267,13 @@ public object KiteFFmpegWeb {
         val packed = if (hasAbiVersion(codecModule)) moduleAbiVersion(codecModule) else -1
         val major = packed ushr 16 and 0xFF
         val minor = packed ushr 8 and 0xFF
-        if (packed < 0 || major != ReportLayout.ABI_MAJOR || minor < ReportLayout.ABI_MINOR) {
+        if (packed < 0 || major != C_ABI_MAJOR || minor < C_ABI_MINOR) {
             val held = if (packed < 0) "no C ABI version" else "C ABI $major.$minor"
             throw FFmpegException(
                 FFmpegError.Unsupported(
                     0,
                     "this codec module holds $held, and this library reads its structs at the layout of C ABI " +
-                        "${ReportLayout.ABI_MAJOR}.${ReportLayout.ABI_MINOR}. Use kite.mjs and kite.wasm of the same release.",
+                        "$C_ABI_MAJOR.$C_ABI_MINOR. Use kite.mjs and kite.wasm of the same release.",
                 ),
             )
         }

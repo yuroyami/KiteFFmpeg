@@ -20,9 +20,10 @@ import org.jetbrains.amper.plugins.TaskAction
 
 /** Writes the web binding (the emcc export list and the Kotlin externals) from the signature baseline. */
 @TaskAction
-fun generateWasmBinding(@Input signatureBaseline: Path, @Output outputDir: Path) {
+fun generateWasmBinding(@Input signatureBaseline: Path, @Input abiHeader: Path, @Output outputDir: Path) {
     GenerateWasmBindingTask().apply {
         this.signatureBaseline.set(signatureBaseline.toFile())
+        this.abiHeader.set(abiHeader.toFile())
         this.outputDir.set(outputDir.toFile())
     }.generate()
 }

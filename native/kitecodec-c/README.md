@@ -41,7 +41,7 @@ directory.
 | `tests/interpose_alloc.c` | The allocation interposer, which counts allocations per case. |
 | `tests/test_*.c` | The suites, one binary each. Both scripts find them in this directory, so adding a file adds a suite. |
 | `tests/fake_headers/` | Doctored copies of the private versions header for the identity test, and a stand-in `jni.h` for `test_jni_bridge`, which compiles the JNI units without a JDK. |
-| `probe/` | `report_offsets.c` and `opener_offsets.c`, which `../../scripts/wasm-report-offsets.sh` uses to state the byte layouts the web binding reads and writes, and a browser demo page. None is part of a gate. |
+| `probe/` | `report_offsets.c` and `opener_offsets.c`, which `../../scripts/wasm-report-offsets.sh` uses to state the byte layouts the web binding reads and writes, and a browser demo page. The CI job `web-codec-module` runs that script. |
 | `build/` | Output. Gitignored. |
 
 ## The FFmpeg identity gate
@@ -151,7 +151,7 @@ definition parses only the three public headers. The libav headers are private t
    changes shape.
 3. Run `./scripts/symbol-audit.sh --write-signature-baseline`. It reads the headers only.
 4. Run `./kotlin do generateWasmBinding` in the repository root, because the web binding is written
-   from that file, and copy `native-libs/deps/wasm32/binding/KiteFFmpegWasm.kt` over
+   from that file and from the version in `kitecodec_abi.h`, and copy `native-libs/deps/wasm32/binding/KiteFFmpegWasm.kt` over
    `kiteffmpeg/src@wasmJs/io/github/yuroyami/kiteffmpeg/wasm/KiteFFmpegWasm.kt`.
 5. Add its cases to a suite in `tests/`, and to `tests/test_ownership.c` when it allocates, frees or
    moves a reference.

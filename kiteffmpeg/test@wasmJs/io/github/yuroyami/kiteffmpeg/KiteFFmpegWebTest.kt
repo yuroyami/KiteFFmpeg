@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
-import io.github.yuroyami.kiteffmpeg.wasm.ReportLayout
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MAJOR
+import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MINOR
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
@@ -82,7 +83,7 @@ class KiteFFmpegWebTest {
     /** A module of another C layout is refused before any struct is read at the wrong offsets (#265). */
     @Test
     fun attachRefusesAModuleBuiltWithAnotherCLayout() {
-        for (packed in listOf((ReportLayout.ABI_MAJOR + 1) shl 16, (ReportLayout.ABI_MAJOR shl 16) or ((ReportLayout.ABI_MINOR - 1) shl 8))) {
+        for (packed in listOf((C_ABI_MAJOR + 1) shl 16, (C_ABI_MAJOR shl 16) or ((C_ABI_MINOR - 1) shl 8))) {
             val module = fakeCodecModule()
             setFakeAbiVersion(module, packed)
             val failure = assertFailsWith<FFmpegException> { KiteFFmpegWeb.attach(module) }
@@ -91,7 +92,7 @@ class KiteFFmpegWebTest {
         }
         // A newer minor of the same major only adds, so it is taken.
         val newer = fakeCodecModule()
-        setFakeAbiVersion(newer, (ReportLayout.ABI_MAJOR shl 16) or ((ReportLayout.ABI_MINOR + 1) shl 8))
+        setFakeAbiVersion(newer, (C_ABI_MAJOR shl 16) or ((C_ABI_MINOR + 1) shl 8))
         KiteFFmpegWeb.attach(newer)
         assertTrue(KiteFFmpegWeb.isLoaded)
     }

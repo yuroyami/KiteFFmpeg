@@ -347,6 +347,10 @@ jobs:
         run: |
           # shellcheck disable=SC1010
           ./kotlin do linkKiteFFmpegWasmModule
+      # The web backend reads C structs at committed offsets, and a wrong one answers something
+      # plausible. This compares them with the compiler's own (#346).
+      - name: Check the struct offsets of the web binding
+        run: ./scripts/wasm-report-offsets.sh
       # JSPI needs a recent engine, and the runner's own Node may be older.
       - uses: actions/setup-node@v7
         with:

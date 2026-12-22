@@ -18,6 +18,9 @@ open class GenerateWasmBindingTask : BuildStep() {
 
     val signatureBaseline = RegularFileProperty()
 
+    /** `kitecodec_abi.h`, whose version the binding carries. */
+    val abiHeader = RegularFileProperty()
+
     val outputDir = DirectoryProperty()
 
     fun generate() {
@@ -39,7 +42,7 @@ open class GenerateWasmBindingTask : BuildStep() {
                 exported.forEach { appendLine("${it.returns}\t${it.name}\t${it.parameters}") }
             },
         )
-        out.resolve(KOTLIN_FILE).writeText(kotlinBinding(exported))
+        out.resolve(KOTLIN_FILE).writeText(kotlinBinding(exported, abiVersion(abiHeader.get().asFile.readText())))
         logger.lifecycle(
             "[KiteFFmpeg wasm] ${exported.size} exported, " +
                 "${declarations.size - exported.size} left hand-written",
@@ -48,6 +51,9 @@ open class GenerateWasmBindingTask : BuildStep() {
 
     /** One `KC_API` prototype, reduced to what a binding needs. */
     data class Declaration(val returns: String, val name: String, val parameters: String)
+
+    /** The version of the C surface, which `kitecodec_abi.h` states. */
+    data class AbiVersion(val major: Int, val minor: Int)
 
     companion object {
         const val EXPORTS_FILE = "kiteffmpeg-exports.json"
@@ -100,7 +106,7 @@ open class GenerateWasmBindingTask : BuildStep() {
         }
 
         /** The Kotlin/wasmJs side of the binding, one `@JsFun` external per exported entry point. */
-        fun kotlinBinding(declarations: List<Declaration>): String = buildString {
+        fun kotlinBinding(declarations: List<Declaration>, abi: AbiVersion): String = buildString {
             appendLine("@file:Suppress(\"FunctionName\", \"unused\")")
             appendLine("@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)")
             appendLine()
@@ -120,6 +126,10 @@ open class GenerateWasmBindingTask : BuildStep() {
             appendLine(" * and Frame, never these. Publishing 196 generated externals would commit the library")
             appendLine(" * to a surface that exists only because the codec lives in another wasm module.")
             appendLine(" */")
+            appendLine()
+            appendLine("/** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */")
+            appendLine("internal const val C_ABI_MAJOR: Int = ${abi.major}")
+            appendLine("internal const val C_ABI_MINOR: Int = ${abi.minor}")
             declarations.forEach { d ->
                 val params = parameterTypes(d.parameters)
                 val args = params.indices.joinToString(", ") { "a$it" }
@@ -129,6 +139,14 @@ open class GenerateWasmBindingTask : BuildStep() {
                 appendLine("@JsFun(\"" + guardedCall(d.name, args) + "\")")
                 appendLine("internal external fun " + d.name + "(" + signature + "): " + kotlinType(d.returns))
             }
+        }
+
+        /** Reads the two version numbers out of `kitecodec_abi.h` (#346). */
+        fun abiVersion(header: String): AbiVersion {
+            fun number(name: String): Int =
+                Regex("""^#define\s+$name\s+(\d+)\s*$""", RegexOption.MULTILINE).find(header)?.groupValues?.get(1)?.toInt()
+                    ?: throw BuildFailure("kitecodec_abi.h defines no $name")
+            return AbiVersion(number("KITECODEC_C_ABI_MAJOR"), number("KITECODEC_C_ABI_MINOR"))
         }
 
         /**

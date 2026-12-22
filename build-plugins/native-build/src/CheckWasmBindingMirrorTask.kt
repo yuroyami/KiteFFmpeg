@@ -18,6 +18,9 @@ open class CheckWasmBindingMirrorTask : BuildStep() {
     /** `native/kitecodec-c/signature-baseline.txt`, the gated C surface both copies derive from. */
     val signatureBaseline = RegularFileProperty()
 
+    /** `kitecodec_abi.h`, whose version both copies carry. */
+    val abiHeader = RegularFileProperty()
+
     /** The committed copy that the wasmJs compilation actually reads. */
     val mirrorFile = RegularFileProperty()
 
@@ -30,7 +33,7 @@ open class CheckWasmBindingMirrorTask : BuildStep() {
             throw BuildFailure("no KC_API declarations parsed from ${baseline.path}")
         }
         val exported = declarations.filterNot { it.name in GenerateWasmBindingTask.HAND_WRITTEN }
-        val expected = GenerateWasmBindingTask.kotlinBinding(exported)
+        val expected = GenerateWasmBindingTask.kotlinBinding(exported, GenerateWasmBindingTask.abiVersion(abiHeader.get().asFile.readText()))
         val actual = mirror.readText()
         if (expected == actual) {
             logger.lifecycle("[KiteFFmpeg wasm] binding mirror matches the generator: ${exported.size} externals")
@@ -41,7 +44,7 @@ open class CheckWasmBindingMirrorTask : BuildStep() {
             appendLine("The committed wasm binding has drifted from the generator.")
             appendLine()
             appendLine("  committed: ${mirror.path}")
-            appendLine("  generated: from ${baseline.path}")
+            appendLine("  generated: from ${baseline.path} and ${abiHeader.get().asFile.path}")
             appendLine(firstDifference(expected, actual))
             appendLine()
             appendLine("Regenerate and copy it back:")

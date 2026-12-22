@@ -98,6 +98,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: `KiteFFmpegWeb.load` and `attach` refuse `kite-jspi` and `kite-asyncify` with
   `FFmpegError.Unsupported` (#344). With `kite-jspi`, the end of the file read as success and a read
   loop never ended.
+- Web: `KiteFFmpegWeb.load` and `attach` compare a codec module with the C ABI version of this release
+  (#346). The number was four minor versions behind, so a module of an older release passed.
 
 ## [0.8.0] - 2026-12-18
 

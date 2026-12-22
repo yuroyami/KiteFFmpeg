@@ -9,8 +9,8 @@ import io.github.yuroyami.kiteffmpeg.wasm.kc_verdict_name
  * Reads `kc_ffmpeg_report` out of the codec module's memory.
  *
  * The whole struct in one call, then field by field at generated offsets, exactly as the JNI
- * adapter does it in C. Nothing here counts bytes by hand: `ReportLayout` is `offsetof()` output
- * and `scripts/wasm-report-offsets.sh` fails the build if the struct moves underneath it.
+ * adapter does it in C. Nothing here counts bytes by hand: `ReportLayout` is `offsetof()` output,
+ * and CI runs `scripts/wasm-report-offsets.sh`, which fails when the struct moves underneath it.
  */
 internal fun webIdentity(): FFmpegIdentity {
     val m = requireModule()
