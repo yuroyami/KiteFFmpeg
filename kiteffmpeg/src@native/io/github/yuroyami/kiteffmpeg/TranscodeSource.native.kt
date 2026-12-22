@@ -1,0 +1,9 @@
+package io.github.yuroyami.kiteffmpeg
+
+internal actual suspend fun MediaSource.demux(
+    decode: List<StreamInfo>,
+    copy: List<StreamInfo>,
+    hardwareVideo: Boolean,
+    onFrame: suspend (Frame) -> Unit,
+    onPacket: (PacketHandle, StreamInfo) -> Unit,
+): Unit = demuxRouted(decode, copy, onFrame, onPacket, hardwareVideo)

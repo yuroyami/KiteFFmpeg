@@ -19,7 +19,7 @@ internal expect fun fileIdentity(path: String): FileIdentity?
  * cannot be the input, an input that does not exist is left for the source open to report, and an
  * address that names no local file is not compared.
  */
-internal fun refuseSameFile(input: String, output: String) {
+internal actual fun refuseSameFile(input: String, output: String) {
     val inputFile = localFileOf(input) ?: return
     val outputFile = localFileOf(output) ?: return
     val a = fileIdentity(inputFile)

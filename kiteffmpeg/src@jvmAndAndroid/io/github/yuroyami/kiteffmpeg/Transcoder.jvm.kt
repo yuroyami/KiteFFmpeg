@@ -481,8 +481,8 @@ public actual object Transcoder {
                                         }
                                     },
                                     onPacket = { packet, info ->
-                                        val dts = Internals.packetDts(packet)
-                                        val pts = Internals.packetPts(packet)
+                                        val dts = packet.dts
+                                        val pts = packet.pts
                                         val gateTimestamp = if (dts != FrameInfo.NOPTS) dts else pts
                                         val gateMicros = if (gateTimestamp != FrameInfo.NOPTS) {
                                             source.toRelativeMicros(gateTimestamp, info.timeBase)

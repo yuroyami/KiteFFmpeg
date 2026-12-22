@@ -208,10 +208,6 @@ public actual class MediaSource internal constructor(
     internal fun demuxFailure(code: Int): FFmpegException =
         FFmpegException(avError(code), ioState?.takeFailure())
 
-    /** Absolute timestamp [ts] (in [timeBase]) → media-relative microseconds. */
-    internal fun toRelativeMicros(ts: Long, timeBase: Rational): Long =
-        ffkmp_rescale_q(ts, timeBase.num, timeBase.den, 1, 1_000_000) - startTimeMicros
-
     /** Media-relative microseconds → the absolute microsecond timestamp the demuxer speaks. */
     internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros + startTimeMicros
 
@@ -363,7 +359,7 @@ public actual class MediaSource internal constructor(
         decode: List<StreamInfo>,
         copy: List<StreamInfo>,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (CPointer<kc_packet>, StreamInfo) -> Unit,
+        onPacket: (PacketHandle, StreamInfo) -> Unit,
         hardwareVideo: Boolean = false,
     ) {
         val all = decode + copy
@@ -404,11 +400,12 @@ public actual class MediaSource internal constructor(
     private suspend fun pump(
         decoders: List<DecoderState>,
         copyByIndex: Map<Int, StreamInfo>,
-        packet: CPointer<kc_packet>,
+        handle: PacketHandle,
         frame: Frame,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (CPointer<kc_packet>, StreamInfo) -> Unit,
+        onPacket: (PacketHandle, StreamInfo) -> Unit,
     ) {
+        val packet = handle.pointer
         val decoderByIndex = decoders.associateBy { it.stream.index }
         val eof = FFErrors.EOF
         while (true) {
@@ -436,7 +433,7 @@ public actual class MediaSource internal constructor(
                         sendAndDrain(decoder, packet, frame, onFrame)
                         decoder.reportRoute()
                     }
-                    copyInfo != null -> onPacket(packet, copyInfo)
+                    copyInfo != null -> onPacket(handle, copyInfo)
                 }
             } finally {
                 ffkmp_packet_unref(packet)
@@ -552,26 +549,6 @@ public actual class MediaSource internal constructor(
             // two differ by exactly startTimeMicros.
             return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros))
         }
-    }
-
-    /**
-     * Seek for a pipeline that will decode forward to the exact target.
-     *
-     * [seekMicros] asks libavformat for the keyframe at or before the target, but that is a
-     * preference, not a guarantee. Indexless containers (MPEG-TS above all) resolve a seek by
-     * binary-searching byte positions, so the demuxer can return a position slightly past the
-     * keyframe it aimed at. The video decoder cannot output anything until it sees the next IDR,
-     * so it then silently starts a whole GOP late. Landing early costs a few discarded frames.
-     * Landing late is unrecoverable, because nothing downstream can rewind.
-     *
-     * So aim early by [decodeSeekBackoffMicros] for [stream], which is nothing when the C seek
-     * checks that stream's landing itself, and let the caller's existing decode-and-discard loop
-     * move forward to the frame it actually wants. Callers that stream-copy instead of decoding
-     * ([Remuxer]) must not use this, because for them the extra pre-roll would appear in the output
-     * as real content.
-     */
-    internal suspend fun seekForDecode(micros: Long, stream: StreamInfo?) {
-        seekMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
     }
 
     /** Native codec parameters of a stream, for stream-copy setups ([MediaSink.addCopyStream]). */
@@ -915,12 +892,6 @@ public actual class MediaSource internal constructor(
          */
     }
 }
-
-/**
- * Thrown by a demux callback to stop the pump early (trim end bound reached, target frame
- * found). Caught inside [MediaSource.demuxRouted]; never escapes to user code.
- */
-internal class StopDemux : Throwable()
 
 /** One opened decoder bound to one input stream. */
 private class DecoderState(

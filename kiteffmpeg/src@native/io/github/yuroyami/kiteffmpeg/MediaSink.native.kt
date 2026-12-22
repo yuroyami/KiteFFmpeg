@@ -916,7 +916,8 @@ internal class EncoderCore(
         else ffkmp_rescale_q(lastPts + stepPastLastPts(), codecTimeBase.num, codecTimeBase.den, 1, 1_000_000)
 
     /** Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame]. */
-    fun encode(packet: CPointer<kc_packet>, frame: Frame): Unit = synchronized(lock) {
+    fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
+        val packet = handle.pointer
         check(!closed) { "Encoder is closed" }
         check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
         sink.checkNotClosing()
@@ -1016,7 +1017,8 @@ internal class EncoderCore(
     }
 
     /** Signal EOF to the encoder and write out everything it still buffers. */
-    fun finish(packet: CPointer<kc_packet>): Unit = synchronized(lock) {
+    fun finish(handle: PacketHandle): Unit = synchronized(lock) {
+        val packet = handle.pointer
         // No-op on a spent encoder: MediaSink.close finishes every core, including ones already
         // driven to completion and closed, and that must not read as a lost tail.
         if (closed || drained) return
@@ -1148,17 +1150,6 @@ internal class EncoderCore(
     }
 }
 
-/** Allocate a packet, run [block] with it, free it after. */
-internal inline fun <T> withPacket(block: (CPointer<kc_packet>) -> T): T {
-    val packet = ffkmp_packet_alloc()
-        ?: throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL"))
-    try {
-        return block(packet)
-    } finally {
-        ffkmp_packet_free(packet)
-    }
-}
-
 public actual class CopyStream internal constructor(
     private val sink: MediaSink,
     private val stream: CPointer<kc_stream>,
@@ -1192,11 +1183,12 @@ public actual class CopyStream internal constructor(
     public actual fun write(packet: Packet) {
         // A copy, for the reason the expect declaration gives: av_interleaved_write_frame takes
         // ownership of the payload and the rebase rewrites the stream index and the timestamps.
-        packet.copy().use { owned -> writeCopyPacket(owned.native) }
+        packet.copy().use { owned -> writeCopyPacket(PacketHandle(owned.native)) }
     }
 
     // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
-    internal fun writeCopyPacket(packet: CPointer<kc_packet>): Unit = sink.withMuxLockOpen {
+    internal fun writeCopyPacket(handle: PacketHandle): Unit = sink.withMuxLockOpen {
+        val packet = handle.pointer
         if (sink.isOriginSettled) {
             writeRebased(packet)
         } else {
@@ -1302,12 +1294,13 @@ internal class SubtitleConversion(
     val sourceIndex: Int get() = output.sourceIndex
 
     /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
-    fun convert(packet: CPointer<kc_packet>) {
+    fun convert(handle: PacketHandle) {
+        val packet = handle.pointer
         val converted = ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "no packet for a converted subtitle"))
         try {
             val rc = ffkmp_subtitle_converter_convert(converter, packet, converted)
             if (rc < 0) throw FFmpegException(avError(rc))
-            if (rc == 1) output.writeCopyPacket(converted)
+            if (rc == 1) output.writeCopyPacket(PacketHandle(converted))
         } finally {
             ffkmp_packet_free(converted)
         }

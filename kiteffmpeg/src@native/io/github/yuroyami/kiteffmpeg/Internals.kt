@@ -47,7 +47,7 @@ internal object FFErrors {
  * the first FFmpeg struct is touched. `kc_init` is guarded by `pthread_once` in C, so this is one
  * process-wide run and every later call is a load of a cached int.
  */
-internal fun requireCompatibleFFmpeg() {
+internal actual fun requireCompatibleFFmpeg() {
     if (kc_init() == 0) {
         quietByDefault
         return

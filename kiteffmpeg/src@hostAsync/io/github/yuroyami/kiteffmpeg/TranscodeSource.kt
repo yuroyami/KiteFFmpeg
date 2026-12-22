@@ -1,0 +1,54 @@
+package io.github.yuroyami.kiteffmpeg
+
+/*
+ * What a transcode and a remux read their input with, over the public face of a MediaSource.
+ */
+
+/** Refuses to start when the FFmpeg at run time is not the one this library was built for. */
+internal expect fun requireCompatibleFFmpeg()
+
+/** Refuses an [output] path that names the file at [input], which opening the output would empty. */
+internal expect fun refuseSameFile(input: String, output: String)
+
+/**
+ * The one demuxer pass everything builds on. Packets for [decode] streams go through a decoder and
+ * surface as [onFrame] callbacks. Packets for [copy] streams surface raw through [onPacket], and
+ * are valid only during that callback. The decoders are flushed at the end of the container.
+ */
+internal expect suspend fun MediaSource.demux(
+    decode: List<StreamInfo>,
+    copy: List<StreamInfo>,
+    hardwareVideo: Boolean = false,
+    onFrame: suspend (Frame) -> Unit,
+    onPacket: (PacketHandle, StreamInfo) -> Unit,
+)
+
+/**
+ * Ends a [demux] from inside one of its callbacks, which has everything it needs: the end of a trim
+ * window, or the frame it looked for. [demux] catches it, so it never reaches the caller.
+ */
+internal class StopDemux : Throwable()
+
+/** [timestamp] in microseconds from the start of the content, which [MediaSource.startTimeMicros] names. */
+internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): Long =
+    rescaleQ(timestamp, timeBase, Rational.Tb_us) - startTimeMicros
+
+/**
+ * Seek for a pipeline that will decode forward to the exact target.
+ *
+ * [MediaSource.seekMicros] asks libavformat for the keyframe at or before the target, but that is a
+ * preference, not a guarantee. Indexless containers (MPEG-TS above all) resolve a seek by
+ * binary-searching byte positions, so the demuxer can return a position slightly past the
+ * keyframe it aimed at. The video decoder cannot output anything until it sees the next IDR,
+ * so it then silently starts a whole GOP late. Landing early costs a few discarded frames.
+ * Landing late is unrecoverable, because nothing downstream can rewind.
+ *
+ * So aim early by [decodeSeekBackoffMicros] for [stream], which is nothing when the C seek
+ * checks that stream's landing itself, and let the caller's existing decode-and-discard loop
+ * move forward to the frame it actually wants. Callers that stream-copy instead of decoding
+ * ([Remuxer]) must not use this, because for them the extra pre-roll would appear in the output
+ * as real content.
+ */
+internal suspend fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?) {
+    seekMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
+}

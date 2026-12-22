@@ -1,0 +1,48 @@
+package io.github.yuroyami.kiteffmpeg
+
+import ffmpeg.ffkmp_packet_alloc
+import ffmpeg.ffkmp_packet_clone
+import ffmpeg.ffkmp_packet_dts
+import ffmpeg.ffkmp_packet_duration
+import ffmpeg.ffkmp_packet_free
+import ffmpeg.ffkmp_packet_is_discard
+import ffmpeg.ffkmp_packet_pts
+import ffmpeg.ffkmp_packet_rescale_ts
+import ffmpeg.ffkmp_packet_set_dts
+import ffmpeg.ffkmp_packet_set_duration
+import ffmpeg.ffkmp_packet_set_pts
+import ffmpeg.ffkmp_packet_set_stream_index
+import ffmpeg.ffkmp_packet_size
+import ffmpeg.ffkmp_packet_skip_start
+import ffmpeg.ffkmp_packet_unref
+import ffmpeg.kc_packet
+import kotlinx.cinterop.CPointer
+
+internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
+    actual var pts: Long
+        get() = ffkmp_packet_pts(pointer)
+        set(value) = ffkmp_packet_set_pts(pointer, value)
+    actual var dts: Long
+        get() = ffkmp_packet_dts(pointer)
+        set(value) = ffkmp_packet_set_dts(pointer, value)
+    actual var duration: Long
+        get() = ffkmp_packet_duration(pointer)
+        set(value) = ffkmp_packet_set_duration(pointer, value)
+    actual val size: Int get() = ffkmp_packet_size(pointer)
+    actual val isDiscard: Boolean get() = ffkmp_packet_is_discard(pointer) != 0
+    actual val skippedAtStart: Long get() = ffkmp_packet_skip_start(pointer)
+
+    actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
+    actual fun rescale(from: Rational, to: Rational): Unit =
+        ffkmp_packet_rescale_ts(pointer, from.num, from.den, to.num, to.den)
+
+    actual fun reference(): PacketHandle = PacketHandle(
+        ffkmp_packet_clone(pointer) ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "no packet for a second reference")),
+    )
+
+    actual fun clear(): Unit = ffkmp_packet_unref(pointer)
+    actual fun free(): Unit = ffkmp_packet_free(pointer)
+}
+
+internal actual fun allocatePacket(): PacketHandle =
+    PacketHandle(ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.Internal("av_packet_alloc returned NULL")))

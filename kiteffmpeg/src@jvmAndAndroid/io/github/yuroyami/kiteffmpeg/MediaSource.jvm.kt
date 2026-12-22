@@ -77,9 +77,6 @@ public actual class MediaSource internal constructor(
         formatToken
     }
 
-    internal fun toRelativeMicros(timestamp: Long, timeBase: Rational): Long =
-        Internals.rescaleQ(timestamp, timeBase, Rational.Tb_us) - startTimeMicros
-
     internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros + startTimeMicros
 
     /**
@@ -193,7 +190,7 @@ public actual class MediaSource internal constructor(
         decode: List<StreamInfo>,
         copy: List<StreamInfo>,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (Long, StreamInfo) -> Unit,
+        onPacket: (PacketHandle, StreamInfo) -> Unit,
         hardwareVideo: Boolean = false,
     ) {
         val all = decode + copy
@@ -232,11 +229,12 @@ public actual class MediaSource internal constructor(
         context: Long,
         decoders: List<DecoderState>,
         copyByIndex: Map<Int, StreamInfo>,
-        packet: Long,
+        handle: PacketHandle,
         frame: Frame,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (Long, StreamInfo) -> Unit,
+        onPacket: (PacketHandle, StreamInfo) -> Unit,
     ) {
+        val packet = handle.token
         val decoderByIndex = decoders.associateBy { it.stream.index }
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -261,7 +259,7 @@ public actual class MediaSource internal constructor(
                         sendAndDrain(decoder, packet, frame, onFrame)
                         decoder.reportRoute()
                     }
-                    copyInfo != null -> onPacket(packet, copyInfo)
+                    copyInfo != null -> onPacket(handle, copyInfo)
                 }
             } finally {
                 Internals.packetUnref(packet)
@@ -353,11 +351,6 @@ public actual class MediaSource internal constructor(
             }
             return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros))
         }
-    }
-
-    /** A seek for a decode of [stream] that walks forward to [micros], aimed as [decodeSeekBackoffMicros] says. */
-    internal suspend fun seekForDecode(micros: Long, stream: StreamInfo?) {
-        seekMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
     }
 
     internal fun <T> withCodecParameters(stream: StreamInfo, block: (streamToken: Long, parameters: Long) -> T): T {
@@ -649,8 +642,6 @@ public actual class MediaSource internal constructor(
 
     }
 }
-
-internal class StopDemux : Throwable()
 
 private class DecoderState(val stream: StreamInfo, var context: Long, private val report: RouteReport? = null) {
     /** Logs which decoder of the AV1 route runs, once it is known (#288). */

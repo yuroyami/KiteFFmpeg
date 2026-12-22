@@ -1,7 +1,5 @@
 package io.github.yuroyami.kiteffmpeg
 
-import ffmpeg.ffkmp_packet_dts
-import ffmpeg.ffkmp_packet_pts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -505,8 +503,8 @@ public actual object Transcoder {
                                         // subtitles, end-bounded.
                                         // End detection gates on dts (monotonic in demux order); pts
                                         // reorders around B-frames and would stop the demux early.
-                                        val pktDts = ffkmp_packet_dts(packet)
-                                        val pktPts = ffkmp_packet_pts(packet)
+                                        val pktDts = packet.dts
+                                        val pktPts = packet.pts
                                         val gateTs = if (pktDts != FrameInfo.NOPTS) pktDts else pktPts
                                         // Media-relative, like the trim window's bounds.
                                         val gateMicros = if (gateTs != FrameInfo.NOPTS) {

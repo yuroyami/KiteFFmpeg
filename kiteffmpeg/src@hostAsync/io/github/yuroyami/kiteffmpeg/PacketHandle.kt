@@ -1,0 +1,49 @@
+package io.github.yuroyami.kiteffmpeg
+
+/**
+ * One packet inside FFmpeg, as the shared demux and mux code passes it around: a JNI handle on the
+ * JVM and Android, and a pointer on native. It owns nothing, so whoever made the packet frees it.
+ */
+internal expect class PacketHandle {
+    /** The presentation time on the packet's own time base, or [FrameInfo.NOPTS]. */
+    var pts: Long
+
+    /** The decode time on the packet's own time base, or [FrameInfo.NOPTS]. */
+    var dts: Long
+    var duration: Long
+
+    /** The payload's size in bytes. */
+    val size: Int
+
+    /** True for a packet that FFmpeg marks as decoded and not shown. */
+    val isDiscard: Boolean
+
+    /** How many samples FFmpeg marks to be skipped at the packet's start. */
+    val skippedAtStart: Long
+
+    fun setStreamIndex(index: Int)
+
+    /** Converts the times and the duration from one time base to another. */
+    fun rescale(from: Rational, to: Rational)
+
+    /** A second reference to the same payload, which the caller frees. */
+    fun reference(): PacketHandle
+
+    /** Drops the payload and keeps the packet for another one. */
+    fun clear()
+
+    fun free()
+}
+
+/** A new empty packet, which the caller frees. */
+internal expect fun allocatePacket(): PacketHandle
+
+/** Runs [block] with a new empty packet, and frees the packet after it. */
+internal inline fun <T> withPacket(block: (PacketHandle) -> T): T {
+    val packet = allocatePacket()
+    try {
+        return block(packet)
+    } finally {
+        packet.free()
+    }
+}

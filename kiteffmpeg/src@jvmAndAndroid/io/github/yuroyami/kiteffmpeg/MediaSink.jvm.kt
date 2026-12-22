@@ -769,7 +769,8 @@ internal class EncoderCore(
         get() = if (lastPts == Long.MIN_VALUE) 0L
         else Internals.rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us)
 
-    fun encode(packet: Long, frame: Frame): Unit = synchronized(lock) {
+    fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
+        val packet = handle.token
         check(codecContext != 0L) { "Encoder is closed" }
         check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
         sink.checkNotClosing()
@@ -842,7 +843,8 @@ internal class EncoderCore(
         }
     }
 
-    fun finish(packet: Long): Unit = synchronized(lock) {
+    fun finish(handle: PacketHandle): Unit = synchronized(lock) {
+        val packet = handle.token
         // A closed core has nothing left to flush: MediaSink.close finishes every core it ever
         // created, including ones the caller already drove to completion and closed, and that
         // must stay a no-op rather than an error mistaken for a lost tail.
@@ -935,15 +937,6 @@ internal class EncoderCore(
     }
 }
 
-internal inline fun <T> withPacket(block: (Long) -> T): T {
-    val packet = Internals.packetAlloc()
-    try {
-        return block(packet)
-    } finally {
-        Internals.packetFree(packet)
-    }
-}
-
 /** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
 internal class SubtitleConversion(
     private val output: CopyStream,
@@ -952,10 +945,11 @@ internal class SubtitleConversion(
     val sourceIndex: Int get() = output.sourceIndex
 
     /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
-    fun convert(packet: Long) {
+    fun convert(handle: PacketHandle) {
+        val packet = handle.token
         val converted = Internals.packetAlloc()
         try {
-            if (Internals.subtitleConverterConvert(converter, packet, converted) == 1) output.writeCopyPacket(converted)
+            if (Internals.subtitleConverterConvert(converter, packet, converted) == 1) output.writeCopyPacket(PacketHandle(converted))
         } finally {
             Internals.packetFree(converted)
         }
@@ -994,10 +988,11 @@ public actual class CopyStream internal constructor(
     public actual fun write(packet: Packet) {
         // A copy, for the reason the expect declaration gives: the write consumes what it is
         // handed and the rebase rewrites it.
-        packet.copy().use { owned -> owned.locked { writeCopyPacket(it) } }
+        packet.copy().use { owned -> owned.locked { writeCopyPacket(PacketHandle(it)) } }
     }
 
-    internal fun writeCopyPacket(packet: Long): Unit = sink.withMuxLock {
+    internal fun writeCopyPacket(handle: PacketHandle): Unit = sink.withMuxLock {
+        val packet = handle.token
         sink.checkNotClosing()
         if (sink.isOriginSettled) {
             writeRebased(packet)
