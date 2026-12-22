@@ -56,7 +56,7 @@ class JniBoundaryTest {
         val media = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
         try {
             val baseline = Internals.liveHandles()
-            val format = Internals.fmtOpenInput(media)
+            val format = Internals.fmtOpenInput2(media, null, null, null)
             check0(Internals.fmtFindStreamInfo(format), "find stream info")
             val stream = Internals.fmtStream(format, 0)
             val parameters = Internals.streamCodecPar(stream)

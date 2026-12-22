@@ -62,7 +62,6 @@ internal object Internals {
     private external fun nativePacketSideData(token: Long, type: Int): ByteArray?
     private external fun nativePacketCopyInto(token: Long, destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int
 
-    private external fun nativeFmtOpenInput(path: String): Long
     private external fun nativeFmtOpenInput2(
         path: String,
         keys: Array<String>?,
@@ -470,7 +469,6 @@ internal object Internals {
     internal fun packetCopyInto(token: Long, destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int =
         checked { nativePacketCopyInto(token, destination, destinationOffset, offset, length) }
 
-    internal fun fmtOpenInput(path: String) = token("input open") { nativeFmtOpenInput(path) }
     internal fun fmtOpenInput2(
         path: String,
         keys: Array<String>?,

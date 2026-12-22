@@ -732,43 +732,50 @@ private fun openMediaSource(
     options: Map<String, String> = emptyMap(),
     interruptToken: Long = 0L,
 ): MediaSource {
-    var unusedKeys: List<String> = emptyList()
-    val context = if (options.isEmpty() && interruptToken == 0L) {
-        Internals.fmtOpenInput(path)
-    } else {
-        // The unconsumed remainder crosses the bridge as one unit-separated string.
-        val unusedSlot = arrayOfNulls<String>(1)
-        val token = Internals.fmtOpenInput2(
-            path,
-            options.keys.toTypedArray().takeIf { it.isNotEmpty() },
-            options.values.toTypedArray().takeIf { it.isNotEmpty() },
-            unusedSlot,
-            interruptToken,
-        )
-        unusedKeys = unusedSlot[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList()
-        token
-    }
+    val unusedKeys = arrayOfNulls<String>(1)
+    val context = Internals.fmtOpenInput2(
+        path,
+        options.keys.toTypedArray().takeIf { it.isNotEmpty() },
+        options.values.toTypedArray().takeIf { it.isNotEmpty() },
+        unusedKeys,
+        interruptToken,
+    )
     try {
-        check0(Internals.fmtFindStreamInfo(context), "avformat_find_stream_info")
-        forgetOpenTagChanges(context)
-        val streams = buildStreams(context)
-        return MediaSource(
-            formatToken = context,
-            openStreams = streams,
-            durationMicros = Internals.fmtDuration(context).takeIf { it > 0L },
-            formatName = Internals.fmtInputName(context).ifEmpty { "unknown" },
-            metadata = readMetadata(Internals.fmtMetadata(context)),
-            startTimeMicros = Internals.fmtStartTime(context),
-            chapters = readChapters(context),
-            matroska = MatroskaReader.read(Internals.fmtInputName(context)) { Internals.fmtExportedBytes(context, it) },
-            openPrograms = readPrograms(context, streams),
-            unusedOpenOptions = unusedKeys,
-            inputPath = path,
-        )
+        return assembleMediaSource(context, unusedKeys, inputPath = path)
     } catch (error: Throwable) {
         Internals.fmtCloseInput(context)
         throw error
     }
+}
+
+/**
+ * The [MediaSource] over the open [context], after FFmpeg found its stream info. The caller closes
+ * [context] when this throws. [unusedKeys] holds in slot 0 the option keys that the open did not
+ * use, as one unit-separated string.
+ */
+private fun assembleMediaSource(
+    context: Long,
+    unusedKeys: Array<String?>,
+    jniIo: JniByteIo? = null,
+    inputPath: String? = null,
+): MediaSource {
+    check0(Internals.fmtFindStreamInfo(context), "avformat_find_stream_info")
+    forgetOpenTagChanges(context)
+    val streams = buildStreams(context)
+    return MediaSource(
+        formatToken = context,
+        openStreams = streams,
+        durationMicros = Internals.fmtDuration(context).takeIf { it > 0L },
+        formatName = Internals.fmtInputName(context).ifEmpty { "unknown" },
+        metadata = readMetadata(Internals.fmtMetadata(context)),
+        startTimeMicros = Internals.fmtStartTime(context),
+        chapters = readChapters(context),
+        matroska = MatroskaReader.read(Internals.fmtInputName(context)) { Internals.fmtExportedBytes(context, it) },
+        openPrograms = readPrograms(context, streams),
+        unusedOpenOptions = unusedKeys[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList(),
+        jniIo = jniIo,
+        inputPath = inputPath,
+    )
 }
 
 /** The custom AVIO open. The JNI bridge holds global refs to [JniByteIo] until the paired
@@ -783,8 +790,7 @@ private fun openMediaSourceIo(
 ): MediaSource {
     val nested = nestedOpener?.let(::JniByteOpener)
     val adapter = JniByteIo(io, nested)
-    var unusedKeys: List<String> = emptyList()
-    val unusedSlot = arrayOfNulls<String>(1)
+    val unusedKeys = arrayOfNulls<String>(1)
     // Ownership of the byte source transfers here, at the adapter, so the open ITSELF has to sit
     // inside a scope that closes it. A throw from fmtOpenInputIo escaped before the try below
     // began and left the caller's source open for ever.
@@ -800,7 +806,7 @@ private fun openMediaSourceIo(
             nested,
             options.keys.toTypedArray().takeIf { it.isNotEmpty() },
             options.values.toTypedArray().takeIf { it.isNotEmpty() },
-            unusedSlot,
+            unusedKeys,
             interruptToken,
         )
     } catch (error: Throwable) {
@@ -808,24 +814,8 @@ private fun openMediaSourceIo(
         closeOnto(error) { adapter.closeSource() }
         throw error
     }
-    unusedKeys = unusedSlot[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList()
     try {
-        check0(Internals.fmtFindStreamInfo(context), "avformat_find_stream_info")
-        forgetOpenTagChanges(context)
-        val streams = buildStreams(context)
-        return MediaSource(
-            formatToken = context,
-            openStreams = streams,
-            durationMicros = Internals.fmtDuration(context).takeIf { it > 0L },
-            formatName = Internals.fmtInputName(context).ifEmpty { "unknown" },
-            metadata = readMetadata(Internals.fmtMetadata(context)),
-            startTimeMicros = Internals.fmtStartTime(context),
-            chapters = readChapters(context),
-            matroska = MatroskaReader.read(Internals.fmtInputName(context)) { Internals.fmtExportedBytes(context, it) },
-            openPrograms = readPrograms(context, streams),
-            unusedOpenOptions = unusedKeys,
-            jniIo = adapter,
-        )
+        return assembleMediaSource(context, unusedKeys, jniIo = adapter)
     } catch (error: Throwable) {
         if (error is FFmpegException) adapter.explain(error)
         closeOnto(error) { Internals.fmtCloseInputIo(context) }

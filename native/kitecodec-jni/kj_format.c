@@ -8,23 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-JNIEXPORT jlong JNICALL kj_fmt_open_input(JNIEnv *env, jclass cls, jstring path)
-{
-    char *c = kj_string_dup(env, path);
-    kc_fmt_ctx *ctx = NULL;
-    jlong token;
-    int rc;
-    (void)cls;
-    if (c == NULL) { kj_throw_handle(env, "open refused: NULL path"); return 0; }
-    rc = ffkmp_fmt_open_input(&ctx, c);
-    free(c);
-    if (rc < 0 || ctx == NULL) { kj_throw_ffmpeg(env, rc, "fmt_open_input"); return 0; }
-    token = kj_handle_put_checked(env, KJ_KIND_FMT_CTX, ctx);
-    if (token == 0) ffkmp_fmt_close_input(&ctx);
-    return token;
-}
-
-
 /* The caller-owned interrupt cell behind OpenInterrupt: minted before an open, raised from any
  * thread, freed by its owner after the context that polls it is closed. */
 JNIEXPORT jlong JNICALL kj_interrupt_new(JNIEnv *env, jclass cls)
@@ -55,6 +38,38 @@ JNIEXPORT void JNICALL kj_interrupt_free(JNIEnv *env, jclass cls, jlong token)
 static kc_interrupt *kj_interrupt_for_open(JNIEnv *env, jlong token)
 {
     return token == 0 ? NULL : (kc_interrupt *)kj_handle_get(env, token, KJ_KIND_INTERRUPT);
+}
+
+/* The unused remainder of an open's options crosses as ONE unit-separated string in slot 0 of out
+ * (empty string when everything was consumed), the same joining the identity report already uses.
+ * The keys are standard UTF-8, so they cross through kj_string_new: NewStringUTF reads modified
+ * UTF-8 and garbles every character above the basic multilingual plane. Frees *unused either way. */
+static void kj_unused_keys_out(JNIEnv *env, kc_dict **unused, jobjectArray out)
+{
+    size_t total = 1, at = 0;
+    kc_dict_entry *e = NULL;
+    char *joined;
+    if (out == NULL || (*env)->GetArrayLength(env, out) < 1) { ffkmp_dict_free(unused); return; }
+    while ((e = ffkmp_dict_get(*unused, e)) != NULL) total += strlen(ffkmp_dict_entry_key(e)) + 1;
+    joined = (char *)malloc(total);
+    if (joined != NULL) {
+        jstring js;
+        while ((e = ffkmp_dict_get(*unused, e)) != NULL) {
+            const char *key = ffkmp_dict_entry_key(e);
+            size_t len = strlen(key);
+            if (at > 0) joined[at++] = '\x1f';
+            memcpy(joined + at, key, len);
+            at += len;
+        }
+        joined[at] = '\0';
+        js = kj_string_new(env, joined);
+        free(joined);
+        if (js != NULL) {
+            (*env)->SetObjectArrayElement(env, out, 0, js);
+            (*env)->DeleteLocalRef(env, js);
+        }
+    }
+    ffkmp_dict_free(unused);
 }
 
 /* Open with pre-open option pairs. The unused count crosses through a one-slot array because
@@ -118,38 +133,8 @@ done:
     if (ckeys != NULL) { for (i = 0; i < n; i++) free(ckeys[i]); free(ckeys); }
     if (cvalues != NULL) { for (i = 0; i < n; i++) free(cvalues[i]); free(cvalues); }
     free(c);
-    if (rc < 0 || ctx == NULL) { ffkmp_dict_free(&unused); kj_throw_ffmpeg(env, rc, "fmt_open_input2"); return 0; }
-    /* The unused remainder crosses as ONE unit-separated string in slot 0 (empty string when
-     * everything was consumed), the same joining the identity report already uses. The keys are
-     * standard UTF-8, so they cross through kj_string_new: NewStringUTF reads modified UTF-8 and
-     * garbles every character above the basic multilingual plane. */
-    if (unused_keys_out != NULL && (*env)->GetArrayLength(env, unused_keys_out) >= 1) {
-        size_t total = 1;
-        kc_dict_entry *e = NULL;
-        while ((e = ffkmp_dict_get(unused, e)) != NULL) {
-            total += strlen(ffkmp_dict_entry_key(e)) + 1;
-        }
-        char *joined = (char *)malloc(total);
-        if (joined != NULL) {
-            size_t at = 0;
-            e = NULL;
-            while ((e = ffkmp_dict_get(unused, e)) != NULL) {
-                const char *key = ffkmp_dict_entry_key(e);
-                size_t len = strlen(key);
-                if (at > 0) joined[at++] = '\x1f';
-                memcpy(joined + at, key, len);
-                at += len;
-            }
-            joined[at] = '\0';
-            jstring js = kj_string_new(env, joined);
-            free(joined);
-            if (js != NULL) {
-                (*env)->SetObjectArrayElement(env, unused_keys_out, 0, js);
-                (*env)->DeleteLocalRef(env, js);
-            }
-        }
-    }
-    ffkmp_dict_free(&unused);
+    if (rc < 0 || ctx == NULL) { ffkmp_dict_free(&unused); kj_throw_ffmpeg(env, rc, "fmt_open_input"); return 0; }
+    kj_unused_keys_out(env, &unused, unused_keys_out);
     token = kj_handle_put_checked(env, KJ_KIND_FMT_CTX, ctx);
     if (token == 0) ffkmp_fmt_close_input(&ctx);
     return token;
@@ -1187,34 +1172,7 @@ done:
         kj_throw_ffmpeg(env, rc, "fmt_open_input_io");
         return 0;
     }
-    /* The unused remainder crosses exactly like fmt_open_input2's. */
-    if (unused_keys_out != NULL && (*env)->GetArrayLength(env, unused_keys_out) >= 1) {
-        size_t total = 1;
-        kc_dict_entry *e = NULL;
-        while ((e = ffkmp_dict_get(unused, e)) != NULL) {
-            total += strlen(ffkmp_dict_entry_key(e)) + 1;
-        }
-        char *joined = (char *)malloc(total);
-        if (joined != NULL) {
-            size_t at = 0;
-            e = NULL;
-            while ((e = ffkmp_dict_get(unused, e)) != NULL) {
-                const char *key = ffkmp_dict_entry_key(e);
-                size_t len = strlen(key);
-                if (at > 0) joined[at++] = '\x1f';
-                memcpy(joined + at, key, len);
-                at += len;
-            }
-            joined[at] = '\0';
-            jstring js = kj_string_new(env, joined);
-            free(joined);
-            if (js != NULL) {
-                (*env)->SetObjectArrayElement(env, unused_keys_out, 0, js);
-                (*env)->DeleteLocalRef(env, js);
-            }
-        }
-    }
-    ffkmp_dict_free(&unused);
+    kj_unused_keys_out(env, &unused, unused_keys_out);
     token = kj_handle_put_checked(env, KJ_KIND_FMT_CTX, ctx);
     if (token == 0) {
         ffkmp_fmt_close_input_io(&ctx);
