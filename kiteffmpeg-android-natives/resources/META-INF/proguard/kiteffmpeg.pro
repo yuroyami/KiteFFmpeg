@@ -1,5 +1,7 @@
-# The R8 rules of kiteffmpeg for Android apps. R8 reads them from META-INF/proguard/ in the jar of
-# kiteffmpeg-android-natives, which every Android app that uses kiteffmpeg gets.
+# The keep rules of kiteffmpeg for R8 and ProGuard. The jar of kiteffmpeg-android-natives and the jar
+# of the JVM variant of kiteffmpeg both carry this file at META-INF/proguard/. R8 reads it there for
+# every Android app. A desktop build names it itself, see docs/platforms.md. The copies stay
+# identical: `./kotlin check jniRegistration` compares them with each other and with the C code.
 
 -keep class io.github.yuroyami.kiteffmpeg.Internals {
     native <methods>;

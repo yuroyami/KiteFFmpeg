@@ -49,6 +49,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - JVM: a start that finds its copy of the desktop library checks it by its hash and no longer unpacks
   the library from the jar (#453).
 
+- JVM: the jar carries the keep rules for ProGuard, and `docs/platforms.md` says how to use them in a
+  desktop release build (#377). Without them, a build of Compose Desktop that ProGuard has shrunk
+  failed at the first FFmpeg call.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

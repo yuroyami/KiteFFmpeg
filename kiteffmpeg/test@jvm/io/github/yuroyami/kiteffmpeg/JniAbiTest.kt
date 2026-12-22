@@ -39,6 +39,14 @@ class JniAbiTest {
     }
 
     @Test
+    fun aFailedLoadKeepsItsOwnError() {
+        val failure = UnsatisfiedLinkError("no kitecodec_jni in java.library.path")
+        assertSame(failure, assertFailsWith<UnsatisfiedLinkError> { loadRegistered { throw failure } })
+        val renamed = NoClassDefFoundError("io/github/yuroyami/kiteffmpeg/Internals")
+        assertSame(renamed, assertFailsWith<UnsatisfiedLinkError> { loadRegistered { throw renamed } }.cause)
+    }
+
+    @Test
     fun theConstantsAreTheVersionOfTheLibrary() {
         assertEquals("$JNI_ABI_MAJOR.$JNI_ABI_MINOR", FFmpeg.identity.cAbiVersion)
     }

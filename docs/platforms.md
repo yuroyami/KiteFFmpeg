@@ -94,6 +94,70 @@ In Maven, put the same module in an `<exclusion>`. The Kotlin Toolchain has no e
 Toolchain project gets all five libraries. A JVM without the library of its platform fails the
 first call with `UnsatisfiedLinkError`, which names the artifact to add.
 
+#### An app that ProGuard shrinks
+
+The release tasks of Compose Desktop, such as `packageReleaseDmg` and `runRelease`, run ProGuard by
+default. ProGuard removes every method that no Java code reaches, but the native library registers all
+of its methods when it loads, and it calls some Java methods that nothing else calls. So without keep
+rules the first call fails with `UnsatisfiedLinkError`, caused by a `NoSuchMethodError` or, when
+ProGuard also renames classes, by a `NoClassDefFoundError`.
+
+The jar of KiteFFmpeg carries the rules at `META-INF/proguard/kiteffmpeg.pro`, for tools that read
+that folder. Compose Desktop does not read it. Save these rules as `kiteffmpeg.pro` in the project of
+the app:
+
+```proguard
+-keep class io.github.yuroyami.kiteffmpeg.Internals {
+    native <methods>;
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.Internals {
+    private static void onNativeLog(int, java.lang.String, java.lang.String);
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.JniHandleException {
+    <init>(java.lang.String);
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.JniNativeException {
+    <init>(java.lang.String);
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.JniByteIo {
+    int read(byte[], int);
+    long seek(long, int);
+    long size();
+    boolean seekable();
+    java.lang.String location();
+    java.lang.String[] tags();
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.JniByteOpener {
+    io.github.yuroyami.kiteffmpeg.JniByteIo open(java.lang.String);
+    io.github.yuroyami.kiteffmpeg.JniByteIo openRange(java.lang.String, long, long);
+    void close(io.github.yuroyami.kiteffmpeg.JniByteIo);
+}
+
+-keep class io.github.yuroyami.kiteffmpeg.JniByteSink {
+    int write(byte[], int);
+    long seek(long);
+}
+```
+
+Then name the file in the build script:
+
+```kotlin
+compose.desktop {
+    application {
+        buildTypes.release.proguard {
+            configurationFiles.from(project.file("kiteffmpeg.pro"))
+        }
+    }
+}
+```
+
+On Android there is nothing to do. R8 finds the rules in the jar.
+
 #### A macOS app that you sign yourself
 
 An app that people download needs a Developer ID signature and a notarization, and the notarization

@@ -23,17 +23,19 @@ internal fun abiRefusal(packed: Int): String? {
 }
 
 /**
- * Runs [load], and names the likely reasons when the JNI library asks for a method that `Internals`
- * does not have. The library registers every method while it loads, before [abiRefusal] can run.
+ * Runs [load], and names the likely reasons when the JNI library asks for a method or a class that
+ * this code does not have. The library registers every method while it loads, before [abiRefusal] can run.
  */
 internal inline fun loadRegistered(load: () -> Unit) {
     try {
         load()
-    } catch (missing: NoSuchMethodError) {
+    } catch (missing: LinkageError) {
+        // NoSuchMethodError for a method, and NoClassDefFoundError for a class that a shrinker renamed.
+        if (missing is UnsatisfiedLinkError) throw missing
         throw UnsatisfiedLinkError(
-            "the JNI library of KiteFFmpeg does not match this KiteFFmpeg: ${missing.message}. Either the library " +
+            "the JNI library of KiteFFmpeg does not match this KiteFFmpeg: $missing. Either the library " +
                 "is from another release, and you need the one of the same release, or a shrinker such as " +
-                "ProGuard removed the method, and you need the keep rules of META-INF/proguard/kiteffmpeg.pro.",
+                "ProGuard removed or renamed it, and you need the keep rules of META-INF/proguard/kiteffmpeg.pro.",
         ).apply { initCause(missing) }
     }
 }

@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteffmpeg.buildtools.CheckFFmpegRecipesTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckReleaseTargetMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckWasmBindingMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CompareCodecContractTask
+import io.github.yuroyami.kiteffmpeg.buildtools.JniKeepRules
 import io.github.yuroyami.kiteffmpeg.buildtools.checkJniBridge
 import java.io.File
 import java.nio.file.Path
@@ -41,6 +42,7 @@ fun checkWasmBindingMirror(moduleDir: String, repoRoot: String) {
 @TaskAction(ExecutionAvoidance.Disabled)
 fun checkJniRegistrationTable(moduleDir: String, repoRoot: String) {
     checkJniBridge(File(repoRoot, "native/kitecodec-jni"), File(moduleDir))
+    JniKeepRules.check(File(repoRoot))
 }
 
 /**
