@@ -813,7 +813,7 @@ public actual class MediaSink internal constructor(
  * Shared encode loop for video + audio: pts normalization, EAGAIN-correct send/receive
  * interleaving, packet rescale to the muxer's stream time-base, flush.
  */
-internal class EncoderCore(
+internal actual class EncoderCore(
     private val sink: MediaSink,
     private val codecCtx: CPointer<kc_codec_ctx>,
     private val stream: CPointer<kc_stream>,
@@ -843,7 +843,7 @@ internal class EncoderCore(
      * duration, and by the time the next frame arrives that number is gone.
      */
     private var lastSampleCount = 0
-    var framesEncoded: Long = 0; private set
+    actual var framesEncoded: Long = 0; private set
 
     /**
      * Where this encoder is in its one-way life.
@@ -911,12 +911,12 @@ internal class EncoderCore(
      * The last frame's own extent is included: measuring only its start left successful work
      * finishing below 100 percent.
      */
-    val outputMicros: Long
+    actual val outputMicros: Long
         get() = if (lastPts == Long.MIN_VALUE) 0
         else ffkmp_rescale_q(lastPts + stepPastLastPts(), codecTimeBase.num, codecTimeBase.den, 1, 1_000_000)
 
     /** Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame]. */
-    fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
+    actual fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
         val packet = handle.pointer
         check(!closed) { "Encoder is closed" }
         check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
@@ -1017,7 +1017,7 @@ internal class EncoderCore(
     }
 
     /** Signal EOF to the encoder and write out everything it still buffers. */
-    fun finish(handle: PacketHandle): Unit = synchronized(lock) {
+    actual fun finish(handle: PacketHandle): Unit = synchronized(lock) {
         val packet = handle.pointer
         // No-op on a spent encoder: MediaSink.close finishes every core, including ones already
         // driven to completion and closed, and that must not read as a lost tail.
@@ -1287,14 +1287,14 @@ public actual class CopyStream internal constructor(
 }
 
 /** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
-internal class SubtitleConversion(
+internal actual class SubtitleConversion(
     private val output: CopyStream,
     private val converter: CPointer<kc_subtitle_converter>,
 ) : AutoCloseable {
     val sourceIndex: Int get() = output.sourceIndex
 
     /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
-    fun convert(handle: PacketHandle) {
+    actual fun convert(handle: PacketHandle) {
         val packet = handle.pointer
         val converted = ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "no packet for a converted subtitle"))
         try {
@@ -1306,7 +1306,7 @@ internal class SubtitleConversion(
         }
     }
 
-    override fun close(): Unit = freeSubtitleConverter(converter)
+    actual override fun close(): Unit = freeSubtitleConverter(converter)
 }
 
 private fun freeSubtitleConverter(converter: CPointer<kc_subtitle_converter>) = memScoped {

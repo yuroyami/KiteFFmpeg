@@ -1584,7 +1584,7 @@ private fun readMetadata(dict: CPointer<kc_dict>?): Map<String, String> {
  * Java VM for MediaCodec, so it has none.
  */
 @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-internal fun platformHardwareHost(): HardwareHost = when (kotlin.native.Platform.osFamily) {
+internal actual fun platformHardwareHost(): HardwareHost = when (kotlin.native.Platform.osFamily) {
     kotlin.native.OsFamily.MACOSX, kotlin.native.OsFamily.IOS, kotlin.native.OsFamily.TVOS -> HardwareHost.Apple
     kotlin.native.OsFamily.WINDOWS -> HardwareHost.Windows
     kotlin.native.OsFamily.LINUX -> HardwareHost.Linux

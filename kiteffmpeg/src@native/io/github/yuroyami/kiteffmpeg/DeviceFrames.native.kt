@@ -84,28 +84,10 @@ internal class NativeDeviceFrames private constructor(
     override fun close(): Unit = pool.close()
 
     companion object {
-        /**
-         * The frames of a device transcode, or null when this system opens no VideoToolbox frame
-         * pool. Only Apple platforms try.
-         */
-        @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-        fun openOrNull(softwareFormat: PixelFormat, width: Int, height: Int): NativeDeviceFrames? {
-            when (kotlin.native.Platform.osFamily) {
-                kotlin.native.OsFamily.MACOSX, kotlin.native.OsFamily.IOS, kotlin.native.OsFamily.TVOS -> Unit
-                else -> return null
-            }
-            return try {
-                open(VIDEOTOOLBOX, softwareFormat, width, height)
-            } catch (_: FFmpegException) {
-                null
-            }
-        }
-
         /** A pool of the device type that FFmpeg names [type]. Fails typed when the device does not open. */
         fun open(type: String, softwareFormat: PixelFormat, width: Int, height: Int): NativeDeviceFrames =
             NativeDeviceFrames(type, softwareFormat, newPool(type, softwareFormat, width, height))
 
-        private const val VIDEOTOOLBOX = "videotoolbox"
 
         private fun newPool(type: String, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
             val frame = ffkmp_frame_alloc()
@@ -119,3 +101,6 @@ internal class NativeDeviceFrames private constructor(
         }
     }
 }
+
+internal actual fun openDeviceFrames(type: String, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
+    NativeDeviceFrames.open(type, softwareFormat, width, height)

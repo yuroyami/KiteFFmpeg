@@ -53,26 +53,10 @@ internal class JvmDeviceFrames private constructor(
     override fun close(): Unit = pool.close()
 
     companion object {
-        /**
-         * The frames of a device transcode, or null when this system opens no VideoToolbox frame
-         * pool. Only macOS tries; Android has no VideoToolbox.
-         */
-        fun openOrNull(softwareFormat: PixelFormat, width: Int, height: Int): JvmDeviceFrames? {
-            if (JniLibrary.isAndroid) return null
-            val os = System.getProperty("os.name").orEmpty().lowercase()
-            if ("mac" !in os && "darwin" !in os) return null
-            return try {
-                open(VIDEOTOOLBOX, softwareFormat, width, height)
-            } catch (_: FFmpegException) {
-                null
-            }
-        }
-
         /** A pool of the device type that FFmpeg names [type]. Fails typed when the device does not open. */
         fun open(type: String, softwareFormat: PixelFormat, width: Int, height: Int): JvmDeviceFrames =
             JvmDeviceFrames(type, softwareFormat, newPool(type, softwareFormat, width, height))
 
-        private const val VIDEOTOOLBOX = "videotoolbox"
 
         private fun newPool(type: String, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
             val token = Internals.frameAlloc()
@@ -85,3 +69,6 @@ internal class JvmDeviceFrames private constructor(
         }
     }
 }
+
+internal actual fun openDeviceFrames(type: String, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
+    JvmDeviceFrames.open(type, softwareFormat, width, height)

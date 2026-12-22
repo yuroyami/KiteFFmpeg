@@ -52,3 +52,9 @@ internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): 
 internal suspend fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?) {
     seekMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
 }
+
+/**
+ * An owned copy that presents at [pts], counted in [timeBase], for a frame a constant-rate output
+ * shows at a tick of its own. The pixels are shared, as with [Frame.copy].
+ */
+internal expect fun Frame.copyAt(pts: Long, timeBase: Rational): Frame

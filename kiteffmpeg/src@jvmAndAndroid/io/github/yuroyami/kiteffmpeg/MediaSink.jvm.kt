@@ -675,7 +675,7 @@ public actual class MediaSink internal constructor(
     }
 }
 
-internal class EncoderCore(
+internal actual class EncoderCore(
     private val sink: MediaSink,
     private var codecContext: Long,
     private var streamToken: Long,
@@ -697,7 +697,7 @@ internal class EncoderCore(
     // cores before taking muxLock for the trailer.
     private val lock = Any()
 
-    var framesEncoded: Long = 0L
+    actual var framesEncoded: Long = 0L
         private set
 
     /**
@@ -765,11 +765,11 @@ internal class EncoderCore(
 
     // The last frame's own extent is included, mirroring the native side: measuring only its
     // start left successful work finishing below 100 percent.
-    val outputMicros: Long
+    actual val outputMicros: Long
         get() = if (lastPts == Long.MIN_VALUE) 0L
         else Internals.rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us)
 
-    fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
+    actual fun encode(handle: PacketHandle, frame: Frame): Unit = synchronized(lock) {
         val packet = handle.token
         check(codecContext != 0L) { "Encoder is closed" }
         check(!drained) { "This encoder was already drained; its codec cannot accept more frames" }
@@ -843,7 +843,7 @@ internal class EncoderCore(
         }
     }
 
-    fun finish(handle: PacketHandle): Unit = synchronized(lock) {
+    actual fun finish(handle: PacketHandle): Unit = synchronized(lock) {
         val packet = handle.token
         // A closed core has nothing left to flush: MediaSink.close finishes every core it ever
         // created, including ones the caller already drove to completion and closed, and that
@@ -938,14 +938,14 @@ internal class EncoderCore(
 }
 
 /** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
-internal class SubtitleConversion(
+internal actual class SubtitleConversion(
     private val output: CopyStream,
     private val converter: Long,
 ) : AutoCloseable {
     val sourceIndex: Int get() = output.sourceIndex
 
     /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
-    fun convert(handle: PacketHandle) {
+    actual fun convert(handle: PacketHandle) {
         val packet = handle.token
         val converted = Internals.packetAlloc()
         try {
@@ -955,7 +955,7 @@ internal class SubtitleConversion(
         }
     }
 
-    override fun close(): Unit = Internals.subtitleConverterFree(converter)
+    actual override fun close(): Unit = Internals.subtitleConverterFree(converter)
 }
 
 public actual class CopyStream internal constructor(

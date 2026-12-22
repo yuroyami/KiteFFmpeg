@@ -993,11 +993,11 @@ private fun readMetadata(dictionary: Long): Map<String, String> {
  */
 private fun platformVideoRoutes(stream: StreamInfo): List<HardwareVideoRoute> {
     if (JniLibrary.isAndroid) return listOfNotNull(mediaCodecDecoderForTranscode(stream)?.let(HardwareVideoRoute::Named))
-    return hardwareDecodeOrder(jvmHardwareHost()).map(HardwareVideoRoute::Accel)
+    return hardwareDecodeOrder(platformHardwareHost()).map(HardwareVideoRoute::Accel)
 }
 
 /** The desktop system this JVM runs on, or [HardwareHost.Other] on Android, whose hardware is MediaCodec. */
-internal fun jvmHardwareHost(): HardwareHost {
+internal actual fun platformHardwareHost(): HardwareHost {
     if (JniLibrary.isAndroid) return HardwareHost.Other
     val name = System.getProperty("os.name").orEmpty().lowercase()
     return when {
