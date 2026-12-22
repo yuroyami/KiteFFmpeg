@@ -35,6 +35,7 @@ internal object WebReaper {
     fun watch(owner: Any, module: JsAny?, pointer: Int, kind: Int): Boolean {
         if (pointer == 0) return false
         val site = NativeLedger.opened(nameOf(kind))
+        module?.let { countOpen(it, 1) }
         val watcher = registry
         if (module != null && watcher != null) {
             registryRegister(watcher, owner.toJsReference(), module, pointer, kind, site?.toJsString())
@@ -43,8 +44,11 @@ internal object WebReaper {
     }
 
     /** Called by `close()`, so the registry never frees a pointer twice, and the live count drops. */
-    fun forget(owner: Any, kind: Int, counted: Boolean) {
-        if (counted) NativeLedger.closed(nameOf(kind))
+    fun forget(owner: Any, module: JsAny?, kind: Int, counted: Boolean) {
+        if (counted) {
+            NativeLedger.closed(nameOf(kind))
+            module?.let { countOpen(it, -1) }
+        }
         val watcher = registry ?: return
         registryUnregister(watcher, owner.toJsReference())
     }
@@ -65,6 +69,7 @@ internal object WebReaper {
             return
         }
         leaks++
+        countOpen(module, -1)
         NativeLedger.leaked(name, site?.toString())
     }
 

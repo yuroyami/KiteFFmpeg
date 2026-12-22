@@ -119,6 +119,10 @@ public actual class MediaSource internal constructor(
 
     private fun module(): JsAny = owner ?: requireModule()
 
+    init {
+        owner?.let { countOpen(it, 1) }
+    }
+
     private var closed = false
 
     /** Cleared on close, checked by every reader and decoder that borrows this container. */
@@ -720,6 +724,7 @@ public actual class MediaSource internal constructor(
         // Best effort: a failure here must not keep the source open.
         if (recovers == null) recovers = runCatching { recoversFromCancel }.getOrDefault(false)
         closed = true
+        owner?.let { countOpen(it, -1) }
         // Before the context goes: every reader and decoder holding it raw must stop using it.
         lifetime.closed()
         val m = module()

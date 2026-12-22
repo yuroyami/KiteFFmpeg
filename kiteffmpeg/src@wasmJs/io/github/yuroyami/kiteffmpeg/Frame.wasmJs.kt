@@ -308,7 +308,7 @@ public actual class Frame internal constructor(
         val p = pointer
         if (p != 0) {
             pointer = 0
-            WebReaper.forget(this, WebReaper.FRAME, counted)
+            WebReaper.forget(this, owner, WebReaper.FRAME, counted)
             ffkmp_frame_free(module(), p)
         }
     }

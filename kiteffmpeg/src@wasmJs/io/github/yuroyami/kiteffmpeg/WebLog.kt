@@ -36,6 +36,14 @@ internal object WebLog {
         setLogSinkIn(module, if (level < 0) 0 else forwarder, level)
     }
 
+    /** Lets [module] go, which the page unloads. It prints nothing and calls nothing from now on. */
+    fun forget(module: JsAny) {
+        silence(module)
+        if (forwarderModule !== module) return
+        forwarderModule = null
+        forwarder = 0
+    }
+
     /** Stops [module] printing FFmpeg's lines. An asynchronous runtime's module has no sink yet. */
     fun silence(module: JsAny) {
         if (hasLogSink(module)) setLogSinkIn(module, 0, FFmpegLog.QUIET)

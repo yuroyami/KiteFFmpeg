@@ -119,7 +119,7 @@ public actual class Packet internal constructor(
         val p = pointer
         if (p != 0) {
             pointer = 0
-            WebReaper.forget(this, WebReaper.PACKET, counted)
+            WebReaper.forget(this, owner, WebReaper.PACKET, counted)
             val m = module()
             ffkmp_packet_unref(m, p)
             ffkmp_packet_free(m, p)
@@ -309,6 +309,10 @@ public actual class StreamDecoder internal constructor(
 
     private fun module(): JsAny = owner ?: requireModule()
 
+    init {
+        owner?.let { countOpen(it, 1) }
+    }
+
     /** The web build carries no hardware decoder, so it has no route. */
     internal actual val hardwareRoute: Int get() = HardwareRouteState.NONE
 
@@ -417,6 +421,7 @@ public actual class StreamDecoder internal constructor(
     actual override fun close() {
         if (closed) return
         closed = true
+        owner?.let { countOpen(it, -1) }
         val m = module()
         ffkmp_frame_free(m, frame)
         // Unconditional: this context was allocated here with avcodec_alloc_context3, and closing

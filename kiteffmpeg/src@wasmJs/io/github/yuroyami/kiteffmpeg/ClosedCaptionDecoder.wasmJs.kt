@@ -14,6 +14,10 @@ public actual class ClosedCaptionDecoder private constructor(private val context
     private val owner: JsAny? = moduleInUseOrNull()
 
     private fun module(): JsAny = owner ?: requireModule()
+
+    init {
+        owner?.let { countOpen(it, 1) }
+    }
     private var closed = false
 
     private fun alive() = check(!closed) { "ClosedCaptionDecoder is closed" }
@@ -48,6 +52,7 @@ public actual class ClosedCaptionDecoder private constructor(private val context
     actual override fun close() {
         if (closed) return
         closed = true
+        owner?.let { countOpen(it, -1) }
         ffkmp_codecctx_free(module(), context)
     }
 

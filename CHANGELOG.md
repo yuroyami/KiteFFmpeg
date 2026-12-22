@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `MediaSink.discard()` gives an output up (#402): it drains no encoder and writes no trailer, so it
   returns sooner than `close()`. An output that holds nothing yet stays as it was.
+- Web: `KiteFFmpegWeb.unload()` drops the codec module, so the browser can take its memory back, and the
+  next `load` or `attach` takes a new one (#347). It throws `IllegalStateException` while a source, a
+  decoder, a packet or a frame of the module is open.
 
 ### Changed
 

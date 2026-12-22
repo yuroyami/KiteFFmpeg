@@ -195,6 +195,11 @@ sandbox of the Mac App Store was not examined.
 `false`. The web module is single-threaded and opens no address by itself. Every byte comes from a
 `MediaByteSource` of yours, as [Decoding frames](decoding.md) describes.
 
+The memory of the module grows and never shrinks. On a page's main thread, a source is copied into it,
+up to 512 MiB. After a large file, close everything and call `KiteFFmpegWeb.unload()`, which lets the
+browser take the memory back. The next `load()` starts a new module. In a Web Worker, the end of the
+worker does the same.
+
 The web module carries a smaller set of formats than the other builds:
 
 - **Decoders:** H.264, HEVC, VP9, VP8, MPEG-4 Part 2, AV1 (dav1d on one thread), AAC, MP3,

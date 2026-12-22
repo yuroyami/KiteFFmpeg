@@ -41,6 +41,12 @@ public actual object FFmpeg {
             return fresh
         }
 
+    /** Drops the answer of a module that the page unloads, which would keep that module alive. */
+    internal fun forgetIdentity() {
+        cachedFor = null
+        cached = null
+    }
+
     public actual fun hasEncoder(name: String): Boolean =
         withCString(name) { ptr -> ffkmp_find_encoder_by_name(requireModule(), ptr) != 0 }
 

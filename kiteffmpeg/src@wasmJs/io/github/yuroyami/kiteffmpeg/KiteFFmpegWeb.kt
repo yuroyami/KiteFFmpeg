@@ -56,7 +56,7 @@ public object KiteFFmpegWeb {
      * Calling twice is a no-op rather than a swap: the module holds FFmpeg's global codec registry
      * and its handle table, so a second one would be a second registry and a second set of handles.
      * A module that stopped with a fault is the exception, because nothing can use it: a new one
-     * takes its place.
+     * takes its place. So does one after [unload].
      *
      * @throws FFmpegException with [FFmpegError.Unsupported] for `kite-jspi` and `kite-asyncify`, which
      *   belong to [attachAsyncRuntime], and for a module of another C layout.
@@ -72,7 +72,7 @@ public object KiteFFmpegWeb {
             throw IllegalStateException(
                 "a different codec module is already attached. The module owns FFmpeg's global " +
                     "codec registry and this backend's handle table, so a second one would be a " +
-                    "second registry and a second set of handles. Attach once per page.",
+                    "second registry and a second set of handles. Attach once, or call unload() first.",
             )
         }
         check(!isAsyncOwned(codecModule)) {
@@ -182,7 +182,17 @@ public object KiteFFmpegWeb {
      *   open. The message counts them, and all of them still work.
      */
     public fun unload() {
-        TODO("the next commit drops the module")
+        val loaded = module ?: return
+        if (!moduleFailed(loaded)) {
+            val open = openObjects(loaded)
+            check(open == 0) {
+                "$open sources, decoders, packets or frames of the codec module are still open. Close them " +
+                    "before unload(), because their memory goes with the module."
+            }
+        }
+        WebLog.forget(loaded)
+        FFmpeg.forgetIdentity()
+        module = null
     }
 
     /**
