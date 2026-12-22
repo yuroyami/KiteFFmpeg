@@ -13,6 +13,10 @@
  * every byte it reads and writes. The destination is allocated at exactly the size that the
  * conversion needs, so a write past the last row lands in the redzone.
  *
+ * Every packet of a text subtitle stream also goes through two converters, one to MP4 timed text and
+ * one to WebVTT, as a remux to another container converts it. The packet that comes out is read
+ * whole.
+ *
  * Budgets, so that one input cannot run for minutes or allocate gigabytes: at most 4096 packets
  * and 1024 subtitles per input, and the conversion only for rectangles of at most 1048576 pixels.
  *
@@ -22,6 +26,7 @@
 
 #include "kc_fuzz.h"
 
+#include <libavcodec/codec_par.h>
 #include <libavutil/error.h>
 
 #include <stdint.h>
@@ -119,6 +124,39 @@ static int decode(kc_codec_ctx *decoder, const kc_packet *packet, volatile size_
     return 1;
 }
 
+/* The output codecs of the converters: one with a binary packet, one with a text packet. */
+#define KC_FUZZ_CONVERTERS 2
+static const char *const KC_FUZZ_CONVERTER_CODECS[KC_FUZZ_CONVERTERS] = { "mov_text", "webvtt" };
+
+/* Opens one converter for a subtitle stream, or answers NULL when the stream cannot be converted,
+ * as for an image subtitle stream. */
+static kc_subtitle_converter *open_converter(kc_fmt_ctx *ctx, int stream, const char *codec) {
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    if (par == NULL) return NULL;
+    kc_subtitle_converter *converter = (kc_subtitle_converter *)(uintptr_t)1;
+    int rc = ffkmp_subtitle_converter_open(ctx, stream, codec, par, &converter);
+    if ((rc == 0) != (converter != NULL)) abort();
+    /* A tree without the encoder would test nothing here and pass. */
+    if (rc == AVERROR_ENCODER_NOT_FOUND) abort();
+    avcodec_parameters_free(&par);
+    return converter;
+}
+
+/* Converts one packet and reads every byte of the packet that came out. */
+static size_t convert_packet(kc_subtitle_converter *converter, const kc_packet *packet, kc_packet *out) {
+    size_t total = 0;
+    int rc = ffkmp_subtitle_converter_convert(converter, packet, out);
+    if (rc > 1) abort();
+    if (rc == 1) {
+        int size = ffkmp_packet_size(out);
+        const uint8_t *data = ffkmp_packet_data(out);
+        if (size < 0 || (size > 0 && data == NULL)) abort();
+        for (int i = 0; i < size; i++) total += data[i];
+    }
+    ffkmp_packet_unref(out);
+    return total;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     kc_fuzz_quiet();
     check_refusals();
@@ -134,10 +172,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* Decoders are indexed by stream. Streams that appear later carry no decoder. */
     unsigned streams = ffkmp_fmt_nb_streams(ctx);
     kc_codec_ctx **decoders = (kc_codec_ctx **)calloc(streams > 0 ? streams : 1, sizeof(*decoders));
+    kc_subtitle_converter *(*converters)[KC_FUZZ_CONVERTERS] =
+        calloc(streams > 0 ? streams : 1, sizeof(*converters));
     kc_packet *packet = ffkmp_packet_alloc();
+    kc_packet *converted = ffkmp_packet_alloc();
     volatile size_t total = 0;
 
-    if (decoders != NULL && packet != NULL) {
+    if (decoders != NULL && converters != NULL && packet != NULL && converted != NULL) {
         int subtitle = ffkmp_media_type_subtitle();
         int opened = 0;
         for (unsigned i = 0; i < streams && opened < KC_FUZZ_MAX_DECODERS; i++) {
@@ -147,7 +188,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             int rc = ffkmp_subtitle_decoder_open(ctx, (int)i, &decoder);
             if ((rc == 0) != (decoder != NULL)) abort();
             decoders[i] = decoder;
-            if (decoder != NULL) opened++;
+            if (decoder == NULL) continue;
+            opened++;
+            for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) {
+                converters[i][k] = open_converter(ctx, (int)i, KC_FUZZ_CONVERTER_CODECS[k]);
+            }
         }
 
         int subtitles_left = KC_FUZZ_MAX_SUBTITLES;
@@ -156,6 +201,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             int index = ffkmp_packet_stream_index(packet);
             if (index >= 0 && (unsigned)index < streams && decoders[index] != NULL) {
                 subtitles_left -= decode(decoders[index], packet, &total);
+                for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) {
+                    if (converters[index][k] == NULL) continue;
+                    total += convert_packet(converters[index][k], packet, converted);
+                }
             }
             ffkmp_packet_unref(packet);
         }
@@ -170,6 +219,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         for (unsigned i = 0; i < streams; i++) ffkmp_codecctx_free(decoders[i]);
     }
     free(decoders);
+    if (converters != NULL) {
+        for (unsigned i = 0; i < streams; i++) {
+            for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) ffkmp_subtitle_converter_free(&converters[i][k]);
+        }
+    }
+    free(converters);
+    ffkmp_packet_free(converted);
     ffkmp_packet_free(packet);
     ffkmp_fmt_close_input_io(&ctx);
     if (ctx != NULL) abort();

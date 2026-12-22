@@ -42,9 +42,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
-# One name per fuzz/fuzz_*.c file. Keep this list, the fuzz/fuzz_*.c files, the
-# fuzz/corpus subdirectories and replay-corpus.sh in agreement.
-ALL_TARGETS="filter_video filter_audio codec_option format_option metadata format_name codec_name muxer_name demux decode subtitle hls_opener"
+# Every fuzz/fuzz_*.c file is a target, named after the part of its name behind fuzz_.
+ALL_TARGETS="$(cd "$ROOT/fuzz" && ls fuzz_*.c | sed 's/^fuzz_//; s/\.c$//' | tr '\n' ' ')"
 TARGETS="${*:-$ALL_TARGETS}"
 
 SECONDS_PER_TARGET="${KC_FUZZ_SECONDS:-300}"

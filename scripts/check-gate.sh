@@ -78,6 +78,7 @@ c_sanitizers() {
         run native/kitecodec-c/scripts/run-c-tests.sh "$variant"
     done
     run native/kitecodec-c/scripts/replay-corpus.sh
+    run native/kitecodec-c/scripts/check-fuzz-readers.sh
     # Plants a defect for each kind of input and requires the replay to catch it.
     run native/kitecodec-c/scripts/replay-corpus.sh --prove-power
 }

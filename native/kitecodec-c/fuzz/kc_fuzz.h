@@ -40,6 +40,10 @@
  *     ffkmp_fmt_open_input_io. Nothing is split and nothing is NUL terminated, because no
  *     part of the input is a string.
  *
+ *   Caption target, fuzz_caption
+ *     Bits 0 and 1 of the first byte pick the CEA-608 channel and bit 2 asks for real time. After
+ *     it, each packet is a length byte and that many cc_data bytes.
+ *
  *   Opener target, fuzz_hls_opener
  *     An HLS playlist and the files it may name, cut apart by the eight bytes "\n##KCF#\n". The
  *     playlist is served as https://kite.test/index.m3u8, the parts after it as f0 to f7 through

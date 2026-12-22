@@ -13,7 +13,8 @@
  *
  * After a successful open the target does what MediaSource.open does next. It reads the stream
  * information, every property the Kotlin side reads for the container and for each stream, the
- * metadata and the chapters. Then it reads packets to the end and reads every byte of every
+ * metadata, the chapters and the programmes. scripts/check-fuzz-readers.sh fails when a reader of
+ * the header is in no target. Then it reads packets to the end and reads every byte of every
  * packet, so a packet whose size disagrees with its buffer is caught. The seekable open then
  * seeks to the middle and reads a few more packets, because a player seeks, and some containers
  * parse their seek index only then. It seeks again with ffkmp_fmt_seek_file, backward, forward
@@ -29,6 +30,7 @@
 
 #include "kc_fuzz.h"
 
+#include <libavcodec/codec_par.h>
 #include <libavutil/error.h>
 
 #include <limits.h>
@@ -100,6 +102,40 @@ static size_t read_hdr(kc_codec_par *par) {
     return total;
 }
 
+/* The descriptions of the picture that FFmpeg reads and does not apply. Each reader answers 1 when
+ * the stream has one and 0 when it has none. */
+static size_t read_picture_mapping(kc_codec_par *par) {
+    size_t total = 0;
+    int sphere[9] = { 0 };
+    int stereo[9] = { 0 };
+    int crop[4] = { 0 };
+    int dovi[8] = { 0 };
+    int has = ffkmp_codecpar_spherical(par, sphere);
+    if (has != 0 && has != 1) abort();
+    has = ffkmp_codecpar_stereo3d(par, stereo);
+    if (has != 0 && has != 1) abort();
+    has = ffkmp_codecpar_frame_cropping(par, crop);
+    if (has != 0 && has != 1) abort();
+    has = ffkmp_codecpar_dovi_config(par, dovi);
+    if (has != 0 && has != 1) abort();
+    /* The three presence fields of the Dolby Vision record are 0 or 1. */
+    for (int i = 4; i < 7; i++) {
+        if (dovi[i] != 0 && dovi[i] != 1) abort();
+    }
+    for (int i = 0; i < 9; i++) total += (size_t)sphere[i] + (size_t)stereo[i];
+    for (int i = 0; i < 4; i++) total += (size_t)crop[i];
+    for (int i = 0; i < 8; i++) total += (size_t)dovi[i];
+    return total;
+}
+
+/* The copy of the parameters that a stream copy gives to a muxer. */
+static void copy_parameters(kc_codec_par *par) {
+    AVCodecParameters *copy = avcodec_parameters_alloc();
+    if (copy == NULL) return;
+    if (ffkmp_codecpar_copy_for_mux(copy, par) >= 0) (void)ffkmp_codecpar_copy_display_matrix(copy, par);
+    avcodec_parameters_free(&copy);
+}
+
 static size_t read_streams(kc_fmt_ctx *ctx) {
     size_t total = 0;
     unsigned count = ffkmp_fmt_nb_streams(ctx);
@@ -138,12 +174,56 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         total += (size_t)ffkmp_stream_disposition(stream);
         int rotation = ffkmp_stream_rotation_degrees(stream);
         if (rotation < 0 || rotation >= 360) abort();
+        int mirrored = ffkmp_stream_mirrored(stream);
+        if (mirrored != 0 && mirrored != 1) abort();
         total += read_dictionary(ffkmp_stream_metadata(stream));
         total += read_hdr(par);
+        total += read_picture_mapping(par);
+        copy_parameters(par);
     }
     /* The index guard: one past the last stream is refused, never read. */
     if (ffkmp_fmt_stream(ctx, count) != NULL) abort();
     return total;
+}
+
+/* The programme table, read as MediaSource reads it. Every stream index in it is a stream of the
+ * context, because the Kotlin side looks the stream up by it. */
+static size_t read_programs(kc_fmt_ctx *ctx) {
+    size_t total = 0;
+    int programs = ffkmp_fmt_program_count(ctx);
+    if (programs < 0) abort();
+    int id = 0;
+    int number = 0;
+    int held = 0;
+    for (int i = 0; i < programs; i++) {
+        if (ffkmp_fmt_program_get(ctx, i, &id, &number, &held) != 0) abort();
+        if (held < 0) abort();
+        total += (size_t)id + (size_t)number;
+        for (int k = 0; k < held; k++) {
+            int index = ffkmp_fmt_program_stream(ctx, i, k);
+            if (index < 0 || (unsigned)index >= ffkmp_fmt_nb_streams(ctx)) abort();
+            total += (size_t)index;
+        }
+        if (ffkmp_fmt_program_stream(ctx, i, held) != AVERROR(EINVAL)) abort();
+        total += read_dictionary(ffkmp_fmt_program_metadata(ctx, i));
+    }
+    /* The index guards: one past the last programme is refused. */
+    if (ffkmp_fmt_program_get(ctx, programs, &id, &number, &held) != AVERROR(EINVAL)) abort();
+    if (ffkmp_fmt_program_metadata(ctx, programs) != NULL) abort();
+    return total;
+}
+
+/* A binary option that the demuxer exports, asked for by size and then copied into a block of
+ * exactly that size, and into one of half the size. */
+static void read_exported(kc_fmt_ctx *ctx, const char *name) {
+    int size = ffkmp_fmt_exported_bytes(ctx, name, NULL, 0);
+    if (size < 0 && size != KC_OPTION_NOT_FOUND) abort();
+    for (int part = size; part > 0; part = part == size ? size / 2 : 0) {
+        uint8_t *bytes = (uint8_t *)malloc((size_t)part);
+        if (bytes == NULL) return;
+        if (ffkmp_fmt_exported_bytes(ctx, name, bytes, part) != part) abort();
+        free(bytes);
+    }
 }
 
 static size_t read_container(kc_fmt_ctx *ctx) {
@@ -166,13 +246,39 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     /* The index guards: one past the last chapter is refused. */
     if (ffkmp_fmt_chapter_get(ctx, chapters, &id, &start, &end) != AVERROR(EINVAL)) abort();
     if (ffkmp_fmt_chapter_metadata(ctx, chapters) != NULL) abort();
+
+    int origin = ffkmp_fmt_duration_origin(ctx);
+    if (origin < 0 || origin > 2) abort();
+    total += read_programs(ctx);
+    /* The two payloads that the patched Matroska reader exports. */
+    read_exported(ctx, "info_payload");
+    read_exported(ctx, "chapters_payload");
+    /* Nothing is read between the two calls, so the tables cannot have moved. */
+    if (ffkmp_fmt_layout_stamp(ctx) != ffkmp_fmt_layout_stamp(ctx)) abort();
+    /* An open forgets the tag changes that it already read. */
+    (void)ffkmp_fmt_take_tag_changes(ctx, -1);
+    if (ffkmp_fmt_take_tag_changes(ctx, -1) != 0) abort();
     return total;
+}
+
+/* The side data of a packet, asked for by size and then copied into a block of exactly that size
+ * and into one of half the size. */
+static void read_side_data(const kc_packet *packet, int type) {
+    int size = ffkmp_packet_side_data(packet, type, NULL, 0);
+    if (size < 0 && size != KC_PACKET_NO_SIDE_DATA) abort();
+    for (int part = size; part > 0; part = part == size ? size / 2 : 0) {
+        uint8_t *bytes = (uint8_t *)malloc((size_t)part);
+        if (bytes == NULL) return;
+        if (ffkmp_packet_side_data(packet, type, bytes, part) != part) abort();
+        free(bytes);
+    }
 }
 
 /* Reads up to `limit` packets and every byte in them. Stops at the first failed read, which is
  * how the end of the input or an unreadable packet shows. */
 static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
     size_t total = 0;
+    int64_t stamp = ffkmp_fmt_layout_stamp(ctx);
     for (int n = 0; n < limit; n++) {
         if (ffkmp_fmt_read_frame(ctx, packet) < 0) break;
 
@@ -187,6 +293,21 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         total += (size_t)ffkmp_packet_pts(packet) + (size_t)ffkmp_packet_dts(packet);
         total += (size_t)ffkmp_packet_duration(packet) + (size_t)ffkmp_packet_pos(packet);
         total += (size_t)ffkmp_packet_is_keyframe(packet);
+        if (ffkmp_packet_skip_start(packet) < 0) abort();
+        int discard = ffkmp_packet_is_discard(packet);
+        if (discard != 0 && discard != 1) abort();
+        read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS);
+        read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER);
+        kc_codec_par *par = ffkmp_stream_codecpar(ffkmp_fmt_stream(ctx, (unsigned)index));
+        if (ffkmp_codecpar_audio_frame_samples(par, size) < 0) abort();
+
+        /* What a reader does after every packet: it takes the tag changes, and it reads the
+         * programmes again when the layout moved. The count of streams is part of the stamp. */
+        (void)ffkmp_fmt_take_tag_changes(ctx, index);
+        if (ffkmp_fmt_take_tag_changes(ctx, index) != 0) abort();
+        int64_t now = ffkmp_fmt_layout_stamp(ctx);
+        if (now != stamp) total += read_programs(ctx);
+        stamp = now;
         ffkmp_packet_unref(packet);
     }
     return total;

@@ -1,0 +1,47 @@
+# The readers of kitecodec_helpers.h that no fuzz target calls, each with its reason.
+# scripts/check-fuzz-readers.sh reads this file and says what counts as a reader.
+ffkmp_codecpar_from_context only the muxer side uses it
+ffkmp_fmt_add_chapter only the muxer side uses it
+ffkmp_fmt_avoid_negative_ts only the muxer side uses it
+ffkmp_fmt_cut the state of the reader, not data from the file
+ffkmp_fmt_interrupt the state of the reader, not data from the file
+ffkmp_fmt_io_open only the muxer side uses it
+ffkmp_fmt_new_stream only the muxer side uses it
+ffkmp_fmt_output_io_opaque only the muxer side uses it
+ffkmp_fmt_read_pause talks to a network protocol, and the targets have none
+ffkmp_fmt_read_play talks to a network protocol, and the targets have none
+ffkmp_fmt_read_state the state of the reader, not data from the file
+ffkmp_fmt_write_frame only the muxer side uses it
+ffkmp_fmt_write_header only the muxer side uses it
+ffkmp_fmt_write_trailer only the muxer side uses it
+ffkmp_frame_clone takes or moves a reference and reads no payload
+ffkmp_frame_convert_for_encoder needs an open encoder; its scaler is the one that ffkmp_frame_convert_pixfmt runs
+ffkmp_frame_fill_audio fills a frame that the caller makes
+ffkmp_frame_fill_video fills a frame that the caller makes
+ffkmp_frame_get_buffer fills a frame that the caller makes
+ffkmp_frame_hw_download needs a hardware device
+ffkmp_frame_hw_pool needs a hardware device
+ffkmp_frame_hw_upload needs a hardware device
+ffkmp_frame_hw_videotoolbox needs a hardware device
+ffkmp_frame_set_ch_layout_default sets a value that the caller gives
+ffkmp_frame_set_format sets a value that the caller gives
+ffkmp_frame_set_height sets a value that the caller gives
+ffkmp_frame_set_nb_samples sets a value that the caller gives
+ffkmp_frame_set_pts sets a value that the caller gives
+ffkmp_frame_set_sample_rate sets a value that the caller gives
+ffkmp_frame_set_width sets a value that the caller gives
+ffkmp_oformat_global_header only the muxer side uses it
+ffkmp_packet_clone takes or moves a reference and reads no payload
+ffkmp_packet_move_ref takes or moves a reference and reads no payload
+ffkmp_packet_rescale_ts sets a value that the caller gives
+ffkmp_packet_set_dts sets a value that the caller gives
+ffkmp_packet_set_duration sets a value that the caller gives
+ffkmp_packet_set_pts sets a value that the caller gives
+ffkmp_packet_set_stream_index sets a value that the caller gives
+ffkmp_stream_copy_identity only the muxer side uses it
+ffkmp_stream_discard_all sets a value that the caller gives
+ffkmp_stream_discard_none sets a value that the caller gives
+ffkmp_stream_set_avg_frame_rate sets a value that the caller gives
+ffkmp_stream_set_sample_aspect_ratio sets a value that the caller gives
+ffkmp_stream_set_time_base sets a value that the caller gives
+ffkmp_subtitle_decoder_open2 ffkmp_subtitle_decoder_open is this call with real_time 0

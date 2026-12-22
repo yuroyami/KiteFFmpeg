@@ -716,6 +716,8 @@ jobs:
           KC_CC: clang-18
           KC_FFMPEG_PREFIX: ${{ github.workspace }}/native-libs/lgpl/linux-x64
         run: ./scripts/replay-corpus.sh asan
+      - name: Check that every reader of the header is in a fuzz target
+        run: ./native/kitecodec-c/scripts/check-fuzz-readers.sh
       # A replay that never caught anything proves little, so this plants a defect for each kind of
       # input in a copy of the C sources and requires a sanitizer report for each one. It fails when
       # the source text that a defect replaces has changed.

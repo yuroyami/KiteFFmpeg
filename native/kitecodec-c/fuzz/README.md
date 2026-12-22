@@ -1,8 +1,9 @@
 # kitecodec-c fuzz targets
 
-Eleven fuzz targets. Eight give a caller's string to a C entry point that parses it. Three give
-media bytes to the demuxers and the decoders through the custom read callback, which is where
-untrusted media arrives.
+Each `fuzz_*.c` file is one fuzz target. Eight give a caller's string to a C entry point that parses
+it. The others give media bytes to the demuxers and the decoders, which is where untrusted media
+arrives: `demux`, `decode` and `subtitle` through the custom read callback, `hls_opener` through the
+nested opener, and `caption` straight to the caption decoder.
 
 ## What runs where, and what each result is worth
 
@@ -35,9 +36,10 @@ regression on every input that the corpus holds.
 | `fuzz_format_name.c` | `ffkmp_pix_fmt_from_name`, `ffkmp_sample_fmt_from_name` | A name looked up in a descriptor table, and the round trip back to a name. |
 | `fuzz_codec_name.c` | `ffkmp_find_encoder_by_name`, `ffkmp_find_decoder_by_name`, `ffkmp_filter_exists` | A name walks the codec and filter registries, straight from `FFmpeg.hasEncoder`, `hasDecoder` and `hasFilter`. |
 | `fuzz_muxer_name.c` | `ffkmp_fmt_alloc_output2`, its `format` argument | A muxer name walks the muxer registry, straight from `MediaSink.open(path, format, options)`. |
-| `fuzz_demux.c` | `ffkmp_fmt_open_input_io`, `ffkmp_fmt_find_stream_info`, `ffkmp_fmt_read_frame`, `ffkmp_fmt_seek_micros`, `ffkmp_fmt_seek_file` with the player's three seek windows, the stream HDR readers, and the stream, metadata and chapter getters | Container bytes reach a demuxer through the custom read callback, as they do from `MediaSource.open(MediaByteSource)`. Every input is opened twice: seekable with its size known, and as a stream with neither. |
-| `fuzz_decode.c` | the same open, then `ffkmp_codecctx_send_packet`, `ffkmp_codecctx_receive_frame`, the frame HDR readers, the frame copies and the pixel conversion, with and without the decoder budgets | Every packet that a demuxer reads goes to its stream's decoder, and every frame goes through the copies that a caller reads it with. |
-| `fuzz_subtitle.c` | the same open, then the eight `ffkmp_subtitle_` functions: open, decode, times, rectangle count and geometry, the RGBA conversion, the text, and free | Every subtitle packet goes to its stream's subtitle decoder, and each image rectangle is converted from the index plane and palette that the decoder built from the input. |
+| `fuzz_demux.c` | `ffkmp_fmt_open_input_io`, `ffkmp_fmt_find_stream_info`, `ffkmp_fmt_read_frame`, `ffkmp_fmt_seek_micros`, `ffkmp_fmt_seek_file` with the player's three seek windows, the stream HDR, 360, stereo, crop and Dolby Vision readers, the packet side data, and the stream, metadata, chapter and programme getters | Container bytes reach a demuxer through the custom read callback, as they do from `MediaSource.open(MediaByteSource)`. Every input is opened twice: seekable with its size known, and as a stream with neither. |
+| `fuzz_decode.c` | the same open, then `ffkmp_codecctx_send_packet`, `ffkmp_codecctx_receive_frame`, the frame HDR, caption and Dolby Vision readers, the frame copies and the pixel conversion, with and without the decoder budgets | Every packet that a demuxer reads goes to its stream's decoder, and every frame goes through the copies that a caller reads it with. |
+| `fuzz_subtitle.c` | the same open, then the eight `ffkmp_subtitle_` functions: open, decode, times, rectangle count and geometry, the RGBA conversion, the text, and free; and the subtitle converter to MP4 timed text and to WebVTT | Every subtitle packet goes to its stream's subtitle decoder, and each image rectangle is converted from the index plane and palette that the decoder built from the input. |
+| `fuzz_caption.c` | `ffkmp_caption_decoder_open2`, `ffkmp_caption_decode` and the subtitle readers | The library's own parser for the `cc_data` bytes of a video frame picks the pairs of one CEA-608 channel and rewrites them before FFmpeg decodes them. A second decoder without the cut pairs must give the same answer. |
 | `fuzz_hls_opener.c` | `ffkmp_fmt_open_input_io2` with an in-memory nested opener that serves the playlist's segments and its AES-128 key from the input, then every packet to the end | KiteFFmpeg's own AES-128 reader (key and IV parsing, block reads, the padding strip), the nested open and close paths and the redirect location, which no other target reaches (#229). Needs a tree with the `trust_io_open` patch, and fails against one that lacks it. |
 
 The file header of each target says what it does, what matrix it runs and what a finding would look
@@ -56,6 +58,10 @@ that does not follow the split silently stops testing what its file names say.
 * **Name targets.** The whole input is one name.
 * **Byte targets.** The whole input is the media. FFmpeg reads it through the custom read callback
   of `ffkmp_fmt_open_input_io`, so nothing is split and nothing is NUL terminated.
+* **Caption target.** Bits 0 and 1 of the first byte pick the channel, CC1 to CC4, and bit 2 asks
+  for real time. After it, each packet is a length byte and that many `cc_data` bytes.
+* **Opener target.** A playlist and the files it may name, cut apart by `\n##KCF#\n`. The header of
+  `fuzz_hls_opener.c` says which address serves which part.
 
 Every string handed to a helper is a **NUL terminated heap copy**, never a pointer into the
 driver's buffer. There are two reasons:
@@ -71,30 +77,34 @@ it in every family.
 
 ## The corpus
 
-The string corpora hold 128 files, 38807 bytes, all committed, all textual. The byte corpora hold
-84 small media files, 126512 bytes, all committed, beside the playlists of `corpus/hls_opener/`. No media seed is larger than 5559 bytes, which
-keeps every seed under the `-max_len` of 8192 that `run-fuzz.sh` passes.
+All seeds are committed. The string corpora are textual, and the byte corpora hold small media
+files. No seed may be longer than the `-max_len` of 8192 that `run-fuzz.sh` passes, because libFuzzer
+cuts a longer one there. `scripts/check-fuzz-readers.sh` checks this.
 
-| Directory | Files | What is in it |
-|---|---|---|
-| `corpus/filter_video/` | 19 | Valid chains taken from `FFmpegNativeTest` and `FilterGraphDrainTest` (`scale=160:90,format=yuv420p`, `null`, `[in0][in1]overlay=W-w-10:H-h-10[out]`), a three input `hstack`, unknown filters, unbalanced labels, an embedded NUL, an empty input, and the 2047, 2048 and 4096 byte length vectors once plain and once behind `[in0]`. |
-| `corpus/filter_audio/` | 16 | The same shape for audio (`volume=0.5`, `anull`, `aformat=...`, `[in0][in1]amix=inputs=2:duration=longest[out]`), plus the six committed description overflow length vectors. |
-| `corpus/codec_option/` | 19 | Option keys whose values reach different parsers: `threads`, `b` with a `128k` suffix, `time_base` as a rational, `pixel_format`, `ch_layout`, `video_size`, a `+global_header` flag set, a private `preset`. Plus embedded NULs in key and in value, `:` and `=` separators inside both, an empty key, an empty value, no value at all, an unknown key, a 24 digit number and INT64_MIN. |
-| `corpus/format_option/` | 15 | Muxer options: `movflags` with flag lists, `brand`, `frag_duration`, `avoid_negative_ts` as a named constant, and the same NUL, separator and emptiness edges. |
-| `corpus/metadata/` | 14 | Metadata keys and values, including one that collides with the tag the target pre-sets, invalid UTF-8 in a key, multibyte UTF-8 in a value, and the no-newline seeds that reach `av_dict_set`'s delete path. |
-| `corpus/format_name/` | 20 | Valid pixel and sample format names, the `rgb32` and `bgr32` aliases, a truncated name, uppercase, a leading space, a name with an embedded NUL, and a 4096 byte name. |
-| `corpus/codec_name/` | 14 | Valid encoder, decoder and filter names (`h264`, `aac`, an encoder alias, `null`, `scale`, `yadif`), an unknown name, a comma list, a format specifier, a path, uppercase, a trailing space, an empty input and a 300 byte name. |
-| `corpus/muxer_name/` | 11 | Valid muxer names (`matroska`, `mp4`, `null`, `wav`), an unknown name, a comma list, a format specifier, uppercase, a trailing space, an empty input and a 300 byte name. |
-| `corpus/demux/` | 35 | Small files that 17 demuxers open: MP4 with its index before the media, after it, with a rotation, and with the `st3d`, `sv3d` and `elng` boxes the patched MP4 reader adds up; Matroska with chapters and tags, and with two editions, the second the default, and a track that names its language in BCP 47, for the patched Matroska reader; WebM, Ogg, WAV, FLAC, MP3 with ID3 tags, ADTS AAC, MPEG-TS, AVI, FLV, raw H.264, IVF, AIFF, CAF, QuickTime, SubRip, WebVTT and ASS. A concat script and an SDP file that each point at something a fuzz run must never open. Ten deliberately corrupted inputs, named `corrupt_*`: truncated files, sizes that lie, changed header bytes, a bad page checksum, random bytes and an empty file. |
-| `corpus/decode/` | 37 | One small file per decoder: H.264, HEVC, VP8, VP9, AV1, MPEG-4, MJPEG, GIF, APNG, MPEG-2, Theora, FFV1, ProRes, AAC, MP3, Opus, Vorbis, FLAC, PCM, AC-3, ALAC and WavPack. Fourteen deliberately corrupted inputs, named `corrupt_*`: twelve with an intact container and changed bytes inside the coded frames, random bytes and an empty file. |
-| `corpus/subtitle/` | 12 | The SubRip, WebVTT and ASS seeds of `corpus/demux/`, the same SubRip and ASS in Matroska, SubRip as MP4 timed text, and `pgs.sup`, the Blu-ray display set that `tests/test_subtitle.c` builds byte by byte: a 4 by 2 image, then a clear. Five deliberately corrupted inputs, named `corrupt_*`: the Blu-ray set truncated inside its object, with an object size that its run-length data does not hold, and with changed run-length bytes, plus random bytes and an empty file. |
-| `corpus/hls_opener/` | 5 | An AES-128 playlist with one encrypted MPEG-TS segment of AAC and its key, the same encrypted segment read as two byte ranges, a plain playlist of two segments, the same playlist naming its segments through `EXT-X-DEFINE` variables for the patched HLS reader, and a playlist that names a file the input does not hold. The segment is one second of a sine made by the `ffmpeg` command line and encrypted with `openssl enc -aes-128-cbc`. |
+| Directory | What is in it |
+|---|---|
+| `corpus/filter_video/` | Valid chains taken from `FFmpegNativeTest` and `FilterGraphDrainTest` (`scale=160:90,format=yuv420p`, `null`, `[in0][in1]overlay=W-w-10:H-h-10[out]`), a three input `hstack`, unknown filters, unbalanced labels, an embedded NUL, an empty input, and the 2047, 2048 and 4096 byte length vectors once plain and once behind `[in0]`. |
+| `corpus/filter_audio/` | The same shape for audio (`volume=0.5`, `anull`, `aformat=...`, `[in0][in1]amix=inputs=2:duration=longest[out]`), plus the six committed description overflow length vectors. |
+| `corpus/codec_option/` | Option keys whose values reach different parsers: `threads`, `b` with a `128k` suffix, `time_base` as a rational, `pixel_format`, `ch_layout`, `video_size`, a `+global_header` flag set, a private `preset`. Plus embedded NULs in key and in value, `:` and `=` separators inside both, an empty key, an empty value, no value at all, an unknown key, a 24 digit number and INT64_MIN. |
+| `corpus/format_option/` | Muxer options: `movflags` with flag lists, `brand`, `frag_duration`, `avoid_negative_ts` as a named constant, and the same NUL, separator and emptiness edges. |
+| `corpus/metadata/` | Metadata keys and values, including one that collides with the tag the target pre-sets, invalid UTF-8 in a key, multibyte UTF-8 in a value, and the no-newline seeds that reach `av_dict_set`'s delete path. |
+| `corpus/format_name/` | Valid pixel and sample format names, the `rgb32` and `bgr32` aliases, a truncated name, uppercase, a leading space, a name with an embedded NUL, and a 4096 byte name. |
+| `corpus/codec_name/` | Valid encoder, decoder and filter names (`h264`, `aac`, an encoder alias, `null`, `scale`, `yadif`), an unknown name, a comma list, a format specifier, a path, uppercase, a trailing space, an empty input and a 300 byte name. |
+| `corpus/muxer_name/` | Valid muxer names (`matroska`, `mp4`, `null`, `wav`), an unknown name, a comma list, a format specifier, uppercase, a trailing space, an empty input and a 300 byte name. |
+| `corpus/demux/` | Small files that 17 demuxers open: MP4 with its index before the media, after it, with a rotation, and with the `st3d`, `sv3d` and `elng` boxes the patched MP4 reader adds up, with a clean aperture box, and with a Dolby Vision record; Matroska with chapters and tags, and with two editions, the second the default, and a track that names its language in BCP 47, for the patched Matroska reader; WebM, Ogg, WAV, FLAC, MP3 with ID3 tags, ADTS AAC, MPEG-TS, also with two programmes, AVI, FLV, raw H.264, IVF, AIFF, CAF, QuickTime, SubRip, WebVTT and ASS. A concat script and an SDP file that each point at something a fuzz run must never open. Ten deliberately corrupted inputs, named `corrupt_*`: truncated files, sizes that lie, changed header bytes, a bad page checksum, random bytes and an empty file. |
+| `corpus/decode/` | One small file per decoder: H.264, HEVC, VP8, VP9, AV1, MPEG-4, MJPEG, GIF, APNG, MPEG-2, Theora, FFV1, ProRes, AAC, MP3, Opus, Vorbis, FLAC, PCM, AC-3, ALAC and WavPack. H.264 with CEA-608 captions in a SEI message before each picture, and Dolby Vision profile 5 HEVC with an RPU on each frame. Fourteen deliberately corrupted inputs, named `corrupt_*`: twelve with an intact container and changed bytes inside the coded frames, random bytes and an empty file. |
+| `corpus/subtitle/` | The SubRip, WebVTT and ASS seeds of `corpus/demux/`, the same SubRip and ASS in Matroska, SubRip as MP4 timed text, and `pgs.sup`, the Blu-ray display set that `tests/test_subtitle.c` builds byte by byte: a 4 by 2 image, then a clear. Five deliberately corrupted inputs, named `corrupt_*`: the Blu-ray set truncated inside its object, with an object size that its run-length data does not hold, and with changed run-length bytes, plus random bytes and an empty file. |
+| `corpus/hls_opener/` | An AES-128 playlist with one encrypted MPEG-TS segment of AAC and its key, the same encrypted segment read as two byte ranges, a plain playlist of two segments, the same playlist naming its segments through `EXT-X-DEFINE` variables for the patched HLS reader, a playlist that names a file the input does not hold, and a live playlist that waits for its reload. The segment is one second of a sine made by the `ffmpeg` command line and encrypted with `openssl enc -aes-128-cbc`; the playlists of two segments hold its first 18 transport packets twice. |
+| `corpus/caption/` | The caption bytes of `tests/test_captions.c`, a pop-on caption, a roll-up caption in real time, a CC2 caption beside a CC1 caption, a CC3 caption between XDS packets, and pairs that a packet cuts off. |
 
 **The media seeds.** The ffmpeg command line tool made them from its own test sources: a 32 by 32
 test picture for three frames and a sine tone, encoded with bit-exact flags. Two were written by
 hand for the patched readers (#205): `mp4_spherical_stereo_elng.mp4` is `mp4_h264_aac.mp4` with an
 `st3d`, an `sv3d` and an `elng` box added to its video track, and `mkv_editions_bcp47.mkv` is a
-Matroska file of one subtitle line written element by element. Each `corrupt_*` seed is
+Matroska file of one subtitle line written element by element. `mp4_clean_aperture.mp4` is
+`mp4_h264_aac.mp4` with a `clap` box, `h264_a53_captions.h264` is `h264_annexb.h264` with a caption
+SEI message before each picture, and `mp4_dolby_vision.mp4` is the clip of
+`kiteffmpeg/test/io/github/yuroyami/kiteffmpeg/DolbyVisionFixtures.kt`. Each `corrupt_*` seed is
 one of those files with bytes changed at fixed offsets, so it can be made again.
 
 **The description overflow length vectors.** The seeds include descriptions of length 0, 2047, 2048,
@@ -133,7 +143,9 @@ gate stays fast.
 
 No script in this directory measures coverage, and the gate depends on no coverage number. The
 targets exist for the entry points that parse caller strings or bytes, and `tests/test_*.c` covers
-the other helpers. Some paths need fault injection instead of another input, for example
+the other helpers. `scripts/check-fuzz-readers.sh` fails the gate when a helper that reads data from
+the input is in no target and not in `fuzz/not-fuzzed.txt`, which gives the reason for each one that
+needs no target. Some paths need fault injection instead of another input, for example
 `avfilter_graph_alloc` or `avfilter_inout_alloc` returning NULL.
 
 The `corrupt_*` seeds of the byte corpora reach the error paths of the demuxers and the decoders.
@@ -148,7 +160,7 @@ They fail to open, open and then read what is left, or give damaged frames or no
 * `ffkmp_fmt_io_open`
 
 The reason is scope. Fuzzing a path opens the filesystem, and then the code under test is a
-protocol handler before it is a demuxer. Container bytes reach the demuxers through the three byte
+protocol handler before it is a demuxer. Container bytes reach the demuxers through the byte
 targets instead: from memory, through the custom read callback, with no filesystem and no protocol
 in the way.
 
@@ -168,8 +180,7 @@ Three consequences follow:
   `fuzz_format_name.c` for the same reason: a caller string walks a registry, and all three are
   public through one-line Kotlin functions that pass the string straight down.
 * The eight string targets read and write no media. None of them has an `AVPacket` or an `AVFrame`
-  that carries data, so a finding from one of them is never about a bitstream. The three byte
-  targets are the ones that read media.
+  that carries data, so a finding from one of them is never about a bitstream.
 
 **The demuxer option pairs have no target.** `ffkmp_fmt_open_input2` and `ffkmp_fmt_open_input_io`
 take option pairs that a caller passes to `MediaSource.open(path, options)` and
@@ -200,8 +211,8 @@ because FFmpeg can encode them only from images, so the fuzzer has to find those
 ## Checking that the harness can catch a defect
 
 A fuzz run that has never caught a defect only shows that it ran. So `--prove-power` plants one
-defect for each kind of input, and one in the subtitle image conversion, checks that the replay
-catches each one, then removes it.
+defect for each kind of input, one in the subtitle image conversion and one in the caption parser,
+checks that the replay catches each one, then removes it.
 
 ```bash
 ./scripts/build-host.sh asan
@@ -222,7 +233,7 @@ What it does, once for each defect:
 4. Requires a non-zero exit **and** a sanitizer report in the output, and names the input that was
    caught. A non-zero exit with no report does not count, and the check fails.
 
-The three defects:
+The four defects:
 
 * **The string path.** The running-length check after the `,aformat=` append in
   `ffkmp_graph_build_audio` is deleted. The corpus already carries the input that trips it,
@@ -237,6 +248,9 @@ The three defects:
   subtitle target allocates the destination at exactly the size that the conversion needs, so the
   extra row lands past its end. `corpus/subtitle/pgs.sup` holds a 4 by 2 image, and replaying it
   through the mutant must report the heap overflow.
+* **The caption path.** The caption loop of `ffkmp_caption_decode` also reads a pair that the packet
+  cuts off. The read stays inside the padding that FFmpeg adds, so the target finds it with its
+  second decoder. `corpus/caption/cut_pairs.bin` holds such pairs.
 
 ## Running
 
@@ -263,11 +277,9 @@ file.
    `kc_fuzz_split`. A target that reads media opens it with `kc_fuzz_open_media`.
 2. Create `fuzz/corpus/<name>/` and commit at least one seed. An empty corpus directory fails the
    replay rather than passing it, and a replay that ran zero files exits non-zero.
-3. Add `<name>` to `ALL_TARGETS` in **both** `scripts/replay-corpus.sh` and `scripts/run-fuzz.sh`.
-   The two lists must agree.
-4. Assert the entry point's documented guards on every input, the way the existing targets assert
+3. Assert the entry point's documented guards on every input, the way the existing targets assert
    the `AVERROR(EINVAL)` refusals. Those cost nothing per call and catch a reordered guard.
-5. Never let a target keep state between calls. libFuzzer saves one file per finding, and a crash
+4. Never let a target keep state between calls. libFuzzer saves one file per finding, and a crash
    that needs two inputs in sequence cannot be reproduced from one file.
 
 ## The NULL key guard

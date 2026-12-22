@@ -38,9 +38,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
-# One name per fuzz/fuzz_*.c file: the string targets first, then the two byte targets. Keep this
-# list, the fuzz/fuzz_*.c files, the fuzz/corpus subdirectories and run-fuzz.sh in agreement.
-ALL_TARGETS="filter_video filter_audio codec_option format_option metadata format_name codec_name muxer_name demux decode subtitle hls_opener"
+# Every fuzz/fuzz_*.c file is a target, named after the part of its name behind fuzz_.
+ALL_TARGETS="$(cd "$ROOT/fuzz" && ls fuzz_*.c | sed 's/^fuzz_//; s/\.c$//' | tr '\n' ' ')"
 
 PROVE_POWER=0
 if [ "${1:-}" = "--prove-power" ]; then
@@ -190,7 +189,8 @@ build_shared() {
 # The defects are planted in COPIES of the helper sources under build/, never in the repository, the
 # same way the C suites were proved load bearing. So the defect is never in any commit at all.
 #
-# Three defects: one for each kind of input, and one for the subtitle image conversion.
+# Four defects: one for each kind of input, one for the subtitle image conversion and one for the
+# caption bytes.
 #
 # The string path. One deletion: the running-length check the description overflow fix installed
 # after the ",aformat=" append in ffkmp_graph_build_audio. That is the exact overflow, at the exact site. With
@@ -210,6 +210,11 @@ build_shared() {
 # image has. The subtitle target allocates the destination at exactly the size that the conversion
 # needs, so the extra row is written past its end. The Blu-ray seed, corpus/subtitle/pgs.sup, holds
 # a 4 by 2 image, so replaying it through the mutant must report the heap overflow.
+#
+# The caption path. One changed bound: the loop over the caption pairs reads a pair that the end of
+# the packet cuts off. The read stays inside the padding that FFmpeg adds, so no sanitizer sees it.
+# The caption target compares with a second decoder that never gets the cut pair, and stops when the
+# two answers differ. corpus/caption/cut_pairs.bin holds such pairs.
 
 # Applies one named mutation to a copy of the helper sources, builds a helper archive from the copy,
 # and links a mutant replay binary for each target named after it. The mutation is applied by exact
@@ -252,6 +257,12 @@ MUTATIONS = {
         '        kc_io_input_free(pb);\n',
         'a failed ffkmp_fmt_open_input_io frees the buffer it allocated, not the one the '
         'I/O context holds',
+    ),
+    "caption_pair_bound": (
+        "helpers_subtitle.c",
+        '    for (int i = 0; i + 2 < size; i += 3) {\n',
+        '    for (int i = 0; i < size; i += 3) {\n',
+        'the caption loop of ffkmp_caption_decode reads a pair that the packet cuts off',
     ),
     "rgba_row_bound": (
         "helpers_subtitle.c",
@@ -318,7 +329,10 @@ expect_caught() {
     # the script rather than the success it is. With the fork forced, the message is the subshell's
     # and goes to /dev/null, and the subshell exits normally carrying the code.
     set +e
-    ( "$BIN/${target}_replay_mutant" "$@" > "$log" 2>&1; exit $? ) 2>/dev/null
+    # handle_abort makes an abort() of the target itself print a report too: the caption target finds
+    # its defect with a check of its own, because no sanitizer can see it.
+    ( export ASAN_OPTIONS="$ASAN_OPTIONS:handle_abort=1"
+      "$BIN/${target}_replay_mutant" "$@" > "$log" 2>&1; exit $? ) 2>/dev/null
     local code=$?
     set -e
 
@@ -382,6 +396,12 @@ prove_power() {
     files=()
     while IFS= read -r file; do files+=("$file"); done < <(find "$ROOT/fuzz/corpus/subtitle" -type f -name 'pgs.sup')
     expect_caught subtitle "${files[@]}" || failed=1
+
+    echo "prove-power: the caption path, a defect planted in a COPY of the helper sources"
+    build_mutants caption_pair_bound caption
+    files=()
+    while IFS= read -r file; do files+=("$file"); done < <(find "$ROOT/fuzz/corpus/caption" -type f | sort)
+    expect_caught caption "${files[@]}" || failed=1
 
     if [ "$failed" -ne 0 ]; then
         return 1

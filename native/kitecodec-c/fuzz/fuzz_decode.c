@@ -16,7 +16,7 @@
  * is the one a fresh input would build.
  *
  * Subtitle streams are not decoded here. fuzz_subtitle.c decodes them. Every video frame's HDR
- * side data is read too, as a player reads it to decide on tone mapping.
+ * side data, closed captions and Dolby Vision metadata are read too.
  *
  * Each input is decoded twice. The first pass sets max_pixels and max_samples on every decoder,
  * so a decoder refuses a picture or a block of samples past them, and takes at most 4096
@@ -62,6 +62,7 @@ static size_t read_planes(kc_frame *frame, int format, int width) {
         int rows = ffkmp_frame_plane_height(frame, p);
         int row_bytes = av_image_get_linesize((enum AVPixelFormat)format, width, p);
         if (base == NULL || rows <= 0 || row_bytes <= 0) abort();
+        if (ffkmp_frame_plane_row_bytes(frame, p) != row_bytes) abort();
         for (int y = 0; y < rows; y++) {
             const uint8_t *row = base + (ptrdiff_t)y * pitch;
             for (int x = 0; x < row_bytes; x++) total += row[x];
@@ -91,6 +92,50 @@ static size_t read_frame_hdr(kc_frame *frame) {
     return total;
 }
 
+/* The closed captions a frame carries, asked for by size and then copied into a block of exactly
+ * that size. A block one byte short is refused. */
+static size_t read_captions(kc_frame *frame) {
+    int size = ffkmp_frame_a53_cc(frame, NULL, 0);
+    if (size < 0) abort();
+    if (size == 0) return 0;
+    uint8_t *bytes = (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) return 0;
+    if (ffkmp_frame_a53_cc(frame, bytes, size - 1) != AVERROR(EINVAL)) abort();
+    if (ffkmp_frame_a53_cc(frame, bytes, size) != size) abort();
+    size_t total = bytes[size - 1];
+    free(bytes);
+    return total;
+}
+
+/* The Dolby Vision metadata a frame carries: the summary, then the whole RPU into a block of the
+ * one capacity the contract allows. Only an RPU that FFmpeg attached can be malformed. */
+static size_t read_dovi(kc_frame *frame) {
+    size_t total = 0;
+    int summary[8] = { 0 };
+    int has = ffkmp_frame_dovi_metadata(frame, summary);
+    if (has != 0 && has != 1) abort();
+    for (int i = 0; i < 8; i++) total += (size_t)summary[i];
+    int *rpu = (int *)calloc(KC_DOVI_RPU_INTS, sizeof(*rpu));
+    if (rpu == NULL) return total;
+    int rc = ffkmp_frame_dovi_rpu(frame, rpu, KC_DOVI_RPU_INTS);
+    if (rc != has && !(has == 1 && rc == AVERROR_INVALIDDATA)) abort();
+    if (ffkmp_frame_dovi_rpu(frame, rpu, KC_DOVI_RPU_INTS - 1) != AVERROR(EINVAL)) abort();
+    for (int i = 0; i < KC_DOVI_RPU_INTS; i++) total += (size_t)rpu[i];
+    free(rpu);
+    return total;
+}
+
+/* The colour description and the shape of the pixels, plain reads that a renderer makes. */
+static size_t read_colour(kc_frame *frame) {
+    int num = 0;
+    int den = 0;
+    ffkmp_frame_sample_aspect_ratio(frame, &num, &den);
+    return (size_t)ffkmp_frame_color_range(frame) + (size_t)ffkmp_frame_colorspace(frame)
+        + (size_t)ffkmp_frame_color_primaries(frame) + (size_t)ffkmp_frame_color_trc(frame)
+        + (size_t)ffkmp_frame_chroma_location(frame) + (size_t)ffkmp_frame_is_keyframe(frame)
+        + (size_t)num + (size_t)den;
+}
+
 static size_t inspect_video(kc_frame *frame, int rgba) {
     size_t total = 0;
     int width = ffkmp_frame_width(frame);
@@ -98,6 +143,9 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
     int format = ffkmp_frame_format(frame);
     if (width <= 0 || height <= 0 || format < 0) return 0;
     total += read_frame_hdr(frame);
+    total += read_colour(frame);
+    total += read_captions(frame);
+    total += read_dovi(frame);
     /* No hardware device is attached, so every frame is in memory. */
     if (ffkmp_frame_is_hardware(frame) || ffkmp_frame_hw_surface(frame) != NULL) abort();
 
@@ -154,6 +202,7 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
 static size_t inspect_audio(kc_frame *frame) {
     size_t total = 0;
     if (ffkmp_frame_nb_samples(frame) <= 0) return 0;
+    if (ffkmp_frame_channels(frame) < 1) abort();
     int needed = ffkmp_samples_get_buffer_size(frame);
     if (needed > 0) {
         uint8_t *copy = (uint8_t *)malloc((size_t)needed);
@@ -173,6 +222,7 @@ static size_t drain(kc_codec_ctx *decoder, int is_video, kc_frame *frame, int rg
     size_t total = 0;
     while (*frames_left > 0 && ffkmp_codecctx_receive_frame(decoder, frame) >= 0) {
         (*frames_left)--;
+        ffkmp_frame_use_best_effort_ts(frame);
         total += (size_t)ffkmp_frame_pts(frame) + (size_t)ffkmp_frame_duration(frame);
         total += is_video ? inspect_video(frame, rgba) : inspect_audio(frame);
         ffkmp_frame_unref(frame);
