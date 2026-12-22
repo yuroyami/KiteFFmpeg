@@ -5,9 +5,11 @@ import io.github.yuroyami.kiteffmpeg.buildtools.BuildLog
 import io.github.yuroyami.kiteffmpeg.buildtools.LinkKiteFFmpegAsyncWasmModulesTask
 import io.github.yuroyami.kiteffmpeg.buildtools.LinkKiteFFmpegWasmModuleTask
 import io.github.yuroyami.kiteffmpeg.buildtools.WEB_BUILD_INFO_FILES
+import io.github.yuroyami.kiteffmpeg.buildtools.WEB_LICENCE_TEXT
 import io.github.yuroyami.kiteffmpeg.buildtools.compileWebHelper
 import io.github.yuroyami.kiteffmpeg.buildtools.linkAsyncWebModules
 import io.github.yuroyami.kiteffmpeg.buildtools.linkWebModule
+import io.github.yuroyami.kiteffmpeg.buildtools.wasmFilesWithoutLicence
 import io.github.yuroyami.kiteffmpeg.buildtools.webPackageEntries
 import java.nio.file.Path
 import org.jetbrains.amper.plugins.Input
@@ -62,7 +64,10 @@ fun packageWebModules(
     BuildLog.lifecycle("[KiteFFmpeg wasm] staged ${entries.size} files of kiteffmpeg-$variant in $resources")
 }
 
-/** Fails unless the jar of [variant] carries its codec modules and the build record. Run it before a release. */
+/**
+ * Fails unless the jar of [variant] carries its codec modules, the build record and a licence text that names each
+ * module. Run it before a release.
+ */
 @TaskAction
 fun checkWebPackage(variant: String, @Input resourcesDir: Path) {
     val expected = moduleFiles(variant) + WEB_BUILD_INFO_FILES.map { "build-info/$it" }
@@ -72,6 +77,12 @@ fun checkWebPackage(variant: String, @Input resourcesDir: Path) {
             "kiteffmpeg-$variant carries no ${missing.joinToString()}. " +
                 "Build the web FFmpeg tree first (`./kotlin do buildFFmpegForWasm`).",
         )
+    }
+    val licence = resourcesDir.resolve(WEB_LICENCE_TEXT).toFile()
+    val shipped = resourcesDir.toFile().listFiles().orEmpty().filter { it.isFile }.map { it.name }.sorted()
+    val uncovered = wasmFilesWithoutLicence(shipped, if (licence.isFile) licence.readText() else "")
+    if (uncovered.isNotEmpty()) {
+        throw BuildFailure("$WEB_LICENCE_TEXT of kiteffmpeg-$variant does not name ${uncovered.joinToString()}.")
     }
     println("kiteffmpeg-$variant carries ${expected.joinToString()}.")
 }

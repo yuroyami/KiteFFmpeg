@@ -100,8 +100,9 @@ Components the published artifacts actually contain
 
 This list was read out of the shipped lib/ directories, not from a configure
 line, and it is complete for every artifact this project publishes. The web jars
-(kiteffmpeg-web and kiteffmpeg-web-async) carry FFmpeg and dav1d, and nothing
-else: both link the single-threaded base web tree, which configures dav1d in.
+(kiteffmpeg-web and kiteffmpeg-web-async) carry FFmpeg and dav1d, and the runtime
+that Emscripten links into every module: both link the single-threaded base web
+tree, which configures dav1d in.
 
   FFmpeg          LGPL-2.1-or-later   https://ffmpeg.org
                   (the six libav* libraries, bundled)
@@ -132,6 +133,15 @@ else: both link the single-threaded base web tree, which configures dav1d in.
                   https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.16.tar.gz)
   compiler-rt     Apache-2.0 WITH LLVM-exception   https://compiler-rt.llvm.org
                   (the outline atomics helpers of the NDK, bundled in the androidNativeArm64 klib)
+  musl            MIT                 https://musl.libc.org
+                  (the C library of Emscripten, linked into the .wasm files of the web jars)
+  Emscripten      MIT or NCSA         https://emscripten.org
+                  (its system libraries in the .wasm files, and its JavaScript runtime,
+                  which the .mjs files of the web jars are made of)
+  compiler-rt     Apache-2.0 WITH LLVM-exception   https://compiler-rt.llvm.org
+                  (the compiler's runtime, linked into the .wasm files of the web jars)
+  dlmalloc        CC0                 https://gee.cs.oswego.edu/dl/html/malloc.html
+                  (the memory allocator, linked into the .wasm files of the web jars)
   mingw-w64 dxva.h, AV1 structs   LGPL-2.1-or-later   https://www.mingw-w64.org
                   (three structs of mingw-w64-headers/include/dxva.h, compiled into
                   the FFmpeg of the Windows artifacts for the AV1 Direct3D 11 decoder.
@@ -161,7 +171,8 @@ ships one must do too:
   This software is based in part on the work of the Independent JPEG Group.
 
 FFmpeg's LICENSE.md ships beside COPYING.LGPLv2.1 in the jar, the AAR and the
-web jars, as FFMPEG-LICENSE.md.
+web jars, as FFMPEG-LICENSE.md. The web jars also carry COPYING.musl and
+COPYING.emscripten, whose notices an app that ships a web module reproduces.
 
 Nothing else is linked. In particular there is no SVT-AV1, libaom, libwebp,
 libass, FreeType, HarfBuzz or FriBidi in any published artifact, and no libvpx in

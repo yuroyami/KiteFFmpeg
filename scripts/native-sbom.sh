@@ -43,7 +43,7 @@
 #   - a patch that native/patches/ffmpeg does not hold at the same digest, because NOTICE promises
 #     every patch in this repository,
 #   - a web zip built from another FFmpeg version, commit or set of patches than the archives, or
-#     with no recorded emscripten version. A web zip embeds FFmpeg without dav1d.
+#     with no recorded emscripten version.
 #
 # Needs curl, unzip, shasum, strings and jq.
 #
@@ -462,7 +462,7 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
                 licenseConcluded: "NOASSERTION",
                 copyrightText: "NOASSERTION",
                 filesAnalyzed: false,
-                comment: "Web codec modules: \(.modules). Each embeds FFmpeg \($ffmpeg) at commit \($commit), with the same patches as the archives, compiled and linked by the publish workflow with emscripten \(.emscripten). None carries dav1d."
+                comment: "Web codec modules: \(.modules). Each embeds FFmpeg \($ffmpeg) at commit \($commit), with the same patches as the archives, compiled and linked by the publish workflow with emscripten \(.emscripten). Each also holds dav1d and the musl C library and runtime of Emscripten; its licenses/THIRD-PARTY.txt names every part."
             }]
         ),
         files: [$patches[] | {

@@ -142,7 +142,7 @@ A practical summary for a commercial product: use hardware decode where you can,
 Before you ship an app that embeds KiteFFmpeg:
 
 - [ ] Know your flavor: LGPL (default) or GPL (`KITEFFMPEG_FFMPEG_LICENSE=gpl`). If GPL, confirm your whole app is GPL-3.0-compatible. If it is not, switch flavors.
-- [ ] Bundle the license texts: `COPYING.LGPLv2.1`, FFmpeg's `LICENSE.md`, `COPYING.dav1d`, `COPYING.opus`, `COPYING.lame`, and notices for the other third-party components above. A desktop app also bundles `COPYING.libvpx` and `PATENTS.libvpx`. Add `COPYING.GPLv3` for the GPL flavor.
+- [ ] Bundle the license texts: `COPYING.LGPLv2.1`, FFmpeg's `LICENSE.md`, `COPYING.dav1d`, `COPYING.opus`, `COPYING.lame`, and notices for the other third-party components above. A desktop app also bundles `COPYING.libvpx` and `PATENTS.libvpx`. A web app bundles the files under `licenses/` of the web jar it takes the codec module from, which add `COPYING.musl` and `COPYING.emscripten`. Add `COPYING.GPLv3` for the GPL flavor.
 - [ ] State in your app's about or licenses screen that it uses FFmpeg and the listed components.
 - [ ] Provide the source offer. Link or host the exact FFmpeg source your build used, and the LAME tarball. `BUILD-INFO.txt` in the release zips records the tag, the commit, the configure line and the LAME release.
 - [ ] Decide your §6 story: dynamic linking is easiest, or static linking plus an offer of relinkable object files. On Apple platforms, consider the App Store problem above.

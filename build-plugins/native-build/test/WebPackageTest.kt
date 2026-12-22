@@ -32,4 +32,16 @@ class WebPackageTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun aModuleThatTheLicenceTextDoesNotNameIsReported() {
+        val files = listOf("kite-jspi.mjs", "kite-jspi.wasm", "kite-asyncify.wasm")
+        assertEquals(
+            listOf("kite-jspi.wasm", "kite-asyncify.wasm"),
+            wasmFilesWithoutLicence(files, "kite.mjs and kite.wasm, the web codec module"),
+        )
+        // The name of another module inside a longer one is not the name of this module.
+        assertEquals(listOf("kite.wasm"), wasmFilesWithoutLicence(listOf("kite.wasm"), "my-kite.wasm and kite.wasmx"))
+        assertEquals(emptyList(), wasmFilesWithoutLicence(files, "kite-jspi.wasm and kite-asyncify.wasm."))
+    }
 }

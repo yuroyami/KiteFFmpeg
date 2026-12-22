@@ -267,12 +267,14 @@ jobs:
           cp build/tasks/_kiteffmpeg-web-async_jarJvm/kiteffmpeg-web-async-jvm.jar "${web_async}"
           for entry in kite.mjs kite.wasm build-info/web-build-info.txt build-info/ffmpeg-patches.txt \
                        build-info/dav1d-patches.txt licenses/COPYING.LGPLv2.1 licenses/FFMPEG-LICENSE.md \
-                       licenses/COPYING.dav1d licenses/THIRD-PARTY.txt; do
+                       licenses/COPYING.dav1d licenses/COPYING.musl licenses/COPYING.emscripten licenses/THIRD-PARTY.txt; do
             unzip -l "${web}" "${entry}" > /dev/null \
               || { echo "::error::the kiteffmpeg-web jar carries no ${entry}" >&2; exit 1; }
           done
           for entry in kite-jspi.mjs kite-jspi.wasm kite-asyncify.mjs kite-asyncify.wasm \
-                       build-info/web-build-info.txt build-info/ffmpeg-patches.txt build-info/dav1d-patches.txt; do
+                       build-info/web-build-info.txt build-info/ffmpeg-patches.txt build-info/dav1d-patches.txt \
+                       licenses/COPYING.LGPLv2.1 licenses/FFMPEG-LICENSE.md licenses/COPYING.dav1d \
+                       licenses/COPYING.musl licenses/COPYING.emscripten licenses/THIRD-PARTY.txt; do
             unzip -l "${web_async}" "${entry}" > /dev/null \
               || { echo "::error::the kiteffmpeg-web-async jar carries no ${entry}" >&2; exit 1; }
           done

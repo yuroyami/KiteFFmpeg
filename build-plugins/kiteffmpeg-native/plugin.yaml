@@ -835,6 +835,8 @@ tasks:
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.LGPLv2.1
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/FFMPEG-LICENSE.md
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.dav1d
+        - ${module.rootDir}/web/licenses/COPYING.musl
+        - ${module.rootDir}/web/licenses/COPYING.emscripten
         - ${module.rootDir}/web/licenses/THIRD-PARTY.txt
       version: ${module.settings.publishing.version}
       classifier: web
@@ -848,6 +850,8 @@ tasks:
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.LGPLv2.1
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/FFMPEG-LICENSE.md
         - ${module.rootDir}/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.dav1d
+        - ${module.rootDir}/web/licenses/COPYING.musl
+        - ${module.rootDir}/web/licenses/COPYING.emscripten
         - ${module.rootDir}/web/licenses/THIRD-PARTY.txt
       version: ${module.settings.publishing.version}
       classifier: web-async

@@ -1,6 +1,19 @@
-kite.mjs and kite.wasm, the KiteFFmpeg web codec module, contain compiled FFmpeg libraries
-(LGPL-2.1-or-later) and the dav1d AV1 decoder (BSD-2-Clause). KiteFFmpeg's own code is
-Apache-2.0. The web build contains no zlib.
+The KiteFFmpeg web codec modules are kite, kite-jspi and kite-asyncify. Each one is a .mjs file and
+a .wasm file: kite.mjs and kite.wasm, kite-jspi.mjs and kite-jspi.wasm, kite-asyncify.mjs and
+kite-asyncify.wasm. This text covers all of them, whichever this package holds.
+
+Each .wasm file contains, in compiled form:
+  FFmpeg       the libav* libraries          LGPL-2.1-or-later   COPYING.LGPLv2.1, FFMPEG-LICENSE.md
+  dav1d        the AV1 decoder               BSD-2-Clause        COPYING.dav1d
+  musl         the C library of Emscripten   MIT                 COPYING.musl
+  Emscripten   its system libraries          MIT or NCSA         COPYING.emscripten
+  compiler-rt  the runtime of the compiler   Apache-2.0 WITH LLVM-exception   https://compiler-rt.llvm.org
+  dlmalloc     the memory allocator          CC0 (public domain)
+
+Each .mjs file is the JavaScript runtime of Emscripten, under the same COPYING.emscripten, which
+also holds the notice of the Node.js code in it.
+
+KiteFFmpeg's own code is Apache-2.0. The web build contains no zlib.
 
 FFmpeg source (the exact tag this build was compiled from, with KiteFFmpeg's patches applied;
 the two together are the complete corresponding source):
@@ -13,8 +26,8 @@ dav1d source (the tag this build was compiled from, with one build-file patch ap
   https://code.videolan.org/videolan/dav1d
   https://github.com/yuroyami/KiteFFmpeg/tree/main/native/patches/dav1d  (the patch)
 
-COPYING.LGPLv2.1 applies to the FFmpeg portions. COPYING.dav1d applies to the dav1d portions. Consumer obligations (notice, source offer,
-LGPL section 6) are summarised in the repository NOTICE and README:
+Every licence text named above is beside this file. Your obligations (notice, source offer, LGPL
+section 6) are summarised in the repository NOTICE and README:
 https://github.com/yuroyami/KiteFFmpeg
 
 This software is based in part on the work of the Independent JPEG Group.

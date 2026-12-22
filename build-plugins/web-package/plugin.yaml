@@ -16,6 +16,8 @@ tasks:
         - ${project.rootDir}/kiteffmpeg/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.LGPLv2.1
         - ${project.rootDir}/kiteffmpeg/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/FFMPEG-LICENSE.md
         - ${project.rootDir}/kiteffmpeg/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg/COPYING.dav1d
+        - ${project.rootDir}/kiteffmpeg/web/licenses/COPYING.musl
+        - ${project.rootDir}/kiteffmpeg/web/licenses/COPYING.emscripten
         - ${project.rootDir}/kiteffmpeg/web/licenses/THIRD-PARTY.txt
       workDir: ${taskOutputDir}/work
       resourcesDir: ${taskOutputDir}/resources

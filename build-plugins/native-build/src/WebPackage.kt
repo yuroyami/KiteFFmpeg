@@ -71,3 +71,14 @@ fun webPackageEntries(moduleDir: File, ffmpegTree: File, licenseFiles: List<File
 
 /** The build record files that the web FFmpeg tree keeps under `lib/kiteffmpeg/`. */
 val WEB_BUILD_INFO_FILES = listOf("web-build-info.txt", "ffmpeg-patches.txt", "dav1d-patches.txt")
+
+/**
+ * The `.wasm` files among [moduleFiles] that [licenceText] does not name as whole words. Every module of a
+ * web package must be covered by a licence text of that package, so an empty answer is the only good one.
+ */
+fun wasmFilesWithoutLicence(moduleFiles: List<String>, licenceText: String): List<String> =
+    moduleFiles.filter { it.endsWith(".wasm") }
+        .filterNot { Regex("(?<![\\w-])${Regex.escape(it)}(?!\\w)").containsMatchIn(licenceText) }
+
+/** The file of a web package that says what its modules contain and under which licences. */
+const val WEB_LICENCE_TEXT = "licenses/THIRD-PARTY.txt"
