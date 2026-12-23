@@ -2324,6 +2324,13 @@ public final class io/github/yuroyami/kiteffmpeg/SubtitleImage {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/TimelineKt {
+	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/AsyncFrame;)Ljava/lang/Long;
+	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/Chapter;)J
+	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/Chapter;)J
+	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/Frame;)Ljava/lang/Long;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/TrackSelector {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/TrackSelector$Companion;
 	public fun <init> ()V
