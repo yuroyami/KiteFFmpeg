@@ -4,6 +4,7 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/replaygain.h>
 
 #include <string.h>
 
@@ -106,4 +107,17 @@ KC_API int ffkmp_codecpar_copy_display_matrix(AVCodecParameters *dst, const AVCo
 KC_API int ffkmp_codecpar_copy_for_mux(AVCodecParameters *dst, const AVCodecParameters *src) {
     if (!dst || !src) return AVERROR(EINVAL);
     return avcodec_parameters_copy(dst, src);
+}
+
+KC_API int ffkmp_codecpar_replay_gain(const AVCodecParameters *p, int *out) {
+    if (!p || !out) return AVERROR(EINVAL);
+    const AVPacketSideData *sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
+                                                         AV_PKT_DATA_REPLAYGAIN);
+    if (!sd || sd->size < sizeof(AVReplayGain)) return 0;
+    const AVReplayGain *gain = (const AVReplayGain *)sd->data;
+    out[0] = gain->track_gain;
+    out[1] = (int)gain->track_peak;
+    out[2] = gain->album_gain;
+    out[3] = (int)gain->album_peak;
+    return 1;
 }

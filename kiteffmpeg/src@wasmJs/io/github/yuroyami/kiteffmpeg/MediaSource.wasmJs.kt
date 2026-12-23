@@ -1075,6 +1075,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 sampleFormat = sampleFormatOf(m, ffkmp_codecpar_format(m, par)),
                 channelLayoutMask = ffkmp_codecpar_ch_layout_mask(m, par).takeIf { it != 0L },
                 channelLayout = readLayoutText(m) { text, size -> ffkmp_codecpar_ch_layout_text(m, par, text, size) },
+                replayGain = readReplayGain(m, par),
             )
         } else {
             null

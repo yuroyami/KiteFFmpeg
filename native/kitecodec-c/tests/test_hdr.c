@@ -13,6 +13,7 @@
 #include <libavutil/hdr_dynamic_metadata.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/pixfmt.h>
+#include <libavutil/replaygain.h>
 
 /* The mastering display of the Kotlin contract test: BT.2020 primaries, D65, 0.0001 to 1000 nits. */
 static const int MASTERING[KC_HDR_MASTERING_INTS] = {
@@ -375,6 +376,36 @@ static void case_a_frame_reports_its_hdr10plus(void)
     ffkmp_frame_free(f);
 }
 
+/* The loudness of a stream is one more piece of its side data (#515). */
+static void case_a_stream_reports_its_replay_gain(void)
+{
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    AVPacketSideData *sd;
+    AVReplayGain *gain;
+    int out[4] = { 7, 7, 7, 7 };
+
+    kc_case("a stream reports the replay gain it carries, with the marks for unknown values");
+    KC_NOT_NULL(par);
+    KC_EQ_INT(ffkmp_codecpar_replay_gain(par, out), 0);
+    KC_EQ_INT(out[0], 7);
+    sd = av_packet_side_data_new(&par->coded_side_data, &par->nb_coded_side_data, AV_PKT_DATA_REPLAYGAIN,
+                                 sizeof(AVReplayGain), 0);
+    KC_NOT_NULL(sd);
+    gain = (AVReplayGain *)sd->data;
+    gain->track_gain = -440000;
+    gain->track_peak = 98765;
+    gain->album_gain = INT32_MIN;
+    gain->album_peak = 0;
+    KC_EQ_INT(ffkmp_codecpar_replay_gain(par, out), 1);
+    KC_EQ_INT(out[0], -440000);
+    KC_EQ_INT(out[1], 98765);
+    KC_EQ_INT(out[2], INT32_MIN);
+    KC_EQ_INT(out[3], 0);
+    KC_EQ_INT(ffkmp_codecpar_replay_gain(NULL, out), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_replay_gain(par, NULL), AVERROR(EINVAL));
+    avcodec_parameters_free(&par);
+}
+
 int main(void)
 {
     kc_suite_begin("test_hdr");
@@ -386,6 +417,7 @@ int main(void)
     case_a_frame_reports_its_hdr10plus();
     case_a_stream_takes_and_copies_its_pixel_shape();
     case_a_stream_takes_its_average_frame_rate();
+    case_a_stream_reports_its_replay_gain();
     case_a_copied_identity_carries_the_frame_rates();
     case_a_stream_takes_its_names_and_its_field_order();
     case_an_encoder_takes_an_exact_channel_layout();

@@ -205,6 +205,15 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The loudness in the LAME header of an MP3 and in the tags of a FLAC file (#515). */
+    @Test
+    fun aFileTellsItsReplayGain() = contract {
+        fun gain(bytes: ByteArray) = open(FixtureBytes(bytes)).use { assertNotNull(it.primaryAudio?.audio).replayGain }
+        assertEquals(ReplayGain(trackGainDb = -4.4f), gain(ReplayGainContractMedia.mp3))
+        assertEquals(ReplayGain(-7.25f, 0.98765f, 1.5f, 1.0f), gain(ReplayGainContractMedia.flac))
+        assertEquals(null, gain(DecodeContractMedia.bytes))
+    }
+
     /** The frame tells the field order, whether the container knows it or not (#513). */
     @Test
     fun aFrameTellsItsFieldOrder() = contract {

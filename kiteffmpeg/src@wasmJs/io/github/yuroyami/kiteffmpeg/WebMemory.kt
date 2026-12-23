@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_dovi_config
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_replay_gain
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_frame_cropping
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_spherical
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_stereo3d
@@ -239,6 +240,17 @@ internal fun readDolbyVisionConfig(module: JsAny, par: Int): DolbyVisionConfig? 
     try {
         if (ffkmp_codecpar_dovi_config(module, par, ints) <= 0) return null
         return dolbyVisionConfigOf(IntArray(DOLBY_VISION_INTS) { readInt32(module, ints + it * 4) })
+    } finally {
+        wasmFree(module, ints)
+    }
+}
+
+/** What the file states about its loudness, or null when it states nothing. */
+internal fun readReplayGain(module: JsAny, par: Int): ReplayGain? {
+    val ints = wasmAlloc(module, REPLAY_GAIN_INTS * 4)
+    try {
+        if (ffkmp_codecpar_replay_gain(module, par, ints) <= 0) return null
+        return replayGainOf(IntArray(REPLAY_GAIN_INTS) { readInt32(module, ints + it * 4) })
     } finally {
         wasmFree(module, ints)
     }

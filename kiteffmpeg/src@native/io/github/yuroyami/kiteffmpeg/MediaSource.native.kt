@@ -1605,6 +1605,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             // 0 from the helper means there is no mask to report, which is what null says here.
             channelLayoutMask = ffkmp_codecpar_ch_layout_mask(par).takeIf { it != 0L },
             channelLayout = readLayoutText { buffer, size -> ffkmp_codecpar_ch_layout_text(par, buffer, size) },
+            replayGain = readReplayGain(par),
         ) else null,
         metadata = readMetadata(ffkmp_stream_metadata(s)),
         disposition = dispositionOf(ffkmp_stream_disposition(s)),

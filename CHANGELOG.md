@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `AudioStreamInfo.replayGain` holds the loudness that a file states about itself (#515), also the gain in the LAME
+  header of an MP3, which no tag repeats.
 - `FrameInfo.fieldOrder` says whether a frame is interlaced and which field comes first (#513). It also answers for
   DV and MPEG-4, whose streams say `Unknown`.
 - `Frame.hdr10Plus()` and `AsyncFrame.hdr10Plus()` read the HDR10+ metadata of a frame (#512): how bright its

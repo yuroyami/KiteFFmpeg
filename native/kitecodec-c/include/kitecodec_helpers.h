@@ -1819,6 +1819,11 @@ KC_API int ffkmp_codecctx_use_hw_frames(kc_codec_ctx *c, const kc_frame *like);
 KC_API int ffkmp_codecctx_add_fallback(kc_codec_ctx *c, kc_codec_ctx *fallback);
 KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c);
 
+/* The loudness that a file states about itself (#515), into out[4]: the gain of the track in 1/100000 dB, its
+ * peak in 1/100000 of full scale, and the same two for the album. An unknown gain is INT32_MIN and an
+ * unknown peak 0. A peak is unsigned. Returns 1, 0 when the stream states nothing, and AVERROR(EINVAL) for a NULL. */
+KC_API int ffkmp_codecpar_replay_gain(const kc_codec_par *p, int *out);
+
 /* Dolby Vision.
  *
  * ffkmp_codecpar_dovi_config reads the configuration record a stream's codec parameters carry into

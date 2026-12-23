@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import ffmpeg.ffkmp_codecctx_add_content_light
 import ffmpeg.ffkmp_codecctx_add_mastering_display
 import ffmpeg.ffkmp_codecpar_dovi_config
+import ffmpeg.ffkmp_codecpar_replay_gain
 import ffmpeg.ffkmp_codecpar_frame_cropping
 import ffmpeg.ffkmp_codecpar_spherical
 import ffmpeg.ffkmp_codecpar_stereo3d
@@ -81,4 +82,11 @@ internal fun applyHdr(codecCtx: CPointer<kc_codec_ctx>, hdr: HdrMetadata) {
     hdr.contentLight?.let { light ->
         check0(ffkmp_codecctx_add_content_light(codecCtx, light.maxCll, light.maxFall), "content light side data")
     }
+}
+
+/** What the file states about its loudness, or null when it states nothing. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun readReplayGain(par: CPointer<kc_codec_par>): ReplayGain? = memScoped {
+    val ints = allocArray<IntVar>(REPLAY_GAIN_INTS)
+    if (ffkmp_codecpar_replay_gain(par, ints) > 0) replayGainOf(IntArray(REPLAY_GAIN_INTS) { ints[it] }) else null
 }

@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 5
+internal const val C_ABI_MINOR: Int = 6
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -270,6 +270,9 @@ internal external fun ffkmp_codecpar_mastering_display(module: JsAny, a0: Int, a
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_profile(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_replay_gain(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_replay_gain(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_sample_rate(module: JsAny, a0: Int): Int

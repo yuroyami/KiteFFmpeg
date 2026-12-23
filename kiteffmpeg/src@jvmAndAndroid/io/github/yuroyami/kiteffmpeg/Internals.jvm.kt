@@ -206,6 +206,7 @@ internal object Internals {
     private external fun nativeCodecParChannelLayoutText(token: Long): String?
     private external fun nativeCodecParChannelLayout(token: Long): Long
     private external fun nativeCodecParHdr(token: Long): IntArray?
+    private external fun nativeCodecParReplayGain(token: Long): IntArray?
     private external fun nativeCodecParDoviConfig(token: Long): IntArray?
     private external fun nativeCodecParCropping(token: Long): IntArray?
     private external fun nativeCodecParSpherical(token: Long): IntArray?
@@ -656,6 +657,7 @@ internal object Internals {
     internal fun codecParChannelLayoutText(token: Long): String? = checked { nativeCodecParChannelLayoutText(token) }
     internal fun codecParChannelLayout(token: Long) = checked { nativeCodecParChannelLayout(token) }
     internal fun codecParHdr(token: Long): HdrMetadata? = hdrFromInts(checked { nativeCodecParHdr(token) })
+    internal fun codecParReplayGain(token: Long): ReplayGain? = checked { nativeCodecParReplayGain(token) }?.let(::replayGainOf)
     internal fun codecParDolbyVision(token: Long): DolbyVisionConfig? =
         checked { nativeCodecParDoviConfig(token) }?.let(::dolbyVisionConfigOf)
     internal fun codecParCrop(token: Long): VideoCrop? = checked { nativeCodecParCropping(token) }?.let(::videoCropOf)

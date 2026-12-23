@@ -535,6 +535,16 @@ public class ReplayGain(
     ): ReplayGain = ReplayGain(trackGainDb, trackPeak, albumGainDb, albumPeak)
 }
 
+/** How many ints `ffkmp_codecpar_replay_gain` fills. */
+internal const val REPLAY_GAIN_INTS: Int = 4
+
+/** Reads them: 1/100000 dB with the lowest int for an unknown gain, and 1/100000 of full scale, unsigned, with 0 for an unknown peak. */
+internal fun replayGainOf(ints: IntArray): ReplayGain {
+    fun gain(value: Int): Float? = if (value == Int.MIN_VALUE) null else (value / 100_000.0).toFloat()
+    fun peak(value: Int): Float? = if (value == 0) null else (value.toUInt().toDouble() / 100_000.0).toFloat()
+    return ReplayGain(gain(ints[0]), peak(ints[1]), gain(ints[2]), peak(ints[3]))
+}
+
 /** Immutable per-frame metadata snapshot: no native handle, safe to hold forever. */
 public class FrameInfo(
     public val streamIndex: Int,

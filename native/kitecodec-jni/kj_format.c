@@ -788,6 +788,17 @@ JNIEXPORT jintArray JNICALL kj_codecpar_hdr(JNIEnv *env, jclass cls, jlong token
     return kj_hdr_new(env, display_rc, q, flags, light_rc, cll, fall);
 }
 /* The stream's Dolby Vision configuration record as eight ints, or NULL when it carries none. */
+/* What the file states about its loudness, as four ints, or NULL when it states nothing. */
+JNIEXPORT jintArray JNICALL kj_codecpar_replay_gain(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *p = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    int out[4] = { 0 };
+    jint packed[4];
+    (void)cls;
+    if (p == NULL || ffkmp_codecpar_replay_gain(p, out) <= 0) return NULL;
+    for (int i = 0; i < 4; i++) packed[i] = out[i];
+    return kj_ints_new(env, packed, 4);
+}
 JNIEXPORT jintArray JNICALL kj_codecpar_dovi_config(JNIEnv *env, jclass cls, jlong token)
 {
     kc_codec_par *p = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);

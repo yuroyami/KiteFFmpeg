@@ -118,6 +118,10 @@ static size_t read_picture_mapping(kc_codec_par *par) {
     if (has != 0 && has != 1) abort();
     has = ffkmp_codecpar_dovi_config(par, dovi);
     if (has != 0 && has != 1) abort();
+    int gain[4] = { 0 };
+    has = ffkmp_codecpar_replay_gain(par, gain);
+    if (has != 0 && has != 1) abort();
+    for (int i = 0; i < 4; i++) total += (size_t)gain[i];
     /* The three presence fields of the Dolby Vision record are 0 or 1. */
     for (int i = 4; i < 7; i++) {
         if (dovi[i] != 0 && dovi[i] != 1) abort();

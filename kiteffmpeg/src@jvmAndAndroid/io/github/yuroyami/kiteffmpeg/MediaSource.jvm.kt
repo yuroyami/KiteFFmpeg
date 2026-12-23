@@ -1020,6 +1020,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 sampleFormat = sampleFormatFromAv(Internals.codecParFormat(parameters)),
                 channelLayoutMask = Internals.codecParChannelLayout(parameters).takeIf { it != 0L },
                 channelLayout = Internals.codecParChannelLayoutText(parameters),
+                replayGain = Internals.codecParReplayGain(parameters),
             ) else null,
             metadata = readMetadata(Internals.streamMetadata(stream)),
             disposition = dispositionOf(Internals.streamDisposition(stream)),
