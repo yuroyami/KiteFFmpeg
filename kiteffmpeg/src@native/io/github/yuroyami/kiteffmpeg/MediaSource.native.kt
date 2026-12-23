@@ -1169,9 +1169,10 @@ internal class ByteSourceState(
     /** The parked exception, once; when this source parked none, the nested opener's. */
     fun takeFailure(): Throwable? = failure?.also { failure = null } ?: nested?.takeFailure()
 
-    /** Drops what an earlier demuxer call left parked. */
+    /** Drops what an earlier demuxer call left parked, by this source or by the nested opener (#392). */
     fun forgetFailures() {
         failure = null
+        nested?.takeFailure()
     }
 
     /** Lets a read that waits return: this source's, and every nested source's open now (#284). */

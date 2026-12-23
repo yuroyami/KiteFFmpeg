@@ -287,6 +287,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   flow, a transcode or a remux failed after the last packet, and a seek did not help: packets after
   it could hold bytes from the wrong place. A gap in Matroska was not reported at all. A source that
   throws for a read or a seek at its end ends normally when its `size` is known.
+- What a `MediaByteOpener` threw for an HLS segment that FFmpeg skipped is no longer the `cause` of a
+  later, unrelated error on the JVM, Android and native (#392).
 
 ## [0.8.0] - 2026-12-18
 

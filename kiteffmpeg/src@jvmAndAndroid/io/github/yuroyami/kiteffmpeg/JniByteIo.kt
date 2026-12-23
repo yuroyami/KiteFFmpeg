@@ -126,9 +126,10 @@ internal class JniByteIo(
         if (error.cause == null) error.initCause(swallowed)
     }
 
-    /** Drops what an earlier demuxer call left parked. */
+    /** Drops what an earlier demuxer call left parked, by this source or by the nested opener (#392). */
     fun forgetFailures() {
         failure = null
+        nested?.takeFailure()
     }
 
     /** The swallowed exception, once. */

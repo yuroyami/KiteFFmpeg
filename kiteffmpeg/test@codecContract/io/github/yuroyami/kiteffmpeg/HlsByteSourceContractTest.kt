@@ -5,8 +5,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -123,6 +125,33 @@ class HlsByteSourceContractTest {
             assertTrue(packets >= 30, "expected at least 30 video packets from the segment, got $packets")
         }
         assertEquals(opener.opened, opener.closed, "every nested source must be closed once")
+    }
+
+    /** FFmpeg goes on with the next segment, so what the opener threw explains no later error (#392). */
+    @Test
+    fun aSkippedSegmentIsNotTheCauseOfALaterError() {
+        val list = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD\n" +
+            (0..2).joinToString("") { "#EXTINF:1.0,\nseg$it.ts\n" } + "#EXT-X-ENDLIST\n"
+        var failed = 0
+        val base = PLAYLIST_URL.substringBeforeLast('/')
+        val opener = MediaByteOpener { url ->
+            if (url == "$base/seg1.ts") {
+                failed++
+                throw OpenerFailure("the server answered 503 for $url")
+            }
+            MemorySource(offsetSegment(if (url == "$base/seg0.ts") "0" else "2", frames = 30))
+        }
+        val media = openPlaylist(opener, playlist = list) ?: return
+        media.use {
+            media.openPacketReader(media.streams).use { reader ->
+                repeat(31) { assertNotNull(reader.read()).close() } // all of seg0, then the start of seg2
+                assertTrue(failed > 0, "the segment was never asked for")
+                media.interrupt()
+                val later = assertFailsWith<FFmpegException> { while (true) (reader.read() ?: break).close() }
+                assertIs<FFmpegError.Interrupted>(later.error)
+                assertNull(later.cause)
+            }
+        }
     }
 
     /** The web twin is `WebNestedDemandReadTest.failedMetadataClosesTheTransferredSourceOnceAndRetainsTheCause`. */
