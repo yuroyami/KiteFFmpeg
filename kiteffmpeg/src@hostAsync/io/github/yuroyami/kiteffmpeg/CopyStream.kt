@@ -19,6 +19,8 @@ public actual class CopyStream internal constructor(
     private val placedMicros: Long = 0L,
     /** Whether the copy waits for the stream's first keyframe (#395). Packets an encoder made here need none. */
     private val startsOnKeyframe: Boolean = true,
+    /** For sound that is counted, what states the samples of a packet when the codec's rule does not (#433). */
+    private val soundParser: PacketParser? = null,
     private val type: MediaType,
 ) {
     private val streamIndex = stream.index
@@ -93,6 +95,16 @@ public actual class CopyStream internal constructor(
     /** Frees what this stream holds. Under the mux lock. */
     internal fun release() {
         untimed?.close()
+        soundParser?.close()
+    }
+
+    /**
+     * How many samples [packet] holds, or 0 when nothing says. FFmpeg's rule for the codec needs no
+     * look inside. A FLAC or a Vorbis stream changes its block size, so its packets are read.
+     */
+    private fun samplesIn(packet: PacketHandle): Int {
+        val fixed = stream.audioSamplesIn(packet.size)
+        return if (fixed > 0) fixed else soundParser?.read(packet)?.samples ?: 0
     }
 
     /** Writes [packet], or holds it for the origin. Under the mux lock. */
@@ -157,7 +169,7 @@ public actual class CopyStream internal constructor(
         val position = timeline?.place(
             time = if (pts != FrameInfo.NOPTS) pts else dts,
             skipSamples = packet.skippedAtStart,
-            frameSamples = stream.audioSamplesIn(packet.size),
+            frameSamples = samplesIn(packet),
             duration = packet.duration,
             originMicros = sink.originMicros - placedMicros,
         ) ?: AudioCopyTimeline.NOTHING

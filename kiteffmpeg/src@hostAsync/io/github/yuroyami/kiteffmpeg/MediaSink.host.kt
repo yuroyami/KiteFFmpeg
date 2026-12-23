@@ -363,6 +363,7 @@ public actual class MediaSink internal constructor(
                     },
                     isCover = isCover,
                     dtsStep = muxer.dtsStep,
+                    soundParser = if (AudioCopyTimeline.counts(stream.timeBase, stream.audio?.sampleRate ?: 0)) from.openPacketParser() else null,
                     type = stream.type,
                     placedMicros = firstStart - source.startTimeMicros + atMicros,
                 ).also { copies += it }

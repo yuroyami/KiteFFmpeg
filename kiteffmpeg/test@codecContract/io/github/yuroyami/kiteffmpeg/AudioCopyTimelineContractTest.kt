@@ -112,6 +112,30 @@ internal class AudioCopyTimelineContractTest {
         }
     }
 
+    /** 40 blocks of [blockSamples] samples at [rate] as FLAC in Matroska, made by the host's ffmpeg. */
+    private fun flac(rate: Int, blockSamples: Int): String? = path("mkv").takeIf {
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "sine=sample_rate=$rate:samples_per_frame=$blockSamples", "-frames:a", "40",
+                "-c:a", "flac", "-frame_size", "$blockSamples",
+            ),
+            it,
+        )
+    }
+
+    /** A FLAC packet states its own length, because a stream may change its block size (#433). */
+    @Test
+    fun aRemuxOfFlacFromMatroskaIntoMp4KeepsEveryBlockInPlace() {
+        for ((rate, block) in listOf(44_100 to 4608, 48_000 to 4096, 44_100 to 4096)) {
+            val input = flac(rate, block) ?: return println("flac copy contract degraded: no ffmpeg")
+            val output = path("mp4")
+            runBlocking { Remuxer.remux(input, output) }
+            val packets = packetTimes(output, Rational(1, rate))
+            assertEquals(List(40) { it.toLong() * block }, packets.map { it.time }, "$rate Hz")
+            assertEquals(List(40) { block.toLong() }, packets.map { it.duration }, "$rate Hz")
+        }
+    }
+
     /** Only a disagreement no rounding explains moves a packet off the count: here, half a second of nothing. */
     @Test
     fun aGapInTheSoundIsKept() {

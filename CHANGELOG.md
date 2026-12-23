@@ -133,6 +133,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- FLAC and Vorbis sound that is copied from Matroska or WebM keeps each packet where the one before it ended
+  (#433). The packets overlapped or left gaps of up to 80 samples in an MP4.
 - Sound that is encoded again from Matroska, WebM, FLV or MPEG-TS keeps every packet at its full length
   (#432). The rounded times of those containers went into the output, so an MP4 held packets of
   1,008 and 1,056 samples in place of 1,024, and a table of about 0.9 MB for each hour.
