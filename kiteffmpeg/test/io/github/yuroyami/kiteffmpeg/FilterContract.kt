@@ -102,6 +102,9 @@ abstract class FilterContract : BackendContract() {
         ptsMicros = ptsMicros,
     )
 
+    /** One frame for each of [values], made when the graph asks for it, so an early end leaves none open. */
+    private fun inputOf(vararg values: Int) = flow { values.forEachIndexed { i, value -> emit(s16Frame(256, value, i * 5_333L)) } }
+
     @Test
     fun aFrameKeptPastAFeedCallbackRefusesEveryRead() = contract {
         val fed = listOf(samples(480, 4_000), samples(512, -9_000))
@@ -132,7 +135,7 @@ abstract class FilterContract : BackendContract() {
     @Test
     fun theFrameFirstHandsBackIsStillOpen() = contract {
         passthrough().use { graph ->
-            val input = flowOf(s16Frame(256, 7, 0), s16Frame(256, 9, 5_333))
+            val input = inputOf(7, 9)
             val frame = graph.process(input).first()
             frame.use {
                 // The whole point: readable. A closed frame refuses every one of these.
@@ -145,7 +148,7 @@ abstract class FilterContract : BackendContract() {
     @Test
     fun takeEndsTheFlowAndLeavesWhatItTookUsable() = contract {
         passthrough().use { graph ->
-            val input = flowOf(s16Frame(256, 1, 0), s16Frame(256, 2, 5_333), s16Frame(256, 3, 10_666))
+            val input = inputOf(1, 2, 3)
             val frames = graph.process(input).take(2).toList()
             assertEquals(2, frames.size)
             frames.forEach { frame ->
@@ -159,7 +162,7 @@ abstract class FilterContract : BackendContract() {
         // Closing twice, after an early end, is safe: close is idempotent on both sides and the
         // flow already closed the graph when it ended.
         val graph = passthrough()
-        val input = flowOf(s16Frame(256, 4, 0), s16Frame(256, 5, 5_333))
+        val input = inputOf(4, 5)
         val frame = graph.process(input).first()
         frame.close()
         graph.close()
