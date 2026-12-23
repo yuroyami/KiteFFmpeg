@@ -156,6 +156,8 @@ class WebOpenFailureTypeTest {
         assertIs<FFmpegError.FileNotFound>(webFromCode(-44, "x"))
         assertIs<FFmpegError.PermissionDenied>(webFromCode(-2, "x"))
         assertIs<FFmpegError.PermissionDenied>(webFromCode(-63, "x"))
+        assertIs<FFmpegError.StorageFull>(webFromCode(-51, "x"))
+        assertEquals(404, assertIs<FFmpegError.HttpStatus>(webFromCode(-875574520, "x")).status)
         assertEquals(-29, webFromCode(-29, "x").code, "the raw code is kept")
         // -5 and -22 are POSIX EIO and EINVAL; on the web they are other errors.
         assertIs<FFmpegError.AvError>(webFromCode(-5, "x"))

@@ -266,7 +266,13 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val AVERROR_PROTOCOL_NOT_FOUND = tag(0xF8, 'P', 'R', 'O')
         internal val AVERROR_STREAM_NOT_FOUND   = tag(0xF8, 'S', 'T', 'R')
         internal val AVERROR_OPTION_NOT_FOUND   = tag(0xF8, 'O', 'P', 'T')
-        internal val AVERROR_HTTP_SERVER_ERROR  = tag(0xF8, '5', 'X', 'X')
+        internal val AVERROR_HTTP_BAD_REQUEST       = tag(0xF8, '4', '0', '0')
+        internal val AVERROR_HTTP_UNAUTHORIZED      = tag(0xF8, '4', '0', '1')
+        internal val AVERROR_HTTP_FORBIDDEN         = tag(0xF8, '4', '0', '3')
+        internal val AVERROR_HTTP_NOT_FOUND         = tag(0xF8, '4', '0', '4')
+        internal val AVERROR_HTTP_TOO_MANY_REQUESTS = tag(0xF8, '4', '2', '9')
+        internal val AVERROR_HTTP_OTHER_4XX         = tag(0xF8, '4', 'X', 'X')
+        internal val AVERROR_HTTP_SERVER_ERROR      = tag(0xF8, '5', 'X', 'X')
         internal val AVERROR_EXTERNAL           = tag('E', 'X', 'T', ' ')
 
         // Winsock's numbers, which FFmpeg's network.h puts in place of errno's on Windows.
@@ -280,6 +286,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         private const val ENOMEM = -12
         private const val EACCES = -13
         private const val EINVAL = -22
+        private const val ENOSPC = -28
 
         /** Classify a raw `AVERROR_*` [code] into the semantic hierarchy. */
         internal fun fromCode(code: Int, message: String): FFmpegError = when (code) {
@@ -298,11 +305,18 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             AVERROR_STREAM_NOT_FOUND    -> StreamNotFound(code, message)
             AVERROR_OPTION_NOT_FOUND    -> OptionNotFound(code, message)
             AVERROR_EXTERNAL            -> External(code, message)
+            AVERROR_HTTP_BAD_REQUEST    -> HttpStatus(code, message, 400)
+            AVERROR_HTTP_UNAUTHORIZED   -> HttpStatus(code, message, 401)
+            AVERROR_HTTP_FORBIDDEN      -> HttpStatus(code, message, 403)
+            AVERROR_HTTP_NOT_FOUND      -> HttpStatus(code, message, 404)
+            AVERROR_HTTP_TOO_MANY_REQUESTS -> HttpStatus(code, message, 429)
+            AVERROR_HTTP_OTHER_4XX, AVERROR_HTTP_SERVER_ERROR -> HttpStatus(code, message, null)
             ENOENT                      -> FileNotFound(code, message)
             EACCES, EPERM               -> PermissionDenied(code, message)
             ENOMEM                      -> OutOfMemory(code, message)
             EINVAL                      -> InvalidArgument(code, message)
             EIO                         -> Io(code, message)
+            ENOSPC                      -> StorageFull(code, message)
             // The hardware decoder refusal of a build without the device type (#245).
             -platformErrno.ENOSYS       -> Unsupported(code, message)
             -platformErrno.ETIMEDOUT, WSAETIMEDOUT -> TimedOut(code, message)

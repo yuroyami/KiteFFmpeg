@@ -795,6 +795,7 @@ try {
     when (val err = e.error) {
         is FFmpegError.FileNotFound -> println("no such file")
         is FFmpegError.InvalidData  -> println("corrupt or unrecognized input")
+        is FFmpegError.HttpStatus   -> println(if (err.isServerError) "the server failed" else "refused with ${err.status ?: "a 4xx status"}")
         is FFmpegError.Internal     -> println("internal: ${err.message}")
         else                        -> println("libav error ${err.code}: ${err.message}")
     }

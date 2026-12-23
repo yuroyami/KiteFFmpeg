@@ -600,6 +600,7 @@ try {
     when (val err = e.error) {
         is FFmpegError.FileNotFound    -> println("input does not exist")
         is FFmpegError.EncoderNotFound -> println("this FFmpeg build lacks the encoder")
+        is FFmpegError.StorageFull     -> println("no space is left for the output")
         is FFmpegError.InvalidData     -> println("corrupt or unrecognized input")
         is FFmpegError.StreamNotFound  -> println("the input lacks a stream that was asked for")
         is FFmpegError.Internal        -> println("internal invariant: ${err.message}")

@@ -122,6 +122,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   FLAC to 16 bits, and Opus did not open at all. What the encoder does not take becomes the nearest it takes. `sampleRate`,
   `channels` and `bitrateBps` are nullable for it. A `MediaSink` takes 48 kHz stereo, and sound with
   more than two channels gets a higher bit rate.
+- **Breaking:** an `http` address that the server answers with an error status throws the new
+  `FFmpegError.HttpStatus`, and an output that fills the disk the new `FFmpegError.StorageFull` (#480). Both
+  were `FFmpegError.AvError` with a bare number. `HttpStatus.status` is 400, 401, 403, 404 or 429, or null
+  for any other, and `isServerError` tells a 5xx answer from a 4xx one. A `when` over `FFmpegError` without
+  an `else` needs a branch for each.
 
 ### Fixed
 

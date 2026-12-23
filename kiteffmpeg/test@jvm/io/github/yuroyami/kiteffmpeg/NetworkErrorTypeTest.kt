@@ -1,7 +1,10 @@
 package io.github.yuroyami.kiteffmpeg
 
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
@@ -34,6 +37,29 @@ class NetworkErrorTypeTest {
             }
             assertIs<FFmpegError.TimedOut>(failure.error, "was ${failure.error} (code ${failure.error.code})")
             accepting.interrupt()
+        }
+    }
+
+    /** A dead link, a sign-in and a server that is down are three different messages to a viewer (#480). */
+    @Test
+    fun anErrorAnswerOfAServerIsReadByItsStatus() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.sendResponseHeaders(exchange.requestURI.path.trim('/').toInt(), -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            for ((answer, status) in listOf(404 to 404, 401 to 401, 410 to null, 503 to null)) {
+                val failure = assertFailsWith<FFmpegException> {
+                    MediaSource.open("http://127.0.0.1:${server.address.port}/$answer").close()
+                }
+                val error = assertIs<FFmpegError.HttpStatus>(failure.error, "$answer gave ${failure.error} (code ${failure.code})")
+                assertEquals(status, error.status, "$answer")
+                assertEquals(answer >= 500, error.isServerError, "$answer")
+            }
+        } finally {
+            server.stop(0)
         }
     }
 }

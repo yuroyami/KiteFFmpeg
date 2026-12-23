@@ -68,6 +68,22 @@ class ErrorsTest {
         assertEquals(numbers.size, numbers.toSet().size, "two errno names share a number: $numbers")
     }
 
+    /** The seven answers of an `http` server that FFmpeg tells apart (`libavutil/error.h`), and a full disk (#480). */
+    @Test
+    fun httpAnswersAndAFullDiskClassify() {
+        val answers = listOf(
+            -808465656 to 400, -825242872 to 401, -858797304 to 403, -875574520 to 404, -959591672 to 429,
+            -1482175736 to null, -1482175992 to null,
+        )
+        for ((code, status) in answers) {
+            val error = assertIs<FFmpegError.HttpStatus>(FFmpegError.fromCode(code, "http"), "code $code")
+            assertEquals(status, error.status, "code $code")
+            assertEquals(code == -1482175992, error.isServerError, "code $code")
+            assertEquals(code, error.code)
+        }
+        assertIs<FFmpegError.StorageFull>(FFmpegError.fromCode(-28, "full"))
+    }
+
     @Test
     fun unmappedCodeFallsBackToAvError() {
         val e = FFmpegError.fromCode(-9999, "mystery")

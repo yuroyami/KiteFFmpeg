@@ -1376,6 +1376,7 @@ internal fun webFromCode(code: Int, message: String): FFmpegError = when (code) 
     -WASI_EIO -> FFmpegError.Io(code, message)
     -WASI_ENOMEM -> FFmpegError.OutOfMemory(code, message)
     -WASI_EINVAL -> FFmpegError.InvalidArgument(code, message)
+    -WASI_ENOSPC -> FFmpegError.StorageFull(code, message)
     -platformErrno.ENOSYS -> FFmpegError.Unsupported(code, message)
     -platformErrno.ETIMEDOUT -> FFmpegError.TimedOut(code, message)
     -platformErrno.ECONNREFUSED -> FFmpegError.ConnectionRefused(code, message)
@@ -1390,6 +1391,7 @@ private const val WASI_EINVAL = 28
 private const val WASI_EIO = 29
 private const val WASI_ENOENT = 44
 private const val WASI_ENOMEM = 48
+private const val WASI_ENOSPC = 51
 private const val WASI_EPERM = 63
 /** WASI's errno numbers end below this; FFmpeg's own tags are far more negative. */
 private const val WASI_ERRNO_MAX = 4095
