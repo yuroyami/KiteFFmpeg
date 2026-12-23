@@ -30,7 +30,7 @@ internal expect suspend fun MediaSource.demux(
     how: DecodeOptions = DecodeOptions(),
     onDecoding: (Int) -> Unit = {},
     onFrame: suspend (Frame) -> Unit,
-    onPacket: (PacketHandle, StreamInfo) -> Unit,
+    onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
 )
 
 /**
@@ -83,3 +83,7 @@ internal expect fun Frame.copyAt(pts: Long, timeBase: Rational): Frame
  */
 internal val List<StreamInfo>.copiesPictures: Boolean
     get() = any { it.type == MediaType.Video && !it.disposition.attachedPicture }
+
+/** Where the content ends on the clock of this source, cut at [endMicros] from its start, or null when nothing says it. */
+internal fun MediaSource.contentEndMicros(endMicros: Long): Long? =
+    minOf(endMicros, durationMicros ?: Long.MAX_VALUE).takeIf { it != Long.MAX_VALUE }?.plus(startTimeMicros)

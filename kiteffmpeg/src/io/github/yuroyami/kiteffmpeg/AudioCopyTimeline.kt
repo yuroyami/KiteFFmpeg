@@ -66,6 +66,15 @@ internal class AudioCopyTimeline(private val timeBase: Rational, private val sam
         private set
 
     /**
+     * Where the sound ends, in samples, or 0 before the first packet. A last packet can state less than its
+     * decoder makes of it, and the whole of it counts here.
+     */
+    var end: Long = 0L
+
+    /** Where the first packet starts, in samples, when the caller knows it better than the packet's time (#529). */
+    var startsAt: Long? = null
+
+    /**
      * Places the next packet, whose time in [timeBase] is [time], or [FrameInfo.NOPTS] when it has
      * none, which skips [skipSamples] at its start and holds [frameSamples] samples as FFmpeg reads
      * the codec, or 0 when FFmpeg cannot tell, and whose stated [duration] in [timeBase] is 0 when
@@ -80,7 +89,7 @@ internal class AudioCopyTimeline(private val timeBase: Rational, private val sam
                 firstTime = time
                 val shown = audioShownMicros(time, timeBase, skipSamples, sampleRate)
                 val start = originMicros.coerceIn(shown - halfTickMicros, shown + halfTickMicros)
-                anchor = rescaleQ(start - originMicros, Rational.Tb_us, samples) - skipSamples
+                anchor = startsAt ?: (rescaleQ(start - originMicros, Rational.Tb_us, samples) - skipSamples)
                 anchor
             }
             else -> {
@@ -97,6 +106,7 @@ internal class AudioCopyTimeline(private val timeBase: Rational, private val sam
             stated
         }
         next = if (position != NOTHING && lastSamples > 0L) position + lastSamples else NOTHING
+        if (position != NOTHING) end = maxOf(end, position + maxOf(lastSamples, frameSamples.toLong()))
         return position
     }
 

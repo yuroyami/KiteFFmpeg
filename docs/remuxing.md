@@ -236,6 +236,7 @@ Failures surface as `FFmpegException`, carrying an `FFmpegError`:
 - Semantic subclasses (`FFmpegError.FileNotFound`, `FFmpegError.MuxerNotFound`, `FFmpegError.InvalidData`, and more) classify the common `AVERROR_*` codes. `MuxerNotFound` means the build has no muxer for the output format or extension asked for, which `MediaSink.open` reports, or that the chosen container cannot hold one of the streams' codecs, which the first write reports when it writes the header. Its message names the stream and its codec wherever FFmpeg can tell which one it is. An input that cannot be opened is `FileNotFound` or `InvalidData`. A container that has to seek back to finish its header, written to a `MediaByteSink` that cannot seek, is `InvalidArgument` with a message that names `movflags`.
 - `FFmpegError.AvError` carries any code without a dedicated category.
 - `FFmpegError.StreamNotFound` means that no stream has a requested index, or that the input has no stream to copy.
+- `FFmpegError.InputsDiffer` means that the clips of a [`join`](#join-clips) do not fit into one stream.
 - `FFmpegError.Internal` signals a library-side invariant failure.
 
 ```kotlin
@@ -249,6 +250,41 @@ try {
 ```
 
 A common cause is a codec the target container does not accept. If `remux` rejects a stream that you named, either drop it from [`streamIndices`](#selecting-streams), choose a container that accepts it, or [transcode](transcoding.md) the stream to a compatible codec.
+
+## Several inputs
+
+`remux` also takes a list of `RemuxInput`. Each one names an input, the streams to copy from it, the part of it to copy, and where that part lies in the output:
+
+| Property | Meaning |
+|---|---|
+| `input` | A `MediaInput`. A second constructor takes a path. |
+| `streamIndices` | The streams to copy, or null for all that the output can hold. |
+| `startMicros`, `endMicros` | The cut, as for a single input. An input without a picture starts exactly there, to the packet, and a subtitle that is on the screen by then is kept for its rest. |
+| `atMicros` | Where the cut lies. All inputs count from the same moment, so 0 lets them start together. |
+| `subtitleCodec` | Converts the text subtitles of the input, for example to `CodecId.MovText` for MP4. |
+| `subtitleCharacterSet` | What those subtitles are written in when they are not UTF-8, for example `"windows-1251"`. |
+
+The streams of the output come in the order of the inputs. The tags come from the first input, and the chapters from the first one that has any. The output is as long as its longest input. `LeftOutStream.input` says which input a stream that stayed behind is of. [Recipes](recipes.md#replace-the-sound-of-a-clip) replaces the sound of a clip and adds the subtitles beside a film this way.
+
+## Join clips
+
+`Remuxer.join` copies clips one behind the other. Every packet stays as it is, so the clips must fit into one stream each: the same codec, picture size, pixel format, rotation and color, the same sample rate and channels, and the same codec headers. `join` compares them before it opens the output, and fails with `FFmpegError.InputsDiffer` when one does not fit the first one.
+
+```kotlin
+try {
+    Remuxer.join(clips.map { RemuxInput(it) }, MediaOutput.path("all.mp4"))
+} catch (failure: FFmpegException) {
+    val error = failure.error
+    if (error is FFmpegError.InputsDiffer) println("clip ${error.input}: ${error.differences}")   // [audio sample rate: 48000 and 44100]
+}
+```
+
+- A clip starts once the picture and the sound of the one before it have both ended. When the sound is longer, the last picture stays for the rest, which is a few milliseconds in most files.
+- The sound is counted in samples, so two sounds never overlap. The packets at the start of a compressed clip that hold only the priming of its encoder are left out, except in the first clip.
+- A copy cannot cut inside a sound packet. A clip whose sound starts or ends inside one adds the rest of that packet, which lasts 21 ms for AAC at 48 kHz.
+- `startMicros` and `endMicros` cut each clip, on its keyframes. `atMicros`, `subtitleCodec` and `subtitleCharacterSet` do not apply and are refused.
+- Without `streamIndices` it joins every picture, sound and subtitle track, and reports covers and data streams through `onStreamLeftOut`. Chapters are not joined.
+- All clips are open at the same time.
 
 ## Save an https stream as a file
 

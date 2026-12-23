@@ -290,10 +290,7 @@ private class TranscodeRun(
         else RateEnd(source.startTimeMicros + endMicros, pastEnd, lasts = stoppedAtEnd)
 
     /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
-    private fun contentEndMicros(): Long? {
-        val end = minOf(request.endMicros, source.durationMicros ?: Long.MAX_VALUE)
-        return if (end == Long.MAX_VALUE) null else source.startTimeMicros + end
-    }
+    private fun contentEndMicros(): Long? = source.contentEndMicros(request.endMicros)
 
     override fun close() {
         deviceGraph?.close()

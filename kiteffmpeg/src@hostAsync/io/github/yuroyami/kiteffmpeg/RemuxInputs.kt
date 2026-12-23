@@ -1,0 +1,148 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/*
+ * A remux of several inputs into one output (#529): the picture of one file with the sound of another, or a
+ * film with the subtitles that lie beside it.
+ */
+
+/** One input of the run, of which [tracks] go into the output. */
+private class MergedInput(asked: RemuxInput, val source: MediaSource, val tracks: List<RemuxTrack>) {
+    val streams: List<StreamInfo> = tracks.map { it.stream }
+
+    /**
+     * The content of a file starts at the first thing that it shows, except when that is a subtitle. A film
+     * can run for a minute before its first line, and the times of a subtitle file count from its start.
+     */
+    private val contentStart: Long =
+        if (source.streams.all { it.type == MediaType.Subtitle || it.type == MediaType.Attachment }) source.startTimeMicros else 0L
+
+    /** The cut, from the start of the content as FFmpeg reads it. It can lie before that. */
+    val startMicros: Long = asked.startMicros - contentStart
+    val endMicros: Long = if (asked.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else asked.endMicros - contentStart
+
+    /** How far the common clock of the inputs is ahead of the start of this input's content. */
+    val aheadMicros: Long = asked.atMicros - startMicros
+}
+
+/** Copies what [inputs] choose from [sources] into [output], the earliest packet first. Answers the streams it left out. */
+internal suspend fun remuxInputs(
+    inputs: List<RemuxInput>,
+    ends: List<InputEnd>,
+    sources: List<MediaSource>,
+    output: OutputEnd,
+    interrupt: OpenInterrupt,
+    metadata: Map<String, String>,
+    publish: ((RemuxProgress) -> Unit)?,
+): List<LeftOutStream> {
+    val choices = sources.mapIndexed { number, source ->
+        val asked = inputs[number]
+        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet)
+    }
+    val streams = RemuxStreams.of(choices, output)
+    val merged = sources.mapIndexed { number, source ->
+        MergedInput(inputs[number], source, streams.copied.filter { it.input == number })
+    }
+    val reading = merged.filter { it.tracks.isNotEmpty() }
+    val landed = reading.map { it.startMicros <= 0 || it.source.seekOrRewindMicros(it.startMicros) }
+    // The sink counts on the clock of the first input it gets a stream of, and the chapters on their own input's.
+    val chaptered = merged.firstOrNull { it.source.chapters.isNotEmpty() } ?: merged.first()
+    val chapterClock = chaptered.source.startTimeMicros - reading.first().source.startTimeMicros - chaptered.aheadMicros
+
+    output.open(interrupt).useForRun { sink ->
+        sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
+        sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
+        val report = RemuxReport()
+        val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
+        val copies = ArrayList<InputCopy>()
+        // The picture leads, or the first input without one.
+        val leading = reading.indexOfFirst { it.streams.leadingPicture != null }.coerceAtLeast(0)
+        try {
+            for ((at, input) in reading.withIndex()) {
+                val outputs = input.tracks.associate { track ->
+                    val placed = chapterClock + input.aheadMicros
+                    val write: (PacketHandle) -> Boolean = if (track.convertTo == null) {
+                        val copy = sink.addCopyStream(input.source, track.stream, placed)
+                        if (input.startMicros > 0) copy.startsAtCut()
+                        copy::writeCopyPacket
+                    } else {
+                        val conversion = sink.addSubtitleConversion(input.source, track.stream, track.convertTo, track.characterSet, placed)
+                        conversions += input to conversion
+                        { packet ->
+                            conversion.convert(packet)
+                            true
+                        }
+                    }
+                    track.stream.index to write
+                }
+                copies += InputCopy(
+                    input.source, input.streams, input.startMicros, input.endMicros, outputs, landed[at], report, input.aheadMicros,
+                    trimsStart = input.streams.leadingPicture == null,
+                    afterWrite = reporting(report, publish) { copies[leading].fraction },
+                )
+            }
+            readingAhead(interrupt) {
+                copyInTurn(reading.mapIndexed { at, input -> Turn(PacketsAhead(this, input.source, input.streams), copies[at], input.aheadMicros) })
+            }
+            conversions.forEach { (input, conversion) -> conversion.finish(input.source.contentEndMicros(input.endMicros)) }
+        } finally {
+            copies.forEach(InputCopy::close)
+            conversions.forEach { it.second.close() }
+        }
+        // The packets a short source still holds go out here.
+        sink.finishCopies()
+        publish?.invoke(report.at(1.0))
+    }
+    return streams.leftOut
+}
+
+/** One input in the merge: its next packet, and when that decodes on the clock that the inputs share. */
+private class Turn(private val packets: PacketsAhead, private val copy: InputCopy, private val aheadMicros: Long) {
+    private var next: AheadPacket? = null
+
+    /** When [next] decodes. A packet that does not say it goes with the one before it. */
+    var micros = Long.MIN_VALUE
+        private set
+    val isOver: Boolean get() = next == null
+
+    suspend fun read() {
+        val packet = packets.next()
+        next = packet
+        if (packet == null) copy.finish()
+        val decodes = packet?.time?.decodes ?: CopyTime.UNKNOWN
+        if (decodes != CopyTime.UNKNOWN) micros = decodes + aheadMicros
+    }
+
+    suspend fun write() {
+        val packet = checkNotNull(next)
+        next = null
+        try {
+            copy.accept(packet.packet, packet.stream, packet.time)
+        } catch (_: StopDemux) {
+            packets.stop()
+        } finally {
+            packet.packet.free()
+        }
+        read()
+    }
+
+    fun drop() {
+        next?.packet?.free()
+        next = null
+    }
+}
+
+/** Writes the packets of all [turns], the one that decodes first before the others. */
+private suspend fun copyInTurn(turns: List<Turn>) {
+    try {
+        turns.forEach { it.read() }
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            (turns.filterNot(Turn::isOver).minByOrNull(Turn::micros) ?: return).write()
+        }
+    } finally {
+        turns.forEach(Turn::drop)
+    }
+}

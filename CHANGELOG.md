@@ -55,6 +55,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a call (#530). `Packet.of` makes a packet, `MediaSink.addPacketStream` adds an output stream for such
   packets, and `StreamDecoder.open` opens a decoder without a `MediaSource`. All three need
   `@OptIn(KiteFFmpegLowLevelApi::class)`.
+- `Remuxer.remux` takes a list of `RemuxInput`, to replace the sound of a clip or to add the subtitles beside a
+  film (#529). Each input has its streams, its cut, its place and a codec for its text subtitles, so an SRT file
+  becomes the `mov_text` of an MP4. `LeftOutStream.input` says which input a stream is of.
+- `Remuxer.join` copies clips one behind the other (#529). It places the sound of each clip by its samples, and
+  fails with `FFmpegError.InputsDiffer`, which names what differs, when the clips do not fit into one stream.
 - `Remuxer.remux` and `Transcoder.transcode` take a `MediaInput` and a `MediaOutput`, so they read whatever
   `MediaSource.open` opens (#493). `MediaInput.bytes` has the address, the MIME type, the pre-open options and
   the nested opener, so an HLS stream over https becomes an MP4 in one call. Bytes at one end and a path at the
@@ -146,6 +151,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking:** `FFmpegError` gains the subclass `InputsDiffer`, so a `when` over `FFmpegError` without an `else`
+  branch needs a branch for it (#529).
 - An output with a format that this build does not write fails with a message that names the formats it does
   write (#410).
 - **Breaking:** the typed filter steps follow the filters they name (#469). Compile against this version again.

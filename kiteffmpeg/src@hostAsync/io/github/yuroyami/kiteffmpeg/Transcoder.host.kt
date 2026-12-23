@@ -280,7 +280,7 @@ public actual object Transcoder {
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
-        input.end(), output.end(),
+        input.end(OpenInterrupt()), output.end(),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,

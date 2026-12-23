@@ -1,0 +1,198 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/*
+ * Clips copied one behind the other (#529). A copy cannot change what a packet holds, so the clips must have the
+ * same codecs, and only the times are new. A clip starts where the picture and the sound of the one before it
+ * have both ended. The place of the sound is counted in samples, because the packets of two clips would overlap
+ * otherwise: an encoder's priming lies before the start of a clip, and its last packet reaches past the picture.
+ */
+
+/** Copies the streams [clips] of [sources] into [output], one source behind the other. */
+internal suspend fun joinClips(
+    inputs: List<RemuxInput>,
+    sources: List<MediaSource>,
+    clips: List<List<StreamInfo>>,
+    output: OutputEnd,
+    interrupt: OpenInterrupt,
+    metadata: Map<String, String>,
+    publish: ((RemuxProgress) -> Unit)?,
+): Unit = output.open(interrupt).useForRun { sink ->
+    sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
+    val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
+    val report = RemuxReport()
+    var copies = clips[0].map { sink.addJoinedStream(sources[0], it) }
+    for ((number, source) in sources.withIndex()) {
+        currentCoroutineContext().ensureActive()
+        val cut = inputs[number]
+        val streams = clips[number]
+        if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number)
+        if (number > 0) {
+            sink.finishClip()
+            copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at]) }
+        }
+        if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
+        readingAhead(interrupt) {
+            val clip = ClipPackets(PacketsAhead(this, source, streams), streams, copies, followsAnother = number > 0)
+            try {
+                clip.readStart()
+                val placed = if (number == 0) 0L else sink.placeClip(source, streams, copies, clip) + sink.originMicros - sources[0].startTimeMicros
+                val outputs = streams.indices.associate { at -> streams[at].index to copies[at]::writeCopyPacket }
+                lateinit var copy: InputCopy
+                copy = InputCopy(
+                    source, streams, cut.startMicros, cut.endMicros, outputs, landed = true, report, placed,
+                    afterWrite = reporting(report, publish) { joinedFraction(lengths, number, copy.fraction) },
+                )
+                copy.use { clip.copyInto(it) }
+            } finally {
+                clip.drop()
+            }
+        }
+    }
+    sink.finishCopies()
+    publish?.invoke(report.at(1.0))
+}
+
+/** How much of all clips is done when [fraction] of clip [number] is, or null when a length is not known. */
+private fun joinedFraction(lengths: List<Long?>, number: Int, fraction: Double?): Double? {
+    val known = lengths.filterNotNull()
+    if (known.size < lengths.size || known.sum() <= 0L || fraction == null) return null
+    return ((known.take(number).sum() + fraction * known[number]) / known.sum()).coerceIn(0.0, 1.0)
+}
+
+/** How long the cut of this source is, or null when nothing says it. */
+private fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
+    val end = minOf(cut.endMicros, durationMicros ?: Long.MAX_VALUE)
+    return if (end == Long.MAX_VALUE) null else (end - cut.startMicros).coerceAtLeast(0L)
+}
+
+/** A clip that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. */
+private fun MediaSource.requireSeekTo(micros: Long, number: Int) {
+    if (seekOrRewindMicros(micros)) return
+    throw FFmpegException(
+        FFmpegError.SeekRefused(
+            FFmpegError.KC_SEEK_REFUSED,
+            "Input $number has no way to seek by time, as a raw stream has none, so a join cannot start inside it. Remux it into a container first.",
+        ),
+    )
+}
+
+/** Where the sound of a clip starts: at [shownMicros] from the start of the content, with [hidden] samples before that in its first packet. */
+private class SoundStart(val shownMicros: Long, val hidden: Long)
+
+/**
+ * The packets of one clip. Behind another clip its first ones are held until each stream has said where it
+ * starts, and the sound packets that hold nothing but an encoder's priming are left out: inside an output no
+ * container can say that they are not to be heard.
+ */
+private class ClipPackets(
+    private val packets: PacketsAhead,
+    private val streams: List<StreamInfo>,
+    private val copies: List<CopyStream>,
+    private val followsAnother: Boolean,
+) {
+    private val held = ArrayDeque<AheadPacket>()
+
+    /** The samples that the next sound packet of each stream still hides. */
+    private val primed = HashMap<Int, Long>()
+
+    /** Where the sound of each stream starts, by the stream's index. */
+    val sounds = HashMap<Int, SoundStart>()
+    private val leading = streams.leadingPicture
+    private var pictureCame = false
+    private var pictureMicros: Long? = null
+
+    /** Where the clip starts to show, from the start of the content. */
+    val shownMicros: Long
+        get() = (sounds.values.map { it.shownMicros } + listOfNotNull(pictureMicros)).minOrNull() ?: 0L
+
+    private val isWaiting: Boolean
+        get() = (leading != null && !pictureCame) || streams.any { it.type == MediaType.Audio && it.index !in sounds }
+
+    /** Reads until each stream has said where the clip starts. The first clip needs none of it. */
+    suspend fun readStart() {
+        if (!followsAnother) return
+        while (isWaiting && held.size < MAX_HELD) {
+            val packet = packets.next() ?: return
+            if (hears(packet)) held.addLast(packet) else packet.packet.free()
+        }
+    }
+
+    /** Hands every packet of the clip to [copy]. */
+    suspend fun copyInto(copy: InputCopy) {
+        while (true) {
+            val packet = held.removeFirstOrNull() ?: packets.next() ?: break
+            try {
+                // A stream that began too late to be waited for is placed by its own times.
+                copy.accept(packet.packet, packet.stream, packet.time)
+            } catch (_: StopDemux) {
+                packets.stop()
+                break
+            } finally {
+                packet.packet.free()
+            }
+        }
+        copy.finish()
+    }
+
+    /** Notes what [packet] says of the clip's start, and answers whether anything of it is to be heard or seen. */
+    private fun hears(packet: AheadPacket): Boolean {
+        val stream = packet.stream
+        val shows = packet.time.shows
+        if (stream.index == leading?.index && !pictureCame && packet.packet.isKeyframe) {
+            pictureCame = true
+            pictureMicros = shows.takeIf { it != CopyTime.UNKNOWN }
+        }
+        val rate = stream.audio?.sampleRate ?: 0
+        if (rate <= 0 || stream.index in sounds) return true
+        val hidden = primed[stream.index] ?: packet.packet.skippedAtStart
+        if (hidden > 0) {
+            val samples = copies[streams.indexOf(stream)].samplesIn(packet.packet)
+            if (samples in 1..hidden) {
+                primed[stream.index] = hidden - samples
+                return false
+            }
+        }
+        sounds[stream.index] = SoundStart((if (shows == CopyTime.UNKNOWN) 0L else shows) + rescaleQ(hidden, Rational(1, rate), Rational.Tb_us), hidden)
+        return true
+    }
+
+    fun drop() {
+        while (held.isNotEmpty()) held.removeFirst().packet.free()
+    }
+
+    private companion object {
+        /** How many packets are held at most for a stream that does not begin. */
+        const val MAX_HELD = 1024
+    }
+}
+
+/**
+ * Gives [copies] of [streams] of [source] their place: the clip starts when everything of the one before it has
+ * ended. Answers how far the output's clock is ahead of the start of the source's content.
+ */
+private fun MediaSink.placeClip(source: MediaSource, streams: List<StreamInfo>, copies: List<CopyStream>, clip: ClipPackets): Long {
+    val clipShown = clip.shownMicros
+    // A subtitle can stay longer than its clip, and nothing waits for it.
+    val timed = streams.indices.filter { streams[it].type != MediaType.Subtitle }.ifEmpty { streams.indices.toList() }
+    val starts = timed.maxOf { at ->
+        val sound = clip.sounds[streams[at].index]
+        // The samples that a first packet hides are heard inside an output, so there is room for them.
+        if (sound == null) copies[at].endMicros
+        else rescaleQ(copies[at].soundEnd + sound.hidden, streams[at].samples, Rational.Tb_us) - (sound.shownMicros - clipShown)
+    }.coerceAtLeast(0L)
+    copies.forEachIndexed { at, copy ->
+        val soundAt = clip.sounds[streams[at].index]?.let { sound ->
+            val shown = rescaleQ(starts + sound.shownMicros - clipShown, Rational.Tb_us, streams[at].samples)
+            // Never before the last sample, which the rounding to microseconds could do.
+            (shown - sound.hidden).coerceAtLeast(copy.soundEnd)
+        }
+        copy.place(originMicros - source.startTimeMicros + starts - clipShown, soundAt)
+    }
+    return starts - clipShown
+}
+
+/** The time base that counts the samples of a sound stream. */
+private val StreamInfo.samples: Rational get() = Rational(1, checkNotNull(audio).sampleRate)

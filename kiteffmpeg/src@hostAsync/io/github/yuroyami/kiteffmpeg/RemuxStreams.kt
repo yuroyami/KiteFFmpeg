@@ -1,56 +1,112 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** The streams one remux copies, and those it leaves behind because the output cannot hold them. */
-internal class RemuxStreams(val copied: List<StreamInfo>, val leftOut: List<LeftOutStream>) {
+/** What one input of a remux is asked to give. */
+internal class RemuxChoice(
+    val source: MediaSource,
+    /** How an error names the input. */
+    val name: String,
+    val wanted: List<StreamInfo>,
+    /** True when the caller named the streams, so none of them may stay behind. */
+    val isStrict: Boolean,
+    /** What text subtitles are converted to, or null for a copy. */
+    val subtitleCodec: CodecId? = null,
+    /** What those subtitles are written in, or null for UTF-8. */
+    val characterSet: String? = null,
+) {
     internal companion object {
-        /** The streams that [indices] name, or every stream that [output] can hold when it is null (#331). */
-        fun of(source: MediaSource, indices: List<Int>?, output: OutputEnd, inputName: String): RemuxStreams {
-            val wanted = if (indices == null) everyStream(source) else namedStreams(source, indices, inputName)
-            if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $inputName"))
-            val trial = HeaderTrial.of(source, output) ?: return RemuxStreams(wanted, emptyList())
-            val refusal = trial.refusal(wanted) ?: return RemuxStreams(wanted, emptyList())
-            return when {
-                // The output's own header fails the same way, with its own message.
-                !refusal.isAboutAStream -> RemuxStreams(wanted, emptyList())
-                indices == null -> fitting(wanted, trial)
-                else -> throw strictRefusal(wanted, trial, refusal)
-            }
+        /** The streams of [source] that [indices] name, or every one that a remux copies when it is null (#331). */
+        fun of(
+            source: MediaSource,
+            name: String,
+            indices: List<Int>?,
+            subtitleCodec: CodecId? = null,
+            characterSet: String? = null,
+        ): RemuxChoice {
+            val wanted = if (indices == null) everyStream(source) else namedStreams(source, indices, name)
+            if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $name"))
+            return RemuxChoice(source, name, wanted, isStrict = indices != null, subtitleCodec, characterSet)
         }
 
         /** Every stream whose type is known, without the text track that repeats the chapters: the writer makes its own. */
         private fun everyStream(source: MediaSource): List<StreamInfo> = source.streams.filter { stream ->
-            stream.type != MediaType.Unknown &&
-                !(source.chapters.isNotEmpty() && source.withStream(stream) { it.isChapterText })
+            stream.type != MediaType.Unknown && !source.repeatsChapters(stream)
+        }
+    }
+}
+
+/** True for the text track in which this source repeats its chapters. */
+internal fun MediaSource.repeatsChapters(stream: StreamInfo): Boolean =
+    chapters.isNotEmpty() && withStream(stream) { it.isChapterText }
+
+/** One stream of the output: [stream] of input number [input], which is [source]. */
+internal class RemuxTrack(
+    val input: Int,
+    private val choice: RemuxChoice,
+    val stream: StreamInfo,
+) {
+    val source: MediaSource get() = choice.source
+
+    /** True when the caller named the stream. */
+    val isStrict: Boolean get() = choice.isStrict
+
+    /** What the stream is converted to, or null for a copy. */
+    val convertTo: CodecId? =
+        choice.subtitleCodec.takeIf { stream.type == MediaType.Subtitle && (it != stream.codec || choice.characterSet != null) }
+
+    val characterSet: String? get() = choice.characterSet
+
+    val description: String get() = "stream ${stream.index} (${stream.type.name.lowercase()}, ${stream.codec.name}) of ${choice.name}"
+}
+
+/** The streams one remux copies, and those it leaves behind because the output cannot hold them. */
+internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<LeftOutStream>) {
+    internal companion object {
+        /** Chooses from [choices], one for each input, what [output] can hold. */
+        fun of(choices: List<RemuxChoice>, output: OutputEnd): RemuxStreams {
+            val wanted = choices.flatMapIndexed { number, choice -> choice.wanted.map { RemuxTrack(number, choice, it) } }
+            val trial = HeaderTrial.of(output) ?: return RemuxStreams(wanted, emptyList())
+            val refusal = trial.refusal(wanted) ?: return RemuxStreams(wanted, emptyList())
+            return when {
+                // The output's own header fails the same way, with its own message.
+                !refusal.isAboutAStream -> RemuxStreams(wanted, emptyList())
+                wanted.all { it.isStrict } -> throw strictRefusal(wanted, trial, refusal)
+                else -> fitting(wanted, trial)
+            }
         }
 
         /**
-         * Adds the streams one by one and keeps each that the header still takes. Sound goes first
+         * Takes the streams that the caller named, then adds the others one by one and keeps each that
+         * the header still takes. Sound goes first
          * and pictures next, because a container for music takes a cover picture only beside its
          * sound, and one with room for a single stream of a kind keeps the first of them.
          */
-        private fun fitting(wanted: List<StreamInfo>, trial: HeaderTrial): RemuxStreams {
-            val copied = mutableListOf<StreamInfo>()
-            val leftOut = mutableListOf<LeftOutStream>()
+        private fun fitting(wanted: List<RemuxTrack>, trial: HeaderTrial): RemuxStreams {
+            val copied = wanted.filter { it.isStrict }.toMutableList()
+            if (copied.isNotEmpty()) trial.refusal(copied)?.takeIf { it.isAboutAStream }?.let { throw strictRefusal(copied, trial, it) }
+            val leftOut = mutableListOf<Pair<RemuxTrack, String>>()
             var last: FFmpegException? = null
-            for (stream in wanted.sortedBy { ORDER.indexOf(it.type).let { at -> if (at < 0) ORDER.size else at } }) {
-                val refusal = trial.refusal((copied + stream).sortedBy { it.index })
+            for (track in wanted.filterNot { it.isStrict }.sortedBy { ORDER.indexOf(it.stream.type).let { at -> if (at < 0) ORDER.size else at } }) {
+                val refusal = trial.refusal((copied + track).sortedBy(wanted::indexOf))
                 if (refusal != null && refusal.isAboutAStream) {
                     last = refusal
-                    leftOut += LeftOutStream(stream, refusal.error.message)
+                    leftOut += track to refusal.error.message
                 } else {
-                    copied += stream
+                    copied += track
                 }
             }
             if (copied.isEmpty()) throw last!!
-            return RemuxStreams(copied.sortedBy { it.index }, leftOut.sortedBy { it.stream.index })
+            return RemuxStreams(
+                copied.sortedBy(wanted::indexOf),
+                leftOut.sortedBy { wanted.indexOf(it.first) }.map { (track, reason) -> LeftOutStream(track.stream, reason, track.input) },
+            )
         }
 
         /** The failure of a remux that names its streams, which says which of them does not fit. */
-        private fun strictRefusal(wanted: List<StreamInfo>, trial: HeaderTrial, refusal: FFmpegException): FFmpegException {
+        private fun strictRefusal(wanted: List<RemuxTrack>, trial: HeaderTrial, refusal: FFmpegException): FFmpegException {
             // One stream that fails alone is the culprit. Streams that only fail together share the refusal.
-            val refused = wanted.filter { stream -> trial.refusal(listOf(stream))?.isAboutAStream == true }.ifEmpty { wanted }
-            val names = refused.joinToString(" and ") { "stream ${it.index} (${it.type.name.lowercase()}, ${it.codec.name})" }
-            val error = FFmpegError.MuxerNotFound(refusal.code, "The output cannot hold $names of the input: ${refusal.error.message}")
+            val refused = wanted.filter { track -> trial.refusal(listOf(track))?.isAboutAStream == true }.ifEmpty { wanted }
+            val names = refused.joinToString(" and ") { it.description }
+            val error = FFmpegError.MuxerNotFound(refusal.code, "The output cannot hold $names: ${refusal.error.message}")
             return FFmpegException(error, refusal.cause).also { it.attachLogged(refusal.logged) }
         }
 
@@ -91,28 +147,45 @@ private val FFmpegException.isAboutAStream: Boolean
  * streams fit or of what is inside them.
  */
 private class HeaderTrial(
-    private val source: MediaSource,
     private val format: String,
     private val options: Map<String, String>,
     private val seekable: Boolean,
 ) {
-    /** What the header with [streams] fails with, or null when it is written. */
-    fun refusal(streams: List<StreamInfo>): FFmpegException? {
+    /** What the header with [tracks] fails with, or null when it is written. */
+    fun refusal(tracks: List<RemuxTrack>): FFmpegException? {
         val sink = MediaSink.open(Nowhere(seekable), format, options)
+        val conversions = ArrayList<SubtitleConversion>()
         return try {
-            streams.forEach { sink.addCopyStream(source, it) }
+            for (track in tracks) {
+                if (track.convertTo == null) {
+                    sink.addCopyStream(track.source, track.stream)
+                } else {
+                    conversions += conversionOf(sink, track, track.convertTo)
+                }
+            }
             sink.ensureHeaderWritten()
             null
         } catch (failure: FFmpegException) {
             failure
         } finally {
+            conversions.forEach(SubtitleConversion::close)
             sink.discard()
         }
     }
 
+    /** A conversion that cannot be made is about the stream, as a header that refuses it is. */
+    private fun conversionOf(sink: MediaSink, track: RemuxTrack, codec: CodecId): SubtitleConversion = try {
+        sink.addSubtitleConversion(track.source, track.stream, codec, track.characterSet)
+    } catch (failure: FFmpegException) {
+        // A character set that no stream could have is about the call.
+        if (failure.code == FFmpegError.KC_CHARSET_UNKNOWN || failure.code == FFmpegError.KC_CHARSET_NO_ICONV) throw failure
+        val error = FFmpegError.MuxerNotFound(failure.code, "The ${track.stream.codec.name} subtitles do not convert to ${codec.name}: ${failure.error.message}")
+        throw FFmpegException(error, failure.cause).also { it.attachLogged(failure.logged) }
+    }
+
     companion object {
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
-        fun of(source: MediaSource, output: OutputEnd): HeaderTrial? {
+        fun of(output: OutputEnd): HeaderTrial? {
             val muxer = try {
                 allocateMuxer(output.path.orEmpty(), output.format)
             } catch (_: FFmpegException) {
@@ -121,7 +194,7 @@ private class HeaderTrial(
             }
             try {
                 if (muxer.opensItsFiles) return null
-                return HeaderTrial(source, muxer.name, withoutSecondPass(output.options), output.sink?.seekable ?: true)
+                return HeaderTrial(muxer.name, withoutSecondPass(output.options), output.sink?.seekable ?: true)
             } finally {
                 muxer.free()
             }

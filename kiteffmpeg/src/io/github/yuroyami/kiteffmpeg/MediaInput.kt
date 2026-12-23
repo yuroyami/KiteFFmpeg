@@ -17,8 +17,8 @@ package io.github.yuroyami.kiteffmpeg
  * ```
  */
 public class MediaInput private constructor(
-    /** The input for one call. Each call has its own, because a cancel stops the opens of that call only. */
-    internal val end: () -> InputEnd,
+    /** The input for one call. A cancel of the call raises its interrupt, which stops the opens of that call only. */
+    internal val end: (OpenInterrupt) -> InputEnd,
 ) {
     /** Makes inputs. */
     public companion object {
@@ -28,7 +28,7 @@ public class MediaInput private constructor(
          * that the user picked, which a call can open only once.
          */
         public fun path(address: String, options: Map<String, String> = emptyMap()): MediaInput =
-            MediaInput { inputAt(address, options) }
+            MediaInput { interrupt -> inputAt(address, options, interrupt) }
 
         /**
          * The bytes that [open] gives. [url], [mimeType], [options] and [nestedOpener] mean what they
@@ -46,7 +46,7 @@ public class MediaInput private constructor(
             options: Map<String, String> = emptyMap(),
             nestedOpener: MediaByteOpener? = null,
             open: () -> MediaByteSource,
-        ): MediaInput = MediaInput { inputFrom(open, options, url, mimeType, nestedOpener) }
+        ): MediaInput = MediaInput { interrupt -> inputFrom(open, options, url, mimeType, nestedOpener, interrupt) }
     }
 }
 

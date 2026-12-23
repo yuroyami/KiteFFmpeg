@@ -341,13 +341,17 @@ public actual class MediaSink internal constructor(
 
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream =
-        withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId) }
+        withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId, joined = false) }
+
+    /** [addCopyStream] for the first clip of a join, which [continueCopy] continues with the next one (#529). */
+    internal fun addJoinedStream(source: MediaSource, stream: StreamInfo): CopyStream =
+        withLoggedReason { addCopyStreamLogged(source, stream, atMicros = 0L, containerId = null, joined = true) }
 
     @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null)
 
-    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream = synchronized(muxLock) {
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?, joined: Boolean): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
@@ -364,28 +368,72 @@ public actual class MediaSink internal constructor(
                 // Seed the output time-base with the input's, or with the samples for audio that is
                 // counted (#154); the muxer may still rewrite it when it writes the header, which is
                 // why the copy re-reads it per packet.
-                output.timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, stream.audio?.sampleRate ?: 0)
-                val firstStart = firstSourceStart ?: source.startTimeMicros.also { firstSourceStart = it }
-                val isCover = stream.disposition.attachedPicture
-                CopyStream(
-                    sink = this,
-                    stream = output,
-                    sourceTimeBase = stream.timeBase,
-                    sourceIndex = stream.index,
-                    // Subtitle and data streams are sparse, so the origin does not wait for them.
-                    lane = origin.addLane(awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video),
-                    sampleRate = stream.audio?.sampleRate ?: 0,
-                    untimed = if (stream.type != MediaType.Video || isCover) null else {
-                        UntimedPictures(source.pictureClock(stream), from.openPacketParser(), from.videoDelay)
-                    },
-                    isCover = isCover,
-                    dtsStep = muxer.dtsStep,
-                    soundParser = if (AudioCopyTimeline.counts(stream.timeBase, stream.audio?.sampleRate ?: 0)) from.openPacketParser() else null,
-                    type = stream.type,
-                    placedMicros = firstStart - source.startTimeMicros + atMicros,
-                ).also { copies += it }
+                val sampleRate = stream.audio?.sampleRate ?: 0
+                output.timeBase = if (joined && sampleRate > 0) Rational(1, sampleRate) else AudioCopyTimeline.timeBaseFor(stream.timeBase, sampleRate)
+                if (joined && stream.codec == CodecId.Flac) {
+                    // The number of samples in its headers is the one of the first clip alone.
+                    check0(output.describe(stream.copy(codecExtradata = sharedHeaders(stream.codec, stream.codecExtradata))), "stream description")
+                }
+                // Subtitle and data streams are sparse, so the origin does not wait for them.
+                val lane = origin.addLane(awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video)
+                copyOf(source, stream, from, output, lane, placedMicros(source) + atMicros, joined, before = null)
             }
         }
+    }
+
+    /** How far the times of [source] are moved to count on the clock of this sink's first source. */
+    private fun placedMicros(source: MediaSource): Long =
+        (firstSourceStart ?: source.startTimeMicros.also { firstSourceStart = it }) - source.startTimeMicros
+
+    private fun copyOf(
+        source: MediaSource,
+        stream: StreamInfo,
+        from: SourceStream,
+        output: MuxerStream,
+        lane: Int,
+        placedMicros: Long,
+        joined: Boolean,
+        before: CopyStream?,
+    ): CopyStream {
+        val sampleRate = stream.audio?.sampleRate ?: 0
+        val isCover = stream.disposition.attachedPicture
+        val countsSamples = sampleRate > 0 && (joined || AudioCopyTimeline.counts(stream.timeBase, sampleRate))
+        return CopyStream(
+            sink = this,
+            stream = output,
+            sourceTimeBase = stream.timeBase,
+            sourceIndex = stream.index,
+            lane = lane,
+            sampleRate = sampleRate,
+            untimed = if (stream.type != MediaType.Video || isCover) null else {
+                UntimedPictures(source.pictureClock(stream), from.openPacketParser(), from.videoDelay)
+            },
+            isCover = isCover,
+            dtsStep = muxer.dtsStep,
+            soundParser = if (countsSamples) from.openPacketParser() else null,
+            type = stream.type,
+            placedMicros = placedMicros,
+            countsSamples = countsSamples,
+            pictureMicros = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L,
+            before = before,
+        ).also { copies += it }
+    }
+
+    /**
+     * What writes [stream] of [source] behind what [before] wrote, into the same stream of the output (#529).
+     * The caller gives it its place with [CopyStream.place], after [finishClip].
+     */
+    internal fun continueCopy(before: CopyStream, source: MediaSource, stream: StreamInfo): CopyStream = withMuxLockOpen {
+        refuseCopyFromOwnFile(source)
+        source.withStream(stream) { from -> copyOf(source, stream, from, before.stream, before.lane, 0L, joined = true, before) }
+    }
+
+    /** Writes everything that the copied streams hold, so that their ends are known, and lets go of them. */
+    internal fun finishClip(): Unit = withMuxLockOpen {
+        copies.forEach(CopyStream::finish)
+        if (!origin.isSettled || headerState != HeaderState.Written) settleOrigin()
+        copies.forEach(CopyStream::release)
+        copies.clear()
     }
 
     @KiteFFmpegLowLevelApi
@@ -431,13 +479,14 @@ public actual class MediaSink internal constructor(
      * An output stream that carries the text subtitle [stream] converted to [codec], for
      * `Transcoder`'s subtitleCodec. It keeps the stream's language, title and disposition, and its
      * packets arrive on the input stream's time base, so they write like copied packets. The text of
-     * [stream] is in [characterSet], or in UTF-8 when that is null.
+     * [stream] is in [characterSet], or in UTF-8 when that is null. [atMicros] is as in [addCopyStream].
      */
     internal fun addSubtitleConversion(
         source: MediaSource,
         stream: StreamInfo,
         codec: CodecId,
         characterSet: String? = null,
+        atMicros: Long = 0L,
     ): SubtitleConversion =
         synchronized(muxLock) {
             checkOpenForStreams("streams")
@@ -451,7 +500,10 @@ public actual class MediaSink internal constructor(
                         converter.close()
                         throw failure
                     }
-                    val copy = CopyStream(this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0, dtsStep = muxer.dtsStep, startsOnKeyframe = false, type = stream.type)
+                    val copy = CopyStream(
+                        this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0, dtsStep = muxer.dtsStep,
+                        placedMicros = placedMicros(source) + atMicros, startsOnKeyframe = false, type = stream.type,
+                    )
                     SubtitleConversion(source, copy, converter)
                 }
             }

@@ -7,10 +7,14 @@ package io.github.yuroyami.kiteffmpeg
  *
  * Every open shares [interrupt], which a cancel of the call raises, so an open or a read blocked
  * on a server that stopped answering returns instead of waiting for FFmpeg's own timeout (#250).
+ * The inputs of a run that has several share one (#529).
  */
-internal class InputEnd(val name: String, val path: String?, private val opener: (OpenInterrupt) -> MediaSource) {
-    val interrupt: OpenInterrupt = OpenInterrupt()
-
+internal class InputEnd(
+    val name: String,
+    val path: String?,
+    val interrupt: OpenInterrupt = OpenInterrupt(),
+    private val opener: (OpenInterrupt) -> MediaSource,
+) {
     /**
      * False for a descriptor or a pipe. FFmpeg's `fd` and `pipe` protocols duplicate the
      * descriptor and never rewind it, and a duplicate shares the file offset, so a second open
@@ -81,8 +85,8 @@ internal class OutputEnd(
     }
 }
 
-internal fun inputAt(path: String, options: Map<String, String>): InputEnd =
-    InputEnd(path, path) { interrupt -> MediaSource.open(path, options, interrupt) }
+internal fun inputAt(path: String, options: Map<String, String>, interrupt: OpenInterrupt = OpenInterrupt()): InputEnd =
+    InputEnd(path, path, interrupt) { interrupt -> MediaSource.open(path, options, interrupt) }
 
 internal fun inputFrom(
     source: () -> MediaByteSource,
@@ -90,7 +94,8 @@ internal fun inputFrom(
     url: String? = null,
     mimeType: String? = null,
     nestedOpener: MediaByteOpener? = null,
-): InputEnd = InputEnd(url ?: "the caller's byte source", null) { interrupt ->
+    interrupt: OpenInterrupt = OpenInterrupt(),
+): InputEnd = InputEnd(url ?: "the caller's byte source", null, interrupt) { interrupt ->
     MediaSource.open(source(), options, interrupt, url, mimeType, nestedOpener)
 }
 

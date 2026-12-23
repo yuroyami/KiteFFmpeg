@@ -225,6 +225,65 @@ fun withCover(input: String, image: ByteArray, output: String) {
 
 `addAttachment(name, mimeType, bytes)` puts any file into a Matroska, such as the font of its styled subtitles.
 
+## Replace the sound of a clip
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.MediaOutput
+import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.RemuxInput
+import io.github.yuroyami.kiteffmpeg.Remuxer
+
+val (picture, length) = MediaSource.open("clip.mp4").use { it.primaryVideo!!.index to it.durationMicros!! }
+
+Remuxer.remux(
+    inputs = listOf(
+        RemuxInput("clip.mp4", streamIndices = listOf(picture)),
+        RemuxInput("music.m4a", endMicros = length),      // no longer than the clip
+    ),
+    output = MediaOutput.path("with-music.mp4"),
+)
+```
+
+Nothing is encoded, so this takes about as long as a copy of the file. `startMicros` of the music skips its intro, and `atMicros` lets it come in later. To keep the old sound as a second track, leave out `streamIndices`. To mix the two into one, use [`amix` in a filter graph](filtering.md).
+
+## Add the subtitles that lie beside a film
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.MediaOutput
+import io.github.yuroyami.kiteffmpeg.RemuxInput
+import io.github.yuroyami.kiteffmpeg.Remuxer
+
+Remuxer.remux(
+    inputs = listOf(
+        RemuxInput("film.mp4"),
+        RemuxInput("film.srt", subtitleCodec = CodecId.MovText),
+    ),
+    output = MediaOutput.path("film-with-subtitles.mp4"),
+)
+```
+
+An MP4 holds text subtitles only as `mov_text`, so they are converted. Matroska holds SubRip as it is, and needs no `subtitleCodec`. Subtitles that are not UTF-8 need their `subtitleCharacterSet`, such as `"windows-1251"`. An `atMicros` moves subtitles that come too early.
+
+## Join clips
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.MediaOutput
+import io.github.yuroyami.kiteffmpeg.RemuxInput
+import io.github.yuroyami.kiteffmpeg.Remuxer
+
+Remuxer.join(
+    inputs = listOf(
+        RemuxInput("one.mp4"),
+        RemuxInput("two.mp4", startMicros = 3_000_000, endMicros = 9_000_000),
+        RemuxInput("three.mp4"),
+    ),
+    output = MediaOutput.path("all.mp4"),
+)
+```
+
+The clips need the same codecs, size, sample rate and encoder settings, as clips of one camera have. When they differ, the call throws an `FFmpegException` whose `error` is `FFmpegError.InputsDiffer`, and its `differences` say in what. Bring such clips to one kind with a `Transcoder.transcode` for each, all with the same `VideoEncoderSpec` and `AudioEncoderSpec`, and join the results. [Remuxing](remuxing.md#join-clips) has the details.
+
 ## Stream-copy passthrough (audioCopy)
 
 ```kotlin

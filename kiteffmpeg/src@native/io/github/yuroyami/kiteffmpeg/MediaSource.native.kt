@@ -420,7 +420,7 @@ public actual class MediaSource internal constructor(
         decode: List<StreamInfo>,
         copy: List<StreamInfo>,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (PacketHandle, StreamInfo) -> Unit,
+        onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
         /** How the streams of [decode] decode (#514). */
         how: DecodeOptions = DecodeOptions(),
         /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
@@ -478,7 +478,7 @@ public actual class MediaSource internal constructor(
         clock: ContinuousClock?,
         onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
-        onPacket: (PacketHandle, StreamInfo) -> Unit,
+        onPacket: suspend (PacketHandle, StreamInfo) -> Unit,
     ) {
         val packet = handle.pointer
         val decoderByIndex = decoders.associateBy { it.stream.index }

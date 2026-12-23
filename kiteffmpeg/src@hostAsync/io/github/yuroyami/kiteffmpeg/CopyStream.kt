@@ -2,11 +2,11 @@ package io.github.yuroyami.kiteffmpeg
 
 public actual class CopyStream internal constructor(
     private val sink: MediaSink,
-    private val stream: MuxerStream,
+    internal val stream: MuxerStream,
     internal val sourceTimeBase: Rational,
     internal val sourceIndex: Int,
     /** This stream's place in the sink's origin. */
-    private val lane: Int,
+    internal val lane: Int,
     /** The source's sample rate for audio, which counts the samples a packet skips, else 0. */
     private val sampleRate: Int,
     /** For a video stream, what gives its packets times when they state none (#362). */
@@ -16,7 +16,7 @@ public actual class CopyStream internal constructor(
     /** What the muxer asks of decode times: see [MuxerBackend.dtsStep]. */
     dtsStep: Int,
     /** How far the times of this stream's source are moved to count on the clock of the sink's first source (#356). */
-    private val placedMicros: Long = 0L,
+    private var placedMicros: Long = 0L,
     /** Whether the copy waits for the stream's first keyframe (#395). Packets an encoder made here need none. */
     private val startsOnKeyframe: Boolean = true,
     /** For sound that is counted, what states the samples of a packet when the codec's rule does not (#433). */
@@ -24,6 +24,12 @@ public actual class CopyStream internal constructor(
     private val type: MediaType,
     /** True for a stream that the caller described, whose packets must then have its time base (#530). */
     private val described: Boolean = false,
+    /** Whether sound is placed by counting its samples (#154). A join counts them always. */
+    countsSamples: Boolean = AudioCopyTimeline.counts(sourceTimeBase, sampleRate),
+    /** How long a picture shows whose packet does not say it, in microseconds, or 0. */
+    private val pictureMicros: Long = 0L,
+    /** The clip before this one in the same stream of the output, whose times these follow (#529). */
+    before: CopyStream? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -31,13 +37,31 @@ public actual class CopyStream internal constructor(
     /** True once an audio stream's first timed packet has said where it starts to show. */
     private var audioStarted = false
 
-    private val growing = GrowingDts(dtsStep)
+    private val growing: GrowingDts = before?.growing ?: GrowingDts(dtsStep)
 
     /** Copied audio from a clock that cannot state every sample is placed by counting them (#154). */
-    private val timeline = if (AudioCopyTimeline.counts(sourceTimeBase, sampleRate)) {
-        AudioCopyTimeline(sourceTimeBase, sampleRate)
+    private val timeline = if (countsSamples) {
+        AudioCopyTimeline(sourceTimeBase, sampleRate).also { it.end = before?.soundEnd ?: 0L }
     } else {
         null
+    }
+
+    /** Where the sound that this stream wrote ends, in samples from the start of the output. */
+    internal val soundEnd: Long get() = timeline?.end ?: 0L
+
+    private var shownUntil = before?.endMicros ?: 0L
+
+    /** Where what this stream wrote ends, in microseconds from the start of the output. */
+    internal val endMicros: Long
+        get() = if (timeline == null) shownUntil else rescaleQ(timeline.end, Rational(1, sampleRate), Rational.Tb_us)
+
+    /**
+     * Places a clip that follows another one, before its first packet: [micros] moves its times, and its
+     * sound starts at the sample [soundAt] when that is given (#529).
+     */
+    internal fun place(micros: Long, soundAt: Long?) {
+        placedMicros = micros
+        timeline?.startsAt = soundAt
     }
 
     private val writer = HeldPacketWriter(::writeRebased)
@@ -105,7 +129,7 @@ public actual class CopyStream internal constructor(
      * How many samples [packet] holds, or 0 when nothing says. FFmpeg's rule for the codec needs no
      * look inside. A FLAC or a Vorbis stream changes its block size, so its packets are read.
      */
-    private fun samplesIn(packet: PacketHandle): Int {
+    internal fun samplesIn(packet: PacketHandle): Int {
         val fixed = stream.audioSamplesIn(packet.size)
         return if (fixed > 0) fixed else soundParser?.read(packet)?.samples ?: 0
     }
@@ -198,6 +222,10 @@ public actual class CopyStream internal constructor(
         growing.place(packet.pts, packet.dts) { shown, decoded ->
             packet.pts = shown
             packet.dts = decoded
+        }
+        if (timeline == null && packet.pts != FrameInfo.NOPTS) {
+            val lasts = if (packet.duration > 0L) rescaleQ(packet.duration, outputTimeBase, Rational.Tb_us) else pictureMicros
+            shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Tb_us) + lasts)
         }
         sink.writePacket(packet)
     }
