@@ -130,7 +130,7 @@ object DocSamples {
     private val DECLARATION = Regex("""^(private |suspend )*(fun|class|object) """)
     private val ANNOTATION = Regex("""@\w+(\(.*\))?""")
     private val COMMENT = Regex("""^(//|/\*\*|\*)""")
-    private val MEDIA = Regex(""""[\w-]+\.(mp4|mkv|mov|webm|mp3|m4a|wav|opus|srt|png|jpg)"""")
+    private val MEDIA = Regex(""""[\w-]+\.(mp4|mkv|mov|webm|3gp|mp3|m4a|aac|ac3|wav|opus|gif|srt|png|jpg)"""")
     private val COMMON_IMPORTS = listOf(
         "import io.github.yuroyami.kiteffmpeg.*",
         "import io.github.yuroyami.kiteffmpeg.dsl.*",

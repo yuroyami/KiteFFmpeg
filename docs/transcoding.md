@@ -507,6 +507,22 @@ Transcoder.transcode(
 
 `videoFilter` requires `spec`. A filter that changes timing or the sample rate (such as `setpts` or `atempo`) is handled correctly: the output time-base from the filter graph is what stamps the frames, and the video is then brought to `frameRate` as described in [Video encoding](#video-encoding).
 
+### A GIF
+
+A GIF has 256 colours, so `palettegen` picks them from the clip and `paletteuse` applies them. Without them the
+colours are poor. The encoder takes the palette format `pal8`:
+
+```kotlin
+Transcoder.transcode(
+    input = "clip.mp4",
+    output = "clip.gif",
+    spec = VideoEncoderSpec(codec = CodecId("gif"), pixelFormat = PixelFormat("pal8")),
+    videoFilter = "fps=10,scale=320:-2,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+)
+```
+
+`palettegen` reads the whole clip first, so `paletteuse` holds its pictures in memory. Keep the clip short and small.
+
 ### Portrait clips
 
 A phone stores a portrait clip as a landscape picture with a note that turns it. By default the filter sees the stored picture, and the output keeps the note. A flip then turns the clip on its side, and a logo ends up in another corner. Pass `Orientation.Upright` to turn the picture first, as the `ffmpeg` command does:

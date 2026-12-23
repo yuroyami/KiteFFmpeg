@@ -167,7 +167,7 @@ open class BuildFFmpegTask : BuildStep() {
             // configure drops a component whose header check fails without a word (#213).
             val missing = missingComponents(
                 scratchBuild.resolve("config_components.h").toFile().readText(),
-                requiredComponents(target),
+                requiredComponents(target) + namedComponents(configureArgs),
             )
             if (missing.isNotEmpty()) {
                 throw BuildFailure(
@@ -476,7 +476,9 @@ open class BuildFFmpegTask : BuildStep() {
         // nonzero container start time the timestamp code is written against.
         // srt, ass and webvtt joined on 2026-09-28 (#86), so a text subtitle track can be written
         // to its own file. They need no other library.
-        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt",
+        // adts (.aac), ac3, eac3, tgp (.3gp), oga, ogv, gif and flv (.flv and rtmp://) joined on
+        // 2026-12-23 (#410). They need no other library either.
+        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv",
         // Encoders that need no third-party library, so every profile (desktop LGPL, desktop GPL,
         // Android) has them. mpeg4 is the dependency-free video baseline: without it an LGPL build
         // can only encode video via libsvtav1 (slow) or mjpeg (intra-only), and the library's own
@@ -500,7 +502,9 @@ open class BuildFFmpegTask : BuildStep() {
         // opus, alac, ac3 and eac3 joined on 2026-11-26 (#220). They are FFmpeg's own encoders, so
         // Opus in Ogg, ALAC and Dolby Digital need no library. FFmpeg marks its Opus encoder
         // experimental, so it opens only with the encoder option `strict` set to `experimental`.
-        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3",
+        // gif joined on 2026-12-23 (#410), with the palettegen and paletteuse filters, because a GIF
+        // has 256 colours and looks poor with a fixed set of them.
+        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3,gif",
 
         // buffer/buffersink/abuffer/abuffersink are how KiteFFmpeg feeds and drains every graph.
         // Without them ffkmp_graph_build_* returns AVERROR_FILTER_NOT_FOUND.
@@ -529,7 +533,7 @@ open class BuildFFmpegTask : BuildStep() {
         // rotate joined on 2026-12-04 (#222): a turn by any angle, which transpose (quarter
         // turns only) cannot do. It needs no library. HDR to SDR needs no tonemap filter, because
         // scale converts PQ and HLG to BT.709 (HdrToSdrScaleContractTest).
-        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate",
+        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse",
 
         "--enable-pthreads",
         "--enable-pic",
@@ -1122,6 +1126,15 @@ open class BuildFFmpegTask : BuildStep() {
             "--enable-ffnvcodec", "--enable-cuda", "--enable-nvdec", "--enable-vaapi",
             "--enable-hwaccel=${LINUX_HWACCELS.joinToString(",")}",
         )
+
+        /** The `CONFIG_` macros of the muxers, encoders and filters that [args] enable by name (#410). FFmpeg has no macro for [GRAPH_ENDS]. */
+        fun namedComponents(args: List<String>): Set<String> = args.flatMap { arg ->
+            val (kind, names) = Regex("--enable-(muxer|encoder|filter)=(.+)").matchEntire(arg)?.destructured ?: return@flatMap emptyList()
+            names.split(',').minus(GRAPH_ENDS).map { "CONFIG_${it.uppercase()}_${kind.uppercase()}" }
+        }.toSet()
+
+        /** The ends of a filter graph, which every libavfilter has. */
+        private val GRAPH_ENDS = setOf("buffer", "buffersink", "abuffer", "abuffersink")
 
         /** The [required] macros that [configComponents], the text of `config_components.h`, does not set to 1. */
         fun missingComponents(configComponents: String, required: Collection<String>): List<String> {

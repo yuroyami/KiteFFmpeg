@@ -311,7 +311,7 @@ player.
 
 ## A few limitations to know about
 
-- The software video encoders are `mpeg4`, `h263`, `mjpeg` and `png`. The desktop builds (macOS,
+- The software video encoders are `mpeg4`, `h263`, `mjpeg`, `png` and `gif`. The desktop builds (macOS,
   Linux and Windows, on the JVM and natively) also encode VP9 with `libvpx-vp9`. No software AV1
   encoder is linked, because SVT-AV1 would add about 7 MB to a desktop library (measured on Linux
   x64). No software H.264 or HEVC encoder is linked either: `libx264` and `libx265` are GPL, and

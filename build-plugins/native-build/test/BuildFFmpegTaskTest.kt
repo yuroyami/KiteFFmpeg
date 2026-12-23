@@ -84,6 +84,17 @@ class BuildFFmpegTaskTest {
         )
     }
 
+    /** configure drops a filter with an unmet need without a word, so the bake asks for each one by its macro (#410). */
+    @Test
+    fun `each muxer, encoder and filter that the recipe names is checked after configure`() {
+        assertEquals(
+            setOf("CONFIG_ADTS_MUXER", "CONFIG_TGP_MUXER", "CONFIG_GIF_ENCODER", "CONFIG_PALETTEUSE_FILTER"),
+            BuildFFmpegTask.namedComponents(
+                listOf("--enable-muxer=adts,tgp", "--enable-encoder=gif", "--enable-filter=buffer,paletteuse", "--enable-hwaccel=h264_vaapi", "--enable-gpl"),
+            ),
+        )
+    }
+
     /**
      * dav1d stopped being a toggle on 2026-08-22: it is RECIPE, so a tree WITHOUT it
      * is genuinely stale and must say so. The old exclusion existed only because a -P toggle is
@@ -1005,10 +1016,10 @@ class BuildFFmpegTaskTest {
         // udp and rtp come back with them, so there is no named disable any more. ftp joined for
         // home servers and NAS boxes (#268).
         "--enable-protocol=file,fd,pipe,data,http,tcp,udp,rtp,rtmp,ftp",
-        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt",
+        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv",
         // FFmpeg's own Opus, ALAC, AC-3 and E-AC-3 encoders joined (#220), and the two LGPL blurs (#222).
-        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3",
-        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate",
+        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3,gif",
+        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse",
         "--enable-pthreads",
         "--enable-pic",
         "--enable-runtime-cpudetect",
