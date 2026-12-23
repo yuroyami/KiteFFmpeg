@@ -58,6 +58,16 @@ internal fun untimedFrameMicros(index: Int, frameRate: Rational?): Long? {
     return index * 1_000_000L * rate.den / rate.num
 }
 
+/**
+ * The threads of a decoder that is opened for one picture. Each of them holds a picture more and starts
+ * one later, so a decoder that is closed after its answer does better with a few than with all (#368).
+ */
+internal const val FEW_THREADS: Int = 4
+
+/** Refuses a thread count that says nothing. */
+internal fun requireThreadCount(count: Int): Unit =
+    require(count >= 0) { "threadCount is a number of threads, or 0 to let FFmpeg choose, got $count" }
+
 /** The error of every way to extract a picture from media that has none (#464). */
 internal fun noPictureStream(): FFmpegException =
     FFmpegException(FFmpegError.StreamNotFound(0, "This media has no video stream to extract a frame from"))

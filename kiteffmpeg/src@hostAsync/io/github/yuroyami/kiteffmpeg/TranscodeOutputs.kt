@@ -40,6 +40,7 @@ internal class TranscodeOutputs private constructor(
             device: DeviceFrames?,
             pass: EncodePass?,
         ): TranscodeOutputs {
+            sink.threadCount = request.threadCount
             val opened = videoSpec?.let { spec ->
                 openTranscodeVideoEncoder(
                     spec, platformHardwareHost(), device,

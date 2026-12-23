@@ -15,9 +15,9 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 /**
  * Extracts frames of one stream at many times, with one demuxer cursor and one decoder (#261).
  *
- * [MediaSource.extractFrame] opens a decoder, decodes from the keyframe before its target, and
- * frees the decoder again, for every frame. A strip of a hundred thumbnails of a 4K HEVC file
- * therefore opened a hundred frame-threaded decoders. An extractor opens its decoder once, and
+ * [MediaSource.extractFrame] opens a decoder on a few threads, decodes from the keyframe before its
+ * target, and frees the decoder again, for every frame. A strip of a hundred thumbnails of a 4K HEVC
+ * file therefore opens a hundred decoders. An extractor opens one, on every core, and
  * each [extract] answers the same frame that [MediaSource.extractFrame] answers for the same time.
  *
  * Open one with [openFrameExtractor]. It holds the source's one packet reader until [close], so

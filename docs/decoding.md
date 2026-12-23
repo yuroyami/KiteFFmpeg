@@ -434,7 +434,7 @@ A decode flow keeps both lists current but hands out no packet, so the first pac
 
 ## Decoding one stream
 
-`decodedFrames(stream)` returns a cold `Flow<Frame>`. Collecting it runs an EAGAIN-correct decode loop: it demuxes packets, feeds them to the right decoder, and emits one `Frame` per decoded picture or audio buffer.
+`decodedFrames(stream)` returns a cold `Flow<Frame>`. Collecting it runs an EAGAIN-correct decode loop: it demuxes packets, feeds them to the right decoder, and emits one `Frame` per decoded picture or audio buffer. The decoder runs on as many threads as FFmpeg chooses, usually one for each core. Pass `threadCount` to `decodedFrames` or `decodeStreams` to give each decoder a number of its own, for work in the background or on a device with little memory. The frames are the same.
 
 ```kotlin
 import kotlinx.coroutines.flow.collect

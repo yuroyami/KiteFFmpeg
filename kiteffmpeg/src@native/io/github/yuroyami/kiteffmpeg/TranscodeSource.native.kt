@@ -7,7 +7,8 @@ internal actual suspend fun MediaSource.demux(
     copy: List<StreamInfo>,
     hardwareVideo: Boolean,
     hardwareDevice: String?,
+    threadCount: Int,
     onDecoding: (Int) -> Unit,
     onFrame: suspend (Frame) -> Unit,
     onPacket: (PacketHandle, StreamInfo) -> Unit,
-): Unit = demuxRouted(decode, copy, onFrame, onPacket, hardwareVideo, hardwareDevice, mendsClock = true, fillsTimes = copy.copiesPictures, onDecoding = onDecoding)
+): Unit = demuxRouted(decode, copy, onFrame, onPacket, hardwareVideo, hardwareDevice, threadCount, mendsClock = true, fillsTimes = copy.copiesPictures, onDecoding = onDecoding)

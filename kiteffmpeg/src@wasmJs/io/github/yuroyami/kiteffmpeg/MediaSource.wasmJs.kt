@@ -365,6 +365,7 @@ public actual class MediaSource internal constructor(
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
 
     public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
+        requireThreadCount(threadCount)
         // Refused before any decoder exists. A duplicate index opened a second decoder over the
         // first one's map entry, and only the survivor was closed (#113).
         canonicalPacketSelection(table, streams)
@@ -412,7 +413,7 @@ public actual class MediaSource internal constructor(
             // One try owning both, because openPacketReader takes the cursor lease and can throw.
             // It used to sit BETWEEN the catch that unwound the decoders and the try that owns
             // their cleanup, so a throw there leaked every codec context just built.
-            streams.forEach { decoders[it.index] = openDecoder(it, corruptData = corruptData) }
+            streams.forEach { decoders[it.index] = openDecoder(it, threadCount, corruptData = corruptData) }
             val live = openPacketReader(streams).also { reader = it }
             demuxing = true
             while (true) {
@@ -498,7 +499,7 @@ public actual class MediaSource internal constructor(
         try {
             val liveReader = openPacketReader(listOf(target)).also { reader = it }
             if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target, corruptData = corruptData).also { decoder = it }
+            val liveDecoder = openDecoder(target, FEW_THREADS, corruptData = corruptData).also { decoder = it }
             var walked = 0
             // The first frame whose time reaches the target, by the rule of the other backends:
             // counted from the first byte, an untimed frame's place gives its time, and after a real

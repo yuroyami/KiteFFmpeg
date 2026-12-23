@@ -224,6 +224,7 @@ private class TranscodeRun(
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
             hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
             hardwareDevice = request.hardwareDevice,
+            threadCount = request.threadCount,
             onDecoding = { sent += it },
             onFrame = { received ->
                 val info = received.info

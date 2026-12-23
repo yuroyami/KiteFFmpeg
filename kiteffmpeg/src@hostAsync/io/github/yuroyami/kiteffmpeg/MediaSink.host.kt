@@ -27,6 +27,9 @@ public actual class MediaSink internal constructor(
     private val options: Map<String, String> = emptyMap(),
 ) : AutoCloseable {
 
+    /** How many threads the encoders added from now on may use. 0 lets FFmpeg choose (#368). */
+    internal var threadCount: Int = 0
+
     private enum class HeaderState { NotWritten, Written, Failed }
 
     private val encoders = mutableListOf<SinkEncoder>()
@@ -285,9 +288,9 @@ public actual class MediaSink internal constructor(
         // The same encoders in the same order as a transcode with no encoder named (#477).
         val candidates = if (spec.encoder == null) encoderCandidates(platformHardwareHost(), spec.codec) else emptyList()
         val opened = if (candidates.isEmpty()) {
-            muxer.openVideoEncoder(spec, settings, deviceFormat, pass)
+            muxer.openVideoEncoder(spec, settings, deviceFormat, pass, threadCount)
         } else {
-            openVideoEncoder(spec, candidates) { withLoggedReason { muxer.openVideoEncoder(it, settings, deviceFormat, pass) } }.first
+            openVideoEncoder(spec, candidates) { withLoggedReason { muxer.openVideoEncoder(it, settings, deviceFormat, pass, threadCount) } }.first
         }
         val stream = try {
             newStreamFor(
@@ -420,7 +423,7 @@ public actual class MediaSink internal constructor(
         val spec = asked.completed(source = null, audioEncoderTakes(encoder))
         requireLayoutMatchesChannels(spec)
         checkOpenForStreams("encoders")
-        val opened = muxer.openAudioEncoder(spec)
+        val opened = muxer.openAudioEncoder(spec, threadCount)
         val context = opened.context
         val stream = try {
             newStreamFor(context, encoded(MediaType.Audio, spec.codec), TrackNames.of(source, spec.language, spec.title, spec.disposition))

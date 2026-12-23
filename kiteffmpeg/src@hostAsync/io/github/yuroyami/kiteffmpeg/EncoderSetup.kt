@@ -14,12 +14,14 @@ internal class OpenedAudioEncoder(val context: EncoderContext, val sampleFormat:
 /**
  * Opens the encoder of [spec]. With [deviceFormat] it is a VideoToolbox encoder that takes hardware
  * frames whose pixels are in that format (#273). With [pass] it is one pass of two (#442).
+ * It runs on [threadCount] threads, and 0 lets FFmpeg choose (#368).
  */
 internal fun MuxerBackend.openVideoEncoder(
     spec: VideoEncoderSpec,
     settings: VideoSettings,
     deviceFormat: PixelFormat?,
     pass: EncodePass?,
+    threadCount: Int = 0,
 ): OpenedVideoEncoder {
     val name = codecLookups.encoderFor(spec.codec, spec.encoder)
     // An Android encoder must list what a 10-bit spec needs (#274).
@@ -29,7 +31,7 @@ internal fun MuxerBackend.openVideoEncoder(
     // The pool of a VA-API encoder, which takes hardware frames only (#218).
     var frames: DeviceFrames? = null
     try {
-        val context = openEncoder(name) { context ->
+        val context = openEncoder(name, threadCount) { context ->
             context.setVideo(
                 settings.width, settings.height, contextFormat, settings.frameRate, settings.bitrateBps, settings.keyframeIntervalFrames,
             )
@@ -66,9 +68,9 @@ internal fun MuxerBackend.openVideoEncoder(
 }
 
 /** Opens the encoder of [spec], which [completed] filled in, in the first sample format it lists when the spec names none. */
-internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec): OpenedAudioEncoder {
+internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec, threadCount: Int = 0): OpenedAudioEncoder {
     var format = spec.sampleFormat
-    val context = openEncoder(codecLookups.encoderFor(spec.codec, spec.encoder)) { context ->
+    val context = openEncoder(codecLookups.encoderFor(spec.codec, spec.encoder), threadCount) { context ->
         if (format == SampleFormat.None) {
             format = context.firstSampleFormat ?: throw FFmpegException(
                 FFmpegError.Internal(
@@ -88,14 +90,16 @@ private fun EncoderContext.setOptions(options: Map<String, String>) {
     options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set ('$key')") }
 }
 
-/** Finds the encoder [name], runs [configure] on it and opens it. A failure on the way frees it. */
-private inline fun MuxerBackend.openEncoder(name: String, configure: (EncoderContext) -> Unit): EncoderContext {
+/** Finds the encoder [name], gives it [threadCount] threads, runs [configure] on it and opens it. A failure on the way frees it. */
+private inline fun MuxerBackend.openEncoder(name: String, threadCount: Int, configure: (EncoderContext) -> Unit): EncoderContext {
     // Typed, not Internal. A missing encoder is a condition a caller handles (fall back to
     // software, pick another codec, name the build), and `when (error)` can only reach it if the
     // kind survives.
     val context = newEncoder(name)
         ?: throw FFmpegException(FFmpegError.EncoderNotFound(0, "No encoder named '$name'." + encoderElsewhere(name)))
     try {
+        // Before the caller's options, so that its own `threads` wins. A context has one thread by itself.
+        check0(context.setOption("threads", threadCount.toString()), "encoder threads")
         configure(context)
         if (wantsGlobalHeader) context.setGlobalHeader()
         check0(context.open(), "avcodec_open2 (encoder)")

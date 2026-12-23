@@ -73,6 +73,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   device fails with `FFmpegError.Unsupported`, and no other device is used instead (#506).
 - `FrameInfo.isDamaged` and `Packet.isDamaged` say that a picture or a packet is not whole (#330). A decoder
   that repairs a damaged picture reports success, so before nothing told it from a good one.
+- `decodedFrames`, `decodeStreams` and `Transcoder.transcode` take a `threadCount` (#368), for a job that
+  should leave cores or memory to the rest of the app.
 
 ### Changed
 
@@ -440,6 +442,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   never found it.
 - `Frame.ofVideo` and `Frame.ofAudio` throw `FFmpegException` for an empty array on native and on the web,
   as they do on the JVM and as their KDoc says (#482). They threw `IllegalArgumentException`.
+- `decodedFrames`, `decodeStreams`, `Transcoder.transcode` and the encoders of `MediaSink` use the cores of the
+  machine (#368). Each codec ran on one thread, so a transcode took longer than FFmpeg's own command.
+  `extractFrame` decodes on four threads.
 
 ## [0.8.0] - 2026-12-18
 

@@ -210,14 +210,15 @@ public class AsyncMediaSource internal constructor(
      *
      * @param threadCount how many threads each decoder may use, as in [MediaSource.decodedFrames]
      */
-    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<AsyncFrame> = AsyncDecodeFlow(this, streams)
+    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<AsyncFrame> = AsyncDecodeFlow(this, streams, threadCount)
 
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodeStreams(streams: List<StreamInfo>): Flow<AsyncFrame> = decodeStreams(streams, 0)
 
     /** Collects the frames of [streams] into [collector]. */
-    internal suspend fun decodeInto(streams: List<StreamInfo>, collector: FlowCollector<AsyncFrame>) {
+    internal suspend fun decodeInto(streams: List<StreamInfo>, threadCount: Int, collector: FlowCollector<AsyncFrame>) {
         requireOpen()
+        requireThreadCount(threadCount)
         require(streams.isNotEmpty()) { "Need at least one stream to read" }
         // Refused before any decoder exists, so a second decoder never replaces the first.
         require(streams.distinctBy { it.index }.size == streams.size) { "Duplicate stream indices" }
@@ -238,7 +239,7 @@ public class AsyncMediaSource internal constructor(
             }
         }
         try {
-            streams.forEach { decoders[it.index] = openDecoder(it, corruptData = policy) }
+            streams.forEach { decoders[it.index] = openDecoder(it, threadCount, corruptData = policy) }
             val live = openPacketReader(streams).also { reader = it }
             while (true) {
                 val packet = live.read()
@@ -317,7 +318,7 @@ public class AsyncMediaSource internal constructor(
         try {
             val liveReader = openPacketReader(listOf(target)).also { reader = it }
             if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target, corruptData = policy).also { decoder = it }
+            val liveDecoder = openDecoder(target, FEW_THREADS, corruptData = policy).also { decoder = it }
             var walked = 0
             // The first frame whose time reaches the target, by the rule MediaSource.extractFrame
             // follows: counted from the first byte, an untimed frame's place gives its time, and
@@ -493,8 +494,9 @@ public class AsyncMediaSource internal constructor(
 private class AsyncDecodeFlow(
     private val source: AsyncMediaSource,
     private val streams: List<StreamInfo>,
+    private val threadCount: Int,
 ) : Flow<AsyncFrame> {
     override suspend fun collect(collector: FlowCollector<AsyncFrame>) {
-        source.decodeInto(streams, collector)
+        source.decodeInto(streams, threadCount, collector)
     }
 }

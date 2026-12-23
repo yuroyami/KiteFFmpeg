@@ -20,6 +20,7 @@ internal class TranscodeRequest(
     val keyframesAtMicros: List<Long> = emptyList(),
     val keepCover: Boolean = true,
     val hardwareDevice: String? = null,
+    val threadCount: Int = 0,
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
@@ -44,6 +45,7 @@ internal class TranscodeRequest(
         require(passes == 1 || spec != null) { "A second pass is for video that is encoded, so passes = 2 requires a video encoder spec" }
         require(keyframesAtMicros.isEmpty() || spec != null) { "keyframesAtMicros requires a video encoder spec" }
         require(keyframesAtMicros.none { it < 0 }) { "keyframesAtMicros are times from the start of the output, so none is negative" }
+        requireThreadCount(threadCount)
         require(hardwareDevice == null || (videoDecoding == VideoDecoding.Hardware && spec != null)) {
             "hardwareDevice names what decodes the video, so it requires VideoDecoding.Hardware and a video encoder spec"
         }

@@ -20,7 +20,7 @@ internal suspend fun videoPlan(
     val spec = checkNotNull(request.spec)
     val filter = request.videoFilter
     val first = if (spec.inheritsAnything) {
-        firstEncodedFrameInfo(input, stream, filter, request.startMicros, device) { seekOrRewindMicros(it) }
+        firstEncodedFrameInfo(input, stream, filter, request.startMicros, device, request.threadCount) { seekOrRewindMicros(it) }
     } else {
         null
     }

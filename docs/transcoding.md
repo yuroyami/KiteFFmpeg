@@ -66,6 +66,7 @@ suspend fun transcode(
     outputOptions: Map<String, String> = emptyMap(),
     passes: Int = 1,
     keyframesAtMicros: List<Long> = emptyList(),
+    threadCount: Int = 0,
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((TranscodeProgress) -> Unit)? = null,
 )
@@ -93,6 +94,7 @@ suspend fun transcode(
 | `outputOptions` | `emptyMap()` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
 | `passes` | `1` | 2 encodes the video twice, for a better picture at the same size. See [Two passes](#two-passes). |
 | `keyframesAtMicros` | `emptyList()` | Times in the output that get a keyframe. See [Keyframes where you need them](#keyframes-where-you-need-them). |
+| `threadCount` | `0` | How many threads each decoder and each encoder may use. 0 lets FFmpeg choose. See [Threads and cancellation](#threads-and-cancellation). |
 | `dispatcher` | `null` | Where the blocking work runs. `null` means `Dispatchers.IO`. |
 | `onProgress` | `null` | Progress callback, fired periodically during the run, in the caller's own coroutine context. |
 
@@ -588,6 +590,12 @@ A transcode is long, blocking work: every step, from reading the input to writin
 val transcodes = Dispatchers.IO.limitedParallelism(2)
 
 Transcoder.transcode(input, output, spec = videoSpec, dispatcher = transcodes)
+```
+
+FFmpeg's decoders and encoders start threads of their own, which `dispatcher` says nothing about. By default FFmpeg chooses how many, usually one for each core, so one transcode takes the whole machine. Give a job that runs in the background a `threadCount` of 1 or 2: it takes longer, leaves the other cores free and holds fewer pictures in memory. It counts for each decoder and each encoder, not for the transcode as a whole. `"threads"` in the `options` of a `VideoEncoderSpec` or an `AudioEncoderSpec` sets the count of that encoder alone, and wins.
+
+```kotlin
+Transcoder.transcode(input, output, spec = videoSpec, threadCount = 2)
 ```
 
 `onProgress` still runs in the caller's coroutine context, not on `dispatcher`, so a UI caller can update its views from it directly. The reports reach the caller as it becomes free to take them. When it is busy, older reports are skipped and only the newest is delivered, and the last one arrives before `transcode` returns.
