@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   clip of a phone upright, as in the `ffmpeg` command. The default filters the picture as it is stored.
 - `Frame.tags` reads what a filter wrote on a frame, such as the loudness that `ebur128=metadata=1` measured
   (#526). `Loudnorm` takes such a measurement for its second pass, with `offset` and `linear`.
+- `VideoStreamInfo.hasAlpha` says that the pictures of a stream can be transparent (#424).
 
 ### Changed
 

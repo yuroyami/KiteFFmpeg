@@ -191,7 +191,31 @@ public class VideoStreamInfo(
      * view maps onto the sphere on its own.
      */
     public val stereo3d: Stereo3D? = null,
+    /**
+     * Whether the pictures can be transparent: their format has an alpha component, or the stream is a WebM
+     * that keeps the alpha beside the VP8 or VP9 picture. [pixelFormat] does not tell of the second kind,
+     * and its decoded frames then have an alpha plane, such as `yuva420p`. MediaCodec gives them without.
+     */
+    public val hasAlpha: Boolean = false,
 ) {
+    /** The constructor before [hasAlpha], kept for compiled callers. */
+    @Deprecated("Use the constructor with hasAlpha.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        width: Int,
+        height: Int,
+        pixelFormat: PixelFormat,
+        frameRate: Rational,
+        sampleAspectRatio: Rational,
+        color: ColorInfo = ColorInfo.Unspecified,
+        vp9: Vp9CodecInfo? = null,
+        fieldOrder: FieldOrder = FieldOrder.Unknown,
+        hdr: HdrMetadata? = null,
+        dolbyVision: DolbyVisionConfig? = null,
+        crop: VideoCrop? = null,
+        spherical: SphericalMapping? = null,
+        stereo3d: Stereo3D? = null,
+    ) : this(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, false)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is VideoStreamInfo) return false
@@ -207,7 +231,8 @@ public class VideoStreamInfo(
             dolbyVision == other.dolbyVision &&
             crop == other.crop &&
             spherical == other.spherical &&
-            stereo3d == other.stereo3d
+            stereo3d == other.stereo3d &&
+            hasAlpha == other.hasAlpha
     }
 
     override fun hashCode(): Int {
@@ -224,11 +249,12 @@ public class VideoStreamInfo(
         result = 31 * result + crop.hashCode()
         result = 31 * result + spherical.hashCode()
         result = 31 * result + stereo3d.hashCode()
+        result = 31 * result + hasAlpha.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d)"
+        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d, hasAlpha=$hasAlpha)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -245,7 +271,26 @@ public class VideoStreamInfo(
         crop: VideoCrop? = this.crop,
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d)
+        hasAlpha: Boolean = this.hasAlpha,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha)
+
+    /** The copy before [hasAlpha], kept for compiled callers. */
+    @Deprecated("Use the copy with hasAlpha.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        width: Int = this.width,
+        height: Int = this.height,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        frameRate: Rational = this.frameRate,
+        sampleAspectRatio: Rational = this.sampleAspectRatio,
+        color: ColorInfo = this.color,
+        vp9: Vp9CodecInfo? = this.vp9,
+        fieldOrder: FieldOrder = this.fieldOrder,
+        hdr: HdrMetadata? = this.hdr,
+        dolbyVision: DolbyVisionConfig? = this.dolbyVision,
+        crop: VideoCrop? = this.crop,
+        spherical: SphericalMapping? = this.spherical,
+        stereo3d: Stereo3D? = this.stereo3d,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha)
 }
 
 /**
