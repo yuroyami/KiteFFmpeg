@@ -174,12 +174,15 @@ private class TranscodeRun(
 
     /** Each stream stops at its own end (#233). */
     private val cut = CutEnd(listOfNotNull(videoIndex) + streams.audio.map { it.index }, endMicros)
-    private val leading = if (startMicros > 0L && outputs.videoCopy != null) LeadingPictures() else null
     private var videoFramesIn = 0
     private val copyTimes = CopyTimes(source)
 
     /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
     private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(videoIndex, startMicros, ::copy)
+
+    init {
+        if (startMicros > 0L) outputs.videoCopy?.startsAtCut()
+    }
 
     fun openGraphs() {
         if (video?.filter != null && streams.video != null) {
@@ -342,20 +345,17 @@ private class TranscodeRun(
         when {
             gateMicros != UNKNOWN && gateMicros > endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux()
             !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
-            // At a cut, the pictures no decoder can show from the keyframe it starts on.
-            isVideoCopy && leading?.isLeading(info, packet.pts) == true -> Unit
             write(packet, info) -> if (ptsMicros != UNKNOWN) progress.noteCopied(ptsMicros)
         }
         if (progress.isCopyOnly) progress.tick()
     }
 
-    /** Hands [packet] to what copies or converts its stream, and says whether anything does. */
+    /** Hands [packet] to what copies or converts its stream, and says whether the output gets it. */
     private fun write(packet: PacketHandle, info: StreamInfo): Boolean {
         val copy = outputs.copies[info.index]
         val conversion = outputs.subtitleConversions[info.index]
-        copy?.writeCopyPacket(packet)
         conversion?.convert(packet)
-        return copy != null || conversion != null
+        return copy?.writeCopyPacket(packet) ?: (conversion != null)
     }
 
     private companion object {

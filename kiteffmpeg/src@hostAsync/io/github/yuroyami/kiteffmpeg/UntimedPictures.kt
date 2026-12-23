@@ -14,7 +14,8 @@ internal class UntimedPictures(
     delay: Int,
 ) : AutoCloseable {
     /** Decided by the first packet: a stream that states one time states them all. */
-    private var counts: Boolean? = null
+    var counts: Boolean? = null
+        private set
     private var write: ((PacketHandle) -> Unit)? = null
 
     private val order = PictureOrder<PacketHandle>(delay) { packet, decoded, shown ->

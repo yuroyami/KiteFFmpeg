@@ -125,6 +125,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A copied stream starts on its first keyframe (#395). A recording that starts between two keyframes, and
+  a remux of a TV capture, began with pictures that no decoder can show, and Apple's reader refused the
+  file. The start of the output moved with them.
 - Streams copied from several files into one `MediaSink` count each from the start of its own file, so the
   picture of an MPEG-TS and the sound of an MP4 start together (#356). Before, the output kept the
   difference between the clocks of the files, 1.4 s for that pair and hours for a broadcast.

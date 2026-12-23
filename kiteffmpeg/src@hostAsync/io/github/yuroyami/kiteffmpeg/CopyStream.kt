@@ -17,6 +17,9 @@ public actual class CopyStream internal constructor(
     dtsStep: Int,
     /** How far the times of this stream's source are moved to count on the clock of the sink's first source (#356). */
     private val placedMicros: Long = 0L,
+    /** Whether the copy waits for the stream's first keyframe (#395). Packets an encoder made here need none. */
+    private val startsOnKeyframe: Boolean = true,
+    private val type: MediaType,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -49,12 +52,37 @@ public actual class CopyStream internal constructor(
         requireCopiedStream(packet, sourceIndex)
         // A copy, for the reason the expect declaration gives: av_interleaved_write_frame takes
         // ownership of the payload and the rebase rewrites the stream index and the timestamps.
-        packet.copy().use { owned -> owned.withHandle(::writeCopyPacket) }
+        packet.copy().use { owned -> owned.withHandle { val _ = writeCopyPacket(it) } }
     }
 
+    /** True once a packet went in, which every later one follows. */
+    private var started = !startsOnKeyframe
+
+    /** Leaves out the pictures of a cut that show before the keyframe it starts on, or null when the copy starts with its stream. */
+    private var leading: LeadingPictures? = null
+
+    /** Says that this copy starts inside its stream, so the pictures before its keyframe are not there (#153). */
+    internal fun startsAtCut() {
+        if (type == MediaType.Video && leading == null) leading = LeadingPictures()
+    }
+
+    /**
+     * Writes [packet], or holds it, and answers whether the output gets it. Packets before the
+     * stream's first keyframe are left out, as `ffmpeg -c copy` does, before the origin of the output
+     * hears of them, because no decoder can show them (#395).
+     */
     // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
-    internal fun writeCopyPacket(packet: PacketHandle): Unit = sink.withMuxLockOpen {
+    internal fun writeCopyPacket(packet: PacketHandle): Boolean = sink.withMuxLockOpen {
+        if (!started) {
+            if (!packet.isKeyframe) {
+                startsAtCut()
+                return@withMuxLockOpen false
+            }
+            started = true
+        }
+        if (leading?.isLeading(packet.pts) == true) return@withMuxLockOpen false
         if (untimed == null || !untimed.take(packet, ::deliver)) deliver(packet)
+        true
     }
 
     /** Writes the pictures still held for their order, before the sink's trailer. Under the mux lock. */
@@ -69,6 +97,8 @@ public actual class CopyStream internal constructor(
 
     /** Writes [packet], or holds it for the origin. Under the mux lock. */
     private fun deliver(packet: PacketHandle) {
+        // The pictures of a stream without times get theirs only here.
+        if (untimed?.counts == true && leading?.isLeading(packet.pts) == true) return
         if (sink.isOriginSettled) {
             writeRebased(packet)
         } else {

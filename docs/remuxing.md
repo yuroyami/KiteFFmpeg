@@ -91,6 +91,8 @@ Every frame also plays when it played in the input. The output's timeline starts
 
 Some inputs start their clock again part way: two joined TS files, a recording across a programme change, or HLS with an advertising break. The copy goes on where it was, so the output holds the whole length. A single packet whose time the output format does not take, such as one that goes back a few milliseconds where two clips join, is moved by the smallest step it takes.
 
+A copied stream begins with its first keyframe, because no decoder can show the pictures before it. That matters for a recording of a broadcast, or a copy loop through `CopyStream.write` that starts between two keyframes: the packets before the next keyframe are left out.
+
 Some files state no times at all, as a raw `.h264` or `.hevc` file. A copy counts them: a picture lasts one frame of the stream's rate, or of 25 a second when the stream declares none, and pictures that show in another order than they decode get their place from the codec's own order. Such a file cannot seek either, so a trim reads it from its first byte and still starts at the keyframe at or before `startMicros`.
 
 Copied audio keeps every sample where it was when the input's clock is coarser than its samples. Matroska and FLV state times in whole milliseconds, which cannot say where a 1024-sample AAC packet at 48 kHz starts, so a copy of such a stream counts samples: each packet starts where the one before it ended, and only a disagreement larger than the rounding explains, a real gap in the sound, moves a packet to its own time. Into MP4 the copy then states every packet, and the length of the sound, to the sample.

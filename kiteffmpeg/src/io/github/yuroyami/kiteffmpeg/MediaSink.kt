@@ -170,6 +170,10 @@ public expect class CopyStream {
      * rebase rewrites the stream index and the timestamps: handing it the caller's packet would
      * blank the very thing a tee still needs.
      *
+     * A copy begins on the next keyframe of its stream. Packets before it are taken and left out,
+     * because no decoder can show them, so a recording started between two keyframes waits for the
+     * second one. [Packet.isKeyframe] says when that comes, for an app that shows that it waits.
+     *
      * Ordering is the caller's to get right. Packets must arrive in the order the muxer expects
      * for the stream, which for a copy of a demuxed stream means the order they were read in.
      *

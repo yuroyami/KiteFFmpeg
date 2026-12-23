@@ -167,8 +167,7 @@ public actual object Remuxer {
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
-                // At a cut, the pictures no decoder can show from the keyframe it starts on.
-                val leading = if (startMicros > 0) LeadingPictures() else null
+                if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)
                 var written = 0L
                 val times = CopyTimes(source)
                 val write = { packet: PacketHandle, info: StreamInfo, time: CopyTime ->
@@ -177,8 +176,7 @@ public actual object Remuxer {
                     val micros = time.decodes
                     if (micros != CopyTime.UNKNOWN && micros > endMicros) {
                         if (cut.passed(info.index, micros)) throw StopDemux()
-                    } else if (leading?.isLeading(info, packet.pts) != true) {
-                        copies.getValue(info.index).writeCopyPacket(packet)
+                    } else if (copies.getValue(info.index).writeCopyPacket(packet)) {
                         written += 1
                         if (publish != null && written % 100 == 0L) publish(written)
                     }
