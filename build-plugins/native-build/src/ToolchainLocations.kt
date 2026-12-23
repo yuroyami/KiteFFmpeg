@@ -3,11 +3,18 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Where the Kotlin Toolchain keeps its downloads on this host. */
 fun kotlinToolchainCache(): File {
@@ -112,7 +119,45 @@ fun konancCommand(konanc: File, arguments: List<String>, javaHome: File, javaFea
 /** Written into an unpacked Kotlin/Native folder once every file of it is in place. */
 private const val COMPLETE_MARK = ".kiteffmpeg-complete"
 
-/** Downloads and unpacks Kotlin/Native [kotlinVersion]. The caller holds [konanSetup]. */
+/**
+ * The SHA-256 of each Kotlin/Native archive that [downloadKonanc] may unpack, by file name (#316).
+ * Kotlin/Native 2.5.0 exists for these three hosts only. After a Kotlin bump, download the archives of
+ * the new version from Maven Central and write their digests here.
+ */
+internal val KOTLIN_NATIVE_SHA256: Map<String, String> = mapOf(
+    "kotlin-native-prebuilt-2.5.0-macos-aarch64.tar.gz" to "70c5e9fd067b3f687ab9f176842b353972cbd675945cf2ed4a1f298c21112d19",
+    "kotlin-native-prebuilt-2.5.0-linux-x86_64.tar.gz" to "1f45603592211f0bd5c23d31f9846625de4bc16a68c7c50011e2e1a82782c253",
+    "kotlin-native-prebuilt-2.5.0-windows-x86_64.zip" to "d1634541e7ec7f11db597f89c63f5cd7ef06a530626a58c41536bc18a2dfc7af",
+)
+
+/**
+ * Downloads [url] to [file] within [limit], and refuses a file whose SHA-256 is not [sha256]. The file
+ * is gone after a refusal, so nothing can unpack it.
+ */
+internal fun downloadPinned(url: URI, sha256: String, file: File, limit: Duration) {
+    try {
+        val client = HttpClient.newBuilder().connectTimeout(minOf(limit, Duration.ofSeconds(30))).build()
+        val download = client.sendAsync(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.ofFile(file.toPath()))
+        val status = try {
+            download.get(limit.toMillis(), TimeUnit.MILLISECONDS).statusCode()
+        } catch (late: TimeoutException) {
+            download.cancel(true)
+            throw BuildFailure("The download of $url took longer than ${limit.toSeconds()} seconds.", late)
+        } catch (failed: ExecutionException) {
+            throw BuildFailure("The download of $url failed: ${failed.cause}", failed)
+        }
+        if (status != 200) throw BuildFailure("The download of $url failed with HTTP status $status.")
+        val found = VendoredTarball.sha256(file)
+        if (found != sha256) {
+            throw BuildFailure("$url is not the file this repository pins.\n  pinned SHA-256: $sha256\n  found SHA-256:  $found")
+        }
+    } catch (refused: BuildFailure) {
+        file.delete()
+        throw refused
+    }
+}
+
+/** Downloads, checks and unpacks Kotlin/Native [kotlinVersion]. The caller holds [konanSetup]. */
 private fun downloadKonanc(kotlinVersion: String): File {
     val os = System.getProperty("os.name").orEmpty()
     val arm = System.getProperty("os.arch").orEmpty() in setOf("aarch64", "arm64")
@@ -122,15 +167,17 @@ private fun downloadKonanc(kotlinVersion: String): File {
         else -> if (arm) "linux-aarch64" else "linux-x86_64"
     }
     val extension = if (host.startsWith("windows")) "zip" else "tar.gz"
-    val url = "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-native-prebuilt/$kotlinVersion/" +
-        "kotlin-native-prebuilt-$kotlinVersion-$host.$extension"
+    val name = "kotlin-native-prebuilt-$kotlinVersion-$host.$extension"
+    val url = "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-native-prebuilt/$kotlinVersion/$name"
+    val sha256 = KOTLIN_NATIVE_SHA256[name]
+        ?: throw BuildFailure("No SHA-256 is pinned for $name. Add it to KOTLIN_NATIVE_SHA256 in ToolchainLocations.kt.")
     val target = konanDataDir().apply { mkdirs() }
     BuildLog.lifecycle("[KiteFFmpeg] no Kotlin/Native $kotlinVersion found. Downloading $url")
     val archive = Files.createTempFile("kotlin-native-prebuilt", ".$extension").toFile()
     // Unpacked beside its final place, so the move into place is a rename on one file system.
     val staging = Files.createTempDirectory(target.toPath(), ".kotlin-native-staging-").toFile()
     try {
-        URI(url).toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        downloadPinned(URI(url), sha256, archive, limit = Duration.ofMinutes(20))
         // bsdtar on macOS and Windows reads the zip too.
         ExecOperations().exec { commandLine("tar", "-xf", archive.absolutePath, "-C", staging.absolutePath) }
         val unpacked = staging.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("kotlin-native-prebuilt-") }

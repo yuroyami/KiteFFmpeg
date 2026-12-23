@@ -200,12 +200,9 @@ jobs:
             ~/Library/Caches/JetBrains/Kotlin
             ~/.konan
           key: kotlin-toolchain-publish-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          # Releases are weeks apart, so this cache is usually gone by then. The cache of CI's macOS
-          # ratchets job holds the same two folders and stays warm, which saves most downloads.
-          restore-keys: |
-            kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-            kotlin-toolchain-publish-
-            kotlin-toolchain-macos-arm64-
+          # Only a publish writes this key. A release takes nothing from the caches of CI (#316), so it
+          # downloads the toolchain again when the last release is more than a week old.
+          restore-keys: kotlin-toolchain-publish-
       # The FFmpeg trees of all 13 triples, emscripten and the FFmpeg source of the web module: the
       # same inputs for this job and the upload job (.github/actions/publish-inputs).
       - name: The FFmpeg trees, emscripten and the FFmpeg source
@@ -320,8 +317,8 @@ jobs:
           path: build/jni-symbols/
           if-no-files-found: error
       # The subjects of the attestation: every file this build publishes, read from a Maven Local
-      # publication, the bill of materials and the debug-symbols zip. The attest job signs the list before the upload
-      # job runs (#215).
+      # publication, the bill of materials, the debug-symbols zip and the web FFmpeg tree. The attest
+      # job signs the list before the upload job runs (#215).
       - name: List the files to attest
         run: |
           set -euo pipefail
@@ -347,6 +344,15 @@ jobs:
         with:
           name: attestation-subjects-${{ inputs.version }}
           path: build/attest/subjects-*.sha256
+          if-no-files-found: error
+      # Built once in this run, so the upload job links the same bytes into the web jars (#316).
+      - name: Keep the web FFmpeg tree for the upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-ffmpeg-${{ inputs.version }}
+          path: |
+            build/web-ffmpeg/web-ffmpeg.tar.gz
+            build/attest/release.sha256
           if-no-files-found: error
       - name: Keep the list of Maven files for the upload
         uses: actions/upload-artifact@v7
@@ -414,16 +420,19 @@ jobs:
             ~/Library/Caches/JetBrains/Kotlin
             ~/.konan
           key: kotlin-toolchain-publish-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          # Releases are weeks apart, so this cache is usually gone by then. The cache of CI's macOS
-          # ratchets job holds the same two folders and stays warm, which saves most downloads.
-          restore-keys: |
-            kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-            kotlin-toolchain-publish-
-            kotlin-toolchain-macos-arm64-
+          # Only a publish writes this key. A release takes nothing from the caches of CI (#316), so it
+          # downloads the toolchain again when the last release is more than a week old.
+          restore-keys: kotlin-toolchain-publish-
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-ffmpeg-${{ inputs.version }}
+          path: ${{ runner.temp }}/web-ffmpeg
+      # The artifact keeps the folders of its two files under build/.
       - name: The FFmpeg trees, emscripten and the FFmpeg source
         uses: ./.github/actions/publish-inputs
         with:
           token: ${{ github.token }}
+          web-tree: ${{ runner.temp }}/web-ffmpeg
       - uses: actions/download-artifact@v8
         with:
           name: maven-list-${{ inputs.version }}

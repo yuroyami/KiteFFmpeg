@@ -7,6 +7,11 @@ inputs:
   token:
     description: The token gh attestation verify reads the release with.
     required: true
+  web-tree:
+    description: >-
+      A folder with web-ffmpeg/web-ffmpeg.tar.gz, the web FFmpeg tree that an earlier job of this run
+      built, and attest/release.sha256, the list that names its digest. Empty builds the tree here.
+    default: ""
 runs:
   using: composite
   steps:
@@ -76,17 +81,12 @@ runs:
             echo "::error::FFmpeg ${FFMPEG_VERSION} cloned as ${actual}, but the native archives were built from ${expected}" >&2
             exit 1
           fi
-    # The web FFmpeg tree that the kiteffmpeg-web and kiteffmpeg-web-async jars link against. The
-    # key is the one of ci.yml's web job, so this restores the tree CI built from the same inputs,
-    # and both jobs of publish.yml link the same bytes.
-    - name: Cache the web FFmpeg build
-      id: ffmpeg-web
-      uses: actions/cache@v6
-      with:
-        path: native-libs/lgpl/wasm32
-        key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-7.0.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+    # The web FFmpeg tree that the kiteffmpeg-web and kiteffmpeg-web-async jars link against. A publish
+    # builds it once and takes it from no cache, because every CI run on main writes the caches and
+    # nothing says what is in them (#316). The first job packs its tree into build/web-ffmpeg, which
+    # the attested list names. The upload job unpacks that file, so both jobs link the same bytes.
     - name: Build the web FFmpeg from the cloned source
-      if: steps.ffmpeg-web.outputs.cache-hit != 'true'
+      if: inputs.web-tree == ''
       shell: bash
       run: |
           set -euo pipefail
@@ -97,6 +97,24 @@ runs:
           git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d vendor/dav1d
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegForWasm
+          mkdir -p build/web-ffmpeg
+          tar -czf build/web-ffmpeg/web-ffmpeg.tar.gz -C native-libs/lgpl wasm32
+    - name: Take the web FFmpeg that this run attested
+      if: inputs.web-tree != ''
+      shell: bash
+      env:
+        WEB_TREE: ${{ inputs.web-tree }}
+      run: |
+          set -euo pipefail
+          archive="${WEB_TREE}/web-ffmpeg/web-ffmpeg.tar.gz"
+          attested="$(awk '$2 == "web-ffmpeg/web-ffmpeg.tar.gz" { print $1 }' "${WEB_TREE}/attest/release.sha256")"
+          found="$(shasum -a 256 "${archive}" | cut -d' ' -f1)"
+          if [ -z "${attested}" ] || [ "${found}" != "${attested}" ]; then
+            echo "::error::${archive} has digest ${found}, but the attested list names ${attested:-none}" >&2
+            exit 1
+          fi
+          mkdir -p native-libs/lgpl
+          tar -xzf "${archive}" -C native-libs/lgpl
     - name: The web FFmpeg tree exists
       shell: bash
       run: test -f native-libs/lgpl/wasm32/lib/libavformat.a && test -f native-libs/lgpl/wasm32/lib/libdav1d.a
