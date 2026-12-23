@@ -133,6 +133,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Sound that is encoded again from Matroska, WebM, FLV or MPEG-TS keeps every packet at its full length
+  (#432). The rounded times of those containers went into the output, so an MP4 held packets of
+  1,008 and 1,056 samples in place of 1,024, and a table of about 0.9 MB for each hour.
 - A re-encoded cut of a video whose pictures last long, such as a screen recording, starts with the picture that
   is on screen at `startMicros`, and ends at `endMicros` (#406). It dropped that picture, and repeated the
   last one past the end of the cut, so the picture did not match the sound.

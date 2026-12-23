@@ -97,6 +97,21 @@ internal class AudioCopyTimelineContractTest {
         assertCountedCopy(input, output)
     }
 
+    /** Sound that is encoded again keeps the length of its packets too, with a filter and without one (#432). */
+    @Test
+    fun aTranscodeOfAacFromMatroskaIntoMp4WritesFullPackets() {
+        val input = source()
+        for (filter in listOf(null, "volume=0.5")) {
+            val output = path("mp4")
+            runBlocking {
+                Transcoder.transcode(input = input, output = output, audioSpec = AudioEncoderSpec(CodecId.Aac), audioFilter = filter)
+            }
+            val packets = packetTimes(output, Rational(1, RATE))
+            assertEquals(List(packets.size - 1) { AAC_FRAME.toLong() }, packets.dropLast(1).map { it.duration }, "with the filter $filter")
+            assertTrue(packets.size in BLOCKS + 1..BLOCKS + 2, "${packets.size} packets")
+        }
+    }
+
     /** Only a disagreement no rounding explains moves a packet off the count: here, half a second of nothing. */
     @Test
     fun aGapInTheSoundIsKept() {

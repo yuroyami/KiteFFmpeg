@@ -157,7 +157,8 @@ internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encod
             sampleRate = shape.sampleRate,
             sampleFormat = shape.sampleFormat,
             channels = shape.channels,
-            timeBase = stream.timeBase,
+            // The clock that DecodedSoundTimeline gives the frames: a coarse one cannot state every sample (#432).
+            timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, shape.sampleRate),
             outputSampleRate = encoder.sampleRate,
             outputSampleFormat = encoder.sampleFormat,
             outputChannels = encoder.channels,

@@ -159,6 +159,9 @@ private class TranscodeRun(
     private var deviceGraph: DeviceVideoGraph? = null
     private val audioGraphs = mutableMapOf<Int, ShapedGraph<AudioShape>>()
 
+    /** What puts the decoded blocks of each encoded sound stream on their samples. */
+    private val soundTimes = mutableMapOf<Int, DecodedSoundTimeline>()
+
     /** The encoded streams that gave a packet, and those of them that also gave a frame (#372). */
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
@@ -305,7 +308,13 @@ private class TranscodeRun(
     private fun route(received: Frame) {
         val isCover = streams.video?.disposition?.attachedPicture == true && received.info.streamIndex == videoIndex
         // A cover picture belongs to the whole content, so a cut keeps it and shows it from its start (#362).
-        val frame = if (isCover && trim.startsBeforeStart(received)) received.use(::atStart) else received
+        val frame = when {
+            isCover && trim.startsBeforeStart(received) -> received.use(::atStart)
+            // Counted from the first decoded block, so before the cut leaves any out.
+            received.info.streamIndex in audioGraphs ->
+                soundTimes.getOrPut(received.info.streamIndex) { DecodedSoundTimeline() }.place(received)
+            else -> received
+        }
         when {
             trim.isPastEnd(frame) -> {
                 val info = frame.info
