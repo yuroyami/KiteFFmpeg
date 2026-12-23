@@ -179,22 +179,32 @@ public expect class CopyStream {
 public class VideoEncoderSpec(
     /** The format to write. */
     public val codec: CodecId,
-    /** The output width in pixels. */
-    public val width: Int,
-    /** The output height in pixels. */
-    public val height: Int,
+    /**
+     * The output width in pixels. Null follows the source in a [Transcoder]: it is the width of the
+     * first picture that leaves the filter. A [MediaSink] has no source, so
+     * [MediaSink.addVideoEncoder] refuses null with [FFmpegError.InvalidArgument].
+     */
+    public val width: Int? = null,
+    /** The output height in pixels. Null means what it means for [width]. */
+    public val height: Int? = null,
     /** The pixel format the encoder writes. */
     public val pixelFormat: PixelFormat = PixelFormat.Yuv420p,
     /**
      * The constant rate of the output. The encoder's time-base has one tick per frame at this
      * rate, so it holds at most one frame per tick. [Transcoder] drops or repeats input frames to
-     * reach it, the way FFmpeg's `fps` filter does.
+     * reach it, the way FFmpeg's `fps` filter does. Null is the frame rate of the source stream in a
+     * [Transcoder], as FFmpeg's `av_guess_frame_rate` reads it, and is refused by a [MediaSink], as
+     * for [width].
      */
-    public val frameRate: Rational,
-    /** The target bit rate in bits per second, for encoders that take one. */
-    public val bitrateBps: Long = 4_000_000L,
-    /** Frames from one keyframe to the next. The default is two seconds of frames. */
-    public val keyframeIntervalFrames: Int = (frameRate.asDouble * 2).toInt().coerceAtLeast(1),
+    public val frameRate: Rational? = null,
+    /**
+     * The target bit rate in bits per second, for encoders that take one. Null picks one from the
+     * size and the rate of the picture: 4 Mbit/s for 1280x720 at 30 frames per second, about
+     * 7 Mbit/s for 1920x1080 and about 20 Mbit/s for 3840x2160.
+     */
+    public val bitrateBps: Long? = null,
+    /** Frames from one keyframe to the next. Null is two seconds of frames at the final rate. */
+    public val keyframeIntervalFrames: Int? = null,
     /**
      * Encoder-specific options, passed through as `av_opt_set` strings: `"preset" to "veryfast"`,
      * `"crf" to "23"` (libx264), `"allow_sw" to "1"` (videotoolbox), etc. A key that sets the same
@@ -234,7 +244,30 @@ public class VideoEncoderSpec(
      * encoder uploads each one to the GPU before it encodes it.
      */
     public val encoder: EncoderId? = null,
+    /**
+     * The largest picture a [Transcoder] writes. A picture that leaves the filter larger than this is
+     * scaled down to fit inside it, keeps its shape, and gets an even width and height. A smaller
+     * picture is never enlarged. It is for a spec that leaves [width] and [height] null, and is
+     * refused beside either of them. A [MediaSink] scales nothing and refuses it.
+     */
+    public val maxSize: VideoSize? = null,
 ) {
+    @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        codec: CodecId,
+        width: Int,
+        height: Int,
+        pixelFormat: PixelFormat = PixelFormat.Yuv420p,
+        frameRate: Rational,
+        bitrateBps: Long = 4_000_000L,
+        keyframeIntervalFrames: Int = (frameRate.asDouble * 2).toInt().coerceAtLeast(1),
+        options: Map<String, String> = emptyMap(),
+        color: ColorInfo? = null,
+        sampleAspectRatio: Rational? = null,
+        hdr: HdrMetadata? = null,
+        encoder: EncoderId? = null,
+    ) : this(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is VideoEncoderSpec) return false
@@ -249,7 +282,8 @@ public class VideoEncoderSpec(
             color == other.color &&
             sampleAspectRatio == other.sampleAspectRatio &&
             hdr == other.hdr &&
-            encoder == other.encoder
+            encoder == other.encoder &&
+            maxSize == other.maxSize
     }
 
     override fun hashCode(): Int {
@@ -265,27 +299,45 @@ public class VideoEncoderSpec(
         result = 31 * result + sampleAspectRatio.hashCode()
         result = 31 * result + hdr.hashCode()
         result = 31 * result + encoder.hashCode()
+        result = 31 * result + maxSize.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder)"
+        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         codec: CodecId = this.codec,
-        width: Int = this.width,
-        height: Int = this.height,
+        width: Int? = this.width,
+        height: Int? = this.height,
         pixelFormat: PixelFormat = this.pixelFormat,
-        frameRate: Rational = this.frameRate,
-        bitrateBps: Long = this.bitrateBps,
-        keyframeIntervalFrames: Int = this.keyframeIntervalFrames,
+        frameRate: Rational? = this.frameRate,
+        bitrateBps: Long? = this.bitrateBps,
+        keyframeIntervalFrames: Int? = this.keyframeIntervalFrames,
         options: Map<String, String> = this.options,
         color: ColorInfo? = this.color,
         sampleAspectRatio: Rational? = this.sampleAspectRatio,
         hdr: HdrMetadata? = this.hdr,
         encoder: EncoderId? = this.encoder,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder)
+        maxSize: VideoSize? = this.maxSize,
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize)
+
+    @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        codec: CodecId = this.codec,
+        width: Int = this.width ?: 0,
+        height: Int = this.height ?: 0,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        frameRate: Rational = this.frameRate ?: Rational(0, 1),
+        bitrateBps: Long = this.bitrateBps ?: 0L,
+        keyframeIntervalFrames: Int = this.keyframeIntervalFrames ?: 0,
+        options: Map<String, String> = this.options,
+        color: ColorInfo? = this.color,
+        sampleAspectRatio: Rational? = this.sampleAspectRatio,
+        hdr: HdrMetadata? = this.hdr,
+        encoder: EncoderId? = this.encoder,
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize)
 }
 
 /**
@@ -296,14 +348,29 @@ public class VideoEncoderSpec(
 public class AudioEncoderSpec(
     /** The format to write. */
     public val codec: CodecId,
-    /** Samples per second, for each channel. */
-    public val sampleRate: Int = 44_100,
-    /** The channel count. */
-    public val channels: Int = 2,
-    /** [SampleFormat.None] picks the encoder's preferred format (e.g. fltp for aac). */
+    /**
+     * Samples per second, for each channel. Null follows the source stream in a [Transcoder], and is
+     * 48,000 in a [MediaSink], which has no source. When the encoder does not take that rate, null
+     * becomes the nearest one it takes. The rate a sink opened with is [AudioEncoder.sampleRate].
+     */
+    public val sampleRate: Int? = null,
+    /**
+     * The channel count. Null follows the source stream in a [Transcoder], and is 2 in a [MediaSink].
+     * When the encoder does not take that many, as MP3 takes two at most, null becomes the largest
+     * count below it that the encoder takes.
+     */
+    public val channels: Int? = null,
+    /**
+     * The format of the samples the encoder takes. [SampleFormat.None] picks the one that keeps
+     * the most of the source in a [Transcoder], so 24-bit sound stays 24-bit in FLAC, and the
+     * encoder's first one in a [MediaSink].
+     */
     public val sampleFormat: SampleFormat = SampleFormat.None,
-    /** The target bit rate in bits per second, for encoders that take one. */
-    public val bitrateBps: Long = 128_000L,
+    /**
+     * The target bit rate in bits per second, for encoders that take one. Null is 128 kbit/s for one
+     * or two channels and 64 kbit/s more for each further one.
+     */
+    public val bitrateBps: Long? = null,
     /**
      * Encoder-specific options, passed through as `av_opt_set` strings. A key that sets the same
      * thing as a field, such as `ar` for [sampleRate], is refused with [FFmpegError.InvalidArgument].
@@ -312,13 +379,25 @@ public class AudioEncoderSpec(
     /**
      * The exact channel layout, as an FFmpeg channel mask, when [channels] alone is ambiguous: six
      * channels are 5.1 with back surrounds or 5.1 with side surrounds. Its channel count must equal
-     * [channels]. Null uses FFmpeg's default layout for the count, except that [Transcoder] then
-     * copies the source stream's.
+     * [channels], which may stay null beside it. Null uses FFmpeg's default layout for the count, except
+     * that [Transcoder] then copies the source stream's.
      */
     public val channelLayoutMask: Long? = null,
     /** The encoder that writes [codec]; null takes FFmpeg's default for the format. See [VideoEncoderSpec.encoder]. */
     public val encoder: EncoderId? = null,
 ) {
+    @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        codec: CodecId,
+        sampleRate: Int = 44_100,
+        channels: Int = 2,
+        sampleFormat: SampleFormat = SampleFormat.None,
+        bitrateBps: Long = 128_000L,
+        options: Map<String, String> = emptyMap(),
+        channelLayoutMask: Long? = null,
+        encoder: EncoderId? = null,
+    ) : this(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AudioEncoderSpec) return false
@@ -350,14 +429,26 @@ public class AudioEncoderSpec(
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         codec: CodecId = this.codec,
-        sampleRate: Int = this.sampleRate,
-        channels: Int = this.channels,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
         sampleFormat: SampleFormat = this.sampleFormat,
-        bitrateBps: Long = this.bitrateBps,
+        bitrateBps: Long? = this.bitrateBps,
         options: Map<String, String> = this.options,
         channelLayoutMask: Long? = this.channelLayoutMask,
         encoder: EncoderId? = this.encoder,
     ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder)
+
+    @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        codec: CodecId = this.codec,
+        sampleRate: Int = this.sampleRate ?: 44_100,
+        channels: Int = this.channels ?: 2,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        bitrateBps: Long = this.bitrateBps ?: 128_000L,
+        options: Map<String, String> = this.options,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+        encoder: EncoderId? = this.encoder,
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder)
 }
 
 /**
@@ -390,6 +481,17 @@ public expect class VideoEncoder : AutoCloseable {
      */
     @Throws(FFmpegException::class)
     public fun encode(frame: Frame)
+
+    /**
+     * [encode], and with [keyframe] true the frame becomes a keyframe that a decoder can start from,
+     * wherever [VideoEncoderSpec.keyframeIntervalFrames] puts the others. Use it where a segment or a
+     * chapter starts, or when a viewer joins a live stream.
+     *
+     * An encoder that cannot take the request, such as Android's MediaCodec encoders, refuses it with
+     * [FFmpegError.Unsupported] and stays usable. [frame] is closed then too.
+     */
+    @Throws(FFmpegException::class)
+    public fun encode(frame: Frame, keyframe: Boolean)
 
     /**
      * Writes out what the codec still holds after the last [encode]. The encoder then takes no more

@@ -135,7 +135,7 @@ private class TranscodeRun(
      * input timeline, so a rate change keeps the duration. A decoder's frame durations hold; a
      * filter's may not.
      */
-    private val videoRate = request.spec?.let { ConstantFrameRate(it.frameRate, durationsHold = request.videoFilter == null) }
+    private val videoRate = request.spec?.let { ConstantFrameRate(it.known(it.frameRate), durationsHold = request.videoFilter == null) }
 
     /** Both bounds are relative to the start of the content (see [MediaSource.startTimeMicros]). */
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)

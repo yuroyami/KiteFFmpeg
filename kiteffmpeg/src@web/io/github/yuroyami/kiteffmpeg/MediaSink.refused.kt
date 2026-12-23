@@ -56,6 +56,8 @@ public actual class VideoEncoder private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Encoding video")
     }
 
+    public actual fun encode(frame: Frame, keyframe: Boolean): Unit = encode(frame)
+
     public actual fun finish(): Unit = placeholderBackendUnavailable("Encoding video")
 
     actual override fun close(): Unit = Unit

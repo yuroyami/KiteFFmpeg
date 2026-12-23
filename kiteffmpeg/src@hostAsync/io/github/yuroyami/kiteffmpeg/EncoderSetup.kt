@@ -25,7 +25,10 @@ internal fun MuxerBackend.openVideoEncoder(spec: VideoEncoderSpec, deviceFormat:
     var frames: DeviceFrames? = null
     try {
         val context = openEncoder(name) { context ->
-            context.setVideo(spec.width, spec.height, contextFormat, spec.frameRate, spec.bitrateBps, spec.keyframeIntervalFrames)
+            context.setVideo(
+                spec.known(spec.width), spec.known(spec.height), contextFormat, spec.known(spec.frameRate),
+                spec.bitrateBps ?: 4_000_000L, spec.keyframeIntervalFrames ?: (spec.known(spec.frameRate).asDouble * 2).toInt().coerceAtLeast(1),
+            )
             spec.color?.let { color -> check0(context.setColor(color.encoderValues()), "encoder colour") }
             spec.sampleAspectRatio?.let { ratio -> check0(context.setSampleAspectRatio(ratio), "encoder sample aspect ratio") }
             spec.hdr?.masteringDisplay?.toInts()?.let { (values, flags) ->
@@ -38,7 +41,7 @@ internal fun MuxerBackend.openVideoEncoder(spec: VideoEncoderSpec, deviceFormat:
             deviceFormat?.let { format -> check0(context.useVideoToolboxFrames(format), "encoder hardware frames") }
             hardwareFramesType(name)?.let { type ->
                 val format = hardwareFramesFormat(spec.pixelFormat) ?: throw noHardwareFramesFormat(name, spec.pixelFormat)
-                val pool = openDeviceFrames(type, format, spec.width, spec.height)
+                val pool = openDeviceFrames(type, format, spec.known(spec.width), spec.known(spec.height))
                 frames = pool
                 context.useFrames(pool)
             }
@@ -62,7 +65,7 @@ internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec): OpenedAudioE
                 ),
             )
         }
-        context.setAudio(spec.sampleRate, format, spec.channels, spec.bitrateBps)
+        context.setAudio(spec.sampleRate ?: 44_100, format, spec.channels ?: 2, spec.bitrateBps ?: 128_000L)
         spec.channelLayoutMask?.let { mask -> check0(context.setChannelLayout(mask), "encoder channel layout") }
         context.setOptions(spec.options)
     }
@@ -90,3 +93,7 @@ private inline fun MuxerBackend.openEncoder(name: String, configure: (EncoderCon
         throw failure
     }
 }
+
+/** A field that an encoder cannot open without. */
+internal fun <T : Any> VideoEncoderSpec.known(field: T?): T =
+    field ?: throw FFmpegException(FFmpegError.InvalidArgument(0, "The size and the frame rate are needed in $this"))

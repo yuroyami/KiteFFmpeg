@@ -126,7 +126,7 @@ internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo):
 private fun VideoEncoderSpec.asEncoded(color: ColorInfo, format: PixelFormat): ColorInfo {
     if (pixelFormat.isRgb || (color.matrix != ColorMatrix.Rgb && !format.isRgb)) return color
     return color.copy(
-        matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(width, height).matrix,
+        matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(width ?: 0, height ?: 0).matrix,
         fullRange = false,
         rangeSpecified = true,
         matrixSpecified = true,

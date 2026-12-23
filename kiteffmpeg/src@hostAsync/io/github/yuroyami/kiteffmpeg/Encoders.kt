@@ -40,6 +40,9 @@ public actual class VideoEncoder internal constructor(
     }
 
     @Throws(FFmpegException::class)
+    public actual fun encode(frame: Frame, keyframe: Boolean): Unit = encode(frame)
+
+    @Throws(FFmpegException::class)
     public actual fun encode(frame: Frame) {
         var handed = false
         try {

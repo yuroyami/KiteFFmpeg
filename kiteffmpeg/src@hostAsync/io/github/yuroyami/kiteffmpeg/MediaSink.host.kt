@@ -340,8 +340,8 @@ public actual class MediaSink internal constructor(
             sampleFormat = opened.sampleFormat,
             // Report what the encoder actually opened with, not what was asked for, because callers
             // (Transcoder builds its aformat pin from these) must resample to the real values.
-            sampleRate = context.sampleRate.takeIf { it > 0 } ?: spec.sampleRate,
-            channels = context.channels.takeIf { it > 0 } ?: spec.channels,
+            sampleRate = context.sampleRate.takeIf { it > 0 } ?: spec.sampleRate ?: 44_100,
+            channels = context.channels.takeIf { it > 0 } ?: spec.channels ?: 2,
             channelLayoutMask = context.channelLayoutMask.takeIf { it != 0L },
         ).also { adopt(SinkEncoder(it::finishAtClose, it::free)) }
     }

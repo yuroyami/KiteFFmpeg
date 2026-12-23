@@ -27,6 +27,8 @@ public actual object Transcoder {
         corruptData: CorruptData,
         format: String?,
         outputOptions: Map<String, String>,
+        passes: Int,
+        keyframesAtMicros: List<Long>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -100,6 +102,8 @@ public actual object Transcoder {
         corruptData: CorruptData,
         format: String?,
         outputOptions: Map<String, String>,
+        passes: Int,
+        keyframesAtMicros: List<Long>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -174,6 +178,8 @@ public actual object Transcoder {
         videoDecoding: VideoDecoding,
         streamIndices: List<Int>?,
         corruptData: CorruptData,
+        passes: Int,
+        keyframesAtMicros: List<Long>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(

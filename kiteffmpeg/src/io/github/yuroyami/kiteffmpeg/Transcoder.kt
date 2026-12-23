@@ -134,7 +134,9 @@ public expect object Transcoder {
      * @param output output file path
      * @param spec video encoder spec. Null (with [videoCopy] false) gives audio-only output
      *             and drops any input video. When set but the input has no video stream,
-     *             this throws. The video is written at a constant [VideoEncoderSpec.frameRate]:
+     *             this throws. A spec that names only the codec keeps the size and the frame
+     *             rate of the source, and [VideoEncoderSpec.maxSize] limits the size.
+     *             The video is written at a constant [VideoEncoderSpec.frameRate]:
      *             frames are dropped or repeated against the input timeline the way FFmpeg's
      *             `fps` filter does, so a rate change keeps the duration and never the speed.
      *             The colour, pixel shape and HDR metadata the spec leaves null are copied from
@@ -157,9 +159,9 @@ public expect object Transcoder {
      *                  re-encode only the audio. Mutually exclusive with [spec]/[videoFilter].
      *                  Trimming a copied video stream is keyframe-snapped, not frame-exact.
      * @param audioSpec audio encoder spec. Null (with [audioCopy] false) drops audio. When set
-     *                  but the input has no audio stream, the output is silently video-only. A
-     *                  null [AudioEncoderSpec.channelLayoutMask] copies the input stream's layout
-     *                  when it has [AudioEncoderSpec.channels] channels.
+     *                  but the input has no audio stream, the output is silently video-only. A spec
+     *                  that names only the codec keeps the sample rate, the channels and the depth
+     *                  of the source, as near as the encoder takes them.
      * @param audioFilter filter chain for the audio stream (e.g. `volume=0.5,atempo=1.25`).
      *                    Null means plain resample and reformat to what the encoder needs.
      * @param audioCopy stream-copy the audio instead of re-encoding (`-c:a copy`): bit-exact,
@@ -212,6 +214,19 @@ public expect object Transcoder {
      * @param outputOptions muxer options, as [MediaSink.open] takes them. `"movflags" to
      *                      "+faststart"` puts the index of an MP4 at its front, so a web page plays
      *                      it before the whole file has arrived.
+     * @param passes how often the video is encoded. With 2, a first pass over the whole input measures
+     *               it and writes nothing, and the second one spends [VideoEncoderSpec.bitrateBps]
+     *               where the pictures need it. A file of a given size then looks better, for about
+     *               twice the time or more. [onProgress] counts both passes. The input has to open
+     *               twice, so a descriptor or a pipe is refused. libvpx and
+     *               FFmpeg's own MPEG-4 and MPEG-2 encoders have a second pass. An encoder without
+     *               one, such as a hardware encoder, is refused with [FFmpegError.Unsupported]
+     *               before there is an output.
+     * @param keyframesAtMicros times in the output, in microseconds from its start, that get a
+     *                          keyframe: the first output frame at or after each one. The others stay
+     *                          where [VideoEncoderSpec.keyframeIntervalFrames] puts them. An encoder
+     *                          that cannot place one, such as Android's MediaCodec encoders, is
+     *                          refused with [FFmpegError.Unsupported] before there is an output.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls. Pass your own to choose the threads, for example
      *                   `Dispatchers.IO.limitedParallelism(2)` to cap how many transcodes run
@@ -245,6 +260,8 @@ public expect object Transcoder {
         corruptData: CorruptData = CorruptData.Skip,
         format: String? = null,
         outputOptions: Map<String, String> = emptyMap(),
+        passes: Int = 1,
+        keyframesAtMicros: List<Long> = emptyList(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -321,6 +338,8 @@ public expect object Transcoder {
         corruptData: CorruptData = CorruptData.Skip,
         format: String? = null,
         outputOptions: Map<String, String> = emptyMap(),
+        passes: Int = 1,
+        keyframesAtMicros: List<Long> = emptyList(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -403,6 +422,8 @@ public expect object Transcoder {
         videoDecoding: VideoDecoding = VideoDecoding.Software,
         streamIndices: List<Int>? = null,
         corruptData: CorruptData = CorruptData.Skip,
+        passes: Int = 1,
+        keyframesAtMicros: List<Long> = emptyList(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
