@@ -13,9 +13,8 @@ import kotlin.test.assertTrue
  * its place against the video, which is what a viewer sees of it (#144).
  *
  * `ffmpeg` writes the fixtures and `ffprobe` compares input and output, so the test is skipped
- * where there is no command-line oracle, which is an Android device. MP4 keeps a display matrix,
- * languages, dispositions and chapters but no stream titles; Matroska keeps titles and has no
- * display matrix. So each container is checked for what it can carry.
+ * where there is no command-line oracle, which is an Android device. MP4 and Matroska both keep the
+ * display matrix, languages, titles, dispositions and chapters.
  */
 internal class RemuxIdentityContractTest {
     private val paths = mutableListOf<String>()
@@ -158,6 +157,36 @@ internal class RemuxIdentityContractTest {
                 "chapters.chapter.1.start_time",
             ),
         )
+    }
+
+    /** MP4 keeps the title of a track in a box that its demuxer names `name` (#430). */
+    @Test
+    fun theTitleOfATrackSurvivesACopyIntoMp4AndBack() {
+        val input = base("mkv") ?: return println("remux identity contract degraded: no ffmpeg")
+        val mp4 = path("mp4")
+        val back = path("mkv")
+        runBlocking {
+            Remuxer.remux(input = input, output = mp4)
+            Remuxer.remux(input = mp4, output = back)
+        }
+        for (file in listOf(input, mp4, back)) {
+            MediaSource.open(file).use { source ->
+                assertEquals(listOf<String?>("Main", "Commentary"), listOf(source.primaryVideo!!, source.primaryAudio!!).map { it.title }, file)
+            }
+        }
+        // Another program reads it too.
+        assertCarried(input, back, listOf("streams.stream.0.tags.title", "streams.stream.1.tags.title"))
+    }
+
+    @Test
+    fun theRotationSurvivesACopyIntoMatroska() {
+        val base = base("mp4") ?: return println("remux identity contract degraded: no ffmpeg")
+        val rotated = path("mp4")
+        if (!MediaOracle.generate(listOf("-display_rotation", "90", "-i", base, "-map", "0:v", "-c", "copy"), rotated)) return
+        val output = path("mkv")
+        runBlocking { Remuxer.remux(input = rotated, output = output) }
+        val degrees = listOf(rotated, output).map { file -> MediaSource.open(file).use { it.primaryVideo!!.rotationDegrees } }
+        assertEquals(listOf(270, 270), degrees)
     }
 
     /**

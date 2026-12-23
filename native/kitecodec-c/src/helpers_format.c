@@ -423,9 +423,28 @@ KC_API int64_t ffkmp_fmt_layout_stamp(const AVFormatContext *ctx) {
     }
     return (int64_t)h;
 }
+/* The title of an MP4 or MOV track is in its `name` box. The muxer writes that box from the tag
+   `title`, and the demuxer answers it as `name`, so the tag comes back under the key that every
+   other container uses (#430). `name` stays. */
+static int kc_title_mov_tracks(AVFormatContext *c) {
+    if (!c->iformat || !av_match_name("mov", c->iformat->name)) return 0;
+    for (unsigned i = 0; i < c->nb_streams; i++) {
+        AVDictionary **tags = &c->streams[i]->metadata;
+        const AVDictionaryEntry *name = av_dict_get(*tags, "name", NULL, 0);
+        if (!name || !*name->value || av_dict_get(*tags, "title", NULL, 0)) continue;
+        int rc = av_dict_set(tags, "title", name->value, 0);
+        if (rc < 0) return rc;
+    }
+    return 0;
+}
+
 KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
     if (!c) return AVERROR(EINVAL);
     int rc = avformat_find_stream_info(c, NULL);
+    if (rc >= 0) {
+        int titled = kc_title_mov_tracks(c);
+        if (titled < 0) rc = titled;
+    }
     /* A probe that works leaves no failure for a later read to answer (#535). */
     kc_io_failed(c);
     return rc;

@@ -162,6 +162,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `StreamInfo.title` answers the title of an MP4 or MOV track, and a copy into Matroska keeps it for every
+  other program (#430). FFmpeg reads it back under the key `name`, which `metadata` still holds.
 - The progress of a transcode counts the input, so it is right when a filter changes the speed (#438). With
   `setpts=2*PTS` it said 1.0 after half of the work, with `setpts=0.5*PTS` it ended at 0.5, and
   with sound longer than the picture a little below 1.0. The last report now always holds 1.0.

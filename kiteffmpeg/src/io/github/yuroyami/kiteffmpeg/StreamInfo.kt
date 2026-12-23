@@ -48,6 +48,7 @@ public class StreamInfo(
     /** BCP 47 or the raw three letter code, whichever the container provided. Null when absent. */
     public val language: String? get() = metadata["language"]
 
+    /** The name of the track, such as "Commentary". In MP4 and MOV it is the `name` box of the track. Null when absent. */
     public val title: String? get() = metadata["title"]
 
     /**
