@@ -177,7 +177,19 @@ public enum class ColorMatrix(public val avValue: Int) {
     /** BT.2020 non-constant luminance, which is what real BT.2020 content uses. */
     Bt2020Ncl(9),
     Bt2020Cl(10),
+    /** SMPTE ST 2085, Y'D'zD'x. */
+    Smpte2085(11),
+    /** Non-constant luminance with coefficients that the primaries give. */
+    ChromaDerivedNcl(12),
+    /** Constant luminance with coefficients that the primaries give. */
+    ChromaDerivedCl(13),
     ICtCp(14),
+    /** SMPTE ST 2128, the IPT-C2 of Dolby Vision profile 5. */
+    IptC2(15),
+    /** The lossless YCgCo-R with two extra bits of depth, for screen content. */
+    YCgCoRe(16),
+    /** The lossless YCgCo-R with one extra bit of depth, for screen content. */
+    YCgCoRo(17),
     ;
 
     public companion object {
@@ -198,6 +210,10 @@ public enum class ColorPrimaries(public val avValue: Int) {
     SmpteSt428(10),
     SmpteSt431(11),
     SmpteSt432(12),
+    /** EBU Tech. 3213-E, which is also JEDEC P22 phosphors. */
+    Ebu3213(22),
+    /** Panasonic V-Gamut. FFmpeg's own number, which no file format carries. */
+    VGamut(256),
     ;
 
     public companion object {
@@ -226,6 +242,8 @@ public enum class ColorTransfer(public val avValue: Int) {
     SmpteSt428(17),
     /** Hybrid log gamma, which is broadcast HDR. */
     AribStdB67(18),
+    /** Panasonic V-Log. FFmpeg's own number, which no file format carries. */
+    VLog(256),
     ;
 
     public companion object {
