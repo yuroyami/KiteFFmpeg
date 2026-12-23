@@ -151,6 +151,36 @@ class TrackSelectorTest {
     }
 
     @Test
+    fun theTwoWrittenFormsOfNorwegianMeetPlainNorwegian() {
+        val english = stream(1, MediaType.Audio, language = "eng", disposition = Disposition(default = true))
+        for ((wanted, tagged) in listOf("nb-NO" to "nor", "nn-NO" to "nor", "nb-NO" to "no", "no" to "nob", "no" to "nno", "nob" to "nn")) {
+            val norwegian = stream(2, MediaType.Audio, language = tagged)
+            assertEquals(norwegian, TrackSelector(listOf(wanted)).selectAudio(listOf(english, norwegian)), "$wanted against $tagged")
+        }
+    }
+
+    @Test
+    fun theSameWrittenFormOfNorwegianComesFirstAndTheOtherLast() {
+        val nynorsk = stream(1, MediaType.Audio, language = "nn-NO", disposition = Disposition(default = true))
+        val plain = stream(2, MediaType.Audio, language = "nor")
+        val bokmal = stream(3, MediaType.Audio, language = "nob")
+        val selector = TrackSelector(listOf("nb-NO"))
+        assertEquals(bokmal, selector.selectAudio(listOf(nynorsk, plain, bokmal)))
+        assertEquals(plain, selector.selectAudio(listOf(nynorsk, plain)))
+        assertEquals(nynorsk, TrackSelector(listOf("nn")).selectAudio(listOf(bokmal, plain, nynorsk)))
+        assertEquals(plain, TrackSelector(listOf("no")).selectAudio(listOf(plain, bokmal)))
+    }
+
+    @Test
+    fun theCodeAPhoneReportsMeetsTheOneAFileCarries() {
+        val english = stream(1, MediaType.Audio, language = "eng", disposition = Disposition(default = true))
+        for ((wanted, tagged) in listOf("fil-PH" to "tgl", "fil-PH" to "tl", "tl" to "fil", "sq-AL" to "als", "ku-TR" to "kmr")) {
+            val track = stream(2, MediaType.Audio, language = tagged)
+            assertEquals(track, TrackSelector(listOf(wanted)).selectAudio(listOf(english, track)), "$wanted against $tagged")
+        }
+    }
+
+    @Test
     fun aRelatedLanguageIsNotTheLanguage() {
         val middleEnglish = stream(1, MediaType.Audio, language = "enm")
         val japanese = stream(2, MediaType.Audio, language = "jpn", disposition = Disposition(default = true))

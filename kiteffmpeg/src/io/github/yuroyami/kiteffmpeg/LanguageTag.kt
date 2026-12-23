@@ -9,13 +9,20 @@ package io.github.yuroyami.kiteffmpeg
  * Matroska files and MPEG-TS.
  * [language] folds them to one spelling, the two-letter code where ISO 639-1 has one and the
  * three-letter code otherwise, so `de`, `deu`, `ger` and `de-CH` all read `de`, while `enm`,
- * Middle English, stays `enm` and never meets `en`.
+ * Middle English, stays `enm` and never meets `en`. Bokmal (`nb`) and Nynorsk (`nn`) both read `no`,
+ * Norwegian, and [variant] keeps which of the two the tag named (#431).
  *
  * [script] is a four-letter script subtag in title case, such as `Hant`, and [region] a two-letter
  * region in upper case or a three-digit area such as `419`. Extensions and private-use subtags are
  * not kept.
  */
-internal class LanguageTag(val language: String, val script: String?, val region: String?) {
+internal class LanguageTag(
+    val language: String,
+    val script: String?,
+    val region: String?,
+    /** `nb` or `nn` for a tag that names one of the written forms of Norwegian, else null. */
+    val variant: String? = null,
+) {
 
     /**
      * The script this tag's text is written in: the one it names, or for Chinese the one its region
@@ -25,11 +32,13 @@ internal class LanguageTag(val language: String, val script: String?, val region
         get() = script ?: if (language == "zh") CHINESE_SCRIPT_BY_REGION[region] else null
 
     override fun equals(other: Any?): Boolean =
-        other is LanguageTag && language == other.language && script == other.script && region == other.region
+        other is LanguageTag && language == other.language && script == other.script &&
+            region == other.region && variant == other.variant
 
-    override fun hashCode(): Int = (language.hashCode() * 31 + script.hashCode()) * 31 + region.hashCode()
+    override fun hashCode(): Int =
+        ((language.hashCode() * 31 + script.hashCode()) * 31 + region.hashCode()) * 31 + variant.hashCode()
 
-    override fun toString(): String = listOfNotNull(language, script, region).joinToString("-")
+    override fun toString(): String = listOfNotNull(variant ?: language, script, region).joinToString("-")
 
     companion object {
         /**
@@ -49,6 +58,8 @@ internal class LanguageTag(val language: String, val script: String?, val region
                 next++
             }
             language = canonicalLanguage(language) ?: return null
+            val variant = language.takeIf { it in NORWEGIAN_VARIANTS }
+            if (variant != null) language = "no"
             var script: String? = null
             var region: String? = null
             if (next < parts.size && parts[next].length == 4 && parts[next].all { it in 'a'..'z' || it in 'A'..'Z' }) {
@@ -60,7 +71,7 @@ internal class LanguageTag(val language: String, val script: String?, val region
                 if (subtag.length == 2 && subtag.all { it in 'a'..'z' || it in 'A'..'Z' }) region = subtag.uppercase()
                 if (subtag.length == 3 && subtag.all { it in '0'..'9' }) region = subtag
             }
-            return LanguageTag(language, script, region)
+            return LanguageTag(language, script, region, variant)
         }
 
         /**
@@ -84,17 +95,23 @@ internal class LanguageTag(val language: String, val script: String?, val region
             return TWO_LETTER_BY_THREE[code] ?: code
         }
 
+        /** The two written forms of Norwegian, which ISO 639-3 counts as individual languages of `no`. */
+        private val NORWEGIAN_VARIANTS = setOf("nb", "nn")
+
         private val NO_LANGUAGE = setOf("und", "mul", "mis", "zxx")
 
         /**
-         * Withdrawn codes and the individual languages that streams commonly carry in place of their
-         * macrolanguage, each with the code it now goes by.
+         * Withdrawn codes, the individual languages that streams commonly carry in place of their
+         * macrolanguage, and Tagalog, each with the code it now goes by.
          */
         private val LEGACY = mapOf(
             "iw" to "he", "in" to "id", "ji" to "yi", "jw" to "jv", "mo" to "ro", "mol" to "ro",
             "scc" to "sr", "scr" to "hr",
             "cmn" to "zh", "arb" to "ar", "pes" to "fa", "zsm" to "ms", "swh" to "sw", "ekk" to "et",
             "lvs" to "lv", "khk" to "mn", "uzn" to "uz", "azj" to "az", "ydd" to "yi",
+            "als" to "sq", "kmr" to "ku",
+            // Phones report Filipino, and files are tagged with the Tagalog it is based on.
+            "tl" to "fil", "tgl" to "fil",
         )
 
         /**
@@ -122,7 +139,7 @@ internal class LanguageTag(val language: String, val script: String?, val region
                 "rm:roh rn:run ro:ron/rum ru:rus rw:kin " +
                 "sa:san sc:srd sd:snd se:sme sg:sag si:sin sk:slk/slo sl:slv sm:smo sn:sna so:som " +
                 "sq:sqi/alb sr:srp ss:ssw st:sot su:sun sv:swe sw:swa " +
-                "ta:tam te:tel tg:tgk th:tha ti:tir tk:tuk tl:tgl tn:tsn to:ton tr:tur ts:tso tt:tat " +
+                "ta:tam te:tel tg:tgk th:tha ti:tir tk:tuk tn:tsn to:ton tr:tur ts:tso tt:tat " +
                 "tw:twi ty:tah " +
                 "ug:uig uk:ukr ur:urd uz:uzb " +
                 "ve:ven vi:vie vo:vol " +

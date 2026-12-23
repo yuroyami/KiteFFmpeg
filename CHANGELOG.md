@@ -340,6 +340,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Ogg file lost follows `MediaSource.corruptData`: counted by default, thrown with `CorruptData.Fail`.
 - `MediaSource.primaryAudio` and `TrackSelector` pass over a track of music and effects without speech, a
   karaoke track and sound that is only a part of another stream, as they pass over commentary (#460).
+- `TrackSelector` matches a phone set to Norwegian, Filipino, Albanian or Kurdish with the tracks in that
+  language (#431). `nb` and `nn` match `no` and each other, with the same written form first and the other
+  one last, `fil` matches `tl` and `tgl`, `sq` matches `als`, and `ku` matches `kmr`.
 
 ## [0.8.0] - 2026-12-18
 

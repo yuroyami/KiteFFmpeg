@@ -32,7 +32,9 @@ public data class TrackSelector(
      * preference, one whose script and then region agree with it comes first, then one that names
      * none, then one that names another: `pt-BR` takes a `pt-BR` stream over a plain `por` one and
      * that over `pt-PT`, which it still takes over nothing. A region implies the script of Chinese,
-     * so `zh-TW` is `zh-Hant`. A related language is not the language (`enm`, Middle English, is
+     * so `zh-TW` is `zh-Hant`. The two written forms of Norwegian, `nb` and `nn`, both match `no` and
+     * each other: the same form comes first, then plain `no`, then the other form. Filipino (`fil`) and
+     * Tagalog (`tl`) count as one language. A related language is not the language (`enm`, Middle English, is
      * not `en`), and a code that names none (`und`, `mul`, `mis`, `zxx`, `qaa` to `qtz`) matches
      * nothing. A tag not led by a language code, such as `x-klingon`, matches its own spelling
      * without regard to case. Empty lets the other rules decide.
@@ -114,7 +116,8 @@ public data class TrackSelector(
             wanted == got -> 1
             else -> -1
         }
-        return 4 * agreement(want.impliedScript, tag.impliedScript) + agreement(want.region, tag.region)
+        return 16 * agreement(want.variant, tag.variant) +
+            4 * agreement(want.impliedScript, tag.impliedScript) + agreement(want.region, tag.region)
     }
 
     private class Match(val preference: Int, val closeness: Int)
