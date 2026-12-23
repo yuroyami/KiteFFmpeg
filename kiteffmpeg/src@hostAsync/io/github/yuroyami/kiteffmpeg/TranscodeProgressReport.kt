@@ -7,6 +7,8 @@ internal class TranscodeProgressReport(
     /** The length of the output in microseconds when the container says it, for the percentage. */
     private val totalMicros: Long?,
     private val framePath: VideoFramePath,
+    /** How many damaged packets and frames of the input were skipped so far. */
+    private val skipped: () -> Long,
     private val publish: ((TranscodeProgress) -> Unit)?,
 ) {
     private val every = if (outputs.video != null) 30L else 100L
@@ -39,6 +41,7 @@ internal class TranscodeProgressReport(
                 percent = totalMicros?.let { (outputMicros.toDouble() / it).coerceIn(0.0, 1.0) },
                 videoFramePath = framePath,
                 videoEncoder = outputs.videoEncoderId,
+                corruptDataSkipped = skipped(),
             ),
         )
     }

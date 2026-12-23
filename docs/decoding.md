@@ -795,6 +795,10 @@ try {
 }
 ```
 
+### Damaged packets
+
+A packet that does not decode is skipped by default, and `MediaSource.corruptDataSkipped` counts it. Set `source.corruptData = CorruptData.Fail` to make the decode fail at the first damage instead. [`Transcoder`](transcoding.md#damaged-input) takes the same choice as a parameter.
+
 ## Platforms
 
 Decoding works on Kotlin/Native, the JVM, Android and `wasmJs`. Native code calls FFmpeg through

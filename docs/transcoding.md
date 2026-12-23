@@ -72,7 +72,7 @@ suspend fun transcode(
 | Parameter | Default | What it does |
 |---|---|---|
 | `input` | required | Input file path. |
-| `output` | required | Output file path. The container is chosen from the extension. |
+| `output` | required | Output file path. The container is chosen from the extension, unless `format` names it. |
 | `spec` | `null` | Video encoder spec. `null` (with `videoCopy` false) produces audio-only output (any input video is dropped). |
 | `videoFilter` | `null` | Filter graph for the video stream. `null` passes decoded frames straight to the encoder. Requires `spec`. |
 | `videoCopy` | `false` | Stream-copy video instead of re-encoding (`-c:v copy`). A stream copy moves the encoded packets across unchanged, so it is bit-exact and near-free. Mutually exclusive with `spec` and `videoFilter`. Trimming a copied video stream is keyframe-snapped. |

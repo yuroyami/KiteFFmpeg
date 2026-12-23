@@ -13,6 +13,7 @@ internal suspend fun transcodeHere(
 ) {
     if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
     input.open().use { source ->
+        source.corruptData = request.corruptData
         val streams = TranscodeStreams.of(source, request, input.name)
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }
@@ -44,7 +45,8 @@ internal suspend fun transcodeHere(
                 TranscodeOutputs.open(sink, source, streams, request, videoSpec, audioSpecs, device).use { outputs ->
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
-                        outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath, publish,
+                        outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath,
+                        skipped = source::corruptDataSkipped, publish,
                     )
                     withPacket { videoPacket ->
                         withPacket { audioPacket ->
@@ -169,7 +171,9 @@ private class TranscodeRun(
             copy = (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
             hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
+            onDecoding = { sent += it },
             onFrame = { received ->
+                decoded += received.info.streamIndex
                 if (device != null && streams.video != null) {
                     // Hardware frames pass by reference; a software one is uploaded (#273).
                     val frame = if (received.info.streamIndex == streams.video.index) {
@@ -187,6 +191,23 @@ private class TranscodeRun(
             },
         )
         fromFirstByte?.flush()
+        requireDecoded()
+    }
+
+    /**
+     * Fails when an encoded stream had packets and not one frame came out of them. Its damage was
+     * skipped as the caller asked, but an output without the stream is not what anybody asked for,
+     * and FFmpeg's command line fails there too (#372).
+     */
+    private fun requireDecoded() {
+        val stream = (listOfNotNull(streams.video) + streams.audio).firstOrNull { it.index in sent && it.index !in decoded } ?: return
+        throw FFmpegException(
+            FFmpegError.InvalidData(
+                FFmpegError.AVERROR_INVALIDDATA,
+                "stream ${stream.index} (${stream.type.name.lowercase()}, ${stream.codec.name}) of the input has packets, " +
+                    "but not one of them decodes",
+            ),
+        )
     }
 
     /** Drains the subtitle decoders, the filter graphs and the held video frame, then flushes the encoders. */

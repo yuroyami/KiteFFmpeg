@@ -74,7 +74,7 @@ class ValueTypeTest {
         assertNotEquals(memory, device)
         assertEquals(memory, device.copy(videoFramePath = VideoFramePath.Memory))
         assertEquals(
-            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, percent=0.5, videoFramePath=Device, videoEncoder=null)",
+            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, percent=0.5, videoFramePath=Device, videoEncoder=null, corruptDataSkipped=0)",
             device.toString(),
         )
     }
@@ -91,7 +91,7 @@ class ValueTypeTest {
         assertEquals(EncoderId.H264Vaapi, named.copy(videoFramePath = VideoFramePath.Device).videoEncoder)
         assertEquals(
             "TranscodeProgress(framesEncoded=30, outputMicros=1200000, percent=0.5, videoFramePath=Memory, " +
-                "videoEncoder=EncoderId(name=h264_vaapi))",
+                "videoEncoder=EncoderId(name=h264_vaapi), corruptDataSkipped=0)",
             named.toString(),
         )
     }

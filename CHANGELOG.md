@@ -242,6 +242,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An `AudioEncoder` takes frames of any length, and at any sample rate, also for AAC, MP3, Opus and AC-3
   (#373). It cuts them to the blocks its codec takes. Blocks of 480 or 1152 samples failed with "Invalid
   argument", and a change of the rate was refused.
+- A transcode of input that does not decode no longer returns as if it had worked (#372). When nothing decodes
+  from a stream it encodes, it fails with `FFmpegError.InvalidData`. `corruptData` chooses between skipping
+  damage and failing at the first one, and `TranscodeProgress.corruptDataSkipped` counts what was skipped.
 
 ## [0.8.0] - 2026-12-18
 

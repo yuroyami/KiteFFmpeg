@@ -203,6 +203,7 @@ public actual class MediaSource internal constructor(
         hardwareVideo: Boolean = false,
         /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
         timesFrames: Boolean = true,
+        onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
         require(all.isNotEmpty()) { "Need at least one stream to demux" }
@@ -223,7 +224,7 @@ public actual class MediaSource internal constructor(
             try {
                 withPacket { packet ->
                     try {
-                        pump(context, decoders, copyByIndex, packet, frame, onFrame, onPacket)
+                        pump(context, decoders, copyByIndex, packet, frame, onDecoding, onFrame, onPacket)
                     } catch (_: StopDemux) {
                         // The consumer reached a trim bound or found its requested frame.
                     }
@@ -246,6 +247,7 @@ public actual class MediaSource internal constructor(
         copyByIndex: Map<Int, StreamInfo>,
         handle: PacketHandle,
         frame: Frame,
+        onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
     ) {
@@ -271,6 +273,7 @@ public actual class MediaSource internal constructor(
             try {
                 when {
                     decoder != null -> {
+                        onDecoding(index)
                         sendAndDrain(decoder, packet, frame, onFrame)
                         decoder.reportRoute()
                     }

@@ -22,11 +22,13 @@ internal fun outputAt(path: String, format: String?, options: Map<String, String
  * The one demuxer pass everything builds on. Packets for [decode] streams go through a decoder and
  * surface as [onFrame] callbacks. Packets for [copy] streams surface raw through [onPacket], and
  * are valid only during that callback. The decoders are flushed at the end of the container.
+ * [onDecoding] gets the stream index of each packet that goes to a decoder.
  */
 internal expect suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,
     hardwareVideo: Boolean = false,
+    onDecoding: (Int) -> Unit = {},
     onFrame: suspend (Frame) -> Unit,
     onPacket: (PacketHandle, StreamInfo) -> Unit,
 )
