@@ -1046,8 +1046,8 @@ class BuildFFmpegTaskTest {
         // `fd` joined the list so an Android content:// descriptor stays seekable, and udp, rtp
         // and rtmp so that the live protocols open (#124). The rtsp and sdp demuxers that select
         // udp and rtp come back with them, so there is no named disable any more. ftp joined for
-        // home servers and NAS boxes (#268).
-        "--enable-protocol=file,fd,pipe,data,http,tcp,udp,rtp,rtmp,ftp",
+        // home servers and NAS boxes (#268), and crypto for the AES-128 segments of HLS (#483).
+        "--enable-protocol=file,fd,pipe,data,crypto,http,tcp,udp,rtp,rtmp,ftp",
         "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv",
         // FFmpeg's own Opus, ALAC, AC-3 and E-AC-3 encoders joined (#220), and the two LGPL blurs (#222).
         "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3,gif",

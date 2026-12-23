@@ -456,8 +456,12 @@ open class BuildFFmpegTask : BuildStep() {
         // ftp joined on 2026-11-26 (#268): home servers and NAS boxes share media over FTP. It is
         // FFmpeg's own client over tcp and needs no library. FTP sends the user name and the
         // password in plain text, and docs/platforms.md says so.
+        //
+        // crypto joined on 2026-12-23 (#483). FFmpeg's HLS reader opens an AES-128 segment through
+        // it when the playlist comes from a path or an address. It is FFmpeg's own AES code, which
+        // the build links already.
         "--enable-network",
-        "--enable-protocol=file,fd,pipe,data,http,tcp,udp,rtp,rtmp,ftp",
+        "--enable-protocol=file,fd,pipe,data,crypto,http,tcp,udp,rtp,rtmp,ftp",
         // Several everyday extensions map to their OWN muxer rather than to the obvious one, and
         // `avformat_alloc_output_context2` simply fails to find a format when that muxer is absent:
         //   .mka → matroska_audio (not matroska)   .m4a → ipod (not mp4)

@@ -95,7 +95,10 @@ val camera = MediaSource.open(
   `FFmpegError.ProtocolNotFound`.
 
 A wider protocol list does not widen what a playlist reaches. Without a nested opener, FFmpeg's HLS
-reader opens only `file`, `http` and `data` addresses, whatever else the build carries, and an
+reader opens only `file`, `http` and `data` addresses, whatever else the build carries. An AES-128
+segment opens through `crypto`, which reads such an address and decrypts its bytes. FFmpeg opens a
+local file for a playlist only under a media extension, so a key saved as `film.key` needs the option
+`allowed_extensions`, for example `mapOf("allowed_extensions" to "ts,m3u8,key")`. An
 input opened from a file reaches only the three protocols above. A `MediaByteSource` without a nested
 opener reaches `data` addresses alone, unless `protocolWhitelist` names more. Any other open that must reach no
 further than it needs can say so with `protocolWhitelist`, which holds every nested open to the same

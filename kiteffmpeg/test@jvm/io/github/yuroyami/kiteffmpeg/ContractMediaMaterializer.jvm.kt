@@ -23,6 +23,9 @@ internal actual fun contractOutputPath(extension: String): String {
     return path.toAbsolutePath().toString()
 }
 
+internal actual fun writeContractFile(extension: String, bytes: ByteArray): String =
+    contractOutputPath(extension).also { Files.write(Path.of(it), bytes) }
+
 internal actual fun readContractBytes(path: String): ByteArray = Files.readAllBytes(Path.of(path))
 
 internal actual fun deleteContractPath(path: String) {

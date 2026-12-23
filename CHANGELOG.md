@@ -365,6 +365,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   its read buffer fit the file now, at most 16 MB, as it does for an http address. The FFmpeg patch
   `0023` does this. The same patch ends the log line that asked to recompile FFmpeg with openssl when
   the `url` was an https address (#496).
+- An AES-128 HLS playlist opens by path and by address (#483). The build has FFmpeg's `crypto` protocol now.
+  A key in a local file such as `film.key` needs the option `allowed_extensions` too.
 - `VideoStreamInfo.sampleAspectRatio` and `FrameInfo.sampleAspectRatio` give the pixel shape that only the
   container states, such as `pasp` in MP4 or the display size in Matroska, and a transcode keeps it (#364).
   Both said 1:1. On the web a stream that states no shape says 1:1 now, not 0:1.

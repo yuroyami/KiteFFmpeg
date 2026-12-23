@@ -6,6 +6,9 @@ internal expect fun materializeContractMedia(bytes: ByteArray, sha256: String): 
 /** Reserve an absolute private output path with the requested extension. */
 internal expect fun contractOutputPath(extension: String): String
 
+/** Writes [bytes] to a new file whose name ends in [extension], and answers its path. */
+internal expect fun writeContractFile(extension: String, bytes: ByteArray): String
+
 /** Read a contract output back for stable hashing. */
 internal expect fun readContractBytes(path: String): ByteArray
 

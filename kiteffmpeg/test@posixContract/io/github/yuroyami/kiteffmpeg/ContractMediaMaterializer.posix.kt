@@ -69,6 +69,9 @@ internal actual fun contractOutputPath(extension: String): String {
     return "$reserved.$extension"
 }
 
+internal actual fun writeContractFile(extension: String, bytes: ByteArray): String =
+    contractOutputPath(extension).also { writePrivateBytes(it, bytes) }
+
 internal actual fun readContractBytes(path: String): ByteArray {
     val file = fopen(path, "rb") ?: error("Cannot open contract path for reading")
     try {
