@@ -27,6 +27,8 @@ public actual class CopyStream internal constructor(
         null
     }
 
+    private val writer = HeldPacketWriter(::writeRebased)
+
     /**
      * Write one demuxed packet through to the muxer: rebase timestamps so the output starts
      * at ~0 (matters for trimmed copies, since players choke on a stream starting at 95s), then
@@ -68,7 +70,7 @@ public actual class CopyStream internal constructor(
             val decoded = decodedMicros(packet)
             val held = packet.reference()
             // The sink owns it from here, written or freed, even when deciding the origin fails.
-            sink.holdCopy(this, lane, held, shown, decoded)
+            sink.holdPacket(writer, lane, held, shown, decoded)
         }
     }
 
@@ -99,18 +101,9 @@ public actual class CopyStream internal constructor(
         return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Tb_us)
     }
 
-    /** Writes [packet], which was held for the origin, and frees it. Under the mux lock. */
-    internal fun writeHeld(packet: PacketHandle) {
-        try {
-            writeRebased(packet)
-        } finally {
-            packet.free()
-        }
-    }
-
     /**
      * Rebases [packet] on the sink's SHARED origin, so the relative offset between copied and
-     * encoded streams survives, rescales it and writes it. Under the mux lock.
+     * encoded streams survives, rescales it and writes it.
      */
     private fun writeRebased(packet: PacketHandle) {
         val pts = packet.pts

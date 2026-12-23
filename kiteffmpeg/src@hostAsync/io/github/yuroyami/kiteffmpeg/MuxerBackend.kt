@@ -81,6 +81,12 @@ internal interface MuxerStream {
     fun release()
 }
 
+/** What writes a stream's packets once the output's origin is decided. The sink calls [write] under its mux lock. */
+internal fun interface HeldPacketWriter {
+    /** Moves [packet] onto the output's timeline and writes it. The packet stays the caller's. */
+    fun write(packet: PacketHandle)
+}
+
 /** One encoder: configured, then opened once, then fed. */
 internal interface EncoderContext {
     /** The sample format the encoder lists first, or null when it lists none. */

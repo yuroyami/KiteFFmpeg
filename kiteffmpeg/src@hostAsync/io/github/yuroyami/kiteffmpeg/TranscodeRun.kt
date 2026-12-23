@@ -65,6 +65,7 @@ private suspend fun transcodeOnce(
             }.orEmpty()
 
             output.open(input.interrupt).useForRun { sink ->
+                sink.waitsForPictures = true
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))

@@ -101,21 +101,65 @@ public actual class MediaSink internal constructor(
     private val muxLock = SynchronizedObject()
 
     /**
-     * One timeline origin for the WHOLE output, and the copied packets that wait for it (#153).
+     * One timeline origin for the WHOLE output, and the packets that wait for it (#153, #363).
      * Rebasing every stream by its own first timestamp would erase the relative offset between
      * streams (video's first packet after a seek is the keyframe, audio's is later) and desync
      * A/V by up to a GOP.
      */
-    private val origin = OutputOrigin<HeldCopy> { it.packet.free() }
+    private val origin = OutputOrigin<HeldPacket> { it.packet.free() }
 
-    /** A copied packet waiting for the origin: a reference of its own, written by [stream]. */
-    private class HeldCopy(val stream: CopyStream, val packet: PacketHandle)
+    /** A packet waiting for the origin: a reference of its own, written by [writer]. */
+    private class HeldPacket(val writer: HeldPacketWriter, val packet: PacketHandle)
+
+    /** What to free once no packet of a freed encoder is held any more. */
+    private val afterRelease = mutableListOf<() -> Unit>()
 
     /**
-     * The output's origin, for an encoder's first frame, which shows from [candidateMicros]: the
-     * origin when it is decided, and otherwise decided now, as the earlier of [candidateMicros] and
-     * what the copied streams have shown, because the encoder rebases its frames before it
-     * encodes them.
+     * True for a transcode, which reads one input to its end. Its pictures can come later than any
+     * wait of a second, because a decoder holds some back, so the sound waits for the first one.
+     */
+    internal var waitsForPictures = false
+
+    /**
+     * Notes a frame that the encoder of [lane] took, and decides the origin once every audio and
+     * video stream has shown its earliest time. [shownMicros] is [OutputOrigin.NOTHING] for a frame
+     * without a time, and for the end of an encoder. Returns true when the origin is decided.
+     */
+    internal fun noteFrame(lane: Int, shownMicros: Long): Boolean = synchronized(muxLock) {
+        if (!origin.isSettled && origin.noteFrame(lane, shownMicros)) settleOrigin()
+        origin.isSettled
+    }
+
+    /** Writes [packet] through [writer] when the origin is decided, and otherwise holds a reference of its own until it is. */
+    internal fun writeOrHold(writer: HeldPacketWriter, lane: Int, packet: PacketHandle): Unit = synchronized(muxLock) {
+        check(!closed) { "MediaSink is closed" }
+        checkUsable()
+        if (origin.isSettled) {
+            writer.write(packet)
+        } else {
+            holdPacket(writer, lane, packet.reference(), OutputOrigin.NOTHING, OutputOrigin.NOTHING)
+        }
+    }
+
+    /** Runs [free] now, or once the held packets are written or freed, because they still need what it frees. */
+    internal fun freeAfterHeld(free: () -> Unit): Unit = synchronized(muxLock) {
+        if (origin.isHolding) afterRelease += free else free()
+    }
+
+    private fun runAfterRelease() {
+        afterRelease.forEach { it() }
+        afterRelease.clear()
+    }
+
+    /** [micros] of the source after the origin, or 0 while nothing decided it. */
+    internal fun sinceOrigin(micros: Long): Long = synchronized(muxLock) {
+        if (origin.isSettled) micros - origin.micros else 0L
+    }
+
+    /**
+     * The output's origin, for an encoder that started without a time and now has a frame at
+     * [candidateMicros]: the origin when it is decided, and otherwise decided now, as the earlier of
+     * [candidateMicros] and what the other streams have shown.
      */
     internal fun claimBaseMicros(candidateMicros: Long): Long = synchronized(muxLock) {
         if (!origin.isSettled) settleOrigin(atMost = candidateMicros)
@@ -129,11 +173,11 @@ public actual class MediaSink internal constructor(
     internal val originMicros: Long get() = origin.micros
 
     /**
-     * Holds [packet], a reference of its own, for [stream] until the origin is decided, and decides
+     * Holds [packet], a reference of its own, for [writer] until the origin is decided, and decides
      * it once every audio and video stream has shown its earliest time. Under [muxLock].
      */
-    internal fun holdCopy(stream: CopyStream, lane: Int, packet: PacketHandle, shownMicros: Long, decodedMicros: Long) {
-        if (origin.hold(lane, HeldCopy(stream, packet), shownMicros, decodedMicros)) settleOrigin()
+    internal fun holdPacket(writer: HeldPacketWriter, lane: Int, packet: PacketHandle, shownMicros: Long, decodedMicros: Long) {
+        if (origin.hold(lane, HeldPacket(writer, packet), shownMicros, decodedMicros)) settleOrigin()
     }
 
     /**
@@ -146,7 +190,20 @@ public actual class MediaSink internal constructor(
     }
 
     private fun releaseHeld() {
-        if (origin.isHolding) origin.release { _, held -> held.stream.writeHeld(held.packet) }
+        if (!origin.isSettled) return
+        try {
+            if (origin.isHolding) {
+                origin.release { _, held ->
+                    try {
+                        held.writer.write(held.packet)
+                    } finally {
+                        held.packet.free()
+                    }
+                }
+            }
+        } finally {
+            runAfterRelease()
+        }
     }
 
     /** A source's chapters, placed when the header is written: see [setSourceChapters]. */
@@ -161,7 +218,7 @@ public actual class MediaSink internal constructor(
      */
     internal fun finishCopies(): Unit = withMuxLockOpen {
         copies.forEach(CopyStream::finish)
-        ensureHeaderWritten()
+        if (origin.isHolding) settleOrigin() else ensureHeaderWritten()
     }
 
     /** Refuses once a close began, so an encode never starts on a sink that is going away. */
@@ -224,15 +281,10 @@ public actual class MediaSink internal constructor(
             opened.frames?.close()
             throw failure
         }
-        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.name, opened.frames, pass)).also {
-            adopt(SinkEncoder(it::finishAtClose, it::free))
+        val lane = origin.addLane(awaited = true, if (waitsForPictures) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS)
+        VideoEncoder(EncoderCore(this, opened.context, stream, lane, isAudio = false, opened.name, opened.frames, pass)).also {
+            encoders += SinkEncoder(it::finishAtClose, it::free)
         }
-    }
-
-    /** Takes [encoder] in, so that the close finishes it. Its first frame decides the origin with the copied streams, so they wait for it. */
-    private fun adopt(encoder: SinkEncoder) {
-        encoders += encoder
-        origin.addLane(awaited = true)
     }
 
     /** Refuses a new stream once a close began, a stream setup failed or the header is written. */
@@ -346,7 +398,7 @@ public actual class MediaSink internal constructor(
             throw failure
         }
         AudioEncoder(
-            core = EncoderCore(this, context, stream, isAudio = true, encoder),
+            core = EncoderCore(this, context, stream, origin.addLane(awaited = true), isAudio = true, encoder),
             frameSize = context.frameSize,
             sampleFormat = opened.sampleFormat,
             // Report what the encoder actually opened with, not what was asked for, because callers
@@ -354,7 +406,7 @@ public actual class MediaSink internal constructor(
             sampleRate = context.sampleRate.takeIf { it > 0 } ?: checkNotNull(spec.sampleRate),
             channels = context.channels.takeIf { it > 0 } ?: checkNotNull(spec.channels),
             channelLayoutMask = context.channelLayoutMask.takeIf { it != 0L },
-        ).also { adopt(SinkEncoder(it::finishAtClose, it::free)) }
+        ).also { encoders += SinkEncoder(it::finishAtClose, it::free) }
     }
 
     /**
@@ -446,11 +498,10 @@ public actual class MediaSink internal constructor(
             )
             HeaderState.NotWritten -> {}
         }
-        // A source's chapters are placed against the origin, and held packets are written once
-        // the header is, so a header that carries either decides the origin now. With nothing
-        // shown yet that is the requested start, so whatever the output writes later shares the
-        // chapters' origin.
-        if (!origin.isSettled && (origin.isHolding || sourceChapters != null)) {
+        // A source's chapters are placed against the origin, so a header that carries them decides
+        // it now. With nothing shown yet that is the requested start, so whatever the output writes
+        // later shares the chapters' origin.
+        if (!origin.isSettled && sourceChapters != null) {
             origin.settle(fallback = sourceChapters?.requestedOriginMicros ?: 0L)
         }
         // Flip to Failed BEFORE attempting: if write_header throws, close() must
@@ -535,6 +586,7 @@ public actual class MediaSink internal constructor(
                 }
             } finally {
                 origin.discard()
+                runAfterRelease()
                 copies.forEach(CopyStream::release)
                 // The output file's own close. A trailer that wrote fine can still be lost
                 // when the final flush hits a full disk, and discarding this reported that
@@ -572,6 +624,7 @@ public actual class MediaSink internal constructor(
         open.forEach { val _ = runCatching { it.free() } }
         val rc = synchronized(muxLock) {
             origin.discard()
+            runAfterRelease()
             copies.forEach(CopyStream::release)
             closed = true
             muxer.free()

@@ -2,37 +2,39 @@ package io.github.yuroyami.kiteffmpeg
 
 /**
  * Where an output's timeline starts: the source time that becomes its zero, shared by every stream
- * so that they keep their places against each other, and the copied packets written before it is
- * known (#153).
+ * so that they keep their places against each other, and the packets written before it is known
+ * (#153).
  *
  * The origin is the earliest time the output shows anything. Copied audio shows from its first
  * packet plus the samples FFmpeg marks to be skipped there, which is how an AAC or Opus stream
  * hides its encoder's priming and how an MP4 edit list hides the samples before it starts. Copied
  * video shows from its earliest picture, leaving out the pictures FFmpeg marks as discarded. An
- * encoded frame shows from its own time. That is FFmpeg's own reading of where a stream starts, so
+ * encoded frame shows from its own time (#363). That is FFmpeg's own reading of where a stream starts, so
  * a whole remux is a copy. The origin used to be the decode time of the first packet written,
  * which comes earlier than anything shown for B-frame video and for priming, so the whole output
  * moved later by the difference and the priming was played.
  *
  * A stream's earliest packet is not always its first, because B-frames decode after a picture they
  * show before. No packet decodes after it shows, so a stream has shown its earliest time once one
- * of its packets decodes at or after it. Copied packets are held, in the order they were written,
- * until every audio and video stream has done that, or until the copy has read [SETTLE_MICROS] of
- * decode time past the earliest time found, for a stream with nothing near the start, or until
- * something has to be written now: an encoded frame, the header, or the close. Subtitle and data
+ * of its packets decodes at or after it. Encoded frames come in the order they show, so an encoder
+ * has shown its earliest time with its first frame. Packets are held, in the order they were written,
+ * until every audio and video stream has done that, or until the output has [SETTLE_MICROS] of
+ * decode time past the earliest time found, for a stream with nothing near the start, or until the
+ * close. Subtitle and data
  * streams are sparse, so they are not waited for, and they count only while no audio or video
  * stream has shown anything.
  *
- * Not thread safe: the sink calls it under its mux lock. [P] is the platform's packet handle, and
+ * Not thread safe: the sink calls it under its mux lock. [P] is a packet to write, and
  * [free] releases one that is never handed back.
  */
 internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
-    private class Lane(val awaited: Boolean) {
+    /** [patienceMicros] is how much decode time past the earliest time found this stream is waited for. */
+    private class Lane(val awaited: Boolean, val patienceMicros: Long) {
         /** The earliest time this stream shows, or [Long.MAX_VALUE] while it has shown nothing. */
         var earliest = Long.MAX_VALUE
 
-        /** True once a packet of this stream decodes at or after [earliest], or an encoded frame came. */
+        /** True once a packet of this stream decodes at or after [earliest], or an encoded frame came or none will. */
         var settled = false
     }
 
@@ -53,9 +55,12 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
 
     val isHolding: Boolean get() = held.isNotEmpty()
 
-    /** Adds a stream, waited for when [awaited], which audio and video are. Returns its lane. */
-    fun addLane(awaited: Boolean): Int {
-        lanes += Lane(awaited)
+    /**
+     * Adds a stream, waited for when [awaited], which audio and video are, for [patienceMicros] past
+     * the earliest time found. Returns its lane.
+     */
+    fun addLane(awaited: Boolean, patienceMicros: Long = SETTLE_MICROS): Int {
+        lanes += Lane(awaited, patienceMicros)
         return lanes.lastIndex
     }
 
@@ -68,22 +73,40 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
         check(!isSettled) { "the origin is settled, so packets are written rather than held" }
         val stream = lanes[lane]
         held += Held(lane, packet)
+        note(stream, shownMicros, decodedMicros)
+        return isReady()
+    }
+
+    /**
+     * Notes a frame that the encoder of [lane] took, which shows at [shownMicros], or [NOTHING] when
+     * it states no time, or that the encoder ends without another. Returns as [hold] does.
+     */
+    fun noteFrame(lane: Int, shownMicros: Long): Boolean {
+        check(!isSettled) { "the origin is settled, so frames no longer decide it" }
+        val stream = lanes[lane]
+        note(stream, shownMicros, shownMicros)
+        stream.settled = true
+        return isReady()
+    }
+
+    private fun note(stream: Lane, shownMicros: Long, decodedMicros: Long) {
         if (shownMicros != NOTHING && shownMicros < stream.earliest) stream.earliest = shownMicros
         if (decodedMicros != NOTHING) {
             if (decodedMicros < decodedFrom) decodedFrom = decodedMicros
             if (decodedMicros > decodedTo) decodedTo = decodedMicros
             if (stream.earliest != Long.MAX_VALUE && decodedMicros >= stream.earliest) stream.settled = true
         }
-        return isReady()
     }
 
     private fun isReady(): Boolean {
         // Packets that carry no time at all bound the wait by their number instead.
         if (held.size >= HOLD_LIMIT) return true
         val earliest = earliest()
-        if (earliest == Long.MAX_VALUE) return decodedTo != Long.MIN_VALUE && decodedTo - decodedFrom >= SETTLE_MICROS
-        if (lanes.all { !it.awaited || it.settled }) return true
-        return decodedTo != Long.MIN_VALUE && decodedTo - earliest >= SETTLE_MICROS
+        val waiting = lanes.filter { it.awaited && !it.settled }
+        if (waiting.isEmpty() && (earliest != Long.MAX_VALUE || lanes.any { it.awaited })) return true
+        if (decodedTo == Long.MIN_VALUE) return false
+        if (earliest == Long.MAX_VALUE) return decodedTo - decodedFrom >= SETTLE_MICROS
+        return waiting.all { decodedTo - earliest >= it.patienceMicros }
     }
 
     /** The earliest time an audio or video stream shows, or a sparse one while none has. */
@@ -93,8 +116,8 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
     }
 
     /**
-     * Decides the origin: the earliest time shown so far, or [atMost] when that is earlier, which is
-     * how an encoded frame takes part, or [fallback] when nothing has shown. Returns it.
+     * Decides the origin: the earliest time shown so far, or [atMost] when that is earlier, or
+     * [fallback] when nothing has shown. Returns it.
      */
     fun settle(atMost: Long = Long.MAX_VALUE, fallback: Long = 0L): Long {
         check(!isSettled) { "the origin is already settled" }

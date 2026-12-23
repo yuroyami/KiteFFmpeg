@@ -12,6 +12,8 @@ internal class EncoderCore(
     private val context: EncoderContext,
     /** The output stream this encoder writes. Internal for a setting that must reach it before the header. */
     internal val stream: MuxerStream,
+    /** This encoder's place in the sink's origin. */
+    private val lane: Int,
     private val isAudio: Boolean,
     /** The FFmpeg name of the encoder. */
     private val encoder: String,
@@ -19,7 +21,7 @@ internal class EncoderCore(
     private val device: DeviceFrames? = null,
     /** Which pass of a two-pass encode this is, or null for an encode in one pass (#442). */
     private val pass: EncodePass? = null,
-) {
+) : HeldPacketWriter {
     /**
      * Read back from the OPENED encoder, never assumed from the spec: avcodec_open2 is free to
      * adjust its time base, and a stale value would rescale every packet against the wrong base.
@@ -38,7 +40,15 @@ internal class EncoderCore(
 
     private var closed = false
     private var lastPts = Long.MIN_VALUE
+
+    /** The time of the input that is this encoder's own zero, in the codec time base, or none before the first frame with a time. */
     private var basePts = Long.MIN_VALUE
+
+    /** The same in microseconds, for the place of this stream in the output, or null when the output's zero is this encoder's. */
+    private var baseMicros: Long? = null
+
+    /** True once the sink needs no more news of this encoder's frames. */
+    private var originDecided = false
 
     /**
      * Sample count of the audio frame that produced [lastPts], which is how far the timeline runs
@@ -119,7 +129,7 @@ internal class EncoderCore(
      */
     val outputMicros: Long
         get() = if (lastPts == Long.MIN_VALUE) 0
-        else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us)
+        else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
 
     /** The output times that a keyframe is still to be put at, in microseconds, first to last (#441). */
     private val keyframesDue = ArrayDeque<Long>()
@@ -132,7 +142,7 @@ internal class EncoderCore(
     /** Whether the frame that was just stamped is the first one at or after a time that a keyframe is due. */
     private fun keyframeDue(): Boolean {
         if (keyframesDue.isEmpty()) return false
-        val at = rescaleQ(lastPts, codecTimeBase, Rational.Tb_us)
+        val at = rescaleQ(lastPts, codecTimeBase, Rational.Tb_us) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
         var due = false
         while (keyframesDue.isNotEmpty() && keyframesDue.first() <= at) {
             keyframesDue.removeFirst()
@@ -236,6 +246,8 @@ internal class EncoderCore(
         // driven to completion and closed, and that must not read as a lost tail.
         if (closed || drained) return
         sendAndDrain(packet, null)
+        // Nobody waits for a stream that ended.
+        if (!originDecided && sink.takesPackets()) originDecided = sink.noteFrame(lane, OutputOrigin.NOTHING)
         drained = true
     }
 
@@ -250,8 +262,9 @@ internal class EncoderCore(
     /**
      * Rescale the frame's pts from its own time-base onto the encoder's and rebase the
      * timeline to start at zero (trimmed inputs would otherwise produce a file whose first
-     * frame sits at the trim offset). The base offset is SHARED across the sink's streams
-     * ([MediaSink.claimBaseMicros]) so the relative A/V offset survives the rebase. Frames
+     * frame sits at the trim offset). That zero is the encoder's own first frame, and [write] moves
+     * each packet to its place after the origin that the sink's streams SHARE, which nobody knows
+     * before each of them has shown something (#363). Frames
      * with no pts fall back to a synthetic timeline: one tick per frame for video, and for audio
      * each frame starting where the previous one ended ([stepPastLastPts]). Output must be
      * strictly monotonic because both libx264 and muxers reject non-increasing pts: an audio frame
@@ -269,10 +282,19 @@ internal class EncoderCore(
             val rescaled = rescaleQ(raw, info.timeBase, codecTimeBase)
             if (basePts == Long.MIN_VALUE) {
                 val rawMicros = rescaleQ(raw, info.timeBase, Rational.Tb_us)
-                val baseMicros = sink.claimBaseMicros(rawMicros)
-                basePts = rescaleQ(baseMicros, Rational.Tb_us, codecTimeBase)
+                if (lastPts == Long.MIN_VALUE) {
+                    baseMicros = rawMicros
+                    basePts = rescaled
+                } else {
+                    // The frames before had no time and took the output's zero.
+                    basePts = rescaleQ(sink.claimBaseMicros(rawMicros), Rational.Tb_us, codecTimeBase)
+                }
             }
             rescaled - basePts
+        }
+        if (!originDecided) {
+            val shown = if (raw == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(raw, info.timeBase, Rational.Tb_us)
+            originDecided = sink.noteFrame(lane, shown)
         }
         // Force strictly increasing output. The step matters: the codec time-base is 1/sample_rate
         // for audio, so a one-TICK bump would collapse a whole 1024-sample AAC frame into a single
@@ -346,20 +368,30 @@ internal class EncoderCore(
             if (pass != null && (recRc >= 0 || recRc == FFErrors.EOF)) pass.note(context.passStatistics)
             if (recRc == FFErrors.EAGAIN || recRc == FFErrors.EOF) return
             if (recRc < 0) throw FFmpegException(avError(recRc))
-            // The muxer may rewrite stream time-bases inside avformat_write_header (mp4 turns
-            // 1/30 into 1/15360). The header MUST be on disk before we read the stream tb below,
-            // or the first packet gets rescaled against the stale pre-header value.
-            sink.ensureHeaderWritten()
-            packet.setStreamIndex(streamIndex)
-            // Packet pts is in the codec time-base. Convert into the muxer's stream time-base,
-            // which avformat_write_header may have rewritten; read it fresh each pass.
-            packet.rescale(codecTimeBase, stream.timeBase)
             try {
-                sink.writePacket(packet)
+                sink.writeOrHold(this, lane, packet)
             } finally {
                 packet.clear()
             }
         }
+    }
+
+    override fun write(packet: PacketHandle) {
+        // The muxer may rewrite stream time-bases inside avformat_write_header (mp4 turns
+        // 1/30 into 1/15360). The header MUST be on disk before we read the stream tb below,
+        // or the first packet gets rescaled against the stale pre-header value.
+        sink.ensureHeaderWritten()
+        packet.setStreamIndex(streamIndex)
+        // Packet pts is in the codec time-base. Convert into the muxer's stream time-base,
+        // which avformat_write_header may have rewritten; read it fresh each pass.
+        val outputTimeBase = stream.timeBase
+        packet.rescale(codecTimeBase, outputTimeBase)
+        val shift = baseMicros?.let { rescaleQ(it - sink.originMicros, Rational.Tb_us, outputTimeBase) } ?: 0L
+        if (shift != 0L) {
+            if (packet.pts != FrameInfo.NOPTS) packet.pts += shift
+            if (packet.dts != FrameInfo.NOPTS) packet.dts += shift
+        }
+        sink.writePacket(packet)
     }
 
     fun ensureHeaderWritten() = sink.ensureHeaderWritten()
@@ -388,6 +420,6 @@ internal class EncoderCore(
         closed = true
         context.free()
         device?.close()
-        stream.release()
+        sink.freeAfterHeld(stream::release)
     }
 }

@@ -155,10 +155,10 @@ public expect class CopyStream {
      *
      * The output starts at zero where its media starts to show, which a stream's first packet
      * does not always say: B-frames show before the keyframe they follow, and audio can skip its
-     * first samples. So the sink keeps a reference to each packet written until every copied
-     * audio and video stream has shown where it starts, or a second of decode time has gone by
-     * past the earliest start found, or an encoded frame, the header or the close needs the
-     * timeline, and then writes them in the order they came. Subtitle and data streams are not
+     * first samples. So the sink keeps a reference to each packet written until every
+     * audio and video stream, copied or encoded, has shown where it starts, or a second of decode
+     * time has gone by past the earliest start found, or the sink closes, and then writes them in
+     * the order they came. Subtitle and data streams are not
      * waited for.
      *
      * @throws FFmpegException with [FFmpegError.InvalidArgument], which names both stream numbers,

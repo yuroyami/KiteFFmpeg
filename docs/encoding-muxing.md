@@ -416,6 +416,8 @@ An encoder takes either `drive` or `encode`, never both. `finish()` says that no
 
 For the common case of demux one file, re-encode, and mux, the [Transcoder](transcoding.md) already orchestrates this interleaving for you, including the trim rebasing. Use raw `MediaSink` when your frames come from a source a single input file cannot describe.
 
+The zero of the output is the earliest picture or sound, whichever stream it is in. So the sink holds what it encoded until every encoder has had a frame, for at most one second of media, and the first bytes reach the file after that.
+
 ## Writing into your own bytes
 
 `MediaSink.open(sink, format, options)` writes the output into a `MediaByteSink` instead of a path: an in-memory buffer, encrypted storage, a virtual file system or an upload stream. It is the output twin of `MediaByteSource`. The format is required, because there is no path to infer it from.

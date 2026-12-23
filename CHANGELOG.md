@@ -124,6 +124,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A transcode, and a sink with two encoders, start the output at the earliest picture or sound, whichever
+  reaches its encoder first (#363). Before, the first frame encoded was the zero, and MP4 hid what came
+  earlier in the other stream: a phone clip could lose its first picture, and some files up to a second
+  of sound. The sink holds what it encoded until each encoder had a frame, for at most one second.
 - A stream that states no times, as a raw `.h264` or `.hevc` file or the cover of a song, works in a
   transcode and in a copy (#362). Its pictures get times counted from the frame rate, in the order that
   the codec states, and a trim of a file that cannot seek reads it from its first byte. Before, a
