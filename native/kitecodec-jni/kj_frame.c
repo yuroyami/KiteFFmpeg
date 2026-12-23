@@ -180,7 +180,7 @@ JNIEXPORT jlong JNICALL kj_frame_clone(JNIEnv *env, jclass cls, jlong token)
     return copy_token;
 }
 
-/* AVERROR_PATCHWELCOME, which FFmpegError.fromCode answers with Unsupported. */
+/* The code of FFmpeg for a missing feature, which FFmpegError.fromCode answers with Unsupported. */
 #define KJ_PATCHWELCOME (-0x45574150)
 
 /* The exception of a conversion that answered NULL: a colour matrix without a conversion by name,
@@ -194,23 +194,6 @@ static void kj_throw_conversion(JNIEnv *env, const kc_frame *frame, int format, 
     } else {
         kj_throw_handle(env, "frame pixel-format conversion failed");
     }
-}
-
-JNIEXPORT jlong JNICALL kj_frame_convert(JNIEnv *env, jclass cls, jlong token, jint format)
-{
-    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
-    kc_frame *converted;
-    jlong converted_token;
-    (void)cls;
-    if (frame == NULL) return 0;
-    converted = ffkmp_frame_convert_pixfmt(frame, (int)format);
-    if (converted == NULL) {
-        kj_throw_conversion(env, frame, (int)format, NULL);
-        return 0;
-    }
-    converted_token = kj_handle_put_checked(env, KJ_KIND_FRAME, converted);
-    if (converted_token == 0) ffkmp_frame_free(converted);
-    return converted_token;
 }
 
 JNIEXPORT jlong JNICALL kj_frame_convert_for_encoder(JNIEnv *env, jclass cls, jlong token, jlong context_token)
@@ -259,7 +242,7 @@ JNIEXPORT jbyteArray JNICALL kj_frame_encode_image(JNIEnv *env, jclass cls, jlon
     if (codec == NULL) return NULL;
     packet = ffkmp_packet_alloc();
     if (packet == NULL) {
-        kj_throw_ffmpeg(env, -12, "av_packet_alloc (image)");
+        kj_throw_ffmpeg(env, -12, "allocate the image packet");
         return NULL;
     }
     rc = ffkmp_frame_encode_image(frame, codec, max_width, max_height, quality, square, upright, packet);

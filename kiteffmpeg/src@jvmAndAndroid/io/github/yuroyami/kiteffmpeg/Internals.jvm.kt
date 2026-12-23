@@ -276,7 +276,6 @@ internal object Internals {
     private external fun nativeFrameClosedCaptions(token: Long): ByteArray?
     private external fun nativeFrameUnref(token: Long)
     private external fun nativeFrameClone(token: Long): Long
-    private external fun nativeFrameConvert(token: Long, format: Int): Long
     private external fun nativeFrameConvertForEncoder(token: Long, context: Long): Long
     private external fun nativeFrameSuitsEncoder(token: Long, context: Long): Boolean
     private external fun nativeFrameEncodeImage(
@@ -703,7 +702,6 @@ internal object Internals {
     internal fun frameClosedCaptions(token: Long) = checked { nativeFrameClosedCaptions(token) }
     internal fun frameUnref(token: Long) = checked { nativeFrameUnref(token) }
     internal fun frameClone(token: Long) = token("frame clone") { nativeFrameClone(token) }
-    internal fun frameConvert(token: Long, format: Int) = token("frame conversion") { nativeFrameConvert(token, format) }
     internal fun frameConvertForEncoder(token: Long, context: Long) =
         token("frame conversion") { nativeFrameConvertForEncoder(token, context) }
     internal fun frameSuitsEncoder(token: Long, context: Long) = checked { nativeFrameSuitsEncoder(token, context) }
