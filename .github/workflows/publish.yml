@@ -4,10 +4,11 @@
 # FFmpeg is embedded INSIDE the native klibs, so the fetch step below unpacks ALL 13 triples' zips
 # (dav1d inside every one) into native-libs/ before publishing, and cinterop embeds them.
 #
-# ON DEMAND ONLY (owner order 2026-08-22): workflow_dispatch is the single trigger; pushing a
-# v-tag no longer publishes anything by itself. The repository secrets below were set on
-# 2026-08-22, so this workflow IS runnable; publishing from the maintainer's machine remains
-# equally valid, with the same credentials in the four KOTLIN_TOOLCHAIN_* variables:
+# ON DEMAND ONLY: somebody starts this workflow by hand, from a branch, with the version as its
+# input. No tag starts it, and it makes no tag. The owner tags the published commit
+# kiteffmpeg-v<version> afterwards. The repository secrets below are set. Publishing from the
+# maintainer's machine is equally valid, with the same credentials in the four KOTLIN_TOOLCHAIN_*
+# variables:
 #   ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async
 # Either path releases the deployment once the Central Portal has validated it (publishingMode: auto
 # in library.module-template.yaml). A workflow run with the release input off stays staged instead,
@@ -19,13 +20,13 @@
 #     SIGNING_IN_MEMORY_KEY / SIGNING_IN_MEMORY_KEY_PASSWORD: ASCII-armored GPG key and its
 #       passphrase. The toolchain reads no key id, so SIGNING_IN_MEMORY_KEY_ID is unused.
 #   Release assets:
-#     The `v<VERSION>` release (created by release-binaries.yml) must exist with all 13 LGPL
-#     zips + .sha256 files: ffmpeg-<ffversion>-lgpl-<triple>.zip for every supported triple.
+#     The release that FFMPEG_ASSET_TAG names (made by release-binaries.yml) must hold the LGPL zip
+#     of all 13 triples, ffmpeg-<ffversion>-lgpl-<triple>.zip, with the digests that
+#     .github/prebuilt-ffmpeg.sha256 pins, baked from the recipe of the commit being published.
 #
-# VERSIONING: the library version is static in library.module-template.yaml (publishing.version).
-# The tag is the trigger, not the source of truth: the check-version job asserts `v<version>` ==
-# the pushed tag (or the workflow_dispatch input) and fails on mismatch, so a stale template can
-# never publish under the wrong tag.
+# VERSIONING: the library version is static in library.module-template.yaml (publishing.version). The
+# check-version job compares it with the version input and fails when they differ, so a stale
+# template can never publish under a wrong number. Two runs of one version never overlap.
 #
 # kiteffmpeg publishes ALL 13 native targets plus the always-present JVM, JS and WasmJs
 # variants. The build of a native target fails when its FFmpeg tree is missing, which is why the
@@ -38,16 +39,16 @@
 # upload. A publish from the maintainer's machine gets no document; run the script by hand there.
 #
 # BUILD ATTESTATION (#215). The attest job signs a build provenance attestation of every file the
-# run hands out: each jar, klib, AAR, POM and module metadata file of the four artifacts, and the
-# bill of materials. The publish-library job lists them as checksums from a Maven Local
+# run hands out: each jar, klib, AAR, POM and module metadata file of the ten modules, the bill of
+# materials and the debug symbols. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
 # fresh runner, fail before the upload when any listed byte differs, upload, and compare once more.
-# The upload job uploads and compares only the modules that Central does not serve yet at the
-# version, so a rerun of that job after an upload that stopped halfway finishes the release.
-# Signatures are not subjects, because each one is made again for Central. An app author checks a
-# file with
-#   gh attestation verify <file> --repo yuroyami/KiteFFmpeg --signer-workflow yuroyami/KiteFFmpeg/.github/workflows/publish.yml
-# and adds --source-ref refs/tags/v<version> or --source-digest <commit> to pin what was built.
+# The upload job uploads only the modules that Central does not serve yet at the version, so a rerun
+# of that job after an upload that stopped halfway finishes the release. It downloads the others from
+# Central and compares them with the attested list, so one version never comes from two commits.
+# Signatures are not subjects, because each one is made again for Central. SECURITY.md shows the
+# command that checks a published file. The attestation names the branch the run was started from and
+# its commit, never a tag, so the command pins the commit.
 # A publish from the maintainer's machine carries no attestation.
 #
 # TESTS. Nothing is built for Central before the whole of ci.yml has passed on the commit being
@@ -70,6 +71,11 @@ on:
 
 permissions:
   contents: read
+
+# Two runs of one version could both upload to Central. A second one waits for the first.
+concurrency:
+  group: publish-${{ inputs.version }}
+  cancel-in-progress: false
 
 env:
   # The version input reaches every script through this variable, never as an expression inside a
@@ -96,7 +102,7 @@ env:
 
 jobs:
   check-version:
-    name: tag matches the publishing version
+    name: the input is the publishing version
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -110,13 +116,8 @@ jobs:
             echo "::error::the version input is not a plain version such as 0.1.0" >&2
             exit 1
           fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            expected="${KITE_VERSION}"
-          else
-            expected="${GITHUB_REF_NAME#v}"
-          fi
-          if [ "${library_version}" != "${expected}" ]; then
-            echo "::error::version mismatch: library.module-template.yaml has version ${library_version} but the release asked for ${expected}" >&2
+          if [ "${library_version}" != "${KITE_VERSION}" ]; then
+            echo "::error::version mismatch: library.module-template.yaml has version ${library_version} but the release asked for ${KITE_VERSION}" >&2
             exit 1
           fi
           echo "Publishing version ${library_version}"
@@ -428,25 +429,32 @@ jobs:
           path: ${{ runner.temp }}/attested
       # Central never takes a version twice, and the toolchain stops the whole upload at the first
       # refusal. The toolchain also sends a bundle again after a server error, so Central can hold
-      # a module from the first try and refuse the second. A module that Central already serves
-      # passed the comparison below in the attempt that uploaded it, so this job leaves it out.
+      # a module from the first try and refuse the second. This job leaves out each module that
+      # Central serves already, and the next step proves that it came from this commit.
       - name: The modules that Central does not serve yet
         id: modules
         run: |
           set -euo pipefail
           upload=""
+          served=""
           for module in ${KITE_MODULES}; do
             pom="https://repo1.maven.org/maven2/io/github/yuroyami/${module}/${KITE_VERSION}/${module}-${KITE_VERSION}.pom"
             code="$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$pom")"
             case "$code" in
               404) upload="${upload} ${module}" ;;
-              200) echo "::notice::Central already serves ${module} ${KITE_VERSION}, so this job does not upload it" ;;
+              200) served="${served} ${module}"; echo "::notice::Central already serves ${module} ${KITE_VERSION}, so this job does not upload it" ;;
               *) echo "::error::Central answered ${code} for ${pom}" >&2; exit 1 ;;
             esac
           done
           upload="${upload# }"
           [ -n "$upload" ] || echo "::notice::Central serves every module of ${KITE_VERSION}"
           echo "upload=${upload}" >> "$GITHUB_OUTPUT"
+          echo "served=${served# }" >> "$GITHUB_OUTPUT"
+      - name: The modules that Central serves are the attested ones
+        if: steps.modules.outputs.served != ''
+        env:
+          SERVED: ${{ steps.modules.outputs.served }}
+        run: ./scripts/attested-files.sh central "${RUNNER_TEMP}/attested/maven.sha256" "${KITE_MODULES}" "${SERVED}"
       - name: This build gives the attested files
         if: steps.modules.outputs.upload != ''
         env:
@@ -461,12 +469,8 @@ jobs:
           args=(); for module in "${modules[@]}"; do args+=(-m "$module"); done
           ./kotlin publish mavenLocal --non-transitive "${args[@]}"
           ./scripts/attestation-subjects.sh maven > "${RUNNER_TEMP}/maven-here.sha256"
-          # The attested lines of the modules to upload. An artifact named like a module belongs to
-          # that module, and kiteffmpeg publishes all the others, one for each platform.
-          awk -v all=" ${KITE_MODULES} " -v upload=" ${UPLOAD} " '{
-            split($2, path, "/"); module = index(all, " " path[4] " ") ? path[4] : "kiteffmpeg"
-            if (index(upload, " " module " ")) print
-          }' "${RUNNER_TEMP}/attested/maven.sha256" > "${RUNNER_TEMP}/attested-upload.sha256"
+          ./scripts/attested-files.sh select "${RUNNER_TEMP}/attested/maven.sha256" "${KITE_MODULES}" "${UPLOAD}" \
+            > "${RUNNER_TEMP}/attested-upload.sha256"
           if ! diff -u "${RUNNER_TEMP}/attested-upload.sha256" "${RUNNER_TEMP}/maven-here.sha256" > "${RUNNER_TEMP}/maven.diff"; then
             cat "${RUNNER_TEMP}/maven.diff"
             # Keeps the files of this runner that differ, and its macOS JNI links, for a comparison

@@ -86,8 +86,25 @@ The weekly workflow `upstream-pins.yml` compares each pin in the table above wit
 release of its upstream. It opens an issue when a pin is behind, so a fix released upstream does
 not go unnoticed. `scripts/check-upstream-pins.sh` runs the same comparison on your machine.
 
+## Checking a published file
+
+Each file of a release on Maven Central has a signed build attestation. It says which workflow of this
+repository built the file, and from which commit. To check a file, download it, get the commit of the
+release tag and run `gh`:
+
+```bash
+git ls-remote https://github.com/yuroyami/KiteFFmpeg refs/tags/kiteffmpeg-v<version>
+gh attestation verify kiteffmpeg-jvm-<version>.jar --repo yuroyami/KiteFFmpeg \
+  --signer-workflow yuroyami/KiteFFmpeg/.github/workflows/publish.yml \
+  --source-digest <commit of the tag>
+```
+
+The attestation names a commit and a branch, not the tag, so pin the commit and not a `--source-ref`.
+The bill of materials and the debug symbols on the release page have attestations of the same kind.
+The FFmpeg zips and the libass chain zips name `release-binaries.yml` and `release-ass-chain.yml`.
+
 ## Hardening notes for integrators
 
-- The published artifacts embed a pinned FFmpeg (`n9.1`, with a small encoder and filter set) plus dav1d, libopus and LAME, and on the desktop libvpx, so your exposure is exactly what the artifact version names, and you can audit it from that. There is no download step and no checksum for a consumer to verify or bypass.
+- The published artifacts embed a pinned FFmpeg (`n9.1`, with a small encoder and filter set) plus dav1d, libopus and LAME, and on the desktop libvpx, so your exposure is exactly what the artifact version names, and you can audit it from that. There is no download step at build time. [Checking a published file](#checking-a-published-file) shows how to verify an artifact.
 - Keep the KiteFFmpeg version fresh: FFmpeg regularly fixes parsing CVEs, and since FFmpeg ships inside the artifact, picking up such a fix means bumping KiteFFmpeg.
 - Sandbox or isolate the process that parses fully untrusted input where your platform allows it.
