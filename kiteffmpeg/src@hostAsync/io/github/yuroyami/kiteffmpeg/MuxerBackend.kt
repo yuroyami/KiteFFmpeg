@@ -67,7 +67,7 @@ internal interface MuxerStream {
     /** Describes the stream as a copy of [source]. */
     fun copyParameters(source: SourceStream): Int
 
-    /** Copies the tags and the disposition flags of [source]. */
+    /** Copies the tags, the disposition flags, the pixel shape and the frame rates of [source]. */
     fun copyIdentity(source: SourceStream): Int
     fun copyDisplayMatrix(source: SourceStream): Int
 

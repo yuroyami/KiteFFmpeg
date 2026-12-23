@@ -585,9 +585,9 @@ KC_API int  ffkmp_fmt_open_input(kc_fmt_ctx **out, const char *path);
  */
 KC_API void ffkmp_fmt_close_input(kc_fmt_ctx **ctx);
 
-/* Copies every tag and the disposition flags of src onto dst, two streams of any contexts. The
- * display matrix and other coded side data travel with the codec parameters, not here. Run it
- * before the output header is written. NULL either side is refused with AVERROR(EINVAL). */
+/* Copies every tag, the disposition flags, the pixel shape and the frame rates of src onto dst, two
+ * streams of any contexts. The display matrix and other coded side data travel with the codec
+ * parameters, not here. Run it before the output header is written. NULL either side is refused with AVERROR(EINVAL). */
 KC_API int ffkmp_stream_copy_identity(kc_stream *dst, const kc_stream *src);
 
 /* Appends one chapter to an output context: bounds in microseconds on the output timeline and n

@@ -44,7 +44,9 @@ KC_API int ffkmp_stream_set_avg_frame_rate(AVStream *s, int num, int den) {
 
 /* Copies what names src into dst: every tag, language and title among them, and the disposition
    flags. Also the stream-level pixel shape, which a Matroska demuxer reads from the container and
-   never stores in the codec parameters. The side data a renderer needs, such as the display matrix,
+   never stores in the codec parameters, and the frame rates, which the muxers read from the stream
+   (#360): Matroska writes the length of a picture from one, and MOV needs one for a time code track.
+   The side data a renderer needs, such as the display matrix,
    already travels with the codec parameters. Run it before the output header is written. */
 KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     if (!dst || !src) return AVERROR(EINVAL);
@@ -52,5 +54,7 @@ KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     if (rc < 0) return rc;
     dst->disposition = src->disposition;
     dst->sample_aspect_ratio = src->sample_aspect_ratio;
+    dst->avg_frame_rate = src->avg_frame_rate;
+    dst->r_frame_rate = src->r_frame_rate;
     return 0;
 }

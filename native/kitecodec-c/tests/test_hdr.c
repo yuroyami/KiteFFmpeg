@@ -201,6 +201,29 @@ static void case_a_stream_takes_its_average_frame_rate(void)
     ffkmp_fmt_free_output(&ctx);
 }
 
+/* A copy whose stream states no rate reads back at 1000 fps from Matroska, and the MOV muxer refuses
+ * a time code track without one (#360). */
+static void case_a_copied_identity_carries_the_frame_rates(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    kc_stream *src, *dst;
+
+    kc_case("the average and the base frame rate are copied with the identity");
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kiteffmpeg-copy-rate.mkv", "matroska"), 0);
+    src = ffkmp_fmt_new_stream(ctx, NULL);
+    dst = ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(src);
+    KC_NOT_NULL(dst);
+    ((AVStream *)src)->avg_frame_rate = av_make_q(30000, 1001);
+    ((AVStream *)src)->r_frame_rate = av_make_q(60000, 1001);
+    KC_EQ_INT(ffkmp_stream_copy_identity(dst, src), 0);
+    KC_EQ_INT(((AVStream *)dst)->avg_frame_rate.num, 30000);
+    KC_EQ_INT(((AVStream *)dst)->avg_frame_rate.den, 1001);
+    KC_EQ_INT(((AVStream *)dst)->r_frame_rate.num, 60000);
+    KC_EQ_INT(((AVStream *)dst)->r_frame_rate.den, 1001);
+    ffkmp_fmt_free_output(&ctx);
+}
+
 static void case_an_encoder_takes_an_exact_channel_layout(void)
 {
     AVCodecContext *c = ffkmp_codecctx_alloc(ffkmp_find_encoder_by_name("aac"));
@@ -225,6 +248,7 @@ int main(void)
     case_a_frame_reports_each_half_it_carries();
     case_a_stream_takes_and_copies_its_pixel_shape();
     case_a_stream_takes_its_average_frame_rate();
+    case_a_copied_identity_carries_the_frame_rates();
     case_an_encoder_takes_an_exact_channel_layout();
 
     return kc_suite_end();
