@@ -39,6 +39,7 @@ ColorInfo.isUnspecified
 ColorInfo.primariesSpecified
 ColorInfo.transferSpecified
 ColorLevels.filterName
+ColorLevels.red
 ColorMatrix.ICtCp
 ColorMatrix.YCgCo
 ColorMatrix.YCgCoRe
@@ -103,7 +104,6 @@ DisplayPrimaries.whiteY
 Disposition.attachedPicture
 Disposition.cleanEffects
 Disposition.dependent
-Disposition.descriptions
 Disposition.dub
 Disposition.karaoke
 Disposition.lyrics

@@ -243,8 +243,8 @@ class FilterStepContractTest {
     }
 
     /**
-     * swscale 9.1 puts blue into red when it writes packed 16-bit RGB with full_chroma_int and a scaler that
-     * mixes two rows of chroma. The typed steps use neither, and the guide names the way around it.
+     * swscale 9.1 put blue into red when it wrote packed 16-bit RGB with full_chroma_int and a scaler that
+     * mixes two rows of chroma, and a patch keeps the sign of the mixed value.
      */
     @Test
     fun aRedPictureStaysRedInSixteenBitRgb() {
@@ -255,7 +255,8 @@ class FilterStepContractTest {
             videoFilters { format(PixelFormat("rgb48le")) }.compile() to 3,
             videoFilters { format(PixelFormat("rgba64le")) }.compile() to 4,
             videoFilters { scale(32, 100); format(PixelFormat("rgba64le")) }.compile() to 4,
-            "scale=flags=accurate_rnd+full_chroma_int+bilinear,format=gbrp16le,format=rgba64le" to 4,
+            "scale=flags=accurate_rnd+full_chroma_int+bilinear,format=rgb48le" to 3,
+            "scale=flags=accurate_rnd+full_chroma_int+bilinear,format=rgba64le" to 4,
         )
         for ((chain, channels) in chains) {
             val out = mutableListOf<ByteArray>()

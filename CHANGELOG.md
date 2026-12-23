@@ -697,6 +697,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   A copy into MP4 keeps that level instead of an estimate of it.
 - A damaged MPEG-TS file that turns an open stream into H.264 no longer ends the process. FFmpeg stopped it with an
   assertion while it read the streams.
+- A filter text with the scaler flags `full_chroma_int` and `bilinear` writes the right colours into packed 16-bit RGB,
+  such as `rgb48le`. A pure red got blue rows.
 
 ## [0.8.0] - 2026-12-18
 

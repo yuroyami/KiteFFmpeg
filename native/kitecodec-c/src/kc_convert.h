@@ -576,8 +576,9 @@ static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
         return dst;
     }
     /* swscale's writer of packed 16-bit RGB drops the sign of a chroma value that it interpolates
-       between two rows, so the red of a 10-bit 4:2:0 picture got a third of full blue. Its planar
-       writer is right, and the way from planar to packed only moves samples. */
+       between two rows, so the red of a 10-bit 4:2:0 picture got a third of full blue. FFmpeg patch
+       0027 repairs it, and an FFmpeg without that patch still does it. The planar writer is right in
+       each one, and the way from planar to packed only moves samples. */
     if (kc_desc_is_rgb(to) && !(to->flags & AV_PIX_FMT_FLAG_PLANAR) && to->comp[0].depth == 16 &&
         !kc_desc_is_rgb(av_pix_fmt_desc_get((enum AVPixelFormat)src->format))) {
         kc_sws_target planes = *target;
