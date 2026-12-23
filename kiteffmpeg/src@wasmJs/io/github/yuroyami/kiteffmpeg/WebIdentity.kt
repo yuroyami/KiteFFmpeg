@@ -30,7 +30,7 @@ internal fun webIdentity(): FFmpegIdentity {
                 runtimeMajor = intAt(ReportLayout.runtimeMajor, i),
                 runtimeMinor = intAt(ReportLayout.runtimeMinor, i),
                 runtimeMicro = intAt(ReportLayout.runtimeMicro, i),
-                verdict = readFixedString(m, kc_verdict_name(m, intAt(ReportLayout.verdict, i)), NAME_SCAN),
+                compatibility = LibraryCompatibility.ofText(readFixedString(m, kc_verdict_name(m, intAt(ReportLayout.verdict, i)), NAME_SCAN)),
             )
         }
         val disagreed = text(ReportLayout.configurationDisagreed, ReportLayout.TEXT_LIST)

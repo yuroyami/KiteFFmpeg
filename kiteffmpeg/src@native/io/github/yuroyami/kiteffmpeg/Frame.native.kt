@@ -433,7 +433,7 @@ public actual class Frame internal constructor(
                 ffkmp_frame_free(raw)
                 throw t
             }
-            return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational.Tb_us)
+            return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational.Microseconds)
         }
 
         @Throws(FFmpegException::class, IllegalArgumentException::class)
@@ -472,7 +472,7 @@ public actual class Frame internal constructor(
                 ffkmp_frame_free(raw)
                 throw t
             }
-            return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Audio, streamTimeBase = Rational.Tb_us)
+            return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Audio, streamTimeBase = Rational.Microseconds)
         }
     }
 }

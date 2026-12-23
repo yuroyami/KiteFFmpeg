@@ -1028,7 +1028,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
             rotationDegrees = Internals.streamRotation(stream),
             startTimeMicros = Internals.streamStartTime(stream)
                 .takeIf { it != Long.MIN_VALUE }
-                ?.let { Internals.rescaleQ(it, timeBase, Rational.Tb_us) }
+                ?.let { Internals.rescaleQ(it, timeBase, Rational.Microseconds) }
                 ?: 0L,
             codecExtradata = Internals.codecParExtradata(parameters),
             codecProfile = knownProfile(Internals.codecParProfile(parameters)),

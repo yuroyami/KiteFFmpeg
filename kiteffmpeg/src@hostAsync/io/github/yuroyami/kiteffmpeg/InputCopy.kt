@@ -65,7 +65,7 @@ internal class InputCopy(
         }
         if (trimsStart && startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
         // Read before the write, which moves the packet to the clock of the output.
-        val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Tb_us)
+        val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
         if (outputs.getValue(stream.index)(packet)) {
             report.wrote(if (time.shows == CopyTime.UNKNOWN) CopyTime.UNKNOWN else time.shows + placedMicros, lasts)
             afterWrite()
@@ -75,7 +75,7 @@ internal class InputCopy(
     /** Whether [packet] ends before the cut starts. A subtitle that is on the screen by then is shortened to its rest. */
     private fun isBeforeStart(packet: PacketHandle, stream: StreamInfo, shows: Long): Boolean {
         if (shows == CopyTime.UNKNOWN || shows >= startMicros) return false
-        val before = rescaleQ(startMicros - shows, Rational.Tb_us, stream.timeBase)
+        val before = rescaleQ(startMicros - shows, Rational.Microseconds, stream.timeBase)
         if (packet.duration <= before) return true
         if (stream.type == MediaType.Subtitle && packet.pts != FrameInfo.NOPTS) {
             packet.pts += before

@@ -33,7 +33,7 @@ internal class CopyTime(val decodes: Long, val shows: Long) {
 
 /** The clock of a video [stream] of this source that states no times, from the start of the content. */
 internal fun MediaSource.pictureClock(stream: StreamInfo): UntimedClock =
-    UntimedClock(stream.timeBase, stream.video?.frameRate) { rescaleQ(startTimeMicros, Rational.Tb_us, stream.timeBase) }
+    UntimedClock(stream.timeBase, stream.video?.frameRate) { rescaleQ(startTimeMicros, Rational.Microseconds, stream.timeBase) }
 
 /**
  * The start of a copy that is cut from a stream that cannot seek by time (#362). The read starts at

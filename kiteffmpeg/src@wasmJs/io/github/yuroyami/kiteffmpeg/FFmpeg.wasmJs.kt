@@ -18,6 +18,10 @@ public actual object FFmpeg {
     public actual val buildConfiguration: String
         get() = utf8OrNull(requireModule(), kc_ffmpeg_configuration(requireModule())).orEmpty()
 
+    public actual val libraryVersion: String get() = KITEFFMPEG_VERSION
+
+    @Deprecated("identity.libraries holds the same numbers.", ReplaceWith("identity"))
+    @Suppress("DEPRECATION")
     public actual val versions: Versions get() = versionsFrom(identity)
 
     /**

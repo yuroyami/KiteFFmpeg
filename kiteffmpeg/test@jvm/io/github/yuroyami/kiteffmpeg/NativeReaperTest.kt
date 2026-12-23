@@ -43,7 +43,7 @@ class NativeReaperTest {
     private fun makeAndDrop(closeEvery: Int, count: Int) {
         repeat(count) { i ->
             val frame = Frame.ofVideo(ByteArray(16 * 16 * 3 / 2), 16, 16, PixelFormat.Yuv420p, i.toLong())
-            val packet = Packet(Internals.packetAlloc(), Rational.Tb_us)
+            val packet = Packet(Internals.packetAlloc(), Rational.Microseconds)
             if (i % closeEvery == 0) {
                 frame.close()
                 frame.close()

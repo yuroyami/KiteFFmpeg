@@ -300,8 +300,10 @@ final enum class io.github.yuroyami.kiteffmpeg/FFmpegComponent : kotlin/Enum<io.
     enum entry Demuxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Demuxers|null[0]
     enum entry Encoders // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Encoders|null[0]
     enum entry Filters // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Filters|null[0]
+    enum entry HardwareDevices // io.github.yuroyami.kiteffmpeg/FFmpegComponent.HardwareDevices|null[0]
     enum entry InputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.InputProtocols|null[0]
     enum entry Muxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Muxers|null[0]
+    enum entry OutputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.OutputProtocols|null[0]
 
     final val entries // io.github.yuroyami.kiteffmpeg/FFmpegComponent.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/FFmpegComponent> // io.github.yuroyami.kiteffmpeg/FFmpegComponent.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -366,6 +368,21 @@ final enum class io.github.yuroyami.kiteffmpeg/HardwareSupport : kotlin/Enum<io.
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/HardwareSupport // io.github.yuroyami.kiteffmpeg/HardwareSupport.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/HardwareSupport> // io.github.yuroyami.kiteffmpeg/HardwareSupport.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteffmpeg/LibraryCompatibility : kotlin/Enum<io.github.yuroyami.kiteffmpeg/LibraryCompatibility> { // io.github.yuroyami.kiteffmpeg/LibraryCompatibility|null[0]
+    enum entry Compatible // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.Compatible|null[0]
+    enum entry ConfigurationDisagrees // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.ConfigurationDisagrees|null[0]
+    enum entry MajorMismatch // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.MajorMismatch|null[0]
+    enum entry MicroOlder // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.MicroOlder|null[0]
+    enum entry RuntimeOlder // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.RuntimeOlder|null[0]
+    enum entry Unknown // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.Unknown|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/LibraryCompatibility> // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/LibraryCompatibility // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/LibraryCompatibility> // io.github.yuroyami.kiteffmpeg/LibraryCompatibility.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteffmpeg/MatroskaSkipType : kotlin/Enum<io.github.yuroyami.kiteffmpeg/MatroskaSkipType> { // io.github.yuroyami.kiteffmpeg/MatroskaSkipType|null[0]
@@ -534,6 +551,7 @@ final enum class io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling : kotlin/Enu
     enum entry Monochrome // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.Monochrome|null[0]
     enum entry Yuv420 // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.Yuv420|null[0]
     enum entry Yuv422 // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.Yuv422|null[0]
+    enum entry Yuv440 // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.Yuv440|null[0]
     enum entry Yuv444 // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.Yuv444|null[0]
 
     final val code // io.github.yuroyami.kiteffmpeg/Vp9ChromaSubsampling.code|{}code[0]
@@ -769,7 +787,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Aresample : io.github.yuroyami.kit
         final fun <get-sampleRate>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Aresample.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Aresample.compile|compile(){}[0]
-    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Aresample.component1|component1(){}[0]
     final fun copy(kotlin/Int = ...): io.github.yuroyami.kiteffmpeg.dsl/Aresample // io.github.yuroyami.kiteffmpeg.dsl/Aresample.copy|copy(kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Aresample.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Aresample.hashCode|hashCode(){}[0]
@@ -785,7 +802,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Atempo : io.github.yuroyami.kiteff
         final fun <get-tempo>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Atempo.tempo.<get-tempo>|<get-tempo>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Atempo.compile|compile(){}[0]
-    final fun component1(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Atempo.component1|component1(){}[0]
     final fun copy(kotlin/Double = ...): io.github.yuroyami.kiteffmpeg.dsl/Atempo // io.github.yuroyami.kiteffmpeg.dsl/Atempo.copy|copy(kotlin.Double){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Atempo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Atempo.hashCode|hashCode(){}[0]
@@ -830,9 +846,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/AudioFormat : io.github.yuroyami.k
         final fun <get-sampleRate>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.compile|compile(){}[0]
-    final fun component1(): io.github.yuroyami.kiteffmpeg/SampleFormat? // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.component1|component1(){}[0]
-    final fun component2(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.component2|component2(){}[0]
-    final fun component3(): kotlin/String? // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.component3|component3(){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg/SampleFormat? = ..., kotlin/Int? = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg.dsl/AudioFormat // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.copy|copy(io.github.yuroyami.kiteffmpeg.SampleFormat?;kotlin.Int?;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/AudioFormat.hashCode|hashCode(){}[0]
@@ -854,10 +867,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Crop : io.github.yuroyami.kiteffmp
         final fun <get-y>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Crop.y.<get-y>|<get-y>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Crop.compile|compile(){}[0]
-    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Crop.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Crop.component2|component2(){}[0]
-    final fun component3(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Crop.component3|component3(){}[0]
-    final fun component4(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Crop.component4|component4(){}[0]
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Int? = ...): io.github.yuroyami.kiteffmpeg.dsl/Crop // io.github.yuroyami.kiteffmpeg.dsl/Crop.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Crop.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Crop.hashCode|hashCode(){}[0]
@@ -907,9 +916,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Deinterlace : io.github.yuroyami.k
         final fun <get-with>(): io.github.yuroyami.kiteffmpeg.dsl/Deinterlacer // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.with.<get-with>|<get-with>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.compile|compile(){}[0]
-    final fun component1(): io.github.yuroyami.kiteffmpeg.dsl/Deinterlacer // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.component1|component1(){}[0]
-    final fun component2(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.component2|component2(){}[0]
-    final fun component3(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.component3|component3(){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg.dsl/Deinterlacer = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/Deinterlace // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.copy|copy(io.github.yuroyami.kiteffmpeg.dsl.Deinterlacer;kotlin.Boolean;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Deinterlace.hashCode|hashCode(){}[0]
@@ -971,13 +977,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/DrawBox : io.github.yuroyami.kitef
         final fun <get-y>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.y.<get-y>|<get-y>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.compile|compile(){}[0]
-    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component3|component3(){}[0]
-    final fun component4(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component4|component4(){}[0]
-    final fun component5(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component5|component5(){}[0]
-    final fun component6(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component6|component6(){}[0]
-    final fun component7(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.component7|component7(){}[0]
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/DrawBox // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.hashCode|hashCode(){}[0]
@@ -993,7 +992,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Format : io.github.yuroyami.kiteff
         final fun <get-format>(): io.github.yuroyami.kiteffmpeg/PixelFormat // io.github.yuroyami.kiteffmpeg.dsl/Format.format.<get-format>|<get-format>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Format.compile|compile(){}[0]
-    final fun component1(): io.github.yuroyami.kiteffmpeg/PixelFormat // io.github.yuroyami.kiteffmpeg.dsl/Format.component1|component1(){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg/PixelFormat = ...): io.github.yuroyami.kiteffmpeg.dsl/Format // io.github.yuroyami.kiteffmpeg.dsl/Format.copy|copy(io.github.yuroyami.kiteffmpeg.PixelFormat){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Format.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Format.hashCode|hashCode(){}[0]
@@ -1009,7 +1007,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Fps : io.github.yuroyami.kiteffmpe
         final fun <get-rate>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg.dsl/Fps.rate.<get-rate>|<get-rate>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Fps.compile|compile(){}[0]
-    final fun component1(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg.dsl/Fps.component1|component1(){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg/Rational = ...): io.github.yuroyami.kiteffmpeg.dsl/Fps // io.github.yuroyami.kiteffmpeg.dsl/Fps.copy|copy(io.github.yuroyami.kiteffmpeg.Rational){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Fps.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Fps.hashCode|hashCode(){}[0]
@@ -1028,10 +1025,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement { // io.github
     final val truePeak // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.truePeak|{}truePeak[0]
         final fun <get-truePeak>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.truePeak.<get-truePeak>|<get-truePeak>(){}[0]
 
-    final fun component1(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.component1|component1(){}[0]
-    final fun component2(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.component2|component2(){}[0]
-    final fun component3(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.component3|component3(){}[0]
-    final fun component4(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.component4|component4(){}[0]
     final fun copy(kotlin/Double = ..., kotlin/Double = ..., kotlin/Double = ..., kotlin/Double = ...): io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.copy|copy(kotlin.Double;kotlin.Double;kotlin.Double;kotlin.Double){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement.hashCode|hashCode(){}[0]
@@ -1061,12 +1054,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Loudnorm : io.github.yuroyami.kite
         final fun <get-truePeak>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.truePeak.<get-truePeak>|<get-truePeak>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.compile|compile(){}[0]
-    final fun component1(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component1|component1(){}[0]
-    final fun component2(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component2|component2(){}[0]
-    final fun component3(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component3|component3(){}[0]
-    final fun component4(): io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement? // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component4|component4(){}[0]
-    final fun component5(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component5|component5(){}[0]
-    final fun component6(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.component6|component6(){}[0]
     final fun copy(kotlin/Double = ..., kotlin/Double = ..., kotlin/Double = ..., io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement? = ..., kotlin/Double = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/Loudnorm // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.copy|copy(kotlin.Double;kotlin.Double;kotlin.Double;io.github.yuroyami.kiteffmpeg.dsl.LoudnessMeasurement?;kotlin.Double;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Loudnorm.hashCode|hashCode(){}[0]
@@ -1090,11 +1077,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Pad : io.github.yuroyami.kiteffmpe
         final fun <get-y>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Pad.y.<get-y>|<get-y>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Pad.compile|compile(){}[0]
-    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Pad.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Pad.component2|component2(){}[0]
-    final fun component3(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Pad.component3|component3(){}[0]
-    final fun component4(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Pad.component4|component4(){}[0]
-    final fun component5(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Pad.component5|component5(){}[0]
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/String = ...): io.github.yuroyami.kiteffmpeg.dsl/Pad // io.github.yuroyami.kiteffmpeg.dsl/Pad.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Pad.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Pad.hashCode|hashCode(){}[0]
@@ -1113,8 +1095,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Pan : io.github.yuroyami.kiteffmpe
         final fun <get-outputs>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg.dsl/Pan.outputs.<get-outputs>|<get-outputs>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Pan.compile|compile(){}[0]
-    final fun component1(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Pan.component1|component1(){}[0]
-    final fun component2(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg.dsl/Pan.component2|component2(){}[0]
     final fun copy(kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteffmpeg.dsl/Pan // io.github.yuroyami.kiteffmpeg.dsl/Pan.copy|copy(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Pan.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Pan.hashCode|hashCode(){}[0]
@@ -1148,8 +1128,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Scale : io.github.yuroyami.kiteffm
         final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Scale.width.<get-width>|<get-width>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Scale.compile|compile(){}[0]
-    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Scale.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Scale.component2|component2(){}[0]
     final fun copy(kotlin/Int = ..., kotlin/Int = ...): io.github.yuroyami.kiteffmpeg.dsl/Scale // io.github.yuroyami.kiteffmpeg.dsl/Scale.copy|copy(kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Scale.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Scale.hashCode|hashCode(){}[0]
@@ -1165,7 +1143,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Transpose : io.github.yuroyami.kit
         final fun <get-turn>(): io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn // io.github.yuroyami.kiteffmpeg.dsl/Transpose.turn.<get-turn>|<get-turn>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Transpose.compile|compile(){}[0]
-    final fun component1(): io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn // io.github.yuroyami.kiteffmpeg.dsl/Transpose.component1|component1(){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn = ...): io.github.yuroyami.kiteffmpeg.dsl/Transpose // io.github.yuroyami.kiteffmpeg.dsl/Transpose.copy|copy(io.github.yuroyami.kiteffmpeg.dsl.QuarterTurn){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Transpose.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Transpose.hashCode|hashCode(){}[0]
@@ -1213,7 +1190,6 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Volume : io.github.yuroyami.kiteff
         final fun <get-gain>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Volume.gain.<get-gain>|<get-gain>(){}[0]
 
     final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Volume.compile|compile(){}[0]
-    final fun component1(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Volume.component1|component1(){}[0]
     final fun copy(kotlin/Double = ...): io.github.yuroyami.kiteffmpeg.dsl/Volume // io.github.yuroyami.kiteffmpeg.dsl/Volume.copy|copy(kotlin.Double){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Volume.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Volume.hashCode|hashCode(){}[0]
@@ -1275,6 +1251,8 @@ final class io.github.yuroyami.kiteffmpeg/AsyncMediaInfo { // io.github.yuroyami
         final fun <get-primaryAudio>(): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.primaryAudio.<get-primaryAudio>|<get-primaryAudio>(){}[0]
     final val primaryVideo // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.primaryVideo|{}primaryVideo[0]
         final fun <get-primaryVideo>(): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.primaryVideo.<get-primaryVideo>|<get-primaryVideo>(){}[0]
+    final val probe // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.probe|{}probe[0]
+        final fun <get-probe>(): io.github.yuroyami.kiteffmpeg/MediaProbe // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.probe.<get-probe>|<get-probe>(){}[0]
     final val programs // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.programs|{}programs[0]
         final fun <get-programs>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Program> // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.programs.<get-programs>|<get-programs>(){}[0]
     final val startTimeMicros // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.startTimeMicros|{}startTimeMicros[0]
@@ -1283,6 +1261,10 @@ final class io.github.yuroyami.kiteffmpeg/AsyncMediaInfo { // io.github.yuroyami
         final fun <get-streams>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo> // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.streams.<get-streams>|<get-streams>(){}[0]
     final val unusedOpenOptions // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.unusedOpenOptions|{}unusedOpenOptions[0]
         final fun <get-unusedOpenOptions>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.unusedOpenOptions.<get-unusedOpenOptions>|<get-unusedOpenOptions>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/AsyncMediaInfo.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime|null[0]
@@ -1316,6 +1298,8 @@ final class io.github.yuroyami.kiteffmpeg/AsyncMediaSource : io.github.yuroyami.
     final fun decodedFrames(io.github.yuroyami.kiteffmpeg/StreamInfo, io.github.yuroyami.kiteffmpeg/DecodeOptions): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/AsyncFrame> // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.decodedFrames|decodedFrames(io.github.yuroyami.kiteffmpeg.StreamInfo;io.github.yuroyami.kiteffmpeg.DecodeOptions){}[0]
     final fun decodedFrames(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/Int = ...): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/AsyncFrame> // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.decodedFrames|decodedFrames(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.Int){}[0]
     final fun interrupt() // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.interrupt|interrupt(){}[0]
+    final fun resetCorruptDataSkipped() // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.resetCorruptDataSkipped|resetCorruptDataSkipped(){}[0]
+    final fun setCorruptData(io.github.yuroyami.kiteffmpeg/CorruptData) // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.setCorruptData|setCorruptData(io.github.yuroyami.kiteffmpeg.CorruptData){}[0]
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.close|close(){}[0]
     final suspend fun extractFrame(kotlin/Long, io.github.yuroyami.kiteffmpeg/StreamInfo? = ...): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.extractFrame|extractFrame(kotlin.Long;io.github.yuroyami.kiteffmpeg.StreamInfo?){}[0]
     final suspend fun extractFrame(kotlin/Long, io.github.yuroyami.kiteffmpeg/StreamInfo? = ..., io.github.yuroyami.kiteffmpeg/FramePick = ..., io.github.yuroyami.kiteffmpeg/DecodeOptions = ...): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.extractFrame|extractFrame(kotlin.Long;io.github.yuroyami.kiteffmpeg.StreamInfo?;io.github.yuroyami.kiteffmpeg.FramePick;io.github.yuroyami.kiteffmpeg.DecodeOptions){}[0]
@@ -1325,10 +1309,8 @@ final class io.github.yuroyami.kiteffmpeg/AsyncMediaSource : io.github.yuroyami.
     final suspend fun openSubtitleDecoder(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.openSubtitleDecoder|openSubtitleDecoder(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.Boolean){}[0]
     final suspend fun openSubtitleDecoder(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/Boolean = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.openSubtitleDecoder|openSubtitleDecoder(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.Boolean;kotlin.String?){}[0]
     final suspend fun pause(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.pause|pause(){}[0]
-    final suspend fun resetCorruptDataSkipped() // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.resetCorruptDataSkipped|resetCorruptDataSkipped(){}[0]
     final suspend fun resume(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.resume|resume(){}[0]
     final suspend fun seekMicros(kotlin/Long) // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.seekMicros|seekMicros(kotlin.Long){}[0]
-    final suspend fun setCorruptData(io.github.yuroyami.kiteffmpeg/CorruptData) // io.github.yuroyami.kiteffmpeg/AsyncMediaSource.setCorruptData|setCorruptData(io.github.yuroyami.kiteffmpeg.CorruptData){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncPacket : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncPacket|null[0]
@@ -1390,10 +1372,10 @@ final class io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder : io.github.yuroyam
     final val stream // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.stream|{}stream[0]
         final fun <get-stream>(): io.github.yuroyami.kiteffmpeg/StreamInfo // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.stream.<get-stream>|<get-stream>(){}[0]
 
+    final fun resetCorruptDataSkipped() // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.resetCorruptDataSkipped|resetCorruptDataSkipped(){}[0]
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.close|close(){}[0]
     final suspend fun flush() // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.flush|flush(){}[0]
     final suspend fun receive(): io.github.yuroyami.kiteffmpeg/AsyncFrame? // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.receive|receive(){}[0]
-    final suspend fun resetCorruptDataSkipped() // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.resetCorruptDataSkipped|resetCorruptDataSkipped(){}[0]
     final suspend fun send(io.github.yuroyami.kiteffmpeg/AsyncPacket?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.send|send(io.github.yuroyami.kiteffmpeg.AsyncPacket?){}[0]
     final suspend fun setSkipFrame(io.github.yuroyami.kiteffmpeg.dsl/DecoderSkip) // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder.setSkipFrame|setSkipFrame(io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip){}[0]
 }
@@ -1484,6 +1466,10 @@ final class io.github.yuroyami.kiteffmpeg/AudioInput { // io.github.yuroyami.kit
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AudioInput.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AudioInput.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/AudioInput.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/AudioInput.Companion|null[0]
+        final fun of(io.github.yuroyami.kiteffmpeg/StreamInfo): io.github.yuroyami.kiteffmpeg/AudioInput // io.github.yuroyami.kiteffmpeg/AudioInput.Companion.of|of(io.github.yuroyami.kiteffmpeg.StreamInfo){}[0]
+    }
 }
 
 final class io.github.yuroyami.kiteffmpeg/AudioSpec { // io.github.yuroyami.kiteffmpeg/AudioSpec|null[0]
@@ -2104,8 +2090,11 @@ final class io.github.yuroyami.kiteffmpeg/FFmpegIdentity { // io.github.yuroyami
 }
 
 final class io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity { // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity|null[0]
+    constructor <init>(kotlin/String, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/LibraryCompatibility) // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.<init>|<init>(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.LibraryCompatibility){}[0]
     constructor <init>(kotlin/String, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.<init>|<init>(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.String){}[0]
 
+    final val compatibility // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.compatibility|{}compatibility[0]
+        final fun <get-compatibility>(): io.github.yuroyami.kiteffmpeg/LibraryCompatibility // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.compatibility.<get-compatibility>|<get-compatibility>(){}[0]
     final val headerMajor // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.headerMajor|{}headerMajor[0]
         final fun <get-headerMajor>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.headerMajor.<get-headerMajor>|<get-headerMajor>(){}[0]
     final val headerMicro // io.github.yuroyami.kiteffmpeg/FFmpegLibraryIdentity.headerMicro|{}headerMicro[0]
@@ -2206,9 +2195,11 @@ final class io.github.yuroyami.kiteffmpeg/FilterGraph : kotlin/AutoCloseable { /
     final fun setOutputFrameSize(kotlin/Int) // io.github.yuroyami.kiteffmpeg/FilterGraph.setOutputFrameSize|setOutputFrameSize(kotlin.Int){}[0]
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion|null[0]
+        final fun buildAudio(kotlin/String, io.github.yuroyami.kiteffmpeg/AudioInput, kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Int = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildAudio|buildAudio(kotlin.String;io.github.yuroyami.kiteffmpeg.AudioInput;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;kotlin.Long?){}[0]
         final fun buildAudio(kotlin/String, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Int, io.github.yuroyami.kiteffmpeg/Rational, kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Int = ..., kotlin/Long? = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildAudio|buildAudio(kotlin.String;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;kotlin.Long?;kotlin.Long?){}[0]
         final fun buildAudio(kotlin/String, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Int, io.github.yuroyami.kiteffmpeg/Rational, kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Int = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildAudio|buildAudio(kotlin.String;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;kotlin.Long?;kotlin.Long?;kotlin.String?){}[0]
         final fun buildAudioMulti(kotlin/String, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/AudioInput>, kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Int = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildAudioMulti|buildAudioMulti(kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.AudioInput>;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;kotlin.Long?){}[0]
+        final fun buildVideo(kotlin/String, io.github.yuroyami.kiteffmpeg/VideoInput): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildVideo|buildVideo(kotlin.String;io.github.yuroyami.kiteffmpeg.VideoInput){}[0]
         final fun buildVideo(kotlin/String, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/PixelFormat, io.github.yuroyami.kiteffmpeg/Rational, io.github.yuroyami.kiteffmpeg/Rational, io.github.yuroyami.kiteffmpeg/Rational = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildVideo|buildVideo(kotlin.String;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.PixelFormat;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.Rational){}[0]
         final fun buildVideo(kotlin/String, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/PixelFormat, io.github.yuroyami.kiteffmpeg/Rational, io.github.yuroyami.kiteffmpeg/Rational, io.github.yuroyami.kiteffmpeg/Rational = ..., io.github.yuroyami.kiteffmpeg/ColorInfo): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildVideo|buildVideo(kotlin.String;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.PixelFormat;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.ColorInfo){}[0]
         final fun buildVideoMulti(kotlin/String, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/VideoInput>): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildVideoMulti|buildVideoMulti(kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.VideoInput>){}[0]
@@ -2493,7 +2484,7 @@ final class io.github.yuroyami.kiteffmpeg/MasteringDisplay { // io.github.yuroya
 }
 
 final class io.github.yuroyami.kiteffmpeg/MatroskaChapter { // io.github.yuroyami.kiteffmpeg/MatroskaChapter|null[0]
-    constructor <init>(kotlin/Long, kotlin/String?, kotlin/Long, kotlin/Long?, kotlin/Boolean, kotlin/Boolean, kotlin/String?, kotlin/Long?, io.github.yuroyami.kiteffmpeg/MatroskaSkipType?, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaName>, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter>) // io.github.yuroyami.kiteffmpeg/MatroskaChapter.<init>|<init>(kotlin.Long;kotlin.String?;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Long?;io.github.yuroyami.kiteffmpeg.MatroskaSkipType?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaName>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaChapter>){}[0]
+    constructor <init>(kotlin/Long?, kotlin/String?, kotlin/Long, kotlin/Long?, kotlin/Boolean, kotlin/Boolean, kotlin/String?, kotlin/Long?, io.github.yuroyami.kiteffmpeg/MatroskaSkipType?, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaName>, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter>) // io.github.yuroyami.kiteffmpeg/MatroskaChapter.<init>|<init>(kotlin.Long?;kotlin.String?;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Long?;io.github.yuroyami.kiteffmpeg.MatroskaSkipType?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaName>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaChapter>){}[0]
 
     final val chapters // io.github.yuroyami.kiteffmpeg/MatroskaChapter.chapters|{}chapters[0]
         final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter> // io.github.yuroyami.kiteffmpeg/MatroskaChapter.chapters.<get-chapters>|<get-chapters>(){}[0]
@@ -2516,9 +2507,9 @@ final class io.github.yuroyami.kiteffmpeg/MatroskaChapter { // io.github.yuroyam
     final val stringUid // io.github.yuroyami.kiteffmpeg/MatroskaChapter.stringUid|{}stringUid[0]
         final fun <get-stringUid>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.stringUid.<get-stringUid>|<get-stringUid>(){}[0]
     final val uid // io.github.yuroyami.kiteffmpeg/MatroskaChapter.uid|{}uid[0]
-        final fun <get-uid>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/MatroskaChapter.uid.<get-uid>|<get-uid>(){}[0]
+        final fun <get-uid>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.uid.<get-uid>|<get-uid>(){}[0]
 
-    final fun component1(): kotlin/Long // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component1|component1(){}[0]
+    final fun component1(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component1|component1(){}[0]
     final fun component10(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaName> // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component10|component10(){}[0]
     final fun component11(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter> // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component11|component11(){}[0]
     final fun component2(): kotlin/String? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component2|component2(){}[0]
@@ -2529,7 +2520,7 @@ final class io.github.yuroyami.kiteffmpeg/MatroskaChapter { // io.github.yuroyam
     final fun component7(): kotlin/String? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component7|component7(){}[0]
     final fun component8(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component8|component8(){}[0]
     final fun component9(): io.github.yuroyami.kiteffmpeg/MatroskaSkipType? // io.github.yuroyami.kiteffmpeg/MatroskaChapter.component9|component9(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/MatroskaSkipType? = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaName> = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter> = ...): io.github.yuroyami.kiteffmpeg/MatroskaChapter // io.github.yuroyami.kiteffmpeg/MatroskaChapter.copy|copy(kotlin.Long;kotlin.String?;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Long?;io.github.yuroyami.kiteffmpeg.MatroskaSkipType?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaName>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaChapter>){}[0]
+    final fun copy(kotlin/Long? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/MatroskaSkipType? = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaName> = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MatroskaChapter> = ...): io.github.yuroyami.kiteffmpeg/MatroskaChapter // io.github.yuroyami.kiteffmpeg/MatroskaChapter.copy|copy(kotlin.Long?;kotlin.String?;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Long?;io.github.yuroyami.kiteffmpeg.MatroskaSkipType?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaName>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MatroskaChapter>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/MatroskaChapter.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/MatroskaChapter.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/MatroskaChapter.toString|toString(){}[0]
@@ -2892,6 +2883,8 @@ final class io.github.yuroyami.kiteffmpeg/Program { // io.github.yuroyami.kiteff
         final fun <get-serviceProvider>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/Program.serviceProvider.<get-serviceProvider>|<get-serviceProvider>(){}[0]
     final val streamIndexes // io.github.yuroyami.kiteffmpeg/Program.streamIndexes|{}streamIndexes[0]
         final fun <get-streamIndexes>(): kotlin.collections/List<kotlin/Int> // io.github.yuroyami.kiteffmpeg/Program.streamIndexes.<get-streamIndexes>|<get-streamIndexes>(){}[0]
+    final val streamIndices // io.github.yuroyami.kiteffmpeg/Program.streamIndices|{}streamIndices[0]
+        final fun <get-streamIndices>(): kotlin.collections/List<kotlin/Int> // io.github.yuroyami.kiteffmpeg/Program.streamIndices.<get-streamIndices>|<get-streamIndices>(){}[0]
 
     final fun copy(kotlin/Int = ..., kotlin/Int? = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): io.github.yuroyami.kiteffmpeg/Program // io.github.yuroyami.kiteffmpeg/Program.copy|copy(kotlin.Int;kotlin.Int?;kotlin.collections.List<kotlin.Int>;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Program.equals|equals(kotlin.Any?){}[0]
@@ -2933,8 +2926,14 @@ final class io.github.yuroyami.kiteffmpeg/Rational : kotlin/Comparable<io.github
             final fun <get-Fps2997>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps2997.<get-Fps2997>|<get-Fps2997>(){}[0]
         final val Fps30 // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps30|{}Fps30[0]
             final fun <get-Fps30>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps30.<get-Fps30>|<get-Fps30>(){}[0]
+        final val Fps50 // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps50|{}Fps50[0]
+            final fun <get-Fps50>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps50.<get-Fps50>|<get-Fps50>(){}[0]
+        final val Fps5994 // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps5994|{}Fps5994[0]
+            final fun <get-Fps5994>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps5994.<get-Fps5994>|<get-Fps5994>(){}[0]
         final val Fps60 // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps60|{}Fps60[0]
             final fun <get-Fps60>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Fps60.<get-Fps60>|<get-Fps60>(){}[0]
+        final val Microseconds // io.github.yuroyami.kiteffmpeg/Rational.Companion.Microseconds|{}Microseconds[0]
+            final fun <get-Microseconds>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Microseconds.<get-Microseconds>|<get-Microseconds>(){}[0]
         final val Tb_us // io.github.yuroyami.kiteffmpeg/Rational.Companion.Tb_us|{}Tb_us[0]
             final fun <get-Tb_us>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.Tb_us.<get-Tb_us>|<get-Tb_us>(){}[0]
         final val Zero // io.github.yuroyami.kiteffmpeg/Rational.Companion.Zero|{}Zero[0]
@@ -3215,16 +3214,20 @@ final class io.github.yuroyami.kiteffmpeg/SubtitleImage { // io.github.yuroyami.
 
 final class io.github.yuroyami.kiteffmpeg/TrackSelector { // io.github.yuroyami.kiteffmpeg/TrackSelector|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteffmpeg/TrackSelector.<init>|<init>(kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteffmpeg/TrackSelector.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
 
     final val preferredAudioLanguages // io.github.yuroyami.kiteffmpeg/TrackSelector.preferredAudioLanguages|{}preferredAudioLanguages[0]
         final fun <get-preferredAudioLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/TrackSelector.preferredAudioLanguages.<get-preferredAudioLanguages>|<get-preferredAudioLanguages>(){}[0]
+    final val preferredSubtitleLanguages // io.github.yuroyami.kiteffmpeg/TrackSelector.preferredSubtitleLanguages|{}preferredSubtitleLanguages[0]
+        final fun <get-preferredSubtitleLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/TrackSelector.preferredSubtitleLanguages.<get-preferredSubtitleLanguages>|<get-preferredSubtitleLanguages>(){}[0]
 
-    final fun component1(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/TrackSelector.component1|component1(){}[0]
     final fun copy(kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteffmpeg/TrackSelector // io.github.yuroyami.kiteffmpeg/TrackSelector.copy|copy(kotlin.collections.List<kotlin.String>){}[0]
+    final fun copy(kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteffmpeg/TrackSelector // io.github.yuroyami.kiteffmpeg/TrackSelector.copy|copy(kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/TrackSelector.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/TrackSelector.hashCode|hashCode(){}[0]
     final fun selectAudio(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/TrackSelector.selectAudio|selectAudio(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>){}[0]
     final fun selectAudio(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Program>, io.github.yuroyami.kiteffmpeg/StreamInfo?): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/TrackSelector.selectAudio|selectAudio(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Program>;io.github.yuroyami.kiteffmpeg.StreamInfo?){}[0]
+    final fun selectSubtitle(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Program> = ..., io.github.yuroyami.kiteffmpeg/StreamInfo? = ..., io.github.yuroyami.kiteffmpeg/StreamInfo? = ...): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/TrackSelector.selectSubtitle|selectSubtitle(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Program>;io.github.yuroyami.kiteffmpeg.StreamInfo?;io.github.yuroyami.kiteffmpeg.StreamInfo?){}[0]
     final fun selectVideo(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>): io.github.yuroyami.kiteffmpeg/StreamInfo? // io.github.yuroyami.kiteffmpeg/TrackSelector.selectVideo|selectVideo(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/TrackSelector.toString|toString(){}[0]
 
@@ -3400,6 +3403,10 @@ final class io.github.yuroyami.kiteffmpeg/VideoInput { // io.github.yuroyami.kit
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/VideoInput.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/VideoInput.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/VideoInput.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/VideoInput.Companion|null[0]
+        final fun of(io.github.yuroyami.kiteffmpeg/StreamInfo): io.github.yuroyami.kiteffmpeg/VideoInput // io.github.yuroyami.kiteffmpeg/VideoInput.Companion.of|of(io.github.yuroyami.kiteffmpeg.StreamInfo){}[0]
+    }
 }
 
 final class io.github.yuroyami.kiteffmpeg/VideoSize { // io.github.yuroyami.kiteffmpeg/VideoSize|null[0]
@@ -3493,10 +3500,16 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
     final object Companion { // io.github.yuroyami.kiteffmpeg/CodecId.Companion|null[0]
         final val Aac // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Aac|{}Aac[0]
             final fun <get-Aac>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Aac.<get-Aac>|<get-Aac>(){}[0]
+        final val Ac3 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ac3|{}Ac3[0]
+            final fun <get-Ac3>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ac3.<get-Ac3>|<get-Ac3>(){}[0]
+        final val Alac // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Alac|{}Alac[0]
+            final fun <get-Alac>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Alac.<get-Alac>|<get-Alac>(){}[0]
         final val Ass // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ass|{}Ass[0]
             final fun <get-Ass>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ass.<get-Ass>|<get-Ass>(){}[0]
         final val Av1 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Av1|{}Av1[0]
             final fun <get-Av1>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Av1.<get-Av1>|<get-Av1>(){}[0]
+        final val Eac3 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Eac3|{}Eac3[0]
+            final fun <get-Eac3>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Eac3.<get-Eac3>|<get-Eac3>(){}[0]
         final val Flac // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Flac|{}Flac[0]
             final fun <get-Flac>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Flac.<get-Flac>|<get-Flac>(){}[0]
         final val H264 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.H264|{}H264[0]
@@ -3513,8 +3526,12 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
             final fun <get-Mpeg4>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Mpeg4.<get-Mpeg4>|<get-Mpeg4>(){}[0]
         final val Opus // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Opus|{}Opus[0]
             final fun <get-Opus>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Opus.<get-Opus>|<get-Opus>(){}[0]
+        final val PcmF32 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmF32|{}PcmF32[0]
+            final fun <get-PcmF32>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmF32.<get-PcmF32>|<get-PcmF32>(){}[0]
         final val PcmS16 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmS16|{}PcmS16[0]
             final fun <get-PcmS16>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmS16.<get-PcmS16>|<get-PcmS16>(){}[0]
+        final val PcmS24 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmS24|{}PcmS24[0]
+            final fun <get-PcmS24>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmS24.<get-PcmS24>|<get-PcmS24>(){}[0]
         final val Png // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Png|{}Png[0]
             final fun <get-Png>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Png.<get-Png>|<get-Png>(){}[0]
         final val SubRip // io.github.yuroyami.kiteffmpeg/CodecId.Companion.SubRip|{}SubRip[0]
@@ -4053,6 +4070,8 @@ final object io.github.yuroyami.kiteffmpeg/FFmpeg { // io.github.yuroyami.kiteff
         final fun <get-buildConfiguration>(): kotlin/String // io.github.yuroyami.kiteffmpeg/FFmpeg.buildConfiguration.<get-buildConfiguration>|<get-buildConfiguration>(){}[0]
     final val identity // io.github.yuroyami.kiteffmpeg/FFmpeg.identity|{}identity[0]
         final fun <get-identity>(): io.github.yuroyami.kiteffmpeg/FFmpegIdentity // io.github.yuroyami.kiteffmpeg/FFmpeg.identity.<get-identity>|<get-identity>(){}[0]
+    final val libraryVersion // io.github.yuroyami.kiteffmpeg/FFmpeg.libraryVersion|{}libraryVersion[0]
+        final fun <get-libraryVersion>(): kotlin/String // io.github.yuroyami.kiteffmpeg/FFmpeg.libraryVersion.<get-libraryVersion>|<get-libraryVersion>(){}[0]
     final val versions // io.github.yuroyami.kiteffmpeg/FFmpeg.versions|{}versions[0]
         final fun <get-versions>(): io.github.yuroyami.kiteffmpeg/Versions // io.github.yuroyami.kiteffmpeg/FFmpeg.versions.<get-versions>|<get-versions>(){}[0]
 
@@ -4126,6 +4145,7 @@ final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffm
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/openFrameExtractor(io.github.yuroyami.kiteffmpeg/StreamInfo? = ..., io.github.yuroyami.kiteffmpeg/DecodeOptions = ...): io.github.yuroyami.kiteffmpeg/FrameExtractor // io.github.yuroyami.kiteffmpeg/openFrameExtractor|openFrameExtractor@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.StreamInfo?;io.github.yuroyami.kiteffmpeg.DecodeOptions){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/positionMicros(io.github.yuroyami.kiteffmpeg/Chapter): kotlin/Long // io.github.yuroyami.kiteffmpeg/positionMicros|positionMicros@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.Chapter){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/positionMicros(io.github.yuroyami.kiteffmpeg/Frame): kotlin/Long? // io.github.yuroyami.kiteffmpeg/positionMicros|positionMicros@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.Frame){}[0]
+final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/toProbe(): io.github.yuroyami.kiteffmpeg/MediaProbe // io.github.yuroyami.kiteffmpeg/toProbe|toProbe@io.github.yuroyami.kiteffmpeg.MediaSource(){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource.Companion).io.github.yuroyami.kiteffmpeg/open(io.github.yuroyami.kiteffmpeg/MediaByteSource, io.github.yuroyami.kiteffmpeg.dsl/DemuxOptions, io.github.yuroyami.kiteffmpeg/OpenInterrupt? = ...): io.github.yuroyami.kiteffmpeg/MediaSource // io.github.yuroyami.kiteffmpeg/open|open@io.github.yuroyami.kiteffmpeg.MediaSource.Companion(io.github.yuroyami.kiteffmpeg.MediaByteSource;io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions;io.github.yuroyami.kiteffmpeg.OpenInterrupt?){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource.Companion).io.github.yuroyami.kiteffmpeg/open(kotlin/String, io.github.yuroyami.kiteffmpeg.dsl/DemuxOptions, io.github.yuroyami.kiteffmpeg/OpenInterrupt? = ...): io.github.yuroyami.kiteffmpeg/MediaSource // io.github.yuroyami.kiteffmpeg/open|open@io.github.yuroyami.kiteffmpeg.MediaSource.Companion(kotlin.String;io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions;io.github.yuroyami.kiteffmpeg.OpenInterrupt?){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource.Companion).io.github.yuroyami.kiteffmpeg/probe(io.github.yuroyami.kiteffmpeg/MediaByteSource, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): io.github.yuroyami.kiteffmpeg/MediaProbe // io.github.yuroyami.kiteffmpeg/probe|probe@io.github.yuroyami.kiteffmpeg.MediaSource.Companion(io.github.yuroyami.kiteffmpeg.MediaByteSource;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]

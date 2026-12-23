@@ -48,6 +48,8 @@ public class Chapter(
  * stream is selected. Assembled from the source's own members, so it can never disagree with
  * them.
  */
+@Deprecated("MediaProbe holds the same facts and more.", ReplaceWith("MediaProbe", "io.github.yuroyami.kiteffmpeg.MediaProbe"))
+@Suppress("DEPRECATION")
 public class MediaInfo(
     public val durationMicros: Long?,
     public val formatName: String,
@@ -84,6 +86,8 @@ public class MediaInfo(
 }
 
 /** The assembled container-level view. Reads only members the source already exposes. */
+@Deprecated("toProbe() answers the same facts and more.", ReplaceWith("toProbe()", "io.github.yuroyami.kiteffmpeg.toProbe"))
+@Suppress("DEPRECATION")
 public val MediaSource.mediaInfo: MediaInfo
     get() = MediaInfo(
         durationMicros = durationMicros,

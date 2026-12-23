@@ -921,7 +921,7 @@ internal fun parseIdentity(serialized: String): FFmpegIdentity {
             val base = 4 + index * 3
             val header = triple(fields[base])
             val runtime = triple(fields[base + 1])
-            FFmpegLibraryIdentity(names[index], header[0], header[1], header[2], runtime[0], runtime[1], runtime[2], verdicts.getOrElse(fields[base + 2].toInt()) { "unknown" })
+            FFmpegLibraryIdentity(names[index], header[0], header[1], header[2], runtime[0], runtime[1], runtime[2], LibraryCompatibility.ofText(verdicts.getOrElse(fields[base + 2].toInt()) { "" }))
         }
         FFmpegIdentity(
             status = fields[0].toInt(), bypassed = fields[1].toInt() != 0,

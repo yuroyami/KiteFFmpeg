@@ -34,10 +34,10 @@ import kotlin.test.assertTrue
  */
 class ProgramContractTest : ContractFiles() {
 
-    private fun channel(id: Int, number: Int?, streamIndexes: List<Int>, name: String): Program = Program(
+    private fun channel(id: Int, number: Int?, streamIndices: List<Int>, name: String): Program = Program(
         id = id,
         number = number,
-        streamIndexes = streamIndexes,
+        streamIndices = streamIndices,
         metadata = mapOf("service_name" to name, "service_provider" to "FFmpeg"),
     )
 
@@ -50,7 +50,7 @@ class ProgramContractTest : ContractFiles() {
             )
             assertEquals("ChannelB", source.programs[1].serviceName)
             assertEquals("FFmpeg", source.programs[1].serviceProvider)
-            assertEquals(listOf("fra", "eng"), source.programs.map { program -> source.streams.single { it.index == program.streamIndexes[1] }.language })
+            assertEquals(listOf("fra", "eng"), source.programs.map { program -> source.streams.single { it.index == program.streamIndices[1] }.language })
         }
     }
 
@@ -76,7 +76,7 @@ class ProgramContractTest : ContractFiles() {
     @Test
     fun thePrimarySoundIsThePrimaryPicturesOwn() {
         MediaSource.open(contractMedia(RadioAndTelevisionTs.bytes, RadioAndTelevisionTs.sha256)).use { source ->
-            assertEquals(listOf(listOf(0), listOf(1, 2)), source.programs.map { it.streamIndexes })
+            assertEquals(listOf(listOf(0), listOf(1, 2)), source.programs.map { it.streamIndices })
             assertEquals(1, source.primaryVideo?.index)
             assertEquals(2, source.primaryAudio?.index)
         }

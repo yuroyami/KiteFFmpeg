@@ -155,7 +155,7 @@ internal object MatroskaReader {
         }
         val skipTypes = MatroskaSkipType.entries
         return MatroskaChapter(
-            uid = uid ?: 0L,
+            uid = uid,
             stringUid = stringUid,
             startNanos = start ?: 0L,
             endNanos = end,

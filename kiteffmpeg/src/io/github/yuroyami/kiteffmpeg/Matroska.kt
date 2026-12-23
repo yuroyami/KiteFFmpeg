@@ -86,8 +86,8 @@ public data class MatroskaEdition(
 
 /** One `ChapterAtom`. */
 public data class MatroskaChapter(
-    /** The `ChapterUID`. */
-    val uid: Long,
+    /** The `ChapterUID`, or null when the file states none. */
+    val uid: Long?,
     /** The `ChapterStringUID`, the chapter's WebVTT cue identifier, or null. */
     val stringUid: String?,
     /**

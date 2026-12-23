@@ -30,7 +30,7 @@ public class Program(
      * The [StreamInfo.index] of each stream in this programme, in the order the container lists
      * them. Every one names a stream in [MediaSource.streams].
      */
-    public val streamIndexes: List<Int>,
+    public val streamIndices: List<Int>,
     /**
      * The programme's own tags. A transport stream's channel name and provider are here, under
      * `service_name` and `service_provider`.
@@ -40,6 +40,10 @@ public class Program(
     /** The channel's name from the service description table, or null when there is none. */
     public val serviceName: String? get() = metadata["service_name"]
 
+    /** The former name of [streamIndices]. */
+    @Deprecated("Renamed to streamIndices.", ReplaceWith("streamIndices"))
+    public val streamIndexes: List<Int> get() = streamIndices
+
     /** Who provides the channel, from the same table, or null when there is none. */
     public val serviceProvider: String? get() = metadata["service_provider"]
 
@@ -48,28 +52,28 @@ public class Program(
         if (other !is Program) return false
         return id == other.id &&
             number == other.number &&
-            streamIndexes == other.streamIndexes &&
+            streamIndices == other.streamIndices &&
             metadata == other.metadata
     }
 
     override fun hashCode(): Int {
         var result = id.hashCode()
         result = 31 * result + number.hashCode()
-        result = 31 * result + streamIndexes.hashCode()
+        result = 31 * result + streamIndices.hashCode()
         result = 31 * result + metadata.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "Program(id=$id, number=$number, streamIndexes=$streamIndexes, metadata=$metadata)"
+        "Program(id=$id, number=$number, streamIndices=$streamIndices, metadata=$metadata)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         id: Int = this.id,
         number: Int? = this.number,
-        streamIndexes: List<Int> = this.streamIndexes,
+        streamIndices: List<Int> = this.streamIndices,
         metadata: Map<String, String> = this.metadata,
-    ): Program = Program(id, number, streamIndexes, metadata)
+    ): Program = Program(id, number, streamIndices, metadata)
 }
 
 /**
@@ -80,12 +84,12 @@ public class Program(
 internal fun programOf(
     id: Int,
     number: Int,
-    streamIndexes: List<Int>,
+    streamIndices: List<Int>,
     metadata: Map<String, String>,
     known: Set<Int>,
 ): Program = Program(
     id = id,
     number = number.takeIf { it > 0 },
-    streamIndexes = streamIndexes.filter { it in known },
+    streamIndices = streamIndices.filter { it in known },
     metadata = metadata,
 )

@@ -77,8 +77,8 @@ class WebIdentityTest {
         val report = stagedReportPointer(module)
         writeInt32(module, report + ReportLayout.status, -22)
         // libavcodec and libavformat are the two that disagree; the other four stay ok.
-        writeInt32(module, report + ReportLayout.verdict + 1 * 4, VERDICT_INCOMPATIBLE)
-        writeInt32(module, report + ReportLayout.verdict + 2 * 4, VERDICT_RUNTIME_NEWER)
+        writeInt32(module, report + ReportLayout.verdict + 1 * 4, VERDICT_MAJOR_MISMATCH)
+        writeInt32(module, report + ReportLayout.verdict + 2 * 4, VERDICT_RUNTIME_OLDER)
         useCodecModule(module)
 
         val identity = FFmpeg.identity
@@ -86,8 +86,8 @@ class WebIdentityTest {
         assertEquals(-22, identity.status)
         assertFalse(identity.isAcceptable)
         assertEquals(listOf("libavcodec", "libavformat"), identity.problems.map { it.name })
-        assertEquals("incompatible", identity.libraries[1].verdict)
-        assertEquals("runtime_newer", identity.libraries[2].verdict)
+        assertEquals(LibraryCompatibility.MajorMismatch, identity.libraries[1].compatibility)
+        assertEquals(LibraryCompatibility.RuntimeOlder, identity.libraries[2].compatibility)
     }
 
     @Test
@@ -164,8 +164,8 @@ class WebIdentityTest {
 }
 
 private const val VERDICT_OK = 0
-private const val VERDICT_RUNTIME_NEWER = 2
-private const val VERDICT_INCOMPATIBLE = 3
+private const val VERDICT_MAJOR_MISMATCH = 1
+private const val VERDICT_RUNTIME_OLDER = 2
 
 /**
  * Writes a healthy `kc_ffmpeg_report` into the fake module's staging area.

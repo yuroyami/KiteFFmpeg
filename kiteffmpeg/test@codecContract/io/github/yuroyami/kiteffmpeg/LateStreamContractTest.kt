@@ -46,7 +46,7 @@ class LateStreamContractTest {
     private class Read(val stream: Int, val dts: Long, val newStreams: List<StreamInfo>?, val newPrograms: List<Program>?) {
         override fun toString(): String =
             "st$stream@$dts" + (newStreams?.let { " streams=" + it.map { s -> "${s.codec.name}/${s.audio?.channels}" } } ?: "") +
-                (newPrograms?.let { " programs=" + it.map(Program::streamIndexes) } ?: "")
+                (newPrograms?.let { " programs=" + it.map(Program::streamIndices) } ?: "")
     }
 
     private fun PacketReader.next(): Read? = read()?.use { Read(it.streamIndex, it.dts, it.newStreams, it.newPrograms) }
@@ -76,7 +76,7 @@ class LateStreamContractTest {
         live().use { source ->
             val picture = source.streams.single()
             assertEquals(MediaType.Video, picture.type)
-            assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndexes })
+            assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndices })
             assertNull(source.primaryAudio, "the open found no sound")
 
             source.openPacketReader(listOf(picture)).use { reader ->
@@ -91,10 +91,10 @@ class LateStreamContractTest {
                 assertSound(announced[1], "mp2", 16_000, 1, "fra")
                 // What the programme table says before the parser has seen a frame of it.
                 assertSound(announced[2], "mp3", 0, 0, "eng")
-                assertEquals(listOf(listOf(0, 1, 2)), reads.last().newPrograms?.map { it.streamIndexes })
+                assertEquals(listOf(listOf(0, 1, 2)), reads.last().newPrograms?.map { it.streamIndices })
 
                 assertEquals(announced, source.streams)
-                assertEquals(listOf(listOf(0, 1, 2)), source.programs.map { it.streamIndexes })
+                assertEquals(listOf(listOf(0, 1, 2)), source.programs.map { it.streamIndices })
                 assertEquals(1, source.primaryAudio?.index, "the French sound, the first of the picture's programme")
             }
         }
@@ -123,8 +123,8 @@ class LateStreamContractTest {
                 val shrunk = after.single { it.newPrograms != null }
                 assertEquals(0, shrunk.stream)
                 assertEquals(288_000L, shrunk.dts)
-                assertEquals(listOf(listOf(0)), shrunk.newPrograms?.map { it.streamIndexes })
-                assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndexes })
+                assertEquals(listOf(listOf(0)), shrunk.newPrograms?.map { it.streamIndices })
+                assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndices })
                 assertEquals("mp3", source.streams[2].codec.name, "a stream nobody read keeps the entry it was added with")
             }
         }
@@ -217,7 +217,7 @@ class LateStreamContractTest {
             assertTrue(frames > 0)
             // A decode flow skips no stream, so FFmpeg's parser saw the English sound too.
             assertEquals(listOf("mpeg4", "mp2", "mp2"), source.streams.map { it.codec.name })
-            assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndexes })
+            assertEquals(listOf(listOf(0)), source.programs.map { it.streamIndices })
             assertEquals(picture, source.streams[0])
         }
     }

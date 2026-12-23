@@ -299,7 +299,7 @@ internal fun emptySound(sampleCount: Int, channels: Int, format: SampleFormat): 
 @KiteFFmpegLowLevelApi
 public val Frame.ptsMicros: Long?
     get() = info.let {
-        if (it.hasPts) rescaleQ(it.pts, it.timeBase, Rational.Tb_us) else null
+        if (it.hasPts) rescaleQ(it.pts, it.timeBase, Rational.Microseconds) else null
     }
 
 /**
@@ -309,7 +309,7 @@ public val Frame.ptsMicros: Long?
 @KiteFFmpegLowLevelApi
 public val Frame.durationMicros: Long?
     get() = info.let {
-        if (it.duration > 0L) rescaleQ(it.duration, it.timeBase, Rational.Tb_us) else null
+        if (it.duration > 0L) rescaleQ(it.duration, it.timeBase, Rational.Microseconds) else null
     }
 
 /** Platform-backed overflow-safe equivalent of FFmpeg's `av_rescale_q`. */

@@ -72,7 +72,7 @@ public actual class Resampler @Throws(FFmpegException::class) actual constructor
             return null
         }
         ffkmp_frame_set_pts(out, timeline.stamp(samples))
-        return Frame(out, ownsPointer = true, streamIndex = -1, streamType = MediaType.Audio, streamTimeBase = Rational.Tb_us)
+        return Frame(out, ownsPointer = true, streamIndex = -1, streamType = MediaType.Audio, streamTimeBase = Rational.Microseconds)
     }
 
     actual override fun close() {

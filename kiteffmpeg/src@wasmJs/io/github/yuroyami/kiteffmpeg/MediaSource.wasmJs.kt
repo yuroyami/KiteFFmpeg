@@ -934,7 +934,7 @@ private fun readPrograms(m: kotlin.js.JsAny, context: Int, streams: List<StreamI
                     programOf(
                         id = readInt32(m, slots),
                         number = readInt32(m, slots + 4),
-                        streamIndexes = indexes,
+                        streamIndices = indexes,
                         metadata = readMetadata(m, ffkmp_fmt_program_metadata(m, context, index)),
                         known = known,
                     ),

@@ -50,7 +50,7 @@ internal expect fun MediaSource.seekOrRewindMicros(micros: Long): Boolean
 
 /** [timestamp] in microseconds from the start of the content, which [MediaSource.startTimeMicros] names. */
 internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): Long =
-    rescaleQ(timestamp, timeBase, Rational.Tb_us) - startTimeMicros
+    rescaleQ(timestamp, timeBase, Rational.Microseconds) - startTimeMicros
 
 /**
  * Seek for a pipeline that will decode forward to the exact target.

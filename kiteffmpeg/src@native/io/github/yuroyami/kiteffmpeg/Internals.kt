@@ -130,7 +130,7 @@ internal fun CPointer<kc_ffmpeg_report>.toFFmpegIdentity(): FFmpegIdentity {
             runtimeMajor = report.runtime_major[index],
             runtimeMinor = report.runtime_minor[index],
             runtimeMicro = report.runtime_micro[index],
-            verdict = kc_verdict_name(report.verdict[index])?.toKString() ?: "unknown",
+            compatibility = LibraryCompatibility.ofText(kc_verdict_name(report.verdict[index])?.toKString() ?: ""),
         )
     }
     val disagreed = report.configuration_disagreed.toKString()

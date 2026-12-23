@@ -36,19 +36,19 @@ class WebLateStreamTest {
         MediaSource.open(OneByteSource(), emptyMap()).use { source ->
             val open = source.streams
             assertEquals(2, open.size)
-            assertEquals(listOf(listOf(0, 1)), source.programs.map { it.streamIndexes })
+            assertEquals(listOf(listOf(0, 1)), source.programs.map { it.streamIndices })
 
             source.openPacketReader(open).use { reader ->
                 reader.read()!!.use { assertNull(it.newStreams, "nothing changed yet") }
                 val announced = reader.read()!!.use {
                     assertEquals(1, it.streamIndex)
-                    assertEquals(listOf(listOf(0, 1, 2)), it.newPrograms?.map { p -> p.streamIndexes })
+                    assertEquals(listOf(listOf(0, 1, 2)), it.newPrograms?.map { p -> p.streamIndices })
                     assertNotNull(it.newStreams)
                 }
                 assertEquals("none", announced[2].codec.name, "FFmpeg had no packet of the stream yet")
                 assertEquals(Rational(1, 1000), announced[2].timeBase)
                 assertEquals(announced, source.streams)
-                assertEquals(listOf(0, 1, 2), source.programs.single().streamIndexes)
+                assertEquals(listOf(0, 1, 2), source.programs.single().streamIndices)
 
                 // Added with the entry the announcement carried, which its first packet corrects.
                 reader.reselect(open + announced[2])
@@ -169,7 +169,7 @@ class WebLateStreamTest {
                 reader.read()!!.use {
                     assertEquals(0L to 0, it.pts to it.streamIndex)
                     assertEquals(listed, it.newStreams, "the reader before handed out no packet after the change")
-                    assertEquals(listOf(listOf(0, 1, 2)), it.newPrograms?.map { p -> p.streamIndexes })
+                    assertEquals(listOf(listOf(0, 1, 2)), it.newPrograms?.map { p -> p.streamIndices })
                 }
                 assertEquals(emptyList(), reader.drain(), "a stream this reader did not select is skipped")
             }

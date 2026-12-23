@@ -820,7 +820,7 @@ abstract class AsyncRuntimeContract {
         assertEquals(1, bytes.closes, "$name: a probe owns its byte source")
         assertEquals(listOf("no_such_option"), probe.unusedOpenOptions, name)
         val info = runtime.open(AsyncBytes(clip)).useAsync { it.info }
-        assertEquals(info.toProbe().copy(unusedOpenOptions = probe.unusedOpenOptions), probe, name)
+        assertEquals(info.probe.copy(unusedOpenOptions = probe.unusedOpenOptions), probe, name)
         assertEquals(info.durationOrigin, probe.durationOrigin, name)
         assertEquals(info.streams, probe.streams, name)
     }

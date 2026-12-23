@@ -52,7 +52,7 @@ class JniIdentityReportTest {
         assertFalse(identity.isAcceptable)
         assertEquals(MAJOR_MISMATCH, identity.status)
         assertEquals(listOf("libavutil"), identity.problems.map { it.name })
-        assertEquals("major mismatch", identity.libraries[0].verdict)
+        assertEquals(LibraryCompatibility.MajorMismatch, identity.libraries[0].compatibility)
         assertEquals(oldHeader, identity.libraries[0].headerVersion)
 
         val error = FFmpegError.IncompatibleFFmpegRuntime(identity)
@@ -65,10 +65,10 @@ class JniIdentityReportTest {
     }
 
     @Test
-    fun eachVerdictReadsAsItsName() {
-        val names = listOf("ok", "major mismatch", "runtime older than headers", "micro older than headers", "configuration disagrees")
-        assertEquals(names, names.indices.map { identity(VERDICT to "$it").libraries[0].verdict })
-        assertEquals("unknown", identity(VERDICT to "9").libraries[0].verdict)
+    fun eachVerdictReadsAsItsEntry() {
+        val known = LibraryCompatibility.entries - LibraryCompatibility.Unknown
+        assertEquals(known, known.indices.map { identity(VERDICT to "$it").libraries[0].compatibility })
+        assertEquals(LibraryCompatibility.Unknown, identity(VERDICT to "9").libraries[0].compatibility)
     }
 
     @Test

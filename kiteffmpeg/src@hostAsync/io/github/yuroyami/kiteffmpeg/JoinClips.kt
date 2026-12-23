@@ -155,7 +155,7 @@ private class ClipPackets(
                 return false
             }
         }
-        sounds[stream.index] = SoundStart((if (shows == CopyTime.UNKNOWN) 0L else shows) + rescaleQ(hidden, Rational(1, rate), Rational.Tb_us), hidden)
+        sounds[stream.index] = SoundStart((if (shows == CopyTime.UNKNOWN) 0L else shows) + rescaleQ(hidden, Rational(1, rate), Rational.Microseconds), hidden)
         return true
     }
 
@@ -181,11 +181,11 @@ private fun MediaSink.placeClip(source: MediaSource, streams: List<StreamInfo>, 
         val sound = clip.sounds[streams[at].index]
         // The samples that a first packet hides are heard inside an output, so there is room for them.
         if (sound == null) copies[at].endMicros
-        else rescaleQ(copies[at].soundEnd + sound.hidden, streams[at].samples, Rational.Tb_us) - (sound.shownMicros - clipShown)
+        else rescaleQ(copies[at].soundEnd + sound.hidden, streams[at].samples, Rational.Microseconds) - (sound.shownMicros - clipShown)
     }.coerceAtLeast(0L)
     copies.forEachIndexed { at, copy ->
         val soundAt = clip.sounds[streams[at].index]?.let { sound ->
-            val shown = rescaleQ(starts + sound.shownMicros - clipShown, Rational.Tb_us, streams[at].samples)
+            val shown = rescaleQ(starts + sound.shownMicros - clipShown, Rational.Microseconds, streams[at].samples)
             // Never before the last sample, which the rounding to microseconds could do.
             (shown - sound.hidden).coerceAtLeast(copy.soundEnd)
         }

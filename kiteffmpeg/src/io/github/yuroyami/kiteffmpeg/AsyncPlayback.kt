@@ -343,8 +343,8 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
-    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
-    public suspend fun resetCorruptDataSkipped() {
+    @Throws(IllegalStateException::class)
+    public fun resetCorruptDataSkipped() {
         handle.requireOpen()
         skippedBase = skippedRaw
     }
@@ -405,10 +405,10 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     internal val capturedInfo: FrameInfo = frame.info
 
     internal val capturedPtsMicros: Long? =
-        if (capturedInfo.hasPts) rescaleQ(capturedInfo.pts, capturedInfo.timeBase, Rational.Tb_us) else null
+        if (capturedInfo.hasPts) rescaleQ(capturedInfo.pts, capturedInfo.timeBase, Rational.Microseconds) else null
 
     private val capturedDurationMicros: Long? =
-        if (capturedInfo.duration > 0L) rescaleQ(capturedInfo.duration, capturedInfo.timeBase, Rational.Tb_us) else null
+        if (capturedInfo.duration > 0L) rescaleQ(capturedInfo.duration, capturedInfo.timeBase, Rational.Microseconds) else null
 
     internal val handle = AsyncHandle(lane, "AsyncFrame", hasNet = true) { frame.close() }
 

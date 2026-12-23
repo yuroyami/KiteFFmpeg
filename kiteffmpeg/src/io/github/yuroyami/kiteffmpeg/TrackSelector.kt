@@ -1,10 +1,10 @@
 package io.github.yuroyami.kiteffmpeg
 
 /**
- * The policy that picks which video and audio stream to play when the caller did not name one.
+ * The policy that picks which video, audio and subtitle stream to play when the caller did not name one.
  *
  * [MediaSource.primaryVideo] and [MediaSource.primaryAudio] apply [Default]. A player with its own
- * preferences builds a selector and calls [selectVideo] or [selectAudio] with
+ * preferences builds a selector and calls [selectVideo], [selectAudio] or [selectSubtitle] with
  * [MediaSource.streams].
  *
  * The rules, in order:
@@ -24,8 +24,9 @@ package io.github.yuroyami.kiteffmpeg
  *   several channels, the audio rules choose only among the sound of the picture's own programme,
  *   so the picture fixes the channel and a language preference never moves the sound to another
  *   one. Pass the picture and [MediaSource.programs] to the [selectAudio] that takes them.
+ * - Subtitles: [selectSubtitle] can answer that none should show, and its KDoc has the rules.
  */
-public data class TrackSelector(
+public class TrackSelector(
     /**
      * Audio languages, best first, as BCP 47 tags or ISO 639 codes. A preference matches a stream
      * whose `language` names the same language, however either spells it: `en`, `eng` and `en-GB`
@@ -40,8 +41,17 @@ public data class TrackSelector(
      * nothing. A tag not led by a language code, such as `x-klingon`, matches its own spelling
      * without regard to case. Empty lets the other rules decide.
      */
-    val preferredAudioLanguages: List<String> = emptyList(),
+    public val preferredAudioLanguages: List<String> = emptyList(),
+    /**
+     * Subtitle languages, best first, written and matched as [preferredAudioLanguages] is. Empty for a
+     * viewer who asked for no subtitles.
+     */
+    public val preferredSubtitleLanguages: List<String> = emptyList(),
 ) {
+    /** The constructor before [preferredSubtitleLanguages], kept for compiled callers. */
+    @Deprecated("Use the constructor with preferredSubtitleLanguages.", level = DeprecationLevel.HIDDEN)
+    public constructor(preferredAudioLanguages: List<String> = emptyList()) : this(preferredAudioLanguages, emptyList())
+
     /** The video stream to play from [streams], or null when there is none. */
     public fun selectVideo(streams: List<StreamInfo>): StreamInfo? =
         streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture && !it.disposition.dependent }
@@ -60,13 +70,45 @@ public data class TrackSelector(
      * audio rules of [TrackSelector] then pick among the candidates.
      */
     public fun selectAudio(streams: List<StreamInfo>, programs: List<Program>, video: StreamInfo?): StreamInfo? {
-        val audio = streams.filter { it.type == MediaType.Audio }
-        val homes = if (video == null) emptyList() else programs.filter { video.index in it.streamIndexes }
-        if (homes.isEmpty()) return pickAudio(audio)
-        val beside = homes.flatMapTo(HashSet()) { it.streamIndexes }
-        val placed = programs.flatMapTo(HashSet()) { it.streamIndexes }
-        return pickAudio(audio.filter { it.index in beside }.ifEmpty { audio.filter { it.index !in placed } })
+        return pickAudio(beside(streams.filter { it.type == MediaType.Audio }, programs, video))
     }
+
+    /**
+     * The subtitle stream to show beside [video] and [audio], or null when none should show.
+     *
+     * - The best-ranked [preferredSubtitleLanguages] match wins. Among the streams of that language, one with
+     *   the whole dialogue comes before one for a special audience, such as [Disposition.hearingImpaired],
+     *   [Disposition.captions] or a commentary, and that before one with only the foreign parts
+     *   ([Disposition.forced]). Then the closest match wins, then the stream marked [Disposition.default].
+     * - Without a match, it is the stream that the container marks [Disposition.default].
+     * - Without that, it is a [Disposition.forced] stream in the language of [audio], which
+     *   translates only the foreign parts.
+     *
+     * A stream of data ([Disposition.metadata]) is never picked. With [programs] and a [video] that
+     * sits in one of them, only the streams of its programmes count, as in [selectAudio].
+     */
+    public fun selectSubtitle(
+        streams: List<StreamInfo>,
+        programs: List<Program> = emptyList(),
+        video: StreamInfo? = null,
+        audio: StreamInfo? = null,
+    ): StreamInfo? = TODO("declared, and not built yet")
+
+    /**
+     * Those of [candidates] that belong to the picture [video] (#165): the ones in its programmes or, when
+     * those hold none, the ones in no programme. All of them without a programme of the picture.
+     */
+    private fun beside(candidates: List<StreamInfo>, programs: List<Program>, video: StreamInfo?): List<StreamInfo> {
+        val homes = if (video == null) emptyList() else programs.filter { video.index in it.streamIndices }
+        if (homes.isEmpty()) return candidates
+        val near = homes.flatMapTo(HashSet()) { it.streamIndices }
+        val placed = programs.flatMapTo(HashSet()) { it.streamIndices }
+        return candidates.filter { it.index in near }.ifEmpty { candidates.filter { it.index !in placed } }
+    }
+
+    /** Whether two streams name one language, or neither names any. */
+    private fun sameLanguage(one: String?, other: String?): Boolean =
+        LanguageTag.parse(one)?.language == LanguageTag.parse(other)?.language
 
     /**
      * The audio stream to play from [streams], or null when there is none. It knows nothing of
@@ -122,6 +164,32 @@ public data class TrackSelector(
             4 * agreement(want.impliedScript, tag.impliedScript) + agreement(want.region, tag.region)
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TrackSelector) return false
+        return preferredAudioLanguages == other.preferredAudioLanguages &&
+            preferredSubtitleLanguages == other.preferredSubtitleLanguages
+    }
+
+    override fun hashCode(): Int {
+        var result = preferredAudioLanguages.hashCode()
+        result = 31 * result + preferredSubtitleLanguages.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "TrackSelector(preferredAudioLanguages=$preferredAudioLanguages, preferredSubtitleLanguages=$preferredSubtitleLanguages)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        preferredAudioLanguages: List<String> = this.preferredAudioLanguages,
+        preferredSubtitleLanguages: List<String> = this.preferredSubtitleLanguages,
+    ): TrackSelector = TrackSelector(preferredAudioLanguages, preferredSubtitleLanguages)
+
+    /** The copy before [preferredSubtitleLanguages], kept for compiled callers. */
+    @Deprecated("Use the copy with preferredSubtitleLanguages.", level = DeprecationLevel.HIDDEN)
+    public fun copy(preferredAudioLanguages: List<String> = this.preferredAudioLanguages): TrackSelector =
+        TrackSelector(preferredAudioLanguages, preferredSubtitleLanguages)
+
     private class Match(val preference: Int, val closeness: Int)
 
     public companion object {
@@ -133,3 +201,7 @@ public data class TrackSelector(
 /** Sound for a special audience, sound without the speech, or a part of a sound: never picked over ordinary audio. */
 private val Disposition.isForSpecialAudience: Boolean
     get() = descriptions || visualImpaired || comment || hearingImpaired || cleanEffects || karaoke || dependent
+
+/** Subtitles that hold more or something else than the dialogue: sounds, a commentary, a description or lyrics. */
+private val Disposition.isSubtitleForSpecialAudience: Boolean
+    get() = hearingImpaired || visualImpaired || captions || descriptions || comment || lyrics || karaoke

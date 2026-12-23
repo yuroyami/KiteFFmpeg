@@ -69,7 +69,7 @@ class WebFilterTest {
     @Test
     fun aGraphWithSeveralInputsReadsEachOne() = onTheModule {
         val inputs = listOf(
-            VideoInput(64, 64, PixelFormat.Yuv420p, Rational.Tb_us, Rational(25, 1)),
+            VideoInput(64, 64, PixelFormat.Yuv420p, Rational.Microseconds, Rational(25, 1)),
         )
         FilterGraph.buildVideoMulti("[in0]scale=32:16[out]", inputs).use { graph ->
             val sizes = ArrayList<Pair<Int, Int>>()
@@ -77,7 +77,7 @@ class WebFilterTest {
             graph.feedInput(0, picture) { sizes += it.info.width to it.info.height }
             assertEquals(listOf(32 to 16), sizes)
         }
-        val sound = listOf(AudioInput(48_000, SampleFormat.FltP, 2, Rational.Tb_us, channelLayoutMask = 3L))
+        val sound = listOf(AudioInput(48_000, SampleFormat.FltP, 2, Rational.Microseconds, channelLayoutMask = 3L))
         FilterGraph.buildAudioMulti("[in0]anull[out]", sound).use { graph ->
             var samples = 0
             graph.feedInput(0, Frame.ofAudio(ByteArray(480 * 8), 480, 48_000, 2, SampleFormat.FltP, 0L)) { samples += it.info.sampleCount }

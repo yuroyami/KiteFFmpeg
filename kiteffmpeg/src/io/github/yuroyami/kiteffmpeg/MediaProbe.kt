@@ -202,23 +202,11 @@ public fun MediaSource.Companion.probe(
     options: Map<String, String> = emptyMap(),
 ): MediaProbe = probe(io, options, interrupt = null)
 
-private fun MediaSource.toProbe(): MediaProbe = MediaProbe(
-    formatName = formatName,
-    durationMicros = durationMicros,
-    startTimeMicros = startTimeMicros,
-    isSeekable = isSeekable,
-    bitrateBps = bitrateBps,
-    metadata = metadata,
-    chapters = chapters,
-    streams = streams,
-    programs = programs,
-    matroska = matroska,
-    durationOrigin = durationOrigin,
-    unusedOpenOptions = unusedOpenOptions,
-)
-
-/** What a [MediaProbe] of the same media holds. */
-internal fun AsyncMediaInfo.toProbe(): MediaProbe = MediaProbe(
+/**
+ * What this open source says about itself now, as the value that [MediaSource.Companion.probe] answers.
+ * It does not close the source, and a later change of the source does not change it.
+ */
+public fun MediaSource.toProbe(): MediaProbe = MediaProbe(
     formatName = formatName,
     durationMicros = durationMicros,
     startTimeMicros = startTimeMicros,

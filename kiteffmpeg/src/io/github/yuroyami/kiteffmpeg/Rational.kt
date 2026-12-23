@@ -156,12 +156,22 @@ public class Rational private constructor(public val num: Int, public val den: I
         }
 
         public val Zero    : Rational = Rational(0, 1)
-        public val Tb_us   : Rational = Rational(1, 1_000_000)
+
+        /** The time base of a clock that counts microseconds. */
+        public val Microseconds : Rational = Rational(1, 1_000_000)
+
+        /** The former name of [Microseconds]. */
+        @Suppress("ObjectPropertyName")
+        @Deprecated("Renamed to Microseconds.", ReplaceWith("Rational.Microseconds", "io.github.yuroyami.kiteffmpeg.Rational"))
+        public val Tb_us   : Rational get() = Microseconds
+
         public val Fps24   : Rational = Rational(24, 1)
         public val Fps25   : Rational = Rational(25, 1)
         public val Fps30   : Rational = Rational(30, 1)
+        public val Fps50   : Rational = Rational(50, 1)
         public val Fps60   : Rational = Rational(60, 1)
         public val Fps2997 : Rational = Rational(30_000, 1001)
+        public val Fps5994 : Rational = Rational(60_000, 1001)
         public val Fps2398 : Rational = Rational(24_000, 1001)
     }
 }

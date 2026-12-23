@@ -183,7 +183,7 @@ private class TranscodeRun(
 
     /** The picture on screen where the cut starts, for a video stream that is encoded again. */
     private val shownAtStart = video?.spec?.takeIf { startMicros > 0L }?.let { spec ->
-        ShownAtStart(startMicros, rescaleQ(1L, checkNotNull(spec.frameRate).inverse, Rational.Tb_us), ::atStart, trim)
+        ShownAtStart(startMicros, rescaleQ(1L, checkNotNull(spec.frameRate).inverse, Rational.Microseconds), ::atStart, trim)
     }
 
     /** The first picture past the end of the cut, and whether the read stopped there. */
@@ -442,7 +442,7 @@ private class FilterTimes {
     val moved: Boolean get() = abs(firstIn - firstOut) > ROUNDING_MICROS || abs(lastIn - lastOut) > ROUNDING_MICROS
 
     private fun micros(info: FrameInfo): Long =
-        if (info.hasPts) rescaleQ(info.pts, info.timeBase, Rational.Tb_us) else FrameInfo.NOPTS
+        if (info.hasPts) rescaleQ(info.pts, info.timeBase, Rational.Microseconds) else FrameInfo.NOPTS
 
     private companion object {
         const val ROUNDING_MICROS = 1_000L

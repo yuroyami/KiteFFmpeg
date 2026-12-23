@@ -215,7 +215,43 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         public val identity: FFmpegIdentity,
     ) : FFmpegError(0, identity.describe())
 
-    override fun toString(): String = "${this::class.simpleName}(code=$code, message=$message)"
+    override fun toString(): String = "$className(code=$code, message=$message)"
+
+    /** The name of the class as it is written here. A shrinker renames the class itself. */
+    private val className: String
+        get() = when (this) {
+            is FileNotFound -> "FileNotFound"
+            is PermissionDenied -> "PermissionDenied"
+            is InvalidData -> "InvalidData"
+            is InvalidArgument -> "InvalidArgument"
+            is EncoderNotFound -> "EncoderNotFound"
+            is EncoderUnavailable -> "EncoderUnavailable"
+            is DecoderNotFound -> "DecoderNotFound"
+            is DemuxerNotFound -> "DemuxerNotFound"
+            is MuxerNotFound -> "MuxerNotFound"
+            is FilterNotFound -> "FilterNotFound"
+            is ProtocolNotFound -> "ProtocolNotFound"
+            is StreamNotFound -> "StreamNotFound"
+            is OptionNotFound -> "OptionNotFound"
+            is InputsDiffer -> "InputsDiffer"
+            is Unsupported -> "Unsupported"
+            is EncoderProfileUnsupported -> "EncoderProfileUnsupported"
+            is OutOfMemory -> "OutOfMemory"
+            is EndOfFile -> "EndOfFile"
+            is Io -> "Io"
+            is TimedOut -> "TimedOut"
+            is ConnectionRefused -> "ConnectionRefused"
+            is ConnectionReset -> "ConnectionReset"
+            is External -> "External"
+            is Interrupted -> "Interrupted"
+            is ReadCancelled -> "ReadCancelled"
+            is SeekRefused -> "SeekRefused"
+            is HttpStatus -> "HttpStatus"
+            is StorageFull -> "StorageFull"
+            is AvError -> "AvError"
+            is Internal -> "Internal"
+            is IncompatibleFFmpegRuntime -> "IncompatibleFFmpegRuntime"
+        }
 
     /**
      * The same failure with [message] in place of this one's, of the same class and code. The

@@ -83,6 +83,28 @@ public class VideoInput(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         color: ColorInfo = this.color,
     ): VideoInput = VideoInput(width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, color)
+
+    /** Makes an input from what a stream declares. */
+    public companion object {
+        /**
+         * The input for the software-decoded frames of [stream]: their size, pixel format, clock, rate, pixel
+         * shape and colour. A stream with an unknown rate counts as 25 pictures a second. When the
+         * decoder gives something else, as after a change of size, build the graph from the
+         * [FrameInfo] of a frame instead.
+         *
+         * @throws IllegalArgumentException when [stream] is not a video stream
+         */
+        @Throws(IllegalArgumentException::class)
+        public fun of(stream: StreamInfo): VideoInput = TODO("declared, and not built yet")
+
+        /** The decoders of VP8 and VP9 add the alpha that a WebM keeps beside the picture. */
+        private fun StreamInfo.decodedPixelFormat(video: VideoStreamInfo): PixelFormat =
+            if (video.hasAlpha && (codec == CodecId.Vp8 || codec == CodecId.Vp9) && video.pixelFormat == PixelFormat.Yuv420p) {
+                PixelFormat("yuva420p")
+            } else {
+                video.pixelFormat
+            }
+    }
 }
 
 /** Per-input description for [FilterGraph.buildAudioMulti]. */
@@ -154,6 +176,19 @@ public class AudioInput(
         timeBase: Rational = this.timeBase,
         channelLayoutMask: Long? = this.channelLayoutMask,
     ): AudioInput = AudioInput(sampleRate, sampleFormat, channels, timeBase, channelLayoutMask, channelLayout)
+
+    /** Makes an input from what a stream declares. */
+    public companion object {
+        /**
+         * The input for the decoded frames of [stream]: their rate, sample format, channels and layout, and
+         * their clock. When the decoder gives something else, build the graph from the [FrameInfo] of a
+         * frame instead.
+         *
+         * @throws IllegalArgumentException when [stream] is not an audio stream
+         */
+        @Throws(IllegalArgumentException::class)
+        public fun of(stream: StreamInfo): AudioInput = TODO("declared, and not built yet")
+    }
 }
 
 /** What a [FilterGraph.feedInput] or [FilterGraph.flushInput] call produced, and what the graph needs next. */
@@ -618,6 +653,16 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             description, width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, GraphColor.of(inputColor),
         )
 
+        /**
+         * [buildVideo] for the frames of [input], which [VideoInput.of] reads from a stream. [description]
+         * is a plain chain, without the labels of [buildVideoMulti].
+         */
+        @Throws(FFmpegException::class)
+        public fun buildVideo(description: String, input: VideoInput): FilterGraph = buildVideo(
+            description, input.width, input.height, input.pixelFormat, input.timeBase, input.frameRate,
+            input.sampleAspectRatio, input.color,
+        )
+
         /** [buildVideo] for frames that declare [color], as a transcode's graph knows it (#214). */
         @Throws(FFmpegException::class)
         internal fun buildVideo(
@@ -682,6 +727,20 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                     )
                 }
             },
+        )
+
+        /** [buildAudio] for the frames of [input], which [AudioInput.of] reads from a stream. */
+        @Throws(FFmpegException::class)
+        public fun buildAudio(
+            description: String,
+            input: AudioInput,
+            outputSampleRate: Int = 0,
+            outputSampleFormat: SampleFormat = SampleFormat.None,
+            outputChannels: Int = 0,
+            outputChannelLayoutMask: Long? = null,
+        ): FilterGraph = buildAudio(
+            description, input.sampleRate, input.sampleFormat, input.channels, input.timeBase, outputSampleRate,
+            outputSampleFormat, outputChannels, input.channelLayoutMask, outputChannelLayoutMask, input.channelLayout,
         )
 
         @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)

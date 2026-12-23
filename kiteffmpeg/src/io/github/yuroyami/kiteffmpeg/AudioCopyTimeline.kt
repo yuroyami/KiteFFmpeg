@@ -8,8 +8,8 @@ import kotlin.math.abs
  * hide an encoder's priming and cover the samples before an MP4 edit list starts (#153).
  */
 internal fun audioShownMicros(time: Long, timeBase: Rational, skipSamples: Long, sampleRate: Int): Long {
-    val skipped = if (skipSamples > 0L) rescaleQ(skipSamples, Rational(1, sampleRate), Rational.Tb_us) else 0L
-    return rescaleQ(time, timeBase, Rational.Tb_us) + skipped
+    val skipped = if (skipSamples > 0L) rescaleQ(skipSamples, Rational(1, sampleRate), Rational.Microseconds) else 0L
+    return rescaleQ(time, timeBase, Rational.Microseconds) + skipped
 }
 
 /**
@@ -89,7 +89,7 @@ internal class AudioCopyTimeline(private val timeBase: Rational, private val sam
                 firstTime = time
                 val shown = audioShownMicros(time, timeBase, skipSamples, sampleRate)
                 val start = originMicros.coerceIn(shown - halfTickMicros, shown + halfTickMicros)
-                anchor = startsAt ?: (rescaleQ(start - originMicros, Rational.Tb_us, samples) - skipSamples)
+                anchor = startsAt ?: (rescaleQ(start - originMicros, Rational.Microseconds, samples) - skipSamples)
                 anchor
             }
             else -> {

@@ -53,7 +53,7 @@ public actual class CopyStream internal constructor(
 
     /** Where what this stream wrote ends, in microseconds from the start of the output. */
     internal val endMicros: Long
-        get() = if (timeline == null) shownUntil else rescaleQ(timeline.end, Rational(1, sampleRate), Rational.Tb_us)
+        get() = if (timeline == null) shownUntil else rescaleQ(timeline.end, Rational(1, sampleRate), Rational.Microseconds)
 
     /**
      * Places a clip that follows another one, before its first packet: [micros] moves its times, and its
@@ -168,14 +168,14 @@ public actual class CopyStream internal constructor(
             return audioShownMicros(time, sourceTimeBase, packet.skippedAtStart, sampleRate) + placedMicros
         }
         if (packet.isDiscard) return OutputOrigin.NOTHING
-        return rescaleQ(time, sourceTimeBase, Rational.Tb_us) + placedMicros
+        return rescaleQ(time, sourceTimeBase, Rational.Microseconds) + placedMicros
     }
 
     /** When [packet] decodes, in microseconds, or nothing when no time says. */
     private fun decodedMicros(packet: PacketHandle): Long {
         val dts = packet.dts
         val time = if (dts != FrameInfo.NOPTS) dts else packet.pts
-        return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Tb_us) + placedMicros
+        return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Microseconds) + placedMicros
     }
 
     /**
@@ -186,7 +186,7 @@ public actual class CopyStream internal constructor(
         val pts = packet.pts
         val dts = packet.dts
         if (baseTs == FrameInfo.NOPTS) {
-            baseTs = rescaleQ(sink.originMicros - placedMicros, Rational.Tb_us, sourceTimeBase)
+            baseTs = rescaleQ(sink.originMicros - placedMicros, Rational.Microseconds, sourceTimeBase)
         }
         // Before the stream time base is read below, because avformat_write_header may rewrite it.
         sink.ensureHeaderWritten()
@@ -224,8 +224,8 @@ public actual class CopyStream internal constructor(
             packet.dts = decoded
         }
         if (timeline == null && packet.pts != FrameInfo.NOPTS) {
-            val lasts = if (packet.duration > 0L) rescaleQ(packet.duration, outputTimeBase, Rational.Tb_us) else pictureMicros
-            shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Tb_us) + lasts)
+            val lasts = if (packet.duration > 0L) rescaleQ(packet.duration, outputTimeBase, Rational.Microseconds) else pictureMicros
+            shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Microseconds) + lasts)
         }
         sink.writePacket(packet)
     }
@@ -257,7 +257,7 @@ internal class SubtitleConversion(
     fun finish(endMicros: Long?): Unit = withPacket { converted ->
         while (converter.convert(null, converted) == SUBTITLE_CONVERTED) {
             if (converted.duration == 0L && endMicros != null) {
-                val end = rescaleQ(endMicros, Rational.Tb_us, output.sourceTimeBase)
+                val end = rescaleQ(endMicros, Rational.Microseconds, output.sourceTimeBase)
                 converted.duration = (end - converted.pts).coerceAtLeast(0)
             }
             output.writeCopyPacket(converted)

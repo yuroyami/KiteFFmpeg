@@ -22,14 +22,14 @@ internal class TrimWindow(
 
     /** When [info] shows, in microseconds from the start of the content. */
     fun relativeMicros(info: FrameInfo): Long =
-        rescaleQ(info.pts, info.timeBase, Rational.Tb_us) - contentStartMicros
+        rescaleQ(info.pts, info.timeBase, Rational.Microseconds) - contentStartMicros
 
     /** Where [info]'s first sample sits, counted in samples on the stream's own timeline. */
     private fun firstSample(info: FrameInfo): Long = rescaleQ(info.pts, info.timeBase, Rational(1, info.sampleRate))
 
     /** A bound in microseconds, moved onto the same sample grid as [firstSample]. */
     private fun sampleAt(relativeMicros: Long, sampleRate: Int): Long =
-        rescaleQ(relativeMicros + contentStartMicros, Rational.Tb_us, Rational(1, sampleRate))
+        rescaleQ(relativeMicros + contentStartMicros, Rational.Microseconds, Rational(1, sampleRate))
 
     /** True when [frame] starts at or after the end: nothing of it, and nothing after it, is kept. */
     fun isPastEnd(frame: Frame): Boolean {

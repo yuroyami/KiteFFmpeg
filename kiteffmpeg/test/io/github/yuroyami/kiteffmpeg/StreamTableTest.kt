@@ -26,7 +26,7 @@ class StreamTableTest {
             readStamp = { stamp },
             readCount = { entries.size },
             readEntry = { index -> entryReads++; entries[index] },
-            readPrograms = { streams -> programs.map { it.copy(streamIndexes = it.streamIndexes.filter { i -> i < streams.size }) } },
+            readPrograms = { streams -> programs.map { it.copy(streamIndices = it.streamIndices.filter { i -> i < streams.size }) } },
         )
     }
 
@@ -79,7 +79,7 @@ class StreamTableTest {
 
         assertEquals(listOf(1, 2), table.afterRead(1))
         assertEquals(listOf("mpeg4", "mp2", "mp3"), table.streams.map { it.codec.name })
-        assertEquals(listOf(0, 1, 2), table.programs.single().streamIndexes)
+        assertEquals(listOf(0, 1, 2), table.programs.single().streamIndices)
         assertSame(table.streams, table.takeStreamsChange())
         assertNull(table.takeStreamsChange(), "a change is taken once")
         assertEquals(table.programs, table.takeProgramsChange())

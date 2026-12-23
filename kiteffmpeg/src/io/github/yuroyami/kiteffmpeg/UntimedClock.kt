@@ -91,7 +91,7 @@ internal class CursorTime {
         return UntimedClock(stream.timeBase, stream.video?.frameRate) {
             when {
                 stream.disposition.attachedPicture -> atOrAfter(coverMicros, stream.timeBase)
-                known -> rescaleQ(contentStartMicros, Rational.Tb_us, stream.timeBase)
+                known -> rescaleQ(contentStartMicros, Rational.Microseconds, stream.timeBase)
                 else -> FrameInfo.NOPTS
             }
         }
@@ -100,6 +100,6 @@ internal class CursorTime {
 
 /** [micros] in [timeBase], rounded so that it is not before [micros], where a cut would drop it. */
 internal fun atOrAfter(micros: Long, timeBase: Rational): Long {
-    val time = rescaleQ(micros, Rational.Tb_us, timeBase)
-    return if (rescaleQ(time, timeBase, Rational.Tb_us) < micros) time + 1 else time
+    val time = rescaleQ(micros, Rational.Microseconds, timeBase)
+    return if (rescaleQ(time, timeBase, Rational.Microseconds) < micros) time + 1 else time
 }

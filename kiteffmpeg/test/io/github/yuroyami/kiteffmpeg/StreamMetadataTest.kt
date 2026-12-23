@@ -25,7 +25,8 @@ class StreamMetadataTest {
 
         assertEquals(Vp9ChromaSubsampling.Yuv420, Vp9ChromaSubsampling.fromCode(420))
         assertEquals(Vp9ChromaSubsampling.Yuv444, Vp9ChromaSubsampling.fromCode(444))
-        assertNull(Vp9ChromaSubsampling.fromCode(440))
+        assertEquals(Vp9ChromaSubsampling.Yuv440, Vp9ChromaSubsampling.fromCode(440))
+        assertNull(Vp9ChromaSubsampling.fromCode(411))
     }
 
     @Test

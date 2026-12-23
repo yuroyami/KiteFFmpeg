@@ -65,9 +65,8 @@ public class WebRgbaConverter : AutoCloseable {
      * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly
      *        width times height times four. An `ImageData.data` is the intended argument.
      * @return false when this frame cannot be drawn: it carries no picture, the RGBA format is not
-     *         in this build, the conversion failed, or [destination] is the wrong size. False is
-     *         not an error here. A renderer answers the engine's `present` with it, the schedule
-     *         counts a drop, and playback carries on, which is what the renderer contract asks for.
+     *         in this build, or the conversion failed. That is no error: skip the frame and draw the next one.
+     * @throws IllegalArgumentException when [destination] is not an array of that many bytes.
      */
     public fun copyInto(frame: Frame, destination: JsAny): Boolean {
         check(!closed) { "this WebRgbaConverter is closed" }
@@ -92,7 +91,8 @@ public class WebRgbaConverter : AutoCloseable {
      * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly [width]
      *        times [height] times four.
      * @return false when this frame cannot be drawn, as with [copyInto] without a size.
-     * @throws IllegalArgumentException when [width] or [height] is not positive.
+     * @throws IllegalArgumentException when [width] or [height] is not positive, or [destination] is
+     *         not an array of that many bytes.
      */
     public fun copyInto(frame: Frame, destination: JsAny, width: Int, height: Int): Boolean {
         check(!closed) { "this WebRgbaConverter is closed" }
@@ -111,7 +111,10 @@ public class WebRgbaConverter : AutoCloseable {
 
         val size = ffkmp_image_get_buffer_size(module, format, width, height, 1)
         if (size <= 0) return false
-        if (webByteLength(destination) != size) return false
+        val room = webByteLength(destination)
+        require(room == size) {
+            "an RGBA picture of ${width}x$height needs $size bytes, and the destination " + if (room < 0) "is no byte array" else "has $room"
+        }
 
         // The converted frame is a NEW frame owned here and freed on every path out, including the
         // failure ones. It is not the caller's to close and it must not outlive this call.

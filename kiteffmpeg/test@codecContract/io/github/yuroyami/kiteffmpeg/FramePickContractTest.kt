@@ -50,7 +50,7 @@ class FramePickContractTest {
     private suspend fun check(input: String, pick: FramePick, targets: List<Long>, expected: (Long) -> Picture) {
         suspend fun checkOne(way: String, target: Long, info: FrameInfo, startMicros: Long, pixels: ByteArray) {
             val wanted = expected(target)
-            assertEquals(wanted.micros, rescaleQ(info.pts, info.timeBase, Rational.Tb_us) - startMicros, "$way, $pick at $target")
+            assertEquals(wanted.micros, rescaleQ(info.pts, info.timeBase, Rational.Microseconds) - startMicros, "$way, $pick at $target")
             assertContentEquals(wanted.pixels, pixels, "$way, $pick at $target: the picture")
         }
         MediaSource.open(input).use { source ->

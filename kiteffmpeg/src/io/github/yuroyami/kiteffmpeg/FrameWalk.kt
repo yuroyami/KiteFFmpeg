@@ -316,7 +316,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     }
 
     /** Counts from the first time that a picture states, because nobody knows one before that. */
-    private fun clock() = UntimedClock(Rational.Tb_us, stream.video?.frameRate) { FrameInfo.NOPTS }
+    private fun clock() = UntimedClock(Rational.Microseconds, stream.video?.frameRate) { FrameInfo.NOPTS }
 
     private suspend fun skipAs(wanted: DecoderSkip) {
         if (!skips || wanted == skip) return

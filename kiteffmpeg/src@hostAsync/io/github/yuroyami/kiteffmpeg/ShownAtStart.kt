@@ -48,7 +48,7 @@ internal class ShownAtStart(
     }
 
     private fun endMicros(info: FrameInfo): Long =
-        trim.relativeMicros(info) + rescaleQ(info.duration, info.timeBase, Rational.Tb_us)
+        trim.relativeMicros(info) + rescaleQ(info.duration, info.timeBase, Rational.Microseconds)
 
     override fun close() {
         kept?.close()

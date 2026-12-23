@@ -234,11 +234,11 @@ the binary interface, and Kotlin forbids a second `copy` beside the generated on
 that may gain a field is a plain class, not a data class. These types are plain classes:
 
 - What a probe or a decoder reports: `StreamInfo`, `VideoStreamInfo`, `AudioStreamInfo`,
-  `FrameInfo`, `ColorInfo`, `Disposition`, `HdrMetadata`, `Stereo3D`, `MediaProbe`, `MediaInfo`,
-  `Program`, `Chapter`, `Subtitle`, `TranscodeProgress`, `RemuxProgress` and `Versions`.
+  `FrameInfo`, `ColorInfo`, `Disposition`, `HdrMetadata`, `Stereo3D`, `MediaProbe`,
+  `Program`, `Chapter`, `Subtitle`, `TranscodeProgress` and `RemuxProgress`.
 - What a caller passes in: `DemuxOptions`, `DecoderOptions`, `VideoEncoderSpec`,
-  `AudioEncoderSpec`, `VideoEncoderTuning`, `AudioEncoderTuning`, `VideoInput`, `AudioInput` and
-  `AudioSpec`.
+  `AudioEncoderSpec`, `VideoEncoderTuning`, `AudioEncoderTuning`, `VideoInput`, `AudioInput`,
+  `AudioSpec`, `TrackSelector`, `LoudnessMeasurement` and the steps of the filter DSL, such as `Scale`.
 
 Each of these classes has the following shape:
 
@@ -261,8 +261,8 @@ changes: the old `copy` gains the `synthetic` flag, because Kotlin compiles a hi
 way. Compiled callers still link to a synthetic method, so the change is not a break.
 
 Small values that a specification fixes stay data classes: the Dolby Vision and Matroska records,
-the HDR mastering records, `SphericalMapping`, `VideoCrop`, `Vp9CodecInfo`, the filter nodes of the
-filter DSL and the small result types such as `FFmpegLogLine`. A new public type follows the same
+the HDR mastering records, `SphericalMapping`, `VideoCrop`, `Vp9CodecInfo`, the
+`FilterChain` and the `Raw` step of the filter DSL, and the small result types such as `FFmpegLogLine`. A new public type follows the same
 split.
 
 ## Reporting issues

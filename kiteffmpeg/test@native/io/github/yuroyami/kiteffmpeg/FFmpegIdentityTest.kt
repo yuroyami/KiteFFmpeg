@@ -67,7 +67,7 @@ class FFmpegIdentityTest {
             identity.libraries.map { it.name },
         )
         for (library in identity.libraries) {
-            assertEquals("ok", library.verdict, library.toString())
+            assertEquals(LibraryCompatibility.Compatible, library.compatibility, library.toString())
             assertEquals(library.headerVersion, library.runtimeVersion, library.name)
             assertTrue(
                 Regex("""\d+\.\d+\.\d+""").matches(library.headerVersion),
@@ -116,6 +116,7 @@ class FFmpegIdentityTest {
         assertEquals(decodePackedVersion(kc_abi_version()).substringBeforeLast('.'), identity.cAbiVersion)
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun versionsCarriesBothColumns() {
         val versions = FFmpeg.versions
@@ -163,7 +164,7 @@ class FFmpegIdentityTest {
             assertFalse(identity.isAcceptable)
             assertEquals(KC_STATUS_MAJOR_MISMATCH, identity.status)
             assertEquals(listOf("libavutil"), identity.problems.map { it.name })
-            assertEquals("major mismatch", identity.libraries[KC_LIB_AVUTIL].verdict)
+            assertEquals(LibraryCompatibility.MajorMismatch, identity.libraries[KC_LIB_AVUTIL].compatibility)
 
             val error = FFmpegError.IncompatibleFFmpegRuntime(identity)
             // Its own category, catchable, and never confusable with a media error or an internal bug.

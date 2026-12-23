@@ -37,10 +37,10 @@ internal class ContinuousClock {
     fun shiftFor(stream: StreamInfo, dts: Long, duration: Long): Long {
         val micros = when {
             dts == FrameInfo.NOPTS || !stream.type.isAv || stream.disposition.attachedPicture -> null
-            else -> rescaleQ(dts, stream.timeBase, Rational.Tb_us)
+            else -> rescaleQ(dts, stream.timeBase, Rational.Microseconds)
         }
         val used = if (micros == null) lanes[stream.index]?.offset ?: offset else place(stream, micros, duration)
-        return rescaleQ(used, Rational.Tb_us, stream.timeBase)
+        return rescaleQ(used, Rational.Microseconds, stream.timeBase)
     }
 
     private fun place(stream: StreamInfo, micros: Long, duration: Long): Long {
@@ -64,7 +64,7 @@ internal class ContinuousClock {
     }
 
     private fun lengthMicros(stream: StreamInfo, duration: Long): Long {
-        if (duration > 0L) return rescaleQ(duration, stream.timeBase, Rational.Tb_us)
+        if (duration > 0L) return rescaleQ(duration, stream.timeBase, Rational.Microseconds)
         val rate = stream.video?.frameRate.knownRate() ?: return 0L
         return 1_000_000L * rate.den / rate.num
     }

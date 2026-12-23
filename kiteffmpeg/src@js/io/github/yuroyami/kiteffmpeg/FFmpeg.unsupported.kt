@@ -3,6 +3,10 @@ package io.github.yuroyami.kiteffmpeg
 public actual object FFmpeg {
     public actual val buildConfiguration: String = "unavailable (placeholder backend)"
 
+    public actual val libraryVersion: String get() = KITEFFMPEG_VERSION
+
+    @Deprecated("identity.libraries holds the same numbers.", ReplaceWith("identity"))
+    @Suppress("DEPRECATION")
     public actual val versions: Versions = versionsFrom(placeholderUnavailableIdentity)
 
     public actual val identity: FFmpegIdentity = placeholderUnavailableIdentity

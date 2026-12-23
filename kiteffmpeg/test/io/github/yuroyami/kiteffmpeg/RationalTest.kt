@@ -36,7 +36,7 @@ class RationalTest {
         // A pts value in 1/90000 tick-space converted with a microsecond time-base:
         // scalar * num would overflow if computed before dividing by den.
         val pts = 4_000_000_000L  // > Int.MAX, plausible large tick count
-        assertEquals(4_000_000_000L / 1_000_000, Rational.Tb_us * pts)
+        assertEquals(4_000_000_000L / 1_000_000, Rational.Microseconds * pts)
         // Exactness when den divides scalar after gcd reduction.
         assertEquals(2_000L, Rational(1, 2) * 4_000L)
     }

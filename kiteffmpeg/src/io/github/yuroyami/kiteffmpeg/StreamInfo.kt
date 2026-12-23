@@ -146,7 +146,7 @@ public class StreamInfo(
     }
 
     override fun toString(): String =
-        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=$codecExtradata, codecProfile=$codecProfile, mirrored=$mirrored, containerId=$containerId, declaredFrameCount=$declaredFrameCount)"
+        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=${codecExtradata?.let { "${it.size} bytes" }}, codecProfile=$codecProfile, mirrored=$mirrored, containerId=$containerId, declaredFrameCount=$declaredFrameCount)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -453,9 +453,12 @@ public enum class Vp9BitDepth(public val bits: Int) {
 
 /** VP9 chroma plane resolution. Chroma siting remains in [ColorInfo.chromaLocation]. */
 public enum class Vp9ChromaSubsampling(public val code: Int) {
+    /** VP9 has no monochrome pictures, so no file gives this. */
+    @Deprecated("VP9 has no monochrome pictures, so no file gives this.")
     Monochrome(400),
     Yuv420(420),
     Yuv422(422),
+    Yuv440(440),
     Yuv444(444),
     ;
 

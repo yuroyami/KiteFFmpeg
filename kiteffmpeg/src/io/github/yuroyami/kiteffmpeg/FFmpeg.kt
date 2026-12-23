@@ -13,7 +13,12 @@ public expect object FFmpeg {
     /** Comma-separated configure flags the bound FFmpeg was built with. */
     public val buildConfiguration: String
 
-    /** Per-library version triplets, useful for compatibility checks. */
+    /** The version of KiteFFmpeg itself, such as `0.8.0`. [FFmpegIdentity.describe] prints it first. */
+    public val libraryVersion: String
+
+    /** Per-library version triplets, which [identity] also holds. */
+    @Deprecated("identity.libraries holds the same numbers.", ReplaceWith("identity"))
+    @Suppress("DEPRECATION")
     public val versions: Versions
 
     /**
@@ -73,7 +78,8 @@ public expect object FFmpeg {
      * - a decoder or an encoder: the codec context;
      * - a filter: the filter context;
      * - a bitstream filter: the bitstream filter context;
-     * - a protocol: none, because FFmpeg has no public context table for protocols.
+     * - a protocol: none, because FFmpeg has no public context table for protocols;
+     * - a hardware device: none, and it has no private options either.
      *
      * Only the context options that apply to the component are listed: reading options for a
      * demuxer and a decoder, writing options for a muxer and an encoder, and for a decoder or an
@@ -223,6 +229,9 @@ public expect object FFmpeg {
     public suspend fun createAsyncRuntime(): AsyncMediaRuntime
 }
 
+/** The version that this source publishes as. A JVM test holds it to `library.module-template.yaml`. */
+internal const val KITEFFMPEG_VERSION: String = "0.8.0"
+
 /** The C layer's code for [kind], a KC_COMPONENT_* value. */
 internal fun componentCode(kind: FFmpegComponent): Int = when (kind) {
     FFmpegComponent.Decoders -> 0
@@ -232,6 +241,8 @@ internal fun componentCode(kind: FFmpegComponent): Int = when (kind) {
     FFmpegComponent.Filters -> 4
     FFmpegComponent.InputProtocols -> 5
     FFmpegComponent.BitstreamFilters -> 6
+    FFmpegComponent.OutputProtocols -> 7
+    FFmpegComponent.HardwareDevices -> 8
 }
 
 /** The newline-separated list the C layer writes, as a sorted list of names. */
@@ -259,6 +270,16 @@ public enum class FFmpegComponent {
 
     /** Bitstream filters, such as `h264_mp4toannexb`. */
     BitstreamFilters,
+
+    /** Protocols FFmpeg can write to, such as `file` and `http`. */
+    OutputProtocols,
+
+    /**
+     * The kinds of hardware device that the build can create, such as `videotoolbox` and `cuda`. A
+     * [HardwareAccel] has one of these names. The build says so and not the machine, so opening one can still
+     * fail. They have no options of their own.
+     */
+    HardwareDevices,
 }
 
 /**
@@ -268,6 +289,8 @@ public enum class FFmpegComponent {
  * are what the linked runtime answers today. Two columns and not one, because a single column cannot
  * express the failure that matters: the two disagreeing while every symbol still resolves.
  */
+@Deprecated("FFmpegIdentity.libraries holds the same numbers.", ReplaceWith("FFmpegIdentity", "io.github.yuroyami.kiteffmpeg.FFmpegIdentity"))
+@Suppress("DEPRECATION")
 public class Versions(
     public val avutil:     String,
     public val avcodec:    String,
@@ -395,11 +418,12 @@ public class FFmpegIdentity(
     /** True when KiteFFmpeg is willing to run against this runtime. */
     public val isAcceptable: Boolean get() = status == 0
 
-    /** Every row whose verdict is not `ok`. Empty on a healthy runtime. */
+    /** Every row that is not [LibraryCompatibility.Compatible]. Empty on a healthy runtime. */
     public val problems: List<FFmpegLibraryIdentity> get() = libraries.filter { !it.isOk }
 
     /** The whole report as one multi-line block, which is what an exception message and a bug report want. */
     public fun describe(): String = buildString {
+        appendLine("KiteFFmpeg $KITEFFMPEG_VERSION")
         append("FFmpeg identity: ")
         append(if (isAcceptable) "acceptable" else "REJECTED")
         append(" (status=").append(status).append(')')
@@ -408,7 +432,7 @@ public class FFmpegIdentity(
         appendLine("  built for FFmpeg $buildFFmpegRef, $buildLicenseFlavour flavour, from $buildProvisioningDir")
         appendLine("  runtime $runtimeVersionInfo, licence \"$runtimeLicense\", KiteFFmpeg C ABI $cAbiVersion")
         for (library in libraries) {
-            appendLine("  ${library.name}: headers ${library.headerVersion}, runtime ${library.runtimeVersion}, ${library.verdict}")
+            appendLine("  ${library.name}: headers ${library.headerVersion}, runtime ${library.runtimeVersion}, ${library.compatibility.text}")
         }
         append("  configure lines ")
         appendLine(if (configurationsAgree) "agree" else "DISAGREE: ${configurationsDisagreed.joinToString()}")
@@ -428,9 +452,29 @@ public class FFmpegLibraryIdentity(
     public val runtimeMajor: Int,
     public val runtimeMinor: Int,
     public val runtimeMicro: Int,
-    /** `ok`, `major mismatch`, `runtime older than headers`, `micro older than headers` or `configuration disagrees`. */
-    public val verdict: String,
+    /** How the two columns compare. */
+    public val compatibility: LibraryCompatibility,
 ) {
+    /** The constructor with the verdict as text. */
+    @Deprecated("Use the constructor with a LibraryCompatibility.")
+    public constructor(
+        name: String,
+        headerMajor: Int,
+        headerMinor: Int,
+        headerMicro: Int,
+        runtimeMajor: Int,
+        runtimeMinor: Int,
+        runtimeMicro: Int,
+        verdict: String,
+    ) : this(
+        name, headerMajor, headerMinor, headerMicro, runtimeMajor, runtimeMinor, runtimeMicro,
+        LibraryCompatibility.ofText(verdict),
+    )
+
+    /** [compatibility] as text: `ok` for [LibraryCompatibility.Compatible]. */
+    @Deprecated("Compare the enum in compatibility.", ReplaceWith("compatibility"))
+    public val verdict: String get() = compatibility.text
+
     /** What the headers said, as `major.minor.micro`. */
     public val headerVersion: String get() = "$headerMajor.$headerMinor.$headerMicro"
 
@@ -438,12 +482,39 @@ public class FFmpegLibraryIdentity(
     public val runtimeVersion: String get() = "$runtimeMajor.$runtimeMinor.$runtimeMicro"
 
     /** True when this library's two columns are compatible. */
-    public val isOk: Boolean get() = verdict == "ok"
+    public val isOk: Boolean get() = compatibility == LibraryCompatibility.Compatible
 
-    override fun toString(): String = "$name(headers=$headerVersion, runtime=$runtimeVersion, $verdict)"
+    override fun toString(): String = "$name(headers=$headerVersion, runtime=$runtimeVersion, ${compatibility.text})"
 }
 
-/** Both version columns of [identity], flattened into the legacy [Versions] view. */
+/** How the headers that KiteFFmpeg was compiled against and the FFmpeg library that it runs on compare. */
+public enum class LibraryCompatibility(internal val text: String) {
+    Compatible("ok"),
+
+    /** Another major version, where the fields of a struct can lie elsewhere. */
+    MajorMismatch("major mismatch"),
+
+    /** The same major version, and a library older than the headers. */
+    RuntimeOlder("runtime older than headers"),
+
+    /** The same major and minor version, and an older micro version. */
+    MicroOlder("micro older than headers"),
+
+    /** Another configure line than that of libavutil, so the libraries come from two builds. */
+    ConfigurationDisagrees("configuration disagrees"),
+
+    /** Nothing was compared. The placeholder backend has no FFmpeg. */
+    Unknown("unknown"),
+    ;
+
+    internal companion object {
+        /** The entry that the C layer names [text]. */
+        fun ofText(text: String): LibraryCompatibility = entries.firstOrNull { it.text == text } ?: Unknown
+    }
+}
+
+/** Both version columns of [identity], flattened into the former [Versions] view. */
+@Suppress("DEPRECATION")
 internal fun versionsFrom(identity: FFmpegIdentity): Versions = Versions(
     avutil = identity.libraries[0].runtimeVersion,
     avcodec = identity.libraries[1].runtimeVersion,

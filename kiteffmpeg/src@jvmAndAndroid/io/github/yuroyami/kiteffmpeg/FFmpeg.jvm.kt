@@ -7,6 +7,10 @@ public actual object FFmpeg {
             return Internals.configuration
         }
 
+    public actual val libraryVersion: String get() = KITEFFMPEG_VERSION
+
+    @Deprecated("identity.libraries holds the same numbers.", ReplaceWith("identity"))
+    @Suppress("DEPRECATION")
     public actual val versions: Versions
         get() {
             Internals.requireCompatible()

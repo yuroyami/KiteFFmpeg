@@ -67,7 +67,7 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
         url: String? = null,
         mimeType: String? = null,
         nestedOpener: AsyncMediaByteOpener? = null,
-    ): MediaProbe = open(io, options, interrupt, url, mimeType, nestedOpener).useAsync { it.info.toProbe() }
+    ): MediaProbe = open(io, options, interrupt, url, mimeType, nestedOpener).useAsync { it.info.probe }
 
     /**
      * Stops every source, waits for the work in the lane, then closes every handle and source.
@@ -80,25 +80,37 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
 }
 
 /**
- * What a container says about itself, as one snapshot. It never changes: an operation that
- * changes the container publishes a new snapshot in [AsyncMediaSource.info].
+ * What a container says about itself, as one snapshot: a [MediaProbe] and the streams to play. It
+ * never changes: an operation that changes the container publishes a new snapshot in
+ * [AsyncMediaSource.info].
  */
 public class AsyncMediaInfo internal constructor(
-    public val streams: List<StreamInfo>,
-    public val durationMicros: Long?,
-    public val durationOrigin: DurationOrigin?,
-    public val formatName: String,
-    public val metadata: Map<String, String>,
-    public val chapters: List<Chapter>,
-    public val matroska: MatroskaSegment?,
-    public val programs: List<Program>,
-    public val unusedOpenOptions: List<String>,
-    public val bitrateBps: Long?,
-    public val startTimeMicros: Long,
-    public val isSeekable: Boolean,
+    /** Everything that a [MediaSource.Companion.probe] of the same media answers. */
+    public val probe: MediaProbe,
+    /** The stream that [MediaProbe.primaryVideo] of [probe] names. */
     public val primaryVideo: StreamInfo?,
+    /** The stream that [MediaProbe.primaryAudio] of [probe] names. */
     public val primaryAudio: StreamInfo?,
-)
+) {
+    public val streams: List<StreamInfo> get() = probe.streams
+    public val durationMicros: Long? get() = probe.durationMicros
+    public val durationOrigin: DurationOrigin? get() = probe.durationOrigin
+    public val formatName: String get() = probe.formatName
+    public val metadata: Map<String, String> get() = probe.metadata
+    public val chapters: List<Chapter> get() = probe.chapters
+    public val matroska: MatroskaSegment? get() = probe.matroska
+    public val programs: List<Program> get() = probe.programs
+    public val unusedOpenOptions: List<String> get() = probe.unusedOpenOptions
+    public val bitrateBps: Long? get() = probe.bitrateBps
+    public val startTimeMicros: Long get() = probe.startTimeMicros
+    public val isSeekable: Boolean get() = probe.isSeekable
+
+    override fun equals(other: Any?): Boolean = this === other || other is AsyncMediaInfo && probe == other.probe
+
+    override fun hashCode(): Int = probe.hashCode()
+
+    override fun toString(): String = "AsyncMediaInfo(probe=$probe)"
+}
 
 /**
  * Reads [source] into a snapshot, with the lane held. What cannot change after the open comes
@@ -108,21 +120,24 @@ internal fun captureInfo(source: MediaSource, previous: AsyncMediaInfo?): AsyncM
     val streams = source.streams
     val programs = source.programs
     val sameTracks = previous != null && previous.streams === streams && previous.programs === programs
-    return AsyncMediaInfo(
-        streams = streams,
-        durationMicros = source.durationMicros,
-        durationOrigin = source.durationOrigin,
+    val probe = MediaProbe(
         formatName = previous?.formatName ?: source.formatName,
-        metadata = source.metadata,
-        chapters = previous?.chapters ?: source.chapters,
-        matroska = if (previous != null) previous.matroska else source.matroska,
-        programs = programs,
-        unusedOpenOptions = previous?.unusedOpenOptions ?: source.unusedOpenOptions,
-        bitrateBps = source.bitrateBps,
+        durationMicros = source.durationMicros,
         startTimeMicros = source.startTimeMicros,
         isSeekable = source.isSeekable,
-        primaryVideo = if (sameTracks) previous.primaryVideo else source.primaryVideo,
-        primaryAudio = if (sameTracks) previous.primaryAudio else source.primaryAudio,
+        bitrateBps = source.bitrateBps,
+        metadata = source.metadata,
+        chapters = previous?.chapters ?: source.chapters,
+        streams = streams,
+        programs = programs,
+        matroska = if (previous != null) previous.matroska else source.matroska,
+        durationOrigin = source.durationOrigin,
+        unusedOpenOptions = previous?.unusedOpenOptions ?: source.unusedOpenOptions,
+    )
+    return AsyncMediaInfo(
+        probe = probe,
+        primaryVideo = if (sameTracks) previous.primaryVideo else probe.primaryVideo,
+        primaryAudio = if (sameTracks) previous.primaryAudio else probe.primaryAudio,
     )
 }
 
@@ -455,16 +470,16 @@ public class AsyncMediaSource internal constructor(
     }
 
     /** Sets what the reads, the decode flows and the frame extractions started after this call do with damaged data. */
-    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
-    public suspend fun setCorruptData(value: CorruptData) {
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun setCorruptData(value: CorruptData) {
         requireOpen()
         policy = value
         source.corruptData = value
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
-    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
-    public suspend fun resetCorruptDataSkipped() {
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun resetCorruptDataSkipped() {
         requireOpen()
         synchronized(countLock) {
             skipped = 0L

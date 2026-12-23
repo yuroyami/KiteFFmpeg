@@ -231,7 +231,7 @@ class TrackSelectorTest {
         assertEquals(english, TrackSelector(listOf("jpn")).selectAudio(listOf(describedJapanese, english)))
     }
 
-    private fun program(id: Int, vararg streams: Int) = Program(id = id, number = id, streamIndexes = streams.toList())
+    private fun program(id: Int, vararg streams: Int) = Program(id = id, number = id, streamIndices = streams.toList())
 
     @Test
     fun aPreferredLanguageNeverTakesTheSoundOfAnotherProgramme() {

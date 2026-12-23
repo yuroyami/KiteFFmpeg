@@ -46,8 +46,9 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
      * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly width
      *        times height times four. An `ImageData.data` is the intended argument.
      * @return false when this frame cannot be drawn: it carries no picture, the RGBA format is not
-     *         in the module, the conversion failed, or [destination] is the wrong size. False is
-     *         not an error here, as with [WebRgbaConverter.copyInto].
+     *         in the module, or the conversion failed. False is not an error here, as with
+     *         [WebRgbaConverter.copyInto].
+     * @throws IllegalArgumentException when [destination] is not an array of that many bytes.
      * @throws IllegalStateException when this converter or the runtime is closed.
      */
     public suspend fun copyInto(frame: AsyncFrame, destination: JsAny): Boolean {
@@ -62,7 +63,8 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
      * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly [width]
      *        times [height] times four.
      * @return false when this frame cannot be drawn.
-     * @throws IllegalArgumentException when [width] or [height] is not positive.
+     * @throws IllegalArgumentException when [width] or [height] is not positive, or [destination] is
+     *         not an array of that many bytes.
      * @throws IllegalStateException when this converter or the runtime is closed.
      */
     public suspend fun copyInto(frame: AsyncFrame, destination: JsAny, width: Int, height: Int): Boolean {

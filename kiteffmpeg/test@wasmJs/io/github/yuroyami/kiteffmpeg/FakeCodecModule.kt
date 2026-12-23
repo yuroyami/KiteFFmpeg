@@ -44,10 +44,10 @@ import kotlin.js.JsAny
             return p;
         };
         const libs = ["libavutil", "libavcodec", "libavformat", "libavfilter", "libswscale", "libswresample"].map(cstr);
-        const verdicts = ["ok", "header_newer", "runtime_newer", "incompatible"].map(cstr);
+        const verdicts = ["ok", "major mismatch", "runtime older than headers", "micro older than headers"].map(cstr);
         const stage = malloc(2176);
         // A scripted build, one list per KC_COMPONENT_* kind, deliberately out of order.
-        const components = [["libdav1d", "h264", "aac"], ["aac"], ["mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm"], [], ["scale"], ["file"], ["null"]];
+        const components = [["libdav1d", "h264", "aac"], ["aac"], ["mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm"], [], ["scale"], ["file"], ["null"], ["file"], []];
         return {
             HEAPU8: HEAPU8,
             HEAP32: HEAP32,

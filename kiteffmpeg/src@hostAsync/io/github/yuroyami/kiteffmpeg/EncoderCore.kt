@@ -132,7 +132,7 @@ internal class EncoderCore(
      */
     val outputMicros: Long
         get() = if (lastPts == Long.MIN_VALUE) 0
-        else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
+        else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Microseconds) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
 
     /** The output times that a keyframe is still to be put at, in microseconds, first to last (#441). */
     private val keyframesDue = ArrayDeque<Long>()
@@ -145,7 +145,7 @@ internal class EncoderCore(
     /** Whether the frame that was just stamped is the first one at or after a time that a keyframe is due. */
     private fun keyframeDue(): Boolean {
         if (keyframesDue.isEmpty()) return false
-        val at = rescaleQ(lastPts, codecTimeBase, Rational.Tb_us) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
+        val at = rescaleQ(lastPts, codecTimeBase, Rational.Microseconds) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
         var due = false
         while (keyframesDue.isNotEmpty() && keyframesDue.first() <= at) {
             keyframesDue.removeFirst()
@@ -288,19 +288,19 @@ internal class EncoderCore(
         } else {
             val rescaled = rescaleQ(raw, info.timeBase, codecTimeBase)
             if (basePts == Long.MIN_VALUE) {
-                val rawMicros = rescaleQ(raw, info.timeBase, Rational.Tb_us)
+                val rawMicros = rescaleQ(raw, info.timeBase, Rational.Microseconds)
                 if (lastPts == Long.MIN_VALUE) {
                     baseMicros = rawMicros
                     basePts = rescaled
                 } else {
                     // The frames before had no time and took the output's zero.
-                    basePts = rescaleQ(sink.claimBaseMicros(rawMicros), Rational.Tb_us, codecTimeBase)
+                    basePts = rescaleQ(sink.claimBaseMicros(rawMicros), Rational.Microseconds, codecTimeBase)
                 }
             }
             rescaled - basePts
         }
         if (!originDecided) {
-            val shown = if (raw == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(raw, info.timeBase, Rational.Tb_us)
+            val shown = if (raw == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(raw, info.timeBase, Rational.Microseconds)
             originDecided = sink.noteFrame(lane, shown)
         }
         // Force strictly increasing output. The step matters: the codec time-base is 1/sample_rate
@@ -393,7 +393,7 @@ internal class EncoderCore(
         // which avformat_write_header may have rewritten; read it fresh each pass.
         val outputTimeBase = stream.timeBase
         packet.rescale(codecTimeBase, outputTimeBase)
-        val shift = baseMicros?.let { rescaleQ(it - sink.originMicros, Rational.Tb_us, outputTimeBase) } ?: 0L
+        val shift = baseMicros?.let { rescaleQ(it - sink.originMicros, Rational.Microseconds, outputTimeBase) } ?: 0L
         packet.shift(shift)
         sink.writePacket(packet)
     }

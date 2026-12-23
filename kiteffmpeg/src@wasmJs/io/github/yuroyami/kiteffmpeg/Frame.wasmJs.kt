@@ -451,7 +451,7 @@ public actual class Frame internal constructor(
                     ffkmp_frame_free(m, frame)
                     throw failure
                 }
-                return Frame(frame, streamIndex = -1, type, Rational.Tb_us)
+                return Frame(frame, streamIndex = -1, type, Rational.Microseconds)
             } finally {
                 wasmFree(m, staged)
             }

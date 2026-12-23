@@ -24,7 +24,7 @@ internal val placeholderUnavailableIdentity: FFmpegIdentity = FFmpegIdentity(
             runtimeMajor = 0,
             runtimeMinor = 0,
             runtimeMicro = 0,
-            verdict = "platform unavailable",
+            compatibility = LibraryCompatibility.Unknown,
         )
     },
     configurationsAgree = true,

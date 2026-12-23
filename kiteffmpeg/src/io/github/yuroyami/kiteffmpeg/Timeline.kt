@@ -24,4 +24,4 @@ public fun AsyncMediaSource.positionMicros(frame: AsyncFrame): Long? =
 public fun AsyncMediaSource.positionMicros(chapter: Chapter): Long = chapter.startMicros - info.startTimeMicros
 
 private fun relativeMicros(frame: FrameInfo, startMicros: Long): Long? =
-    if (frame.hasPts) rescaleQ(frame.pts, frame.timeBase, Rational.Tb_us) - startMicros else null
+    if (frame.hasPts) rescaleQ(frame.pts, frame.timeBase, Rational.Microseconds) - startMicros else null

@@ -242,7 +242,7 @@ public actual class Frame internal constructor(
                 check0(Internals.frameSetColor(token, color.withoutGuesses().encoderValues()), "the colour of a frame")
                 check0(Internals.frameSetSar(token, sampleAspectRatio), "the sample aspect ratio of a frame")
                 Internals.frameSetPts(token, ptsMicros)
-                return Frame(token, true, -1, MediaType.Video, Rational.Tb_us)
+                return Frame(token, true, -1, MediaType.Video, Rational.Microseconds)
             } catch (error: Throwable) {
                 Internals.frameFree(token)
                 throw error
@@ -278,7 +278,7 @@ public actual class Frame internal constructor(
                     "frame_fill_audio (need $sampleCount ${sampleFormat.name} samples x $channels ch)",
                 )
                 Internals.frameSetPts(token, ptsMicros)
-                return Frame(token, true, -1, MediaType.Audio, Rational.Tb_us)
+                return Frame(token, true, -1, MediaType.Audio, Rational.Microseconds)
             } catch (error: Throwable) {
                 Internals.frameFree(token)
                 throw error
@@ -291,7 +291,7 @@ internal object FrameOps {
     fun acquire(
         streamIndex: Int = -1,
         streamType: MediaType = MediaType.Video,
-        timeBase: Rational = Rational.Tb_us,
+        timeBase: Rational = Rational.Microseconds,
     ): Frame = Frame(Internals.frameAlloc(), true, streamIndex, streamType, timeBase)
 
     fun wrap(token: Long, streamIndex: Int, streamType: MediaType, timeBase: Rational): Frame =

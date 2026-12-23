@@ -42,11 +42,11 @@ public actual class Packet internal constructor(
     public actual val captureTimeMicros: Long? get() = locked { Internals.packetCaptureTime(it) }.takeIf { it != FrameInfo.NOPTS }
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS
     public actual val ptsMicros: Long?
-        get() = if (hasPts) Internals.rescaleQ(pts, timeBase, Rational.Tb_us) else null
+        get() = if (hasPts) Internals.rescaleQ(pts, timeBase, Rational.Microseconds) else null
     public actual val dtsMicros: Long?
-        get() = dts.takeIf { it != FrameInfo.NOPTS }?.let { Internals.rescaleQ(it, timeBase, Rational.Tb_us) }
+        get() = dts.takeIf { it != FrameInfo.NOPTS }?.let { Internals.rescaleQ(it, timeBase, Rational.Microseconds) }
     public actual val durationMicros: Long?
-        get() = duration.takeIf { it > 0L }?.let { Internals.rescaleQ(it, timeBase, Rational.Tb_us) }
+        get() = duration.takeIf { it > 0L }?.let { Internals.rescaleQ(it, timeBase, Rational.Microseconds) }
 
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class, IllegalStateException::class)

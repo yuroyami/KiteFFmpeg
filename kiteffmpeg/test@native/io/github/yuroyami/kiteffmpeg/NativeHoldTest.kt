@@ -45,7 +45,7 @@ class NativeHoldTest {
     private fun makeAndDrop(count: Int) {
         repeat(count) { i ->
             val frame = Frame.ofVideo(ByteArray(16 * 16 * 3 / 2), 16, 16, PixelFormat.Yuv420p, i.toLong())
-            val packet = Packet(checkNotNull(ffkmp_packet_alloc()), Rational.Tb_us)
+            val packet = Packet(checkNotNull(ffkmp_packet_alloc()), Rational.Microseconds)
             if (i % 2 == 0) {
                 frame.close()
                 frame.close()

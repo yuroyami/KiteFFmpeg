@@ -48,7 +48,7 @@ public actual class Resampler @Throws(FFmpegException::class) actual constructor
             return null
         }
         Internals.frameSetPts(out, timeline.stamp(samples))
-        return Frame(out, true, -1, MediaType.Audio, Rational.Tb_us)
+        return Frame(out, true, -1, MediaType.Audio, Rational.Microseconds)
     }
 
     actual override fun close() {

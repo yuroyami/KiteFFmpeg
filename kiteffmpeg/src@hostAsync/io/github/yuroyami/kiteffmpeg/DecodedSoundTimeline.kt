@@ -24,11 +24,11 @@ internal class DecodedSoundTimeline {
             timeline = AudioCopyTimeline(info.timeBase, info.sampleRate)
             count = timeline
             sampleRate = info.sampleRate
-            startMicros = rescaleQ(info.pts, info.timeBase, Rational.Tb_us)
+            startMicros = rescaleQ(info.pts, info.timeBase, Rational.Microseconds)
         }
         val samples = Rational(1, info.sampleRate)
         val position = timeline.place(info.pts, skipSamples = 0L, info.sampleCount, duration = 0L, startMicros)
         if (position == AudioCopyTimeline.NOTHING) return frame
-        return frame.use { it.copyAt(rescaleQ(startMicros, Rational.Tb_us, samples) + position, samples) }
+        return frame.use { it.copyAt(rescaleQ(startMicros, Rational.Microseconds, samples) + position, samples) }
     }
 }
