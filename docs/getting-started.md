@@ -66,15 +66,15 @@ that answers later, such as a Fetch response.
 
 ## Probe what your build can do
 
-The `FFmpeg` object reports the linked library versions and tells you which encoders, decoders and
-filters this build has:
+The `FFmpeg` object reports its own version and those of the linked libraries, and tells you which
+encoders, decoders and filters this build has:
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 
 fun printCapabilities() {
-    val v = FFmpeg.versions
-    println("avcodec ${v.avcodec}, avformat ${v.avformat}, avfilter ${v.avfilter}")
+    println("KiteFFmpeg ${FFmpeg.libraryVersion}")
+    for (library in FFmpeg.identity.libraries) println("${library.name} ${library.runtimeVersion}")
     println("build config: ${FFmpeg.buildConfiguration}")
 
     println("libx264 available: ${FFmpeg.hasEncoder("libx264")}")

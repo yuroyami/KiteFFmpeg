@@ -96,6 +96,7 @@ static void case_a_missing_component_answers_the_fixed_constant(void)
     const int kinds[] = {
         KC_COMPONENT_DECODERS, KC_COMPONENT_ENCODERS, KC_COMPONENT_DEMUXERS, KC_COMPONENT_MUXERS,
         KC_COMPONENT_FILTERS, KC_COMPONENT_INPUT_PROTOCOLS, KC_COMPONENT_BITSTREAM_FILTERS,
+        KC_COMPONENT_OUTPUT_PROTOCOLS, KC_COMPONENT_HARDWARE_DEVICES,
     };
     kc_case("a name the build does not carry answers KC_NO_SUCH_COMPONENT in every family");
     for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {

@@ -95,7 +95,13 @@ public class VideoInput(
          * @throws IllegalArgumentException when [stream] is not a video stream
          */
         @Throws(IllegalArgumentException::class)
-        public fun of(stream: StreamInfo): VideoInput = TODO("declared, and not built yet")
+        public fun of(stream: StreamInfo): VideoInput {
+            val video = requireNotNull(stream.video) { "stream ${stream.index} is not a video stream" }
+            return VideoInput(
+                video.width, video.height, stream.decodedPixelFormat(video), stream.timeBase, stream.frameRateOr25,
+                video.sampleAspectRatio, video.color,
+            )
+        }
 
         /** The decoders of VP8 and VP9 add the alpha that a WebM keeps beside the picture. */
         private fun StreamInfo.decodedPixelFormat(video: VideoStreamInfo): PixelFormat =
@@ -187,7 +193,12 @@ public class AudioInput(
          * @throws IllegalArgumentException when [stream] is not an audio stream
          */
         @Throws(IllegalArgumentException::class)
-        public fun of(stream: StreamInfo): AudioInput = TODO("declared, and not built yet")
+        public fun of(stream: StreamInfo): AudioInput {
+            val audio = requireNotNull(stream.audio) { "stream ${stream.index} is not an audio stream" }
+            return AudioInput(
+                audio.sampleRate, audio.sampleFormat, audio.channels, stream.timeBase, audio.channelLayoutMask, audio.channelLayout,
+            )
+        }
     }
 }
 

@@ -69,7 +69,7 @@ class CheckActivity : Activity() {
             measure != null -> measure(measure)
             else -> transcode(encoder)
         }
-        return "PASS $process avutil=${FFmpeg.versions.avutil} avcodec=${FFmpeg.versions.avcodec} $transcode"
+        return "PASS $process avutil=${identity.libraries[0].runtimeVersion} avcodec=${identity.libraries[1].runtimeVersion} $transcode"
     }
 
     /**

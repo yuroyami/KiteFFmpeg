@@ -1,11 +1,17 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.Deinterlace
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxFlag
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+import io.github.yuroyami.kiteffmpeg.dsl.Loudnorm
+import io.github.yuroyami.kiteffmpeg.dsl.Scale
+import io.github.yuroyami.kiteffmpeg.dsl.Volume
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotSame
+import kotlin.test.assertTrue
 
 // The value types that grow are plain classes with hand-written equals, hashCode, toString and copy (#247).
 class ValueTypeTest {
@@ -130,5 +136,62 @@ class ValueTypeTest {
                 "videoEncoder=EncoderId(name=h264_vaapi), corruptDataSkipped=0)",
             named.toString(),
         )
+    }
+
+    @Test
+    fun aStreamPrintsTheSizeOfItsExtradata() {
+        assertTrue("codecExtradata=3 bytes, " in stream.toString(), stream.toString())
+        assertTrue("codecExtradata=null, " in stream.copy(codecExtradata = null).toString())
+        assertEquals(stream.toString(), stream.copy(codecExtradata = byteArrayOf(1, 2, 3)).toString())
+    }
+
+    /** The filter steps and the selector grow too, so they are plain classes (#531). */
+    @Test
+    fun aFilterStepAndASelectorAreValues() {
+        val steps = listOf<Pair<Any, Any>>(
+            Scale(1, 2) to Scale(1, 2).copy(height = 3),
+            Deinterlace() to Deinterlace().copy(perField = true),
+            Volume(1.0) to Volume(1.0).copy(gain = 0.5),
+            Loudnorm() to Loudnorm().copy(linear = false),
+            TrackSelector() to TrackSelector().copy(preferredSubtitleLanguages = listOf("en")),
+        )
+        for ((base, changed) in steps) assertNotEquals(base, changed, "$changed")
+        assertEquals(Scale(1, 2), Scale(1, 2).copy())
+        assertEquals(Scale(1, 2).hashCode(), Scale(1, 2).copy().hashCode())
+        assertEquals("Scale(width=1, height=2)", Scale(1, 2).toString())
+        assertEquals("TrackSelector(preferredAudioLanguages=[], preferredSubtitleLanguages=[en])", steps.last().second.toString())
+        assertEquals(Volume(Double.NaN), Volume(Double.NaN), "as a data class compares it")
+    }
+
+    /** Every former name still compiles and answers the same (#531). */
+    @Suppress("DEPRECATION")
+    @Test
+    fun aFormerNameAnswersAsTheNewOne() {
+        assertEquals(Rational.Microseconds, Rational.Tb_us)
+        assertEquals(listOf(0, 1), Program(1, 1, listOf(0, 1)).streamIndexes)
+        val library = FFmpegLibraryIdentity("libavutil", 60, 1, 0, 60, 2, 0, "ok")
+        assertEquals(LibraryCompatibility.Compatible, library.compatibility)
+        assertEquals("ok", library.verdict)
+        assertEquals(LibraryCompatibility.Unknown, FFmpegLibraryIdentity("libavutil", 60, 1, 0, 60, 2, 0, "odd").compatibility)
+        assertEquals(400, Vp9ChromaSubsampling.Monochrome.code)
+        assertEquals("mp4", MediaInfo(null, "mp4", emptyMap(), emptyList()).formatName)
+    }
+
+    @Test
+    fun aGraphInputTakesWhatTheStreamDeclares() {
+        val color = ColorInfo(matrix = ColorMatrix.Bt709, fullRange = true)
+        val video = stream.copy(
+            video = VideoStreamInfo(640, 480, PixelFormat.Yuv422p, Rational(0, 1), Rational(4, 3), color),
+        )
+        assertEquals(
+            VideoInput(640, 480, PixelFormat.Yuv422p, Rational(1, 1000), Rational.Fps25, Rational(4, 3), color),
+            VideoInput.of(video),
+        )
+        val sticker = VideoStreamInfo(8, 8, PixelFormat.Yuv420p, Rational.Fps30, Rational(1, 1), hasAlpha = true)
+        assertEquals("yuva420p", VideoInput.of(stream.copy(codec = CodecId.Vp9, video = sticker)).pixelFormat.name)
+        val sound = stream.copy(audio = AudioStreamInfo(44_100, 6, SampleFormat.FltP, 0x60f, "5.1(side)"))
+        assertEquals(AudioInput(44_100, SampleFormat.FltP, 6, Rational(1, 1000), 0x60f, "5.1(side)"), AudioInput.of(sound))
+        assertFailsWith<IllegalArgumentException> { VideoInput.of(sound) }
+        assertFailsWith<IllegalArgumentException> { AudioInput.of(video) }
     }
 }

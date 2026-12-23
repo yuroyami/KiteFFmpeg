@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** A sticker with an alpha channel over a clip (#424). [DecodeContract] checks the alpha itself. */
@@ -27,6 +28,27 @@ class TransparentStickerContractTest {
             val picture = shown.first()
             assertTrue((picture[24 * 64 + 8].toInt() and 0xff) > 225, "$codec: the left half shows the picture below")
             assertTrue((picture[24 * 64 + 56].toInt() and 0xff) < 100, "$codec: the right half shows the sticker")
+        }
+    }
+
+    /** The input of a graph as the stream declares it, with the alpha that the decoder gives (#531). */
+    @Test
+    fun aGraphInputOfAStreamTakesItsDecodedFrames() {
+        for (media in listOf(TransparentWebmFixtures.VP8, TransparentWebmFixtures.VP9)) {
+            MediaSource.open(BytesSource(media)).use { source ->
+                val video = checkNotNull(source.primaryVideo)
+                val input = VideoInput.of(video)
+                val sizes = mutableListOf<Pair<Int, Int>>()
+                FilterGraph.buildVideo("scale=32:24", input).use { graph ->
+                    runBlocking {
+                        val frame = source.decodedFrames(video).first()
+                        assertEquals(frame.info.pixelFormat, input.pixelFormat)
+                        graph.feedInput(0, frame) { sizes += it.info.width to it.info.height }
+                    }
+                    graph.flushInput(0) { sizes += it.info.width to it.info.height }
+                }
+                assertEquals(listOf(32 to 24), sizes)
+            }
         }
     }
 

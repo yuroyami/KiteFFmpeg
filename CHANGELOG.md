@@ -10,6 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `VideoInput.of(stream)` and `AudioInput.of(stream)` read a filter input from a stream, and
+  `FilterGraph.buildVideo` and `buildAudio` take one (#531). A graph for a decoded stream no longer needs up to eight
+  values that you copy by hand, and does not lose the pixel shape or the colour.
+- `TrackSelector.selectSubtitle` picks the subtitle to show, with `preferredSubtitleLanguages` (#531). It answers
+  null when neither the viewer nor the file asks for one.
+- `FFmpeg.libraryVersion` tells the version of KiteFFmpeg, and `FFmpegIdentity.describe()` prints it first (#531).
+- `FFmpegComponent.OutputProtocols` and `FFmpegComponent.HardwareDevices` (#531).
+- `MediaSource.toProbe()` gives the `MediaProbe` of an open source, and `AsyncMediaInfo.probe` that of an
+  asynchronous one (#531).
+- `CodecId.Alac`, `Ac3`, `Eac3`, `PcmS24` and `PcmF32`, `Rational.Fps50` and `Rational.Fps5994`, and
+  `Vp9ChromaSubsampling.Yuv440` for a VP9 file with 4:4:0 pictures, which read as null (#531).
 - `Packet.captureTimeMicros` tells when an RTSP camera captured a packet, by the camera's own clock (#524), so an app
   can show that time or line up two cameras. It is null until the camera states a time.
 - `FFmpeg.hardwareDecodeSupport` asks the driver whether this machine decodes a codec in hardware at a size, before
@@ -153,6 +164,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Breaking:** `FFmpegError` gains the subclass `InputsDiffer`, so a `when` over `FFmpegError` without an `else`
   branch needs a branch for it (#529).
+- **Breaking:** the steps of the filter DSL, such as `Scale` and `Loudnorm`, `LoudnessMeasurement` and `TrackSelector`
+  are plain classes and no longer destructure, so that they can gain fields without another break (#531).
+  `equals`, `copy` and `toString` stay.
+- **Breaking:** `MatroskaChapter.uid` is null for a chapter without an identifier, as `MatroskaEdition.uid` is, and
+  not 0 (#531).
+- **Breaking:** the constructor and `copy` of `Program` name their parameter `streamIndices`, as `Remuxer.remux` does
+  (#531). The property `streamIndexes` stays as a deprecated name.
+- **Breaking:** `AsyncMediaSource.setCorruptData`, `AsyncMediaSource.resetCorruptDataSkipped` and
+  `AsyncStreamDecoder.resetCorruptDataSkipped` are plain functions (#531). They never suspended. Source
+  compiles as before, and compiled callers need a new build.
+- **Breaking:** on the web, `copyInto` of `WebRgbaConverter` and `WebAsyncRgbaConverter` throws
+  `IllegalArgumentException` for a destination of the wrong size, and no longer answers false (#531).
+- `FFmpegLibraryIdentity.compatibility` is an enum, `LibraryCompatibility`, and replaces the text in `verdict`. These
+  names are deprecated: `verdict`, `Rational.Tb_us` for `Microseconds`, `FFmpeg.versions` and `Versions` for
+  `FFmpeg.identity`, `mediaInfo` and `MediaInfo` for `toProbe()`, and `Vp9ChromaSubsampling.Monochrome`, which no
+  VP9 file has (#531).
 - An output with a format that this build does not write fails with a message that names the formats it does
   write (#410).
 - **Breaking:** the typed filter steps follow the filters they name (#469). Compile against this version again.
@@ -259,6 +286,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The text of a `StreamInfo` gives the size of `codecExtradata`, and two equal values print alike (#531). The text of an
+  `FFmpegError` names its class in a shrunk app too.
 - A JVM on a desktop follows the language of the user, and FFmpeg read numbers by it. Under German, French and
   every other language that writes 0,5, a filter such as `volume(0.5)` failed with "Invalid chars '.5'", and
   every other option with a decimal point and the segment lengths of an HLS playlist were at the same risk.

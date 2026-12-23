@@ -48,6 +48,27 @@ class SourceSoundContractTest {
     /** FFmpeg opens its own Opus encoder only for a caller that says so. */
     private fun experimental(encoder: String) = if (encoder == "opus") mapOf("strict" to "-2") else emptyMap()
 
+    /** The input of a graph as the stream declares it takes every decoded frame (#531). */
+    @Test
+    fun aGraphInputOfAStreamKeepsItsSound(): Unit = runBlocking {
+        val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=44100:d=1", "-af", "aformat=channel_layouts=5.1")
+        MediaSource.open(film).use { source ->
+            val audio = source.primaryAudio!!
+            val formats = mutableSetOf<Pair<Int, Int>>()
+            var samples = 0
+            FilterGraph.buildAudio("anull", AudioInput.of(audio), outputChannels = 6).use { graph ->
+                val count = { frame: Frame ->
+                    formats += frame.info.sampleRate to frame.info.channelCount
+                    samples += frame.info.sampleCount
+                }
+                source.decodedFrames(audio).collect { graph.feedInput(0, it, count) }
+                graph.flushInput(0, count)
+            }
+            assertEquals(setOf(44_100 to 6), formats)
+            assertEquals(44_100, samples)
+        }
+    }
+
     @Test
     fun theRateAndTheChannelsAreThoseOfTheSource(): Unit = runBlocking {
         val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-af", "aformat=channel_layouts=5.1")

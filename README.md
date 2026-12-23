@@ -260,7 +260,7 @@ FFmpeg.hasFilter("overlay")                 // true everywhere but the web
 FFmpeg.setLogSink(FFmpegLogLevel.Warning) { level, component, message -> println("$component: $message") }
 ```
 
-Builds differ, so ask instead of assuming. `FFmpeg.versions` and `FFmpeg.buildConfiguration` report
+Builds differ, so ask instead of assuming. `FFmpeg.identity` and `FFmpeg.buildConfiguration` report
 what is really linked. If the linked FFmpeg disagrees with the headers that the artifact was built
 against, the first call fails with a typed error that names both.
 

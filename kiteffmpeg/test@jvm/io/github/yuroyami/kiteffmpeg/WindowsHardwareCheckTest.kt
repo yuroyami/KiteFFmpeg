@@ -52,7 +52,7 @@ class WindowsHardwareCheckTest : ContractFiles() {
     @Test
     fun theBuildCarriesTheWindowsHardwareEncoders() {
         if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
-        report("libavcodec ${FFmpeg.versions.avcodec}")
+        report("libavcodec ${FFmpeg.identity.libraries[1].runtimeVersion}")
         listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach { codec ->
             report("${codec.name} encoders: ${FFmpeg.encodersFor(codec).joinToString { it.name }}")
         }

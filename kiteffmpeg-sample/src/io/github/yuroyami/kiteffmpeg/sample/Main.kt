@@ -99,11 +99,9 @@ private fun usage(text: String): Nothing {
 }
 
 private fun printInfo() {
-    val v = FFmpeg.versions
     println("KiteFFmpeg, a Kotlin Multiplatform codec library (FFmpeg backend)")
     println("=".repeat(60))
-    println("  libavutil ${v.avutil}  libavcodec ${v.avcodec}  libavformat ${v.avformat}")
-    println("  libavfilter ${v.avfilter}  libswscale ${v.swscale}  libswresample ${v.swresample}")
+    println(FFmpeg.identity.describe())
     println()
     val encoders = listOf("libx264", "libx265", "libsvtav1", "libvpx-vp9", "mpeg4", "mjpeg", "aac", "libopus", "libmp3lame", "flac", "h264_videotoolbox")
     val filters  = listOf("scale", "eq", "overlay", "rotate", "amix", "drawtext", "vignette", "atempo")

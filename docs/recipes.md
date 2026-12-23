@@ -11,8 +11,8 @@ Short, working solutions to common KiteFFmpeg tasks. Each snippet is copy-pastea
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 
-val v = FFmpeg.versions
-println("avcodec ${v.avcodec}, avformat ${v.avformat}, avfilter ${v.avfilter}")
+println("KiteFFmpeg ${FFmpeg.libraryVersion}")
+for (library in FFmpeg.identity.libraries) println("${library.name} ${library.runtimeVersion}")
 println("build config: ${FFmpeg.buildConfiguration}")
 
 // Pick an H.264 encoder that opens on this machine. Null when none does.
@@ -139,8 +139,8 @@ The builds carry no text filter: no `drawtext`, `subtitles` or `ass`, because ea
 val graph = FilterGraph.buildVideoMulti(
     description = "[in0][in1]overlay=x=40:y=H-h-40,format=yuv420p[out]",
     inputs = listOf(
-        VideoInput(1920, 1080, PixelFormat.Yuv420p, Rational.Tb_us, Rational.Fps30),
-        VideoInput(textWidth, textHeight, PixelFormat.Rgba, Rational.Tb_us, Rational.Fps30),
+        VideoInput(1920, 1080, PixelFormat.Yuv420p, Rational.Microseconds, Rational.Fps30),
+        VideoInput(textWidth, textHeight, PixelFormat.Rgba, Rational.Microseconds, Rational.Fps30),
     ),
 )
 

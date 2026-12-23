@@ -222,7 +222,7 @@ match.
 Check the capability probe first. It tells you which FFmpeg you actually linked:
 
 ```kotlin
-println(FFmpeg.versions)
+println(FFmpeg.identity.describe())
 println(FFmpeg.buildConfiguration)   // the exact ./configure line of the linked FFmpeg
 ```
 

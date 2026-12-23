@@ -98,8 +98,8 @@ abstract class DecodeContract : BackendContract() {
                 val same = rebuilt.size - 2 * hidden
                 assertEquals(expected.dropLast(hidden).takeLast(same), rebuilt.dropLast(hidden).takeLast(same), "${stream.type}")
             }
-            assertFailsWith<FFmpegException> { Packet.of(ByteArray(0), Rational.Tb_us, 0L, isKeyframe = true).close() }
-            assertFailsWith<FFmpegException> { StreamDecoder.open(CodecId.H264, timeBase = Rational.Tb_us).close() }
+            assertFailsWith<FFmpegException> { Packet.of(ByteArray(0), Rational.Microseconds, 0L, isKeyframe = true).close() }
+            assertFailsWith<FFmpegException> { StreamDecoder.open(CodecId.H264, timeBase = Rational.Microseconds).close() }
         }
     }
 

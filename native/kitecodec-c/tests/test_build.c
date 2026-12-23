@@ -68,6 +68,7 @@ static void case_every_family_lists_what_a_build_has(void)
         { KC_COMPONENT_FILTERS, "aresample" },
         { KC_COMPONENT_INPUT_PROTOCOLS, "file" },
         { KC_COMPONENT_BITSTREAM_FILTERS, "null" },
+        { KC_COMPONENT_OUTPUT_PROTOCOLS, "file" },
     };
     size_t i;
     for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
@@ -76,6 +77,21 @@ static void case_every_family_lists_what_a_build_has(void)
         KC_CHECKF(lists(list, rows[i].name), "kind %d does not list %s", rows[i].kind, rows[i].name);
         free(list);
     }
+}
+
+/* A build without hardware support, as one with --disable-autodetect can be, lists none. */
+static void case_the_hardware_devices_are_those_that_a_name_finds(void)
+{
+    char *list = names(KC_COMPONENT_HARDWARE_DEVICES);
+    char small[4];
+    char *name;
+    kc_case("each listed device has an empty option list, and an unknown one is no component");
+    for (name = strtok(list, "\n"); name; name = strtok(NULL, "\n")) {
+        KC_EQ_INT(ffkmp_component_options(KC_COMPONENT_HARDWARE_DEVICES, name, small, (int)sizeof(small)), 0);
+    }
+    KC_EQ_INT(ffkmp_component_options(KC_COMPONENT_HARDWARE_DEVICES, "no_such_device", small, (int)sizeof(small)),
+              KC_NO_SUCH_COMPONENT);
+    free(list);
 }
 
 static void case_format_and_implementation_lookups(void)
@@ -106,6 +122,7 @@ int main(void)
     case_refusals();
     case_a_short_buffer_is_ended_and_sized();
     case_every_family_lists_what_a_build_has();
+    case_the_hardware_devices_are_those_that_a_name_finds();
 
     case_format_and_implementation_lookups();
 

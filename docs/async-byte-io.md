@@ -149,8 +149,9 @@ converted, and nothing is spent on pixels that the canvas does not show. That ma
 each pixel is tone mapped, so a 1080p HDR frame takes 25 to 29 ms of CPU time where an SDR one takes
 about 4 ms. `WebRgbaConverter` has the same function.
 
-The converter takes only frames of its own runtime. Close it with the renderer. `copyInto` answers false for a frame it cannot draw, such as a destination of the wrong
-size, and that is not an error.
+The converter takes only frames of its own runtime. Close it with the renderer. `copyInto` answers false for a frame
+it cannot draw, and that is not an error: skip the frame. It throws `IllegalArgumentException` for a destination of the
+wrong size.
 
 On the web, decoding and painting go on while a read waits for its bytes: `send`, `receive` and
 `flush` of a decoder, the copy and the close of packets and frames, and the converter. So a coroutine

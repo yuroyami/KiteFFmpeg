@@ -419,7 +419,7 @@ KC_API int     ffkmp_codecpar_chroma_location(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_alpha_mode(kc_codec_par *p); /* as ffkmp_frame_alpha_mode */
 /** Luma/component depth from the declared pixel format, or bits_per_raw_sample as a fallback. */
 KC_API int     ffkmp_codecpar_bit_depth(kc_codec_par *p);
-/** Returns 400, 420, 422 or 444 for a representable YUV layout; zero when unknown or not YUV. */
+/** Returns 400, 420, 422, 440 or 444 for a representable YUV layout; zero when unknown or not YUV. */
 KC_API int     ffkmp_codecpar_chroma_subsampling(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_sample_rate(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_channels(kc_codec_par *p);
@@ -710,6 +710,8 @@ KC_API int ffkmp_fmt_add_chapter(kc_fmt_ctx *ctx, int64_t id, int64_t start_us, 
 #define KC_COMPONENT_FILTERS 4
 #define KC_COMPONENT_INPUT_PROTOCOLS 5
 #define KC_COMPONENT_BITSTREAM_FILTERS 6
+#define KC_COMPONENT_OUTPUT_PROTOCOLS 7
+#define KC_COMPONENT_HARDWARE_DEVICES 8
 
 /* The names of every component of kind (a KC_COMPONENT_* value) the linked FFmpeg contains, in
  * FFmpeg's registry order, separated by newlines and ended by a NUL, written into buf when it
@@ -727,7 +729,7 @@ KC_API int ffkmp_component_names(int kind, char *buf, int cap);
  * (#44): first the component's own class, then the class of the context it runs in, for the
  * options that apply to it. A demuxer or a decoder keeps the context options that are not writing
  * only, a muxer or an encoder those that are not reading only, and a decoder or an encoder those
- * of its media type. A protocol has no context class. For a demuxer or a muxer, name may be one of
+ * of its media type. A protocol has no context class, and a hardware device has no options. For a demuxer or a muxer, name may be one of
  * its comma-separated names.
  *
  * One record per option or named constant, separated by newlines; nine fields separated by tabs:

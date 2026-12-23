@@ -92,7 +92,23 @@ public class TrackSelector(
         programs: List<Program> = emptyList(),
         video: StreamInfo? = null,
         audio: StreamInfo? = null,
-    ): StreamInfo? = TODO("declared, and not built yet")
+    ): StreamInfo? {
+        val shown = streams.filter { it.type == MediaType.Subtitle && !it.disposition.metadata && !it.disposition.dependent }
+        val candidates = beside(shown, programs, video)
+        val wanted = preferredSubtitleLanguages.map { it to LanguageTag.parse(it) }
+        val matches = candidates.associateWith { match(wanted, it.language) }
+        val wish = candidates.filter { matches[it] != null }.minWithOrNull(
+            compareBy<StreamInfo>(
+                { matches.getValue(it)!!.preference },
+                { if (it.disposition.forced) 2 else if (it.disposition.isSubtitleForSpecialAudience) 1 else 0 },
+                { -matches.getValue(it)!!.closeness },
+                { if (it.disposition.default) 0 else 1 },
+            ),
+        )
+        return wish
+            ?: candidates.firstOrNull { it.disposition.default }
+            ?: candidates.firstOrNull { it.disposition.forced && audio != null && sameLanguage(it.language, audio.language) }
+    }
 
     /**
      * Those of [candidates] that belong to the picture [video] (#165): the ones in its programmes or, when

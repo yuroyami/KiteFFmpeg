@@ -164,4 +164,13 @@ class ErrorsTest {
         )
     }
 
+
+    /** A shrinker renames the classes, so the text cannot come from the class name at run time (#531). */
+    @Test
+    fun theTextOfAnErrorNamesItsClass() {
+        assertEquals("FileNotFound(code=-2, message=gone)", FFmpegError.fromCode(-2, "gone").toString())
+        assertEquals("AvError(code=-99999, message=odd)", FFmpegError.fromCode(-99999, "odd").toString())
+        assertEquals("HttpStatus(code=1, message=no)", FFmpegError.HttpStatus(1, "no", 404).toString())
+        assertEquals("Internal(code=0, message=bug)", FFmpegError.Internal("bug").toString())
+    }
 }

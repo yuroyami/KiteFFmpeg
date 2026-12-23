@@ -122,8 +122,8 @@ class KdIntegrationTest {
         writeVideo(path, frames = 5)
         MediaSource.open(path).use { src ->
             assertEquals(emptyList(), src.chapters)
-            assertEquals(src.chapters, src.mediaInfo.chapters)
-            assertEquals(src.formatName, src.mediaInfo.formatName)
+            assertEquals(src.chapters, src.toProbe().chapters)
+            assertEquals(src.formatName, src.toProbe().formatName)
         }
     }
 }

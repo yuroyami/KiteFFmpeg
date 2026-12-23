@@ -286,4 +286,50 @@ class TrackSelectorTest {
         assertNull(TrackSelector.Default.selectVideo(listOf(stream(0, MediaType.Audio))))
         assertNull(TrackSelector.Default.selectAudio(listOf(stream(0, MediaType.Video))))
     }
+
+    private fun subtitle(index: Int, language: String?, disposition: Disposition = Disposition.None) =
+        stream(index, MediaType.Subtitle, language = language, disposition = disposition)
+
+    @Test
+    fun aSubtitleShowsWhenTheViewerOrTheFileAsksForOne() {
+        val english = subtitle(1, "eng")
+        val french = subtitle(2, "fra")
+        assertNull(TrackSelector.Default.selectSubtitle(listOf(english, french)))
+        assertEquals(french, TrackSelector(preferredSubtitleLanguages = listOf("fr", "en")).selectSubtitle(listOf(english, french)))
+        assertNull(TrackSelector(preferredSubtitleLanguages = listOf("de")).selectSubtitle(listOf(english, french)))
+        val marked = subtitle(3, "fra", Disposition(default = true))
+        assertEquals(marked, TrackSelector(preferredSubtitleLanguages = listOf("de")).selectSubtitle(listOf(english, marked)))
+    }
+
+    @Test
+    fun theWholeDialogueComesBeforeASpecialTrackOfTheLanguage() {
+        val forced = subtitle(1, "eng", Disposition(forced = true, default = true))
+        val deaf = subtitle(2, "eng", Disposition(hearingImpaired = true))
+        val whole = subtitle(3, "eng")
+        val french = subtitle(4, "fra")
+        val selector = TrackSelector(preferredSubtitleLanguages = listOf("en", "fr"))
+        assertEquals(whole, selector.selectSubtitle(listOf(forced, deaf, whole, french)))
+        assertEquals(deaf, selector.selectSubtitle(listOf(forced, deaf, french)))
+        assertEquals(forced, selector.selectSubtitle(listOf(forced, french)))
+    }
+
+    @Test
+    fun aForcedSubtitleShowsOnlyBesideTheSoundOfItsLanguage() {
+        val forced = subtitle(1, "eng", Disposition(forced = true))
+        val streams = listOf(forced, subtitle(2, "eng"))
+        assertEquals(forced, TrackSelector.Default.selectSubtitle(streams, audio = stream(5, MediaType.Audio, language = "en")))
+        assertNull(TrackSelector.Default.selectSubtitle(streams, audio = stream(5, MediaType.Audio, language = "jpn")))
+        assertNull(TrackSelector.Default.selectSubtitle(streams))
+    }
+
+    @Test
+    fun aSubtitleOfAnotherProgrammeOrOfDataIsNeverPicked() {
+        val video = stream(0, MediaType.Video)
+        val own = subtitle(1, "fra")
+        val other = subtitle(2, "eng")
+        val data = subtitle(3, "eng", Disposition(metadata = true))
+        val selector = TrackSelector(preferredSubtitleLanguages = listOf("en", "fr"))
+        val programs = listOf(program(1, 0, 1, 3), program(2, 2))
+        assertEquals(own, selector.selectSubtitle(listOf(video, own, other, data), programs, video))
+    }
 }

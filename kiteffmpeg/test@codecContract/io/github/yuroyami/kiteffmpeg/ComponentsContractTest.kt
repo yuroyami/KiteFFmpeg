@@ -21,6 +21,7 @@ class ComponentsContractTest {
         assertListed(FFmpegComponent.Muxers, "mp4", "matroska")
         assertListed(FFmpegComponent.Filters, "scale", "aresample", "yadif")
         assertListed(FFmpegComponent.InputProtocols, "file")
+        assertListed(FFmpegComponent.OutputProtocols, "file")
         assertListed(FFmpegComponent.BitstreamFilters, "h264_mp4toannexb")
     }
 

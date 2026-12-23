@@ -15,6 +15,7 @@ class FFmpegNativeTest {
         assertEquals("0.0.0", decodePackedVersion(0u))
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun versionsLookSane() {
         val v = FFmpeg.versions

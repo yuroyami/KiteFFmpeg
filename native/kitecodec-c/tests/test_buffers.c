@@ -252,6 +252,8 @@ static void case_codecpar_video_metadata(void)
     par.format = AV_PIX_FMT_YUV422P;
     KC_EQ_INT(ffkmp_codecpar_bit_depth(&par), 8);
     KC_EQ_INT(ffkmp_codecpar_chroma_subsampling(&par), 422);
+    par.format = AV_PIX_FMT_YUV440P;
+    KC_EQ_INT(ffkmp_codecpar_chroma_subsampling(&par), 440);
     par.format = AV_PIX_FMT_YUV444P12LE;
     KC_EQ_INT(ffkmp_codecpar_bit_depth(&par), 12);
     KC_EQ_INT(ffkmp_codecpar_chroma_subsampling(&par), 444);

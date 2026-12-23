@@ -8,6 +8,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class UnsupportedPlatformTest {
+    @Suppress("DEPRECATION")
     @Test
     fun diagnosticsAreReadableAndCapabilitiesAreEmpty() {
         val identity = FFmpeg.identity

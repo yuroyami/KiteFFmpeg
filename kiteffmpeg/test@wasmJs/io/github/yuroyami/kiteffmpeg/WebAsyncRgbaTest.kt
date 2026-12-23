@@ -132,7 +132,7 @@ class WebAsyncRgbaTest {
                     val small = newPicture(32, 16)
                     assertTrue(converter.copyInto(frame, full), "the whole picture")
                     assertTrue(converter.copyInto(frame, small, 32, 16), "the small picture")
-                    assertFalse(converter.copyInto(frame, small, 16, 16), "a destination of another size")
+                    assertFailsWith<IllegalArgumentException>("a destination of another size") { converter.copyInto(frame, small, 16, 16) }
                     assertFailsWith<IllegalArgumentException> { converter.copyInto(frame, small, 0, 16) }
                     readAll(full) to readAll(small)
                 }
@@ -157,13 +157,15 @@ class WebAsyncRgbaTest {
     }
 
     @Test
-    fun aWrongSizeIsNotDrawnAndAClosedConverterIsRefused() = eachRuntime { name, runtime ->
+    fun aWrongSizeAndAClosedConverterAreRefused() = eachRuntime { name, runtime ->
         val converter = WebAsyncRgbaConverter(runtime)
         runtime.open(AsyncBytes(clip)).useAsync { source ->
             source.decodedFrames(source.info.primaryVideo!!).first().useAsync { frame ->
                 val width = frame.info.width
                 val height = frame.info.height
-                assertFalse(converter.copyInto(frame, newBytes(width * height * 4 - 1)), "$name: a short destination")
+                assertFailsWith<IllegalArgumentException>("$name: a short destination") {
+                    converter.copyInto(frame, newBytes(width * height * 4 - 1))
+                }
                 assertTrue(converter.copyInto(frame, newBytes(width * height * 4)), "$name: the right size")
                 converter.close()
                 converter.close()

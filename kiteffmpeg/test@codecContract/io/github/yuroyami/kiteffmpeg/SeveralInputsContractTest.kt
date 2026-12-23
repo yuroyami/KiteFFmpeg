@@ -259,9 +259,9 @@ internal class SeveralInputsContractTest {
             source.openPacketReader(listOf(stream)).use { reader ->
                 while (true) {
                     (reader.read() ?: break).use { packet ->
-                        val start = (rescaleQ(packet.pts, stream.timeBase, Rational.Tb_us) - source.startTimeMicros) / 1000
+                        val start = (rescaleQ(packet.pts, stream.timeBase, Rational.Microseconds) - source.startTimeMicros) / 1000
                         // MP4 fills the time between two texts with an empty one.
-                        if (packet.copyBytes().size > 2) add(start to start + rescaleQ(packet.duration, stream.timeBase, Rational.Tb_us) / 1000)
+                        if (packet.copyBytes().size > 2) add(start to start + rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds) / 1000)
                     }
                 }
             }

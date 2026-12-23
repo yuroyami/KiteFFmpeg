@@ -67,6 +67,7 @@ KC_API int     ffkmp_codecpar_chroma_subsampling(AVCodecParameters *p) {
     if (descriptor->nb_components < 3) return 400;
     if (descriptor->log2_chroma_w == 1 && descriptor->log2_chroma_h == 1) return 420;
     if (descriptor->log2_chroma_w == 1 && descriptor->log2_chroma_h == 0) return 422;
+    if (descriptor->log2_chroma_w == 0 && descriptor->log2_chroma_h == 1) return 440;
     if (descriptor->log2_chroma_w == 0 && descriptor->log2_chroma_h == 0) return 444;
     return 0;
 }

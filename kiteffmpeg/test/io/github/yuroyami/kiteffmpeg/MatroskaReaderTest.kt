@@ -387,6 +387,14 @@ class MatroskaReaderTest {
     }
 
     @Test
+    fun aChapterWithoutAnIdentifierHasNoUidAsAnEditionHasNone() {
+        val segment = MatroskaReader.segment(info(), payload { master(0x45B9) { master(0xB6) { uint(0x91, 5) } } })
+        val edition = segment.editions.single()
+        assertNull(edition.uid)
+        assertNull(edition.chapters.single().uid)
+    }
+
+    @Test
     fun integersUseAllEightBytesAndAnEmptyOneIsZero() {
         val segment = MatroskaReader.segment(
             info(),

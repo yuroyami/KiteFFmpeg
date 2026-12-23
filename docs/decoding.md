@@ -421,7 +421,7 @@ A transport stream from a DVB tuner or an IPTV multiplex can carry several chann
 
 ```kotlin
 for (program in source.programs) {
-    val streams = source.streams.filter { it.index in program.streamIndexes }
+    val streams = source.streams.filter { it.index in program.streamIndices }
     println("${program.serviceName ?: "program ${program.number}"}: ${streams.map { it.type }}")
 }
 ```
@@ -431,12 +431,15 @@ A `Program` holds FFmpeg's id for it, the program number the container states, w
 A `TrackSelector` with your own language preferences keeps a channel together when you hand it the picture and the programs:
 
 ```kotlin
-val selector = TrackSelector(preferredAudioLanguages = listOf("en"))
+val selector = TrackSelector(preferredAudioLanguages = listOf("en"), preferredSubtitleLanguages = listOf("fr"))
 val video = selector.selectVideo(source.streams)
 val audio = selector.selectAudio(source.streams, source.programs, video)
+val subtitle = selector.selectSubtitle(source.streams, source.programs, video, audio)
 ```
 
 The picture fixes the channel, and the language preference chooses only among that channel's sound, so a preference for English never pairs one channel's picture with another channel's English sound. When the picture's programs hold no sound, a sound in no program is taken, and otherwise none. The `selectAudio` that takes the streams alone knows nothing of programs.
+
+`selectSubtitle` answers null when no subtitle should show. Without a match for your languages, it takes the stream that the file marks as default, and else a forced one in the language of the sound, which translates only the foreign parts.
 
 ### Streams that start after the open
 

@@ -14,7 +14,7 @@ val graph = FilterGraph.buildVideo(
     width = 1920,
     height = 1080,
     pixelFormat = PixelFormat.Yuv420p,
-    timeBase = Rational.Tb_us,
+    timeBase = Rational.Microseconds,
     frameRate = Rational.Fps30,
 )
 ```
@@ -29,7 +29,7 @@ val graph = FilterGraph.buildVideo(
     width = 1280,
     height = 720,
     pixelFormat = PixelFormat.Yuv420p,
-    timeBase = Rational.Tb_us,
+    timeBase = Rational.Microseconds,
     frameRate = Rational.Fps30,
     sampleAspectRatio = Rational(1, 1),   // square pixels, the default
 )
@@ -58,7 +58,7 @@ val graph = FilterGraph.buildVideo(
     width = 1920,
     height = 1080,
     pixelFormat = PixelFormat.Yuv420p,
-    timeBase = Rational.Tb_us,
+    timeBase = Rational.Microseconds,
     frameRate = Rational.Fps30,
     inputColor = frame.info.color,
 )
@@ -135,19 +135,13 @@ A single-input graph consumes a `Flow<Frame>` and emits the processed frames as 
 import kotlinx.coroutines.flow.Flow
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.VideoInput
 
 MediaSource.open("input.mp4").use { src ->
     val video = src.primaryVideo!!
-    val info = video.video!!
 
-    val graph = FilterGraph.buildVideo(
-        description = "scale=640:360,format=yuv420p",
-        width = info.width,
-        height = info.height,
-        pixelFormat = info.pixelFormat,
-        timeBase = video.timeBase,
-        frameRate = info.frameRate,
-    )
+    // The input has the size, pixel format, clock, rate, pixel shape and colour of the stream.
+    val graph = FilterGraph.buildVideo("scale=640:360,format=yuv420p", VideoInput.of(video))
 
     val filtered: Flow<Frame> = graph.process(src.decodedFrames(video))
     filtered.collect { frame ->
@@ -172,7 +166,7 @@ MediaSource.open("input.mp4").use { src ->
 [in0][in1]amix=inputs=2:duration=longest[out]
 ```
 
-Each input has its own format, so you pass a list of `VideoInput` / `AudioInput` descriptors, one per `[inN]`, in order.
+Each input has its own format, so you pass a list of `VideoInput` / `AudioInput` descriptors, one per `[inN]`, in order. `VideoInput.of(stream)` and `AudioInput.of(stream)` read one from a stream.
 
 ### Video: overlay a watermark
 
@@ -184,13 +178,13 @@ import io.github.yuroyami.kiteffmpeg.VideoInput
 val mainInput = VideoInput(
     width = 1920, height = 1080,
     pixelFormat = PixelFormat.Yuv420p,
-    timeBase = Rational.Tb_us,
+    timeBase = Rational.Microseconds,
     frameRate = Rational.Fps30,
 )
 val logoInput = VideoInput(
     width = 256, height = 256,
     pixelFormat = PixelFormat.Rgba,
-    timeBase = Rational.Tb_us,
+    timeBase = Rational.Microseconds,
     frameRate = Rational.Fps30,
 )
 
@@ -323,7 +317,7 @@ try {
         description = "scale=bogus",
         width = 1280, height = 720,
         pixelFormat = PixelFormat.Yuv420p,
-        timeBase = Rational.Tb_us,
+        timeBase = Rational.Microseconds,
         frameRate = Rational.Fps30,
     )
 } catch (e: FFmpegException) {

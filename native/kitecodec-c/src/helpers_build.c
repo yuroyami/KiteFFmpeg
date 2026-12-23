@@ -19,6 +19,7 @@
 #include <libavformat/avio.h>
 #include <libavutil/error.h>
 #include <libavutil/eval.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/rational.h>
@@ -70,9 +71,18 @@ KC_API int ffkmp_component_names(int kind, char *buf, int cap) {
         while ((filter = av_filter_iterate(&it))) kc_append_name(buf, cap, &len, filter->name);
         break;
     }
-    case KC_COMPONENT_INPUT_PROTOCOLS: {
+    case KC_COMPONENT_INPUT_PROTOCOLS:
+    case KC_COMPONENT_OUTPUT_PROTOCOLS: {
         const char *protocol;
-        while ((protocol = avio_enum_protocols(&it, 0))) kc_append_name(buf, cap, &len, protocol);
+        int output = kind == KC_COMPONENT_OUTPUT_PROTOCOLS;
+        while ((protocol = avio_enum_protocols(&it, output))) kc_append_name(buf, cap, &len, protocol);
+        break;
+    }
+    case KC_COMPONENT_HARDWARE_DEVICES: {
+        enum AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
+        while ((type = av_hwdevice_iterate_types(type)) != AV_HWDEVICE_TYPE_NONE) {
+            kc_append_name(buf, cap, &len, av_hwdevice_get_type_name(type));
+        }
         break;
     }
     case KC_COMPONENT_BITSTREAM_FILTERS: {
@@ -326,10 +336,12 @@ KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int ca
         context = avfilter_get_class();
         break;
     }
-    case KC_COMPONENT_INPUT_PROTOCOLS: {
+    case KC_COMPONENT_INPUT_PROTOCOLS:
+    case KC_COMPONENT_OUTPUT_PROTOCOLS: {
         void *it = NULL;
         const char *protocol;
-        while ((protocol = avio_enum_protocols(&it, 0)) && strcmp(protocol, name) != 0) {}
+        int output = kind == KC_COMPONENT_OUTPUT_PROTOCOLS;
+        while ((protocol = avio_enum_protocols(&it, output)) && strcmp(protocol, name) != 0) {}
         if (!protocol) return KC_NO_SUCH_COMPONENT;
         own = avio_protocol_get_class(name);
         break;
@@ -341,6 +353,9 @@ KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int ca
         context = av_bsf_get_class();
         break;
     }
+    case KC_COMPONENT_HARDWARE_DEVICES:
+        if (av_hwdevice_find_type_by_name(name) == AV_HWDEVICE_TYPE_NONE) return KC_NO_SUCH_COMPONENT;
+        break;
     default:
         return AVERROR(EINVAL);
     }
