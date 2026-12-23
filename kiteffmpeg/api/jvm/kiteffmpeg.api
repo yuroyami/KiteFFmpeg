@@ -22,12 +22,16 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncFrame : io/github/yuroyami
 	public final fun closedCaptions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun convertTo-Ks1Gb6s (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun copy (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun copyChannelInto (I[FILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun copyChannelInto$default (Lio/github/yuroyami/kiteffmpeg/AsyncFrame;I[FILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun copyPictureInto-Nu0X8SQ ([BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun copyPictureInto-Nu0X8SQ$default (Lio/github/yuroyami/kiteffmpeg/AsyncFrame;[BLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun copyPictureInto-T97qXyM ([BIILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun copyPictureInto-T97qXyM$default (Lio/github/yuroyami/kiteffmpeg/AsyncFrame;[BIILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun copyPlanesInto ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun copyPlanesToByteArray (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun copySamplesInto ([FILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun copySamplesInto$default (Lio/github/yuroyami/kiteffmpeg/AsyncFrame;[FILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun dolbyVision (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun dolbyVisionRpu (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun downloadFromHardware (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1502,6 +1506,13 @@ public final class io/github/yuroyami/kiteffmpeg/FramePictureKt {
 	public static synthetic fun copyPictureInto-6LSEwE4$default (Lio/github/yuroyami/kiteffmpeg/Frame;[BLjava/lang/String;ILjava/lang/Object;)I
 	public static final fun copyPictureInto-nhQM1mo (Lio/github/yuroyami/kiteffmpeg/Frame;[BIILjava/lang/String;)I
 	public static synthetic fun copyPictureInto-nhQM1mo$default (Lio/github/yuroyami/kiteffmpeg/Frame;[BIILjava/lang/String;ILjava/lang/Object;)I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FrameSamplesKt {
+	public static final fun copyChannelInto (Lio/github/yuroyami/kiteffmpeg/Frame;I[FI)I
+	public static synthetic fun copyChannelInto$default (Lio/github/yuroyami/kiteffmpeg/Frame;I[FIILjava/lang/Object;)I
+	public static final fun copySamplesInto (Lio/github/yuroyami/kiteffmpeg/Frame;[FI)I
+	public static synthetic fun copySamplesInto$default (Lio/github/yuroyami/kiteffmpeg/Frame;[FIILjava/lang/Object;)I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/HardwareAccel {
