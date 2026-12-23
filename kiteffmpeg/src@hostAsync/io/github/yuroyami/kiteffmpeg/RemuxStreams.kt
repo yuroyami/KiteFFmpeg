@@ -137,10 +137,12 @@ internal fun namedStreams(source: MediaSource, indices: List<Int>, inputName: St
 /**
  * Whether this failed header is about what the container holds. FFmpeg's setup calls a codec tag that
  * the container gives to another codec invalid data, and the Matroska muxer calls a subtitle codec
- * that it has no name for a function that is not implemented.
+ * that it has no name for a function that is not implemented. A character set that this build cannot
+ * convert is unsupported too, but the caller asked for it, so no container is to blame.
  */
 private val FFmpegException.isAboutAStream: Boolean
-    get() = error is FFmpegError.MuxerNotFound || error is FFmpegError.InvalidData || error is FFmpegError.Unsupported
+    get() = error is FFmpegError.MuxerNotFound || error is FFmpegError.InvalidData ||
+        (error is FFmpegError.Unsupported && code != FFmpegError.KC_CHARSET_NO_ICONV)
 
 /**
  * Asks an output's own muxer which streams it takes, by a header that goes nowhere. FFmpeg's answer
