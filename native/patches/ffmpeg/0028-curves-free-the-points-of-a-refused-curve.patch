@@ -1,0 +1,55 @@
+Free the key points of a refused curve.
+
+config_input() of the curves filter returned at once when the text of a curve was refused, when its
+interpolation failed or when memory ran out. The key points that it had read until then were lost.
+Each of these ways out now goes through the loop that frees them.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavfilter/vf_curves.c b/libavfilter/vf_curves.c
+index 717ef08..0c2a585 100644
+--- a/libavfilter/vf_curves.c
++++ b/libavfilter/vf_curves.c
+@@ -883,17 +883,19 @@ static int config_input(AVFilterLink *inlink)
+     for (i = 0; i < NB_COMP + 1; i++) {
+         if (!curves->graph[i])
+             curves->graph[i] = av_calloc(1 << (curves->is_16bit ? 16 : 8), sizeof(*curves->graph[0]));
+-        if (!curves->graph[i])
+-            return AVERROR(ENOMEM);
++        if (!curves->graph[i]) {
++            ret = AVERROR(ENOMEM);
++            goto end;
++        }
+         ret = parse_points_str(ctx, comp_points + i, curves->comp_points_str[i], curves->lut_size);
+         if (ret < 0)
+-            return ret;
++            goto end;
+         if (curves->interp == INTERP_PCHIP)
+             ret = interpolate_pchip(ctx, curves->graph[i], comp_points[i], curves->depth);
+         else
+             ret = interpolate(ctx, curves->graph[i], comp_points[i], curves->depth);
+         if (ret < 0)
+-            return ret;
++            goto end;
+     }
+ 
+     if (pts[NB_COMP]) {
+@@ -917,7 +919,9 @@ static int config_input(AVFilterLink *inlink)
+         dump_curves(curves->plot_filename, curves->graph, comp_points, curves->lut_size, ctx);
+         curves->saved_plot = 1;
+     }
++    ret = 0;
+ 
++end:
+     for (i = 0; i < NB_COMP + 1; i++) {
+         struct keypoint *point = comp_points[i];
+         while (point) {
+@@ -927,7 +931,7 @@ static int config_input(AVFilterLink *inlink)
+         }
+     }
+ 
+-    return 0;
++    return ret;
+ }
+ 
+ static int filter_frame(AVFilterLink *inlink, AVFrame *in)

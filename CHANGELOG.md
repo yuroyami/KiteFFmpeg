@@ -699,6 +699,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   assertion while it read the streams.
 - A filter text with the scaler flags `full_chroma_int` and `bilinear` writes the right colours into packed 16-bit RGB,
   such as `rgb48le`. A pure red got blue rows.
+- A `curves` filter whose text is refused no longer leaks the points that it read (found by the fuzzer).
 
 ## [0.8.0] - 2026-12-18
 

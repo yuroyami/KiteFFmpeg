@@ -87,7 +87,7 @@ cuts a longer one there. `scripts/check-fuzz-readers.sh` checks this.
 
 | Directory | What is in it |
 |---|---|
-| `corpus/filter_video/` | Valid chains taken from `FFmpegNativeTest` and `FilterGraphDrainTest` (`scale=160:90,format=yuv420p`, `null`, `[in0][in1]overlay=W-w-10:H-h-10[out]`), a three input `hstack`, unknown filters, unbalanced labels, an embedded NUL, an empty input, and the 2047, 2048 and 4096 byte length vectors once plain and once behind `[in0]`. |
+| `corpus/filter_video/` | Valid chains taken from `FFmpegNativeTest` and `FilterGraphDrainTest` (`scale=160:90,format=yuv420p`, `null`, `[in0][in1]overlay=W-w-10:H-h-10[out]`), a three input `hstack`, unknown filters, unbalanced labels, a `curves` text with a wrong point, found by the fuzzer, an embedded NUL, an empty input, and the 2047, 2048 and 4096 byte length vectors once plain and once behind `[in0]`. |
 | `corpus/filter_audio/` | The same shape for audio (`volume=0.5`, `anull`, `aformat=...`, `[in0][in1]amix=inputs=2:duration=longest[out]`), plus the six committed description overflow length vectors. |
 | `corpus/codec_option/` | Option keys whose values reach different parsers: `threads`, `b` with a `128k` suffix, `time_base` as a rational, `pixel_format`, `ch_layout`, `video_size`, a `+global_header` flag set, a private `preset`. Plus embedded NULs in key and in value, `:` and `=` separators inside both, an empty key, an empty value, no value at all, an unknown key, a 24 digit number and INT64_MIN. |
 | `corpus/format_option/` | Muxer options: `movflags` with flag lists, `brand`, `frag_duration`, `avoid_negative_ts` as a named constant, and the same NUL, separator and emptiness edges. |
