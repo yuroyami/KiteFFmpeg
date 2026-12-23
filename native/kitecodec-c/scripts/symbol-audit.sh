@@ -314,14 +314,9 @@ command -v "$READER" >/dev/null 2>&1 || {
 #
 # Measured against the macos_arm64 archive built by konan's clang, not guessed from the source:
 #
-#   _memcpy _snprintf _strstr   the three C library calls the helper bodies actually make, and each
-#                               one is in the source rather than compiler-generated: memcpy at
-#                               src/helpers_frame.c lines 94 and 128, the two audio plane copies;
-#                               snprintf at the 18 filter description sites; strstr at
-#                               src/helpers_filter.c line 278, where the multi input graph builder
-#                               checks a caller's description for "[out]". memset, strlen and
-#                               strerror do not appear at all: the layer calls av_strerror and never
-#                               strerror, and it never zeroes or measures a string itself.
+#   _memcpy _snprintf           C library calls that the helper bodies make in the source, such as the
+#                               audio plane copies of src/helpers_frame.c and the filter arguments of
+#                               src/helpers_filter.c.
 #   ___stack_chk_fail           clang's stack protector, emitted by the compiler and not called by
 #   ___stack_chk_guard          any line of the source. Removing it would mean turning the stack
 #                               protector off, which would be a worse trade than allowing it.
@@ -349,8 +344,7 @@ command -v "$READER" >/dev/null 2>&1 || {
 #                             the same source line as _memcpy. Compiler output, not a source call.
 # _bzero joined 2026-08-30 with the filter builders' source-array clear: a loop that writes NULL
 # over an array is what clang folds into it, so it is libc under a synthesised name rather than a
-# new dependency anyone wrote. _strstr stayed when the [out] label scan replaced it, because the
-# list is a permit list and removing an entry is its own measured act.
+# new dependency anyone wrote.
 # _kc_init joined 2026-09-04 with the identity gate inside the constructor helpers. It is this
 # library's OWN symbol, in kitecodec_abi.c, and it is undefined in the helper archive only because
 # the two are separate translation units; the linked product always carries both. It is on the list
@@ -367,7 +361,7 @@ command -v "$READER" >/dev/null 2>&1 || {
 # src/helpers_display.c called across units for the conversion it builds on, as with _kc_init.
 # Since #164 the display conversion takes swscale's fast flags and the frame conversion its exact
 # ones, so the two share the swscale step through src/kc_convert.h, whose static functions each
-# unit compiles for itself, and the call is gone. The entry stays by the rule _strstr stayed by.
+# unit compiles for itself, and the call is gone. The entry stays, because removing one from a permit list is its own act.
 # _memmove joined 2026-09-29 with the AES-128 reader of the nested opener in src/helpers_format.c.
 # After each decrypt step the ciphertext not yet decrypted, at most 31 bytes, moves to the front of
 # its buffer, and the two ranges can overlap, so memcpy would be wrong there.
@@ -393,7 +387,7 @@ command -v "$READER" >/dev/null 2>&1 || {
 # _memcmp and _bcmp joined 2026-12-23 with the scaler step in src/kc_convert.h. It compares the
 # coefficients of two colour matrices, and the key of the cached scaler with the key a frame needs.
 # clang writes a memcmp that is only compared with zero as bcmp where the C library has one.
-ALLOWED_UNDEFINED="_memcpy _snprintf _strstr _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
+ALLOWED_UNDEFINED="_memcpy _snprintf _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
 _ffkmp_frame_convert_display _ffkmp_frame_dovi_compose_prepare _ffkmp_frame_dovi_compose_rows

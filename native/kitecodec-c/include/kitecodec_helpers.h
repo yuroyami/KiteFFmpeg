@@ -406,6 +406,7 @@ KC_API int     ffkmp_codecpar_color_primaries(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_color_transfer(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_color_range(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_chroma_location(kc_codec_par *p);
+KC_API int     ffkmp_codecpar_alpha_mode(kc_codec_par *p); /* as ffkmp_frame_alpha_mode */
 /** Luma/component depth from the declared pixel format, or bits_per_raw_sample as a fallback. */
 KC_API int     ffkmp_codecpar_bit_depth(kc_codec_par *p);
 /** Returns 400, 420, 422 or 444 for a representable YUV layout; zero when unknown or not YUV. */
@@ -1428,19 +1429,20 @@ KC_API int ffkmp_graph_build_video(
     int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den
 );
 
-/* ffkmp_graph_build_video for frames of a known colour: color_space is an AVColorSpace and
- * color_range an AVColorRange, as the frames declare them (#214). The graph's input then carries
- * them, so a filter that converts, such as scale, keeps the frames' matrix and range rather than
- * taking FFmpeg's default for an unknown input. AVCOL_SPC_UNSPECIFIED and AVCOL_RANGE_UNSPECIFIED,
- * or an FFmpeg whose buffer source takes neither, build exactly what ffkmp_graph_build_video does.
- * Ownership as there.
+/* ffkmp_graph_build_video for frames of a known colour: color_space is an AVColorSpace,
+ * color_range an AVColorRange, chroma_location an AVChromaLocation and alpha_mode an AVAlphaMode, as
+ * the frames declare them (#214, #451). The graph's input then carries them, so a filter that converts,
+ * such as scale, keeps the frames' matrix and range rather than taking FFmpeg's default for an unknown
+ * input. FFmpeg compares each frame with all four and logs a warning when one differs. The unspecified
+ * value of each, a value that this FFmpeg does not know or takes no option for, and AVCOL_SPC_RGB for a
+ * format that is not RGB declare nothing. Ownership as ffkmp_graph_build_video.
  */
 KC_API int ffkmp_graph_build_video_color(
     kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink,
     const char *description,
     int width, int height, int pix_fmt,
     int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den,
-    int color_space, int color_range
+    int color_space, int color_range, int chroma_location, int alpha_mode
 );
 
 /* A single-input video graph for hardware frames (#273). The buffer source takes the size, the
@@ -1459,7 +1461,8 @@ KC_API int ffkmp_graph_build_video_hw(
  * ffkmp_graph_free; the two filter contexts belong to the graph and must never be freed
  * separately. On every failure path the graph is freed inside the call and all three out
  * parameters are left NULL. NULL output slots are refused with AVERROR(EINVAL), while a NULL
- * description selects `anull`.
+ * description selects `anull`. The description has no limit on its length. The graph runs on the
+ * caller's thread and starts none of its own.
  */
 KC_API int ffkmp_graph_build_audio(
     kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink,
@@ -1467,8 +1470,8 @@ KC_API int ffkmp_graph_build_audio(
     int sample_rate, int sample_fmt, int channels,
     int tb_num, int tb_den,
     /* Pin the graph's output so frames arrive encoder-ready. Pass -1/-1/0 to leave free.
-       Implemented by appending an `aformat` filter rather than buffersink options, because the
-       option names were renamed across FFmpeg 7→8, the filter-string syntax never changes. */
+       The description's [out] then feeds an `aformat` filter of the graph's own, so the pins hold for
+       every description, with or without labels. */
     int out_sample_fmt, int out_sample_rate, int out_channels,
     /* The input's channel layout in text, as ffkmp_swr_create reads one, and the exact output layout as a
        native mask. NULL and 0 take the default. The input's has to be the layout of the frames. */
@@ -1491,11 +1494,10 @@ KC_API int ffkmp_graph_build_video_multi(
     const int *sar_nums, const int *sar_dens
 );
 
-/* ffkmp_graph_build_video_multi for inputs of a known colour (#281): color_spaces[i] is an
- * AVColorSpace and color_ranges[i] an AVColorRange, as the frames of input i declare them, read as
- * ffkmp_graph_build_video_color reads its pair. NULL color_spaces and color_ranges build exactly
- * what ffkmp_graph_build_video_multi does; one of them NULL without the other is refused with
- * AVERROR(EINVAL). Ownership and the other refusals as there.
+/* ffkmp_graph_build_video_multi for inputs of a known colour (#281, #451): entry i of the last four
+ * arrays is what the frames of input i declare, read as ffkmp_graph_build_video_color reads its four.
+ * All four NULL declare nothing for any input, and some of them NULL is refused with AVERROR(EINVAL).
+ * Ownership and the other refusals as ffkmp_graph_build_video_multi.
  */
 KC_API int ffkmp_graph_build_video_multi_color(
     kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink,
@@ -1504,7 +1506,7 @@ KC_API int ffkmp_graph_build_video_multi_color(
     const int *tb_nums, const int *tb_dens,
     const int *fr_nums, const int *fr_dens,
     const int *sar_nums, const int *sar_dens,
-    const int *color_spaces, const int *color_ranges
+    const int *color_spaces, const int *color_ranges, const int *chroma_locations, const int *alpha_modes
 );
 
 /* Ownership. On success the caller owns the graph through *out_graph and releases it with
@@ -1513,7 +1515,8 @@ KC_API int ffkmp_graph_build_video_multi_color(
  * *out_sink are NULL. The n entries of out_srcs are NULL too, but a call refused for its own
  * arguments can leave them as they were. NULL output slots, nonpositive n
  * or a NULL parameter array are refused with AVERROR(EINVAL). With one input a NULL or empty
- * description selects `anull`; multiple inputs require an explicit graph.
+ * description selects `anull`; multiple inputs require an explicit graph. The output pins, the
+ * length of the description and the threads are as for ffkmp_graph_build_audio.
  */
 KC_API int ffkmp_graph_build_audio_multi(
     kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink,
@@ -1643,6 +1646,10 @@ KC_API int ffkmp_frame_colorspace(kc_frame *f);
 KC_API int ffkmp_frame_color_primaries(kc_frame *f);
 KC_API int ffkmp_frame_color_trc(kc_frame *f);
 KC_API int ffkmp_frame_chroma_location(kc_frame *f);
+/* How the alpha plane of a frame relates to its colours, as an AVAlphaMode: 0 unspecified or no alpha,
+ * 1 premultiplied, 2 straight. 0 for a NULL frame and for an FFmpeg older than 8.1, which has no such
+ * field. */
+KC_API int ffkmp_frame_alpha_mode(kc_frame *f);
 KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
 /* 1 when the decoder reported damage in the frame and filled the gap, and 0 for any other frame and for
  * NULL (#330). A decoder that conceals damage answers success, so this is the only sign. Added in 8.2. */

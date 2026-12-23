@@ -49,7 +49,7 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video(
     JNIEnv *env, jclass cls, jstring description,
     jint width, jint height, jint format,
     jint tbn, jint tbd, jint frn, jint frd, jint sarn, jint sard,
-    jint color_space, jint color_range)
+    jint color_space, jint color_range, jint chroma_location, jint alpha_mode)
 {
     char *desc = kj_string_dup(env, description);
     kc_filter_graph *graph = NULL;
@@ -62,7 +62,8 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video(
         return NULL;
     }
     rc = ffkmp_graph_build_video_color(&graph, &source, &sink, desc, width, height, format,
-                                       tbn, tbd, frn, frd, sarn, sard, color_space, color_range);
+                                       tbn, tbd, frn, frd, sarn, sard, color_space, color_range,
+                                       chroma_location, alpha_mode);
     free(desc);
     if (rc < 0) {
         kj_throw_ffmpeg(env, rc, "graph_build_video");
@@ -129,12 +130,14 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video_multi(
     JNIEnv *env, jclass cls, jstring description, jint count,
     jintArray widths, jintArray heights, jintArray formats,
     jintArray tbns, jintArray tbds, jintArray frns, jintArray frds,
-    jintArray sarns, jintArray sards, jintArray spaces, jintArray ranges)
+    jintArray sarns, jintArray sards, jintArray spaces, jintArray ranges,
+    jintArray chromas, jintArray alphas)
 {
     char *desc = NULL;
     int *w = NULL, *h = NULL, *fmt = NULL, *tn = NULL, *td = NULL;
     int *fn = NULL, *fd = NULL, *sn = NULL, *sd = NULL, *cs = NULL, *cr = NULL;
-    int32_t nw, nh, nfmt, ntn, ntd, nfn, nfd, nsn, nsd, ncs, ncr;
+    int *cl = NULL, *am = NULL;
+    int32_t nw, nh, nfmt, ntn, ntd, nfn, nfd, nsn, nsd, ncs, ncr, ncl, nam;
     kc_filter_graph *graph = NULL;
     kc_filter_ctx **sources = NULL, *sink = NULL;
     jlongArray result = NULL;
@@ -156,15 +159,17 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video_multi(
         || kj_ints_dup(env, tbds, &td, &ntd) != 0 || kj_ints_dup(env, frns, &fn, &nfn) != 0
         || kj_ints_dup(env, frds, &fd, &nfd) != 0 || kj_ints_dup(env, sarns, &sn, &nsn) != 0
         || kj_ints_dup(env, sards, &sd, &nsd) != 0 || kj_ints_dup(env, spaces, &cs, &ncs) != 0
-        || kj_ints_dup(env, ranges, &cr, &ncr) != 0) goto done;
+        || kj_ints_dup(env, ranges, &cr, &ncr) != 0
+        || kj_ints_dup(env, chromas, &cl, &ncl) != 0 || kj_ints_dup(env, alphas, &am, &nam) != 0) goto done;
     if (nw != count || nh != count || nfmt != count || ntn != count || ntd != count
-        || nfn != count || nfd != count || nsn != count || nsd != count || ncs != count || ncr != count) {
+        || nfn != count || nfd != count || nsn != count || nsd != count || ncs != count || ncr != count
+        || ncl != count || nam != count) {
         kj_throw_handle(env, "video multi graph argument-array length mismatch");
         goto done;
     }
     /* Each input's colour, as its frames declare it (#281). */
     rc = ffkmp_graph_build_video_multi_color(&graph, sources, &sink, desc, count,
-                                             w, h, fmt, tn, td, fn, fd, sn, sd, cs, cr);
+                                             w, h, fmt, tn, td, fn, fd, sn, sd, cs, cr, cl, am);
     if (rc < 0) {
         kj_throw_ffmpeg(env, rc, "graph_build_video_multi");
         goto done;
@@ -174,7 +179,7 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video_multi(
 done:
     if (graph != NULL) ffkmp_graph_free(&graph);
     free(desc); free(sources); free(w); free(h); free(fmt); free(tn); free(td);
-    free(fn); free(fd); free(sn); free(sd); free(cs); free(cr);
+    free(fn); free(fd); free(sn); free(sd); free(cs); free(cr); free(cl); free(am);
     return result;
 }
 

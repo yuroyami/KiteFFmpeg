@@ -24,6 +24,7 @@ import ffmpeg.ffkmp_codecpar_ch_layout_mask
 import ffmpeg.ffkmp_codecpar_ch_layout_text
 import ffmpeg.ffkmp_codecpar_content_light
 import ffmpeg.ffkmp_codecpar_mastering_display
+import ffmpeg.ffkmp_codecpar_alpha_mode
 import ffmpeg.ffkmp_codecpar_chroma_location
 import ffmpeg.ffkmp_codecpar_chroma_subsampling
 import ffmpeg.ffkmp_codecpar_channels
@@ -1628,6 +1629,7 @@ private fun readCodecParameterColor(parameters: CPointer<kc_codec_par>): ColorIn
     transfer = ffkmp_codecpar_color_transfer(parameters),
     range = ffkmp_codecpar_color_range(parameters),
     chromaLocation = ffkmp_codecpar_chroma_location(parameters),
+    alphaMode = ffkmp_codecpar_alpha_mode(parameters),
     width = ffkmp_codecpar_width(parameters),
     height = ffkmp_codecpar_height(parameters),
 )

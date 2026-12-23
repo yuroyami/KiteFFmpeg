@@ -76,8 +76,7 @@ internal actual fun buildVideoBackend(
             timeBase,
             frameRate,
             sampleAspectRatio,
-            color.matrix,
-            color.range,
+            color,
         ),
         1,
         MediaType.Video,
@@ -122,7 +121,8 @@ internal actual fun buildAudioBackend(
 @Throws(FFmpegException::class)
 internal actual fun buildVideoMultiBackend(description: String, inputs: List<VideoInput>): FilterBackend {
     Internals.requireCompatible()
-        return fromTokens(
+    val colors = inputs.map { GraphColor.of(it.color) }
+    return fromTokens(
         Internals.graphBuildVideoMulti(
             description = description,
             count = inputs.size,
@@ -135,8 +135,10 @@ internal actual fun buildVideoMultiBackend(description: String, inputs: List<Vid
             frds = inputs.map { it.frameRate.den }.toIntArray(),
             sarns = inputs.map { it.sampleAspectRatio.num }.toIntArray(),
             sards = inputs.map { it.sampleAspectRatio.den }.toIntArray(),
-            spaces = inputs.map { GraphColor.of(it.color).matrix }.toIntArray(),
-            ranges = inputs.map { GraphColor.of(it.color).range }.toIntArray(),
+            spaces = colors.map { it.matrix }.toIntArray(),
+            ranges = colors.map { it.range }.toIntArray(),
+            chromas = colors.map { it.chroma }.toIntArray(),
+            alphas = colors.map { it.alpha }.toIntArray(),
         ),
         inputs.size,
         MediaType.Video,

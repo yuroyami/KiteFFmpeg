@@ -41,6 +41,14 @@ KC_API int     ffkmp_codecpar_color_primaries(AVCodecParameters *p) { return p ?
 KC_API int     ffkmp_codecpar_color_transfer(AVCodecParameters *p) { return p ? (int)p->color_trc : AVCOL_TRC_UNSPECIFIED; }
 KC_API int     ffkmp_codecpar_color_range(AVCodecParameters *p){ return p ? (int)p->color_range : AVCOL_RANGE_UNSPECIFIED; }
 KC_API int     ffkmp_codecpar_chroma_location(AVCodecParameters *p) { return p ? (int)p->chroma_location : AVCHROMA_LOC_UNSPECIFIED; }
+KC_API int     ffkmp_codecpar_alpha_mode(AVCodecParameters *p) {
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(62, 15, 100)
+    return p ? (int)p->alpha_mode : 0;
+#else
+    (void)p;
+    return 0;
+#endif
+}
 KC_API int     ffkmp_codecpar_bit_depth(AVCodecParameters *p) {
     const AVPixFmtDescriptor *descriptor;
     if (!p) return 0;

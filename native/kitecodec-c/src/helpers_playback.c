@@ -1,6 +1,7 @@
 /* The playback part of the FFmpeg helper layer: the calls a player needs beyond decoding. */
 
 #include "kitecodec_helpers.h"
+#include "kc_color.h"
 #include "kc_display.h"
 
 #include <libavcodec/avcodec.h>
@@ -278,6 +279,7 @@ KC_API int ffkmp_frame_chroma_location(AVFrame *f) { return f ? (int)f->chroma_l
 KC_API int ffkmp_frame_is_damaged(const AVFrame *f) {
     return (f && (f->decode_error_flags || (f->flags & AV_FRAME_FLAG_CORRUPT))) ? 1 : 0;
 }
+KC_API int ffkmp_frame_alpha_mode(AVFrame *f) { return f ? kc_frame_alpha_mode(f) : 0; }
 KC_API int ffkmp_frame_is_keyframe(AVFrame *f) {
     return (f && (f->flags & AV_FRAME_FLAG_KEY)) ? 1 : 0;
 }

@@ -165,6 +165,7 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         total += (size_t)ffkmp_codecpar_color_space(par) + (size_t)ffkmp_codecpar_color_primaries(par);
         total += (size_t)ffkmp_codecpar_color_transfer(par) + (size_t)ffkmp_codecpar_color_range(par);
         total += (size_t)ffkmp_codecpar_chroma_location(par);
+        total += (size_t)ffkmp_codecpar_alpha_mode(par);
         total += (size_t)ffkmp_codecpar_bit_depth(par) + (size_t)ffkmp_codecpar_chroma_subsampling(par);
         total += (size_t)ffkmp_codecpar_sample_rate(par) + (size_t)ffkmp_codecpar_channels(par);
         total += (size_t)ffkmp_codecpar_ch_layout_mask(par);

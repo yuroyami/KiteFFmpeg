@@ -714,6 +714,8 @@ JNIEXPORT jint JNICALL kj_codecpar_color_range(JNIEnv *env,jclass cls,jlong toke
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_color_range(p):0;}
 JNIEXPORT jint JNICALL kj_codecpar_chroma_location(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_chroma_location(p):0;}
+JNIEXPORT jint JNICALL kj_codecpar_alpha_mode(JNIEnv *env,jclass cls,jlong token)
+{kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_alpha_mode(p):0;}
 JNIEXPORT jint JNICALL kj_codecpar_bit_depth(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_bit_depth(p):0;}
 JNIEXPORT jint JNICALL kj_codecpar_chroma_subsampling(JNIEnv *env,jclass cls,jlong token)

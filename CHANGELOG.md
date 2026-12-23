@@ -171,6 +171,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The output format of `FilterGraph.buildAudio` and `buildAudioMulti` holds for every description (#408).
+  With the label `[out]` in the text, as the guide shows it, `buildAudioMulti` left the format out and
+  `buildAudio` failed.
+- An audio filter description can have any length (#502). Above 2048 bytes the graph was refused, about
+  30 clips of a timeline.
+- An audio graph starts no threads (#473). It started one for each core, up to 16, and no audio filter
+  could use them.
+- A graph that gets the colour of its frames logs no warning about changed frame properties (#451). It
+  now takes their chroma location, their alpha mode and the RGB matrix too.
 - `Remuxer.remux` and `Transcoder.transcode` keep the tags of the file, such as its title and artist (#370).
   `metadata` now adds or replaces single tags, and an empty value removes one. A track that is encoded
   again keeps its language, title, disposition and field order.

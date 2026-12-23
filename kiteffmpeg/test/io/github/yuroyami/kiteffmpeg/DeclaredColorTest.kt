@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
 class DeclaredColorTest {
     private val numbers = (0..18) + 22 + 256
 
-    private fun read(matrix: Int = 2, primaries: Int = 2, transfer: Int = 2, range: Int = 0): ColorInfo =
-        declaredColor(matrix, primaries, transfer, range, chromaLocation = 0, width = 1920, height = 1080)
+    private fun read(matrix: Int = 2, primaries: Int = 2, transfer: Int = 2, range: Int = 0, alpha: Int = 0): ColorInfo =
+        declaredColor(matrix, primaries, transfer, range, chromaLocation = 0, alphaMode = alpha, width = 1920, height = 1080)
 
     @Test
     fun everyDeclaredMatrixIsSpecified() {
@@ -59,5 +59,14 @@ class DeclaredColorTest {
     fun aRangeIsDeclaredByOneOrTwo() {
         assertEquals(listOf(false, true, true, false), (0..3).map { read(range = it).rangeSpecified })
         assertEquals(listOf(false, false, true, false), (0..3).map { read(range = it).fullRange })
+    }
+
+    @Test
+    fun theAlphaModeIsReadAsItIsDeclared() {
+        assertEquals(AlphaMode.entries.toList(), listOf(0, 1, 2).map { read(alpha = it).alphaMode })
+        assertEquals(AlphaMode.Unspecified, read(alpha = 9).alphaMode)
+        val straight = read(alpha = 2)
+        assertEquals(AlphaMode.Straight, straight.copy(fullRange = true).alphaMode)
+        assertEquals(false, straight == straight.copy(alphaMode = AlphaMode.Unspecified))
     }
 }

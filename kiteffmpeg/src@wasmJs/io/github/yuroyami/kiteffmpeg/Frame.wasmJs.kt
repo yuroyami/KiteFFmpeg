@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_mask
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_text
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_channels
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alpha_mode
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_chroma_location
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_primaries
@@ -119,6 +120,7 @@ public actual class Frame internal constructor(
                     transfer = ffkmp_frame_color_trc(m, p),
                     range = ffkmp_frame_color_range(m, p),
                     chromaLocation = ffkmp_frame_chroma_location(m, p),
+                    alphaMode = ffkmp_frame_alpha_mode(m, p),
                     width = ffkmp_frame_width(m, p),
                     height = ffkmp_frame_height(m, p),
                 ),

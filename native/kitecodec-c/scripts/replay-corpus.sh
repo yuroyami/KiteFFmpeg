@@ -108,17 +108,11 @@ export TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1"
 # So the vector is a real file, replayed through the same driver over the same code path, and it
 # lands under build/ where it is gitignored. The length is exact, not rounded.
 #
-# It is generated for filter_audio ONLY, and that is a measured decision rather than a shortcut.
-# The description overflow was a defect in the two AUDIO builders by name: they are the ones that compose the description
-# into char full_desc[2048], so a 1048576 byte description is refused by the first length check in
-# microseconds and the vector costs nothing. The video builders have no composition buffer and no
-# length limit of any kind, so the same input goes whole to avfilter_graph_parse_ptr, and under
-# ASan's strict_string_checks=1 (which this script sets, matching run-c-tests.sh) it does not
-# finish: measured at over 120 seconds against 0.25 seconds with that one option off, because every
-# string operation the parser makes over a 1 MB buffer becomes a validated pass over the whole
-# buffer. That cost is the interceptor's, not the library's, and putting it in a gate that runs
-# after every change would buy nothing and cost minutes. The observation itself is recorded in
-# fuzz/README.md, because "the video builder applies no length limit at all" is worth knowing.
+# It is generated for filter_audio ONLY, and it is replayed with strict_string_checks off. No builder
+# has a length limit (#502), so the whole text reaches avfilter_graph_parse_ptr. With that option on,
+# every string operation of the parser checks the whole buffer, and a 1 MB description does not finish:
+# measured at over 120 seconds against 0.25 seconds without it. That cost is the interceptor's, not the
+# library's. The parser reads audio and video text with the same code, so one of the two is enough.
 generate_corpus() {
     local target="$1"
     local dir="$GENERATED/$target"
@@ -192,12 +186,9 @@ build_shared() {
 # Four defects: one for each kind of input, one for the subtitle image conversion and one for the
 # caption bytes.
 #
-# The string path. One deletion: the running-length check the description overflow fix installed
-# after the ",aformat=" append in ffkmp_graph_build_audio. That is the exact overflow, at the exact site. With
-# it gone, a 2047 byte description plus pinned output leaves the running total at 2056, so the next
-# append addresses full_desc + 2056 in a char[2048] and its size argument wraps. The corpus already
-# has that input: fuzz/corpus/filter_audio/d27_len_2047, and the target runs the pinned matrix on
-# every seed. So the proof needs no special input; it needs only the defect.
+# The string path. One changed line: the end points of a graph take the label from the local array
+# instead of from a copy of it, so FFmpeg frees memory of the stack. Every description reaches it, and
+# the committed seed fuzz/corpus/filter_audio/d27_len_2047 is the one that is replayed.
 #
 # The byte path. One changed line: when ffkmp_fmt_open_input_io fails, it frees the read buffer it
 # allocated instead of the buffer the I/O context holds. FFmpeg's probe swaps that buffer for its
@@ -236,13 +227,11 @@ import sys
 
 src, name = sys.argv[1], sys.argv[2]
 MUTATIONS = {
-    "length_check": (
+    "label_copy": (
         "helpers_filter.c",
-        '        n += snprintf(full_desc + n, sizeof(full_desc) - n, ",aformat=");\n'
-        '        if (n < 0 || n >= (int)sizeof(full_desc)) '
-        '{ avfilter_graph_free(&graph); return AVERROR(EINVAL); }\n',
-        '        n += snprintf(full_desc + n, sizeof(full_desc) - n, ",aformat=");\n',
-        'deleted the running-length check after the ",aformat=" append in ffkmp_graph_build_audio',
+        '        io->name = av_strdup(name);\n',
+        '        io->name = name;\n',
+        'the end points of a graph hold the label of an input in a local array, not in a copy',
     ),
     "open_failure_buffer": (
         "helpers_format.c",
@@ -372,7 +361,7 @@ prove_power() {
     local files=()
 
     echo "prove-power: the string path, a defect planted in a COPY of the helper sources"
-    build_mutants length_check filter_audio
+    build_mutants label_copy filter_audio
     generate_corpus filter_audio
     while IFS= read -r file; do files+=("$file"); done < <(find "$ROOT/fuzz/corpus/filter_audio" -type f | sort)
     while IFS= read -r file; do files+=("$file"); done < <(find "$GENERATED/filter_audio" -type f | sort)
@@ -471,10 +460,14 @@ for target in $TARGETS; do
     fi
 
     echo "=== $target  ($committed committed, $generated generated)"
-    if "$BIN/${target}_replay" "${files[@]}"; then
+    code=0
+    "$BIN/${target}_replay" "${files[@]:0:$committed}" || code="$?"
+    if [ "$code" -eq 0 ] && [ "$generated" -gt 0 ]; then
+        ASAN_OPTIONS="$ASAN_OPTIONS:strict_string_checks=0" "$BIN/${target}_replay" "${files[@]:$committed}" || code="$?"
+    fi
+    if [ "$code" -eq 0 ]; then
         passed="$passed $target"
     else
-        code="$?"
         echo "=== $target exited $code"
         failed="$failed $target"
     fi

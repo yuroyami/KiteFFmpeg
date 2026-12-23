@@ -64,8 +64,10 @@ val graph = FilterGraph.buildVideo(
 )
 ```
 
-- Only the matrix and the range that the colour declares are read (`matrixSpecified` and `rangeSpecified`). A guessed value counts as undeclared.
-- A `ColorInfo` built by hand must set those two flags, or it declares nothing.
+- The graph reads the matrix and the range that the colour declares (`matrixSpecified` and `rangeSpecified`), its chroma location and its alpha mode. A guessed matrix or range counts as undeclared.
+- With the colour of its frames the graph logs nothing. Without it, FFmpeg logs that the frame properties changed.
+- A `ColorInfo` built by hand must set those two flags, or it declares no matrix and no range.
+- A chain from `videoFilters { }` takes the same parameter.
 - For `buildVideoMulti`, set `color` on each `VideoInput`.
 
 !!! tip "Match the decoder"
@@ -93,7 +95,7 @@ Six channels can be laid out in more than one way, and the graph refuses a frame
 
 ### Encoder-ready output
 
-Audio encoders are strict about sample rate, sample format, and channel layout. When you pass the `output*` parameters, the graph appends an `aformat` stage so every frame leaves the graph already resampled, reformatted, and remixed for the encoder.
+Audio encoders are strict about sample rate, sample format, and channel layout. When you pass the `output*` parameters, every frame leaves the graph already resampled, reformatted, and remixed for the encoder. They hold for every description, with or without the labels `[in]` and `[out]`.
 
 ```kotlin
 val graph = FilterGraph.buildAudio(
@@ -109,10 +111,7 @@ val graph = FilterGraph.buildAudio(
 )
 ```
 
-!!! note "Why the pin lives in the graph"
-    The `aformat` stage is appended as a filter-string fragment, not as a `buffersink` option. Filter-string syntax is stable across FFmpeg versions, whereas `buffersink` option names have churned. Pinning the format inside the chain means the same code keeps working across FFmpeg releases, the FFmpeg 9 that the build embeds included.
-
-When the `output*` parameters are left at their defaults (`0`, `SampleFormat.None`, `0`), no `aformat` stage is added and frames leave in the input format.
+When the `output*` parameters are left at their defaults (`0`, `SampleFormat.None`, `0`), nothing converts the frames, and they leave in the format that the last filter gives them.
 
 ### Frame size for fixed-frame codecs
 

@@ -2,7 +2,7 @@
  *
  * Every case here is about what the builder hands BACK rather than about whether a graph plays.
  * A graph that configures is proved by the real-media suites; what those cannot see is a caller
- * left holding freed pointers, a terminal label that was never appended, or a channel count one
+ * left holding freed pointers, an output format that was dropped, or a channel count one
  * direction accepts and the other refuses.
  */
 
@@ -16,7 +16,14 @@
 #include <libavutil/mem.h>
 #include <libavutil/pixfmt.h>
 #include <libavutil/samplefmt.h>
+#include <libavutil/log.h>
 #include <string.h>
+
+#ifdef __linux__
+#include <dirent.h>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#endif
 
 /* ── the source array a failed multi-input build hands back ────────────────────────────── */
 
@@ -63,70 +70,109 @@ static void case_failed_multi_build_leaves_no_dangling_sources(void)
     kc_note("on failure either way, so a dangling source is invisible until it is used");
 }
 
-/* ── the terminal label, found as a label and not as a substring ───────────────────────── */
+/* ── the output pins hold, whatever the description's labels ───────────────────────────── */
 
-/* Builds a ONE-input multi graph with format pins over the given description.
- *
- * The multi builders are where the label logic lives: they take a description that names its own
- * endpoints ([in0] … [out]), and they append an aformat chain only when the description has not
- * already closed itself. The single-input builder takes a bare chain with no labels at all and
- * appends unconditionally, so it has no such decision to make. */
-static int build_pinned_multi(const char *description, int *out_rate)
+/* The rate of the sink of a graph over one stereo input at 48000 Hz, pinned to 16 bits at 44100 Hz, or
+ * the builder's error. */
+static int pinned_rate(const char *description, int multi)
 {
     kc_filter_graph *graph = NULL;
-    kc_filter_ctx *srcs[1] = { NULL };
+    kc_filter_ctx *src = NULL;
     kc_filter_ctx *sink = NULL;
-    int rates[1] = { 48000 };
-    int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    int chans[1] = { 2 };
-    int tbn[1] = { 1 };
-    int tbd[1] = { 48000 };
-    int rc;
-
-    if (out_rate) *out_rate = 0;
-    rc = ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                       rates, fmts, chans, tbn, tbd,
-                                       AV_SAMPLE_FMT_S16, 44100, 2, NULL, 0);
-    if (rc == 0) {
-        /* The sink's OWN answer, which is the only place the pins become observable. An
-         * unlabelled chain still connects to the sink, so a graph that dropped its aformat
-         * builds perfectly well and simply delivers the input rate. */
-        if (out_rate) *out_rate = av_buffersink_get_sample_rate(sink);
-        ffkmp_graph_free(&graph);
-    }
+    const int rate = 48000, fmt = AV_SAMPLE_FMT_FLTP, chans = 2, tbn = 1, tbd = 48000;
+    int rc = multi
+        ? ffkmp_graph_build_audio_multi(&graph, &src, &sink, description, 1, &rate, &fmt, &chans, &tbn, &tbd,
+                                        AV_SAMPLE_FMT_S16, 44100, 2, NULL, 0)
+        : ffkmp_graph_build_audio(&graph, &src, &sink, description, rate, fmt, chans, tbn, tbd,
+                                  AV_SAMPLE_FMT_S16, 44100, 2, NULL, 0);
+    if (rc < 0) return rc;
+    KC_EQ_INT(av_buffersink_get_format(sink), AV_SAMPLE_FMT_S16);
+    rc = av_buffersink_get_sample_rate(sink);
+    ffkmp_graph_free(&graph);
     return rc;
 }
 
-static void case_out_label_is_a_label_not_a_substring(void)
+static void case_output_pins_hold_with_and_without_labels(void)
 {
-    int rate = 0;
+    kc_case("a description that names [out] gets the pins the caller asked for (#408)");
+    KC_EQ_INT(pinned_rate("[in0]anull[out]", 1), 44100);
+    KC_EQ_INT(pinned_rate("[in]volume=0.5[out]", 0), 44100);
+    kc_note("the multi builder once dropped the pins here, and the single one failed with EINVAL");
 
-    /* A caller that closed its own chain keeps control of the output format, which is the
-     * documented bargain: the builder appends nothing and the input rate comes out. */
-    kc_case("a description that closes itself with [out] keeps its own format");
-    KC_EQ_INT(build_pinned_multi("[in0]anull[out]", &rate), 0);
-    KC_EQ_INT(rate, 48000);
-
-    kc_case("a description with no [out] gets the pins the caller asked for");
-    KC_EQ_INT(build_pinned_multi("[in0]anull", &rate), 0);
-    KC_EQ_INT(rate, 44100);
+    kc_case("a description with no [out] gets them too");
+    KC_EQ_INT(pinned_rate("[in0]anull", 1), 44100);
+    KC_EQ_INT(pinned_rate("volume=0.5", 0), 44100);
 
     /* amix reads one weight for its one input and leaves the rest of the text alone, so the option
-     * can carry any text. It is also in the reduced profile that the library ships.
-     *
-     * The whole point, and the reason it is not visible as a build failure. `[out]` inside a
-     * QUOTED option value is not the graph's terminal label, and a substring search cannot tell
-     * the two apart. Read as a label it made the builder skip its aformat pins, and an
-     * unlabelled chain still connects to the sink, so the graph BUILT and quietly delivered the
-     * input rate instead of the requested one. Nothing failed; the format was just wrong. */
-    kc_case("[out] inside a quoted option value is not the terminal label");
-    KC_EQ_INT(build_pinned_multi("[in0]amix=inputs=1:weights='1 [out]'", &rate), 0);
-    KC_EQ_INT(rate, 44100);
-    kc_note("with a substring search this built too, at 48000: the pins were silently dropped");
+     * can carry any text. It is also in the reduced profile that the library ships. A search of the
+     * text for [out] once took these for a label. */
+    kc_case("[out] inside an option value is no label, quoted or escaped");
+    KC_EQ_INT(pinned_rate("[in0]amix=inputs=1:weights='1 [out]'", 1), 44100);
+    KC_EQ_INT(pinned_rate("[in0]amix=inputs=1:weights=1 \\[out\\]", 1), 44100);
 
-    kc_case("an escaped [out] is not the terminal label either");
-    KC_EQ_INT(build_pinned_multi("[in0]amix=inputs=1:weights=1 \\[out\\]", &rate), 0);
-    KC_EQ_INT(rate, 44100);
+    kc_case("the mix of the guide leaves at the rate it asks for");
+    {
+        kc_filter_graph *graph = NULL;
+        kc_filter_ctx *srcs[2] = { NULL, NULL }, *sink = NULL;
+        const int rates[2] = { 48000, 44100 }, fmts[2] = { AV_SAMPLE_FMT_FLTP, AV_SAMPLE_FMT_FLTP };
+        const int chans[2] = { 2, 2 }, tbn[2] = { 1, 1 };
+        KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, "[in0][in1]amix=inputs=2:duration=longest[out]", 2,
+                                                rates, fmts, chans, tbn, rates, AV_SAMPLE_FMT_FLTP, 44100, 2, NULL, 0), 0);
+        KC_EQ_INT(av_buffersink_get_sample_rate(sink), 44100);
+        ffkmp_graph_free(&graph);
+    }
+
+    kc_case("an unknown output format is refused, with and without a label");
+    {
+        kc_filter_graph *graph = NULL;
+        kc_filter_ctx *src = NULL, *sink = NULL;
+        KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "[in]anull[out]", 48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
+                                          9999, 0, 0, NULL, 0), AVERROR(EINVAL));
+        KC_NULL(graph);
+        KC_NULL(src);
+    }
+}
+
+/* ── the threads of a graph ────────────────────────────────────────────────────────────── */
+
+#ifdef __linux__
+static int threads_now(void)
+{
+    int count = 0;
+    DIR *tasks = opendir("/proc/self/task");
+    KC_NOT_NULL(tasks);
+    for (struct dirent *entry = readdir(tasks); entry; entry = readdir(tasks)) count += entry->d_name[0] != '.';
+    closedir(tasks);
+    return count;
+}
+#elif defined(__APPLE__)
+static int threads_now(void)
+{
+    thread_act_array_t threads;
+    mach_msg_type_number_t count = 0;
+    KC_EQ_INT(task_threads(mach_task_self(), &threads, &count), KERN_SUCCESS);
+    for (mach_msg_type_number_t i = 0; i < count; i++) mach_port_deallocate(mach_task_self(), threads[i]);
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
+    return (int)count;
+}
+#endif
+
+static void case_an_audio_graph_starts_no_thread(void)
+{
+    kc_filter_graph *graph = NULL;
+    kc_filter_ctx *src = NULL, *sink = NULL;
+    const int rate = 48000, fmt = AV_SAMPLE_FMT_FLTP, chans = 2, tbn = 1, tbd = 48000;
+    const int before = threads_now();
+
+    kc_case("an audio graph starts no thread, because no audio filter can use one (#473)");
+    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "volume=0.5", rate, fmt, chans, tbn, tbd,
+                                      -1, 0, 0, NULL, 0), 0);
+    KC_EQ_INT(threads_now(), before);
+    ffkmp_graph_free(&graph);
+    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, &src, &sink, "[in0]volume=0.5[out]", 1, &rate, &fmt, &chans, &tbn, &tbd,
+                                            -1, 44100, 0, NULL, 0), 0);
+    KC_EQ_INT(threads_now(), before);
+    ffkmp_graph_free(&graph);
 }
 
 /* ── the channel cap that only one direction had ───────────────────────────────────────── */
@@ -320,7 +366,7 @@ static void case_a_graph_input_declares_the_colour_it_is_given(void)
 
     kc_case("a video graph carries the matrix and range of its input, and unspecified ones stay out");
     KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P,
-                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG), 0);
+                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, 0, 0), 0);
     KC_NOT_NULL(src);
     KC_EQ_INT(av_buffersink_get_colorspace(sink), AVCOL_SPC_BT709);
     KC_EQ_INT(av_buffersink_get_color_range(sink), AVCOL_RANGE_JPEG);
@@ -328,18 +374,111 @@ static void case_a_graph_input_declares_the_colour_it_is_given(void)
 
     KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P,
                                             1, 25, 25, 1, 1, 1,
-                                            AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED), 0);
+                                            AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED, 0, 0), 0);
     KC_EQ_INT(av_buffersink_get_colorspace(sink), AVCOL_SPC_UNSPECIFIED);
     ffkmp_graph_free(&graph);
 
     src = (kc_filter_ctx *)0xdead;
     sink = (kc_filter_ctx *)0xdead;
     KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, NULL, 64, 64, AV_PIX_FMT_YUV420P,
-                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG),
+                                            1, 25, 25, 1, 1, 1, AVCOL_SPC_BT709, AVCOL_RANGE_JPEG, 0, 0),
               AVERROR(EINVAL));
     KC_NULL(graph);
     KC_NULL(src);
     KC_NULL(sink);
+}
+
+/* How many lines of a warning or worse FFmpeg logged, for the cases that count them. */
+static int warnings;
+
+static void count_warnings(void *who, int level, const char *format, va_list values)
+{
+    (void)who; (void)format; (void)values;
+    if (level <= AV_LOG_WARNING) warnings++;
+}
+
+/* What a decoder declares on the frames of one kind of file. */
+typedef struct {
+    const char *name;
+    enum AVPixelFormat format;
+    int matrix, range, chroma, alpha;
+} declared_frame;
+
+static void case_a_graph_built_from_its_frames_logs_nothing(void)
+{
+    static const declared_frame rows[] = {
+        { "H.264, chroma left", AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, AVCHROMA_LOC_LEFT, 0 },
+        { "JPEG, chroma centre", AV_PIX_FMT_YUVJ420P, AVCOL_SPC_BT470BG, AVCOL_RANGE_JPEG, AVCHROMA_LOC_CENTER, 0 },
+        { "Ultra HD HEVC, chroma top left", AV_PIX_FMT_YUV420P10LE, AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_MPEG, AVCHROMA_LOC_TOPLEFT, 0 },
+        { "PNG, RGB matrix", AV_PIX_FMT_RGB24, AVCOL_SPC_RGB, AVCOL_RANGE_JPEG, 0, 0 },
+        { "PNG with alpha, straight", AV_PIX_FMT_RGBA, AVCOL_SPC_RGB, AVCOL_RANGE_JPEG, 0, 2 },
+        { "no chroma position", AV_PIX_FMT_YUV420P, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, 0, 0 },
+    };
+    av_log_set_callback(count_warnings);
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        const declared_frame *row = &rows[i];
+        const int side = 64, one = 1, rate = 25, format = row->format;
+        for (int multi = 0; multi < 2; multi++) {
+            kc_filter_graph *graph = NULL;
+            kc_filter_ctx *src = NULL, *sink = NULL;
+            AVFrame *frame = av_frame_alloc(), *out = av_frame_alloc();
+            kc_case("%s: a %s graph for the frame logs no warning (#451)", row->name, multi ? "multi" : "single");
+            KC_NOT_NULL(frame);
+            KC_NOT_NULL(out);
+            frame->width = frame->height = side;
+            frame->format = format;
+            KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+            for (int p = 0; p < 4 && frame->buf[p]; p++) memset(frame->buf[p]->data, 0x40, frame->buf[p]->size);
+            KC_EQ_INT(ffkmp_frame_set_color(frame, AVCOL_PRI_UNSPECIFIED, AVCOL_TRC_UNSPECIFIED, row->matrix, row->range, row->chroma), 0);
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(60, 11, 100)
+            frame->alpha_mode = (enum AVAlphaMode)row->alpha;
+            KC_EQ_INT(ffkmp_frame_alpha_mode(frame), row->alpha);
+#endif
+            KC_EQ_INT(ffkmp_frame_alpha_mode(NULL), 0);
+            warnings = 0;
+            KC_EQ_INT(multi
+                ? ffkmp_graph_build_video_multi_color(&graph, &src, &sink, "[in0]null[out]", 1, &side, &side, &format,
+                                                      &one, &rate, &rate, &one, &one, &one,
+                                                      &row->matrix, &row->range, &row->chroma, &row->alpha)
+                : ffkmp_graph_build_video_color(&graph, &src, &sink, "null", side, side, format, one, rate, rate, one, one, one,
+                                                row->matrix, row->range, row->chroma, row->alpha), 0);
+            KC_EQ_INT(ffkmp_graph_send(src, frame), 0);
+            KC_EQ_INT(ffkmp_graph_receive(sink, out), 0);
+            KC_EQ_INT(warnings, 0);
+            ffkmp_graph_free(&graph);
+            av_frame_free(&frame);
+            av_frame_free(&out);
+        }
+    }
+
+    kc_case("a frame that really differs still logs the change");
+    {
+        kc_filter_graph *graph = NULL;
+        kc_filter_ctx *src = NULL, *sink = NULL;
+        AVFrame *frame = av_frame_alloc();
+        KC_NOT_NULL(frame);
+        frame->width = frame->height = 64;
+        frame->format = AV_PIX_FMT_YUV420P;
+        frame->colorspace = AVCOL_SPC_BT709;
+        KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+        KC_EQ_INT(ffkmp_graph_build_video(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P, 1, 25, 25, 1, 1, 1), 0);
+        warnings = 0;
+        KC_EQ_INT(ffkmp_graph_send(src, frame), 0);
+        KC_EQ_INT(warnings, 2);
+        ffkmp_graph_free(&graph);
+        av_frame_free(&frame);
+    }
+
+    kc_case("matrix 0 on frames that are not RGB declares nothing, and values out of range do not either");
+    {
+        kc_filter_graph *graph = NULL;
+        kc_filter_ctx *src = NULL, *sink = NULL;
+        KC_EQ_INT(ffkmp_graph_build_video_color(&graph, &src, &sink, "null", 64, 64, AV_PIX_FMT_YUV420P,
+                                                1, 25, 25, 1, 1, 1, AVCOL_SPC_RGB, 77, -3, 99), 0);
+        KC_EQ_INT(av_buffersink_get_colorspace(sink), AVCOL_SPC_UNSPECIFIED);
+        ffkmp_graph_free(&graph);
+    }
+    av_log_set_callback(av_log_default_callback);
 }
 
 int main(void)
@@ -347,12 +486,14 @@ int main(void)
     kc_suite_begin("test_filter");
 
     case_failed_multi_build_leaves_no_dangling_sources();
-    case_out_label_is_a_label_not_a_substring();
+    case_output_pins_hold_with_and_without_labels();
+    case_an_audio_graph_starts_no_thread();
     case_audio_fill_matches_its_reading_twin();
     case_an_audio_graph_takes_the_frames_own_layout();
     case_a_custom_order_goes_through_a_graph();
     case_a_waiting_graph_names_the_input_it_waits_for();
     case_a_graph_input_declares_the_colour_it_is_given();
+    case_a_graph_built_from_its_frames_logs_nothing();
 
     return kc_suite_end();
 }

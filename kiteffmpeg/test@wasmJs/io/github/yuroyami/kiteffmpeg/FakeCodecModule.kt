@@ -680,6 +680,7 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
         m._ffkmp_codecpar_color_transfer = () => 1;
         m._ffkmp_codecpar_color_range = () => 1;
         m._ffkmp_codecpar_chroma_location = () => 1;
+        m._ffkmp_codecpar_alpha_mode = () => 0;
         m._ffkmp_codecpar_field_order = () => 1;
 
         // What the decoder produces: the declared shape unless a test says otherwise.
@@ -703,6 +704,7 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
         m._ffkmp_frame_color_trc = () => 1;
         m._ffkmp_frame_color_range = () => 1;
         m._ffkmp_frame_chroma_location = () => 1;
+        m._ffkmp_frame_alpha_mode = () => 0;
         // Square pixels unless a test gives the decoded frames another shape.
         let decodedSar = [1, 1];
         m.__setDecodedSar = (n, d) => { decodedSar = [n, d]; };
@@ -779,6 +781,7 @@ internal fun fakeAudioDecodeCodecModule(): JsAny = installFakeAudioDecodeSurface
         m._ffkmp_frame_color_trc = () => 2;
         m._ffkmp_frame_color_range = () => 0;
         m._ffkmp_frame_chroma_location = () => 0;
+        m._ffkmp_frame_alpha_mode = () => 0;
         m._ffkmp_frame_sample_aspect_ratio = (f, num, den) => {
             m.HEAP32[num >> 2] = 1;
             m.HEAP32[den >> 2] = 1;
@@ -956,6 +959,7 @@ internal fun fakeModelCodecModule(): JsAny = installFakeModelSurface(fakePacketR
         m._ffkmp_codecpar_color_transfer = () => colorDeclared ? 1 : 2;
         m._ffkmp_codecpar_color_range = () => colorDeclared ? 2 : 0;
         m._ffkmp_codecpar_chroma_location = () => 2;
+        m._ffkmp_codecpar_alpha_mode = () => 0;
         // Top field first, and a container rate that is not a round million. Both are real values
         // rather than zeroes for the same reason the colour fields are: a backend that never reads
         // them answers Unknown and null, which is exactly what a missing read looks like.

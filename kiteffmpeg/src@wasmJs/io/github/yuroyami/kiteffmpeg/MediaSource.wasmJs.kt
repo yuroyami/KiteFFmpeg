@@ -66,6 +66,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_rotation_degrees
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_time_base
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_ch_layout_mask
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_ch_layout_text
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_alpha_mode
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_chroma_location
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_color_primaries
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_color_range
@@ -1208,6 +1209,7 @@ private fun readParameterColor(m: kotlin.js.JsAny, par: Int): ColorInfo = declar
     transfer = ffkmp_codecpar_color_transfer(m, par),
     range = ffkmp_codecpar_color_range(m, par),
     chromaLocation = ffkmp_codecpar_chroma_location(m, par),
+    alphaMode = ffkmp_codecpar_alpha_mode(m, par),
     width = ffkmp_codecpar_width(m, par),
     height = ffkmp_codecpar_height(m, par),
 )

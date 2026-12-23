@@ -19,9 +19,9 @@ internal data class VideoShape(
     val pixelFormat: PixelFormat,
     val sampleAspectRatio: Rational,
     /**
-     * The matrix and range the frames declare. The graph's input carries them, and a change of
-     * either rebuilds the graph as a change of size does, so a filter that converts keeps the
-     * frames' colour rather than FFmpeg's default for an unknown input (#214).
+     * The colour the frames declare. The graph's input carries it, and a change of any part
+     * rebuilds the graph as a change of size does, so a filter that converts keeps the frames'
+     * colour rather than FFmpeg's default for an unknown input (#214).
      */
     val color: GraphColor = GraphColor.Unknown,
 ) : GraphShape {

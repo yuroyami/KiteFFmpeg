@@ -140,7 +140,7 @@ internal actual fun buildVideoBackend(
                 timeBase.num, timeBase.den,
                 frameRate.num, frameRate.den,
                 sampleAspectRatio.num, sampleAspectRatio.den,
-                color.matrix, color.range,
+                color.matrix, color.range, color.chroma, color.alpha,
             )
         }
     }
@@ -185,7 +185,7 @@ internal actual fun buildVideoMultiBackend(description: String, inputs: List<Vid
             input.timeBase.num, input.timeBase.den,
             input.frameRate.num, input.frameRate.den,
             input.sampleAspectRatio.num, input.sampleAspectRatio.den,
-            color.matrix, color.range,
+            color.matrix, color.range, color.chroma, color.alpha,
         )
     }
     val n = inputs.size
@@ -199,6 +199,7 @@ internal actual fun buildVideoMultiBackend(description: String, inputs: List<Vid
             ffkmp_graph_build_video_multi_color(
                 m, slots, slots + 8, slots + 4, text, n,
                 array(0), array(1), array(2), array(3), array(4), array(5), array(6), array(7), array(8), array(9), array(10),
+                array(11), array(12),
             )
         }
     }
@@ -239,7 +240,7 @@ internal actual fun buildAudioMultiBackend(
 }
 
 /** The arrays of one value for each input that ffkmp_graph_build_video_multi_color reads. */
-private const val VIDEO_ARRAYS = 11
+private const val VIDEO_ARRAYS = 13
 
 /** The ones that ffkmp_graph_build_audio_multi reads. */
 private const val AUDIO_ARRAYS = 5

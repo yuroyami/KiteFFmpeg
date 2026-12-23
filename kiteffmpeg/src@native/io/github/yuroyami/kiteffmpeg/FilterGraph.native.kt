@@ -119,7 +119,7 @@ internal actual fun buildVideoBackend(
         timeBase.num, timeBase.den,
         frameRate.num, frameRate.den,
         sampleAspectRatio.num, sampleAspectRatio.den,
-        color.matrix, color.range,
+        color.matrix, color.range, color.chroma, color.alpha,
     )
     if (rc < 0) { arena.clear(); throw FFmpegException(avError(rc)) }
 
@@ -183,9 +183,11 @@ internal actual fun buildVideoMultiBackend(description: String, inputs: List<Vid
         val frN = allocArray<IntVar>(n); val frD = allocArray<IntVar>(n)
         val sarN = allocArray<IntVar>(n); val sarD = allocArray<IntVar>(n)
         val spaces = allocArray<IntVar>(n); val ranges = allocArray<IntVar>(n)
+        val chromas = allocArray<IntVar>(n); val alphas = allocArray<IntVar>(n)
         inputs.forEachIndexed { i, inp ->
             val color = GraphColor.of(inp.color)
             spaces[i] = color.matrix; ranges[i] = color.range
+            chromas[i] = color.chroma; alphas[i] = color.alpha
             widths[i] = inp.width; heights[i] = inp.height
             pixFmts[i] = pixelFormatToAv(inp.pixelFormat)
             tbN[i] = inp.timeBase.num; tbD[i] = inp.timeBase.den
@@ -196,7 +198,7 @@ internal actual fun buildVideoMultiBackend(description: String, inputs: List<Vid
         val rc = ffkmp_graph_build_video_multi_color(
             graphVar.ptr, srcsArr, sinkVar.ptr,
             description, n,
-            widths, heights, pixFmts, tbN, tbD, frN, frD, sarN, sarD, spaces, ranges,
+            widths, heights, pixFmts, tbN, tbD, frN, frD, sarN, sarD, spaces, ranges, chromas, alphas,
         )
         if (rc < 0) throw FFmpegException(avError(rc))
 

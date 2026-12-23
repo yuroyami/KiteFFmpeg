@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.2
+# abi-version 8.3
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -68,6 +68,7 @@ KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type, const
 KC_API int ffkmp_codecctx_use_hw_frames(kc_codec_ctx *c, const kc_frame *like);
 KC_API int ffkmp_codecctx_use_videotoolbox_frames(kc_codec_ctx *c, int sw_pix_fmt);
 KC_API int ffkmp_codecctx_width(kc_codec_ctx *c);
+KC_API int ffkmp_codecpar_alpha_mode(kc_codec_par *p);
 KC_API int ffkmp_codecpar_audio_frame_samples(kc_codec_par *p, int frame_bytes);
 KC_API int ffkmp_codecpar_bit_depth(kc_codec_par *p);
 KC_API int ffkmp_codecpar_ch_layout_text(const kc_codec_par *p, char *buf, int size);
@@ -136,6 +137,7 @@ KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_write_trailer(kc_fmt_ctx *ctx);
 KC_API int ffkmp_frame_a53_cc(kc_frame *f, uint8_t *dst, int dst_size);
+KC_API int ffkmp_frame_alpha_mode(kc_frame *f);
 KC_API int ffkmp_frame_ch_layout_text(const kc_frame *f, char *buf, int size);
 KC_API int ffkmp_frame_channels(kc_frame *f);
 KC_API int ffkmp_frame_chroma_location(kc_frame *f);
@@ -179,10 +181,10 @@ KC_API int ffkmp_frame_width(kc_frame *f);
 KC_API int ffkmp_graph_build_audio( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, int sample_rate, int sample_fmt, int channels, int tb_num, int tb_den, int out_sample_fmt, int out_sample_rate, int out_channels, const char *layout, int64_t out_layout_mask );
 KC_API int ffkmp_graph_build_audio_multi( kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink, const char *description, int n, const int *sample_rates, const int *sample_fmts, const int *channels, const int *tb_nums, const int *tb_dens, int out_sample_fmt, int out_sample_rate, int out_channels, const char *layouts, int64_t out_layout_mask );
 KC_API int ffkmp_graph_build_video( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, int width, int height, int pix_fmt, int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den );
-KC_API int ffkmp_graph_build_video_color( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, int width, int height, int pix_fmt, int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den, int color_space, int color_range );
+KC_API int ffkmp_graph_build_video_color( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, int width, int height, int pix_fmt, int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den, int color_space, int color_range, int chroma_location, int alpha_mode );
 KC_API int ffkmp_graph_build_video_hw( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, const kc_frame *like, int tb_num, int tb_den, int fr_num, int fr_den );
 KC_API int ffkmp_graph_build_video_multi( kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink, const char *description, int n, const int *widths, const int *heights, const int *pix_fmts, const int *tb_nums, const int *tb_dens, const int *fr_nums, const int *fr_dens, const int *sar_nums, const int *sar_dens );
-KC_API int ffkmp_graph_build_video_multi_color( kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink, const char *description, int n, const int *widths, const int *heights, const int *pix_fmts, const int *tb_nums, const int *tb_dens, const int *fr_nums, const int *fr_dens, const int *sar_nums, const int *sar_dens, const int *color_spaces, const int *color_ranges );
+KC_API int ffkmp_graph_build_video_multi_color( kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink, const char *description, int n, const int *widths, const int *heights, const int *pix_fmts, const int *tb_nums, const int *tb_dens, const int *fr_nums, const int *fr_dens, const int *sar_nums, const int *sar_dens, const int *color_spaces, const int *color_ranges, const int *chroma_locations, const int *alpha_modes );
 KC_API int ffkmp_graph_failed_requests(kc_filter_ctx *src);
 KC_API int ffkmp_graph_receive(kc_filter_ctx *sink, kc_frame *frame);
 KC_API int ffkmp_graph_send(kc_filter_ctx *src, kc_frame *frame);

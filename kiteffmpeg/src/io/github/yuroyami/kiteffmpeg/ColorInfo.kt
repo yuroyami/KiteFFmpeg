@@ -523,6 +523,7 @@ internal fun declaredColor(
     transfer: Int,
     range: Int,
     chromaLocation: Int,
+    alphaMode: Int,
     width: Int,
     height: Int,
 ): ColorInfo = resolveDeclaredColor(
@@ -537,6 +538,7 @@ internal fun declaredColor(
         matrixSpecified = matrix != AV_UNSPECIFIED,
         primariesSpecified = primaries != AV_UNSPECIFIED && primaries != 0,
         transferSpecified = transfer != AV_UNSPECIFIED && transfer != 0,
+        alphaMode = AlphaMode.fromAv(alphaMode),
     ),
     width,
     height,

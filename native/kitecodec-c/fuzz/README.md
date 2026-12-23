@@ -33,7 +33,7 @@ regression on every input that the corpus holds.
 | Target | Entry points | Why it is a fuzz target |
 |---|---|---|
 | `fuzz_filter_video.c` | `ffkmp_graph_build_video`, `ffkmp_graph_build_video_multi` | The description goes to `avfilter_graph_parse_ptr` unvalidated, straight from the public Kotlin `FilterGraph` API. |
-| `fuzz_filter_audio.c` | `ffkmp_graph_build_audio`, `ffkmp_graph_build_audio_multi` | The same. These two also compose the description into a fixed `char full_desc[2048]` with repeated `n += snprintf(...)`, so a long description tests their length checks. |
+| `fuzz_filter_audio.c` | `ffkmp_graph_build_audio`, `ffkmp_graph_build_audio_multi` | The same, with the output format in a filter of its own behind the description. |
 | `fuzz_codec_option.c` | `ffkmp_codecctx_set_opt` | `av_opt_set` picks a value parser by looking the key up, so one caller string decides how the other is parsed. |
 | `fuzz_format_option.c` | `ffkmp_fmt_set_opt` | The same, over the muxer's private option table, which is a different set of parsers. |
 | `fuzz_metadata.c` | `ffkmp_fmt_set_metadata` | `av_dict_set` stores rather than looks up: growth, replacement and the NULL-value delete path. |
@@ -124,24 +124,19 @@ an explicit `-max_len` for the same reason.
 
 The vector is generated for `filter_audio` only. The next section says why.
 
-## The video builders apply no length limit
+## The builders apply no length limit
 
-The two **audio** builders compose the description into `char full_desc[2048]`, so they check its
-length first. They refuse a description of 1048576 bytes at once, and the vector costs nothing
-there.
+The video and the audio builders hand the description whole to `avfilter_graph_parse_ptr`, whatever
+its length. The gate runs ASan with `strict_string_checks=1`, which makes each string call check the
+whole buffer. The parser makes many string calls over the whole description, so a description of one
+megabyte makes the replay very slow. That cost belongs to ASan, not to the library, so the generated
+vector is replayed with that option off, and for one of the two targets, because both reach the same
+parser.
 
-The video builders have no composition buffer, and therefore no length check. The description goes
-whole to `avfilter_graph_parse_ptr`. The gate runs ASan with `strict_string_checks=1`, which makes
-each string call check the whole buffer. The avfilter parser makes many string calls over the whole
-description, so a one-megabyte description through the video builders makes the replay very slow.
-That cost belongs to ASan, not to the library.
-
-The underlying point is real: **an unbounded caller string reaches the avfilter parser
-through `ffkmp_graph_build_video` and `ffkmp_graph_build_video_multi`, and KiteFFmpeg sets no length
-policy for it.** The audio path is bounded and the video path is not. A length or time policy for
-caller filter text belongs with the resource limits that container fuzzing also needs. The
-committed video corpus stops at 4096 bytes, which is half of the `-max_len` of `run-fuzz.sh`, so the
-gate stays fast.
+**An unbounded caller string reaches the avfilter parser, and KiteFFmpeg sets no length policy for
+it.** A length or time policy for caller filter text belongs with the resource limits that container
+fuzzing also needs. The committed corpora stop at 4096 bytes, which is half of the `-max_len` of
+`run-fuzz.sh`, so the gate stays fast.
 
 ## Coverage
 
@@ -239,10 +234,9 @@ What it does, once for each defect:
 
 The four defects:
 
-* **The string path.** The running-length check after the `,aformat=` append in
-  `ffkmp_graph_build_audio` is deleted. The corpus already carries the input that trips it,
-  `corpus/filter_audio/d27_len_2047`, and the target runs the fixed matrix on every seed, so the
-  check needs no special input. It only needs the defect.
+* **The string path.** The end points of a graph take the label of an input from a local array instead
+  of from a copy, so FFmpeg frees memory of the stack. Every description reaches that line, and
+  `corpus/filter_audio/d27_len_2047` is the one that is replayed.
 * **The byte path.** A failed `ffkmp_fmt_open_input_io` frees the read buffer it allocated instead
   of the buffer that the I/O context holds. FFmpeg's probe swaps in its own buffer and frees the
   first one before it decides whether the input opens, so the changed line frees a buffer a second

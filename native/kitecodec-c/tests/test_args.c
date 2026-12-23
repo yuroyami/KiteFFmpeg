@@ -390,7 +390,7 @@ static int invalid_graph_build_video_multi_color(void)
     const int fmt[1] = { ffkmp_pix_fmt_from_name("yuv420p") };
     return ffkmp_graph_build_video_multi_color(
         &graph, srcs, &sink, "[in0]null[out]", 1,
-        w, h, fmt, one, den, den, one, one, one, spaces, NULL
+        w, h, fmt, one, den, den, one, one, one, spaces, NULL, spaces, spaces
     );
 }
 

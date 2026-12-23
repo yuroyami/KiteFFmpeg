@@ -196,6 +196,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParColorPrimari
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParColorTransfer","(J)I",                kj_codecpar_color_transfer)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParColorRange","(J)I",                    kj_codecpar_color_range)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParChromaLocation","(J)I",               kj_codecpar_chroma_location)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParAlphaMode",     "(J)I",               kj_codecpar_alpha_mode)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParBitDepth",  "(J)I",                   kj_codecpar_bit_depth)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParChromaSubsampling","(J)I",            kj_codecpar_chroma_subsampling)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecParSampleRate","(J)I",                  kj_codecpar_sample_rate)
@@ -309,6 +310,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameColorSpace",  "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameColorPrimaries","(J)I",                 kj_frame_color_primaries)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameColorTransfer","(J)I",                  kj_frame_color_transfer)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameChromaLocation","(J)I",                 kj_frame_chroma_location)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameAlphaMode",     "(J)I",                 kj_frame_alpha_mode)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSampleAspectRatio","(J)J",              kj_frame_sample_aspect_ratio)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameIsHardware",  "(J)Z",                    kj_frame_is_hardware)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCropLeft",    "(J)I",                    kj_frame_crop_left)
@@ -336,10 +338,10 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameFillVideo",   "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameFillAudio",   "(J[B)I",                  kj_frame_fill_audio)
 
 // ── filter graphs (kj_filter.c) ─────────────────────────────────────────────────────────────
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildVideo",  "(Ljava/lang/String;IIIIIIIIIII)[J", kj_graph_build_video)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildVideo",  "(Ljava/lang/String;IIIIIIIIIIIII)[J", kj_graph_build_video)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildVideoHw","(Ljava/lang/String;JIIII)[J", kj_graph_build_video_hw)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildAudio",  "(Ljava/lang/String;IIIIIIIILjava/lang/String;J)[J", kj_graph_build_audio)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildVideoMulti","(Ljava/lang/String;I[I[I[I[I[I[I[I[I[I[I[I)[J", kj_graph_build_video_multi)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildVideoMulti","(Ljava/lang/String;I[I[I[I[I[I[I[I[I[I[I[I[I[I)[J", kj_graph_build_video_multi)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphBuildAudioMulti","(Ljava/lang/String;I[I[I[I[I[IIIILjava/lang/String;J)[J", kj_graph_build_audio_multi)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphFree",        "(J)V",                    kj_graph_free)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeGraphSend",        "(JJ)I",                   kj_graph_send)

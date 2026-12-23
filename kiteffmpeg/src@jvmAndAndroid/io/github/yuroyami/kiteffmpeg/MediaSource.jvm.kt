@@ -1048,6 +1048,7 @@ private fun readCodecParameterColor(parameters: Long): ColorInfo = declaredColor
     transfer = Internals.codecParColorTransfer(parameters),
     range = Internals.codecParColorRange(parameters),
     chromaLocation = Internals.codecParChromaLocation(parameters),
+    alphaMode = Internals.codecParAlphaMode(parameters),
     width = Internals.codecParWidth(parameters),
     height = Internals.codecParHeight(parameters),
 )

@@ -81,6 +81,7 @@ public actual class Frame internal constructor(
         transfer = Internals.frameColorTransfer(open),
         range = Internals.frameColorRange(open),
         chromaLocation = Internals.frameChromaLocation(open),
+        alphaMode = Internals.frameAlphaMode(open),
         width = Internals.frameWidth(open),
         height = Internals.frameHeight(open),
     )

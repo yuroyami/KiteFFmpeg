@@ -1,38 +1,27 @@
 /* Fixed buffer and copy bound suite for the FFmpeg helper layer.
  *
- * Every fixed-size buffer the helpers write into, twelve declarations in all:
+ * The fixed-size buffers that this suite covers:
  *
  *   buf[256]         ffkmp_strerror
- *   args[512]        ffkmp_graph_build_video
- *   args[512]        ffkmp_graph_build_audio
- *   args[512]        ffkmp_graph_build_video_multi
- *   args[512]        ffkmp_graph_build_audio_multi
- *   layout_str[128]  ffkmp_graph_build_audio
- *   lay_str[128]     ffkmp_graph_build_audio_multi
- *   name[16]         ffkmp_graph_finish_multi_
- *   name[16]         ffkmp_graph_build_video_multi
- *   name[16]         ffkmp_graph_build_audio_multi
- *   full_desc[2048]  ffkmp_graph_build_audio
- *   full_desc[2048]  ffkmp_graph_build_audio_multi
+ *   args[512]        ffkmp_build_video_, behind the video graph builders
+ *   args[160]        ffkmp_audio_end_, behind the audio graph builders
+ *   name[16]         the input names of every graph builder
  *
- * The two full_desc sites are the ones whose overflow was fixed, the description overflow, so a
- * case that passes trivially there proves nothing. Those two get real limit and limit-plus-one
- * rows driven through the public `description` parameter, described case by case below with what
- * each row would catch.
+ * A filter description is not one of them: it goes to FFmpeg as it is, at any length, and the rows
+ * for it say so.
  *
- * The other ten cannot be driven to their limit through the signatures they sit behind, and
+ * These buffers cannot be driven to their limit through the signatures they sit behind, and
  * saying so with a measurement is stronger than pretending otherwise. The widest input each
- * one can be handed produces, measured on this machine against libavcodec 62.11.100:
+ * one can be handed produces, measured against libavcodec 62.11.100:
  *
  *   buf[256]         60 bytes   the longest av_strerror message in the table below, and 33
  *                               bytes for the numeric fallback at INT_MIN
  *   args[512]       162 bytes   every %d at INT_MIN or INT_MAX and the longest pixel format
  *                               name, which is "videotoolbox_vld" at 16 characters
- *   layout_str[128]  11 bytes   av_channel_layout_describe of any default layout from 1 to 64
- *                               channels, the longest being "64 channels"
+ *   args[160]        86 bytes   the longest sample format name, INT_MAX and a mask of 64 bits
  *   name[16]         13 bytes   "in" plus INT_MIN
  *
- * So each of those ten gets two rows. One computes the rendered length at the widest inputs
+ * So each of them gets two rows. One computes the rendered length at the widest inputs
  * with snprintf(NULL, 0, ...) against the same format string the helper uses and asserts it
  * fits, which is the row that fails the day a format string grows or a name gets longer. One
  * calls the helper at those widest inputs and asserts it refuses rather than corrupting, which
@@ -174,20 +163,10 @@ static char *chain_of_length(int total, const char *prefix, const char *tail)
     return out;
 }
 
-/* The aformat suffix ffkmp_graph_build_audio appends for these three pins, so a row can say
- * which total length is the exact fit rather than guessing. */
+/* The output that the rows with pins ask for. */
 #define PIN_FMT AV_SAMPLE_FMT_S16
 #define PIN_RATE 44100
 #define PIN_CHANNELS 2
-static int pin_suffix_length(void)
-{
-    /* ",aformat=" then "sample_fmts=s16" then ":sample_rates=44100" then
-     * ":channel_layouts=2c", built with the same formats the helper uses. */
-    return snprintf(NULL, 0, ",aformat=") +
-           snprintf(NULL, 0, "sample_fmts=%s", av_get_sample_fmt_name(PIN_FMT)) +
-           snprintf(NULL, 0, ":sample_rates=%d", PIN_RATE) +
-           snprintf(NULL, 0, ":channel_layouts=%dc", PIN_CHANNELS);
-}
 
 /* ---- Codec parameter extradata copy ---- */
 
@@ -875,8 +854,8 @@ static void case_pad_names_across_the_two_digit_boundary(void)
                       : snprintf(description + at, sizeof(description) - (size_t)at, "[o%d]", i);
     }
     /* Eleven inputs, so the pad names cross from one digit to two and "in10" is rendered by
-     * both ffkmp_graph_build_video_multi and ffkmp_graph_finish_multi_. The graph is expected to build: if a name were truncated, the
-     * label the description asks for would not exist and the parse would fail. That makes this
+     * both the source and the parser's end of it. The graph is expected to build: if a name were truncated,
+     * the label the description asks for would not exist and the parse would fail. That makes this
      * row a real check on the naming rather than on the buffer size alone. */
     KC_EQ_INT(ffkmp_graph_build_video_multi(&graph, srcs, &sink, description, 11,
                                             widths, heights, fmts, tb_nums, tb_dens,
@@ -889,283 +868,126 @@ static void case_pad_names_across_the_two_digit_boundary(void)
     kc_detail("inputs=11 description=%zu bytes", kc_strlen(description));
 }
 
-/* ---- full_desc[2048], the two audio builders ----
+/* ---- descriptions of any length, through the two audio builders ----
  *
- * These two are the buffers the description overflow fix bounded, so every row below states the failure mode it detects
- * rather than only the value it asserts. The discipline under test is the one the source
- * comment describes: snprintf returns the length it WOULD have written, so the running total
- * has to be checked against the buffer after every append and before the next one computes
- * `full_desc + n` and `sizeof(full_desc) - n`. Past the end, that pointer leaves the array and
- * the size wraps to a huge size_t.
+ * The audio builders once composed the description with its output pins in a buffer of 2048 bytes, and
+ * refused a text that did not fit (#408, #502). The text now goes to FFmpeg as it is and the pins are a
+ * filter of their own, so these rows drive lengths around that old limit and far past it. The last
+ * characters of each text change the graph, so a text that was cut anywhere does not pass.
  */
 
-static void case_full_desc_exact_fit_without_pins(void)
+/* "volume=1.000...05", a valid chain of one filter with exactly `total` characters. */
+static char *long_volume(int total)
 {
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *src = NULL;
-    AVFilterContext *sink = NULL;
-    /* 2047 characters plus the NUL is exactly the buffer. The chain is valid, and its last
-     * token is "atrim=start=0", so losing even one character would leave "atrim=start=" and
-     * the parse would fail. What this row would catch: an off-by-one that refused a
-     * description which fits, and a truncation at the very last byte. */
-    char *description = chain_of_length(2047, "", "atrim=start=0");
-    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000, -1, -1, 0, 0, 0), 0);
-    KC_NOT_NULL(graph);
-    KC_NOT_NULL(src);
-    KC_NOT_NULL(sink);
-    ffkmp_graph_free(&graph);
-    kc_detail("description=%zu limit=2047", kc_strlen(description));
-    free(description);
+    static const char head[] = "volume=1.";
+    char *out = (char *)malloc((size_t)total + 1);
+    KC_NOT_NULL(out);
+    memcpy(out, head, sizeof(head) - 1);
+    memset(out + sizeof(head) - 1, '0', (size_t)total - sizeof(head) + 1);
+    out[total] = '\0';
+    return out;
 }
 
-static void case_full_desc_one_byte_over_without_pins(void)
+/* Builds `description` with one input through the single builder, and through the multi builder with
+ * its labels, and checks the pins at the sink of each. */
+static void check_long_description(const char *description, int pinned)
 {
     AVFilterGraph *graph = NULL;
     AVFilterContext *src = NULL;
     AVFilterContext *sink = NULL;
-    /* 2048 characters, one past what fits. The tail is "atrim=start=00", so a truncation to
-     * 2047 characters would leave "atrim=start=0", which is a perfectly valid filter chain.
-     * That is exactly why this row asserts a refusal: without the guard the helper would
-     * return success and build a graph from a description one character shorter than the
-     * caller asked for, and nothing downstream could ever notice. */
-    char *description = chain_of_length(2048, "", "atrim=start=00");
-    KC_CHECKF(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000, -1, -1, 0, 0, 0) < 0,
-              "a description one byte past the buffer was accepted");
+    const int rate = 48000, fmt = AV_SAMPLE_FMT_FLTP, channels = 2, tb_num = 1, tb_den = 48000;
+    const int want_rate = pinned ? PIN_RATE : rate, want_fmt = pinned ? PIN_FMT : fmt;
+    size_t length = strlen(description) + sizeof("[in0][out]");
+    char *labelled = (char *)malloc(length);
+    KC_NOT_NULL(labelled);
+    snprintf(labelled, length, "[in0]%s[out]", description);
+
+    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, description, rate, fmt, channels, tb_num, tb_den,
+                                      pinned ? PIN_FMT : -1, pinned ? PIN_RATE : 0, pinned ? PIN_CHANNELS : 0, NULL, 0), 0);
+    KC_NOT_NULL(graph);
+    KC_NOT_NULL(src);
+    KC_EQ_INT(av_buffersink_get_format(sink), want_fmt);
+    KC_EQ_INT(av_buffersink_get_sample_rate(sink), want_rate);
+    ffkmp_graph_free(&graph);
+
+    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, &src, &sink, labelled, 1, &rate, &fmt, &channels, &tb_num, &tb_den,
+                                            pinned ? PIN_FMT : -1, pinned ? PIN_RATE : 0, pinned ? PIN_CHANNELS : 0, NULL, 0), 0);
+    KC_NOT_NULL(graph);
+    KC_NOT_NULL(src);
+    KC_EQ_INT(av_buffersink_get_format(sink), want_fmt);
+    KC_EQ_INT(av_buffersink_get_sample_rate(sink), want_rate);
+    ffkmp_graph_free(&graph);
+    free(labelled);
+}
+
+static void case_descriptions_have_no_length_limit(void)
+{
+    static const int chains[] = { 2045, 2051, 4001 };
+    static const int volumes[] = { 2047, 2048, 4096, 1 << 16 };
+    size_t i;
+    for (i = 0; i < sizeof(chains) / sizeof(chains[0]); i++) {
+        char *description = chain_of_length(chains[i], "", "anull");
+        check_long_description(description, 0);
+        check_long_description(description, 1);
+        free(description);
+    }
+    for (i = 0; i < sizeof(volumes) / sizeof(volumes[0]); i++) {
+        char *description = long_volume(volumes[i]);
+        check_long_description(description, 0);
+        check_long_description(description, 1);
+        free(description);
+    }
+    kc_detail("longest=%d", 1 << 16);
+}
+
+static void case_the_last_characters_of_a_long_description_count(void)
+{
+    AVFilterGraph *graph = NULL;
+    AVFilterContext *src = NULL;
+    AVFilterContext *sink = NULL;
+    /* The tail names no filter, so the text builds only when it was cut before its last link. */
+    char *description = chain_of_length(2052, "", "anull,nofilt");
+    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, description,
+                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000, -1, 0, 0, NULL, 0), AVERROR_FILTER_NOT_FOUND);
     KC_NULL(graph);
     KC_NULL(src);
     KC_NULL(sink);
-    kc_detail("description=%zu limit=2047", kc_strlen(description));
     free(description);
 }
 
-static void case_full_desc_exact_fit_with_all_three_pins(void)
+static void case_an_empty_description_passes_through(void)
 {
     AVFilterGraph *graph = NULL;
     AVFilterContext *src = NULL;
     AVFilterContext *sink = NULL;
-    int suffix = pin_suffix_length();
-    int total = 2047 - suffix;
-    char *description = chain_of_length(total, "", "anull");
-    /* The description plus all three appended pins land on byte 2047 with the NUL, the last
-     * position that fits. Then the sink's configured format and rate are read back, which is
-     * what proves the aformat clause arrived whole: a truncated ":channel_layouts=2c" would
-     * fail to parse and a truncated ":sample_rates=44100" would leave the wrong rate. What this
-     * row would catch is a guard that refuses one byte too early, which would make the pinned
-     * path unusable for long descriptions for no reason. */
-    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
-                                      PIN_FMT, PIN_RATE, PIN_CHANNELS, 0, 0), 0);
-    KC_NOT_NULL(graph);
-    KC_EQ_INT(av_buffersink_get_format(sink), PIN_FMT);
-    KC_EQ_INT(av_buffersink_get_sample_rate(sink), PIN_RATE);
-    ffkmp_graph_free(&graph);
-    kc_detail("description=%d pins=%d total=%d limit=2047", total, suffix, total + suffix);
-    free(description);
+    const int rate = 48000, fmt = AV_SAMPLE_FMT_FLTP, channels = 2, tb_num = 1, tb_den = 48000;
+    static const char *const empty[] = { NULL, "" };
+    size_t i;
+    for (i = 0; i < 2; i++) {
+        KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, empty[i], rate, fmt, channels, tb_num, tb_den,
+                                          PIN_FMT, PIN_RATE, PIN_CHANNELS, NULL, 0), 0);
+        KC_EQ_INT(av_buffersink_get_format(sink), PIN_FMT);
+        ffkmp_graph_free(&graph);
+        KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, &src, &sink, empty[i], 1, &rate, &fmt, &channels, &tb_num, &tb_den,
+                                                PIN_FMT, PIN_RATE, PIN_CHANNELS, NULL, 0), 0);
+        KC_EQ_INT(av_buffersink_get_format(sink), PIN_FMT);
+        ffkmp_graph_free(&graph);
+    }
 }
 
-static void case_full_desc_one_byte_over_with_all_three_pins(void)
+static void case_output_pin_args_bound(void)
 {
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *src = NULL;
-    AVFilterContext *sink = NULL;
-    int suffix = pin_suffix_length();
-    /* Six characters past the exact fit, which is the next reachable chain length. The last
-     * append is the one that does not fit. Without the check after it, the helper would return
-     * success with ":channel_layouts=2" instead of ":channel_layouts=2c", so the graph would be
-     * pinned to a layout that does not parse or, worse, to a different one. */
-    char *description = chain_of_length(2047 - suffix + 6, "", "anull");
-    KC_CHECKF(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
-                                      PIN_FMT, PIN_RATE, PIN_CHANNELS, 0, 0) < 0,
-              "a description that leaves no room for the pins was accepted");
-    KC_NULL(graph);
-    kc_detail("description=%zu pins=%d limit=2047", kc_strlen(description), suffix);
-    free(description);
-}
-
-static void case_full_desc_trips_the_first_append_with_more_pending(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *src = NULL;
-    AVFilterContext *sink = NULL;
-    /* This is the description overflow case itself.
-     *
-     * The description is 2045 characters, so it fits. The first append then asks for
-     * ",aformat=", nine characters, into the three bytes that remain: snprintf writes two
-     * characters and a NUL and returns 9, so the running total becomes 2054, nine past the end
-     * of the array, with three more appends still pending.
-     *
-     * With the running check the helper refuses here. Without it, the next append evaluates
-     * `full_desc + 2054`, which is outside the array, and `sizeof(full_desc) - 2054`, which
-     * wraps to 18446744073709551610 as a size_t, so snprintf is told it has essentially
-     * infinite room past the end of a stack array. That is a stack-buffer-overflow ASan names
-     * precisely, and it is reachable from any public caller who passes a long filter
-     * description with pins requested. This row is why the suite runs under asan. */
-    char *description = chain_of_length(2045, "", "anull");
-    KC_CHECKF(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
-                                      PIN_FMT, PIN_RATE, PIN_CHANNELS, 0, 0) < 0,
-              "a description that overflows on the first append was accepted");
-    KC_NULL(graph);
-    /* The same trip point with only the middle pin requested, so a different subset of the
-     * appends runs and the one that trips is a different statement. */
-    KC_CHECKF(ffkmp_graph_build_audio(&graph, &src, &sink, description,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
-                                      -1, PIN_RATE, 0, 0, 0) < 0,
-              "a description that overflows before sample_rates was accepted");
-    KC_NULL(graph);
-    kc_detail("description=%zu first_append=9", kc_strlen(description));
-    free(description);
-}
-
-static void case_full_desc_empty_description_falls_back(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *src = NULL;
-    AVFilterContext *sink = NULL;
-    /* NULL and empty both fall back to "anull" rather than rendering nothing, which is the
-     * branch that decides what n starts at. A fallback that wrote no characters would make the
-     * pins the whole description and produce a graph with no input link. */
-    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, NULL,
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000,
-                                      PIN_FMT, PIN_RATE, PIN_CHANNELS, 0, 0), 0);
-    KC_NOT_NULL(graph);
-    KC_EQ_INT(av_buffersink_get_format(sink), PIN_FMT);
-    ffkmp_graph_free(&graph);
-    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "",
-                                      48000, AV_SAMPLE_FMT_FLTP, 2, 1, 48000, -1, -1, 0, 0, 0), 0);
-    KC_NOT_NULL(graph);
-    ffkmp_graph_free(&graph);
-}
-
-/* The multi input twin of the five rows above. Its description must label the inputs, and its
- * pins are appended only when the description carries no explicit [out] label, so the reachable
- * lengths differ by the five characters of "[in0]". */
-
-static void case_multi_full_desc_exact_fit_without_pins(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *srcs[1] = { NULL };
-    AVFilterContext *sink = NULL;
-    const int rates[1] = { 48000 };
-    const int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    const int channels[1] = { 2 };
-    const int tb_nums[1] = { 1 };
-    const int tb_dens[1] = { 48000 };
-    char *description = chain_of_length(2047, "[in0]", "atrim=start=00");
-    /* Same property as the single input exact fit row, through the multi builder instead. */
-    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            -1, -1, 0, NULL, 0), 0);
-    KC_NOT_NULL(graph);
-    KC_NOT_NULL(srcs[0]);
-    ffkmp_graph_free(&graph);
-    kc_detail("description=%zu limit=2047", kc_strlen(description));
-    free(description);
-}
-
-static void case_multi_full_desc_one_byte_over_without_pins(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *srcs[1] = { NULL };
-    AVFilterContext *sink = NULL;
-    const int rates[1] = { 48000 };
-    const int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    const int channels[1] = { 2 };
-    const int tb_nums[1] = { 1 };
-    const int tb_dens[1] = { 48000 };
-    /* 2048 characters with a tail whose truncation would still parse, so a missing guard would
-     * return success on a silently shortened description. */
-    char *description = chain_of_length(2048, "[in0]", "atrim=start=000");
-    KC_CHECKF(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            -1, -1, 0, NULL, 0) < 0,
-              "a description one byte past the buffer was accepted");
-    KC_NULL(graph);
-    kc_detail("description=%zu limit=2047", kc_strlen(description));
-    free(description);
-}
-
-static void case_multi_full_desc_exact_fit_with_all_three_pins(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *srcs[1] = { NULL };
-    AVFilterContext *sink = NULL;
-    const int rates[1] = { 48000 };
-    const int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    const int channels[1] = { 2 };
-    const int tb_nums[1] = { 1 };
-    const int tb_dens[1] = { 48000 };
-    int suffix = pin_suffix_length();
-    /* No [out] label, so the pin path runs. The tail length is chosen so the total is exactly
-     * the last byte that fits once the pins are appended. */
-    char *description = chain_of_length(2047 - suffix, "[in0]", "atrim=start=000000");
-    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            PIN_FMT, PIN_RATE, PIN_CHANNELS, NULL, 0), 0);
-    KC_NOT_NULL(graph);
-    KC_EQ_INT(av_buffersink_get_format(sink), PIN_FMT);
-    KC_EQ_INT(av_buffersink_get_sample_rate(sink), PIN_RATE);
-    ffkmp_graph_free(&graph);
-    kc_detail("description=%zu pins=%d total=2047", kc_strlen(description), suffix);
-    free(description);
-}
-
-static void case_multi_full_desc_trips_an_append_with_more_pending(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *srcs[1] = { NULL };
-    AVFilterContext *sink = NULL;
-    const int rates[1] = { 48000 };
-    const int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    const int channels[1] = { 2 };
-    const int tb_nums[1] = { 1 };
-    const int tb_dens[1] = { 48000 };
-    /* The description overflow case through the multi builder: 2045 characters fit, then ",aformat=" trips the total nine
-     * bytes past the array with three appends still pending. Same wrapped size_t, same
-     * stack-buffer-overflow if the running check is ever removed from this copy of the logic.
-     * Both copies need their own row, because the discipline is duplicated rather than shared. */
-    char *description = chain_of_length(2045, "[in0]", "atrim=start=000000");
-    KC_CHECKF(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            PIN_FMT, PIN_RATE, PIN_CHANNELS, NULL, 0) < 0,
-              "a description that overflows on the first append was accepted");
-    KC_NULL(graph);
-    KC_CHECKF(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            -1, -1, PIN_CHANNELS, NULL, 0) < 0,
-              "a description that overflows before channel_layouts was accepted");
-    KC_NULL(graph);
-    kc_detail("description=%zu first_append=9", kc_strlen(description));
-    free(description);
-}
-
-static void case_multi_full_desc_with_an_explicit_out_label_skips_the_pins(void)
-{
-    AVFilterGraph *graph = NULL;
-    AVFilterContext *srcs[1] = { NULL };
-    AVFilterContext *sink = NULL;
-    const int rates[1] = { 48000 };
-    const int fmts[1] = { AV_SAMPLE_FMT_FLTP };
-    const int channels[1] = { 2 };
-    const int tb_nums[1] = { 1 };
-    const int tb_dens[1] = { 48000 };
-    /* With an explicit [out] label the multi builder leaves the description alone, so a length
-     * that would be refused with pins is accepted without them. That asymmetry is deliberate
-     * in the source and this row pins it down, since a reader could otherwise assume the pins
-     * always apply and write a description that silently loses them. */
-    char *description = chain_of_length(2042, "[in0]", "volume=1.0[out]");
-    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, description, 1,
-                                            rates, fmts, channels, tb_nums, tb_dens,
-                                            PIN_FMT, PIN_RATE, PIN_CHANNELS, NULL, 0), 0);
-    KC_NOT_NULL(graph);
-    /* The pins were skipped, so the sink keeps the input format rather than the pinned one. */
-    KC_EQ_INT(av_buffersink_get_format(sink), AV_SAMPLE_FMT_FLTP);
-    ffkmp_graph_free(&graph);
-    kc_detail("description=%zu", kc_strlen(description));
-    free(description);
+    /* The pins of ffkmp_audio_end_ at the widest values that each can have. */
+    int longest = 0;
+    int i;
+    int rendered;
+    for (i = 0; i < AV_SAMPLE_FMT_NB; i++) {
+        int length = (int)strlen(av_get_sample_fmt_name((enum AVSampleFormat)i));
+        if (length > longest) longest = length;
+    }
+    rendered = snprintf(NULL, 0, ":sample_fmts=:sample_rates=%d:channel_layouts=0x%llx", INT_MAX, 0xffffffffffffffffULL) + longest;
+    KC_CHECKF(rendered < 160, "the widest output pins need %d bytes, the buffer is 160", rendered);
+    kc_detail("pins=%d limit=159", rendered);
 }
 
 /* ---- Table and driver ---- */
@@ -1216,17 +1038,10 @@ static const buffer_case cases[] = {
     { "audio multi args[512] and lay_str[128] rendered",   case_audio_multi_args_at_the_widest_inputs },
     { "pad name[16] bound at the widest input",            case_pad_name_bound },
     { "pad name[16] across the two digit boundary",        case_pad_names_across_the_two_digit_boundary },
-    { "full_desc[2048] exact fit, no pins",                case_full_desc_exact_fit_without_pins },
-    { "full_desc[2048] one byte over, no pins",            case_full_desc_one_byte_over_without_pins },
-    { "full_desc[2048] exact fit with all three pins",     case_full_desc_exact_fit_with_all_three_pins },
-    { "full_desc[2048] one byte over with all three pins", case_full_desc_one_byte_over_with_all_three_pins },
-    { "full_desc[2048] trips the first append",            case_full_desc_trips_the_first_append_with_more_pending },
-    { "full_desc[2048] empty description falls back",      case_full_desc_empty_description_falls_back },
-    { "multi full_desc[2048] exact fit, no pins",          case_multi_full_desc_exact_fit_without_pins },
-    { "multi full_desc[2048] one byte over, no pins",      case_multi_full_desc_one_byte_over_without_pins },
-    { "multi full_desc[2048] exact fit with all three pins", case_multi_full_desc_exact_fit_with_all_three_pins },
-    { "multi full_desc[2048] trips an append",             case_multi_full_desc_trips_an_append_with_more_pending },
-    { "multi full_desc[2048] explicit out label skips the pins", case_multi_full_desc_with_an_explicit_out_label_skips_the_pins },
+    { "audio descriptions have no length limit",           case_descriptions_have_no_length_limit },
+    { "the last characters of a long description count",   case_the_last_characters_of_a_long_description_count },
+    { "an empty audio description passes through",         case_an_empty_description_passes_through },
+    { "output pin args bound",                             case_output_pin_args_bound },
     { "copy_bytes copies exactly n and refuses the rest",     case_copy_bytes_copies_exactly_n },
 };
 

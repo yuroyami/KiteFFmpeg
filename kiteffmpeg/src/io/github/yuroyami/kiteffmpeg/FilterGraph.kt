@@ -18,10 +18,8 @@ public class VideoInput(
     public val frameRate: Rational,
     public val sampleAspectRatio: Rational = Rational(1, 1),
     /**
-     * The colour the frames of this input carry (#281). The graph reads only the matrix and the
-     * range that it declares ([ColorInfo.matrixSpecified] and [ColorInfo.rangeSpecified]); a
-     * guessed value counts as undeclared. See the `inputColor` parameter of
-     * [FilterGraph.buildVideo] for why. The default declares nothing, as before.
+     * The colour the frames of this input carry (#281), read as the `inputColor` parameter of
+     * [FilterGraph.buildVideo] is, which says why. The default declares nothing.
      */
     public val color: ColorInfo = ColorInfo(),
 ) {
@@ -594,10 +592,12 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
          * converts, such as `scale`, takes FFmpeg's default matrix and range for an unknown input,
          * and the output loses the frames' own.
          *
-         * Only the matrix and the range that [inputColor] declares are read
-         * ([ColorInfo.matrixSpecified] and [ColorInfo.rangeSpecified]); a guessed value counts as
-         * undeclared. The usual argument is the colour of a decoded frame, [FrameInfo.color]. A
-         * [ColorInfo] built by hand must set those two flags, or it declares nothing.
+         * The graph reads the matrix and the range that [inputColor] declares
+         * ([ColorInfo.matrixSpecified] and [ColorInfo.rangeSpecified]), its chroma location and its
+         * alpha mode. A guessed matrix or range counts as undeclared. The usual argument is the
+         * colour of a decoded frame, [FrameInfo.color], and FFmpeg then logs no warning about frames
+         * that changed. A [ColorInfo] built by hand must set those two flags, or it declares no
+         * matrix and no range.
          *
          * @param inputColor the colour the input frames carry
          */
@@ -633,13 +633,11 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         )
 
         /**
-         * Build a single-input audio graph. When the `output*` parameters are given, an
-         * `aformat` stage is appended so emitted frames arrive encoder-ready (resampled /
-         * reformatted / remixed inside the graph).
-         *
-         * The composed chain (the description plus any appended `aformat` stage) must fit in
-         * 2048 bytes. A description that does not leave room is refused with
-         * [FFmpegError.InvalidArgument]; it is never silently truncated.
+         * Build a single-input audio graph. When the `output*` parameters are given, the output
+         * of [description] goes through a conversion of the graph's own, so emitted frames arrive
+         * encoder-ready (resampled / reformatted / remixed inside the graph). That holds for every
+         * description that FFmpeg accepts, with or without the labels `[in]` and `[out]`. Leave the
+         * parameters out for no conversion.
          *
          * @param description filter chain, e.g. `volume=0.5,atempo=1.25`. Empty or `anull`
          *                    means passthrough.
@@ -716,12 +714,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
          * N-input audio graph. `"[in0][in1]amix=inputs=2:duration=longest[out]"` mixes two
          * tracks.
          *
-         * The `output*` parameters append an `aformat` stage exactly as [buildAudio] does, but
-         * only when [description] does not carry an explicit `[out]` label. A description that
-         * labels its own output controls its own formats, so nothing is appended.
-         *
-         * The same 2048 byte bound as [buildAudio] applies to the composed chain, with the same
-         * refusal rather than truncation.
+         * The `output*` parameters say what the graph hands out, exactly as for [buildAudio].
          */
         @Throws(FFmpegException::class)
         public fun buildAudioMulti(
@@ -797,13 +790,13 @@ internal expect fun buildVideoBackend(
 ): FilterBackend
 
 /**
- * The colour matrix and range a video graph's input carries, as FFmpeg's AVColorSpace and
- * AVColorRange (#214). Only what the frames declare: an unknown matrix or range stays unknown, so
- * the graph never builds on a guess.
+ * What a video graph's input declares beside its size and format, as FFmpeg's AVColorSpace, AVColorRange,
+ * AVChromaLocation and AVAlphaMode (#214, #451). Only what the frames declare: an unknown value stays
+ * unknown, so the graph never builds on a guess.
  */
-internal data class GraphColor(val matrix: Int, val range: Int) {
+internal data class GraphColor(val matrix: Int, val range: Int, val chroma: Int = 0, val alpha: Int = 0) {
     companion object {
-        /** AVCOL_SPC_UNSPECIFIED and AVCOL_RANGE_UNSPECIFIED. */
+        /** The unspecified value of each. */
         val Unknown: GraphColor = GraphColor(2, 0)
 
         fun of(color: ColorInfo): GraphColor {
@@ -815,6 +808,8 @@ internal data class GraphColor(val matrix: Int, val range: Int) {
                     declared.fullRange -> 2
                     else -> 1
                 },
+                chroma = declared.chromaLocation.avValue,
+                alpha = declared.alphaMode.avValue,
             )
         }
     }

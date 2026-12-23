@@ -195,6 +195,7 @@ internal object Internals {
     private external fun nativeCodecParColorTransfer(token: Long): Int
     private external fun nativeCodecParColorRange(token: Long): Int
     private external fun nativeCodecParChromaLocation(token: Long): Int
+    private external fun nativeCodecParAlphaMode(token: Long): Int
     private external fun nativeCodecParBitDepth(token: Long): Int
     private external fun nativeCodecParChromaSubsampling(token: Long): Int
     private external fun nativeCodecParSampleRate(token: Long): Int
@@ -309,6 +310,7 @@ internal object Internals {
     private external fun nativeFrameColorPrimaries(token: Long): Int
     private external fun nativeFrameColorTransfer(token: Long): Int
     private external fun nativeFrameChromaLocation(token: Long): Int
+    private external fun nativeFrameAlphaMode(token: Long): Int
     private external fun nativeFrameSampleAspectRatio(token: Long): Long
     private external fun nativeFrameIsHardware(token: Long): Boolean
     private external fun nativeFrameCropLeft(token: Long): Int
@@ -335,10 +337,10 @@ internal object Internals {
     private external fun nativeFrameFillVideo(token: Long, bytes: ByteArray): Int
     private external fun nativeFrameFillAudio(token: Long, bytes: ByteArray): Int
 
-    private external fun nativeGraphBuildVideo(description: String, width: Int, height: Int, format: Int, tbn: Int, tbd: Int, frn: Int, frd: Int, sarn: Int, sard: Int, colorSpace: Int, colorRange: Int): LongArray
+    private external fun nativeGraphBuildVideo(description: String, width: Int, height: Int, format: Int, tbn: Int, tbd: Int, frn: Int, frd: Int, sarn: Int, sard: Int, colorSpace: Int, colorRange: Int, chromaLocation: Int, alphaMode: Int): LongArray
     private external fun nativeGraphBuildVideoHw(description: String, like: Long, tbn: Int, tbd: Int, frn: Int, frd: Int): LongArray
     private external fun nativeGraphBuildAudio(description: String?, rate: Int, format: Int, channels: Int, tbn: Int, tbd: Int, outFormat: Int, outRate: Int, outChannels: Int, layout: String, outLayoutMask: Long): LongArray
-    private external fun nativeGraphBuildVideoMulti(description: String, count: Int, widths: IntArray, heights: IntArray, formats: IntArray, tbns: IntArray, tbds: IntArray, frns: IntArray, frds: IntArray, sarns: IntArray, sards: IntArray, spaces: IntArray, ranges: IntArray): LongArray
+    private external fun nativeGraphBuildVideoMulti(description: String, count: Int, widths: IntArray, heights: IntArray, formats: IntArray, tbns: IntArray, tbds: IntArray, frns: IntArray, frds: IntArray, sarns: IntArray, sards: IntArray, spaces: IntArray, ranges: IntArray, chromas: IntArray, alphas: IntArray): LongArray
     private external fun nativeGraphBuildAudioMulti(description: String?, count: Int, rates: IntArray, formats: IntArray, channels: IntArray, tbns: IntArray, tbds: IntArray, outFormat: Int, outRate: Int, outChannels: Int, layouts: String, outLayoutMask: Long): LongArray
     private external fun nativeGraphFree(token: Long)
     private external fun nativeGraphSend(source: Long, frame: Long): Int
@@ -637,6 +639,7 @@ internal object Internals {
     internal fun codecParColorTransfer(token: Long) = checked { nativeCodecParColorTransfer(token) }
     internal fun codecParColorRange(token: Long) = checked { nativeCodecParColorRange(token) }
     internal fun codecParChromaLocation(token: Long) = checked { nativeCodecParChromaLocation(token) }
+    internal fun codecParAlphaMode(token: Long) = checked { nativeCodecParAlphaMode(token) }
     internal fun codecParBitDepth(token: Long) = checked { nativeCodecParBitDepth(token) }
     internal fun codecParChromaSubsampling(token: Long) = checked { nativeCodecParChromaSubsampling(token) }
     internal fun codecParSampleRate(token: Long) = checked { nativeCodecParSampleRate(token) }
@@ -763,6 +766,7 @@ internal object Internals {
     internal fun frameColorPrimaries(token: Long) = checked { nativeFrameColorPrimaries(token) }
     internal fun frameColorTransfer(token: Long) = checked { nativeFrameColorTransfer(token) }
     internal fun frameChromaLocation(token: Long) = checked { nativeFrameChromaLocation(token) }
+    internal fun frameAlphaMode(token: Long) = checked { nativeFrameAlphaMode(token) }
     internal fun frameSampleAspectRatio(token: Long) = unpackRational(checked { nativeFrameSampleAspectRatio(token) })
     internal fun frameIsHardware(token: Long) = checked { nativeFrameIsHardware(token) }
     internal fun frameCropLeft(token: Long) = checked { nativeFrameCropLeft(token) }
@@ -798,10 +802,10 @@ internal object Internals {
     internal fun frameFillVideo(token: Long, bytes: ByteArray) = checked { nativeFrameFillVideo(token, bytes) }
     internal fun frameFillAudio(token: Long, bytes: ByteArray) = checked { nativeFrameFillAudio(token, bytes) }
 
-    internal fun graphBuildVideo(description: String, width: Int, height: Int, format: Int, timeBase: Rational, frameRate: Rational, sar: Rational, colorSpace: Int, colorRange: Int) = checked { nativeGraphBuildVideo(description, width, height, format, timeBase.num, timeBase.den, frameRate.num, frameRate.den, sar.num, sar.den, colorSpace, colorRange) }
+    internal fun graphBuildVideo(description: String, width: Int, height: Int, format: Int, timeBase: Rational, frameRate: Rational, sar: Rational, color: GraphColor) = checked { nativeGraphBuildVideo(description, width, height, format, timeBase.num, timeBase.den, frameRate.num, frameRate.den, sar.num, sar.den, color.matrix, color.range, color.chroma, color.alpha) }
     internal fun graphBuildVideoHw(description: String, like: Long, timeBase: Rational, frameRate: Rational) = checked { nativeGraphBuildVideoHw(description.forCArgument(), like, timeBase.num, timeBase.den, frameRate.num, frameRate.den) }
     internal fun graphBuildAudio(description: String?, rate: Int, format: Int, channels: Int, timeBase: Rational, outFormat: Int, outRate: Int, outChannels: Int, layout: String, outLayoutMask: Long) = checked { nativeGraphBuildAudio(description, rate, format, channels, timeBase.num, timeBase.den, outFormat, outRate, outChannels, layout.forCArgument(), outLayoutMask) }
-    internal fun graphBuildVideoMulti(description: String, count: Int, widths: IntArray, heights: IntArray, formats: IntArray, tbns: IntArray, tbds: IntArray, frns: IntArray, frds: IntArray, sarns: IntArray, sards: IntArray, spaces: IntArray, ranges: IntArray) = checked { nativeGraphBuildVideoMulti(description, count, widths, heights, formats, tbns, tbds, frns, frds, sarns, sards, spaces, ranges) }
+    internal fun graphBuildVideoMulti(description: String, count: Int, widths: IntArray, heights: IntArray, formats: IntArray, tbns: IntArray, tbds: IntArray, frns: IntArray, frds: IntArray, sarns: IntArray, sards: IntArray, spaces: IntArray, ranges: IntArray, chromas: IntArray, alphas: IntArray) = checked { nativeGraphBuildVideoMulti(description, count, widths, heights, formats, tbns, tbds, frns, frds, sarns, sards, spaces, ranges, chromas, alphas) }
     internal fun graphBuildAudioMulti(description: String?, count: Int, rates: IntArray, formats: IntArray, channels: IntArray, tbns: IntArray, tbds: IntArray, outFormat: Int, outRate: Int, outChannels: Int, layouts: String, outLayoutMask: Long) = checked { nativeGraphBuildAudioMulti(description, count, rates, formats, channels, tbns, tbds, outFormat, outRate, outChannels, layouts.forCArgument(), outLayoutMask) }
     internal fun graphFree(token: Long) = checked { nativeGraphFree(token) }
     internal fun graphSend(source: Long, frame: Long) = checked { nativeGraphSend(source, frame) }

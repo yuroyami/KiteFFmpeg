@@ -6,6 +6,7 @@ import ffmpeg.ffkmp_frame_alloc
 import ffmpeg.ffkmp_frame_ch_layout_mask
 import ffmpeg.ffkmp_frame_ch_layout_text
 import ffmpeg.ffkmp_frame_channels
+import ffmpeg.ffkmp_frame_alpha_mode
 import ffmpeg.ffkmp_frame_chroma_location
 import ffmpeg.ffkmp_frame_clone
 import ffmpeg.ffkmp_frame_color_primaries
@@ -188,6 +189,7 @@ public actual class Frame internal constructor(
         transfer = ffkmp_frame_color_trc(nativeFrame),
         range = ffkmp_frame_color_range(nativeFrame),
         chromaLocation = ffkmp_frame_chroma_location(nativeFrame),
+        alphaMode = ffkmp_frame_alpha_mode(nativeFrame),
         width = ffkmp_frame_width(nativeFrame),
         height = ffkmp_frame_height(nativeFrame),
     )

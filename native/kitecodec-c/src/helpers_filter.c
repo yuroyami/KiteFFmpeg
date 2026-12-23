@@ -1,6 +1,7 @@
 /* The filter part of the FFmpeg helper layer: filter graphs. */
 
 #include "kitecodec_helpers.h"
+#include "kc_color.h"
 #include "kc_layout.h"
 
 #include <libavfilter/avfilter.h>
@@ -15,7 +16,7 @@
 #include <libavutil/samplefmt.h>
 
 #include <limits.h>
-#include <string.h>
+#include <stdio.h>
 
 /* ════════════ Filter graphs (single-input video / audio) ════════════ */
 
@@ -23,45 +24,136 @@ KC_API int ffkmp_filter_exists(const char *name) {
     return (name && avfilter_get_by_name(name)) ? 1 : 0;
 }
 
-/* Shared tail of graph construction: wire a configured src/sink pair around the parsed
-   `description` chain, then config the whole graph. Frees the graph on any failure. */
-static int ffkmp_graph_finish_(
-    AVFilterGraph *graph, AVFilterContext *src_ctx, AVFilterContext *sink_ctx,
-    const char *description
-) {
-    AVFilterInOut *outputs = avfilter_inout_alloc();
-    AVFilterInOut *inputs  = avfilter_inout_alloc();
-    if (!outputs || !inputs) {
-        avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
-        return AVERROR(ENOMEM);
-    }
-    outputs->name = av_strdup("in");  outputs->filter_ctx = src_ctx;  outputs->pad_idx = 0; outputs->next = NULL;
-    inputs->name  = av_strdup("out"); inputs->filter_ctx  = sink_ctx; inputs->pad_idx  = 0; inputs->next  = NULL;
-    /* A NULL name is not a small loss: avfilter_graph_parse_ptr matches the description's labels
-       against these strings, so an unnamed endpoint is silently left unconnected and the graph
-       configures into something the caller never asked for. */
-    if (!outputs->name || !inputs->name) {
-        avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
-        return AVERROR(ENOMEM);
-    }
-
-    int rc = avfilter_graph_parse_ptr(graph, description, &inputs, &outputs, NULL);
-    avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
-    if (rc < 0) return rc;
-    return avfilter_graph_config(graph, NULL);
+/* The names a description calls its inputs by. A builder of one input calls it [in], and a builder of
+   several calls them [in0] to [inN-1]. The output is always [out]. */
+static void ffkmp_input_name_(char *name, size_t size, int single, int index) {
+    if (single) snprintf(name, size, "in");
+    else snprintf(name, size, "in%d", index);
 }
 
-/* Appends the colour matrix and range to a `buffer` source's arguments, when the caller knows them.
-   Unknown values add nothing, so the graph keeps FFmpeg's own default rather than a guess (#214). */
-static void ffkmp_buffer_color_args_(char *args, size_t size, int color_space, int color_range) {
-    size_t used = strlen(args);
-    if (color_space > AVCOL_SPC_RGB && color_space != AVCOL_SPC_UNSPECIFIED && color_space < AVCOL_SPC_NB) {
-        snprintf(args + used, size - used, ":colorspace=%d", color_space);
-        used = strlen(args);
+/* Clears a caller's source array after a failure.
+
+   The array is filled progressively, one entry per created source, and every failure below frees
+   the whole graph with its filter contexts. Without this the caller is left holding pointers into
+   freed memory that LOOK valid, which is worse than the nulls it started with. */
+static void ffkmp_clear_srcs_(AVFilterContext **srcs, int n) {
+    for (int i = 0; i < n; i++) srcs[i] = NULL;
+}
+
+/* Shared tail of graph construction: parses `description` between the n sources and `end`, the filter
+   that takes what the text calls [out], and configures the whole graph. The caller frees the graph on a
+   failure. The text goes to the parser as it is, so it has no limit on its length. */
+static int ffkmp_graph_finish_(
+    AVFilterGraph *graph, AVFilterContext **srcs, int n, int single, AVFilterContext *end,
+    const char *description
+) {
+    AVFilterInOut *outputs = NULL, **next = &outputs;
+    AVFilterInOut *inputs = avfilter_inout_alloc();
+    int rc = inputs ? 0 : AVERROR(ENOMEM);
+    for (int i = 0; rc >= 0 && i < n; i++) {
+        AVFilterInOut *io = avfilter_inout_alloc();
+        char name[16];
+        if (!io) { rc = AVERROR(ENOMEM); break; }
+        ffkmp_input_name_(name, sizeof(name), single, i);
+        io->name = av_strdup(name);
+        io->filter_ctx = srcs[i];
+        *next = io;
+        next = &io->next;
+        /* A NULL name is not a small loss: avfilter_graph_parse_ptr matches the description's labels
+           against these strings, so an unnamed endpoint is silently left unconnected and the graph
+           configures into something the caller never asked for. */
+        if (!io->name) rc = AVERROR(ENOMEM);
     }
-    if (color_range == AVCOL_RANGE_MPEG || color_range == AVCOL_RANGE_JPEG) {
-        snprintf(args + used, size - used, ":range=%d", color_range);
+    if (rc >= 0) {
+        inputs->name = av_strdup("out");
+        inputs->filter_ctx = end;
+        if (!inputs->name) rc = AVERROR(ENOMEM);
     }
+    if (rc >= 0) rc = avfilter_graph_parse_ptr(graph, description, &inputs, &outputs, NULL);
+    avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
+    return rc < 0 ? rc : avfilter_graph_config(graph, NULL);
+}
+
+/* What the video frames of one input carry, beside their size, format and clock. */
+typedef struct ffkmp_input_color_ {
+    int matrix, range, chroma, alpha;
+} ffkmp_input_color_;
+
+/* The value of input i in an array that the caller may leave out. */
+static int ffkmp_nth_(const int *values, int i, int missing) { return values ? values[i] : missing; }
+
+/* Declares what the frames of a `buffer` source carry, before it is initialised (#214, #451). FFmpeg
+   compares each frame with this and logs a warning when they differ. A value that nobody declared, or
+   that this FFmpeg does not know, stays FFmpeg's own default, and so does an option that its `buffer`
+   does not have: 6.1 has none of the four, and the chroma position came with 9.1. */
+static int ffkmp_declare_color_(AVFilterContext *src, int pix_fmt, const ffkmp_input_color_ *color) {
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get((enum AVPixelFormat)pix_fmt);
+    int rgb = desc && (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL));
+    /* Matrix 0 is RGB, and also what a careless file says of its YCbCr, which a filter cannot convert. */
+    int matrix = color->matrix > AVCOL_SPC_RGB || (rgb && color->matrix == AVCOL_SPC_RGB) ? color->matrix : AVCOL_SPC_UNSPECIFIED;
+    const struct { const char *name; int value, unknown, count; } options[] = {
+        { "colorspace",      matrix,        AVCOL_SPC_UNSPECIFIED,    AVCOL_SPC_NB },
+        { "range",           color->range,  AVCOL_RANGE_UNSPECIFIED,  AVCOL_RANGE_NB },
+        { "chroma_location", color->chroma, AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_NB },
+        { "alpha_mode",      color->alpha,  0,                        3 },
+    };
+    for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
+        if (options[i].value < 0 || options[i].value >= options[i].count || options[i].value == options[i].unknown) continue;
+        if (!av_opt_find(src, options[i].name, NULL, 0, AV_OPT_SEARCH_CHILDREN)) continue;
+        int rc = av_opt_set_int(src, options[i].name, options[i].value, AV_OPT_SEARCH_CHILDREN);
+        if (rc < 0) return rc;
+    }
+    return 0;
+}
+
+/* The video builders: one source for each input, the sink, and the description between them. */
+static int ffkmp_build_video_(
+    AVFilterGraph **out_graph, AVFilterContext **out_srcs, AVFilterContext **out_sink,
+    const char *description, int n, int single,
+    const int *widths, const int *heights, const int *pix_fmts,
+    const int *tb_nums, const int *tb_dens,
+    const int *fr_nums, const int *fr_dens,
+    const int *sar_nums, const int *sar_dens,
+    const int *color_spaces, const int *color_ranges, const int *chroma_locations, const int *alpha_modes
+) {
+    AVFilterGraph *graph = avfilter_graph_alloc();
+    AVFilterContext *sink_ctx = NULL;
+    const AVFilter *src = avfilter_get_by_name("buffer");
+    const AVFilter *sink = avfilter_get_by_name("buffersink");
+    int rc = !graph ? AVERROR(ENOMEM) : !src || !sink ? AVERROR_FILTER_NOT_FOUND : 0;
+
+    ffkmp_clear_srcs_(out_srcs, n);
+    for (int i = 0; rc >= 0 && i < n; i++) {
+        /* FFmpeg 8: the `buffer` filter wants pix_fmt as a NAME, not an int. An unknown format is an
+           argument error, NOT an invitation to substitute yuv420p: a graph silently built for a
+           different format than the caller's frames reads every plane at the wrong stride and depth. */
+        const char *pix_fmt = av_get_pix_fmt_name((enum AVPixelFormat)pix_fmts[i]);
+        const ffkmp_input_color_ color = {
+            ffkmp_nth_(color_spaces, i, AVCOL_SPC_UNSPECIFIED), ffkmp_nth_(color_ranges, i, AVCOL_RANGE_UNSPECIFIED),
+            ffkmp_nth_(chroma_locations, i, AVCHROMA_LOC_UNSPECIFIED), ffkmp_nth_(alpha_modes, i, 0),
+        };
+        char args[512], name[16];
+        if (!pix_fmt) { rc = AVERROR(EINVAL); break; }
+        ffkmp_input_name_(name, sizeof(name), single, i);
+        snprintf(args, sizeof(args),
+            "video_size=%dx%d:pix_fmt=%s:time_base=%d/%d:pixel_aspect=%d/%d:frame_rate=%d/%d",
+            widths[i], heights[i], pix_fmt, tb_nums[i], tb_dens[i] ? tb_dens[i] : 1,
+            sar_nums[i] ? sar_nums[i] : 1, sar_dens[i] ? sar_dens[i] : 1,
+            fr_nums[i] ? fr_nums[i] : 30, fr_dens[i] ? fr_dens[i] : 1);
+        out_srcs[i] = avfilter_graph_alloc_filter(graph, src, name);
+        if (!out_srcs[i]) { rc = AVERROR(ENOMEM); break; }
+        rc = ffkmp_declare_color_(out_srcs[i], pix_fmts[i], &color);
+        if (rc >= 0) rc = avfilter_init_str(out_srcs[i], args);
+    }
+    /* Don't constrain the buffersink output format, let the graph auto-negotiate. Converting
+       whatever it emits into the encoder's pixel format is EncoderCore's job (see conversionFor
+       in EncoderCore.kt), which is what makes an unpinned graph safe here. Pinning is still
+       cheaper: put `format=yuv420p` last in the description and the conversion becomes a no-op. */
+    if (rc >= 0) rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
+    if (rc >= 0) rc = ffkmp_graph_finish_(graph, out_srcs, n, single, sink_ctx, description);
+    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
+    *out_graph = graph; *out_sink = sink_ctx;
+    return 0;
 }
 
 KC_API int ffkmp_graph_build_video(
@@ -72,7 +164,7 @@ KC_API int ffkmp_graph_build_video(
 ) {
     return ffkmp_graph_build_video_color(out_graph, out_src, out_sink, description, width, height, pix_fmt,
                                          tb_num, tb_den, fr_num, fr_den, sar_num, sar_den,
-                                         AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED);
+                                         AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED, AVCHROMA_LOC_UNSPECIFIED, 0);
 }
 
 KC_API int ffkmp_graph_build_video_color(
@@ -80,48 +172,15 @@ KC_API int ffkmp_graph_build_video_color(
     const char *description,
     int width, int height, int pix_fmt,
     int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den,
-    int color_space, int color_range
+    int color_space, int color_range, int chroma_location, int alpha_mode
 ) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_src = NULL; *out_sink = NULL;
     if (!description) return AVERROR(EINVAL);
-    AVFilterGraph *graph = avfilter_graph_alloc();
-    if (!graph) return AVERROR(ENOMEM);
-    const AVFilter *src = avfilter_get_by_name("buffer");
-    const AVFilter *sink = avfilter_get_by_name("buffersink");
-    if (!src || !sink) { avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
-
-    /* FFmpeg 8: the `buffer` filter wants pix_fmt as a NAME, not an int. An unknown format is an
-       argument error, NOT an invitation to substitute yuv420p: a graph silently built for a
-       different format than the caller's frames misreads every plane. */
-    const char *pix_fmt_name = av_get_pix_fmt_name((enum AVPixelFormat)pix_fmt);
-    if (!pix_fmt_name) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-
-    char args[512];
-    snprintf(args, sizeof(args),
-        "video_size=%dx%d:pix_fmt=%s:time_base=%d/%d:pixel_aspect=%d/%d:frame_rate=%d/%d",
-        width, height, pix_fmt_name, tb_num, tb_den ? tb_den : 1,
-        sar_num ? sar_num : 1, sar_den ? sar_den : 1,
-        fr_num ? fr_num : 30, fr_den ? fr_den : 1);
-    ffkmp_buffer_color_args_(args, sizeof(args), color_space, color_range);
-
-    AVFilterContext *src_ctx = NULL, *sink_ctx = NULL;
-    int rc = avfilter_graph_create_filter(&src_ctx, src, "in", args, NULL, graph);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-    rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-
-    /* Don't constrain the buffersink output format, let the graph auto-negotiate. Converting
-       whatever it emits into the encoder's pixel format is EncoderCore's job (see conversionFor
-       in EncoderCore.kt), which is what makes an unpinned graph safe here. Pinning is still
-       cheaper: put `format=yuv420p` last in the description and the conversion becomes a no-op. */
-
-    rc = ffkmp_graph_finish_(graph, src_ctx, sink_ctx, description);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-
-    *out_graph = graph; *out_src = src_ctx; *out_sink = sink_ctx;
-    return 0;
+    return ffkmp_build_video_(out_graph, out_src, out_sink, description, 1, 1, &width, &height, &pix_fmt,
+                              &tb_num, &tb_den, &fr_num, &fr_den, &sar_num, &sar_den,
+                              &color_space, &color_range, &chroma_location, &alpha_mode);
 }
 
 /* The buffer source cannot take a hardware format from its argument string, because it needs the
@@ -144,6 +203,7 @@ KC_API int ffkmp_graph_build_video_hw(
     AVFilterContext *src_ctx = avfilter_graph_alloc_filter(graph, src, "in");
     AVBufferSrcParameters *par = av_buffersrc_parameters_alloc();
     if (!src_ctx || !par) { av_free(par); avfilter_graph_free(&graph); return AVERROR(ENOMEM); }
+    const ffkmp_input_color_ color = { like->colorspace, like->color_range, like->chroma_location, kc_frame_alpha_mode(like) };
     par->format = like->format;
     par->width = like->width;
     par->height = like->height;
@@ -151,17 +211,15 @@ KC_API int ffkmp_graph_build_video_hw(
     par->time_base = av_make_q(tb_num, tb_den ? tb_den : 1);
     par->frame_rate = av_make_q(fr_num ? fr_num : 30, fr_den ? fr_den : 1);
     par->hw_frames_ctx = like->hw_frames_ctx;
-    par->color_space = like->colorspace;
-    par->color_range = like->color_range;
     int rc = av_buffersrc_parameters_set(src_ctx, par);
     av_free(par);
+    if (rc >= 0) rc = ffkmp_declare_color_(src_ctx, like->format, &color);
     if (rc >= 0) rc = avfilter_init_dict(src_ctx, NULL);
     if (rc < 0) { avfilter_graph_free(&graph); return rc; }
 
     AVFilterContext *sink_ctx = NULL;
     rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-    rc = ffkmp_graph_finish_(graph, src_ctx, sink_ctx, description);
+    if (rc >= 0) rc = ffkmp_graph_finish_(graph, &src_ctx, 1, 1, sink_ctx, description);
     if (rc < 0) { avfilter_graph_free(&graph); return rc; }
 
     *out_graph = graph; *out_src = src_ctx; *out_sink = sink_ctx;
@@ -202,14 +260,79 @@ static int ffkmp_out_mask_valid_(int out_channels, int64_t out_layout_mask) {
     return agrees;
 }
 
+/* The filter that takes what the description calls [out]: the sink itself, or an `aformat` of the
+   graph's own in front of it when the caller pinned any part of the output. It is a filter of its own
+   and not text at the end of the description, so the pins hold whatever labels the description has
+   and however long it is (#408, #502). */
+static int ffkmp_audio_end_(
+    AVFilterContext **out, AVFilterGraph *graph, AVFilterContext *sink,
+    int sample_fmt, int sample_rate, int channels, int64_t layout_mask
+) {
+    char args[160];
+    int used = 0;
+    *out = sink;
+    if (sample_fmt < 0 && sample_rate <= 0 && channels <= 0 && layout_mask <= 0) return 0;
+    if (sample_fmt >= 0) {
+        const char *name = av_get_sample_fmt_name((enum AVSampleFormat)sample_fmt);
+        if (!name) return AVERROR(EINVAL);
+        used += snprintf(args + used, sizeof(args) - used, ":sample_fmts=%s", name);
+    }
+    if (sample_rate > 0) used += snprintf(args + used, sizeof(args) - used, ":sample_rates=%d", sample_rate);
+    /* An exact layout as a hex mask, because a name like "5.1(side)" carries parentheses. `Nc` is the
+       default layout for a count. The longest of the three together has 86 characters. */
+    if (layout_mask > 0) snprintf(args + used, sizeof(args) - used, ":channel_layouts=0x%llx", (unsigned long long)layout_mask);
+    else if (channels > 0) snprintf(args + used, sizeof(args) - used, ":channel_layouts=%dc", channels);
+
+    const AVFilter *aformat = avfilter_get_by_name("aformat");
+    if (!aformat) return AVERROR_FILTER_NOT_FOUND;
+    int rc = avfilter_graph_create_filter(out, aformat, "out_format", args + 1, NULL, graph);
+    return rc < 0 ? rc : avfilter_link(*out, 0, sink, 0);
+}
+
+/* The audio builders. `layouts` has one line for each input. */
+static int ffkmp_build_audio_(
+    AVFilterGraph **out_graph, AVFilterContext **out_srcs, AVFilterContext **out_sink,
+    const char *description, int n, int single,
+    const int *sample_rates, const int *sample_fmts, const int *channels,
+    const int *tb_nums, const int *tb_dens,
+    int out_sample_fmt, int out_sample_rate, int out_channels,
+    const char *layouts, int64_t out_layout_mask
+) {
+    AVFilterGraph *graph = avfilter_graph_alloc();
+    AVFilterContext *sink_ctx = NULL, *end = NULL;
+    const AVFilter *src = avfilter_get_by_name("abuffer");
+    const AVFilter *sink = avfilter_get_by_name("abuffersink");
+    int rc = !graph ? AVERROR(ENOMEM) : !src || !sink ? AVERROR_FILTER_NOT_FOUND : 0;
+
+    ffkmp_clear_srcs_(out_srcs, n);
+    /* No audio filter splits a frame over threads, and FFmpeg otherwise starts one for each core when
+       the first filter is created (#473). */
+    if (graph) graph->nb_threads = 1;
+    for (int i = 0; rc >= 0 && i < n; i++) {
+        char name[16];
+        size_t length = 0;
+        ffkmp_input_name_(name, sizeof(name), single, i);
+        while (layouts && layouts[length] && layouts[length] != '\n') length++;
+        rc = ffkmp_audio_source_(&out_srcs[i], graph, src, name, sample_rates[i], sample_fmts[i], channels[i],
+                                 tb_nums[i], tb_dens[i], layouts, length);
+        if (layouts) layouts += length + (layouts[length] == '\n');
+    }
+    if (rc >= 0) rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
+    if (rc >= 0) rc = ffkmp_audio_end_(&end, graph, sink_ctx, out_sample_fmt, out_sample_rate, out_channels, out_layout_mask);
+    if (rc >= 0) {
+        rc = ffkmp_graph_finish_(graph, out_srcs, n, single, end,
+                                 description && description[0] ? description : single ? "anull" : "[in0]anull[out]");
+    }
+    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
+    *out_graph = graph; *out_sink = sink_ctx;
+    return 0;
+}
+
 KC_API int ffkmp_graph_build_audio(
     AVFilterGraph **out_graph, AVFilterContext **out_src, AVFilterContext **out_sink,
     const char *description,
     int sample_rate, int sample_fmt, int channels,
     int tb_num, int tb_den,
-    /* Pin the graph's output so frames arrive encoder-ready. Pass -1/-1/0 to leave free.
-       Implemented by appending an `aformat` filter rather than buffersink options, because the
-       option names were renamed across FFmpeg 7→8, the filter-string syntax never changes. */
     int out_sample_fmt, int out_sample_rate, int out_channels,
     const char *layout, int64_t out_layout_mask
 ) {
@@ -217,131 +340,8 @@ KC_API int ffkmp_graph_build_audio(
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_src = NULL; *out_sink = NULL;
     if (!ffkmp_out_mask_valid_(out_channels, out_layout_mask)) return AVERROR(EINVAL);
-    AVFilterGraph *graph = avfilter_graph_alloc();
-    if (!graph) return AVERROR(ENOMEM);
-    const AVFilter *src = avfilter_get_by_name("abuffer");
-    const AVFilter *sink = avfilter_get_by_name("abuffersink");
-    if (!src || !sink) { avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
-
-    AVFilterContext *src_ctx = NULL, *sink_ctx = NULL;
-    int rc = ffkmp_audio_source_(&src_ctx, graph, src, "in", sample_rate, sample_fmt, channels, tb_num, tb_den,
-                                 layout, layout ? strlen(layout) : 0);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-    rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-
-    /* Compose `<description>,aformat=…` with only the requested pins. `Nc` is the
-       layout-from-channel-count syntax, which avoids names like "5.1(side)" whose parens
-       would fight the filter-string parser.
-
-       The description is public API input of any length, and snprintf returns the length it
-       WOULD have written, not what it wrote. So the running total must be checked against the
-       buffer after EVERY append and before the next one computes `full_desc + n`: past the end
-       that pointer leaves the array and `sizeof(full_desc) - n` wraps to a huge size_t. A
-       description that does not leave room for the pins is refused, never truncated. */
-    char full_desc[2048];
-    int n = snprintf(full_desc, sizeof(full_desc), "%s",
-                     (description && description[0]) ? description : "anull");
-    if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-    if (out_sample_fmt >= 0 || out_sample_rate > 0 || out_channels > 0 || out_layout_mask > 0) {
-        n += snprintf(full_desc + n, sizeof(full_desc) - n, ",aformat=");
-        if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-        int first = 1;
-        if (out_sample_fmt >= 0) {
-            const char *ofmt = av_get_sample_fmt_name((enum AVSampleFormat)out_sample_fmt);
-            if (!ofmt) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            n += snprintf(full_desc + n, sizeof(full_desc) - n, "sample_fmts=%s", ofmt);
-            if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            first = 0;
-        }
-        if (out_sample_rate > 0) {
-            n += snprintf(full_desc + n, sizeof(full_desc) - n, "%ssample_rates=%d", first ? "" : ":", out_sample_rate);
-            if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            first = 0;
-        }
-        /* An exact layout as a hex mask, which the layout parser reads and the filter-string
-           parser leaves alone; a name like "5.1(side)" carries parentheses. */
-        if (out_layout_mask > 0) {
-            n += snprintf(full_desc + n, sizeof(full_desc) - n, "%schannel_layouts=0x%llx", first ? "" : ":",
-                          (unsigned long long)out_layout_mask);
-            if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-        } else if (out_channels > 0) {
-            n += snprintf(full_desc + n, sizeof(full_desc) - n, "%schannel_layouts=%dc", first ? "" : ":", out_channels);
-            if (n < 0 || n >= (int)sizeof(full_desc)) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-        }
-    }
-
-    rc = ffkmp_graph_finish_(graph, src_ctx, sink_ctx, full_desc);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-
-    *out_graph = graph; *out_src = src_ctx; *out_sink = sink_ctx;
-    return 0;
-}
-
-/* True when `[out]` appears as a graph LABEL, not merely somewhere in the string.
-
-   A plain strstr answers yes for `drawtext=text='[out]'` and for an escaped `\[out\]`, and the
-   caller then believes the chain is already terminated and appends nothing. What it gets is a
-   description whose sink is never connected. Filtergraph syntax quotes with `'` and escapes with
-   `\`, so one pass honouring both tells a label from a value. */
-static int ffkmp_has_out_label_(const char *desc) {
-    int quoted = 0;
-    if (!desc) return 0;
-    for (const char *p = desc; *p; p++) {
-        if (*p == '\\' && p[1]) { p++; continue; }
-        if (*p == '\'') { quoted = !quoted; continue; }
-        /* Spelled out rather than strncmp: this is five characters, and the helper archive's
-           undefined-symbol audit is a list of what the layer may depend on. */
-        if (!quoted && p[0] == '[' && p[1] == 'o' && p[2] == 'u' && p[3] == 't' && p[4] == ']') {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* Clears a caller's source array after a failure.
-
-   The array is filled progressively, one entry per created source, and every failure below frees
-   the whole graph with its filter contexts. Without this the caller is left holding pointers into
-   freed memory that LOOK valid, which is worse than the nulls it started with. */
-static void ffkmp_clear_srcs_(AVFilterContext **srcs, int n) {
-    if (!srcs) return;
-    for (int i = 0; i < n; i++) srcs[i] = NULL;
-}
-
-/* ── Multi-input variants ──
-   The description references inputs as [in0]…[inN-1] and the output as [out], e.g.
-   "[in0][in1]overlay=10:10[out]" or "[in0][in1]amix=inputs=2[out]". Caller passes parallel
-   arrays of per-input parameters and a caller-allocated out_srcs array of length n. */
-
-static int ffkmp_graph_finish_multi_(
-    AVFilterGraph *graph, AVFilterContext **src_ctxs, int n, AVFilterContext *sink_ctx,
-    const char *description
-) {
-    AVFilterInOut *outputs = NULL, *outputs_tail = NULL;
-    for (int i = 0; i < n; i++) {
-        AVFilterInOut *io = avfilter_inout_alloc();
-        char name[16];
-        snprintf(name, sizeof(name), "in%d", i);
-        if (!io) { avfilter_inout_free(&outputs); return AVERROR(ENOMEM); }
-        io->name = av_strdup(name);
-        if (!io->name) { avfilter_inout_free(&io); avfilter_inout_free(&outputs); return AVERROR(ENOMEM); }
-        io->filter_ctx = src_ctxs[i];
-        io->pad_idx = 0; io->next = NULL;
-        if (!outputs) outputs = io; else outputs_tail->next = io;
-        outputs_tail = io;
-    }
-    AVFilterInOut *inputs = avfilter_inout_alloc();
-    if (!inputs) { avfilter_inout_free(&outputs); return AVERROR(ENOMEM); }
-    inputs->name = av_strdup("out");
-    if (!inputs->name) { avfilter_inout_free(&outputs); avfilter_inout_free(&inputs); return AVERROR(ENOMEM); }
-    inputs->filter_ctx = sink_ctx;
-    inputs->pad_idx = 0; inputs->next = NULL;
-
-    int rc = avfilter_graph_parse_ptr(graph, description, &inputs, &outputs, NULL);
-    avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
-    if (rc < 0) return rc;
-    return avfilter_graph_config(graph, NULL);
+    return ffkmp_build_audio_(out_graph, out_src, out_sink, description, 1, 1, &sample_rate, &sample_fmt, &channels,
+                              &tb_num, &tb_den, out_sample_fmt, out_sample_rate, out_channels, layout, out_layout_mask);
 }
 
 KC_API int ffkmp_graph_build_video_multi(
@@ -354,7 +354,7 @@ KC_API int ffkmp_graph_build_video_multi(
 ) {
     return ffkmp_graph_build_video_multi_color(out_graph, out_srcs, out_sink, description, n,
                                                widths, heights, pix_fmts, tb_nums, tb_dens,
-                                               fr_nums, fr_dens, sar_nums, sar_dens, NULL, NULL);
+                                               fr_nums, fr_dens, sar_nums, sar_dens, NULL, NULL, NULL, NULL);
 }
 
 KC_API int ffkmp_graph_build_video_multi_color(
@@ -364,49 +364,20 @@ KC_API int ffkmp_graph_build_video_multi_color(
     const int *tb_nums, const int *tb_dens,
     const int *fr_nums, const int *fr_dens,
     const int *sar_nums, const int *sar_dens,
-    const int *color_spaces, const int *color_ranges
+    const int *color_spaces, const int *color_ranges, const int *chroma_locations, const int *alpha_modes
 ) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_srcs || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_sink = NULL;
     if (!description || n <= 0 || !widths || !heights || !pix_fmts ||
         !tb_nums || !tb_dens || !fr_nums || !fr_dens || !sar_nums || !sar_dens ||
-        (color_spaces == NULL) != (color_ranges == NULL)) {
+        (color_spaces == NULL) != (color_ranges == NULL) || (color_spaces == NULL) != (chroma_locations == NULL) ||
+        (color_spaces == NULL) != (alpha_modes == NULL)) {
         return AVERROR(EINVAL);
     }
-    AVFilterGraph *graph = avfilter_graph_alloc();
-    if (!graph) return AVERROR(ENOMEM);
-    const AVFilter *src = avfilter_get_by_name("buffer");
-    const AVFilter *sink = avfilter_get_by_name("buffersink");
-    if (!src || !sink) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
-
-    for (int i = 0; i < n; i++) {
-        /* The same refusal the single-input builder makes, for the same reason:
-           substituting yuv420p for a format FFmpeg does not know builds a graph for a layout the
-           caller's frames are not in, and every plane is then read at the wrong stride and depth.
-           An unknown format is an argument error. */
-        const char *pf = av_get_pix_fmt_name((enum AVPixelFormat)pix_fmts[i]);
-        if (!pf) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-        char args[512], name[16];
-        snprintf(args, sizeof(args),
-            "video_size=%dx%d:pix_fmt=%s:time_base=%d/%d:pixel_aspect=%d/%d:frame_rate=%d/%d",
-            widths[i], heights[i], pf, tb_nums[i], tb_dens[i] ? tb_dens[i] : 1,
-            sar_nums[i] ? sar_nums[i] : 1, sar_dens[i] ? sar_dens[i] : 1,
-            fr_nums[i] ? fr_nums[i] : 30, fr_dens[i] ? fr_dens[i] : 1);
-        if (color_spaces) ffkmp_buffer_color_args_(args, sizeof(args), color_spaces[i], color_ranges[i]);
-        snprintf(name, sizeof(name), "in%d", i);
-        out_srcs[i] = NULL;
-        int rc = avfilter_graph_create_filter(&out_srcs[i], src, name, args, NULL, graph);
-        if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-    }
-    AVFilterContext *sink_ctx = NULL;
-    int rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
-    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-
-    rc = ffkmp_graph_finish_multi_(graph, out_srcs, n, sink_ctx, description);
-    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-    *out_graph = graph; *out_sink = sink_ctx;
-    return 0;
+    return ffkmp_build_video_(out_graph, out_srcs, out_sink, description, n, 0, widths, heights, pix_fmts,
+                              tb_nums, tb_dens, fr_nums, fr_dens, sar_nums, sar_dens,
+                              color_spaces, color_ranges, chroma_locations, alpha_modes);
 }
 
 KC_API int ffkmp_graph_build_audio_multi(
@@ -425,74 +396,8 @@ KC_API int ffkmp_graph_build_audio_multi(
     }
     if (!ffkmp_out_mask_valid_(out_channels, out_layout_mask)) return AVERROR(EINVAL);
     if ((!description || !description[0]) && n != 1) return AVERROR(EINVAL);
-    AVFilterGraph *graph = avfilter_graph_alloc();
-    if (!graph) return AVERROR(ENOMEM);
-    const AVFilter *src = avfilter_get_by_name("abuffer");
-    const AVFilter *sink = avfilter_get_by_name("abuffersink");
-    if (!src || !sink) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
-
-    for (int i = 0; i < n; i++) {
-        char name[16];
-        snprintf(name, sizeof(name), "in%d", i);
-        size_t length = 0;
-        while (layouts && layouts[length] && layouts[length] != '\n') length++;
-        out_srcs[i] = NULL;
-        int rc = ffkmp_audio_source_(&out_srcs[i], graph, src, name, sample_rates[i], sample_fmts[i], channels[i],
-                                     tb_nums[i], tb_dens[i], layouts, length);
-        if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-        if (layouts) layouts += length + (layouts[length] == '\n');
-    }
-    AVFilterContext *sink_ctx = NULL;
-    int rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
-    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-
-    /* Same aformat pinning trick as the single-input audio builder, and the same rule about
-       checking the running length after every append. See that builder for why. */
-    int generated_default = !description || !description[0];
-    char full_desc[2048];
-    int len = snprintf(full_desc, sizeof(full_desc), "%s",
-                       generated_default ? "[in0]anull" : description);
-    if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-    if (out_sample_fmt >= 0 || out_sample_rate > 0 || out_channels > 0 || out_layout_mask > 0) {
-        /* The pinned chain must hang off [out]'s producer. Renaming a caller's terminal label
-           would be intrusive, so an explicit [out] means the caller controls formats; Transcoder
-           always appends its own aformat before [out]. The generated default deliberately has no
-           [out] yet, allowing requested pins to be appended before the label is closed below. */
-        if (!ffkmp_has_out_label_(full_desc)) {
-            int first = 1;
-            len += snprintf(full_desc + len, sizeof(full_desc) - len, ",aformat=");
-            if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            if (out_sample_fmt >= 0) {
-                const char *of = av_get_sample_fmt_name((enum AVSampleFormat)out_sample_fmt);
-                if (!of) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-                len += snprintf(full_desc + len, sizeof(full_desc) - len, "sample_fmts=%s", of);
-                if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-                first = 0;
-            }
-            if (out_sample_rate > 0) {
-                len += snprintf(full_desc + len, sizeof(full_desc) - len, "%ssample_rates=%d", first ? "" : ":", out_sample_rate);
-                if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-                first = 0;
-            }
-            if (out_layout_mask > 0) {
-                len += snprintf(full_desc + len, sizeof(full_desc) - len, "%schannel_layouts=0x%llx", first ? "" : ":",
-                                (unsigned long long)out_layout_mask);
-                if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            } else if (out_channels > 0) {
-                len += snprintf(full_desc + len, sizeof(full_desc) - len, "%schannel_layouts=%dc", first ? "" : ":", out_channels);
-                if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-            }
-        }
-    }
-    if (generated_default) {
-        len += snprintf(full_desc + len, sizeof(full_desc) - len, "[out]");
-        if (len < 0 || len >= (int)sizeof(full_desc)) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-    }
-
-    rc = ffkmp_graph_finish_multi_(graph, out_srcs, n, sink_ctx, full_desc);
-    if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-    *out_graph = graph; *out_sink = sink_ctx;
-    return 0;
+    return ffkmp_build_audio_(out_graph, out_srcs, out_sink, description, n, 0, sample_rates, sample_fmts, channels,
+                              tb_nums, tb_dens, out_sample_fmt, out_sample_rate, out_channels, layouts, out_layout_mask);
 }
 
 KC_API void ffkmp_graph_free(AVFilterGraph **g) { if (g && *g) avfilter_graph_free(g); }
