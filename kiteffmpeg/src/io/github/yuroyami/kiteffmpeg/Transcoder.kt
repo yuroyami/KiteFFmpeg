@@ -233,6 +233,11 @@ public expect object Transcoder {
      *                          where [VideoEncoderSpec.keyframeIntervalFrames] puts them. An encoder
      *                          that cannot place one, such as Android's MediaCodec encoders, is
      *                          refused with [FFmpegError.Unsupported] before there is an output.
+     * @param keepCover whether an output with sound and no video keeps the cover picture of the source,
+     *                  as [MediaSink.addCoverPicture] writes one. A source without a cover, a container
+     *                  that holds none and a picture that is neither a JPEG nor a PNG give an output
+     *                  without one, and no error. An output with [spec], [videoCopy] or
+     *                  [streamIndices] follows those instead.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls. Pass your own to choose the threads, for example
      *                   `Dispatchers.IO.limitedParallelism(2)` to cap how many transcodes run
@@ -268,6 +273,7 @@ public expect object Transcoder {
         outputOptions: Map<String, String> = emptyMap(),
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
+        keepCover: Boolean = true,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -346,6 +352,7 @@ public expect object Transcoder {
         outputOptions: Map<String, String> = emptyMap(),
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
+        keepCover: Boolean = true,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -430,6 +437,7 @@ public expect object Transcoder {
         corruptData: CorruptData = CorruptData.Skip,
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
+        keepCover: Boolean = true,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )

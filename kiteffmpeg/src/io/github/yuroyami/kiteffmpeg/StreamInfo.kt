@@ -368,18 +368,34 @@ public class AudioStreamInfo(
      * [channels] alone cannot answer this. Six channels are 5.1 with side surrounds or 5.1 with
      * back surrounds, and a downmix that guesses wrong sends the surround content to the wrong
      * speakers. Null when the container declared no layout, or declared one no mask can describe
-     * (a custom channel order, or ambisonics). A caller that gets null falls back to [channels]
-     * and should say that it did.
+     * (a custom channel order, or ambisonics). [channelLayout] tells the two apart, and names a
+     * layout of any kind.
      */
     public val channelLayoutMask: Long? = null,
+    /**
+     * The channel layout as FFmpeg writes it: a name such as `5.1(side)`, or the channels in their order,
+     * such as `6 channels (FL+FC+FR+SL+SR+LFE)`, which is the film order of a QuickTime file. It covers
+     * a layout that [channelLayoutMask] cannot, and `ambisonic 1` too. Null when the container
+     * declared none.
+     */
+    public val channelLayout: String? = null,
 ) {
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        sampleRate: Int,
+        channels: Int,
+        sampleFormat: SampleFormat,
+        channelLayoutMask: Long? = null,
+    ) : this(sampleRate, channels, sampleFormat, channelLayoutMask, null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AudioStreamInfo) return false
         return sampleRate == other.sampleRate &&
             channels == other.channels &&
             sampleFormat == other.sampleFormat &&
-            channelLayoutMask == other.channelLayoutMask
+            channelLayoutMask == other.channelLayoutMask &&
+            channelLayout == other.channelLayout
     }
 
     override fun hashCode(): Int {
@@ -387,11 +403,12 @@ public class AudioStreamInfo(
         result = 31 * result + channels.hashCode()
         result = 31 * result + sampleFormat.hashCode()
         result = 31 * result + channelLayoutMask.hashCode()
+        result = 31 * result + channelLayout.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask)"
+        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -399,7 +416,16 @@ public class AudioStreamInfo(
         channels: Int = this.channels,
         sampleFormat: SampleFormat = this.sampleFormat,
         channelLayoutMask: Long? = this.channelLayoutMask,
-    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask)
+        channelLayout: String? = this.channelLayout,
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
+
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        sampleRate: Int = this.sampleRate,
+        channels: Int = this.channels,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
 }
 
 /** Immutable per-frame metadata snapshot: no native handle, safe to hold forever. */
@@ -458,6 +484,11 @@ public class FrameInfo(
     public val cropLeft: Int = 0,
     /** The row of the hardware surface at which the picture begins, as [cropLeft] is for the columns. */
     public val cropTop: Int = 0,
+    /**
+     * The channel layout of this audio frame as FFmpeg writes it, as [AudioStreamInfo.channelLayout] is
+     * for the stream. Null for video, and for sound whose layout nothing declared.
+     */
+    public val channelLayout: String? = null,
 ) {
     /** The constructor before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the constructor with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
@@ -515,7 +546,8 @@ public class FrameInfo(
             isHardware == other.isHardware &&
             hdr == other.hdr &&
             cropLeft == other.cropLeft &&
-            cropTop == other.cropTop
+            cropTop == other.cropTop &&
+            channelLayout == other.channelLayout
     }
 
     override fun hashCode(): Int {
@@ -539,11 +571,12 @@ public class FrameInfo(
         result = 31 * result + hdr.hashCode()
         result = 31 * result + cropLeft.hashCode()
         result = 31 * result + cropTop.hashCode()
+        result = 31 * result + channelLayout.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop)"
+        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -567,7 +600,8 @@ public class FrameInfo(
         hdr: HdrMetadata? = this.hdr,
         cropLeft: Int = this.cropLeft,
         cropTop: Int = this.cropTop,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop)
+        channelLayout: String? = this.channelLayout,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout)
 
     /** The copy before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the copy with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
@@ -590,7 +624,7 @@ public class FrameInfo(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         isHardware: Boolean = this.isHardware,
         hdr: HdrMetadata? = this.hdr,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop)
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout)
 }
 
 /** FFmpeg's `AV_PROFILE_UNKNOWN`, the profile of a stream nothing determined. */

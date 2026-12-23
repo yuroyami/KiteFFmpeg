@@ -502,6 +502,13 @@ public actual class MediaSink internal constructor(
         }
     }
 
+    @Throws(FFmpegException::class)
+    public actual fun addCoverPicture(image: ByteArray): Unit = throw FFmpegException(FFmpegError.Unsupported(0, "not written yet"))
+
+    @Throws(FFmpegException::class)
+    public actual fun addAttachment(name: String, mimeType: String, bytes: ByteArray): Unit =
+        throw FFmpegException(FFmpegError.Unsupported(0, "not written yet"))
+
     internal fun ensureHeaderWritten(): Unit = synchronized(muxLock) {
         check(!closed) { "MediaSink is closed" }
         // A poisoned sink's stream table does not describe its contents, so no header is started (#216).

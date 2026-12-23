@@ -10,14 +10,29 @@ public class AudioSpec(
      * layout for [channels]. Its channel count must equal [channels].
      */
     public val channelLayoutMask: Long? = null,
+    /**
+     * The layout as FFmpeg writes it, such as `5.1(side)` or `FL+FC+FR`. It can name channels in any
+     * order, which [channelLayoutMask] cannot, and is used instead of it. Its channel count must equal
+     * [channels].
+     */
+    public val channelLayout: String? = null,
 ) {
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        sampleRate: Int,
+        channels: Int,
+        sampleFormat: SampleFormat,
+        channelLayoutMask: Long? = null,
+    ) : this(sampleRate, channels, sampleFormat, channelLayoutMask, null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AudioSpec) return false
         return sampleRate == other.sampleRate &&
             channels == other.channels &&
             sampleFormat == other.sampleFormat &&
-            channelLayoutMask == other.channelLayoutMask
+            channelLayoutMask == other.channelLayoutMask &&
+            channelLayout == other.channelLayout
     }
 
     override fun hashCode(): Int {
@@ -25,11 +40,12 @@ public class AudioSpec(
         result = 31 * result + channels.hashCode()
         result = 31 * result + sampleFormat.hashCode()
         result = 31 * result + channelLayoutMask.hashCode()
+        result = 31 * result + channelLayout.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioSpec(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask)"
+        "AudioSpec(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -37,7 +53,16 @@ public class AudioSpec(
         channels: Int = this.channels,
         sampleFormat: SampleFormat = this.sampleFormat,
         channelLayoutMask: Long? = this.channelLayoutMask,
-    ): AudioSpec = AudioSpec(sampleRate, channels, sampleFormat, channelLayoutMask)
+        channelLayout: String? = this.channelLayout,
+    ): AudioSpec = AudioSpec(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
+
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        sampleRate: Int = this.sampleRate,
+        channels: Int = this.channels,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+    ): AudioSpec = AudioSpec(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
 }
 
 /**

@@ -97,7 +97,21 @@ public class AudioInput(
      * whose layout differs from the declared one is refused by the graph.
      */
     public val channelLayoutMask: Long? = null,
+    /**
+     * The layout as FFmpeg writes it, such as a decoded frame's [FrameInfo.channelLayout]. It can name
+     * channels in any order, which [channelLayoutMask] cannot, and is used instead of it.
+     */
+    public val channelLayout: String? = null,
 ) {
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        sampleRate: Int,
+        sampleFormat: SampleFormat,
+        channels: Int,
+        timeBase: Rational,
+        channelLayoutMask: Long? = null,
+    ) : this(sampleRate, sampleFormat, channels, timeBase, channelLayoutMask, null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AudioInput) return false
@@ -105,7 +119,8 @@ public class AudioInput(
             sampleFormat == other.sampleFormat &&
             channels == other.channels &&
             timeBase == other.timeBase &&
-            channelLayoutMask == other.channelLayoutMask
+            channelLayoutMask == other.channelLayoutMask &&
+            channelLayout == other.channelLayout
     }
 
     override fun hashCode(): Int {
@@ -114,11 +129,12 @@ public class AudioInput(
         result = 31 * result + channels.hashCode()
         result = 31 * result + timeBase.hashCode()
         result = 31 * result + channelLayoutMask.hashCode()
+        result = 31 * result + channelLayout.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioInput(sampleRate=$sampleRate, sampleFormat=$sampleFormat, channels=$channels, timeBase=$timeBase, channelLayoutMask=$channelLayoutMask)"
+        "AudioInput(sampleRate=$sampleRate, sampleFormat=$sampleFormat, channels=$channels, timeBase=$timeBase, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -127,7 +143,17 @@ public class AudioInput(
         channels: Int = this.channels,
         timeBase: Rational = this.timeBase,
         channelLayoutMask: Long? = this.channelLayoutMask,
-    ): AudioInput = AudioInput(sampleRate, sampleFormat, channels, timeBase, channelLayoutMask)
+        channelLayout: String? = this.channelLayout,
+    ): AudioInput = AudioInput(sampleRate, sampleFormat, channels, timeBase, channelLayoutMask, channelLayout)
+
+    @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        sampleRate: Int = this.sampleRate,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channels: Int = this.channels,
+        timeBase: Rational = this.timeBase,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+    ): AudioInput = AudioInput(sampleRate, sampleFormat, channels, timeBase, channelLayoutMask, channelLayout)
 }
 
 /** What a [FilterGraph.feedInput] or [FilterGraph.flushInput] call produced, and what the graph needs next. */
@@ -629,6 +655,9 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
          * @param outputChannelLayoutMask the exact layout the output is converted to, when
          *                                [outputChannels] alone is ambiguous. Its channel count
          *                                must equal [outputChannels].
+         * @param channelLayout the input's layout as FFmpeg writes it, used instead of
+         *                      [channelLayoutMask]; pass the decoded frame's [FrameInfo.channelLayout].
+         *                      It can name channels in any order, which a mask cannot.
          */
         @Throws(FFmpegException::class)
         public fun buildAudio(
@@ -642,6 +671,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             outputChannels: Int = 0,
             channelLayoutMask: Long? = null,
             outputChannelLayoutMask: Long? = null,
+            channelLayout: String? = null,
         ): FilterGraph = FilterGraph(
             withLoggedReason {
                 buildAudioBackend(
@@ -649,6 +679,24 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                     outputSampleRate, outputSampleFormat, outputChannels, channelLayoutMask, outputChannelLayoutMask,
                 )
             },
+        )
+
+        @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+        @Throws(FFmpegException::class)
+        public fun buildAudio(
+            description: String,
+            sampleRate: Int,
+            sampleFormat: SampleFormat,
+            channels: Int,
+            timeBase: Rational,
+            outputSampleRate: Int = 0,
+            outputSampleFormat: SampleFormat = SampleFormat.None,
+            outputChannels: Int = 0,
+            channelLayoutMask: Long? = null,
+            outputChannelLayoutMask: Long? = null,
+        ): FilterGraph = buildAudio(
+            description, sampleRate, sampleFormat, channels, timeBase, outputSampleRate, outputSampleFormat,
+            outputChannels, channelLayoutMask, outputChannelLayoutMask, null,
         )
 
         /**
@@ -822,10 +870,28 @@ public fun FilterGraph.Companion.buildAudio(
     outputChannels: Int = 0,
     channelLayoutMask: Long? = null,
     outputChannelLayoutMask: Long? = null,
+    channelLayout: String? = null,
 ): FilterGraph {
     chain.requireAvailable()
     return buildAudio(
         chain.compile(), sampleRate, sampleFormat, channels, timeBase,
-        outputSampleRate, outputSampleFormat, outputChannels, channelLayoutMask, outputChannelLayoutMask,
+        outputSampleRate, outputSampleFormat, outputChannels, channelLayoutMask, outputChannelLayoutMask, channelLayout,
     )
 }
+
+@Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+public fun FilterGraph.Companion.buildAudio(
+    chain: FilterChain,
+    sampleRate: Int,
+    sampleFormat: SampleFormat,
+    channels: Int,
+    timeBase: Rational,
+    outputSampleRate: Int = 0,
+    outputSampleFormat: SampleFormat = SampleFormat.None,
+    outputChannels: Int = 0,
+    channelLayoutMask: Long? = null,
+    outputChannelLayoutMask: Long? = null,
+): FilterGraph = buildAudio(
+    chain, sampleRate, sampleFormat, channels, timeBase, outputSampleRate, outputSampleFormat,
+    outputChannels, channelLayoutMask, outputChannelLayoutMask, null,
+)

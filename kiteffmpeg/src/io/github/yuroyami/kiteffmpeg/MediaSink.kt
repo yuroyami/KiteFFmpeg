@@ -79,6 +79,36 @@ public expect class MediaSink : AutoCloseable {
     public fun setChapters(chapters: List<Chapter>)
 
     /**
+     * Puts [image], the bytes of a JPEG or a PNG file, into the output as its cover: the picture that a
+     * player shows for a song or a film. It is written as it is. Call this before any frame or packet is
+     * written, and once at most.
+     *
+     * MP4, M4A, MP3 and FLAC get an attached picture, Matroska an attachment with the name `cover`, and
+     * Ogg and Opus the picture tag. Every one of them comes back as a video stream whose
+     * [Disposition.attachedPicture] is true.
+     *
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] when [image] is neither a JPEG nor a
+     *         PNG, and with [FFmpegError.Unsupported] when the output cannot hold a cover: MOV,
+     *         WebM, WAV or MPEG-TS, or an MP4 whose `movflags` write the index before the media.
+     *         Nothing is added then, and the sink stays usable.
+     */
+    @Throws(FFmpegException::class)
+    public fun addCoverPicture(image: ByteArray)
+
+    /**
+     * Attaches a file to a Matroska output, such as a font that its styled subtitles use. Call this
+     * before any frame or packet is written.
+     *
+     * @param name the file name, such as `Inter.ttf`.
+     * @param mimeType the type of [bytes], such as `font/ttf`.
+     * @param bytes the file.
+     * @throws FFmpegException with [FFmpegError.Unsupported] when the output is not Matroska, the one
+     *         container that holds files. Nothing is added then, and the sink stays usable.
+     */
+    @Throws(FFmpegException::class)
+    public fun addAttachment(name: String, mimeType: String, bytes: ByteArray)
+
+    /**
      * Flushes every encoder, writes the trailer, and frees the muxer.
      *
      * The flush matters: encoders buffer (x264's lookahead holds tens of frames), so closing

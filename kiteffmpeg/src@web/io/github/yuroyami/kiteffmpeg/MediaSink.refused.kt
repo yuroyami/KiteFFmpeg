@@ -28,6 +28,14 @@ public actual class MediaSink private constructor() : AutoCloseable {
     public actual fun setChapters(chapters: List<Chapter>): Unit =
         placeholderBackendUnavailable("Setting output chapters")
 
+    @Throws(FFmpegException::class)
+    public actual fun addCoverPicture(image: ByteArray): Unit =
+        placeholderBackendUnavailable("Adding a cover picture")
+
+    @Throws(FFmpegException::class)
+    public actual fun addAttachment(name: String, mimeType: String, bytes: ByteArray): Unit =
+        placeholderBackendUnavailable("Adding an attachment")
+
     actual override fun close(): Unit = Unit
 
     @Throws(FFmpegException::class)
