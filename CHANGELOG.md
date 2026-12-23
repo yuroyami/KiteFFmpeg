@@ -518,6 +518,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A JVM or Android project that depends on `kiteffmpeg` alone compiles code with `Flow` and suspending
   calls (#422). kotlinx-coroutines-core is part of the public API, but the module metadata named it as a
   runtime dependency only, so the sample of Getting started did not compile.
+- The desktop, Android and web libraries no longer hold the path of the folder they were built in, so two
+  checkouts build the same helper code (#315). `FFmpegIdentity.buildProvisioningDir` starts at `native-libs/`
+  for a tree that the repository baked.
 
 ## [0.8.0] - 2026-12-18
 

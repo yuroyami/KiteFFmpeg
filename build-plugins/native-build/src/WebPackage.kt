@@ -10,13 +10,7 @@ fun compileWebHelper(cSources: File, cInclude: File, handleSources: File, ffmpeg
         handlesDir.set(handleSources)
         ffmpegIncludeDir.set(ffmpegTree.resolve("include"))
         ffmpegVersionHeaders.from(ffmpegTree.resolve("include/libavutil/ffversion.h"))
-        buildDefines.set(
-            mapOf(
-                CompileKiteFFmpegCTask.DEFINE_FFMPEG_REF to BuildFFmpegTask.DEFAULT_SOURCE_REF,
-                CompileKiteFFmpegCTask.DEFINE_FFMPEG_LICENSE to FFmpegLicense.LGPL.dirName,
-                CompileKiteFFmpegCTask.DEFINE_FFMPEG_DIR to ffmpegTree.resolve("lib").absolutePath,
-            ),
-        )
+        buildDefines.set(helperBuildDefines(ffmpegTree.resolve("lib").absolutePath))
         this.outputDir.set(outputDir)
     }.compile()
 }

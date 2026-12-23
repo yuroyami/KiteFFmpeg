@@ -347,7 +347,7 @@ public class FFmpegIdentity(
      * obligations a shipped application takes on is a distribution question and not an ABI one.
      */
     public val buildLicenseFlavour: String,
-    /** The directory the build resolved FFmpeg from. */
+    /** The directory the build resolved FFmpeg from, inside the repository for a tree that is baked there. */
     public val buildProvisioningDir: String,
     /** The linked runtime's own version string, from FFmpeg's `av_version_info`. */
     public val runtimeVersionInfo: String,

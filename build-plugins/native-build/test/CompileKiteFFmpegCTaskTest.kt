@@ -483,4 +483,14 @@ class CompileKiteFFmpegCTaskTest {
             assertEquals(emptyList(), CompileKiteFFmpegCTask.hardeningFlagsFor(target), target)
         }
     }
+
+    /** The path of the checkout was compiled into each library, so two checkouts gave different bytes (#315). */
+    @Test
+    fun theHelpersNameAVendoredTreeWithoutThePathOfTheCheckout() {
+        fun dir(libDir: String) = helperBuildDefines(libDir).getValue(CompileKiteFFmpegCTask.DEFINE_FFMPEG_DIR)
+        assertEquals("native-libs/lgpl/linux-x64/lib", dir("/home/a/one/native-libs/lgpl/linux-x64/lib"))
+        assertEquals("native-libs/lgpl/linux-x64/lib", dir("/srv/native-libs/two/native-libs/lgpl/linux-x64/lib"))
+        assertEquals("native-libs/lgpl/mingw-x64/lib", dir("""D:\a\KiteFFmpeg\native-libs\lgpl\mingw-x64\lib"""))
+        assertEquals("/opt/homebrew/lib", dir("/opt/homebrew/lib"))
+    }
 }

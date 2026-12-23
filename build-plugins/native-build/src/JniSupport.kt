@@ -16,12 +16,22 @@ fun compileHelper(konanTarget: String, cSources: File, cInclude: File, ffmpeg: F
     }.compile()
 }
 
-/** What the archive reports about its build: the FFmpeg release, the licence and the tree it was compiled against. */
+/**
+ * What the archive reports about its build: the FFmpeg release, the licence and the tree it was
+ * compiled against. A vendored tree is named by its folder inside the repository, because the text is
+ * compiled in and two checkouts must give the same library (#315).
+ */
 fun helperBuildDefines(ffmpegLibDir: String): Map<String, String> = mapOf(
     CompileKiteFFmpegCTask.DEFINE_FFMPEG_REF to BuildFFmpegTask.DEFAULT_SOURCE_REF,
     CompileKiteFFmpegCTask.DEFINE_FFMPEG_LICENSE to FFmpegLicense.LGPL.dirName,
-    CompileKiteFFmpegCTask.DEFINE_FFMPEG_DIR to ffmpegLibDir,
+    CompileKiteFFmpegCTask.DEFINE_FFMPEG_DIR to pathInRepository(ffmpegLibDir),
 )
+
+private fun pathInRepository(libDir: String): String {
+    val path = libDir.replace('\\', '/')
+    val vendored = path.lastIndexOf("/native-libs/")
+    return if (vendored < 0) libDir else path.substring(vendored + 1)
+}
 
 /**
  * The portable macOS JNI link: the six libav* archives, the [bundled] archives of the tree
