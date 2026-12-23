@@ -236,8 +236,12 @@ KITEFFMPEG_FFMPEG_LICENSE=gpl ./kotlin build -m kiteffmpeg -p macosArm64
 
 The tree must be FFmpeg 8.0 or later, because the C layer reads fields that came with it.
 
-The license name is part of the path and of the identity report, so the build knows what it
-linked. The Android platforms always use their LGPL tree. Read [Licensing](licensing.md) before you
+The switch covers the Kotlin/Native targets for macOS, Linux and Windows. The iOS and tvOS targets
+refuse a GPL tree. The JVM library, the Android library and the web module always link their LGPL
+trees. The next build without the variable links the LGPL tree again.
+
+The license name is part of the path and of `FFmpeg.identity.buildLicenseFlavour`, so an app can tell
+what it linked. Read [Licensing](licensing.md) before you
 ship a GPL build.
 
 ## Use a local build from another project

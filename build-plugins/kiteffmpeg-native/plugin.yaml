@@ -2,6 +2,11 @@
 # `./kotlin do buildFFmpegFor<Target>` builds a tree. The repository layout fixes the paths.
 
 tasks:
+  buildSwitches:
+    action: !io.github.yuroyami.kiteffmpeg.plugin.writeBuildSwitches
+      repoRoot: ${project.rootDir}
+      file: ${taskOutputDir}/build-switches.txt
+
   ffmpegInteropMacosArm64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.prepareFFmpegInterop
       konanTarget: macos_arm64
@@ -12,6 +17,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/macos-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/macos_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -25,6 +31,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/ios-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/ios_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -38,6 +45,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/ios-simulator-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/ios_simulator_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -51,6 +59,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/ios-x64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/ios_x64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -64,6 +73,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/tvos-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/tvos_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -77,6 +87,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/tvos-simulator-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/tvos_simulator_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -90,6 +101,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/linux-x64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/linux_x64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -103,6 +115,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/linux-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/linux_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -116,6 +129,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/mingw-x64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/mingw_x64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -129,6 +143,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-arm64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/android_arm64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -142,6 +157,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-arm32
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/android_arm32
       defFile: ${taskOutputDir}/def/ffmpeg.def
 
@@ -155,6 +171,7 @@ tasks:
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       defTemplates: ${module.rootDir}/interop
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-x64
+      buildSwitches: ${tasks.buildSwitches.action.file}
       archiveDir: ${taskOutputDir}/android_x64
       defFile: ${taskOutputDir}/def/ffmpeg.def
 

@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.androidjni
 import io.github.yuroyami.kiteffmpeg.buildtools.AndroidJni
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildFailure
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildLog
+import io.github.yuroyami.kiteffmpeg.buildtools.BuildSwitches
 import io.github.yuroyami.kiteffmpeg.buildtools.CompileKiteFFmpegCTask
 import io.github.yuroyami.kiteffmpeg.buildtools.ExecOperations
 import io.github.yuroyami.kiteffmpeg.buildtools.FFmpegPaths
@@ -15,16 +16,24 @@ import io.github.yuroyami.kiteffmpeg.buildtools.ensureKonanSysroot
 import io.github.yuroyami.kiteffmpeg.buildtools.handleTree
 import io.github.yuroyami.kiteffmpeg.buildtools.jniTree
 import java.nio.file.Path
+import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
+
+/** Writes the NDK that this machine selects to [file]. See [BuildSwitches]. */
+@TaskAction(ExecutionAvoidance.Disabled)
+fun writeNdkSwitch(@Output file: Path) {
+    BuildSwitches.write(BuildSwitches.ndk(runCatching { androidNdkHome() }.getOrNull()), file.toFile())
+}
 
 /**
  * Links `libkitecodec_jni.so` for one Android ABI and puts it at `lib/<abi>/` in [resourcesDir].
  * AGP takes the `.so` files under `lib/<abi>/` out of a plain jar dependency and packages them as native libraries of the app.
  *
  * An ABI whose FFmpeg tree is missing is skipped with a message. `./kotlin check androidJni` fails while
- * any ABI is missing, so a release cannot ship without one.
+ * any ABI is missing, so a release cannot ship without one. [ndkSwitch] is not read. It makes the toolchain link
+ * again when the NDK changed: see [BuildSwitches].
  */
 @TaskAction
 fun linkAndroidJni(
@@ -35,6 +44,7 @@ fun linkAndroidJni(
     @Input cSources: Path,
     @Input cInclude: Path,
     @Input(inferTaskDependency = false) ffmpegTree: Path,
+    @Input ndkSwitch: Path,
     @Output linkDir: Path,
     @Output resourcesDir: Path,
 ) {

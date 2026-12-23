@@ -22,7 +22,9 @@ object Bakes {
 
     /** The licence of the FFmpeg tree that [target] links. Android always links the LGPL tree. */
     fun selectedLicense(target: TargetTriple): FFmpegLicense =
-        if (!target.isAndroid && System.getenv(LICENSE_ENV).equals("gpl", ignoreCase = true)) FFmpegLicense.GPL else FFmpegLicense.LGPL
+        if (!target.isAndroid && gplRequested) FFmpegLicense.GPL else FFmpegLicense.LGPL
+
+    val gplRequested: Boolean get() = System.getenv(LICENSE_ENV).equals("gpl", ignoreCase = true)
 
     val autoBakeRequested: Boolean get() = System.getenv(AUTO_BAKE_ENV).toBoolean()
 

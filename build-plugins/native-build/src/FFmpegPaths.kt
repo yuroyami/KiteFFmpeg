@@ -108,8 +108,12 @@ data class FFmpegPaths(
                 ?: throw BuildFailure(
                     buildString {
                         append("No FFmpeg install found for $target (${license.dirName}). ")
-                        append("Run `./kotlin do buildFFmpegFor${target.commandSuffix}${license.taskSuffix}` to vendor a ")
-                        append("static build into native-libs/${license.dirName}/${target.dirName}/")
+                        val folder = "native-libs/${license.dirName}/${target.dirName}/"
+                        if (license == FFmpegLicense.GPL) {
+                            append("Nothing here builds a GPL tree. Build FFmpeg yourself and put its include and lib folders into $folder")
+                        } else {
+                            append("Run `./kotlin do buildFFmpegFor${target.commandSuffix}` to vendor a static build into $folder")
+                        }
                         if (target == host) {
                             append(", or install FFmpeg system-wide (brew install ffmpeg / apt install the ")
                             append("libav*-dev packages).")
@@ -184,18 +188,15 @@ data class FFmpegPaths(
  *   - [LGPL] is the ONLY flavour this project builds: no `--enable-gpl`, no x264 / x265. Every
  *     profile is portable (SDK zlib, VideoToolbox on Apple, MediaCodec on Android) and is safe for
  *     the App Store and closed-source distribution.
- *   - [GPL] labels a tree the CONSUMER built, not one this project produces. The
- *     `:buildFFmpegFor<Target>Gpl` tasks this KDoc used to name were deleted on 2026-08-21, and
- *     [BuildFFmpegTask] refuses a GPL licence outright now. iOS and tvOS refuse it a second time.
+ *   - [GPL] labels a tree the CONSUMER built, not one this project produces: [BuildFFmpegTask]
+ *     refuses a GPL licence. iOS and tvOS refuse it a second time.
  *
- * The enum outlived those tasks because it labels a TREE rather than naming a feature: [dirName]
- * keeps the flavours apart under `native-libs/` and rides into the identity report, so a consumer
- * linking their own x264 build can say so and the build knows what it linked. [taskSuffix] is
- * vestigial, since no task carries it any more.
+ * [dirName] keeps the flavours apart under `native-libs/` and rides into the identity report, so a
+ * consumer linking their own x264 build can say so and the build knows what it linked.
  */
-enum class FFmpegLicense(val dirName: String, val taskSuffix: String) {
-    LGPL("lgpl", ""),
-    GPL("gpl", "Gpl"),
+enum class FFmpegLicense(val dirName: String) {
+    LGPL("lgpl"),
+    GPL("gpl"),
 }
 
 enum class TargetTriple(val dirName: String, val commandSuffix: String) {

@@ -3,14 +3,21 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 import java.io.File
 
 /** Compiles the C helper layer for [konanTarget] into [outputDir], which must be named after the target. */
-fun compileHelper(konanTarget: String, cSources: File, cInclude: File, ffmpeg: FFmpegPaths, outputDir: File) {
+fun compileHelper(
+    konanTarget: String,
+    cSources: File,
+    cInclude: File,
+    ffmpeg: FFmpegPaths,
+    outputDir: File,
+    license: FFmpegLicense = FFmpegLicense.LGPL,
+) {
     CompileKiteFFmpegCTask(ExecOperations()).apply {
         name = "compileKiteFFmpegCFor$konanTarget"
         konanTargetName.set(konanTarget)
         sourceDir.set(cSources)
         includeDir.set(cInclude)
         ffmpegIncludeDirs.set(listOf(ffmpeg.includeDir))
-        buildDefines.set(helperBuildDefines(ffmpeg.libDir))
+        buildDefines.set(helperBuildDefines(ffmpeg.libDir, license))
         konanDataDir.set(konanDataDir())
         this.outputDir.set(outputDir)
     }.compile()
@@ -21,9 +28,9 @@ fun compileHelper(konanTarget: String, cSources: File, cInclude: File, ffmpeg: F
  * compiled against. A vendored tree is named by its folder inside the repository, because the text is
  * compiled in and two checkouts must give the same library (#315).
  */
-fun helperBuildDefines(ffmpegLibDir: String): Map<String, String> = mapOf(
+fun helperBuildDefines(ffmpegLibDir: String, license: FFmpegLicense = FFmpegLicense.LGPL): Map<String, String> = mapOf(
     CompileKiteFFmpegCTask.DEFINE_FFMPEG_REF to BuildFFmpegTask.DEFAULT_SOURCE_REF,
-    CompileKiteFFmpegCTask.DEFINE_FFMPEG_LICENSE to FFmpegLicense.LGPL.dirName,
+    CompileKiteFFmpegCTask.DEFINE_FFMPEG_LICENSE to license.dirName,
     CompileKiteFFmpegCTask.DEFINE_FFMPEG_DIR to pathInRepository(ffmpegLibDir),
 )
 

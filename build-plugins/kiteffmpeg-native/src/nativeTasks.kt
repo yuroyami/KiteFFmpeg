@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg.plugin
 
 import io.github.yuroyami.kiteffmpeg.buildtools.Bakes
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildLog
+import io.github.yuroyami.kiteffmpeg.buildtools.BuildSwitches
 import io.github.yuroyami.kiteffmpeg.buildtools.CompileKiteFFmpegCTask
 import io.github.yuroyami.kiteffmpeg.buildtools.ExecOperations
 import io.github.yuroyami.kiteffmpeg.buildtools.FFmpegInterop
@@ -24,15 +25,23 @@ import io.github.yuroyami.kiteffmpeg.buildtools.StaticLinkFlags
 import io.github.yuroyami.kiteffmpeg.buildtools.macosJniLinkFlags
 import java.io.File
 import java.nio.file.Path
+import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
+
+/** Writes the environment variables that choose the FFmpeg trees to [file]. See [BuildSwitches]. */
+@TaskAction(ExecutionAvoidance.Disabled)
+fun writeBuildSwitches(repoRoot: String, @Output file: Path) {
+    BuildSwitches.write(BuildSwitches.ffmpegTrees(File(repoRoot)), file.toFile())
+}
 
 /**
  * Compiles the C helper layer for one Kotlin/Native target and writes the `ffmpeg` cinterop definition
  * that embeds it, together with the target's FFmpeg tree from `native-libs/lgpl/<target>`.
  *
- * The FFmpeg tree is read but never built here: `./kotlin do buildFFmpegFor<Target>` builds it.
+ * The FFmpeg tree is read but never built here: `./kotlin do buildFFmpegFor<Target>` builds it. [buildSwitches] is
+ * not read. It makes the toolchain run this again when an environment variable changed: see [BuildSwitches].
  */
 @TaskAction
 fun prepareFFmpegInterop(
@@ -44,6 +53,7 @@ fun prepareFFmpegInterop(
     @Input cInclude: Path,
     @Input defTemplates: Path,
     @Input(inferTaskDependency = false) ffmpegTree: Path,
+    @Input buildSwitches: Path,
     @Output archiveDir: Path,
     @Output defFile: Path,
 ) {
@@ -54,7 +64,7 @@ fun prepareFFmpegInterop(
     val paths = FFmpegPaths.resolve(
         File(repoRoot), triple, license, homebrewPrefix, buildDir = defFile.parent.toFile(),
     )
-    compileHelper(konanTarget, cSources.toFile(), cInclude.toFile(), paths, archiveDir.toFile())
+    compileHelper(konanTarget, cSources.toFile(), cInclude.toFile(), paths, archiveDir.toFile(), license)
     val android = konanTarget.startsWith("android_")
     // Android only: defines stdout and stderr, which the API 21 libc of Kotlin/Native lacks. See interop/android-stdio/.
     // The helper compile wants an output folder named after the konan target.

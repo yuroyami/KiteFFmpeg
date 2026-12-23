@@ -1,6 +1,10 @@
 # Tasks of the kiteffmpeg-android-natives module: one NDK link per Android ABI.
 
 tasks:
+  ndkSwitch:
+    action: !io.github.yuroyami.kiteffmpeg.androidjni.writeNdkSwitch
+      file: ${taskOutputDir}/ndk.txt
+
   jniArm64:
     action: !io.github.yuroyami.kiteffmpeg.androidjni.linkAndroidJni
       abi: arm64-v8a
@@ -10,6 +14,7 @@ tasks:
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-arm64
+      ndkSwitch: ${tasks.ndkSwitch.action.file}
       linkDir: ${taskOutputDir}/link
       resourcesDir: ${taskOutputDir}/resources
 
@@ -22,6 +27,7 @@ tasks:
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-arm32
+      ndkSwitch: ${tasks.ndkSwitch.action.file}
       linkDir: ${taskOutputDir}/link
       resourcesDir: ${taskOutputDir}/resources
 
@@ -34,6 +40,7 @@ tasks:
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/android-x64
+      ndkSwitch: ${tasks.ndkSwitch.action.file}
       linkDir: ${taskOutputDir}/link
       resourcesDir: ${taskOutputDir}/resources
 
