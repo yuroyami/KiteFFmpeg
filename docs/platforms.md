@@ -370,6 +370,7 @@ on a user's machine into a clear branch in your code:
 ```kotlin
 FFmpeg.encodersFor(CodecId.H264)   // [h264_videotoolbox] on macOS, the NVENC and VA-API encoders on Linux
 FFmpeg.encodersFor(CodecId.Mpeg4)  // [mpeg4] in every build
+FFmpeg.usableEncoders(CodecId.H264, 1280, 720)   // only the ones that open on this machine
 ```
 
 `CodecId` names the format, and `EncoderId` names the encoder that writes it:

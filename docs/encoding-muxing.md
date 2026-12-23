@@ -63,7 +63,7 @@ val encoder = sink.addVideoEncoder(spec)
 | `bitrateBps` | `Long?` | `null` | Target bitrate. `null` picks one by size and rate, such as 4 Mbit/s for 1280x720 at 30. Ignored when you set `crf`. |
 | `keyframeIntervalFrames` | `Int?` | `null` | GOP length. `null` is two seconds of frames. |
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `pix_fmt`, is refused. |
-| `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.H264VideoToolbox`. `null` takes the one FFmpeg picks for the format. |
+| `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.H264VideoToolbox`. `null` takes the one FFmpeg picks for the format, or on Linux and Windows the first hardware encoder that opens for H.264, HEVC and AV1. |
 | `color` | `ColorInfo?` | `null` | The color the output declares: primaries, transfer, matrix, range and chroma location. Every field that is not unspecified is written. |
 | `sampleAspectRatio` | `Rational?` | `null` | The shape of one pixel, for anamorphic video. `null` writes none, which players read as square. |
 | `hdr` | `HdrMetadata?` | `null` | The mastering display and the content light level of HDR video. |
@@ -94,7 +94,7 @@ The desktop builds (macOS, Linux and Windows, on the JVM and natively) encode VP
 val vp9 = webmSink.addVideoEncoder(VideoEncoderSpec(codec = CodecId.Vp9, width = 1280, height = 720, frameRate = Rational(30, 1)))
 ```
 
-- On Android, VP8, VP9 and AV1 encode only in hardware. Pass `encoder = EncoderId.Vp8MediaCodec`, `Vp9MediaCodec` or `Av1MediaCodec`, and ask `FFmpeg.encodersFor` first, because not every device has the encoder.
+- On Android, VP8, VP9 and AV1 encode only in hardware. Pass `encoder = EncoderId.Vp8MediaCodec`, `Vp9MediaCodec` or `Av1MediaCodec`, and ask `FFmpeg.usableEncoders` first, because not every device has the encoder.
 - The iPhone, Apple TV and web builds have no VP9 or AV1 encoder. No build has a software AV1 encoder: SVT-AV1 would add about 7 MB to a desktop library (measured on Linux x64). Linux and Windows encode AV1 in hardware.
 - H.264 and HEVC encode only in hardware: VideoToolbox on Apple platforms, MediaCodec on Android, NVENC and VA-API on Linux, and NVENC, AMF and Media Foundation on Windows. x264 is GPL, and OpenH264's patent cover is only for the binary that Cisco itself distributes, so no software H.264 encoder is linked.
 
@@ -367,7 +367,7 @@ A hardware encoder is selected with the spec's `encoder`, an `EncoderId`, the sa
 
     `h264_mf` encodes in software unless its option `hw_encoding` is `1`. A Windows N edition has no Media Foundation, so the `_mf` encoders do not open there. Built, not run.
 
-On a machine without the GPU or its driver, `addVideoEncoder` fails with the `FFmpegException` that FFmpeg gives. The library itself still loads there, because FFmpeg opens the GPU libraries only when an encoder opens. A [transcode](transcoding.md) gives `FFmpegError.EncoderUnavailable` instead, which names the encoder.
+On a machine without the GPU or its driver, `addVideoEncoder` fails, and the sink stays usable for another encoder. The library itself still loads there, because FFmpeg opens the GPU libraries only when an encoder opens. A spec that names its encoder fails with the `FFmpegException` that FFmpeg gives. A spec that names none fails with `FFmpegError.EncoderUnavailable` when no encoder of the system opens, and its `encoders` lists the ones it tried. A [transcode](transcoding.md) gives `EncoderUnavailable` in both cases.
 
 ### `allow_sw` for VMs and headless machines
 
@@ -385,16 +385,21 @@ VideoEncoderSpec(
 
 ### Check before you commit
 
-Hardware encoder availability is a runtime property of the machine and the FFmpeg build. Ask the build which encoders it has for a format with [`FFmpeg.encodersFor`](https://yuroyami.github.io/KiteFFmpeg/api/) before you choose. The first one is the encoder FFmpeg picks when the spec names none:
+Hardware encoder availability is a runtime property of the machine and the FFmpeg build. [`FFmpeg.usableEncoders`](https://yuroyami.github.io/KiteFFmpeg/api/) opens each encoder of a format once, closes it again, and answers the ones that opened, the best first. It is empty when none did. `FFmpeg.encodersFor` lists what the build contains, whether it opens or not:
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 
-val available = FFmpeg.encodersFor(CodecId.H264)
-val encoder = EncoderId.H264VideoToolbox.takeIf { it in available } ?: available.firstOrNull()
+val h264 = FFmpeg.usableEncoders(CodecId.H264, width = 1280, height = 720)
+// mpeg4 opens on every machine.
+val codec = if (h264.isEmpty()) CodecId.Mpeg4 else CodecId.H264
+val spec = VideoEncoderSpec(codec, 1280, 720, frameRate = Rational(30, 1), encoder = h264.firstOrNull())
 ```
+
+The call can take a second, because a hardware encoder starts its driver, so keep the answer.
+
+A spec that names no encoder makes the same choice by itself. On Linux and Windows, `addVideoEncoder` for H.264, HEVC or AV1 tries the hardware encoders in the order that [Transcoding](transcoding.md#the-encoder-of-a-transcode-on-linux-and-windows) lists and keeps the first one that opens.
 
 !!! tip "One encode core for hardware and software"
     The same EAGAIN-correct encode loop drives software and hardware encoders. There is no separate code path and no separate API: pick the format and the encoder, build the spec, call `drive`. Everything downstream is identical.

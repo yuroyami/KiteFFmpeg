@@ -62,6 +62,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `channelLayout` on `AudioStreamInfo`, `FrameInfo`, `AudioSpec`, `AudioInput` and `FilterGraph.buildAudio`: the
   channel layout as FFmpeg writes it, which covers the custom orders and the ambisonics that
   `channelLayoutMask` cannot (#412).
+- `FFmpeg.usableEncoders(codec, width, height, pixelFormat)` opens each encoder of a format once,
+  closes it, and lists the ones that opened on this machine, the best first. `encodersFor` lists what
+  the build contains, and `h264_nvenc` is in every Linux and Windows build (#477).
 
 ### Changed
 
@@ -148,6 +151,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   encoder in this build. `ConstantBitrate` needs `VideoEncoderSpec.encoder` now, as the others do.
 - A transcode that writes sound and no video keeps the cover picture of the source when the container holds
   one (#418). It was dropped. `keepCover = false` drops it.
+- `MediaSink.addVideoEncoder` with no encoder named tries the hardware encoders of Windows and Linux in
+  turn for H.264, HEVC and AV1, as `Transcoder` does. Before, it took the first one that FFmpeg
+  registered, which is AMF on Windows and NVENC on Linux, and failed on a computer without that card.
+  When none opens, it fails with `FFmpegError.EncoderUnavailable`, which lists them (#477).
 
 ### Fixed
 

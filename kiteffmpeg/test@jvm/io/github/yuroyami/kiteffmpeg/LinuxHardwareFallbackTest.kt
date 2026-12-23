@@ -85,6 +85,14 @@ class LinuxHardwareFallbackTest : ContractFiles() {
     }
 
     @Test
+    fun noHardwareEncoderIsUsableWithoutAGpu() {
+        if (!linux || !noGpu) return println("not run: this needs a Linux machine that is known to have no GPU")
+        listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach {
+            assertEquals(emptyList(), FFmpeg.usableEncoders(it, 1280, 720, PixelFormat.Yuv420p), it.name)
+        }
+    }
+
+    @Test
     fun theHardwareEncodersRefuseTypedWhereTheyCannotOpen() {
         if (!linux) return println("Linux hardware encode check degraded: this JVM runs on ${System.getProperty("os.name")}")
         val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)

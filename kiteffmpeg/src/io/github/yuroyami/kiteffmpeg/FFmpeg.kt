@@ -95,7 +95,9 @@ public expect object FFmpeg {
 
     /**
      * Every encoder the bound FFmpeg has for [codec], the one FFmpeg picks by default first; empty
-     * when it has none. The default is what an encoder spec with no [VideoEncoderSpec.encoder] gets.
+     * when it has none. It says what the build contains and not what opens on this machine, which
+     * [usableEncoders] answers for a video format. [VideoEncoderSpec.encoder] says which one a spec that
+     * names none gets.
      */
     public fun encodersFor(codec: CodecId): List<EncoderId>
 

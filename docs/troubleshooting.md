@@ -131,7 +131,7 @@ libx264 exists only in a GPL FFmpeg. A system FFmpeg from Homebrew or apt usuall
 
 Two ways forward:
 
-- **Use an encoder that is actually there.** `FFmpeg.encodersFor(CodecId.H264)` lists them:
+- **Use an encoder that is actually there.** `FFmpeg.usableEncoders(CodecId.H264, 1280, 720)` lists the ones that open:
   `EncoderId.H264VideoToolbox` or `EncoderId.HevcVideoToolbox` on macOS, `h264_mediacodec` on
   Android, or the universal `mpeg4`
   baseline, which every build carries. No Android hardware encoder has run on a device yet.

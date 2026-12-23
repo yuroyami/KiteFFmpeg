@@ -15,11 +15,11 @@ val v = FFmpeg.versions
 println("avcodec ${v.avcodec}, avformat ${v.avformat}, avfilter ${v.avfilter}")
 println("build config: ${FFmpeg.buildConfiguration}")
 
-// Pick an H.264 encoder this build actually has; the first is FFmpeg's own default.
-val encoder = FFmpeg.encodersFor(CodecId.H264).firstOrNull()
+// Pick an H.264 encoder that opens on this machine. Null when none does.
+val encoder = FFmpeg.usableEncoders(CodecId.H264, width = 1280, height = 720).firstOrNull()
 ```
 
-Builds differ. A hardware encoder like `h264_videotoolbox` exists on macOS but not in a Linux VM, so check `hasEncoder` / `hasDecoder` / `hasFilter` at runtime before you commit to a codec or filter.
+Builds and machines differ. A hardware encoder like `h264_videotoolbox` exists on macOS but not in a Linux VM, and `h264_nvenc` is in every Linux and Windows build but opens only beside an NVIDIA card. `usableEncoders` opens each one to find out. For the rest, check `hasDecoder` / `hasFilter` at runtime before you commit to a codec or filter.
 
 ## Extract one thumbnail at a timestamp, encode to JPEG bytes
 

@@ -153,12 +153,12 @@ fun main() = runBlocking {
 }
 ```
 
-The example uses `mpeg4` because every published build has it. For H.264 or HEVC, ask the build
-what it has rather than hard-coding a name. `EncoderId.Libx264` exists only in a GPL FFmpeg, and
+The example uses `mpeg4` because every published build has it. For H.264 or HEVC, ask which encoders
+open on this machine rather than hard-coding a name. `EncoderId.Libx264` exists only in a GPL FFmpeg, and
 the published builds are LGPL, so asking for it there throws `FFmpegException`:
 
 ```kotlin
-val encoders = FFmpeg.encodersFor(CodecId.H264)   // the ones this build has, its default first
+val encoders = FFmpeg.usableEncoders(CodecId.H264, 1280, 720)   // the ones that open here, the best first
 val spec = if (encoders.isEmpty()) null else VideoEncoderSpec(
     codec = CodecId.H264,
     encoder = encoders.first(),

@@ -281,7 +281,13 @@ public actual class MediaSink internal constructor(
         requireNoTypedVideoOptionCollision(spec)
         val settings = spec.settings()
         checkOpenForStreams("encoders")
-        val opened = muxer.openVideoEncoder(spec, settings, deviceFormat, pass)
+        // The same encoders in the same order as a transcode with no encoder named (#477).
+        val candidates = if (spec.encoder == null) encoderCandidates(platformHardwareHost(), spec.codec) else emptyList()
+        val opened = if (candidates.isEmpty()) {
+            muxer.openVideoEncoder(spec, settings, deviceFormat, pass)
+        } else {
+            openVideoEncoder(spec, candidates) { withLoggedReason { muxer.openVideoEncoder(it, settings, deviceFormat, pass) } }.first
+        }
         val stream = try {
             newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, settings.frameRate)
         } catch (failure: Throwable) {

@@ -40,10 +40,11 @@ public sealed class FFmpegError(public val code: Int, public val message: String
     /**
      * The build carries the encoder, but it did not open on this machine (#218). A hardware encoder
      * fails this way without its GPU or driver, such as `h264_nvenc` without an NVIDIA card. A
-     * [Transcoder] whose spec names an encoder gives it with that one encoder. A [Transcoder] with
-     * no encoder named tries a list of encoders for its platform, and gives it when none opened,
-     * with each encoder in the order it tried them. [code] is the FFmpeg error of the last one.
-     * [MediaSink.addVideoEncoder] does not give it: it fails with the error of FFmpeg itself.
+     * [Transcoder] and a [MediaSink] whose spec names no encoder try a list of encoders on Windows
+     * and Linux, and give this when none opened, with each encoder in the order they tried them.
+     * [code] is the FFmpeg error of the last one. A [Transcoder] whose spec names an encoder gives
+     * it with that one encoder, and [MediaSink.addVideoEncoder] then fails with the error of FFmpeg
+     * itself. [FFmpeg.usableEncoders] answers beforehand which encoders open.
      */
     public class EncoderUnavailable(
         code: Int,

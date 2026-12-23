@@ -300,15 +300,17 @@ On Linux and Windows, a transcode to H.264, HEVC or AV1 with `encoder = null` tr
 - A spec that names its encoder opens only that encoder. When it does not open, the transcode fails with `FFmpegError.EncoderUnavailable`, which names it. With `VideoDecoding.Hardware` a VideoToolbox encoder that refuses the pictures on the device is tried once more with pictures in main memory before that.
 - `TranscodeProgress.videoEncoder` reports the encoder that opened.
 - Other systems and other formats keep the encoder that FFmpeg picks for the format.
+- `MediaSink.addVideoEncoder` with `encoder = null` tries the same list.
 
 Built, not run.
 
 !!! tip "Probe before you encode"
-    Whether a given encoder is present depends on how FFmpeg was built. Ask the build rather than hard-coding a name. `FFmpeg.encodersFor` lists what it has for a format, FFmpeg's default first, and `FFmpeg.codecOf` gives the format an encoder writes:
+    Whether a given encoder is present depends on how FFmpeg was built, and whether it opens depends on the machine. Ask rather than hard-coding a name. `FFmpeg.usableEncoders` opens each one and lists those that work, the best first. `FFmpeg.encodersFor` lists what the build has for a format, FFmpeg's default first, and `FFmpeg.codecOf` gives the format an encoder writes:
 
     ```kotlin
     import io.github.yuroyami.kiteffmpeg.FFmpeg
 
+    val working = FFmpeg.usableEncoders(CodecId.H264, 1280, 720) // empty when none opens here
     val h264 = FFmpeg.encodersFor(CodecId.H264)           // empty when the build has none
     val format = FFmpeg.codecOf(EncoderId.H264VideoToolbox) // CodecId.H264, or null when absent
     ```

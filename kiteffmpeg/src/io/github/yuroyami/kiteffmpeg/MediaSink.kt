@@ -295,8 +295,10 @@ public class VideoEncoderSpec(
     public val hdr: HdrMetadata? = null,
     /**
      * The encoder that writes [codec]. Null takes the one FFmpeg picks for the format, the first of
-     * [FFmpeg.encodersFor], except in a [Transcoder] on Linux and Windows, which tries the hardware
-     * encoders of the system in a fixed order. An encoder that writes another format is refused with
+     * [FFmpeg.encodersFor]. On Linux and Windows, null for H.264, HEVC and AV1 instead tries the
+     * hardware encoders of the system in a fixed order and keeps the first that opens. When none
+     * does, the spec is refused with [FFmpegError.EncoderUnavailable]. [FFmpeg.usableEncoders] lists
+     * the ones that open. An encoder that writes another format is refused with
      * [FFmpegError.InvalidArgument]. A VA-API encoder takes 4:2:0 pictures of 8 or 10 bits, and the
      * encoder uploads each one to the GPU before it encodes it.
      */

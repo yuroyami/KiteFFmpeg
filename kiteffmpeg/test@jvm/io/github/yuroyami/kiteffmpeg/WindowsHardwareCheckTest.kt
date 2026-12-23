@@ -62,6 +62,14 @@ class WindowsHardwareCheckTest : ContractFiles() {
     }
 
     @Test
+    fun mediaFoundationIsAmongTheUsableEncoders() {
+        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        val usable = FFmpeg.usableEncoders(CodecId.H264, 1280, 720)
+        report("usable h264 encoders: ${usable.joinToString { it.name }}")
+        assertTrue(EncoderId.H264Mf in usable, "h264_mf encodes in software, so it opens on every Windows but an N edition")
+    }
+
+    @Test
     fun eachNamedEncoderEncodesOrRefusesTyped() {
         if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
         val expected = encode(spec(CodecId.Mpeg4))
