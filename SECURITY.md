@@ -50,8 +50,8 @@ tags, or from release tarballs pinned by SHA-256:
 | HarfBuzz | `15.2.0` (`BuildAssChainTask.kt`) | the same assets |
 | FriBidi | `v1.0.18` (`BuildAssChainTask.kt`) | the same assets |
 
-Three more libraries come from the toolchain sysroots, not from a pin of this repository: zlib and
-GNU libiconv 1.16 in the Windows builds, and the compiler-rt helpers in the `androidNativeArm64`
+Three more libraries come from the toolchain sysroots, not from a pin of this repository: zlib 1.2.11
+and GNU libiconv 1.16 in the Windows builds, and the compiler-rt helpers in the `androidNativeArm64`
 klib. They move with the Kotlin and Android NDK versions. [Licensing](docs/licensing.md) lists
 where each one is.
 

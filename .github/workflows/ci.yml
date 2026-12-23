@@ -503,7 +503,7 @@ jobs:
         run: bash scripts/check-emscripten-pins.sh
       # publish.yml and release-binaries.yml run these scripts, and a release is weeks away.
       - name: Test the scripts that guard a release
-        run: scripts/test-release-scripts.sh
+        run: scripts/test-release-scripts.sh && scripts/test-native-sbom.sh
       - name: Fetch the prebuilt static FFmpeg (linux-x64) + the ffmpeg CLI for e2e
         run: |
           set -euo pipefail

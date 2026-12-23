@@ -62,9 +62,9 @@ native/patches/ffmpeg applied, configured WITHOUT --enable-gpl and without any
 GPL-only component. They are covered by the GNU Lesser General Public License,
 version 2.1 or later. The web FFmpeg is built during the publish from the same
 commit, with the same patches, by the emscripten version that publish.yml pins.
-Each publish run writes an SPDX bill of materials that names the FFmpeg, dav1d,
-libopus, LAME and libvpx versions, the patches, the digest of every prebuilt archive,
-and each web jar with its emscripten version and digest (scripts/native-sbom.sh).
+Each publish run writes an SPDX bill of materials (scripts/native-sbom.sh). It names every
+published artifact with native code, the libraries that each one holds with their versions,
+the patches, the digest of every prebuilt archive, and the digest of each web jar.
 
   FFmpeg          https://ffmpeg.org
   LGPL v2.1       https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
@@ -123,7 +123,7 @@ tree, which configures dav1d in.
   zlib            zlib                https://zlib.net
                   (linked from the platform SDK or the system, not bundled, except on
                   Windows: the Windows JNI library of the JVM and every mingwX64 app that
-                  links kiteffmpeg take MSYS2's libz.a statically)
+                  links kiteffmpeg take MSYS2's libz.a, version 1.2.11, statically)
   GNU libiconv    LGPL-2.0-or-later   https://www.gnu.org/software/libiconv/
                   (1.16, from the MSYS2 mingw-w64 sysroot that Kotlin/Native ships,
                   bundled in the Windows JNI library of the JVM and linked

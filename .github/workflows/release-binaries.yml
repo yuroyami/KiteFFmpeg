@@ -289,6 +289,14 @@ jobs:
           bash source/.github/scripts/fetch-pinned-tarballs.sh source
           cp source/vendor/lame/*.tar.gz dist/
           (cd dist && for f in lame-*.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; done)
+      # GNU libiconv is LGPL too. No zip holds it, but the Windows JNI library and every mingwX64 app
+      # do: Kotlin/Native's MSYS2 sysroot gives it, at this version (#317).
+      - name: Attach the GNU libiconv source tarball (source offer)
+        run: |
+          curl -fL --retry 5 --retry-all-errors -o dist/libiconv-1.16.tar.gz \
+            https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.16.tar.gz
+          echo "e6a1b1b589654277ee790cce3734f07876ac4ccfaecbee8afa0b649cf529cc04  dist/libiconv-1.16.tar.gz" | shasum -a 256 -c -
+          (cd dist && shasum -a 256 libiconv-1.16.tar.gz > libiconv-1.16.tar.gz.sha256)
       - name: Pack the FFmpeg patches (source offer)
         run: |
           version="$FFMPEG_REF"

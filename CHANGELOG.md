@@ -196,6 +196,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The bill of materials of a release names every published artifact with native code by its Maven
+  coordinate, and the libraries that each one holds (#317). It left out dav1d in the web jars, zlib 1.2.11 and
+  GNU libiconv 1.16 in the Windows JNI library, and the compiler-rt helpers in the `androidNativeArm64` klib.
+  The POM of `kiteffmpeg-natives-windows-x64` names the first two as well.
 - A VP8 or VP9 WebM with an alpha channel decodes with it, as `yuva420p`, on every platform. FFmpeg's own
   decoders ignore that channel, so a sticker covered the clip below with a full rectangle (#424).
 - The output format of `FilterGraph.buildAudio` and `buildAudioMulti` holds for every description (#408).

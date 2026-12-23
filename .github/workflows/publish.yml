@@ -214,7 +214,7 @@ jobs:
           token: ${{ github.token }}
       # Written from the archives the step above kept, and before anything is built or uploaded,
       # so a refusal stops the run early. It is written again once the web jars exist.
-      - name: Bill of materials for the embedded FFmpeg and dav1d
+      - name: Bill of materials for the embedded libraries
         run: ./scripts/native-sbom.sh --archives build/prebuilt-ffmpeg
       # Each desktop platform has its own JVM jar with one JNI library: kiteffmpeg-natives-macos-arm64,
       # -macos-x64, -linux-x64, -linux-arm64 and -windows-x64 (#290). The Intel Mac library links
@@ -295,12 +295,13 @@ jobs:
           echo "web jars built with: ${emcc_line}"
           python3 scripts/web-tests/run.py --platform wasmJs --platform wasmJsBrowser --require-modules
       # Now with the web jars: their digests, FFmpeg commit and patches, and emscripten version.
-      # A jar is a zip file, so the script reads it through --web-zip.
+      # The Windows jar proves the zlib version that the document names.
       - name: Bill of materials for the embedded code, with the web jars
         run: |
           ./scripts/native-sbom.sh --archives build/prebuilt-ffmpeg \
-            --web-zip "build/web-jars/kiteffmpeg-web-${KITE_VERSION}.jar" \
-            --web-zip "build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar"
+            --web-jar "build/web-jars/kiteffmpeg-web-${KITE_VERSION}.jar" \
+            --web-jar "build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar" \
+            --windows-jar build/tasks/_kiteffmpeg-natives-windows-x64_jarJvm/kiteffmpeg-natives-windows-x64-jvm.jar
       - name: Keep the bill of materials
         uses: actions/upload-artifact@v7
         with:

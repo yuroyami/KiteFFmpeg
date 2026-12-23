@@ -55,7 +55,7 @@ The prebuilt FFmpeg archives on KiteFFmpeg's GitHub Releases are named `ffmpeg-<
 - In the five desktop zips (`macos-*`, `linux-*` and `mingw-x64`), also `COPYING.libvpx` and `PATENTS.libvpx`, the license and the patent grant of libvpx.
 - `BUILD-INFO.txt`, which records the FFmpeg tag and commit, the full `./configure` line, the releases of the bundled libraries with their SHA-256, the target, the license profile, and the source-code URL for that exact build.
 
-The release itself also carries `ffmpeg-<version>-source.tar.gz`, `ffmpeg-<version>-patches.tar.gz` and `lame-<version>.tar.gz`. The tarball with the patches applied is the exact FFmpeg source those binaries were built from, so the source offer is self-contained on the same page as the binaries. The tarball alone is not: it lacks the patches.
+The release itself also carries `ffmpeg-<version>-source.tar.gz`, `ffmpeg-<version>-patches.tar.gz`, `lame-<version>.tar.gz` and, from the release after `ffmpeg-n9.1-r3`, `libiconv-1.16.tar.gz`. The tarball with the patches applied is the exact FFmpeg source those binaries were built from, so the source offer is self-contained on the same page as the binaries. The tarball alone is not: it lacks the patches.
 
 Ship the license texts onward with your app. Use `BUILD-INFO.txt` plus the attached source tarball and patches to satisfy the source offer. Together they identify and provide the complete corresponding source.
 
@@ -83,7 +83,7 @@ self-contained artifact can only bundle what cross-compiles for every native tar
 | libopus 1.6.1 | BSD-3-Clause | bundled in every published artifact except the web jars; it is the default Opus encoder. Its decoder and its DNN features are not built |
 | LAME 4.1 | LGPL-2.0-or-later (the Library GPL version 2) | bundled in every published artifact except the web jars, the libmp3lame library only; it is the MP3 encoder. Source: the `lame-<version>.tar.gz` release asset |
 | libvpx 1.17.0 | BSD-3-Clause, with Google's patent grant | bundled in the macOS, Linux and Windows artifacts only: their klibs, the native libraries of the desktop JVM jars and their release zips. It is the VP9 encoder. Its VP8 encoder and its decoders are not built |
-| zlib | zlib license | linked from the platform SDK or the system, not bundled, except on Windows: the Windows JNI library of the JVM and every `mingwX64` app that links kiteffmpeg take MSYS2's `libz.a` statically |
+| zlib 1.2.11 on Windows | zlib license | linked from the platform SDK or the system, not bundled, except on Windows: the Windows JNI library of the JVM and every `mingwX64` app that links kiteffmpeg take MSYS2's `libz.a` statically |
 | GNU libiconv 1.16 | LGPL-2.0-or-later (the Library GPL version 2) | bundled in the Windows JNI library of the JVM and linked statically into every `mingwX64` app that links kiteffmpeg, from the MSYS2 mingw-w64 sysroot Kotlin/Native ships, where FFmpeg's subtitle charset conversion calls it; source at <https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.16.tar.gz> |
 | compiler-rt (LLVM) | Apache-2.0 WITH LLVM-exception | bundled in the `androidNativeArm64` klib: the outline atomics helpers of the NDK compiler runtime |
 | nv-codec-headers 13.1.15.0 | MIT | headers only, compiled into the FFmpeg of the Linux artifacts for NVDEC and NVENC, and of the Windows artifacts for NVENC. No NVIDIA library is bundled or linked: FFmpeg opens `libcuda`, `libnvcuvid`, `libnvidia-encode` and `nvEncodeAPI64.dll` at run time. The Linux and Windows release zips and the JVM jars carry the notice as `COPYING.nv-codec-headers` |
@@ -142,9 +142,9 @@ A practical summary for a commercial product: use hardware decode where you can,
 Before you ship an app that embeds KiteFFmpeg:
 
 - [ ] Know your flavor: LGPL (default) or GPL (`KITEFFMPEG_FFMPEG_LICENSE=gpl`). If GPL, confirm your whole app is GPL-3.0-compatible. If it is not, switch flavors.
-- [ ] Bundle the license texts: `COPYING.LGPLv2.1`, FFmpeg's `LICENSE.md`, `COPYING.dav1d`, `COPYING.opus`, `COPYING.lame`, and notices for the other third-party components above. A desktop app also bundles `COPYING.libvpx` and `PATENTS.libvpx`. A web app bundles the files under `licenses/` of the web jar it takes the codec module from, which add `COPYING.musl` and `COPYING.emscripten`. Add `COPYING.GPLv3` for the GPL flavor.
+- [ ] Bundle the license texts: `COPYING.LGPLv2.1`, FFmpeg's `LICENSE.md`, `COPYING.dav1d`, `COPYING.opus`, `COPYING.lame`, and notices for the other third-party components above. A desktop app also bundles `COPYING.libvpx` and `PATENTS.libvpx`, and on Windows the notices of zlib and GNU libiconv. A web app bundles the files under `licenses/` of the web jar it takes the codec module from, which add `COPYING.musl` and `COPYING.emscripten`. Add `COPYING.GPLv3` for the GPL flavor.
 - [ ] State in your app's about or licenses screen that it uses FFmpeg and the listed components.
-- [ ] Provide the source offer. Link or host the exact FFmpeg source your build used, and the LAME tarball. `BUILD-INFO.txt` in the release zips records the tag, the commit, the configure line and the LAME release.
+- [ ] Provide the source offer. Link or host the exact FFmpeg source your build used, and the LAME tarball. For a Windows app, add the GNU libiconv tarball, `libiconv-1.16.tar.gz`: it is LGPL too. `BUILD-INFO.txt` in the release zips records the tag, the commit, the configure line and the LAME release.
 - [ ] Decide your §6 story: dynamic linking is easiest, or static linking plus an offer of relinkable object files. On Apple platforms, consider the App Store problem above.
 - [ ] If you ship software H.264 or HEVC decode in a large commercial app, read the [patent question](#patents-a-separate-question). Otherwise stay with hardware decode and AV1 or Opus.
 - [ ] Keep KiteFFmpeg's own Apache-2.0 `LICENSE` and `NOTICE` in your attribution set.
