@@ -327,6 +327,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   throws for a read or a seek at its end ends normally when its `size` is known.
 - What a `MediaByteOpener` threw for an HLS segment that FFmpeg skipped is no longer the `cause` of a
   later, unrelated error on the JVM, Android and native (#392).
+- A damaged stretch in an MPEG-TS or Ogg file no longer ends every read (#328). FFmpeg finds the next good
+  packet after it, and a decode flow, a `PacketReader`, a remux and a transcode now go on there. What an
+  Ogg file lost follows `MediaSource.corruptData`: counted by default, thrown with `CorruptData.Fail`.
 
 ## [0.8.0] - 2026-12-18
 

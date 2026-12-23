@@ -137,6 +137,10 @@ public class AsyncMediaSource internal constructor(
     @Volatile
     private var skipped: Long = 0L
 
+    /** The damaged stretches [source] had counted when [resetCorruptDataSkipped] was last called. */
+    @Volatile
+    private var forgotten: Long = 0L
+
     private val divergences = DivergenceRecorder()
 
     private fun requireOpen() {
@@ -153,8 +157,11 @@ public class AsyncMediaSource internal constructor(
     /** What the decode flows do with damaged data. Change it with [setCorruptData]. */
     public val corruptData: CorruptData get() = policy
 
-    /** How many damaged packets and frames the decode flows of this source skipped. */
-    public val corruptDataSkipped: Long get() = skipped
+    /**
+     * How many damaged packets and frames the decode flows of this source skipped, and how many
+     * damaged stretches of the container its reads passed over.
+     */
+    public val corruptDataSkipped: Long get() = skipped + source.corruptDataSkipped - forgotten
 
     /** Where a stream's first decoded frame disagreed with what the container declared. */
     public val streamDivergences: List<StreamDivergence> get() = divergences.found
@@ -395,11 +402,12 @@ public class AsyncMediaSource internal constructor(
         return lane.demux(input) { lane.engine.resume(source) }
     }
 
-    /** Sets what the decode flows started after this call do with damaged data. */
+    /** Sets what the reads and the decode flows started after this call do with damaged data. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun setCorruptData(value: CorruptData) {
         requireOpen()
         policy = value
+        source.corruptData = value
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
@@ -407,6 +415,7 @@ public class AsyncMediaSource internal constructor(
     public suspend fun resetCorruptDataSkipped() {
         requireOpen()
         skipped = 0L
+        forgotten = source.corruptDataSkipped
     }
 
     /**

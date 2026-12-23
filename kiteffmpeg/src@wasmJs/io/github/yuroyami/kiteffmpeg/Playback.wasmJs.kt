@@ -174,8 +174,10 @@ public actual class PacketReader internal constructor(
             if (rc < 0) {
                 ffkmp_packet_free(m, packet)
                 if (rc == eof) return null
+                if (source.readsOnAfter(rc)) continue
                 throw source.demuxFailure(rc, "reading a packet")
             }
+            source.packetRead()
             val index = ffkmp_packet_stream_index(m, packet)
             try {
                 held.added(source.table.afterRead(index))

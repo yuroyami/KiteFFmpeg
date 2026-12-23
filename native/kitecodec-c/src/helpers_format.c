@@ -649,6 +649,24 @@ static int64_t kc_shows(const AVPacket *p) {
     return p->pts != AV_NOPTS_VALUE ? p->pts : p->dts;
 }
 
+/* How many reads in a row may answer AVERROR(EAGAIN) with the input at the same place. */
+#define KC_STILL_READS 64
+
+/* av_read_frame, read on after AVERROR(EAGAIN), which a demuxer answers after it looked through a
+   stretch without finding a packet: MPEG-TS does after every 64 KB of a damaged one (#328). It ends
+   with the input, with its read cell, and when the input stays where it is. */
+static int kc_demux(AVFormatContext *ctx, AVPacket *p) {
+    int64_t at = ffkmp_fmt_read_progress(ctx);
+    for (int still = 0;;) {
+        int rc = av_read_frame(ctx, p);
+        if (rc != AVERROR(EAGAIN) || kc_ctx_state(ctx) != KC_READ_STATE_READY) return rc;
+        int64_t now = ffkmp_fmt_read_progress(ctx);
+        still = now == at ? still + 1 : 0;
+        if (still >= KC_STILL_READS) return rc;
+        at = now;
+    }
+}
+
 /* Reads ctx on from where it stands into run, looking at stream st's keyframes against target, in
    time base tb. A keyframe that shows at or before the target becomes *best, its place in run;
    without onward the first one ends the look as KC_LOOK_GOOD, and with onward the look goes on for
@@ -664,7 +682,7 @@ static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVR
         if (run->bytes > KC_SEEK_LOOK_BYTES) return KC_LOOK_TOO_FAR;
         AVPacket *p = av_packet_alloc();
         if (!p) return AVERROR(ENOMEM);
-        int rc = av_read_frame(ctx, p);
+        int rc = kc_demux(ctx, p);
         if (rc < 0) {
             av_packet_free(&p);
             return rc == AVERROR_EOF ? KC_LOOK_ENDED : rc;
@@ -762,6 +780,12 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         kc_run run = { 0 };
         int best = -1, late = -1;
         int looked = kc_look(ctx, st, target, tb, tries > 1, &run, &best, &late);
+        if (looked == AVERROR_INVALIDDATA) {
+            /* A damaged stretch before the next keyframe. The seek stands where it last landed, and
+               the reads after it meet the damage, which their caller decides about (#328). */
+            kc_run_free(&run);
+            return kc_seek_once(ctx, si, windowed, floor, aim, flags);
+        }
         if (looked < 0) { kc_run_free(&run); return looked; }
         if (best >= 0) {
             kc_run_drop_before_key(&run, ref, best);
@@ -902,7 +926,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
     if (rc == 0) rc = kc_io_after_take(c, p);
     if (rc == 0) {
         for (;;) {
-            rc = av_read_frame(c, p);
+            rc = kc_demux(c, p);
             if (rc < 0 || kc_stream_on(c, (unsigned)p->stream_index)) break;
             av_packet_unref(p);
             if ((state = kc_ctx_state(c)) != KC_READ_STATE_READY) return kc_cell_answer(state);
@@ -1229,6 +1253,8 @@ typedef struct kc_io_bridge {
     int           failed;
     /* The packet FFmpeg handed out in the read that met a failure, for the read after it. */
     AVPacket     *after;
+    /* How many bytes the nested sources gave FFmpeg, which only grows (#328). */
+    int64_t       delivered;
 } kc_io_bridge;
 
 /* The probe asks the input's AVIOContext for "mime_type" through AV_OPT_SEARCH_CHILDREN, and only
@@ -1485,6 +1511,13 @@ static int kc_io_failed(AVFormatContext *ctx) {
     return 1;
 }
 
+KC_API int64_t ffkmp_fmt_read_progress(AVFormatContext *ctx) {
+    if (!ctx) return 0;
+    const kc_io_bridge *b = kc_ctx_bridge(ctx);
+    int64_t at = ctx->pb ? avio_tell(ctx->pb) : 0;
+    return (b ? b->delivered : 0) + FFMAX(at, 0);
+}
+
 static void kc_io_after_drop(const AVFormatContext *ctx) {
     kc_io_bridge *b = kc_ctx_bridge(ctx);
     if (b) av_packet_free(&b->after);
@@ -1574,6 +1607,7 @@ static int kc_io_nested_read(void *opaque, uint8_t *buf, int len) {
     if (n->left > 0 && len > n->left) len = (int)n->left;
     int r = kc_io_read_through(n->parent->opener.read_fn, n->source, n->parent->cell, buf, len);
     if (r > 0 && n->left > 0) n->left -= r;
+    if (r > 0) n->parent->delivered += r;
     return r;
 }
 
@@ -1613,6 +1647,7 @@ static int kc_io_crypt_read(void *opaque, uint8_t *buf, int len) {
             if (r > room) return AVERROR(EIO);
             if (r > 0) {
                 n->cipher_len += r;
+                p->delivered += r;
                 if (n->left > 0) n->left -= r;
             }
             else if (r == KC_IO_EOF) n->ended = 1;

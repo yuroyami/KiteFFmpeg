@@ -91,6 +91,7 @@ import ffmpeg.KC_TAGS_CONTAINER
 import ffmpeg.KC_TAGS_STREAM
 import ffmpeg.ffkmp_fmt_read_pause
 import ffmpeg.ffkmp_fmt_read_play
+import ffmpeg.ffkmp_fmt_read_progress
 import ffmpeg.ffkmp_fmt_seek_micros
 import ffmpeg.ffkmp_fmt_clock_restarts
 import ffmpeg.ffkmp_fmt_generate_pts
@@ -366,6 +367,15 @@ public actual class MediaSource internal constructor(
         corruptDataSkipped++
     }
 
+    private val damaged = DamagedStretch()
+
+    /** Whether the read that answered [code] is made again, after a damaged stretch that is then counted (#328). */
+    internal fun readsOnAfter(code: Int): Boolean =
+        damaged.readsOn(code, corruptData) { ffkmp_fmt_read_progress(ctx) }.also { if (it) corruptDataSkipped++ }
+
+    /** A read gave a packet. */
+    internal fun packetRead() = damaged.passed()
+
     public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodeStreams(listOf(stream))
 
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = frameFlow {
@@ -456,7 +466,9 @@ public actual class MediaSource internal constructor(
             beginDemuxOperation()
             val readRc = ffkmp_fmt_read_frame(ctx, packet)
             if (readRc == eof) break
+            if (readsOnAfter(readRc)) continue
             if (readRc < 0) throw demuxFailure(readRc)
+            packetRead()
             val index = ffkmp_packet_stream_index(packet)
             try {
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a

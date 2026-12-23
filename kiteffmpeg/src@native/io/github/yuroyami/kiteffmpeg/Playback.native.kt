@@ -282,7 +282,9 @@ public actual class PacketReader internal constructor(
             source.beginDemuxOperation()
             val rc = ffkmp_fmt_read_frame(ctx, scratch)
             if (rc == FFErrors.EOF) return null
+            if (source.readsOnAfter(rc)) continue
             if (rc < 0) throw source.demuxFailure(rc)
+            source.packetRead()
 
             val index = ffkmp_packet_stream_index(scratch)
             try {

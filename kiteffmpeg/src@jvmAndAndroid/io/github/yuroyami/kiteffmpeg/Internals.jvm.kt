@@ -131,6 +131,7 @@ internal object Internals {
     private external fun nativeFmtNbStreams(token: Long): Int
     private external fun nativeFmtStream(token: Long, index: Int): Long
     private external fun nativeFmtDurationMicros(token: Long): Long
+    private external fun nativeFmtReadProgress(token: Long): Long
     private external fun nativeFmtDurationOrigin(token: Long): Int
     private external fun nativeFmtReadFrame(token: Long, packet: Long): Int
     private external fun nativeFmtSeekMicros(token: Long, stream: Int, micros: Long): Int
@@ -559,6 +560,7 @@ internal object Internals {
     internal fun fmtNbStreams(token: Long) = checked { nativeFmtNbStreams(token) }
     internal fun fmtStream(token: Long, index: Int) = token("stream lookup") { nativeFmtStream(token, index) }
     internal fun fmtDuration(token: Long) = checked { nativeFmtDurationMicros(token) }
+    internal fun fmtReadProgress(token: Long) = checked { nativeFmtReadProgress(token) }
     internal fun fmtDurationOrigin(token: Long) = checked { nativeFmtDurationOrigin(token) }
     internal fun fmtReadFrame(token: Long, packet: Long) = checked { nativeFmtReadFrame(token, packet) }
     internal fun fmtSeekMicros(token: Long, stream: Int, micros: Long) = checked { nativeFmtSeekMicros(token, stream, micros) }

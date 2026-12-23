@@ -155,8 +155,8 @@ public expect class MediaSource : AutoCloseable {
     public val primaryAudio: StreamInfo?
 
     /**
-     * What the batch decode flows do when FFmpeg reports damaged data. [CorruptData.Skip] by
-     * default, which is what every backend always did, silently.
+     * What the batch decode flows and the reads of a [PacketReader] do when FFmpeg reports damaged
+     * data. [CorruptData.Skip] by default, which is what every backend always did, silently.
      *
      * Set it before collecting. Changing it mid-flow applies from the next packet, which is well
      * defined but rarely what anyone means.
@@ -164,7 +164,8 @@ public expect class MediaSource : AutoCloseable {
     public var corruptData: CorruptData
 
     /**
-     * Packets and frames this source skipped as damaged since it was opened.
+     * Packets and frames this source skipped as damaged since it was opened, and damaged stretches
+     * of the container that a read passed over.
      *
      * Zero for a healthy file. Non-zero means the decoded result is INCOMPLETE, which is the fact
      * that used to be unobservable: a caller could not tell a clean decode from a damaged one.

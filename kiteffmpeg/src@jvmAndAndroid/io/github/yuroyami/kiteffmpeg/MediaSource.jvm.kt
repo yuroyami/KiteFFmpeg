@@ -197,6 +197,15 @@ public actual class MediaSource internal constructor(
         corruptDataSkipped++
     }
 
+    private val damaged = DamagedStretch()
+
+    /** Whether the read that answered [code] is made again, after a damaged stretch that is then counted (#328). */
+    internal fun readsOnAfter(code: Int): Boolean =
+        damaged.readsOn(code, corruptData) { Internals.fmtReadProgress(formatToken) }.also { if (it) corruptDataSkipped++ }
+
+    /** A read gave a packet. */
+    internal fun packetRead() = damaged.passed()
+
     public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodeStreams(listOf(stream))
 
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = frameFlow {
@@ -279,7 +288,9 @@ public actual class MediaSource internal constructor(
             beginDemuxOperation()
             val rc = Internals.fmtReadFrame(context, packet)
             if (rc == Internals.errorEof) break
+            if (readsOnAfter(rc)) continue
             if (rc < 0) throw demuxFailure(rc)
+            packetRead()
             val index = Internals.packetStreamIndex(packet)
             try {
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a

@@ -1209,8 +1209,17 @@ KC_API int  ffkmp_fmt_take_tag_changes(kc_fmt_ctx *ctx, int stream_index);
  * packet of a stream turned off with ffkmp_stream_discard_all, which some demuxers would still
  * hand out. A stream turned on after a seek and before the first read after it makes that seek
  * again, so it starts where the seek lands it.
+ *
+ * Damage. A stretch that the demuxer looks through without finding a packet, which it answers with
+ * AVERROR(EAGAIN), is read on through here. AVERROR_INVALIDDATA is answered, and the next read goes
+ * on after the damage where the demuxer can, so a caller that wants the rest reads again while
+ * ffkmp_fmt_read_progress changes (#328).
  */
 KC_API int  ffkmp_fmt_read_frame(kc_fmt_ctx *c, kc_packet *p);
+
+/* A number that changes when a read of c moved through its input: the place in the input, together
+ * with the bytes of the inputs nested in it. It says nothing else. NULL answers 0. */
+KC_API int64_t ffkmp_fmt_read_progress(kc_fmt_ctx *c);
 KC_API int64_t       ffkmp_fmt_duration(kc_fmt_ctx *c);
 /* Where ffkmp_fmt_duration's length came from: FFmpeg's duration_estimation_method, 0 for the
  * streams' timestamps, 1 for a declared duration and 2 for an estimate from the bit rate, which

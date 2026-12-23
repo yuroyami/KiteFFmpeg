@@ -288,7 +288,11 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
     if ((parses == 1) != (parser != NULL)) abort();
     int64_t stamp = ffkmp_fmt_layout_stamp(ctx);
     for (int n = 0; n < limit; n++) {
-        if (ffkmp_fmt_read_frame(ctx, packet) < 0) break;
+        int64_t place = ffkmp_fmt_read_progress(ctx);
+        int rc = ffkmp_fmt_read_frame(ctx, packet);
+        /* A read goes on after damage, as the callers do. */
+        if (rc == AVERROR_INVALIDDATA && ffkmp_fmt_read_progress(ctx) != place) continue;
+        if (rc < 0) break;
 
         /* Streams can appear while packets are read, so the bound is the count right now. */
         int index = ffkmp_packet_stream_index(packet);

@@ -245,6 +245,7 @@ KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);
 KC_API int64_t ffkmp_fmt_bit_rate(const kc_fmt_ctx *ctx);
 KC_API int64_t ffkmp_fmt_duration(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
+KC_API int64_t ffkmp_fmt_read_progress(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_fmt_start_time(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_frame_duration(kc_frame *f);

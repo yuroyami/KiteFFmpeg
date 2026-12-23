@@ -87,6 +87,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_chapter_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_program_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_pause
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_play
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_progress
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_program_get
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_exported_bytes
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_program_metadata
@@ -349,6 +350,15 @@ public actual class MediaSource internal constructor(
     public actual var corruptDataSkipped: Long = 0L
         private set
 
+    private val damaged = DamagedStretch()
+
+    /** Whether the read that answered [code] is made again, after a damaged stretch that is then counted (#328). */
+    internal fun readsOnAfter(code: Int): Boolean =
+        damaged.readsOn(code, corruptData) { ffkmp_fmt_read_progress(module(), context) }.also { if (it) corruptDataSkipped++ }
+
+    /** A read gave a packet. */
+    internal fun packetRead() = damaged.passed()
+
     public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodeStreams(listOf(stream))
 
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = frameFlow {
@@ -362,7 +372,13 @@ public actual class MediaSource internal constructor(
         // to be zeroed here and written only in the finally below, so a caller reading it mid-flow
         // always saw zero and a second pass erased the first one's total, which is not what the
         // commonMain KDoc promises.
-        val skippedBefore = corruptDataSkipped
+        // Added to and never set, because the reader counts here too.
+        var skippedByDecoders = 0L
+        fun countSkipped() {
+            val now = decoders.values.sumOf { it.corruptDataSkipped }
+            corruptDataSkipped += now - skippedByDecoders
+            skippedByDecoders = now
+        }
         val declaredByIndex = streams.associateBy { it.index }
         // Before the reader below moves the cursor.
         val clocks = streams.filter { it.type != MediaType.Subtitle }.associate { it.index to cursor.clockFor(it, startTimeMicros) }
@@ -411,7 +427,7 @@ public actual class MediaSource internal constructor(
                         }
                         while (true) emitObserved(streamIndex, decoder.receive()) ?: break
                     }
-                    corruptDataSkipped = skippedBefore + decoders.values.sumOf { it.corruptDataSkipped }
+                    countSkipped()
                     return@frameFlow
                 }
                 packet.use { p ->
@@ -430,12 +446,12 @@ public actual class MediaSource internal constructor(
                 }
                 // Live, per packet: a caller watching a long decode learns it is losing data while
                 // it can still act on that, not only once the flow has finished.
-                corruptDataSkipped = skippedBefore + decoders.values.sumOf { it.corruptDataSkipped }
+                countSkipped()
             }
         } finally {
             // Read the decoders' counts BEFORE closing them: closed decoders answer nothing, and
             // this total is the only record that the decode was short.
-            corruptDataSkipped = skippedBefore + decoders.values.sumOf { it.corruptDataSkipped }
+            countSkipped()
             reader?.close()
             decoders.values.forEach { runCatching { it.close() } }
         }

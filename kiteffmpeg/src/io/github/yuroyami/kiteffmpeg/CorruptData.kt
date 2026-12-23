@@ -15,7 +15,8 @@ package io.github.yuroyami.kiteffmpeg
  */
 public enum class CorruptData {
     /**
-     * Skip the damaged packet or frame, keep decoding, and count it.
+     * Skip the damaged packet or frame, keep decoding, and count it. A damaged stretch of the
+     * container that the reader passes over, as in Ogg, counts too.
      *
      * The default, and what a player wants. Read the count afterwards to find out whether anything
      * was lost: `MediaSource.corruptDataSkipped` and `StreamDecoder.corruptDataSkipped`.
@@ -30,4 +31,37 @@ public enum class CorruptData {
      * recording, or a transcode whose output must either be whole or not exist.
      */
     Fail,
+}
+
+/**
+ * Decides whether a read that met a damaged stretch of the container is made again (#328). The next
+ * read of an Ogg file goes on after the stretch, and a reader that cannot go on answers the same
+ * failure from the same place, which ends the tries.
+ */
+internal class DamagedStretch {
+    private var place = Long.MIN_VALUE
+    private var still = 0
+
+    /**
+     * Whether to read again after a read answered [code], under [policy]. [progress] is
+     * `ffkmp_fmt_read_progress` of the input.
+     */
+    fun readsOn(code: Int, policy: CorruptData, progress: () -> Long): Boolean {
+        if (code != FFmpegError.AVERROR_INVALIDDATA || policy == CorruptData.Fail) return false
+        val now = progress()
+        still = if (now == place) still + 1 else 0
+        place = now
+        return still < STILL_READS
+    }
+
+    /** A read gave a packet, so the tries start afresh. */
+    fun passed() {
+        place = Long.MIN_VALUE
+        still = 0
+    }
+
+    private companion object {
+        /** How many damaged reads in a row may leave the input at the same place. */
+        const val STILL_READS = 8
+    }
 }

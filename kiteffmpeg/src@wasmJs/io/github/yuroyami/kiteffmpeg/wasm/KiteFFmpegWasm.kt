@@ -721,6 +721,9 @@ internal external fun ffkmp_fmt_duration(module: JsAny, a0: Int): Long
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_layout_stamp(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_layout_stamp(module: JsAny, a0: Int): Long
 
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_read_progress(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_read_progress(module: JsAny, a0: Int): Long
+
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_start_time(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_start_time(module: JsAny, a0: Int): Long
 

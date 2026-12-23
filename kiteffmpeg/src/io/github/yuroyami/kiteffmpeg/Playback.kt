@@ -246,6 +246,11 @@ public expect class PacketReader : AutoCloseable {
      *
      * After [reselect] added a stream that [Packet.newStreams] announced, the packets of it that
      * were held for that come first.
+     *
+     * A damaged stretch in the container is passed over as [MediaSource.corruptData] says: counted
+     * in [MediaSource.corruptDataSkipped], or thrown as [FFmpegError.InvalidData]. A stretch that
+     * MPEG-TS searches through without an error of its own is not counted. The reader stays usable
+     * after such a failure, and the next read goes on after the damage where the format can.
      */
     @Throws(FFmpegException::class)
     public fun read(): Packet?

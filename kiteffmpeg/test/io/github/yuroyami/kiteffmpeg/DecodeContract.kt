@@ -408,6 +408,54 @@ abstract class DecodeContract : BackendContract() {
             "data".encodeToByteArray() + le(size, 4) + ByteArray(size)
     }
 
+    /**
+     * MPEG-TS and Ogg answer a long stretch of zeros with an error and go on at the next read, so a
+     * recording with a missing piece reads to its end (#328).
+     */
+    @Test
+    fun aDamagedStretchIsReadPast() = contract {
+        for ((name, media, at, counts) in damagedMedia()) {
+            val whole = open(FixtureBytes(media)).use { source -> source.openPacketReader(source.streams).use { it.drain() } }
+            for (zeros in listOf(188 * 540, 188 * 1_100)) {
+                open(FixtureBytes(DecodeContractMedia.damaged(media, at, zeros))).use { source ->
+                    val packets = source.openPacketReader(source.streams).use { it.drain() }
+                    assertEquals(whole.last(), packets.last(), "$name with $zeros zeros")
+                    assertTrue(packets.size >= whole.size - 8, "$name with $zeros zeros: ${packets.size} packets of ${whole.size}")
+                    assertEquals(counts, source.corruptDataSkipped > 0, "$name counted ${source.corruptDataSkipped}")
+                }
+            }
+            open(FixtureBytes(DecodeContractMedia.damaged(media, at, 188 * 1_100))).use { source ->
+                val frames = source.decodedFrames(assertNotNull(source.primaryAudio)).toList()
+                val last = frames.last().ptsMicros
+                frames.forEach(Frame::close)
+                assertTrue(assertNotNull(last) - source.startTimeMicros > 1_800_000, "$name decodes up to $last")
+                assertEquals(counts, source.corruptDataSkipped > 0, "$name counted ${source.corruptDataSkipped} in a flow")
+            }
+        }
+    }
+
+    @Test
+    fun aDamagedStretchFailsUnderFailAndTheReaderGoesOn() = contract {
+        val damaged = DecodeContractMedia.damaged(DecodeContractMedia.ogg, DecodeContractMedia.OGG_MIDDLE, 100_000)
+        open(FixtureBytes(damaged)).use { source ->
+            source.corruptData = CorruptData.Fail
+            source.openPacketReader(source.streams).use { reader ->
+                val failure = assertFailsWith<FFmpegException> { reader.drain() }
+                assertIs<FFmpegError.InvalidData>(failure.error, failure.toString())
+                assertEquals(0L, source.corruptDataSkipped)
+                source.corruptData = CorruptData.Skip
+                assertTrue(reader.drain().size > 20, "the reader goes on after the failure")
+            }
+        }
+    }
+
+    private data class Damaged(val name: String, val media: ByteArray, val at: Int, val counts: Boolean)
+
+    private fun damagedMedia() = listOf(
+        Damaged("mpegts", DecodeContractMedia.transportStream, DecodeContractMedia.TRANSPORT_STREAM_MIDDLE, counts = false),
+        Damaged("ogg", DecodeContractMedia.ogg, DecodeContractMedia.OGG_MIDDLE, counts = true),
+    )
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {

@@ -91,7 +91,9 @@ public actual class PacketReader internal constructor(
                 source.beginDemuxOperation()
                 val rc = Internals.fmtReadFrame(formatToken, scratch)
                 if (rc == Internals.errorEof) return null
+                if (source.readsOnAfter(rc)) continue
                 if (rc < 0) throw source.demuxFailure(rc)
+                source.packetRead()
                 val index = Internals.packetStreamIndex(scratch)
                 try {
                     held.added(source.table.afterRead(index))
