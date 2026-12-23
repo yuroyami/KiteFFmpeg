@@ -168,6 +168,18 @@ public expect class Frame : AutoCloseable {
     @Throws(FFmpegException::class)
     public fun encodeImage(codec: CodecId = CodecId.Mjpeg): ByteArray
 
+    /**
+     * Encode this (video) frame as a standalone image of the size, the quality and the orientation in
+     * [options]: a thumbnail, for example. The picture keeps its shape, has square pixels, and is
+     * never made larger to fill [ImageOptions.maxWidth] or [ImageOptions.maxHeight]. The colours and
+     * the pixel format are those of the function without options, and this frame stays as it is.
+     *
+     * @throws FFmpegException on audio frames, frames without image data, or encode failure, and with
+     *         [FFmpegError.InvalidArgument] on a negative size or a quality outside 1 to 100
+     */
+    @Throws(FFmpegException::class)
+    public fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray
+
     override fun close()
 
     public companion object {

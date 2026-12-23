@@ -1252,6 +1252,7 @@ public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable
 	public final fun dolbyVision ()Lio/github/yuroyami/kiteffmpeg/DolbyVisionMetadata;
 	public final fun dolbyVisionRpu ()Lio/github/yuroyami/kiteffmpeg/DolbyVisionRpu;
 	public final fun downloadFromHardware ()Lio/github/yuroyami/kiteffmpeg/Frame;
+	public final fun encodeImage-TIAxMfo (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ImageOptions;)[B
 	public final fun encodeImage-vVKjmHM (Ljava/lang/String;)[B
 	public static synthetic fun encodeImage-vVKjmHM$default (Lio/github/yuroyami/kiteffmpeg/Frame;Ljava/lang/String;ILjava/lang/Object;)[B
 	public final fun getInfo ()Lio/github/yuroyami/kiteffmpeg/FrameInfo;
@@ -1352,6 +1353,21 @@ public final class io/github/yuroyami/kiteffmpeg/HdrMetadata {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getContentLight ()Lio/github/yuroyami/kiteffmpeg/ContentLightLevel;
 	public final fun getMasteringDisplay ()Lio/github/yuroyami/kiteffmpeg/MasteringDisplay;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/ImageOptions {
+	public fun <init> ()V
+	public fun <init> (IIIZ)V
+	public synthetic fun <init> (IIIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (IIIZ)Lio/github/yuroyami/kiteffmpeg/ImageOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/ImageOptions;IIIZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/ImageOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxHeight ()I
+	public final fun getMaxWidth ()I
+	public final fun getQuality ()I
+	public final fun getUpright ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

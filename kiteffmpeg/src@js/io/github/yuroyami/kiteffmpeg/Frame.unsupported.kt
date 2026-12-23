@@ -31,6 +31,9 @@ public actual class Frame private constructor() : AutoCloseable {
     public actual fun encodeImage(codec: CodecId): ByteArray =
         placeholderBackendUnavailable("Encoding an image")
 
+    public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray =
+        placeholderBackendUnavailable("Encoding an image")
+
     actual override fun close(): Unit = Unit
 
     public actual companion object {

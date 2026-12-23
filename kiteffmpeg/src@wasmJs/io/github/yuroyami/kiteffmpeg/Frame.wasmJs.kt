@@ -297,8 +297,12 @@ public actual class Frame internal constructor(
         ),
     )
 
-    public actual fun encodeImage(codec: CodecId): ByteArray =
-        throw FFmpegException(FFmpegError.Unsupported(
+    public actual fun encodeImage(codec: CodecId): ByteArray = throw noImageEncoding()
+
+    public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray = throw noImageEncoding()
+
+    private fun noImageEncoding(): FFmpegException =
+        FFmpegException(FFmpegError.Unsupported(
             0, "Encoding an image is not implemented on the web backend. The web build carries the " +
                 "playback half of KiteFFmpeg; encoders were left out because " +
                 "the browser has its own in WebCodecs.",

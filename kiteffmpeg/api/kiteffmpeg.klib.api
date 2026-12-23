@@ -2002,6 +2002,7 @@ final class io.github.yuroyami.kiteffmpeg/Frame : kotlin/AutoCloseable { // io.g
     final fun dolbyVisionRpu(): io.github.yuroyami.kiteffmpeg/DolbyVisionRpu? // io.github.yuroyami.kiteffmpeg/Frame.dolbyVisionRpu|dolbyVisionRpu(){}[0]
     final fun downloadFromHardware(): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.downloadFromHardware|downloadFromHardware(){}[0]
     final fun encodeImage(io.github.yuroyami.kiteffmpeg/CodecId = ...): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Frame.encodeImage|encodeImage(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
+    final fun encodeImage(io.github.yuroyami.kiteffmpeg/CodecId, io.github.yuroyami.kiteffmpeg/ImageOptions): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Frame.encodeImage|encodeImage(io.github.yuroyami.kiteffmpeg.CodecId;io.github.yuroyami.kiteffmpeg.ImageOptions){}[0]
     final fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Frame.planesByteCount|planesByteCount(){}[0]
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/Frame.Companion|null[0]
@@ -2085,6 +2086,24 @@ final class io.github.yuroyami.kiteffmpeg/HdrMetadata { // io.github.yuroyami.ki
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/HdrMetadata.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/HdrMetadata.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/HdrMetadata.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/ImageOptions { // io.github.yuroyami.kiteffmpeg/ImageOptions|null[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg/ImageOptions.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+
+    final val maxHeight // io.github.yuroyami.kiteffmpeg/ImageOptions.maxHeight|{}maxHeight[0]
+        final fun <get-maxHeight>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ImageOptions.maxHeight.<get-maxHeight>|<get-maxHeight>(){}[0]
+    final val maxWidth // io.github.yuroyami.kiteffmpeg/ImageOptions.maxWidth|{}maxWidth[0]
+        final fun <get-maxWidth>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ImageOptions.maxWidth.<get-maxWidth>|<get-maxWidth>(){}[0]
+    final val quality // io.github.yuroyami.kiteffmpeg/ImageOptions.quality|{}quality[0]
+        final fun <get-quality>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ImageOptions.quality.<get-quality>|<get-quality>(){}[0]
+    final val upright // io.github.yuroyami.kiteffmpeg/ImageOptions.upright|{}upright[0]
+        final fun <get-upright>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ImageOptions.upright.<get-upright>|<get-upright>(){}[0]
+
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/ImageOptions // io.github.yuroyami.kiteffmpeg/ImageOptions.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ImageOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ImageOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ImageOptions.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/LuminanceRange { // io.github.yuroyami.kiteffmpeg/LuminanceRange|null[0]
