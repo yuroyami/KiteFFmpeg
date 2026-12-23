@@ -399,6 +399,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Hardware AV1 decode falls back to libdav1d also when the stream changes to a size, a bit depth or a
   profile that the hardware refuses, and `flush()` no longer ends the process when libdav1d could not
   open (#447).
+- `MediaSource.openDecoder` decodes MPEG-1 and MPEG-2 on every core, and a stream opened with `lowDelay`
+  whose pictures are cut into slices (#456). They ran on one thread.
 
 ## [0.8.0] - 2026-12-18
 

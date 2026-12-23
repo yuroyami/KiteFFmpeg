@@ -1533,6 +1533,10 @@ KC_API void ffkmp_buffersink_time_base(kc_filter_ctx *sink, int *n, int *d);
 
 /* Playback additions */
 KC_API void ffkmp_codecctx_flush(kc_codec_ctx *c);
+
+/* How many threads the context may use, before it opens. A count of 0 lets libavcodec choose, usually
+ * the core count. With frame_level the context may use frame threads or slice threads, whichever it
+ * has, and without it slice threads only, which add no delay. */
 KC_API void ffkmp_codecctx_set_threads(kc_codec_ctx *c, int count, int frame_level);
 KC_API void ffkmp_codecctx_set_low_delay(kc_codec_ctx *c, int on);
 KC_API int ffkmp_avseek_flag_backward(void);

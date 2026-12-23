@@ -277,6 +277,7 @@ cover the core contracts:
 | `test_hdr.c` | The color, pixel shape and HDR metadata an encode keeps. |
 | `test_rotation.c` | The rotation read from a display matrix, including an all-zero one. |
 | `test_field_order.c` | The field order mapping and the container bit rate. |
+| `test_decode.c` | The threads a video decoder runs. |
 | `test_append.c` | The bounded string append the JNI identity report uses. |
 
 ## What each check shows, and what it cannot

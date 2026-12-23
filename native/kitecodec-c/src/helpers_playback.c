@@ -32,12 +32,13 @@
 
 /* ffkmp_codecctx_flush lives in helpers_codec.c, beside the fallback route it follows. */
 
-/* Frame-level threading for video, and low delay for audio. A player wants the first and not the
-   second; a transcoder does not care. 0 lets libavcodec choose. */
+/* 0 lets libavcodec choose the count. With both kinds allowed libavcodec takes frame threads where the
+   decoder has them, and slice threads where it has not, as for MPEG-2, or with the low delay flag,
+   which frame threads would break (#456). */
 KC_API void ffkmp_codecctx_set_threads(AVCodecContext *c, int count, int frame_level) {
     if (!c) return;
     c->thread_count = count;
-    c->thread_type = frame_level ? FF_THREAD_FRAME : FF_THREAD_SLICE;
+    c->thread_type = frame_level ? FF_THREAD_FRAME | FF_THREAD_SLICE : FF_THREAD_SLICE;
 }
 KC_API void ffkmp_codecctx_set_low_delay(AVCodecContext *c, int on) {
     if (c) { if (on) c->flags |= AV_CODEC_FLAG_LOW_DELAY; else c->flags &= ~AV_CODEC_FLAG_LOW_DELAY; }
