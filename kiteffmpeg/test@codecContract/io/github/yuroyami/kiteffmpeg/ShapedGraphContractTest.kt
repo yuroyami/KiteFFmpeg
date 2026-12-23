@@ -26,14 +26,14 @@ internal class ShapedGraphContractTest {
         paths.clear()
     }
 
-    /** [first] then [second], joined into one [extension] file, or null without ffmpeg. */
-    private fun joined(first: List<String>, second: List<String>, extension: String, extra: List<String> = emptyList()): String? {
+    /** [first] then [second], joined into one [extension] file. */
+    private fun joined(first: List<String>, second: List<String>, extension: String, extra: List<String> = emptyList()): String {
         val parts = listOf(first, second).map { arguments ->
-            path(extension).takeIf { MediaOracle.generate(arguments + listOf("-f", extension), it) } ?: return null
+            path(extension).also { MediaOracle.generate(arguments + listOf("-f", extension), it) }
         }
         val output = path(if (extension == "m4v") "ts" else extension)
-        val written = MediaOracle.generate(listOf("-i", "concat:${parts[0]}|${parts[1]}", "-c", "copy") + extra, output)
-        return output.takeIf { written }
+        MediaOracle.generate(listOf("-i", "concat:${parts[0]}|${parts[1]}", "-c", "copy") + extra, output)
+        return output
     }
 
     /**
@@ -41,7 +41,7 @@ internal class ShapedGraphContractTest {
      * in MPEG-TS. The stream declares the shape of the second part, so the first frames already
      * differ from what the stream declares.
      */
-    private fun pixelShapeChange(): String? {
+    private fun pixelShapeChange(): String {
         fun part(sar: Int) = listOf(
             "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=1",
             "-vf", "setsar=$sar", "-c:v", "mpeg4", "-q:v", "2",
@@ -66,7 +66,7 @@ internal class ShapedGraphContractTest {
      */
     @Test
     fun aPixelShapeChangeMidStreamRebuildsTheVideoGraph() {
-        val input = pixelShapeChange() ?: return println("shaped graph contract degraded: no ffmpeg")
+        val input = pixelShapeChange()
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(
@@ -96,7 +96,7 @@ internal class ShapedGraphContractTest {
     private fun assertNotNullPts(pts: Long?): Long = pts ?: error("an output frame has no timestamp")
 
     /** One second of stereo AC-3, then one second of 5.1, as a broadcast channel switches for a film. */
-    private fun stereoThenSurround(): String? {
+    private fun stereoThenSurround(): String {
         val tone = listOf("-f", "lavfi", "-i", "sine=frequency=440:duration=1:sample_rate=48000")
         return joined(
             tone + listOf("-ac", "2", "-c:a", "ac3"),
@@ -138,7 +138,7 @@ internal class ShapedGraphContractTest {
      */
     @Test
     fun anAudioTrackThatTurnsFromStereoToSurroundTranscodesWhole() {
-        val input = stereoThenSurround() ?: return println("shaped graph contract degraded: no ffmpeg")
+        val input = stereoThenSurround()
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(
@@ -157,16 +157,16 @@ internal class ShapedGraphContractTest {
     }
 
     /** Six channels of the tone in a WAV whose header names [layout], an FFmpeg layout name. */
-    private fun sixChannels(layout: String, surrounds: String): String? {
+    private fun sixChannels(layout: String, surrounds: String): String {
         val output = path("wav")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=1:sample_rate=48000",
                 "-af", "pan=$layout|FL=c0|FR=c0|FC=c0|LFE=c0|$surrounds", "-c:a", "pcm_s16le",
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     /**
@@ -175,8 +175,8 @@ internal class ShapedGraphContractTest {
      */
     @Test
     fun aLayoutChangeWithTheSameChannelCountRebuildsTheAudioGraph() {
-        val back = sixChannels("5.1", "BL=c0|BR=c0") ?: return println("shaped graph contract degraded: no ffmpeg")
-        val side = sixChannels("5.1(side)", "SL=c0|SR=c0") ?: return println("shaped graph contract degraded: no ffmpeg")
+        val back = sixChannels("5.1", "BL=c0|BR=c0")
+        val side = sixChannels("5.1(side)", "SL=c0|SR=c0")
         val layouts = listOf(back, side).map { file ->
             MediaSource.open(file).use { it.streams.single().audio?.channelLayoutMask }
         }

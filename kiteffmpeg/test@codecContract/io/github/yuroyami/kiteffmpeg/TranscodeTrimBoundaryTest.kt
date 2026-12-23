@@ -59,11 +59,10 @@ internal class TranscodeTrimBoundaryTest {
     /** Asserts the samples per channel in [output], and that `ffmpeg`'s `atrim` kept as many. */
     private fun assertSampleCount(expected: Long, output: String, input: String, atrim: String, codec: String) {
         assertEquals(expected, TranscodeFixtures.decodedSampleCount(output), "samples decoded from the output")
-        MediaOracle.audioSampleCount(output)?.let { assertEquals(expected, it, "samples ffprobe decodes from the output") }
+        assertEquals(expected, MediaOracle.audioSampleCount(output), "samples ffprobe decodes from the output")
         val reference = path(output.substringAfterLast('.'))
-        if (MediaOracle.reference(input, listOf("-af", atrim, "-c:a", codec), reference)) {
-            assertEquals(expected, MediaOracle.audioSampleCount(reference), "samples ffmpeg kept with $atrim")
-        }
+        MediaOracle.reference(input, listOf("-af", atrim, "-c:a", codec), reference)
+        assertEquals(expected, MediaOracle.audioSampleCount(reference), "samples ffmpeg kept with $atrim")
     }
 
     /**
@@ -114,7 +113,7 @@ internal class TranscodeTrimBoundaryTest {
     fun aSourceWithEncoderDelayIsTrimmedOnItsContentTimeline() {
         val input = path("m4a")
         val tone = listOf("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1", "-ac", "2", "-c:a", "aac")
-        if (!MediaOracle.generate(tone, input)) return
+        MediaOracle.generate(tone, input)
         val output = path("wav")
         trimAudio(input, output, TranscodeFixtures.pcmSpec(RATE, 2), startMicros = 30_000L, endMicros = 70_000L)
         assertSampleCount(1_920L, output, input, "atrim=start=0.03:end=0.07", "pcm_s16le")
@@ -132,7 +131,7 @@ internal class TranscodeTrimBoundaryTest {
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
             "-af", "pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0", "-c:a", "ac3",
         )
-        if (!MediaOracle.generate(tone, input)) return
+        MediaOracle.generate(tone, input)
         val output = path("wav")
         trimAudio(input, output, TranscodeFixtures.pcmSpec(RATE, 6), startMicros = 30_000L, endMicros = 70_000L)
         assertSampleCount(1_920L, output, input, "atrim=start=0.03:end=0.07", "pcm_s16le")
@@ -157,11 +156,10 @@ internal class TranscodeTrimBoundaryTest {
         }
         val frames = TranscodeFixtures.decodedFrameIndices(output)
         assertEquals((10 until 25).toList(), frames, "the frames from 400 ms up to 1 s")
-        MediaOracle.videoFrameCount(output)?.let { assertEquals(15, it, "frames ffprobe counts in the output") }
+        assertEquals(15, MediaOracle.videoFrameCount(output), "frames ffprobe counts in the output")
         val reference = path("mkv")
-        if (MediaOracle.reference(input, listOf("-vf", "trim=start=0.4:end=1", "-c:v", "mpeg4"), reference)) {
-            assertEquals(15, MediaOracle.videoFrameCount(reference), "frames ffmpeg kept with trim")
-        }
+        MediaOracle.reference(input, listOf("-vf", "trim=start=0.4:end=1", "-c:v", "mpeg4"), reference)
+        assertEquals(15, MediaOracle.videoFrameCount(reference), "frames ffmpeg kept with trim")
     }
 
     /** One trim over a file with both: the video and the audio cover the same second. */

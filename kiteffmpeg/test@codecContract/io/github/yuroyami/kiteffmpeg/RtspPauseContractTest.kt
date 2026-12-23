@@ -36,7 +36,7 @@ class RtspPauseContractTest {
 
     @Test
     fun aRepeatedPauseKeepsAPausedSessionAliveAndResumePlaysOn() {
-        val server = rtspServer() ?: return println("rtsp pause degraded: cannot listen on the loopback")
+        val server = rtspServer() ?: return skipped("cannot listen on the loopback")
         server.use {
             withWatchdog { interrupt ->
                 MediaSource.open(server.url, OPEN_OPTIONS, interrupt).use { source ->
@@ -69,7 +69,7 @@ class RtspPauseContractTest {
     /** The same pause left silent, which proves the server above ends a session that falls quiet. */
     @Test
     fun aPausedSessionLeftSilentEndsAndResumeIsRefused() {
-        val server = rtspServer() ?: return println("rtsp pause degraded: cannot listen on the loopback")
+        val server = rtspServer() ?: return skipped("cannot listen on the loopback")
         server.use {
             withWatchdog { interrupt ->
                 MediaSource.open(server.url, OPEN_OPTIONS, interrupt).use { source ->
@@ -88,7 +88,7 @@ class RtspPauseContractTest {
     /** A resume with no pause in effect sends nothing, because a PLAY there would restart the stream. */
     @Test
     fun aResumeWithoutAPauseSendsNothing() {
-        val server = rtspServer() ?: return println("rtsp pause degraded: cannot listen on the loopback")
+        val server = rtspServer() ?: return skipped("cannot listen on the loopback")
         server.use {
             withWatchdog { interrupt ->
                 MediaSource.open(server.url, OPEN_OPTIONS, interrupt).use { source ->
@@ -112,7 +112,7 @@ class RtspPauseContractTest {
     @Test
     fun aSeekWhilePausedReturnsAndResumePlaysFromThere() {
         val server = listenOnLoopback()?.let { RtspTestServer(it, timeoutSeconds = 30, recording = recording) }
-            ?: return println("rtsp pause degraded: cannot listen on the loopback")
+            ?: return skipped("cannot listen on the loopback")
         server.use {
             withWatchdog { interrupt ->
                 MediaSource.open(server.url, OPEN_OPTIONS, interrupt).use { source ->

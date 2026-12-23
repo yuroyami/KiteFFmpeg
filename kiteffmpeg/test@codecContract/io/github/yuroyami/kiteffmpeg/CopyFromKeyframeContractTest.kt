@@ -18,7 +18,7 @@ internal class CopyFromKeyframeContractTest {
     }
 
     /** 100 pictures with a keyframe each 25, with [bFrames] B-frames between the others. */
-    private fun input(extension: String, bFrames: Int, vararg options: String): String? = path(extension).takeIf {
+    private fun input(extension: String, bFrames: Int, vararg options: String): String = path(extension).also {
         MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=4", "-c:v", "mpeg4", "-g", "25", "-bf", "$bFrames", *options), it,
         )
@@ -41,7 +41,7 @@ internal class CopyFromKeyframeContractTest {
 
     @Test
     fun aRecordingStartsOnTheNextKeyframe() {
-        val input = input("mp4", bFrames = 0) ?: return println("copy from keyframe contract degraded: no ffmpeg")
+        val input = input("mp4", bFrames = 0)
         val output = path("mp4")
         record(input, output, late = 5)
         val packets = readPackets(output, MediaType.Video)
@@ -54,7 +54,7 @@ internal class CopyFromKeyframeContractTest {
 
     @Test
     fun aRecordingWithBFramesHoldsOnlyPicturesThatDecode() {
-        val input = input("mp4", bFrames = 2) ?: return
+        val input = input("mp4", bFrames = 2)
         val output = path("mp4")
         record(input, output, late = 5)
         val packets = readPackets(output, MediaType.Video)
@@ -66,7 +66,7 @@ internal class CopyFromKeyframeContractTest {
 
     @Test
     fun aCopyFromTheStartKeepsEveryPicture() {
-        val input = input("mp4", bFrames = 2) ?: return
+        val input = input("mp4", bFrames = 2)
         val output = path("mp4")
         record(input, output, late = 0)
         assertEquals(100, readPackets(output, MediaType.Video).size)

@@ -51,7 +51,7 @@ class WindowsHardwareCheckTest : ContractFiles() {
 
     @Test
     fun theBuildCarriesTheWindowsHardwareEncoders() {
-        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
         report("libavcodec ${FFmpeg.versions.avcodec}")
         listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach { codec ->
             report("${codec.name} encoders: ${FFmpeg.encodersFor(codec).joinToString { it.name }}")
@@ -63,7 +63,7 @@ class WindowsHardwareCheckTest : ContractFiles() {
 
     @Test
     fun mediaFoundationIsAmongTheUsableEncoders() {
-        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
         val usable = FFmpeg.usableEncoders(CodecId.H264, 1280, 720)
         report("usable h264 encoders: ${usable.joinToString { it.name }}")
         assertTrue(EncoderId.H264Mf in usable, "h264_mf encodes in software, so it opens on every Windows but an N edition")
@@ -71,7 +71,7 @@ class WindowsHardwareCheckTest : ContractFiles() {
 
     @Test
     fun eachNamedEncoderEncodesOrRefusesTyped() {
-        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
         val expected = encode(spec(CodecId.Mpeg4))
         listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach { codec ->
             encoderCandidates(HardwareHost.Windows, codec).forEach { candidate ->
@@ -90,7 +90,7 @@ class WindowsHardwareCheckTest : ContractFiles() {
 
     @Test
     fun aTranscodeWithNoEncoderNamedReportsTheOneThatOpened() {
-        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
         listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach { codec ->
             val progress = mutableListOf<TranscodeProgress>()
             try {
@@ -107,9 +107,9 @@ class WindowsHardwareCheckTest : ContractFiles() {
 
     @Test
     fun anAv1FileDecodesThroughDirect3d11OrFallsBackToDav1d() {
-        if (!windows) return report("not run: this JVM runs on ${System.getProperty("os.name")}")
+        if (!windows) return skipped("a check for Windows only", System.getProperty("os.name"))
         val clip = System.getProperty("kiteffmpeg.av1.clip")?.let(::File)
-            ?: return report("AV1 decode: skipped, set -Dkiteffmpeg.av1.clip to an AV1 file")
+            ?: return skipped("-Dkiteffmpeg.av1.clip names no AV1 file")
         assertTrue(clip.isFile, "no file at $clip")
         val stream = MediaSource.open(clip.absolutePath).use { checkNotNull(it.primaryVideo) { "$clip has no video stream" } }
         assertEquals(CodecId.Av1, stream.codec, "$clip is not AV1")

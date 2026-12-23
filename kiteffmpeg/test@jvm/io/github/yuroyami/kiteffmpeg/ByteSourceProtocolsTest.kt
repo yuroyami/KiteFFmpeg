@@ -44,11 +44,10 @@ class ByteSourceProtocolsTest {
     @Test
     fun aPlaylistAsBytesCannotOpenALocalFileItNames() {
         val segment = File.createTempFile("kiteffmpeg-239-", ".ts").apply { deleteOnExit() }
-        val made = runMediaOracle(
+        runMediaOracle(
             "ffmpeg",
             listOf("-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=2", "-c:v", "mpeg4", "-f", "mpegts", segment.path),
-        ) != null
-        if (!made) return println("byte source protocols degraded: no ffmpeg")
+        )
         val text = playlist(fileAddress(segment))
         assertFailsWith<FFmpegException>("the playlist opened the local file it names") {
             MediaSource.open(Bytes(text.encodeToByteArray()), url = "https://cdn.test/live.m3u8", mimeType = "application/vnd.apple.mpegurl", nestedOpener = null).use { media ->

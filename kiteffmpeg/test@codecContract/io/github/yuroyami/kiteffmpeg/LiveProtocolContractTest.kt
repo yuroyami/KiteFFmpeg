@@ -19,7 +19,6 @@ import kotlin.time.TimeSource
 /**
  * The live network protocols open through [MediaSource.open] (#124). The `ffmpeg` command line
  * sends a short test pattern on the loopback, or receives one, and the open must yield its packets.
- * A device cannot start a process, so the suite skips there.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 class LiveProtocolContractTest {
@@ -35,7 +34,6 @@ class LiveProtocolContractTest {
     fun aUdpStreamOpens() {
         val port = port()
         val sender = startMediaOracle("ffmpeg", clip(8) + listOf("-f", "mpegts", "udp://127.0.0.1:$port?pkt_size=1316"))
-            ?: return println("live protocols degraded: no ffmpeg")
         try {
             val packets = withWatchdog { interrupt ->
                 MediaSource.open("udp://127.0.0.1:$port?timeout=5000000", emptyMap(), interrupt).use { videoPackets(it, LIVE_PACKETS) }
@@ -50,7 +48,6 @@ class LiveProtocolContractTest {
     fun aRawTcpStreamOpens() {
         val port = port()
         val sender = startMediaOracle("ffmpeg", clip(8) + listOf("-f", "mpegts", "tcp://127.0.0.1:$port?listen=1&listen_timeout=15000"))
-            ?: return println("live protocols degraded: no ffmpeg")
         try {
             val packets = withWatchdog { interrupt -> openWhenListening("tcp://127.0.0.1:$port", interrupt).use { videoPackets(it, LIVE_PACKETS) } }
             assertEquals(LIVE_PACKETS, packets, "the TCP stream ended early")
@@ -64,7 +61,6 @@ class LiveProtocolContractTest {
         val port = port()
         val url = "rtmp://127.0.0.1:$port/live/kite"
         val sender = startMediaOracle("ffmpeg", clip(8, codec = "flv") + listOf("-f", "flv", "-listen", "1", "-timeout", "15", url))
-            ?: return println("live protocols degraded: no ffmpeg")
         try {
             val packets = withWatchdog { interrupt -> openWhenListening(url, interrupt).use { videoPackets(it, LIVE_PACKETS) } }
             assertEquals(LIVE_PACKETS, packets, "the RTMP stream ended early")
@@ -92,7 +88,6 @@ class LiveProtocolContractTest {
 
     private fun sdpOpensRtp(port: Int) {
         val sender = startMediaOracle("ffmpeg", clip(8) + listOf("-f", "rtp_mpegts", "rtp://127.0.0.1:$port"))
-            ?: return println("live protocols degraded: no ffmpeg")
         try {
             val sdp = sdpFile(port)
             val packets = withWatchdog { interrupt ->
@@ -107,7 +102,6 @@ class LiveProtocolContractTest {
 
     @Test
     fun anSdpFileWithoutTheProtocolsNamedIsRefused() {
-        runMediaOracle("ffmpeg", listOf("-version")) ?: return println("live protocols degraded: no ffmpeg")
         val sdp = sdpFile(port())
         val refusal = assertFailsWith<FFmpegException> {
             withWatchdog { interrupt -> MediaSource.open(sdp, DemuxOptions(format = "sdp").compile().toMap(), interrupt).close() }
@@ -143,7 +137,6 @@ class LiveProtocolContractTest {
      * does, which failed this test over TCP with "Connection reset by peer" now and then.
      */
     private fun rtspPublished(transport: String) {
-        runMediaOracle("ffmpeg", listOf("-version")) ?: return println("live protocols degraded: no ffmpeg")
         val port = port()
         val url = "rtsp://127.0.0.1:$port/live"
         val packets = withWatchdog { interrupt ->
@@ -160,7 +153,7 @@ class LiveProtocolContractTest {
                 val start = TimeSource.Monotonic.markNow()
                 while (!receiver.isCompleted) {
                     val publish = listOf("-f", "rtsp", "-rtsp_transport", transport, "-rtpflags", "send_bye", url)
-                    val publisher = startMediaOracle("ffmpeg", clip(3) + publish) ?: error("ffmpeg stopped starting")
+                    val publisher = startMediaOracle("ffmpeg", clip(3) + publish)
                     if (publisher.await() == 0) break
                     check(start.elapsedNow() < 10.seconds) { "nothing listened on $url" }
                     delay(200)

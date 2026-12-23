@@ -29,13 +29,13 @@ class TranscodeHardwareDecodeContractTest {
     }
 
     /** Two seconds of moving H.264 at 25 fps, with B-frames, or null without a host ffmpeg. */
-    private fun h264Clip(): String? {
+    private fun h264Clip(): String {
         val out = path("mp4")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-c:v", "libx264", "-g", "25", "-bf", "2", "-pix_fmt", "yuv420p"),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     private fun pictures(file: String): List<Pair<Long?, ByteArray>> = runBlocking {
@@ -84,13 +84,13 @@ class TranscodeHardwareDecodeContractTest {
 
     @Test
     fun aHardwareDecodeEncodesTheSamePicturesAsASoftwareDecode() {
-        val input = h264Clip() ?: return println("hardware decode contract degraded: no ffmpeg")
+        val input = h264Clip()
         assertSameOutput(input, videoFilter = null)
     }
 
     @Test
     fun aHardwareDecodeFeedsACpuFilterFromMainMemory() {
-        val input = h264Clip() ?: return println("hardware decode contract degraded: no ffmpeg")
+        val input = h264Clip()
         assertSameOutput(input, videoFilter = "hflip")
     }
 

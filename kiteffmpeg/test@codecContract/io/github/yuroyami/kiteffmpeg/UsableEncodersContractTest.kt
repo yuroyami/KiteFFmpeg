@@ -52,7 +52,7 @@ class UsableEncodersContractTest {
     @Test
     fun aSinkWithNoEncoderNamedOpensTheFirstThatWorksOrNamesThemAll() {
         val candidates = encoderCandidates(platformHardwareHost(), CodecId.H264).map { it.encoder }.distinct()
-        if (candidates.isEmpty()) return println("no list of encoders on this system, so nothing is tried in turn")
+        if (candidates.isEmpty()) return skipped("this system has no list of encoders to try in turn")
         val path = outputFile()
         val spec = VideoEncoderSpec(CodecId.H264, 1280, 720, frameRate = Rational(30, 1))
         val usable = FFmpeg.usableEncoders(CodecId.H264, 1280, 720)

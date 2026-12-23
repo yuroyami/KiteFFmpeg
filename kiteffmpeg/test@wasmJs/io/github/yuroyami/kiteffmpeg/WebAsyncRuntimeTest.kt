@@ -52,14 +52,14 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
                 "KITEFFMPEG_WEB_MODULE_REQUIRED is true, and KITEFFMPEG_WEB_ASYNC_MODULES holds no kite-jspi.mjs " +
                     "and kite-asyncify.mjs. Run ./kotlin do linkKiteFFmpegAsyncWasmModules first."
             }
-            println("skipped: no linked asynchronous modules, so this test reads nothing")
+            skipped("no linked asynchronous modules")
             return emptyList()
         }
         val list = ArrayList<Pair<String, suspend () -> AsyncMediaRuntime>>()
         if (hasPromiseIntegration()) {
             list += "jspi" to { KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(jspiUrl = jspi)) }
         } else {
-            println("skipped: this engine has no WebAssembly.Suspending, so kite-jspi cannot run here")
+            skipped("this engine has no WebAssembly.Suspending, so kite-jspi cannot run")
         }
         list += "asyncify" to { KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(asyncifyUrl = asyncify)) }
         return list

@@ -31,10 +31,10 @@ class TranscodeDescriptorContractTest {
     }
 
     /** Three seconds of mpeg4 at 160x120 and 10 fps, in [extension]'s container. */
-    private fun clip(extension: String): String? {
+    private fun clip(extension: String): String {
         val out = path(extension)
-        val made = MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=3", "-c:v", "mpeg4"), out)
-        return out.takeIf { made }
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=3", "-c:v", "mpeg4"), out)
+        return out
     }
 
     private val spec = VideoEncoderSpec(codec = CodecId("mpeg4"), width = 160, height = 120, frameRate = Rational(10, 1), bitrateBps = 500_000L)
@@ -46,7 +46,7 @@ class TranscodeDescriptorContractTest {
     }
 
     private fun transcodesWholeThroughADescriptor(extension: String) {
-        val input = clip(extension) ?: return println("descriptor contract degraded: no ffmpeg")
+        val input = clip(extension)
         val byPath = path("mkv")
         runBlocking { Transcoder.transcode(input = input, output = byPath, spec = spec) }
         val fd = open(input, O_RDONLY)

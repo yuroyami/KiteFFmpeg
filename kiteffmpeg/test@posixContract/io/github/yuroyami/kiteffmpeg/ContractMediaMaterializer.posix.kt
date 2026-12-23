@@ -102,8 +102,12 @@ internal actual fun writeContractTranscript(text: String) {
     check(rename(temporary, destination) == 0) { "Cannot publish contract transcript" }
 }
 
-
-internal actual fun contractLiveHandleCount(): Long = 0L
+/**
+ * The frames and packets that were not closed, because the native binding has no table of handles (#325).
+ * One that the collector freed counts too, so a collection between two readings cannot hide a leak.
+ */
+internal actual fun contractLiveHandleCount(): Long =
+    FFmpeg.nativeObjectCounts().let { it.liveFrames + it.livePackets + it.leakedFrames + it.leakedPackets }
 
 @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
 internal actual fun contractPausedInput(bytes: ByteArray, pauseAt: Int): ContractPausedInput {

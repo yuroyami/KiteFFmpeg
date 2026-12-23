@@ -17,11 +17,10 @@ class SourceSoundContractTest {
 
     private fun path(extension: String): String = contractOutputPath(extension).also(paths::add)
 
-    private fun sound(extension: String, vararg arguments: String): String? {
+    private fun sound(extension: String, vararg arguments: String): String {
         val made = path(extension)
-        val done = MediaOracle.generate(arguments.toList(), made)
-        if (!done) println("source sound contract degraded: no host ffmpeg to make the sound")
-        return made.takeIf { done }
+        MediaOracle.generate(arguments.toList(), made)
+        return made
     }
 
     private fun audioOf(path: String): AudioStreamInfo = MediaSource.open(path).use { it.primaryAudio!!.audio!! }
@@ -51,13 +50,13 @@ class SourceSoundContractTest {
 
     @Test
     fun theRateAndTheChannelsAreThoseOfTheSource(): Unit = runBlocking {
-        val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-af", "aformat=channel_layouts=5.1") ?: return@runBlocking
+        val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-af", "aformat=channel_layouts=5.1")
         for ((codec, extension) in listOf(CodecId.Aac to "mp4", CodecId.Flac to "flac")) {
             val output = path(extension)
             Transcoder.transcode(film, output, audioSpec = AudioEncoderSpec(codec))
             assertEquals(48_000 to 6, audioOf(output).let { it.sampleRate to it.channels }, codec.name)
         }
-        val slow = sound("wav", "-f", "lavfi", "-i", "sine=440:r=22050:d=1") ?: return@runBlocking
+        val slow = sound("wav", "-f", "lavfi", "-i", "sine=440:r=22050:d=1")
         val output = path("mp4")
         Transcoder.transcode(slow, output, audioSpec = AudioEncoderSpec(CodecId.Aac))
         assertEquals(22_050 to 1, audioOf(output).let { it.sampleRate to it.channels })
@@ -65,14 +64,14 @@ class SourceSoundContractTest {
 
     @Test
     fun whatTheEncoderDoesNotTakeBecomesTheNearestItTakes(): Unit = runBlocking {
-        val disc = sound("wav", "-f", "lavfi", "-i", "sine=440:r=44100:d=1", "-ac", "2") ?: return@runBlocking
+        val disc = sound("wav", "-f", "lavfi", "-i", "sine=440:r=44100:d=1", "-ac", "2")
         if (FFmpeg.hasEncoder("libopus")) {
             val output = path("opus")
             Transcoder.transcode(disc, output, audioSpec = AudioEncoderSpec(CodecId.Opus))
             assertEquals(48_000 to 2, audioOf(output).let { it.sampleRate to it.channels })
         }
         if (FFmpeg.hasEncoder("libmp3lame")) {
-            val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=96000:d=1", "-af", "aformat=channel_layouts=5.1") ?: return@runBlocking
+            val film = sound("wav", "-f", "lavfi", "-i", "sine=440:r=96000:d=1", "-af", "aformat=channel_layouts=5.1")
             val output = path("mp3")
             Transcoder.transcode(film, output, audioSpec = AudioEncoderSpec(CodecId.Mp3))
             assertEquals(48_000 to 2, audioOf(output).let { it.sampleRate to it.channels })
@@ -83,7 +82,7 @@ class SourceSoundContractTest {
     fun aQuietToneOfA24BitRecordingSurvivesInFlac(): Unit = runBlocking {
         val quiet = sound(
             "wav", "-f", "lavfi", "-i", "aevalsrc=0.00001414*sin(2*PI*1000*t):s=48000:d=1", "-c:a", "pcm_s24le",
-        ) ?: return@runBlocking
+        )
         val output = path("flac")
         Transcoder.transcode(quiet, output, audioSpec = AudioEncoderSpec(CodecId.Flac))
         assertEquals(SampleFormat.S32, audioOf(output).sampleFormat)

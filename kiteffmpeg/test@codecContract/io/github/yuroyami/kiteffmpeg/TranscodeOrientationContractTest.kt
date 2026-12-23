@@ -25,11 +25,11 @@ class TranscodeOrientationContractTest {
     }
 
     /** One second of mpeg4 at 160x120 in MP4 with a 90 degree display rotation. */
-    private fun portrait(): String? {
+    private fun portrait(): String {
         val plain = path("mp4")
-        if (!MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=1", "-c:v", "mpeg4"), plain)) return null
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=1", "-c:v", "mpeg4"), plain)
         val turned = path("mp4")
-        if (!MediaOracle.generate(listOf("-display_rotation:v:0", "90", "-i", plain, "-c", "copy"), turned)) return null
+        MediaOracle.generate(listOf("-display_rotation:v:0", "90", "-i", plain, "-c", "copy"), turned)
         return turned
     }
 
@@ -39,7 +39,7 @@ class TranscodeOrientationContractTest {
 
     @Test
     fun aTranscodedPortraitClipKeepsItsRotation() {
-        val input = portrait() ?: return println("orientation contract degraded: no ffmpeg")
+        val input = portrait()
         val source = rotationOf(input)
         assertEquals(true, source != 0, "the fixture must carry a rotation")
         val output = path("mp4")
@@ -49,7 +49,7 @@ class TranscodeOrientationContractTest {
 
     @Test
     fun aFilterThatTurnsThePictureLeavesTheMatrixBehind() {
-        val input = portrait() ?: return println("orientation contract degraded: no ffmpeg")
+        val input = portrait()
         val output = path("mp4")
         runBlocking {
             Transcoder.transcode(
@@ -66,11 +66,11 @@ class TranscodeOrientationContractTest {
      * A 120x160 picture with a red band along its top edge and a green one down its left edge, stored as
      * [turned] leaves it, with the display options that turn it upright again.
      */
-    private fun stored(turned: String, vararg display: String): String? {
+    private fun stored(turned: String, vararg display: String): String {
         val plain = path("mp4")
         val picture = "color=c=gray:size=120x160:rate=10:duration=0.5,drawbox=0:0:16:160:green:fill,drawbox=0:0:120:32:red:fill,$turned"
-        if (!MediaOracle.generate(listOf("-f", "lavfi", "-i", picture, "-c:v", "mpeg4", "-q:v", "1", "-pix_fmt", "yuv420p"), plain)) return null
-        return path("mp4").takeIf { MediaOracle.generate(display.toList() + listOf("-i", plain, "-c", "copy"), it) }
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", picture, "-c:v", "mpeg4", "-q:v", "1", "-pix_fmt", "yuv420p"), plain)
+        return path("mp4").also { MediaOracle.generate(display.toList() + listOf("-i", plain, "-c", "copy"), it) }
     }
 
     /** The size, the turn and the pixels of the first picture of [file]. */
@@ -87,7 +87,7 @@ class TranscodeOrientationContractTest {
         val command = path("mkv")
         val text = filter?.replace("[in]", "[0:v]")
         val how = if (text != filter) listOf("-filter_complex", "$text", "-map", "[out]") else listOf("-vf", text ?: "null")
-        assertEquals(true, MediaOracle.generate(listOf("-i", input) + how + listOf("-c:v", "png", "-pix_fmt", "rgb24"), command), "$what: the command")
+        MediaOracle.generate(listOf("-i", input) + how + listOf("-c:v", "png", "-pix_fmt", "rgb24"), command)
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(
@@ -108,7 +108,7 @@ class TranscodeOrientationContractTest {
 
     @Test
     fun aFilterSeesTheUprightPictureAsInTheCommand() {
-        val portrait = stored("transpose=clock", "-display_rotation:v:0", "90") ?: return println("orientation contract degraded: no ffmpeg")
+        val portrait = stored("transpose=clock", "-display_rotation:v:0", "90")
         // The format behind rotate keeps both sides from turning an RGB picture on one and a YUV one on the other.
         for (filter in listOf("hflip", "drawbox=x=10:y=10:w=30:h=20:color=blue:t=fill", "null", null, "scale=60:80", "rotate=PI/60,format=yuv420p", "[in]hflip[out]")) {
             matchesTheCommand("a portrait clip with $filter", portrait, filter)
@@ -124,6 +124,6 @@ class TranscodeOrientationContractTest {
             "a mirrored portrait clip" to stored("transpose=clock,hflip", "-display_rotation:v:0", "90", "-display_hflip:v:0"),
             "a clip without a turn" to stored("null"),
         )
-        clips.forEach { (what, clip) -> matchesTheCommand(what, clip ?: return println("orientation contract degraded: no ffmpeg"), "crop=60:80:0:0") }
+        clips.forEach { (what, clip) -> matchesTheCommand(what, clip, "crop=60:80:0:0") }
     }
 }

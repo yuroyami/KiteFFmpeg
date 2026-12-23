@@ -11,7 +11,7 @@ private fun oracleExecutable(tool: String): String =
         ?.path
         ?: tool
 
-internal actual fun runMediaOracle(tool: String, arguments: List<String>): String? {
+internal actual fun runMediaOracle(tool: String, arguments: List<String>): String {
     val command = listOf(oracleExecutable(tool)) + arguments
     val process = try {
         ProcessBuilder(command).start()
@@ -25,7 +25,7 @@ internal actual fun runMediaOracle(tool: String, arguments: List<String>): Strin
     return output
 }
 
-internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle? {
+internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle {
     val command = listOf(oracleExecutable(tool)) + arguments
     val process = try {
         ProcessBuilder(command)

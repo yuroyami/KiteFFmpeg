@@ -101,6 +101,11 @@ KITEFFMPEG_CHECK_MEASURE=clip-4k.mp4 ANDROID_SERIAL=<serial> ./scripts/android-d
 
 Pure-logic tests (`Rational`, `FrameInfo`) live in `kiteffmpeg/test`, and `kiteffmpeg/test@native` runs against the linked FFmpeg. CI runs all of this on macOS, Ubuntu and Windows on every push. A green local `./kotlin test -m kiteffmpeg -p macosArm64` and `e2e.sh` is the bar before you open a PR.
 
+A test that cannot run on a machine calls `skipped(reason)`, which prints the reason, and passes. Each
+CI job runs its tests through `scripts/check-test-skips.sh` and fails on a reason that
+`scripts/expected-test-skips.txt` does not list for that suite. So a new skip is a decision that a
+reviewer sees, and a test that quietly stops running turns the job red.
+
 The JVM and macOS arm64 tests can each write a transcript of the shared codec contract, and the two
 must agree byte for byte:
 

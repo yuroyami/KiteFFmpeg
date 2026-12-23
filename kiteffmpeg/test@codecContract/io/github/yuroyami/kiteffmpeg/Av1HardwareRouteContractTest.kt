@@ -113,7 +113,7 @@ class Av1HardwareRouteContractTest {
 
     @Test
     fun aStreamWithNoHardwareFormatFallsBackToDav1dWithEveryPicture() {
-        val accel = accel() ?: return println("AV1 route degraded: this build carries no accelerator")
+        val accel = accel() ?: return skipped("this build carries no AV1 accelerator")
         val clip = av1Clip(Av1RouteMedia.yuv444p)
         val plain = decode(clip, hardware = null)
         assertEquals(12, plain.pictures.size, "pictures of a plain dav1d decode")
@@ -125,7 +125,7 @@ class Av1HardwareRouteContractTest {
 
     @Test
     fun aMainProfileStreamDecodesInHardwareOrFallsBackWithEveryPicture() {
-        val accel = accel() ?: return println("AV1 route degraded: this build carries no accelerator")
+        val accel = accel() ?: return skipped("this build carries no AV1 accelerator")
         val clip = av1Clip(Av1RouteMedia.yuv420p)
         val plain = decode(clip, hardware = null)
         assertEquals(12, plain.pictures.size, "pictures of a plain dav1d decode")
@@ -144,7 +144,7 @@ class Av1HardwareRouteContractTest {
 
     @Test
     fun aHardwareTranscodeOfAnAv1StreamTheHardwareRefusesLogsTheFallback() {
-        val accel = accel() ?: return println("AV1 route degraded: this build carries no accelerator")
+        val accel = accel() ?: return skipped("this build carries no AV1 accelerator")
         val clip = av1Clip(Av1RouteMedia.yuv444p)
         val device = deviceRefusal(accel)
         val lines = mutableListOf<String>()

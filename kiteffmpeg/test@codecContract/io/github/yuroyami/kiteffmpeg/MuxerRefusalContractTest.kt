@@ -80,7 +80,7 @@ internal class MuxerRefusalContractTest {
     @Test
     fun matroskaStillTakesACodecItHoldsUnderAnAviTag() {
         val spec = TranscodeFixtures.videoSpec(Rational(25, 1)).copy(codec = CodecId("h263"), width = 176, height = 144, encoder = null)
-        if (!FFmpeg.hasEncoder("h263")) return println("muxer refusal contract degraded: no h263 encoder")
+        if (!FFmpeg.hasEncoder("h263")) return skipped("no h263 encoder in this build")
         val file = path("mkv")
         MediaSink.open(file).use { sink ->
             sink.addVideoEncoder(spec).encode(Frame.ofVideo(ByteArray(176 * 144 * 3 / 2), 176, 144, PixelFormat.Yuv420p, ptsMicros = 0))

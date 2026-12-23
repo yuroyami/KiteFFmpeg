@@ -28,10 +28,10 @@ class FilterGraphInputColourContractTest {
         paths.clear()
     }
 
-    /** One second of BT.709 full-range `yuv420p`, or null without ffmpeg. */
-    private fun clip(): String? {
+    /** One second of BT.709 full-range `yuv420p`. */
+    private fun clip(): String {
         val out = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=10:duration=1",
                 "-vf", "scale=out_color_matrix=bt709:out_range=pc",
@@ -39,12 +39,12 @@ class FilterGraphInputColourContractTest {
             ),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     /** What came out of [build]'s graph for each frame: whether it kept the BT.709 full-range tags and the pixels. */
-    private fun scaled(build: (StreamInfo, ColorInfo) -> FilterGraph): List<Pair<Boolean, Boolean>>? {
-        val input = clip() ?: return null
+    private fun scaled(build: (StreamInfo, ColorInfo) -> FilterGraph): List<Pair<Boolean, Boolean>> {
+        val input = clip()
         val kept = mutableListOf<Pair<Boolean, Boolean>>()
         MediaSource.open(input).use { source ->
             val video = checkNotNull(source.primaryVideo)
@@ -90,7 +90,7 @@ class FilterGraphInputColourContractTest {
 
     @Test
     fun aGraphThatKnowsTheColourKeepsTheTagsAndThePixels() {
-        val kept = scaled { video, color -> single(video, color) } ?: return println("graph input colour degraded: no ffmpeg")
+        val kept = scaled { video, color -> single(video, color) }
         assertEquals(List(kept.size) { true to true }, kept, "each frame: (kept the tags, kept the pixels)")
     }
 
@@ -102,25 +102,25 @@ class FilterGraphInputColourContractTest {
                 videoFilters { scale(320, 240) }, shape.width, shape.height, PixelFormat.Yuv420p, video.timeBase, Rational(10, 1),
                 inputColor = color,
             )
-        } ?: return println("graph input colour degraded: no ffmpeg")
+        }
         assertEquals(List(kept.size) { true to true }, kept, "each frame: (kept the tags, kept the pixels)")
     }
 
     @Test
     fun aGraphWithoutTheColourBehavesAsBefore() {
-        val kept = scaled { video, _ -> single(video, null) } ?: return println("graph input colour degraded: no ffmpeg")
+        val kept = scaled { video, _ -> single(video, null) }
         assertFalse(kept.any { it.second }, "a graph without the colour kept the pixels, so the old behaviour moved: $kept")
     }
 
     @Test
     fun aMultiInputGraphReadsTheColourOfEachInput() {
-        val kept = scaled { video, color -> multi(video, color) } ?: return println("graph input colour degraded: no ffmpeg")
+        val kept = scaled { video, color -> multi(video, color) }
         assertEquals(List(kept.size) { true to true }, kept, "each frame: (kept the tags, kept the pixels)")
     }
 
     @Test
     fun aMultiInputGraphWithoutTheColourBehavesAsBefore() {
-        val kept = scaled { video, _ -> multi(video, ColorInfo()) } ?: return println("graph input colour degraded: no ffmpeg")
+        val kept = scaled { video, _ -> multi(video, ColorInfo()) }
         assertFalse(kept.any { it.second }, "a graph without the colour kept the pixels, so the old behaviour moved: $kept")
     }
 
@@ -128,7 +128,6 @@ class FilterGraphInputColourContractTest {
     fun aGuessedColourDeclaresNothing() {
         // The same colour, guessed rather than declared: the graph reads it as unknown, as before.
         val kept = scaled { video, color -> single(video, color.copy(matrixSpecified = false, rangeSpecified = false)) }
-            ?: return println("graph input colour degraded: no ffmpeg")
         assertFalse(kept.any { it.second }, "a guessed colour was read as declared: $kept")
     }
 
@@ -160,15 +159,11 @@ class FilterGraphInputColourContractTest {
     fun aGraphForTheColourOfItsFramesLogsNothing() {
         // H.264 puts the chroma to the left of the luma and says so on every frame.
         val h264 = contractOutputPath("mp4").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=10:duration=0.3", "-c:v", "libx264", "-pix_fmt", "yuv420p"),
             h264,
         )
-        if (made) {
-            assertEquals(emptyList(), warnings(h264) { assertEquals(ChromaLocation.Left, it.chromaLocation) })
-        } else {
-            println("graph input colour degraded: no ffmpeg")
-        }
+        assertEquals(emptyList(), warnings(h264) { assertEquals(ChromaLocation.Left, it.chromaLocation) })
 
         // A PNG has the RGB matrix, and one with alpha is straight by its own rules.
         for (format in listOf(PixelFormat.Rgb24, PixelFormat.Rgba)) {

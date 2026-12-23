@@ -327,7 +327,7 @@ class AvioBridgeTest {
             MediaSource.open(source, url = url, mimeType = HLS_TYPE, nestedOpener = opener).close()
         }
         if (error.error is FFmpegError.Unsupported && "trust_io_open" in error.message.orEmpty()) {
-            println("location test degraded: the linked FFmpeg lacks the trust_io_open patch")
+            skipped("the linked FFmpeg lacks the trust_io_open patch")
             return false
         }
         return true

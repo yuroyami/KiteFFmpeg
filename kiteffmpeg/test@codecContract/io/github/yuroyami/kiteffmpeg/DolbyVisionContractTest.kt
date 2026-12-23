@@ -82,15 +82,14 @@ internal class DolbyVisionContractTest {
             listOf("-v", "error", "-select_streams", "v:0", "-show_frames", "-show_entries", "frame=side_data_list", "-of", "flat", clip()),
         )
         val recorded = probedRpus(DolbyVisionFixtures.PROBED_RPU)
-        val probed = printed?.let(::probedRpus)
-        if (probed == null) println("Dolby Vision RPU: no ffprobe here, held to the recorded output only")
+        val probed = probedRpus(printed)
         withFrames { _, frames ->
             assertEquals(DolbyVisionFixtures.FRAMES, recorded.size, "the recorded output's frames")
-            probed?.let { assertEquals(DolbyVisionFixtures.FRAMES, it.size, "the frames ffprobe prints") }
+            assertEquals(DolbyVisionFixtures.FRAMES, probed.size, "the frames ffprobe prints")
             frames.forEachIndexed { index, frame ->
                 val rpu = assertNotNull(frame.dolbyVisionRpu(), "the RPU of frame $index")
                 assertRpuMatchesProbe(rpu, recorded.getValue(index), "frame $index against the recorded ffprobe output")
-                probed?.let { assertRpuMatchesProbe(rpu, it.getValue(index), "frame $index against this host's ffprobe") }
+                assertRpuMatchesProbe(rpu, probed.getValue(index), "frame $index against this host's ffprobe")
             }
         }
     }
@@ -114,7 +113,7 @@ internal class DolbyVisionContractTest {
                     val luminance = assertNotNull(info.hdr?.masteringDisplay?.luminance, "the source's range as a mastering display")
                     assertTrue(abs(luminance.max.asDouble - 1000.0) < 1.5, "PQ 3079 is 1000 nits, read ${luminance.max.asDouble}")
                     assertTrue(luminance.min.asDouble < 0.001, "PQ 7 is about 0.0002 nits, read ${luminance.min.asDouble}")
-                    assertEquals(ContentLightLevel(maxCll = 943, maxFall = 400), info.hdr?.contentLight)
+                    assertEquals(ContentLightLevel(maxCll = 943, maxFall = 400), info.hdr.contentLight)
                     assertNull(it.dolbyVision(), "the composed picture carries no Dolby Vision")
                     DolbyVisionFixtures.assertMatchesExpected(index, it.copyPlanesToByteArray())
                 }

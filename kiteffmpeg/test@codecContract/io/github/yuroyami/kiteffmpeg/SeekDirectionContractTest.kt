@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 /**
  * Where a packet reader's seek lands, on real files with a keyframe every two seconds. MP4 and
  * Matroska both lack their own two-sided seek, which is where an unbounded window turned Forward
- * into Backward. Skipped where there is no command-line oracle, which is an Android device.
+ * into Backward.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 internal class SeekDirectionContractTest {
@@ -19,17 +19,17 @@ internal class SeekDirectionContractTest {
         paths.clear()
     }
 
-    /** Twelve seconds at 24 frames a second with a keyframe every 48 frames, or null without an oracle. */
-    private fun clip(extension: String): String? {
+    /** Twelve seconds at 24 frames a second with a keyframe every 48 frames. */
+    private fun clip(extension: String): String {
         val output = contractOutputPath(extension).also(paths::add)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=size=160x120:rate=24:duration=12",
                 "-c:v", "mpeg4", "-g", "48", "-keyint_min", "48", "-sc_threshold", "0",
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     /** Where the first packet after a seek to [micros] sits, from the start of the content. */
@@ -44,7 +44,7 @@ internal class SeekDirectionContractTest {
     @Test
     fun forwardLandsOnTheKeyframeAfterTheTargetAndBackwardOnTheOneBefore() {
         for (extension in listOf("mp4", "mkv")) {
-            val path = clip(extension) ?: return println("seek direction contract degraded: no ffmpeg")
+            val path = clip(extension)
             assertEquals(6_000_000L, landing(path, SeekDirection.Forward), "Forward in $extension")
             assertEquals(4_000_000L, landing(path, SeekDirection.Backward), "Backward in $extension")
         }
@@ -54,7 +54,7 @@ internal class SeekDirectionContractTest {
     @Test
     fun aForwardSeekWithALaterFloorLandsAtOrAfterTheFloor() {
         for (extension in listOf("mp4", "mkv")) {
-            val path = clip(extension) ?: return println("seek direction contract degraded: no ffmpeg")
+            val path = clip(extension)
             assertEquals(6_000_000L, landing(path, SeekDirection.Forward, 3_000_000L, floor = 5_000_000L), extension)
         }
     }

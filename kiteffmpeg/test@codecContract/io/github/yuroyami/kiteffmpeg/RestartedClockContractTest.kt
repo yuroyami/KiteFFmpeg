@@ -19,17 +19,16 @@ internal class RestartedClockContractTest {
         paths.clear()
     }
 
-    /** One clip of four seconds stored twice, as `cat a.ts a.ts` writes it, or null without an `ffmpeg`. */
-    private fun joined(vararg video: String): String? {
+    /** One clip of four seconds stored twice, as `cat a.ts a.ts` writes it. */
+    private fun joined(vararg video: String): String {
         val clip = path("ts")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=4", "-f", "lavfi", "-i", "sine=r=48000:d=4", "-c:v", *video, "-c:a", "aac", "-shortest"),
             clip,
         )
         val twice = path("ts")
-        return twice.takeIf {
-            made && MediaOracle.generate(listOf("-f", "data", "-i", "concat:$clip|$clip", "-map", "0", "-c", "copy", "-f", "data"), it)
-        }
+        MediaOracle.generate(listOf("-f", "data", "-i", "concat:$clip|$clip", "-map", "0", "-c", "copy", "-f", "data"), twice)
+        return twice
     }
 
     private fun assertHoldsBoth(output: String, input: String, packets: Boolean) {
@@ -49,7 +48,7 @@ internal class RestartedClockContractTest {
     @Test
     fun aRemuxOfJoinedFilesHoldsBoth() {
         for (bFrames in listOf("0", "2")) {
-            val input = joined("libx264", "-g", "25", "-bf", bFrames) ?: return println("restarted clock contract degraded: no ffmpeg")
+            val input = joined("libx264", "-g", "25", "-bf", bFrames)
             for (extension in listOf("mp4", "mkv")) {
                 val output = path(extension)
                 runBlocking { Remuxer.remux(input, output) }
@@ -60,7 +59,7 @@ internal class RestartedClockContractTest {
 
     @Test
     fun aTranscodeOfJoinedFilesHoldsBoth() {
-        val input = joined("libx264", "-g", "25", "-bf", "2") ?: return
+        val input = joined("libx264", "-g", "25", "-bf", "2")
         val output = path("mp4")
         runBlocking {
             Transcoder.transcode(input, output, spec = TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = TranscodeFixtures.pcmSpec(48_000, 1))
@@ -71,7 +70,7 @@ internal class RestartedClockContractTest {
     /** A reader gives what the file says, for a caller with a clock of its own. */
     @Test
     fun aPacketReaderKeepsTheTimesOfTheFile() {
-        val input = joined("libx264", "-g", "25", "-bf", "0") ?: return
+        val input = joined("libx264", "-g", "25", "-bf", "0")
         val times = readPackets(input, MediaType.Video).mapNotNull { it.dtsMicros }
         assertEquals(1, times.zipWithNext().count { (a, b) -> b < a })
     }
@@ -81,14 +80,13 @@ internal class RestartedClockContractTest {
     fun aRemuxOfAListOfClipsHoldsAll() {
         val clips = listOf(2, 3).map { seconds ->
             val clip = path("mp4")
-            val made = MediaOracle.generate(
+            MediaOracle.generate(
                 listOf(
                     "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=$seconds", "-f", "lavfi", "-i", "sine=r=48000:d=$seconds.05",
                     "-c:v", "libx264", "-bf", "0", "-c:a", "aac",
                 ),
                 clip,
             )
-            if (!made) return
             clip
         }
         val text = "ffconcat version 1.0\n" + clips.joinToString("") { "file '$it'\n" }

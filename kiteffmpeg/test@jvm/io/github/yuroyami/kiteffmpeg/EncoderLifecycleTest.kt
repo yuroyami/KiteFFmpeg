@@ -2,11 +2,13 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -85,13 +87,20 @@ class EncoderLifecycleTest {
             runBlocking { encoder.drive(frames(10)) }
             val after = encoder.core.framesEncoded
 
-            runCatching { runBlocking { encoder.drive(frames(10, from = 10)) } }
+            val offered = runBlocking { frames(10, from = 10).toList() }
+            try {
+                assertFailsWith<IllegalStateException> { runBlocking { encoder.drive(offered.asFlow()) } }
 
-            assertEquals(
-                after,
-                encoder.core.framesEncoded,
-                "the refused drive still counted frames as encoded, which is the lie itself",
-            )
+                assertEquals(
+                    after,
+                    encoder.core.framesEncoded,
+                    "the refused drive still counted frames as encoded, which is the lie itself",
+                )
+                // A closed frame refuses this read, so each one is still the caller's.
+                offered.forEach { assertEquals(64 * 64 * 3 / 2, it.copyPlanesToByteArray().size) }
+            } finally {
+                offered.forEach(Frame::close)
+            }
         }
     }
 

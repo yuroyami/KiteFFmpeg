@@ -100,7 +100,7 @@ class DesktopLoaderTest {
 
     private fun bundled(): Boolean {
         val loads = platform != null && JniLibrary::class.java.classLoader.getResource("kiteffmpeg-native/$platform/manifest.txt") != null
-        if (!loads) println("desktop loader check skipped: no bundle for this host on the classpath")
+        if (!loads) skipped("no desktop bundle for this host on the classpath")
         return loads
     }
 

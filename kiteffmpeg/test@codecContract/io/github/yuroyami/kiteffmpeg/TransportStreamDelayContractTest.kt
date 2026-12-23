@@ -31,7 +31,7 @@ internal class TransportStreamDelayContractTest {
         error("the file has no clock")
     }
 
-    private fun input(): String? = path("mp4").takeIf {
+    private fun input(): String = path("mp4").also {
         MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac"),
             it,
@@ -43,7 +43,7 @@ internal class TransportStreamDelayContractTest {
 
     @Test
     fun theFirstPictureDecodesAfterTheClockStarts() {
-        val input = input() ?: return println("transport stream delay contract degraded: no ffmpeg")
+        val input = input()
         val output = path("ts")
         runBlocking { Remuxer.remux(input, output) }
         assertTrue(delay(output) in 690_000L..750_000L, "${delay(output)} us")
@@ -52,7 +52,7 @@ internal class TransportStreamDelayContractTest {
 
     @Test
     fun aCallerCanSetAnotherDelay() {
-        val input = input() ?: return
+        val input = input()
         val output = path("ts")
         runBlocking { Remuxer.remux(input, output, outputOptions = mapOf("max_delay" to "200000")) }
         assertTrue(delay(output) in 190_000L..250_000L, "${delay(output)} us")
@@ -60,7 +60,7 @@ internal class TransportStreamDelayContractTest {
 
     @Test
     fun theStartTimeLeavesTheContentAtZero() {
-        val input = input() ?: return
+        val input = input()
         val output = path("ts")
         runBlocking { Remuxer.remux(input, output) }
         val times = TranscodeFixtures.decodedFrameTimes(output)

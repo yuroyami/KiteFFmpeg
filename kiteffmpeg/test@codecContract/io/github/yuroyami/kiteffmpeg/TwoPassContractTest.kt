@@ -20,9 +20,9 @@ class TwoPassContractTest {
     private fun path(extension: String): String = contractOutputPath(extension).also(paths::add)
 
     /** A zoom, a pattern and a still part, so one bit rate suits none of them. Null without the oracle that makes it. */
-    private fun clip(): String? {
+    private fun clip(): String {
         val made = path("mp4")
-        val done = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=s=640x360:r=25:d=3,select=eq(n\\,0),loop=-1:1,setpts=N/25/TB,trim=duration=4",
                 "-f", "lavfi", "-i", "mandelbrot=s=640x360:r=25,trim=duration=4",
@@ -32,8 +32,7 @@ class TwoPassContractTest {
             ),
             made,
         )
-        if (!done) println("two pass contract degraded: no host ffmpeg to make the clip")
-        return made.takeIf { done }
+        return made
     }
 
     /** The average PSNR of [path] against [original], as FFmpeg's own filter measures it. */
@@ -53,8 +52,8 @@ class TwoPassContractTest {
 
     @Test
     fun twoPassesSpendTheSameBitsBetter(): Unit = runBlocking {
-        if (!FFmpeg.hasEncoder("libvpx-vp9")) return@runBlocking println("two pass contract degraded: no VP9 encoder")
-        val input = clip() ?: return@runBlocking
+        if (!FFmpeg.hasEncoder("libvpx-vp9")) return@runBlocking skipped("no libvpx-vp9 encoder in this build")
+        val input = clip()
         val spec = VideoEncoderSpec(CodecId.Vp9, bitrateBps = 400_000L, options = mapOf("cpu-used" to "4", "row-mt" to "1"))
         val target = 400_000 / 8 * 12
         val results = listOf(1, 2).map { passes ->
@@ -70,7 +69,7 @@ class TwoPassContractTest {
 
     @Test
     fun ffmpegsOwnEncoderHasASecondPassAndTheProgressCountsBoth(): Unit = runBlocking {
-        val input = clip() ?: return@runBlocking
+        val input = clip()
         val reports = mutableListOf<TranscodeProgress>()
         val output = path("mkv")
         Transcoder.transcode(

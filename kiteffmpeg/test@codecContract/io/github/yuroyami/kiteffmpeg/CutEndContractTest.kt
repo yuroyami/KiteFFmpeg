@@ -61,18 +61,18 @@ internal class CutEndContractTest {
         val sound = path("m4a")
         val cover = path("jpg")
         // In three steps, because the ffmpeg command line ends the whole output with a one-frame cover.
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=60", "-c:a", "aac", "-b:a", "128k"),
             sound,
-        ) && MediaOracle.generate(listOf("-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1"), cover) &&
-            MediaOracle.generate(
-                listOf(
-                    "-i", sound, "-i", cover, "-map", "0", "-map", "1", "-c", "copy",
-                    "-disposition:v", "attached_pic", "-movflags", "+faststart",
-                ),
-                song,
-            )
-        if (!written) return println("cut end contract degraded: no ffmpeg")
+        )
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1"), cover)
+        MediaOracle.generate(
+            listOf(
+                "-i", sound, "-i", cover, "-map", "0", "-map", "1", "-c", "copy",
+                "-disposition:v", "attached_pic", "-movflags", "+faststart",
+            ),
+            song,
+        )
         val bytes = readContractBytes(song)
         val probe = MediaSource.open(song).use { source -> source.streams.map { it.type to it.disposition.attachedPicture } }
         assertTrue((MediaType.Video to true) in probe, "the song carries no cover, so this proves nothing: $probe")
@@ -87,14 +87,13 @@ internal class CutEndContractTest {
     @Test
     fun aTranscodedCutStopsReadingWhereASoundIsMissing() {
         val film = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=60", "-f", "lavfi", "-i", "sine=duration=2",
                 "-c:v", "mpeg4", "-bf", "2", "-c:a", "aac",
             ),
             film,
         )
-        if (!written) return println("cut end contract degraded: no ffmpeg")
         val bytes = readContractBytes(film)
         val inputs = mutableListOf<CountingBytes>()
         var pictures = 0L
@@ -117,7 +116,7 @@ internal class CutEndContractTest {
     @Test
     fun aPictureThatTheDecoderHoldsWhenTheReadStopsIsStillWritten() {
         val film = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-itsoffset", "1.6", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5/4:duration=24",
                 "-f", "lavfi", "-i", "sine=duration=26",
@@ -126,7 +125,6 @@ internal class CutEndContractTest {
             ),
             film,
         )
-        if (!written) return
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(

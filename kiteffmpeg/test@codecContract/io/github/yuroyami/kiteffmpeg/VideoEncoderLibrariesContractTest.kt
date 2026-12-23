@@ -47,7 +47,7 @@ class VideoEncoderLibrariesContractTest {
     private fun runs(case: Case): Boolean {
         if (FFmpeg.hasEncoder(case.encoder.name)) return true
         assertFalse(desktopBuild, "this desktop build has no ${case.encoder.name} encoder; bake the tree again (#219)")
-        println("skipped: ${case.encoder.name} is in the desktop builds only, and this build is not one")
+        skipped("an encoder of the desktop builds, and this build is not one", case.encoder.name)
         return false
     }
 

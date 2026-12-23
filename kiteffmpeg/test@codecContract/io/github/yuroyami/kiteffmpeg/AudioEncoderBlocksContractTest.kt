@@ -55,7 +55,7 @@ class AudioEncoderBlocksContractTest {
 
     /** Every block length, driven and pushed, leaves as many samples in the file as went in. */
     private fun assertHoldsEverySample(codec: CodecId, extension: String) {
-        if (FFmpeg.encodersFor(codec).isEmpty()) return println("audio blocks degraded: this build has no ${codec.name} encoder")
+        if (FFmpeg.encodersFor(codec).isEmpty()) return skipped("no ${codec.name} encoder in this build")
         for (size in BLOCKS) {
             for (drive in listOf(true, false)) {
                 val path = encoded(codec, extension, size, drive)

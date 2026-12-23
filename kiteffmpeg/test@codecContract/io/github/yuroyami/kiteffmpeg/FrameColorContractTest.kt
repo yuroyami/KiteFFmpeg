@@ -33,23 +33,23 @@ internal class FrameColorContractTest {
         Row("3840x2160", "bt2020", "tv", "0xFF0000", "bt2020nc"),
     )
 
-    private fun clip(row: Row): String? {
+    private fun clip(row: Row): String {
         val out = contractOutputPath("mkv").also(paths::add)
         val filter = "scale=out_color_matrix=${row.matrix}:out_range=${row.range},format=yuv420p,setsar=4/3"
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "color=${row.colour}:s=${row.size}:r=1:d=1", "-vf", filter,
                 "-c:v", "libx264", "-preset", "ultrafast", "-qp", "4", "-colorspace", row.tags, "-color_range", row.range,
             ),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     @Test
     fun aCopyWithItsColourIsTheSamePicture() {
         for (row in rows) {
-            val path = clip(row) ?: return println("frame colour contract degraded: no ffmpeg with libx264")
+            val path = clip(row)
             val name = "${row.size} ${row.matrix} ${row.range} ${row.colour}"
             MediaSource.open(path).use { source ->
                 runBlocking { source.extractFrame(0L) }.use { decoded ->

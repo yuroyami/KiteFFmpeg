@@ -94,7 +94,7 @@ internal class CopyOriginContractTest {
     }
 
     /**
-     * Each video stream's start as `ffprobe` reads it, in microseconds, or null without an oracle.
+     * Each video stream's start as `ffprobe` reads it, in microseconds.
      * Video only, because an older `ffprobe` leaves the samples an audio stream skips out of its
      * start: 6.1 reads AAC that FFmpeg 6.1 itself wrote to Matroska as starting at -21 ms, where
      * the FFmpeg this library carries reads 0.
@@ -102,8 +102,8 @@ internal class CopyOriginContractTest {
     private fun probedStarts(path: String): List<Long>? = runMediaOracle(
         "ffprobe",
         listOf("-v", "error", "-select_streams", "v", "-show_entries", "stream=start_time", "-of", "csv=p=0", path),
-    )?.lineSequence()?.map { it.trim().trimEnd(',') }?.filter { it.isNotEmpty() }
-        ?.map { (it.toDouble() * 1_000_000.0).roundToLong() }?.toList()
+    ).lineSequence().map { it.trim().trimEnd(',') }.filter { it.isNotEmpty() }
+        .map { (it.toDouble() * 1_000_000.0).roundToLong() }.toList()
 
     /** Each stream's start as this library reads it, which is FFmpeg's reading. */
     private fun streamStarts(path: String): List<Long> = MediaSource.open(path).use { source -> source.streams.map { it.startTimeMicros } }

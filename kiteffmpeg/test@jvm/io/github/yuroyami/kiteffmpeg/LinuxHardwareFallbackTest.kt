@@ -57,7 +57,7 @@ class LinuxHardwareFallbackTest : ContractFiles() {
 
     @Test
     fun aHardwareTranscodeWithoutADeviceDecodesEveryFrameInSoftware() {
-        if (!linux) return println("Linux hardware fallback check degraded: this JVM runs on ${System.getProperty("os.name")}")
+        if (!linux) return skipped("a check for Linux only", System.getProperty("os.name"))
         val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val counts = listOf(VideoDecoding.Software, VideoDecoding.Hardware).map { decoding ->
             val output = contractOutputPath("mkv")
@@ -86,7 +86,7 @@ class LinuxHardwareFallbackTest : ContractFiles() {
 
     @Test
     fun noHardwareEncoderIsUsableWithoutAGpu() {
-        if (!linux || !noGpu) return println("not run: this needs a Linux machine that is known to have no GPU")
+        if (!linux || !noGpu) return skipped("a check for a Linux machine that is known to have no GPU")
         listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1).forEach {
             assertEquals(emptyList(), FFmpeg.usableEncoders(it, 1280, 720, PixelFormat.Yuv420p), it.name)
         }
@@ -94,7 +94,7 @@ class LinuxHardwareFallbackTest : ContractFiles() {
 
     @Test
     fun theHardwareEncodersRefuseTypedWhereTheyCannotOpen() {
-        if (!linux) return println("Linux hardware encode check degraded: this JVM runs on ${System.getProperty("os.name")}")
+        if (!linux) return skipped("a check for Linux only", System.getProperty("os.name"))
         val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val spec = VideoEncoderSpec(CodecId.H264, width = 160, height = 120, frameRate = Rational(25, 1))
         listOf(null, EncoderId.H264Nvenc, EncoderId.H264Vaapi).forEach { named ->

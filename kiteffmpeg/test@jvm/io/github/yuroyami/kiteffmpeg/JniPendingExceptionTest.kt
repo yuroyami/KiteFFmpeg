@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg
 
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -21,9 +20,7 @@ class JniPendingExceptionTest {
         val command = listOfNotNull(
             java, "-Xcheck:jni", library, "-cp", System.getProperty("java.class.path"), RefusedOptionKeyMain::class.java.name,
         )
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        assertTrue(process.waitFor(120, TimeUnit.SECONDS), "the child JVM did not finish:\n$output")
+        val output = ProcessBuilder(command).runWithin(120, "the child JVM").output
         assertTrue("REFUSED path" in output && "REFUSED io" in output, "both opens must refuse typed:\n$output")
         assertFalse("exception pending" in output, "a JNI call ran with an exception pending:\n$output")
     }

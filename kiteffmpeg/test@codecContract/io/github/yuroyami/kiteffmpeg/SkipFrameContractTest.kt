@@ -15,8 +15,7 @@ import kotlin.test.assertTrue
  * and every other frame is one something does. `ffprobe` says which frame is which. The clip is
  * decoded from its keyframe with [DecoderSkip.NonReference] for the first half of its packets and
  * [DecoderSkip.None] for the rest, with one decoding thread and with four, which hands packets to
- * frame threads. Skipped where there is no command-line oracle with libx264, which is an Android
- * device or a host `ffmpeg` built without it.
+ * frame threads.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 internal class SkipFrameContractTest {
@@ -28,14 +27,9 @@ internal class SkipFrameContractTest {
         paths.clear()
     }
 
-    private fun oracleHas(encoder: String): Boolean =
-        runMediaOracle("ffmpeg", listOf("-hide_banner", "-encoders"))
-            ?.lineSequence()?.any { line -> line.split(' ').filter { it.isNotEmpty() }.getOrNull(1) == encoder } == true
-
-    private fun clip(): String? {
-        if (!oracleHas("libx264")) return null
+    private fun clip(): String {
         val output = contractOutputPath("mp4").also(paths::add)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=size=160x120:rate=24:duration=4",
                 "-c:v", "libx264", "-g", "96", "-keyint_min", "96", "-sc_threshold", "0",
@@ -43,7 +37,7 @@ internal class SkipFrameContractTest {
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     /** The presentation time of each B-frame of [path], in its stream's time base, as `ffprobe` reads the picture types. */
@@ -89,7 +83,7 @@ internal class SkipFrameContractTest {
 
     @Test
     fun theSecondHalfDecodesAsIfNothingHadBeenSkipped() {
-        val path = clip() ?: return println("skip frame contract degraded: no ffmpeg with libx264")
+        val path = clip()
         val bidirectional = bidirectionalTimes(path)
         MediaSource.open(path).use { source ->
             source.openPacketReader(listOf(checkNotNull(source.primaryVideo))).use { reader ->

@@ -50,7 +50,7 @@ class AesHlsByteSourceTest {
     private fun hex(bytes: ByteArray) = "0x" + bytes.joinToString("") { "%02X".format(it) }
 
     /** Two seconds of MPEG-TS video at 10 frames a second, as two separate one-second pieces. */
-    private fun pieces(): Pair<ByteArray, ByteArray>? {
+    private fun pieces(): Pair<ByteArray, ByteArray> {
         val made = (0..1).map { index ->
             val file = File.createTempFile("kiteffmpeg-aes-$index-", ".ts").apply { deleteOnExit() }
             runMediaOracle(
@@ -60,7 +60,7 @@ class AesHlsByteSourceTest {
                     "-i", "testsrc=size=160x120:rate=10:duration=1", "-c:v", "mpeg4",
                     "-output_ts_offset", "$index", "-f", "mpegts", file.path,
                 ),
-            ) ?: return null
+            )
             file.readBytes()
         }
         return made[0] to made[1]
@@ -94,7 +94,7 @@ class AesHlsByteSourceTest {
 
     @Test
     fun anAes128SegmentDecryptsThroughTheNestedOpener() {
-        val (first, _) = pieces() ?: return println("AES HLS degraded: no ffmpeg")
+        val (first, _) = pieces()
         val playlist = """
             #EXTM3U
             #EXT-X-VERSION:3
@@ -108,14 +108,14 @@ class AesHlsByteSourceTest {
         val packets = videoPackets(
             playlist,
             mapOf("https://media.example/live/seg0.ts" to encrypt(first, firstIv), "https://media.example/live/key.bin" to key),
-        ) ?: return println("AES HLS degraded: the linked FFmpeg lacks the trust_io_open patch")
+        ) ?: return skipped("the linked FFmpeg lacks the trust_io_open patch")
         println("AES HLS: ${packets.size} video packets from one AES-128 segment")
         assertEquals(10, packets.size, "one second at 10 frames a second")
     }
 
     @Test
     fun twoAes128ByteRangesOfOneFileEachDecryptWithTheirOwnIv() {
-        val (first, second) = pieces() ?: return println("AES HLS degraded: no ffmpeg")
+        val (first, second) = pieces()
         val a = encrypt(first, firstIv)
         val b = encrypt(second, secondIv)
         val playlist = """
@@ -136,7 +136,7 @@ class AesHlsByteSourceTest {
         val packets = videoPackets(
             playlist,
             mapOf("https://media.example/live/all.ts" to a + b, "https://media.example/live/key.bin" to key),
-        ) ?: return println("AES HLS degraded: the linked FFmpeg lacks the trust_io_open patch")
+        ) ?: return skipped("the linked FFmpeg lacks the trust_io_open patch")
         // The same two pieces as two plain files, a path the range handling never touches.
         val plain = videoPackets(
             """
@@ -206,7 +206,7 @@ class AesHlsByteSourceTest {
             )
         } catch (error: FFmpegException) {
             if (error.error is FFmpegError.Unsupported && "trust_io_open" in error.message.orEmpty()) {
-                return println("AES HLS degraded: the linked FFmpeg lacks the trust_io_open patch")
+                return skipped("the linked FFmpeg lacks the trust_io_open patch")
             }
             throw error
         }

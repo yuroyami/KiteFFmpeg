@@ -18,13 +18,13 @@ internal class TwoSourcesContractTest {
     }
 
     /** Two seconds of picture in an MPEG-TS whose clock starts [offset] seconds later than usual. */
-    private fun pictures(offset: Int): String? = path("ts").takeIf {
+    private fun pictures(offset: Int): String = path("ts").also {
         MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=2", "-c:v", "mpeg2video", "-output_ts_offset", "$offset"), it,
         )
     }
 
-    private fun sound(): String? = path("mp4").takeIf {
+    private fun sound(): String = path("mp4").also {
         MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "aac"), it)
     }
 
@@ -57,9 +57,9 @@ internal class TwoSourcesContractTest {
 
     @Test
     fun theStreamsOfTwoFilesStartTogether() {
-        val sound = sound() ?: return println("two sources contract degraded: no ffmpeg")
+        val sound = sound()
         for (offset in listOf(0, 36_000)) {
-            val pictures = pictures(offset) ?: return
+            val pictures = pictures(offset)
             for ((first, second) in listOf(pictures to sound, sound to pictures)) {
                 val output = path("mkv")
                 mux(first, second, output)
@@ -73,8 +73,8 @@ internal class TwoSourcesContractTest {
 
     @Test
     fun aSourceCanStartLater() {
-        val sound = sound() ?: return
-        val pictures = pictures(0) ?: return
+        val sound = sound()
+        val pictures = pictures(0)
         val output = path("mkv")
         mux(pictures, sound, output, secondAtMicros = 500_000L)
         val apart = start(output, MediaType.Audio) - start(output, MediaType.Video)

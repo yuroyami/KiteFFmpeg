@@ -8,12 +8,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * The editing filters that the filter DSL offers are in the recipe (#77).
- *
- * This is a macOS test on purpose. The macOS CI job bakes its FFmpeg tree from the current recipe,
- * and the other jobs link released trees, which can predate a recipe change.
- */
+/** The editing filters that the filter DSL offers are in the tree of this platform (#77). */
 class EditingFiltersTest {
 
     @Test

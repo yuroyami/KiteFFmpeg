@@ -74,7 +74,7 @@ class HwaccelIntegrationTest {
             // Simulator-shaped build: decode-only VideoToolbox. The attach itself is proven by
             // the C control arm; without an encoder there is no clip to decode, and saying the
             // full path ran here would be a lie.
-            println("hwaccel arm degraded: no h264_videotoolbox encoder on this target")
+            skipped("no h264_videotoolbox encoder in this build")
             return
         }
 

@@ -100,7 +100,7 @@ class HlsByteSourceContractTest {
             )
         } catch (error: FFmpegException) {
             if (error.error !is FFmpegError.Unsupported || "trust_io_open" !in error.message.orEmpty()) throw error
-            println("HLS contract degraded: the linked FFmpeg lacks the trust_io_open patch")
+            skipped("the linked FFmpeg lacks the trust_io_open patch")
             null
         }
 
@@ -232,7 +232,7 @@ class HlsByteSourceContractTest {
     fun aRefusedSegmentFailsTheOpenAndOpensNothing() {
         val opener = RecordingOpener(emptyMap())
         val error = runCatching { openPlaylist(opener) }.exceptionOrNull()
-        if (error == null && opener.asked.isEmpty()) return // degraded: the open was refused up front
+        if (error == null && opener.asked.isEmpty()) return // openPlaylist skipped it
         assertIs<FFmpegException>(error, "a playlist whose only segment is refused must not open")
         assertTrue(SEGMENT_URL in opener.asked, "the opener was never asked for the segment: ${opener.asked}")
         assertEquals(0, opener.opened)
@@ -243,7 +243,7 @@ class HlsByteSourceContractTest {
         val thrown = OpenerFailure("the opener failed while the open loaded a segment")
         val opener = RecordingOpener(emptyMap(), failWith = thrown)
         val error = runCatching { openPlaylist(opener) }.exceptionOrNull()
-        if (error == null && opener.asked.isEmpty()) return // degraded: the open was refused up front
+        if (error == null && opener.asked.isEmpty()) return // openPlaylist skipped it
         assertIs<FFmpegException>(error)
         assertSame(thrown, error.cause, "the open must carry the opener's exception as its cause")
     }
@@ -264,7 +264,7 @@ class HlsByteSourceContractTest {
     fun withoutTheMimeTypeANameWithoutM3u8DoesNotOpen() {
         val opener = RecordingOpener(mapOf(SEGMENT_URL to segment))
         val error = runCatching { openPlaylist(opener, mimeType = null) }.exceptionOrNull()
-        if (error == null && opener.asked.isEmpty()) return // degraded: the open was refused up front
+        if (error == null && opener.asked.isEmpty()) return // openPlaylist skipped it
         assertIs<FFmpegException>(error, "FFmpeg's probe must refuse a playlist it cannot recognise")
         assertEquals(0, opener.opened)
     }
@@ -488,7 +488,7 @@ class HlsByteSourceContractTest {
     fun aVariableNoPlaylistDefinesFailsTheOpenWithoutAskingForTheSegment() {
         val opener = RecordingOpener(mapOf(SEGMENT_URL to segment))
         val error = runCatching { openPlaylist(opener, playlist = mediaPlaylist("{\$name}.ts", seconds = 2)) }.exceptionOrNull()
-        if (error == null && opener.asked.isEmpty()) return // degraded: the open was refused up front
+        if (error == null && opener.asked.isEmpty()) return // openPlaylist skipped it
         assertIs<FFmpegException>(error, "a playlist that uses an undefined variable must not open")
         assertEquals(emptyList(), opener.asked, "no address may be asked for once a variable is undefined")
     }
@@ -583,7 +583,7 @@ class HlsByteSourceContractTest {
         val error = runCatching {
             openPlaylist(opener, url = "$BASE_URL/master", playlist = SINGLE_VARIANT_MASTER_PLAYLIST)?.close()
         }.exceptionOrNull()
-        if (error == null && opener.asked.isEmpty()) return // degraded: the open was refused up front
+        if (error == null && opener.asked.isEmpty()) return // openPlaylist skipped it
         assertIs<FFmpegException>(error, "a variant that cannot say where it came from must not open")
         assertSame(thrown, error.cause, "the open must carry the location getter's exception as its cause")
         assertEquals(listOf("$BASE_URL/video.m3u8"), opener.asked, "no segment may be asked for")
@@ -599,7 +599,7 @@ class HlsByteSourceContractTest {
         val error = runCatching {
             MediaSource.open(source, url = PLAYLIST_URL, mimeType = HLS_TYPE, nestedOpener = RecordingOpener(emptyMap())).close()
         }.exceptionOrNull()
-        if (error is FFmpegException && error.error is FFmpegError.Unsupported) return // degraded: no trust_io_open
+        if (error is FFmpegException && error.error is FFmpegError.Unsupported) return skipped("the linked FFmpeg lacks the trust_io_open patch")
         assertSame(thrown, error, "the getter's own exception must reach the caller")
         assertEquals(1, closes, "the open owns the source, so a failed open closes it once")
     }

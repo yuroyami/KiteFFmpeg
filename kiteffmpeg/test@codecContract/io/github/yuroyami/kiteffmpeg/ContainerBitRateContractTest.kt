@@ -21,9 +21,7 @@ class ContainerBitRateContractTest : ContractFiles() {
     fun theContainerBitRateMatchesTheFilesRealSizeAndLength() {
         val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
-            val reported = source.bitrateBps
-            if (reported == null) return // this demuxer records no rate; nothing is being claimed
-
+            val reported = checkNotNull(source.bitrateBps) { "no bit rate for a clip whose size and length are known" }
             assertTrue(reported > 0, "a present bit rate must be positive, got $reported")
             val micros = source.durationMicros
             assertTrue(micros != null && micros > 0, "the fixture must have a duration to check against")

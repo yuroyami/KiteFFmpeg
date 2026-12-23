@@ -29,18 +29,18 @@ class UnseekableExtractTest {
         paths.clear()
     }
 
-    private fun rawStream(): String? {
+    private fun rawStream(): String {
         val input = contractOutputPath("h264").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-c:v", "libx264", "-g", "25", "-bf", "0", "-f", "h264"),
             input,
         )
-        return input.takeIf { made }
+        return input
     }
 
     @Test
     fun aStreamThatCannotSeekByTimeIsDecodedFromItsFirstByte() = runBlocking {
-        val input = rawStream() ?: return@runBlocking println("unseekable extract degraded: no ffmpeg")
+        val input = rawStream()
         val pictures = MediaSource.open(input).use { source ->
             source.decodedFrames(checkNotNull(source.primaryVideo)).toList().map { frame ->
                 frame.use { it.copyPlanesToByteArray() }
@@ -60,7 +60,7 @@ class UnseekableExtractTest {
 
     @Test
     fun theAsyncRuntimeDecodesSuchAStreamFromItsFirstByteToo() = runBlocking {
-        val input = rawStream() ?: return@runBlocking println("unseekable extract degraded: no ffmpeg")
+        val input = rawStream()
         val pictures = MediaSource.open(input).use { source ->
             source.decodedFrames(checkNotNull(source.primaryVideo)).toList().map { frame ->
                 frame.use { it.copyPlanesToByteArray() }
@@ -125,7 +125,7 @@ class UnseekableExtractTest {
 
     @Test
     fun aPipeThatCannotGoBackIsRefusedAsUnsupported() = runBlocking {
-        val input = rawStream() ?: return@runBlocking println("unseekable extract degraded: no ffmpeg")
+        val input = rawStream()
         val bytes = readContractBytes(input)
         MediaSource.open(Pipe(bytes)).use { source ->
             assertUnseekable(assertFailsWith<FFmpegException> { source.extractFrame(2_000_000L) })
@@ -149,11 +149,10 @@ class UnseekableExtractTest {
     @Test
     fun aMatroskaPipeStillAnswersAFrameAhead() = runBlocking {
         val input = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-c:v", "libx264", "-g", "25", "-bf", "0"),
             input,
         )
-        if (!made) return@runBlocking println("unseekable extract degraded: no ffmpeg")
         MediaSource.open(Pipe(readContractBytes(input))).use { source ->
             source.extractFrame(2_000_000L).use { assertEquals(2_000L, it.info.pts, "the frame at 2 s, in milliseconds") }
         }

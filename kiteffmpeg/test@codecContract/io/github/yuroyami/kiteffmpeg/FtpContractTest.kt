@@ -29,7 +29,7 @@ class FtpContractTest {
         val file = readContractBytes(path)
         assertTrue(file.size > 4 * 32 * 1024, "the clip must be larger than FFmpeg's read buffer, it is ${file.size} bytes")
         val expected = MediaSource.open(path).use(::readAndSeek)
-        val control = listenOnLoopback() ?: return println("ftp degraded: cannot listen on the loopback")
+        val control = listenOnLoopback() ?: return skipped("cannot listen on the loopback")
         FtpTestServer(control, checkNotNull(listenOnLoopback()), file).use { server ->
             val read = MediaSource.open(server.url, OPEN_OPTIONS).use(::readAndSeek)
             assertEquals(expected, read, server.transcript)

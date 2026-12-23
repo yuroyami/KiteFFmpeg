@@ -86,7 +86,6 @@ internal class SubtitleDecoderContractTest {
     fun theTimingMatchesWhatFfprobeReports() {
         val path = materialize(PGS, PGS_SHA256)
         val frames = runMediaOracle("ffprobe", listOf("-v", "error", "-show_frames", "-of", "flat", path))
-            ?: return println("subtitle decoder contract degraded: no ffprobe")
         fun field(index: Int, name: String) =
             Regex("""frames\.subtitle\.$index\.$name=(\S+)""").find(frames)?.groupValues?.get(1)
         val subtitles = decodeAll(path)
@@ -102,7 +101,7 @@ internal class SubtitleDecoderContractTest {
         val raw = contractOutputPath("gray").also(paths::add)
         // ffmpeg moves each input's first timestamp to zero, so in its output the subtitle shows
         // from 0 to 1 s, and half a second in is inside it.
-        val drawn = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "color=black:size=1920x1080:duration=3:rate=10",
                 "-i", sup,
@@ -111,7 +110,6 @@ internal class SubtitleDecoderContractTest {
             ),
             raw,
         )
-        if (!drawn) return println("subtitle decoder contract degraded: no ffmpeg")
         val gray = readContractBytes(raw)
         assertEquals(1920 * 1080, gray.size)
         // Only the opaque white pixels show over black, so they are what both answers must agree on.
@@ -129,9 +127,7 @@ internal class SubtitleDecoderContractTest {
     fun aTextSubtitleDecodesToItsText() {
         val srt = materialize(SRT, SRT_SHA256)
         val mkv = contractOutputPath("mkv").also(paths::add)
-        if (!MediaOracle.generate(listOf("-i", srt, "-c:s", "subrip"), mkv)) {
-            return println("subtitle decoder contract degraded: no ffmpeg")
-        }
+        MediaOracle.generate(listOf("-i", srt, "-c:s", "subrip"), mkv)
         val subtitle = decodeAll(mkv).single()
         assertEquals(1_000_000L, subtitle.startMicros)
         assertEquals(2_500_000L, subtitle.endMicros)

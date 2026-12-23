@@ -19,10 +19,9 @@ import kotlin.test.assertTrue
  * An encode keeps what describes the picture and the sound: the colour, the HDR metadata, the
  * shape of a pixel and the exact channel layout.
  *
- * `ffmpeg` writes the fixtures and `ffprobe` reads the outputs, so the test is skipped where there
- * is no command-line oracle, which is an Android device. The HDR source is HEVC from libx265,
+ * `ffmpeg` writes the fixtures and `ffprobe` reads the outputs. The HDR source is HEVC from libx265,
  * which declares its mastering display and content light level only in the bitstream, the way a
- * UHD Blu-ray or a broadcast stream does. A host `ffmpeg` without libx265 skips those cases.
+ * UHD Blu-ray or a broadcast stream does.
  */
 internal class EncodeIdentityContractTest {
     private val paths = mutableListOf<String>()
@@ -61,20 +60,15 @@ internal class EncodeIdentityContractTest {
         )
     }
 
-    /** True when the host `ffmpeg` has [encoder]; false where there is no oracle at all. */
-    private fun oracleHas(encoder: String): Boolean =
-        runMediaOracle("ffmpeg", listOf("-hide_banner", "-encoders"))
-            ?.lineSequence()?.any { line -> line.split(' ').filter { it.isNotEmpty() }.getOrNull(1) == encoder } == true
-
-    /** ffprobe's flat description of the first stream of [kind] in [file], or null without an oracle. */
-    private fun probe(file: String, kind: String, entries: String): Map<String, String>? = runMediaOracle(
+    /** ffprobe's flat description of the first stream of [kind] in [file]. */
+    private fun probe(file: String, kind: String, entries: String): Map<String, String> = runMediaOracle(
         "ffprobe",
         listOf("-v", "error", "-select_streams", "$kind:0", "-show_entries", entries, "-of", "flat", file),
-    )?.lineSequence()
-        ?.mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 } }
-        ?.associate { (key, value) -> key.substringAfter("streams.stream.0.") to value.trim('"') }
+    ).lineSequence()
+        .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 } }
+        .associate { (key, value) -> key.substringAfter("streams.stream.0.") to value.trim('"') }
 
-    private fun videoTags(file: String): Map<String, String>? =
+    private fun videoTags(file: String): Map<String, String> =
         probe(file, "v", "stream=color_range,color_space,color_transfer,color_primaries,sample_aspect_ratio:stream_side_data")
 
     /** The side data fields of the entry whose type is [type], keyed without their list prefix. */
@@ -109,12 +103,11 @@ internal class EncodeIdentityContractTest {
     }
 
     /** Two seconds of HDR10 HEVC whose mastering display and light level live only in the bitstream. */
-    private fun hdrSource(): String? {
-        if (!oracleHas("libx265")) return null
+    private fun hdrSource(): String {
         val output = path("mkv")
         // The colour goes on the frames: ffmpeg takes an encoder's primaries and transfer from its
         // first frame, so the -color_primaries flag alone leaves both unset in the file.
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2",
                 "-vf", "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv",
@@ -123,8 +116,7 @@ internal class EncodeIdentityContractTest {
             ),
             output,
         )
-        if (!written) return null
-        val tags = videoTags(output) ?: return null
+        val tags = videoTags(output)
         assertEquals("bt2020", tags["color_primaries"], "the fixture does not declare its colour, so the test proves nothing: $tags")
         assertEquals("smpte2084", tags["color_transfer"], "the fixture does not declare its colour, so the test proves nothing: $tags")
         return output
@@ -132,7 +124,7 @@ internal class EncodeIdentityContractTest {
 
     @Test
     fun aDecodedHdrFrameCarriesItsMasteringDisplayAndLightLevel() {
-        val input = hdrSource() ?: return println("encode identity contract degraded: no ffmpeg with libx265")
+        val input = hdrSource()
         MediaSource.open(input).use { source ->
             val video = source.primaryVideo!!
             runBlocking {
@@ -143,10 +135,10 @@ internal class EncodeIdentityContractTest {
 
     @Test
     fun anHdrSourceKeepsItsColourAndHdrMetadataThroughAnEncode() {
-        val input = hdrSource() ?: return println("encode identity contract degraded: no ffmpeg with libx265")
+        val input = hdrSource()
         val output = path("mkv")
         runBlocking { Transcoder.transcode(input = input, output = output, spec = MPEG4) }
-        assertHdrWritten(videoTags(output) ?: return)
+        assertHdrWritten(videoTags(output))
         MediaSource.open(output).use { encoded ->
             assertEquals(EXPECTED_HDR, encoded.primaryVideo!!.video!!.hdr, "the container declares the HDR metadata now")
         }
@@ -154,23 +146,23 @@ internal class EncodeIdentityContractTest {
 
     @Test
     fun aRemuxKeepsTheColourAndHdrMetadataOfTheContainer() {
-        val input = hdrSource() ?: return println("encode identity contract degraded: no ffmpeg with libx265")
+        val input = hdrSource()
         // The encode moves the HDR metadata from the bitstream into the container, where a remux
         // has to carry it as stream side data.
         val encoded = path("mkv")
         runBlocking { Transcoder.transcode(input = input, output = encoded, spec = MPEG4) }
         val remuxed = path("mkv")
         runBlocking { Remuxer.remux(input = encoded, output = remuxed) }
-        assertHdrWritten(videoTags(remuxed) ?: return)
+        assertHdrWritten(videoTags(remuxed))
     }
 
     @Test
     fun aFilterThatChangesTheColourDecidesWhatTheOutputDeclares() {
-        val input = hdrSource() ?: return println("encode identity contract degraded: no ffmpeg with libx265")
+        val input = hdrSource()
         val output = path("mkv")
         val filter = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
         runBlocking { Transcoder.transcode(input = input, output = output, spec = MPEG4, videoFilter = filter) }
-        val tags = videoTags(output) ?: return
+        val tags = videoTags(output)
         assertEquals("bt709", tags["color_primaries"], "the filter's colour, not the source's: $tags")
         assertEquals("bt709", tags["color_transfer"], "the filter's colour, not the source's: $tags")
         assertEquals("bt709", tags["color_space"], "the filter's colour, not the source's: $tags")
@@ -178,18 +170,17 @@ internal class EncodeIdentityContractTest {
 
     @Test
     fun aCallerCanDeclareNoColourAndNoHdrMetadata() {
-        val input = hdrSource() ?: return println("encode identity contract degraded: no ffmpeg with libx265")
+        val input = hdrSource()
         val output = path("mkv")
         val bare = MPEG4.copy(color = ColorInfo.Unspecified, hdr = HdrMetadata())
         runBlocking { Transcoder.transcode(input = input, output = output, spec = bare) }
-        val tags = videoTags(output) ?: return
+        val tags = videoTags(output)
         assertEquals(null, tags["color_transfer"]?.takeUnless { it == "unknown" }, "no transfer was asked for: $tags")
         assertNull(sideData(tags, "Mastering display metadata"), "no mastering display was asked for: $tags")
     }
 
     @Test
     fun aMediaSinkWritesTheColourAndHdrMetadataItIsGiven() {
-        if (!oracleHas("mpeg4")) return println("encode identity contract degraded: no ffmpeg")
         val output = path("mkv")
         val spec = MPEG4.copy(
             color = ColorInfo(
@@ -210,44 +201,44 @@ internal class EncodeIdentityContractTest {
                 )
             }
         }
-        assertHdrWritten(videoTags(output) ?: return)
+        assertHdrWritten(videoTags(output))
     }
 
     /** Two seconds of mpeg4 video whose pixels are 4:3 wide, in Matroska. */
-    private fun anamorphicSource(): String? {
+    private fun anamorphicSource(): String {
         val output = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2,setsar=4/3", "-c:v", "mpeg4"),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     @Test
     fun anEncodeKeepsTheShapeOfAPixel() {
-        val input = anamorphicSource() ?: return println("encode identity contract degraded: no ffmpeg")
+        val input = anamorphicSource()
         val output = path("mkv")
         runBlocking { Transcoder.transcode(input = input, output = output, spec = MPEG4) }
-        assertEquals("4:3", videoTags(output)?.get("sample_aspect_ratio") ?: return)
+        assertEquals("4:3", videoTags(output)["sample_aspect_ratio"])
     }
 
     @Test
     fun aFilterThatReshapesThePixelsDecidesTheOutputsShape() {
-        val input = anamorphicSource() ?: return println("encode identity contract degraded: no ffmpeg")
+        val input = anamorphicSource()
         val output = path("mkv")
         // Half the width at the same display shape: each pixel becomes twice as wide, 8:3.
         runBlocking {
             Transcoder.transcode(input = input, output = output, spec = MPEG4.copy(width = 80), videoFilter = "scale=80:120")
         }
-        assertEquals("8:3", videoTags(output)?.get("sample_aspect_ratio") ?: return)
+        assertEquals("8:3", videoTags(output)["sample_aspect_ratio"])
     }
 
     @Test
     fun aRemuxKeepsTheShapeOfAPixel() {
-        val input = anamorphicSource() ?: return println("encode identity contract degraded: no ffmpeg")
+        val input = anamorphicSource()
         val output = path("mkv")
         runBlocking { Remuxer.remux(input = input, output = output) }
-        assertEquals("4:3", videoTags(output)?.get("sample_aspect_ratio") ?: return)
+        assertEquals("4:3", videoTags(output)["sample_aspect_ratio"])
     }
 
     /**
@@ -255,9 +246,9 @@ internal class EncodeIdentityContractTest {
      * a side layout survives only if it is carried. WAV, because its header records which speaker
      * each channel belongs to and Matroska's does not.
      */
-    private fun sideSurroundSource(): String? {
+    private fun sideSurroundSource(): String {
         val output = path("wav")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
                 "-af", "pan=FL+FR+FC+LFE+SL+SR|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0",
@@ -265,14 +256,14 @@ internal class EncodeIdentityContractTest {
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
-    private fun layoutOf(file: String): String? = probe(file, "a", "stream=channel_layout")?.get("channel_layout")
+    private fun layoutOf(file: String): String? = probe(file, "a", "stream=channel_layout")["channel_layout"]
 
     @Test
     fun anEncodeKeepsTheExactChannelLayout() {
-        val input = sideSurroundSource() ?: return println("encode identity contract degraded: no ffmpeg")
+        val input = sideSurroundSource()
         assertEquals("5.1(side)", layoutOf(input) ?: return)
         val output = path("wav")
         val spec = AudioEncoderSpec(codec = CodecId.PcmS16, sampleRate = 44_100, channels = 6)
@@ -282,7 +273,7 @@ internal class EncodeIdentityContractTest {
 
     @Test
     fun aDeclaredChannelLayoutWinsOverTheSources() {
-        val input = sideSurroundSource() ?: return println("encode identity contract degraded: no ffmpeg")
+        val input = sideSurroundSource()
         val output = path("wav")
         val back51 = 0x3FL
         val spec = AudioEncoderSpec(codec = CodecId.PcmS16, sampleRate = 44_100, channels = 6, channelLayoutMask = back51)

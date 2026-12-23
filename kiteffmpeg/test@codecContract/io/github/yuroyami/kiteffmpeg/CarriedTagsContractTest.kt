@@ -17,10 +17,10 @@ internal class CarriedTagsContractTest {
         paths.clear()
     }
 
-    /** A second of picture and of sound with tags on the file and on both tracks, or null without an oracle. */
-    private fun film(vararg video: String): String? {
+    /** A second of picture and of sound with tags on the file and on both tracks. */
+    private fun film(vararg video: String): String {
         val output = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1") +
                 (if (video.isEmpty()) listOf("-c:v", "mpeg4") else video.toList()) +
                 listOf(
@@ -33,8 +33,7 @@ internal class CarriedTagsContractTest {
                 ),
             output,
         )
-        if (!written) println("carried tags contract degraded: no ffmpeg")
-        return output.takeIf { written }
+        return output
     }
 
     private fun Map<String, String>.lower(): Map<String, String> = mapKeys { it.key.lowercase() }
@@ -47,7 +46,7 @@ internal class CarriedTagsContractTest {
 
     @Test
     fun aRemuxKeepsTheTagsOfTheFileAndChangesTheOnesItIsGiven() {
-        val film = film() ?: return
+        val film = film()
         val plain = path("mkv")
         val changed = path("mkv")
         runBlocking {
@@ -61,7 +60,7 @@ internal class CarriedTagsContractTest {
 
     @Test
     fun aTranscodeKeepsTheTagsOfTheFileAndOfATrackThatIsEncodedAgain() {
-        val film = film() ?: return
+        val film = film()
         val output = path("mkv")
         runBlocking { Transcoder.transcode(film, output, videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Flac)) }
         assertEquals(listOf("Old", "Band", "Songs", "2001", null, null), named.map { fileTags(output)[it] })
@@ -75,7 +74,7 @@ internal class CarriedTagsContractTest {
 
     @Test
     fun theSpecsNameTheirTracks() {
-        val film = film() ?: return
+        val film = film()
         val output = path("mkv")
         val spec = AudioEncoderSpec(CodecId.Flac, language = "fre", title = "", disposition = Disposition(dub = true))
         runBlocking {
@@ -95,7 +94,7 @@ internal class CarriedTagsContractTest {
     fun aPictureThatIsEncodedAgainKeepsItsFieldOrder() {
         for ((flags, order) in listOf("+ildct+ilme" to FieldOrder.TopFirst, "0" to FieldOrder.Progressive)) {
             val filter = if (order == FieldOrder.Progressive) "null" else "setfield=tff"
-            val film = film("-c:v", "mpeg2video", "-flags:v", flags, "-vf", filter) ?: return
+            val film = film("-c:v", "mpeg2video", "-flags:v", flags, "-vf", filter)
             val output = path("mkv")
             runBlocking { Transcoder.transcode(film, output, spec = TranscodeFixtures.videoSpec(Rational(25, 1))) }
             assertEquals(order, MediaSource.open(output).use { it.primaryVideo!!.video!!.fieldOrder }, "from $flags")

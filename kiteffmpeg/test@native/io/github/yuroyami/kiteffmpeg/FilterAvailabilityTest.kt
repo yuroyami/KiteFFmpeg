@@ -23,10 +23,9 @@ import kotlin.test.assertTrue
  * reading whatever it said, which is a parse error about a string rather than an answer about a
  * filter. The chain knows its own filter names, and [FFmpeg.hasFilter] is one call each.
  *
- * transpose and drawbox stand in for a missing filter. They joined the recipe after 0.3.0 (#77), so
- * the released trees that the Linux and Windows jobs link lack them, while a tree baked from the
- * current recipe carries them. Each test holds either way, and the logic itself is pinned against a
- * supplied predicate in FilterAvailabilityLogicTest.
+ * Every tree carries each filter that a typed step names, so the missing ones here are taken away
+ * from the answer of the build ([hasAllBut]), or are a raw name that no FFmpeg has. No change of the
+ * recipe can turn a refusal into a test that proves nothing.
  */
 class FilterAvailabilityTest {
 
@@ -38,17 +37,8 @@ class FilterAvailabilityTest {
             drawBox(0, 0, 8, 8)
             transpose(QuarterTurn.CounterClockwise)
         }
-        val missing = chain.missingFilters()
-        // scale is in every recipe this project builds.
-        assertTrue("scale" !in missing, "scale is compiled in, so it cannot be missing: $missing")
-        assertEquals(
-            missing.distinct(),
-            missing,
-            "a chain naming one filter twice must report it once: $missing",
-        )
-        for (name in missing) {
-            assertTrue(!FFmpeg.hasFilter(name), "$name was reported missing but the build has it")
-        }
+        assertEquals(listOf("transpose", "drawbox"), chain.missingFilters(hasAllBut("transpose", "drawbox")))
+        assertEquals(emptyList(), chain.missingFilters())
     }
 
     @Test
@@ -63,16 +53,15 @@ class FilterAvailabilityTest {
         val chain = videoFilters {
             transpose(QuarterTurn.Clockwise)
             scale(320, 240)
+            drawBox(0, 0, 8, 8)
         }
-        val missing = chain.missingFilters()
-        if (missing.isEmpty()) return // this build carries them; nothing to refuse
-
-        val failure = assertFailsWith<FFmpegException> { chain.requireAvailable() }
+        chain.requireAvailable()
+        val failure = assertFailsWith<FFmpegException> { chain.requireAvailable(hasAllBut("transpose", "drawbox")) }
         assertTrue(
             failure.error is FFmpegError.FilterNotFound,
             "a missing filter is FilterNotFound, not ${failure.error::class.simpleName}",
         )
-        for (name in missing) {
+        for (name in listOf("transpose", "drawbox")) {
             assertTrue(
                 name in failure.message.orEmpty(),
                 "the refusal must name $name; it said ${failure.message}",
@@ -81,13 +70,11 @@ class FilterAvailabilityTest {
     }
 
     @Test
-    fun `building from a chain refuses before FFmpeg is asked to parse anything`() {
+    fun `building from a chain with a filter that no build has is refused typed`() {
         val chain = videoFilters {
-            transpose(QuarterTurn.Clockwise)
+            raw(NO_FILTER)
             scale(320, 240)
         }
-        if (chain.missingFilters().isEmpty()) return
-
         val failure = assertFailsWith<FFmpegException> {
             FilterGraph.buildVideo(
                 chain,
@@ -100,7 +87,7 @@ class FilterAvailabilityTest {
         }
         assertTrue(
             failure.error is FFmpegError.FilterNotFound,
-            "the chain overload must refuse on availability, got ${failure.error::class.simpleName}",
+            "an unknown filter is FilterNotFound, not ${failure.error::class.simpleName}",
         )
     }
 
@@ -181,6 +168,15 @@ class FilterAvailabilityTest {
     }
 
     private companion object {
+        /** A name that no FFmpeg has. */
+        const val NO_FILTER = "kite_no_filter"
+
+        /** The answers of the linked build, as if it lacked [names]. Each of them must be in the build. */
+        fun hasAllBut(vararg names: String): (String) -> Boolean {
+            for (name in names) assertTrue(FFmpeg.hasFilter(name), "this build does not carry $name")
+            return { it !in names && FFmpeg.hasFilter(it) }
+        }
+
         const val SIZE = 64
         const val FRAMES = 6
         const val DARK = 40

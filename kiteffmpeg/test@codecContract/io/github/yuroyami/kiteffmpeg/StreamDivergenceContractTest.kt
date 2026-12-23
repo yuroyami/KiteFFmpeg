@@ -42,19 +42,29 @@ class StreamDivergenceContractTest : ContractFiles() {
         }
     }
 
+    /**
+     * The container declares stereo, and from the seek on every frame has six channels. A recorder
+     * that compared every frame would report that once per frame, and one mislabelled stream would
+     * read as thousands of entries.
+     */
     @Test
-    fun theComparisonRunsOncePerStreamAndNotOncePerFrame() {
-        // Not a performance assertion, a correctness one: a recorder that compared every frame
-        // would append the same disagreement once per frame and a caller reading the list would
-        // see one mislabelled stream as thousands of entries.
-        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
-        MediaSource.open(path).use { source ->
-            val frames = runBlocking { source.decodeStreams(source.streams).take(20).toList() }
-            frames.forEach { it.close() }
-            assertTrue(
-                source.streamDivergences.size <= source.streams.size * DivergentField.entries.size,
-                "there cannot be more rows than fields across the streams: ${source.streamDivergences}",
-            )
+    fun aMislabelledStreamIsReportedOnceAndNotOncePerFrame() {
+        val parts = listOf("stereo", "5.1(side)").map { layout ->
+            contractOutput("ac3").also {
+                MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=frequency=440:duration=4:sample_rate=48000", "-af", "aformat=channel_layouts=$layout", "-c:a", "ac3"), it)
+            }
+        }
+        val joined = contractOutput("ac3")
+        MediaOracle.generate(listOf("-i", "concat:${parts[0]}|${parts[1]}", "-c", "copy"), joined)
+        MediaSource.open(joined).use { source ->
+            val stream = source.streams.single()
+            assertEquals(2, stream.audio?.channels, "the declaration comes from the first part")
+            val channels = runBlocking {
+                source.seekMicros(6_000_000L)
+                source.decodeStreams(listOf(stream)).take(20).toList().map { frame -> frame.use { it.info.channelCount } }
+            }
+            assertEquals(List(20) { 6 }, channels, "every decoded frame contradicts the container")
+            assertEquals(listOf(StreamDivergence(stream.index, DivergentField.Channels, "2", "6")), source.streamDivergences)
         }
     }
 

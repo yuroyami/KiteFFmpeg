@@ -25,7 +25,7 @@ class WebModuleAddressTest {
     /** False, after saying so, without a page or without the linked module beside it. */
     private fun pageServesTheModule(): Boolean {
         if (pageModule() != null) return true
-        println("skipped: no page serves a linked kite.mjs")
+        skipped("no page serves a linked kite.mjs")
         return false
     }
 

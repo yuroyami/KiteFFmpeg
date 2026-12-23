@@ -29,16 +29,16 @@ class CodecThreadsContractTest {
     fun cleanup() = paths.forEach(::deleteContractPath)
 
     private fun clip(): String? {
-        if (runningThreadNames() == null) return null.also { println("thread contract skipped: this system does not name its threads") }
+        if (runningThreadNames() == null) return null.also { skipped("this system does not name its threads") }
         val out = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=4", "-pix_fmt", "yuv420p",
                 "-c:v", "libx264", "-preset", "ultrafast",
             ),
             out,
         )
-        return if (made) out else null.also { println("thread contract skipped: no libx264") }
+        return out
     }
 
     private fun decoderThreads(): Int = runningThreadNames().orEmpty().count { it.startsWith("av:h264:df") }
@@ -108,7 +108,7 @@ class CodecThreadsContractTest {
 
     @Test
     fun anEncoderRunsOnTheThreadsItIsGiven() {
-        if (runningThreadNames() == null) return println("thread contract skipped: this system does not name its threads")
+        if (runningThreadNames() == null) return skipped("this system does not name its threads")
         // The calling thread does one share of the work, so three threads start two.
         assertEquals(2, threadsOfAnEncoder(emptyMap(), threadCount = 3))
         assertEquals(0, threadsOfAnEncoder(emptyMap(), threadCount = 1))

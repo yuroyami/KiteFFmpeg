@@ -75,7 +75,7 @@ class EncoderTuningContractTest {
 
     @Test
     fun aValueThatThisBuildDoesNotKnowIsRefused() {
-        if (!FFmpeg.hasEncoder("libvpx-vp9")) return println("encoder tuning contract degraded: no libvpx")
+        if (!FFmpeg.hasEncoder("libvpx-vp9")) return skipped("no libvpx-vp9 encoder in this build")
         val refused = assertFailsWith<IllegalArgumentException> { VideoEncoderTuning(tune = "film").compile(EncoderId.LibVpxVp9) }
         assertTrue("psnr" in refused.message.orEmpty() || "tune=film" in refused.message.orEmpty(), refused.message)
         assertEquals(mapOf("tune" to "ssim"), VideoEncoderTuning(tune = "ssim").compile(EncoderId.LibVpxVp9))

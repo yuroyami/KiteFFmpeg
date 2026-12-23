@@ -95,7 +95,7 @@ class NestedByteRangeContractTest {
     @Test
     fun eachRangedOpenCarriesItsRangeAndTheBytesAreTheSame() {
         val opener = RangeOpener()
-        val read = readPcm(opener) ?: return println("nested byte range degraded: no trust_io_open patch")
+        val read = readPcm(opener) ?: return skipped("the linked FFmpeg lacks the trust_io_open patch")
         assertEquals(expectedRanges, opener.ranges)
         assertEquals(emptyList(), opener.plainOpens, "a ranged URL reached open(url)")
         assertContentEquals(pcm, read)
@@ -108,7 +108,7 @@ class NestedByteRangeContractTest {
             opens += asked
             if (asked == url) SyncBytes(file) else null
         }
-        val read = readPcm(opener) ?: return println("nested byte range degraded: no trust_io_open patch")
+        val read = readPcm(opener) ?: return skipped("the linked FFmpeg lacks the trust_io_open patch")
         assertEquals(List(3) { url }, opens)
         assertContentEquals(pcm, read)
     }
@@ -150,7 +150,7 @@ class NestedByteRangeContractTest {
                 }
                 out
             }
-        } ?: return@runTest println("nested byte range degraded: no trust_io_open patch")
+        } ?: return@runTest skipped("the linked FFmpeg lacks the trust_io_open patch")
         assertEquals(expectedRanges, ranges)
         assertContentEquals(pcm, read)
     }

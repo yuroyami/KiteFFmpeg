@@ -15,8 +15,7 @@ import kotlin.test.assertEquals
  * such a tag and Matroska wrote it where a code belongs; they now write the code of the language
  * it names. Matroska also writes the whole tag as `LanguageBCP47`, and MP4 as `elng` where the tag
  * says more than the code, and each reader now prefers the tag to the code. `ffmpeg` writes the
- * fixture, whose Matroska `Language` elements it fills with the tags as they are, so the test is
- * skipped where there is no command-line oracle, which is an Android device.
+ * fixture, whose Matroska `Language` elements it fills with the tags as they are.
  */
 internal class LanguageTagContractTest {
     private val paths = mutableListOf<String>()
@@ -29,10 +28,10 @@ internal class LanguageTagContractTest {
         paths.clear()
     }
 
-    /** Three AAC tracks tagged `pt-BR`, `en` and `zh-Hant`, or null without an oracle. */
-    private fun source(): String? {
+    /** Three AAC tracks tagged `pt-BR`, `en` and `zh-Hant`. */
+    private fun source(): String {
         val output = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
                 "-f", "lavfi", "-i", "sine=frequency=880:duration=1",
@@ -44,14 +43,14 @@ internal class LanguageTagContractTest {
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     private fun languages(file: String): List<String?> =
         MediaSource.open(file).use { source -> source.streams.map { it.language } }
 
     private fun remuxed(extension: String, expected: List<String?>) {
-        val input = source() ?: return println("language tag contract degraded: no ffmpeg")
+        val input = source()
         assertEquals(listOf("pt-BR", "en", "zh-Hant"), languages(input), "the fixture lacks its tags, so the test proves nothing")
         val output = path(extension)
         runBlocking { Remuxer.remux(input = input, output = output) }

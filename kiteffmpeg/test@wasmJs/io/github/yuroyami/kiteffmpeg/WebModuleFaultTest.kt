@@ -115,7 +115,7 @@ class WebModuleFaultTest {
     fun aRuntimeWhoseModuleTrapsClosesAndLeavesTheDispatcherRunning() = runTest {
         val url = asyncModuleUrl("kite-asyncify.mjs") ?: run {
             check(!asyncModulesRequired()) { "no kite-asyncify.mjs is linked" }
-            println("skipped: no linked asynchronous modules, so no real module traps")
+            skipped("no linked asynchronous modules")
             return@runTest
         }
         withContext(Dispatchers.Default) {

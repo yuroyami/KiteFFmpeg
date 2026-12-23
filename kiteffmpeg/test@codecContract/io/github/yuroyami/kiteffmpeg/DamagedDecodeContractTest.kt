@@ -17,16 +17,13 @@ class DamagedDecodeContractTest {
     @AfterTest
     fun cleanup() = paths.forEach(::deleteContractPath)
 
-    private fun clip(extension: String, vararg arguments: String): ByteArray? {
+    private fun clip(extension: String, vararg arguments: String): ByteArray {
         val path = contractOutputPath(extension).also(paths::add)
-        if (!MediaOracle.generate(arguments.toList(), path)) {
-            println("damaged decode contract degraded: no ffmpeg for ${arguments.toList()}")
-            return null
-        }
+        MediaOracle.generate(arguments.toList(), path)
         return readContractBytes(path)
     }
 
-    private fun video(extension: String, encoder: String, vararg options: String): ByteArray? = clip(
+    private fun video(extension: String, encoder: String, vararg options: String): ByteArray = clip(
         extension, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=4", "-pix_fmt", "yuv420p",
         "-c:v", encoder, "-g", "50", "-bf", "0", *options,
     )
@@ -34,14 +31,14 @@ class DamagedDecodeContractTest {
     /** The decoder holds the last pictures, and gives them out behind the damaged one (#376). */
     @Test
     fun onlyTheDamagedPictureIsMissingAtTheEnd() {
-        val bytes = video("mp4", "libx264") ?: return
+        val bytes = video("mp4", "libx264")
         val (at, size) = packetPlaces(bytes, MediaType.Video).let { it[it.size - 4] }
         bytes.fill(0xFF.toByte(), at, at + size)
         for ((name, decode) in everyDecode) assertEquals(Decoded(99, 1), decode(bytes, CorruptData.Skip), name)
     }
 
     /** Twenty seconds of sound in MPEG-TS, 625 frames. */
-    private fun sound(encoder: String): ByteArray? =
+    private fun sound(encoder: String): ByteArray =
         clip("ts", "-f", "lavfi", "-i", "anoisesrc=d=20:c=pink:r=48000", "-ac", "2", "-c:a", encoder, "-b:a", "384k")
 
     /** Where the transport packets of [pid] with a payload and no start of a PES packet lie in [media]. */
@@ -61,7 +58,7 @@ class DamagedDecodeContractTest {
     @Test
     fun aLostPacketOfSoundCostsAFrameAndNotTheDecode() {
         for (encoder in listOf("ac3", "eac3")) {
-            val whole = sound(encoder) ?: continue
+            val whole = sound(encoder)
             val places = inside(whole, 0x100)
             val expected = decodedByFlow(whole)
             assertEquals(0, expected.damaged, "$encoder, untouched")
@@ -79,7 +76,7 @@ class DamagedDecodeContractTest {
 
     @Test
     fun aLostPacketOfSoundFailsAsDamageUnderFail() {
-        val whole = sound("ac3") ?: return
+        val whole = sound("ac3")
         val places = inside(whole, 0x100)
         val damaged = without(whole, listOf(places[places.size / 2]))
         for ((name, decode) in everyDecode) {
@@ -90,7 +87,7 @@ class DamagedDecodeContractTest {
 
     @Test
     fun aTranscodeOfARecordingWithLostSoundFinishes() {
-        val whole = sound("ac3") ?: return
+        val whole = sound("ac3")
         val places = inside(whole, 0x100)
         val damaged = without(whole, (1..5).map { places[places.size * it / 6] })
         val written = materializeContractMedia(damaged, sha256Hex(damaged)).also(paths::add)
@@ -123,8 +120,8 @@ class DamagedDecodeContractTest {
 
     /** The clips whose damage FFmpeg conceals: name, whole and damaged (#330). */
     private fun concealed(): List<Triple<String, ByteArray, ByteArray>> = buildList {
-        for (encoder in listOf("libx264", "mpeg2video")) video("mp4", encoder)?.let { add(Triple(encoder, it, overwritten(it))) }
-        video("ts", "libx264")?.let { whole ->
+        for (encoder in listOf("libx264", "mpeg2video")) video("mp4", encoder).let { add(Triple(encoder, it, overwritten(it))) }
+        video("ts", "libx264").let { whole ->
             val places = inside(whole, 0x100)
             add(Triple("libx264 in MPEG-TS", whole, without(whole, places.subList(places.size / 2, places.size / 2 + 3))))
         }
@@ -181,7 +178,7 @@ class DamagedDecodeContractTest {
             val media = clip(
                 extension, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=4", "-pix_fmt", "yuv420p",
                 "-c:v", encoder, *options.toTypedArray(),
-            ) ?: continue
+            )
             for (policy in CorruptData.entries) for (threads in listOf(1, 0)) MediaSource.open(SyncBytes(media)).use { source ->
                 val video = checkNotNull(source.primaryVideo)
                 source.openDecoder(video, threadCount = threads, corruptData = policy).use { decoder ->
@@ -251,7 +248,7 @@ class DamagedDecodeContractTest {
     /** Every way to extract a frame follows the choice of the source, and adds to its count (#457). */
     @Test
     fun everyExtractionFollowsTheChoiceOfItsSource() {
-        val whole = video("mp4", "libx264") ?: return
+        val whole = video("mp4", "libx264")
         val (at, size) = packetPlaces(whole, MediaType.Video)[40]
         val broken = whole.copyOf().also { it.fill(0xFF.toByte(), at, at + size) }
         for ((name, extract) in everyExtraction) {
@@ -270,7 +267,7 @@ class DamagedDecodeContractTest {
     /** The flow wrote the count from before the reset back at its next packet (#457). */
     @Test
     fun aResetDuringAFlowForgetsTheDamageBeforeIt() {
-        val media = video("mp4", "libx264") ?: return
+        val media = video("mp4", "libx264")
         val places = packetPlaces(media, MediaType.Video)
         for (index in listOf(5, 9, 95)) places[index].let { (at, size) -> media.fill(0xFF.toByte(), at, at + size) }
         val (before, after) = runBlocking {

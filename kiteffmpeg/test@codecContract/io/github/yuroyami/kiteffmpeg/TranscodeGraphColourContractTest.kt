@@ -22,9 +22,9 @@ class TranscodeGraphColourContractTest {
         paths.clear()
     }
 
-    private fun clip(matrix: String, codecMatrix: String, range: String): String? {
+    private fun clip(matrix: String, codecMatrix: String, range: String): String {
         val out = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=10:duration=1",
                 "-vf", "scale=out_color_matrix=$matrix:out_range=$range",
@@ -32,11 +32,11 @@ class TranscodeGraphColourContractTest {
             ),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     private fun aSameSizeScaleKeepsTheFrames(matrix: String, codecMatrix: String, range: String, expected: ColorMatrix) {
-        val input = clip(matrix, codecMatrix, range) ?: return println("graph colour contract degraded: no ffmpeg")
+        val input = clip(matrix, codecMatrix, range)
         MediaSource.open(input).use { source ->
             val video = checkNotNull(source.primaryVideo)
             transcodeVideoGraph("scale=320:240", video).use { graph ->

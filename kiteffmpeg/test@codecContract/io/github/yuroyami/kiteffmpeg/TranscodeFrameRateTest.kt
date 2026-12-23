@@ -47,11 +47,10 @@ internal class TranscodeFrameRateTest {
         }
         val shown = TranscodeFixtures.decodedFrameIndices(output)
         assertEquals(expectedCount, shown.size, "frames in the output at $rate fps: $shown")
-        MediaOracle.videoFrameCount(output)?.let { assertEquals(expectedCount, it, "frames ffprobe counts in the output") }
+        assertEquals(expectedCount, MediaOracle.videoFrameCount(output), "frames ffprobe counts in the output")
         val reference = path("mkv")
-        if (MediaOracle.reference(input, listOf("-vf", "fps=$rate", "-c:v", "mpeg4", "-q:v", "2"), reference)) {
-            assertEquals(TranscodeFixtures.decodedFrameIndices(reference), shown, "the input frames ffmpeg's fps filter shows")
-        }
+        MediaOracle.reference(input, listOf("-vf", "fps=$rate", "-c:v", "mpeg4", "-q:v", "2"), reference)
+        assertEquals(TranscodeFixtures.decodedFrameIndices(reference), shown, "the input frames ffmpeg's fps filter shows")
         // Matroska stores milliseconds, so each time is within half of one of the exact tick.
         val times = TranscodeFixtures.decodedFrameTimes(output)
         val tick = 1_000_000.0 * rate.den / rate.num
@@ -111,10 +110,8 @@ internal class TranscodeFrameRateTest {
         }
         val shown = TranscodeFixtures.decodedFrameIndices(output)
         val reference = path("mkv")
-        if (
-            MediaOracle.ffmpegAtLeast(7, 1) &&
+        if (MediaOracle.ffmpegAtLeast(7, 1)) {
             MediaOracle.reference(input, listOf("-vf", "fps=25", "-c:v", "mpeg4", "-q:v", "2"), reference)
-        ) {
             assertEquals(TranscodeFixtures.decodedFrameIndices(reference), shown, "the input frames ffmpeg's fps filter shows")
         }
         // Tick 0 is 0 to 40 ms: the frame at 10 ms replaces the one at 0 ms. The gap after 70 ms
@@ -174,7 +171,7 @@ internal class TranscodeFrameRateTest {
             }
         }
         assertIs<FFmpegError.InvalidArgument>(refusal.error, refusal.message)
-        assertTrue(refusal.message?.contains("tick") == true, "the refusal says why: ${refusal.message}")
+        assertTrue(refusal.message.contains("tick"), "the refusal says why: ${refusal.message}")
     }
 
     private class EnoughFrames : RuntimeException("the test has seen enough frames")

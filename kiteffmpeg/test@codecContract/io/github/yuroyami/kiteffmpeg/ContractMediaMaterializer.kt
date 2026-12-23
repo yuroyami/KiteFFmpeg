@@ -15,7 +15,7 @@ internal expect fun deleteContractPath(path: String)
 /** Write the stable transcript when this platform's gate configured an output path. */
 internal expect fun writeContractTranscript(text: String)
 
-/** JNI arms expose their exact token ledger; the pointer-owning native arm has no token table. */
+/** What holds native memory now: every handle on the JVM, and the owned frames and packets on native. */
 internal expect fun contractLiveHandleCount(): Long
 
 /** A named pipe the test feeds itself, so it decides when an input's reads can progress. */

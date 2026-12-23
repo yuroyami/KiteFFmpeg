@@ -32,11 +32,11 @@ internal class EncodedVideoTailContractTest {
         val expected = frames * 1_000_000L * rate.den / rate.num
         val at = "$frames frames at $rate fps in $extension"
         assertEquals((0 until frames).toList(), TranscodeFixtures.decodedFrameIndices(output), "$at: the frames decoded")
-        MediaOracle.videoFrameCount(output)?.let { assertEquals(frames, it, "$at: the frames ffprobe decodes") }
+        assertEquals(frames, MediaOracle.videoFrameCount(output), "$at: the frames ffprobe decodes")
         val length = MediaSource.open(output).use { checkNotNull(it.durationMicros) { "$at: no duration" } }
         // Matroska keeps milliseconds, and a container's time base can round a tick by one unit.
         assertTrue(abs(length - expected) <= 1_000L, "$at: lasts $length us, expected $expected")
-        MediaOracle.durationMicros(output)?.let {
+        MediaOracle.durationMicros(output).let {
             assertTrue(abs(it - expected) <= 1_000L, "$at: ffprobe reads $it us, expected $expected")
         }
     }

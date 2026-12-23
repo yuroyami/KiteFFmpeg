@@ -6,12 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * A text subtitle track can be written to its own file (#86).
- *
- * This is a macOS test for the same reason as [EditingFiltersTest]: only the macOS CI job bakes its
- * FFmpeg tree from the current recipe.
- */
+/** A text subtitle track can be written to its own file (#86). */
 class SubtitleWritingTest {
     private val paths = mutableListOf<String>()
 
@@ -32,9 +27,7 @@ class SubtitleWritingTest {
     fun aSubRipTrackInMatroskaRemuxesToAnSrtFileWithTheSameCues() = runTest {
         val srt = materializeContractMedia(CUE, sha256Hex(CUE)).also(paths::add)
         val mkv = contractOutputPath("mkv").also(paths::add)
-        if (!MediaOracle.generate(listOf("-i", srt, "-c:s", "subrip"), mkv)) {
-            return@runTest println("subtitle writing degraded: no ffmpeg")
-        }
+        MediaOracle.generate(listOf("-i", srt, "-c:s", "subrip"), mkv)
         val written = contractOutputPath("srt").also(paths::add)
         Remuxer.remux(mkv, written)
         val text = readContractBytes(written).decodeToString()

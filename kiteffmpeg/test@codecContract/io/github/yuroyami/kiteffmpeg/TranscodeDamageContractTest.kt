@@ -102,7 +102,7 @@ class TranscodeDamageContractTest {
 
     @Test
     fun aDamagedSubtitleCueIsInTheCount(): Unit = runBlocking {
-        if (!FFmpeg.hasEncoder("subrip")) return@runBlocking println("subtitle damage degraded: this build has no subrip encoder")
+        if (!FFmpeg.hasEncoder("subrip")) return@runBlocking skipped("no subrip encoder in this build")
         val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nCaf?\n\n".encodeToByteArray()
         srt[srt.indexOf('?'.code.toByte())] = 0xE9.toByte()
         var last: TranscodeProgress? = null

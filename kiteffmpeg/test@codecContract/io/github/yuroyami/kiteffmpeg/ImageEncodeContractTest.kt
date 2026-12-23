@@ -83,13 +83,13 @@ class ImageEncodeContractTest {
     }
 
     /** A 640x360 clip, red over blue, stored on its side: a quarter turn to the left puts it upright. */
-    private fun clipOnItsSide(): String? {
+    private fun clipOnItsSide(): String {
         val plain = contractOutputPath("mp4").also(paths::add)
         val halves = "color=red:s=640x180:r=5:d=1[a];color=blue:s=640x180:r=5:d=1[b];[a][b]vstack"
         val source = listOf("-f", "lavfi", "-i", halves, "-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p")
-        if (!MediaOracle.generate(source, plain)) return null
+        MediaOracle.generate(source, plain)
         val turned = contractOutputPath("mp4").also(paths::add)
-        return turned.takeIf { MediaOracle.generate(listOf("-display_rotation", "90", "-i", plain, "-c", "copy"), it) }
+        return turned.also { MediaOracle.generate(listOf("-display_rotation", "90", "-i", plain, "-c", "copy"), it) }
     }
 
     private fun <T> firstFrameOf(path: String, read: (Frame) -> T): T = MediaSource.open(path).use { source ->
@@ -98,7 +98,7 @@ class ImageEncodeContractTest {
 
     @Test
     fun aThumbnailIsSmallAndUpright() {
-        val clip = clipOnItsSide() ?: return println("image contract degraded: no ffmpeg")
+        val clip = clipOnItsSide()
         val jpeg = firstFrameOf(clip) { it.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 160)) }
         decoded(jpeg) { frame ->
             assertEquals(160 to 284, frame.info.width to frame.info.height)

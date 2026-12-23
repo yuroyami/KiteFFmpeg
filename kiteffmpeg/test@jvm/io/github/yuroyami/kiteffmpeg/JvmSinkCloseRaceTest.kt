@@ -5,10 +5,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -41,22 +44,13 @@ class JvmSinkCloseRaceTest {
 
     private fun sinkWithFrames(file: File): MediaSink {
         val sink = MediaSink.open(file.absolutePath)
-        val enc = sink.addVideoEncoder(
-            VideoEncoderSpec(
-                codec = CodecId("mpeg4"),
-                width = 64, height = 64,
-                frameRate = Rational(25, 1),
-                bitrateBps = 400_000,
-            ),
-        )
-        runBlocking {
-            enc.drive(
-                (0 until 50).asFlow().map { i ->
-                    Frame.ofVideo(yuv(64, 64, i), 64, 64, PixelFormat.Yuv420p, i * 40_000L)
-                },
-            )
-        }
+        val enc = sink.addVideoEncoder(SPEC)
+        runBlocking { enc.drive(frames()) }
         return sink
+    }
+
+    private fun frames() = (0 until 50).asFlow().map { i ->
+        Frame.ofVideo(yuv(64, 64, i), 64, 64, PixelFormat.Yuv420p, i * 40_000L)
     }
 
     @Test
@@ -86,24 +80,44 @@ class JvmSinkCloseRaceTest {
         }
     }
 
+    /** The close flushes each encoder under that encoder's lock, so a test that holds it holds the close there. */
     @Test
     fun `adding an encoder after a close began is refused, never leaked`() {
         val file = tmp("add-during-close")
-        val sink = sinkWithFrames(file)
-        sink.close()
-        val refusal = runCatching {
-            sink.addVideoEncoder(
-                VideoEncoderSpec(
-                    codec = CodecId("mpeg4"),
-                    width = 64, height = 64,
-                    frameRate = Rational(25, 1),
-                    bitrateBps = 400_000,
-                ),
-            )
-        }.exceptionOrNull()
-        assertTrue(
-            refusal is IllegalStateException,
-            "an add after close must refuse typed, got $refusal",
+        val sink = MediaSink.open(file.absolutePath)
+        val encoder = sink.addVideoEncoder(SPEC)
+        runBlocking { encoder.drive(frames()) }
+        val failure = AtomicReference<Throwable>()
+        val closer = synchronized(encoder.core.lock) {
+            thread {
+                try {
+                    sink.close()
+                } catch (thrown: Throwable) {
+                    failure.set(thrown)
+                }
+            }.also { closer ->
+                val limit = System.nanoTime() + 10_000_000_000
+                while (closer.state != Thread.State.BLOCKED && closer.state != Thread.State.WAITING) {
+                    check(closer.isAlive && System.nanoTime() < limit) { "the close did not stop inside its flush: ${closer.state}" }
+                    Thread.sleep(5)
+                }
+                val refusal = assertFailsWith<IllegalStateException>("an add during the close") { sink.addVideoEncoder(SPEC) }
+                assertEquals("MediaSink is closed", refusal.message, "the close is the reason, not the written header")
+                assertTrue(closer.isAlive, "the close ended before the add")
+            }
+        }
+        closer.join()
+        assertNull(failure.get(), "the close failed")
+        MediaSource.open(file.absolutePath).use { assertEquals(1, it.streams.size, "the refused encoder left a stream") }
+        assertFailsWith<IllegalStateException>("an add after the close") { sink.addVideoEncoder(SPEC) }
+    }
+
+    private companion object {
+        val SPEC = VideoEncoderSpec(
+            codec = CodecId("mpeg4"),
+            width = 64, height = 64,
+            frameRate = Rational(25, 1),
+            bitrateBps = 400_000,
         )
     }
 }

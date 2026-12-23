@@ -20,11 +20,12 @@
  * `libx264` and `h264` share an id whose canonical name resolves to neither encoder in particular,
  * and asserting otherwise would fail on a correct registry.
  *
- * The name is checked against "none" rather than against NULL, and that is the difference between
- * an assertion and a tautology here. ffkmp_codec_id_name wraps avcodec_get_name, whose own contract
- * is that it never returns NULL and answers "none" for an id it does not know. So NULL is
- * unreachable and testing for it proves nothing; "none" is what an id outside the table actually
- * looks like, and that is the state nothing downstream checks for.
+ * The name is checked against "unknown_codec" rather than against NULL, and that is the difference
+ * between an assertion and a tautology here. ffkmp_codec_id_name wraps avcodec_get_name, whose own
+ * contract is that it never returns NULL and answers "unknown_codec" for an id it does not know. So
+ * NULL is unreachable and testing for it proves nothing; "unknown_codec" is what an id outside the
+ * table actually looks like, and that is the state nothing downstream checks for. It answers "none"
+ * for the id 0 only, which has its own check.
  *
  * The encoder and decoder registries are asked separately on purpose: a name can be one and not
  * the other, and a target that only asked one would miss a lookup that walks the wrong table.
@@ -49,14 +50,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
          * outside that table. The Kotlin side reports the id to callers without checking it. */
         int id = ffkmp_codec_id(encoder);
         if (id == 0) abort();
-        if (strcmp(ffkmp_codec_id_name(id), "none") == 0) abort();
+        if (strcmp(ffkmp_codec_id_name(id), "unknown_codec") == 0) abort();
     }
 
     const kc_codec *decoder = ffkmp_find_decoder_by_name(name);
     if (decoder != NULL) {
         int id = ffkmp_codec_id(decoder);
         if (id == 0) abort();
-        if (strcmp(ffkmp_codec_id_name(id), "none") == 0) abort();
+        if (strcmp(ffkmp_codec_id_name(id), "unknown_codec") == 0) abort();
     }
 
     /* No round trip to make: the answer is a plain yes or no. What this contributes is the registry

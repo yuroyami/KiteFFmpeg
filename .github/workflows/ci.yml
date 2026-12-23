@@ -190,12 +190,14 @@ jobs:
           done
       # The macOS tests write the codec-contract transcript that the comparison below reads.
       - name: Unit + native tests
-        run: KITECODEC_CONTRACT_TRANSCRIPT="$PWD/build/contract-transcripts/macosArm64.txt" ./kotlin test -m kiteffmpeg -p macosArm64
+        run: |
+          export KITECODEC_CONTRACT_TRANSCRIPT="$PWD/build/contract-transcripts/macosArm64.txt"
+          scripts/check-test-skips.sh macos-native ./kotlin test -m kiteffmpeg -p macosArm64
       # The JVM tests include the JNI boundary harness. Then the JVM and macOS codec-contract
       # transcripts must agree byte for byte.
       - name: JNI boundary tests + JVM and native contract comparison
         run: |
-          ./kotlin test -m kiteffmpeg -p jvm
+          scripts/check-test-skips.sh macos-jvm ./kotlin test -m kiteffmpeg -p jvm
           # shellcheck disable=SC1010
           ./kotlin do compareCodecContract
       # The tests of the build plugins. They cover the FFmpeg recipes, the link flags and the C
@@ -288,7 +290,7 @@ jobs:
       # reach the codec modules, so scripts/web-tests/run.py links the tests with the toolchain and
       # runs them. The JS tests run here too.
       - name: Web backend tests (js and wasmJs, node and browser)
-        run: python3 scripts/web-tests/run.py --platform js --platform wasmJs --platform wasmJsBrowser
+        run: scripts/check-test-skips.sh web-no-modules python3 scripts/web-tests/run.py --platform js --platform wasmJs --platform wasmJsBrowser
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -366,15 +368,15 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do checkKiteFFmpegAsyncWasmModules
       - name: Web tests against the linked module (node)
-        run: python3 scripts/web-tests/run.py --platform wasmJs --require-modules
+        run: scripts/check-test-skips.sh web-node python3 scripts/web-tests/run.py --platform wasmJs --require-modules
       # The same tests in a page of headless Chrome, which loads the modules over HTTP as a site
       # does. scripts/web-tests/browser.mjs serves them.
       - name: Web tests against the linked module (headless browser)
-        run: python3 scripts/web-tests/run.py --platform wasmJsBrowser --require-modules
+        run: scripts/check-test-skips.sh web-chrome python3 scripts/web-tests/run.py --platform wasmJsBrowser --require-modules
       # The asynchronous runtime in a Web Worker: a second wasm binary reads a real HLS stream on
       # both modules, and the page checks what it posts.
       - name: Asynchronous runtime in a Web Worker (headless browser)
-        run: python3 scripts/web-tests/run.py --platform worker --require-modules
+        run: scripts/check-test-skips.sh web-worker python3 scripts/web-tests/run.py --platform worker --require-modules
       # The same tests in Safari. The loader avoids JavaScript Promise Integration there also when
       # Safari has it (#312), so the Asyncify module carries the asynchronous runtime.
       # safaridriver must be enabled once.
@@ -391,7 +393,7 @@ jobs:
           caffeinate -d -u -t 1800 > /dev/null 2>&1 &
           awake=$!
           trap 'kill "${awake}" 2>/dev/null || true' EXIT
-          python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser safari --require-modules
+          scripts/check-test-skips.sh web-safari python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser safari --require-modules
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -464,7 +466,7 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do linkKiteFFmpegAsyncWasmModules
       - name: Web tests against the linked module (headless Firefox)
-        run: python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser firefox --require-modules
+        run: scripts/check-test-skips.sh web-firefox python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser firefox --require-modules
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -503,7 +505,7 @@ jobs:
         run: bash scripts/check-emscripten-pins.sh
       # publish.yml and release-binaries.yml run these scripts, and a release is weeks away.
       - name: Test the scripts that guard a release
-        run: scripts/test-release-scripts.sh && scripts/test-native-sbom.sh
+        run: scripts/test-release-scripts.sh && scripts/test-native-sbom.sh && scripts/test-check-test-skips.sh
       - name: Fetch the prebuilt static FFmpeg (linux-x64) + the ffmpeg CLI for e2e
         run: |
           set -euo pipefail
@@ -519,7 +521,7 @@ jobs:
           ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
           rm -f "${asset}"
       - name: Unit + native tests
-        run: ./kotlin test -m kiteffmpeg -p linuxX64
+        run: scripts/check-test-skips.sh linux-native ./kotlin test -m kiteffmpeg -p linuxX64
       # The JVM tests load the linux-x64 JNI library that the desktop jar ships, cross-linked from
       # this same tree, and run the JNI boundary harness and the contract suite on it. Before this
       # no job ever opened the Linux or Windows library in a JVM (#203).
@@ -530,7 +532,7 @@ jobs:
           LANG: C.UTF-8
           LC_ALL: C.UTF-8
           KITEFFMPEG_EXPECT_DESKTOP_BUNDLE: "1"
-        run: ./kotlin test -m kiteffmpeg -p jvm
+        run: scripts/check-test-skips.sh linux-x64-jvm ./kotlin test -m kiteffmpeg -p jvm
       # This runner has no GPU. The Linux JNI library must load with no libva and no NVIDIA driver,
       # name neither as a dependency, and fall back to software when NVDEC and VAAPI refuse (#217).
       - name: Hardware decode falls back on a runner without a GPU
@@ -541,7 +543,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/check-runtime-loaded-libraries.sh 'build/tasks/_kiteffmpeg-natives-linux-x64_jni@desktop-jni/link/lib/libkitecodec_jni.so'
-          ./kotlin test -m kiteffmpeg -p jvm --include-classes='*LinuxHardwareFallbackTest'
+          scripts/check-test-skips.sh linux-x64-jvm-no-gpu ./kotlin test -m kiteffmpeg -p jvm --include-classes='*LinuxHardwareFallbackTest'
       # The desktop cross links run on macOS and Linux hosts only, so the Windows JNI library that
       # kiteffmpeg-natives-windows-x64 ships is linked here, from the same prebuilt mingw-x64 tree, and the Windows job loads
       # it in a JVM (#203). The DLL must load on a machine without an NVIDIA or AMD driver, and on
@@ -677,7 +679,7 @@ jobs:
           scripts/check-runtime-loaded-libraries.sh linux-arm64-jni/libkitecodec_jni.so
           export JAVA_TOOL_OPTIONS="-Dkiteffmpeg.jni.path=${PWD}/linux-arm64-jni/libkitecodec_jni.so"
           export KITEFFMPEG_NATIVES_JAR="${PWD}/linux-arm64-natives-jar/kiteffmpeg-natives-linux-arm64-jvm.jar"
-          ./kotlin test -m kiteffmpeg -p jvm
+          scripts/check-test-skips.sh linux-arm64-jvm ./kotlin test -m kiteffmpeg -p jvm
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -793,11 +795,11 @@ jobs:
         run: test -f native-libs/lgpl/macos-arm64/lib/libavformat.a
       # No KITEFFMPEG_FFMPEG_LICENSE=gpl anywhere below: LGPL is the shipping default.
       - name: Unit + native tests against the vendored build
-        run: ./kotlin test -m kiteffmpeg -p macosArm64
+        run: scripts/check-test-skips.sh macos-native ./kotlin test -m kiteffmpeg -p macosArm64
       # The JVM backend runs the JNI adapter over the same vendored tree: the shared contract suite,
       # the byte-source and close-race tests and the dispatch tests.
       - name: JVM tests against the vendored build
-        run: ./kotlin test -m kiteffmpeg -p jvm
+        run: scripts/check-test-skips.sh macos-jvm ./kotlin test -m kiteffmpeg -p jvm
       - name: Link sample
         run: ./kotlin build -m kiteffmpeg-sample-macos -p macosArm64
       - name: End-to-end transcode against the vendored build
@@ -866,7 +868,7 @@ jobs:
         if: matrix.abi == 'arm64'
         run: |
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
-          bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android
+          scripts/check-test-skips.sh android bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -1074,8 +1076,7 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       # kotlin.bat is the Windows wrapper of the Kotlin Toolchain.
       - name: Unit + native tests
-        shell: cmd
-        run: kotlin.bat test -m kiteffmpeg -p mingwX64
+        run: scripts/check-test-skips.sh windows-native ./kotlin.bat test -m kiteffmpeg -p mingwX64
       # The windows-x64 JNI library, which the Linux job linked from the same tree, loaded in a JVM
       # with the JNI boundary harness and the contract suite (#203). A Windows host does not link
       # the desktop libraries itself, so the tests take it through kiteffmpeg.jni.path.
@@ -1090,13 +1091,15 @@ jobs:
           name: windows-x64-natives-jar
           path: windows-x64-natives-jar
       - name: JVM tests on the Windows JNI library
-        shell: cmd
         env:
           KITEFFMPEG_EXPECT_DESKTOP_BUNDLE: "1"
         run: |
-          set "JAVA_TOOL_OPTIONS=-Dkiteffmpeg.jni.path=%CD%\windows-x64-jni\kitecodec_jni.dll"
-          set "KITEFFMPEG_NATIVES_JAR=%CD%\windows-x64-natives-jar\kiteffmpeg-natives-windows-x64-jvm.jar"
-          kotlin.bat test -m kiteffmpeg -p jvm
+          # Git Bash must hand both to Windows as they are, and not rewrite them as Unix paths.
+          export MSYS2_ENV_CONV_EXCL='JAVA_TOOL_OPTIONS;KITEFFMPEG_NATIVES_JAR'
+          here="$(pwd -W)"
+          export JAVA_TOOL_OPTIONS="-Dkiteffmpeg.jni.path=${here}/windows-x64-jni/kitecodec_jni.dll"
+          export KITEFFMPEG_NATIVES_JAR="${here}/windows-x64-natives-jar/kiteffmpeg-natives-windows-x64-jvm.jar"
+          scripts/check-test-skips.sh windows-jvm ./kotlin.bat test -m kiteffmpeg -p jvm
       - name: Link sample
         shell: cmd
         run: kotlin.bat build -m kiteffmpeg-sample-windows -p mingwX64

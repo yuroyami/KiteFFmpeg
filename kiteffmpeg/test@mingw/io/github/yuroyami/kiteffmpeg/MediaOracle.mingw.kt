@@ -17,7 +17,7 @@ private fun cmdWord(text: String): String = "\"" + text.replace("\"", "\"\"") + 
 private fun commandLine(tool: String, arguments: List<String>, redirect: String): String =
     "\"" + (listOf(tool) + arguments).joinToString(" ", transform = ::cmdWord) + " $redirect\""
 
-internal actual fun runMediaOracle(tool: String, arguments: List<String>): String? {
+internal actual fun runMediaOracle(tool: String, arguments: List<String>): String {
     val command = commandLine(tool, arguments, "2>NUL")
     val pipe = _popen(command, "r") ?: error("Could not start $tool")
     val output = StringBuilder()
@@ -30,7 +30,7 @@ internal actual fun runMediaOracle(tool: String, arguments: List<String>): Strin
     return output.toString()
 }
 
-internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle? {
+internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle {
     val pipe = _popen(commandLine(tool, arguments, ">NUL 2>&1"), "r") ?: error("Could not start $tool")
     return object : RunningOracle {
         override fun await(): Int = _pclose(pipe)

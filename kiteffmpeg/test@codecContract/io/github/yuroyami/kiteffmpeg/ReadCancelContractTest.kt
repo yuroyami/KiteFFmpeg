@@ -123,7 +123,7 @@ class ReadCancelContractTest {
         }
     } catch (error: FFmpegException) {
         if (error.error !is FFmpegError.Unsupported || "trust_io_open" !in error.message.orEmpty()) throw error
-        println("read cancel contract degraded: the linked FFmpeg lacks the trust_io_open patch")
+        skipped("the linked FFmpeg lacks the trust_io_open patch")
         null
     }
 

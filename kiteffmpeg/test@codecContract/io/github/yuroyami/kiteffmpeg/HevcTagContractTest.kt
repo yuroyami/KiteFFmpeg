@@ -24,14 +24,14 @@ class HevcTagContractTest {
     }
 
     /** One second of HEVC from the host's libx265 into [extension], with [tag] when given. */
-    private fun fixture(extension: String, tag: String?): String? {
+    private fun fixture(extension: String, tag: String?): String {
         val output = path(extension)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=1", "-c:v", "libx265", "-x265-params", "log-level=none") +
                 (tag?.let { listOf("-tag:v", it) } ?: emptyList()),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     /** Copies every stream of [input] into a new file of [extension] and answers its HEVC sample entry. */
@@ -54,20 +54,20 @@ class HevcTagContractTest {
 
     @Test
     fun anHvc1TrackStaysHvc1() {
-        val input = fixture("mp4", "hvc1") ?: return println("hevc tag contract degraded: no ffmpeg with libx265")
+        val input = fixture("mp4", "hvc1")
         assertEquals("hvc1", remuxedTag(input, "mp4"))
         assertEquals("hvc1", remuxedTag(input, "mov"))
     }
 
     @Test
     fun anUntaggedHevcTrackIsWrittenAsHvc1() {
-        val input = fixture("mkv", null) ?: return println("hevc tag contract degraded: no ffmpeg with libx265")
+        val input = fixture("mkv", null)
         assertEquals("hvc1", remuxedTag(input, "mp4"))
     }
 
     @Test
     fun anHev1TrackStaysHev1AsFFmpegKeepsIt() {
-        val input = fixture("mp4", "hev1") ?: return println("hevc tag contract degraded: no ffmpeg with libx265")
+        val input = fixture("mp4", "hev1")
         assertEquals("hev1", remuxedTag(input, "mp4"))
     }
 }

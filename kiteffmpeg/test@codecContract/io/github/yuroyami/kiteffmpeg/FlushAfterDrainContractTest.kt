@@ -18,13 +18,13 @@ class FlushAfterDrainContractTest {
     @AfterTest
     fun cleanup() = paths.forEach(::deleteContractPath)
 
-    private fun clip(encoder: String, seconds: Int): String? {
+    private fun clip(encoder: String, seconds: Int): String {
         val out = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=$seconds", "-pix_fmt", "yuv420p", "-c:v", encoder),
             out,
         )
-        return if (made) out else null.also { println("flush contract degraded: no $encoder") }
+        return out
     }
 
     /** The times in milliseconds of the first pictures after a seek to 0 that follows one picture of the drain. */
@@ -60,7 +60,7 @@ class FlushAfterDrainContractTest {
     @Test
     fun theFirstPictureAfterASeekIsOfTheNewPosition() {
         for (encoder in listOf("libx265", "libx264")) {
-            val path = clip(encoder, seconds = 2) ?: continue
+            val path = clip(encoder, seconds = 2)
             for (threads in listOf(1, 4)) {
                 assertEquals(listOf(0L, 40L, 80L, 120L, 160L), firstPicturesAfterSeek(path, threads), "$encoder on $threads threads")
             }
@@ -69,7 +69,7 @@ class FlushAfterDrainContractTest {
 
     @Test
     fun anExtractorAfterTheEndAnswersTheRightPicture() = runBlocking {
-        val path = clip("libx265", seconds = 4) ?: return@runBlocking
+        val path = clip("libx265", seconds = 4)
         MediaSource.open(path).use { source ->
             source.openFrameExtractor().use { extractor ->
                 extractor.extract(3_800_000L).close()

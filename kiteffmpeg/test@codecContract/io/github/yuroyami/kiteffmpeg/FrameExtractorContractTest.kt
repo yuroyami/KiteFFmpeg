@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.toList
@@ -10,7 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.time.TimeSource
+import kotlin.test.assertTrue
 
 /**
  * A [FrameExtractor] keeps one decoder for many targets and answers, for each target, the picture
@@ -29,16 +31,16 @@ class FrameExtractorContractTest {
     }
 
     /** Twenty seconds of H.264 at 25 fps, a keyframe every two seconds, three B-frames in a row. */
-    private fun clip(extension: String): String? {
+    private fun clip(extension: String): String {
         val out = contractOutputPath(extension).also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=20",
                 "-c:v", "libx264", "-g", "50", "-bf", "3", "-b_strategy", "0", "-x264-params", "b-pyramid=normal",
             ),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     private val targets = listOf(
@@ -52,7 +54,7 @@ class FrameExtractorContractTest {
     )
 
     private fun answersLikeExtractFrame(extension: String) = runBlocking {
-        val input = clip(extension) ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val input = clip(extension)
         val expected = MediaSource.open(input).use { source ->
             targets.map { target -> source.extractFrame(target).use { it.info.pts to it.copyPlanesToByteArray() } }
         }
@@ -80,11 +82,10 @@ class FrameExtractorContractTest {
     @Test
     fun aStreamThatCannotSeekIsWalkedFromItsFirstByte() = runBlocking {
         val input = contractOutputPath("h264").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-c:v", "libx264", "-g", "25", "-bf", "0", "-f", "h264"),
             input,
         )
-        if (!made) return@runBlocking println("frame extractor contract degraded: no ffmpeg")
         val pictures = MediaSource.open(input).use { source ->
             source.decodedFrames(checkNotNull(source.primaryVideo)).toList().map { frame -> frame.use { it.copyPlanesToByteArray() } }
         }
@@ -103,7 +104,7 @@ class FrameExtractorContractTest {
 
     @Test
     fun aTargetPastTheEndFailsAndTheExtractorGoesOn() = runBlocking {
-        val input = clip("mkv") ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val input = clip("mkv")
         MediaSource.open(input).use { source ->
             source.openFrameExtractor().use { extractor ->
                 extractor.extract(19_000_000L).close()
@@ -114,20 +115,20 @@ class FrameExtractorContractTest {
         }
     }
 
-    private fun shortGops(): String? {
+    private fun shortGops(): String {
         val out = contractOutputPath("mkv").also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=20", "-c:v", "libx264", "-g", "50", "-bf", "0"),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     /** A cancelled walk leaves the reader and the decoder ahead of the last answer (#365). */
     @Test
     @OptIn(KiteFFmpegLowLevelApi::class)
     fun aTargetAfterACancelledWalkAnswersLikeExtractFrame() = runBlocking {
-        val input = shortGops() ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val input = shortGops()
         val bytes = readContractBytes(input)
         val near = MediaSource.open(input).use { source ->
             source.openPacketReader(source.streams).use { reader ->
@@ -161,7 +162,7 @@ class FrameExtractorContractTest {
     @Test
     @OptIn(KiteFFmpegLowLevelApi::class)
     fun aTargetAfterACancelledReadSeeks() = runBlocking {
-        val input = shortGops() ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val input = shortGops()
         MediaSource.open(input).use { source ->
             source.openFrameExtractor().use { extractor ->
                 extractor.extract(10_000_000L).close()
@@ -174,7 +175,7 @@ class FrameExtractorContractTest {
 
     @Test
     fun anOpenExtractorHoldsTheSourcesReaderUntilItCloses() = runBlocking {
-        val input = clip("mkv") ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val input = clip("mkv")
         MediaSource.open(input).use { source ->
             val extractor = source.openFrameExtractor()
             assertFailsWith<IllegalStateException> { source.openFrameExtractor() }
@@ -185,22 +186,28 @@ class FrameExtractorContractTest {
         }
     }
 
+    /** libavcodec's H.264 decoder logs one line of its own when it starts, so the lines count the decoders. */
     @Test
-    fun aStripOfThumbnailsCostsOneDecoder() = runBlocking {
-        val input = clip("mp4") ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
-        val strip = (0 until 50).map { it * 390_000L }
-        val oneByOne = MediaSource.open(input).use { source ->
-            val started = TimeSource.Monotonic.markNow()
-            strip.forEach { source.extractFrame(it).close() }
-            started.elapsedNow()
-        }
-        val extractor = MediaSource.open(input).use { source ->
-            source.openFrameExtractor().use { extractor ->
-                val started = TimeSource.Monotonic.markNow()
-                strip.forEach { extractor.extract(it).close() }
-                started.elapsedNow()
+    fun aStripOfThumbnailsCostsOneDecoder() {
+        val input = clip("mp4")
+        fun starts(thumbnails: Int): Int {
+            val lines = atomic(0)
+            FFmpeg.setLogSink(FFmpegLogLevel.Verbose) { _, component, message ->
+                if (component == "h264" && "Reinit context" in message) lines.update { it + 1 }
             }
+            try {
+                MediaSource.open(input).use { source ->
+                    source.openFrameExtractor().use { extractor ->
+                        runBlocking { (0 until thumbnails).forEach { extractor.extract(it * 390_000L).close() } }
+                    }
+                }
+            } finally {
+                FFmpeg.setLogSink(sink = null)
+            }
+            return lines.value
         }
-        println("frame extractor contract: 50 thumbnails, extractFrame $oneByOne, extractor $extractor")
+        val one = starts(1)
+        assertTrue(one > 0, "the decoder logged no start, so this counts nothing")
+        assertEquals(one, starts(50), "a strip of 50 thumbnails started more decoders than one thumbnail")
     }
 }

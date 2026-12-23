@@ -72,7 +72,7 @@ class RgbSourceTranscodeContractTest {
     @Test
     fun aPngIsTranscodedToVp9() {
         if (!FFmpeg.hasEncoder("libvpx-vp9")) {
-            println("skipped: this build has no VP9 encoder")
+            skipped("no libvpx-vp9 encoder in this build")
             return
         }
         transcodeRed(CodecId.Vp9, "webm")

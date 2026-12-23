@@ -23,14 +23,15 @@ internal class BitstreamCropContractTest {
         paths.clear()
     }
 
-    /** A 336x188 clip and its copy whose bitstream crops [left] columns and 8 rows, or null without an oracle. */
-    private fun clips(left: Int): Pair<String, String>? {
+    /** A 336x188 clip and its copy whose bitstream crops [left] columns and 8 rows. */
+    private fun clips(left: Int): Pair<String, String> {
         val full = path("mp4")
         val source = listOf("-f", "lavfi", "-i", "testsrc2=s=336x188:r=5:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p")
-        if (!MediaOracle.generate(source, full)) return null
+        MediaOracle.generate(source, full)
         val cropped = path("mp4")
         val crop = listOf("-i", full, "-c", "copy", "-bsf:v", "h264_metadata=crop_left=$left:crop_top=8")
-        return if (MediaOracle.generate(crop, cropped)) full to cropped else null
+        MediaOracle.generate(crop, cropped)
+        return full to cropped
     }
 
     private fun <T> decoded(path: String, read: (Frame) -> T): List<T> = runBlocking {
@@ -42,7 +43,7 @@ internal class BitstreamCropContractTest {
     @Test
     fun aFrameIsThePictureThatTheStreamDeclares() {
         for (left in listOf(2, 16, 32, 64)) {
-            val (full, cropped) = clips(left) ?: return println("bitstream crop contract degraded: no ffmpeg with libx264")
+            val (full, cropped) = clips(left)
             val declared = MediaSource.open(cropped).use { source -> checkNotNull(source.primaryVideo?.video).let { it.width to it.height } }
             assertEquals(336 - left to 180, declared, "the stream with a left crop of $left")
             val whole = decoded(full) { it.copyPlanesToByteArray() }
@@ -72,7 +73,7 @@ internal class BitstreamCropContractTest {
 
     @Test
     fun aTranscodeAtTheSizeOfTheStreamWorks() {
-        val (_, cropped) = clips(16) ?: return println("bitstream crop contract degraded: no ffmpeg with libx264")
+        val (_, cropped) = clips(16)
         val output = path("mkv")
         val spec = VideoEncoderSpec(CodecId.Mpeg4, width = 320, height = 180, frameRate = Rational(5, 1), bitrateBps = 1_000_000L)
         runBlocking { Transcoder.transcode(input = cropped, output = output, spec = spec) }

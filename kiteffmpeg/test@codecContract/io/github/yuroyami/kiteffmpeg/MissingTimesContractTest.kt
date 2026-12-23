@@ -23,7 +23,7 @@ internal class MissingTimesContractTest {
     }
 
     /** Three seconds of pictures with B-frames, and sound. */
-    private fun input(extension: String, vararg codecs: String): String? = path(extension).takeIf {
+    private fun input(extension: String, vararg codecs: String): String = path(extension).also {
         MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=3", "-f", "lavfi", "-i", "sine=duration=3", "-bf", "2", *codecs), it,
         )
@@ -45,14 +45,14 @@ internal class MissingTimesContractTest {
 
     @Test
     fun anMpgWithBFramesIsCopiedWhole() {
-        val input = input("mpg", "-c:v", "mpeg2video", "-c:a", "mp2") ?: return println("missing times contract degraded: no ffmpeg")
+        val input = input("mpg", "-c:v", "mpeg2video", "-c:a", "mp2")
         for (extension in listOf("mkv", "ts", "mp4")) assertCopied(input, extension)
     }
 
     @Test
     fun anAviWithBFramesIsCopiedWhole() {
         for (codec in listOf("mpeg4", "libx264")) {
-            val input = input("avi", "-c:v", codec, "-c:a", "mp2") ?: return
+            val input = input("avi", "-c:v", codec, "-c:a", "mp2")
             for (extension in listOf("mkv", "ts")) assertCopied(input, extension)
         }
     }
@@ -73,7 +73,7 @@ internal class MissingTimesContractTest {
 
     @Test
     fun aCopyLoopIsToldWhichOptionFillsTheTimes() {
-        val input = input("avi", "-c:v", "mpeg4", "-c:a", "mp2") ?: return
+        val input = input("avi", "-c:v", "mpeg4", "-c:a", "mp2")
         val failure = assertFailsWith<FFmpegException> { copyByHand(input, path("mkv"), DemuxOptions()) }
         assertTrue("DemuxFlag.GeneratePts" in failure.message.orEmpty(), failure.message)
         val output = path("mkv")

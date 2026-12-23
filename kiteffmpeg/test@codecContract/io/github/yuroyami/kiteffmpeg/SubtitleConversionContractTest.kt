@@ -24,11 +24,9 @@ internal class SubtitleConversionContractTest {
     @Test
     fun aSubRipTrackBecomesMovTextInAnMp4WithTheSameCues() = runTest {
         // The trees released before the recipe gained the text subtitle encoders have none.
-        if (!FFmpeg.hasEncoder("mov_text")) return@runTest println("subtitle conversion degraded: this build has no mov_text encoder")
+        if (!FFmpeg.hasEncoder("mov_text")) return@runTest skipped("no mov_text encoder in this build")
         val mkv = contractOutputPath("mkv").also(paths::add)
-        if (!MediaOracle.generate(listOf("-i", materialize(CUES), "-c:s", "subrip"), mkv)) {
-            return@runTest println("subtitle conversion degraded: no ffmpeg")
-        }
+        MediaOracle.generate(listOf("-i", materialize(CUES), "-c:s", "subrip"), mkv)
         val mp4 = contractOutputPath("mp4").also(paths::add)
         Transcoder.transcode(mkv, mp4, subtitleCodec = CodecId.MovText)
 
@@ -70,7 +68,7 @@ internal class SubtitleConversionContractTest {
 
     @Test
     fun aCueThatDoesNotDecodeIsSkippedAndTheOthersAreWritten() = runTest {
-        if (!FFmpeg.hasEncoder("subrip")) return@runTest println("subtitle conversion degraded: this build has no subrip encoder")
+        if (!FFmpeg.hasEncoder("subrip")) return@runTest skipped("no subrip encoder in this build")
         val output = contractOutputPath("srt").also(paths::add)
         Transcoder.transcode(latin1Cue(), output, subtitleCodec = CodecId.SubRip)
         assertEquals(listOf("Hello", "Bye"), cueTexts(output))
@@ -79,7 +77,7 @@ internal class SubtitleConversionContractTest {
     /** What the last caption of [CAPTIONS] says, which the CEA-608 decoder holds until the input ends (#443). */
     @Test
     fun theLastClosedCaptionIsWritten() = runTest {
-        if (!FFmpeg.hasEncoder("subrip")) return@runTest println("subtitle conversion degraded: this build has no subrip encoder")
+        if (!FFmpeg.hasEncoder("subrip")) return@runTest skipped("no subrip encoder in this build")
         val output = contractOutputPath("srt").also(paths::add)
         Transcoder.transcode(materialize(CAPTIONS), output, subtitleCodec = CodecId.SubRip)
         assertEquals(listOf("HELLO", "BYE"), cueTexts(output))

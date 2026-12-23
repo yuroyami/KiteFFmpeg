@@ -113,7 +113,7 @@ internal class AudioCopyTimelineContractTest {
     }
 
     /** 40 blocks of [blockSamples] samples at [rate] as FLAC in Matroska, made by the host's ffmpeg. */
-    private fun flac(rate: Int, blockSamples: Int): String? = path("mkv").takeIf {
+    private fun flac(rate: Int, blockSamples: Int): String = path("mkv").also {
         MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=sample_rate=$rate:samples_per_frame=$blockSamples", "-frames:a", "40",
@@ -127,7 +127,7 @@ internal class AudioCopyTimelineContractTest {
     @Test
     fun aRemuxOfFlacFromMatroskaIntoMp4KeepsEveryBlockInPlace() {
         for ((rate, block) in listOf(44_100 to 4608, 48_000 to 4096, 44_100 to 4096)) {
-            val input = flac(rate, block) ?: return println("flac copy contract degraded: no ffmpeg")
+            val input = flac(rate, block)
             val output = path("mp4")
             runBlocking { Remuxer.remux(input, output) }
             val packets = packetTimes(output, Rational(1, rate))

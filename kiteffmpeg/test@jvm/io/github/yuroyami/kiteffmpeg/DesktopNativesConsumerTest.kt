@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteffmpeg
 
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -59,7 +58,7 @@ class DesktopNativesConsumerTest {
 
     private fun skip(reason: String): Nothing? {
         if (required) fail("KITEFFMPEG_EXPECT_DESKTOP_BUNDLE is 1, but $reason")
-        println("desktop natives consumer check skipped: $reason")
+        skipped("the desktop natives have no library for this host", reason)
         return null
     }
 
@@ -74,13 +73,12 @@ class DesktopNativesConsumerTest {
                 java, "-Djava.io.tmpdir=${tmp.absolutePath}", "-Djava.library.path=${libraryPath.absolutePath}",
                 "-cp", classpath.joinToString(File.pathSeparator), DesktopNativesProbe::class.java.name,
             )
-            val process = ProcessBuilder(command).redirectErrorStream(true).apply {
+            val child = ProcessBuilder(command).apply {
                 // The JVM steps of CI point the loader at a library through these; the consumer must not see them.
                 environment().keys.removeAll(listOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
-            }.start()
-            val output = process.inputStream.bufferedReader().readText()
-            assertTrue(process.waitFor(120, TimeUnit.SECONDS), "the $kind consumer did not finish:\n$output")
-            assertEquals(0, process.exitValue(), "the $kind consumer failed:\n$output")
+            }.runWithin(120, "the $kind consumer")
+            val output = child.output
+            assertEquals(0, child.exitCode, "the $kind consumer failed:\n$output")
             output.lines().filter { it.startsWith(PROBE) }.forEach { println("desktop natives ($kind consumer): ${it.removePrefix(PROBE)}") }
             val loaded = output.lines().singleOrNull { it.startsWith("${PROBE}loaded ") } ?: fail("the $kind consumer printed no load line:\n$output")
             assertTrue("jar:file:" in loaded && "$NATIVES$platform" in loaded, "the library did not come from the $platform jar: $loaded")

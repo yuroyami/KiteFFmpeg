@@ -76,11 +76,10 @@ internal class RemuxStreamsContractTest {
     @Test
     fun aMovWithATimeCodeTrackBecomesAnMp4AndTheTrackIsReported() {
         val input = path("mov")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=1", "-c:v", "mpeg4", "-timecode", "01:00:00:00"),
             input,
         )
-        if (!made) return println("remux streams contract degraded: no ffmpeg")
         assertEquals(listOf(MediaType.Video, MediaType.Data), typesIn(input))
         for (extension in listOf("mkv", "mp4")) {
             val output = path(extension)
@@ -153,7 +152,7 @@ internal class RemuxStreamsContractTest {
         val output = path("wav")
         val source = MediaSource.open(input).use { it.streams }
         val audio = source.first { it.type == MediaType.Audio }
-        if (FFmpeg.canStore(audio.codec, "wav") != true) return println("remux streams contract degraded: ${audio.codec} in wav")
+        if (FFmpeg.canStore(audio.codec, "wav") != true) return skipped("this build cannot store the sound of the clip in wav")
         val leftOut = remux(input, output)
         assertEquals(source.filter { it != audio }.map { it.index }, leftOut.map { it.stream.index })
         assertEquals(listOf(MediaType.Audio), typesIn(output))

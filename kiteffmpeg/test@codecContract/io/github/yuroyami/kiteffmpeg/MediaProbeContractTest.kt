@@ -53,14 +53,13 @@ class MediaProbeContractTest : ContractFiles() {
     fun aProbePassesOverACommentaryAsTheOpenedSourceDoes() {
         val output = contractOutputPath("mkv")
         try {
-            val written = MediaOracle.generate(
+            MediaOracle.generate(
                 listOf(
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-f", "lavfi", "-i", "sine=frequency=880:duration=1",
                     "-map", "0", "-map", "1", "-c:a", "flac", "-disposition:a:0", "comment", "-disposition:a:1", "0",
                 ),
                 output,
             )
-            if (!written) return println("probe commentary degraded: no ffmpeg on this platform to write the fixture")
             val probe = MediaSource.probe(output)
             assertEquals(1, probe.primaryAudio?.index, "the commentary is not the main sound")
             MediaSource.open(output).use { source -> assertProbeEquals(source, probe, "commentary") }

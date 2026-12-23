@@ -62,9 +62,9 @@ internal class MediaByteSinkContractTest {
     }
 
     /** Two seconds of mpeg4 video and AAC audio in Matroska. */
-    private fun fixture(): String? {
+    private fun fixture(): String {
         val output = path("mkv")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2",
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
@@ -72,7 +72,7 @@ internal class MediaByteSinkContractTest {
             ),
             output,
         )
-        return output.takeIf { written }
+        return output
     }
 
     /** Copies every stream of [input] into [sink], then closes it. */
@@ -92,7 +92,7 @@ internal class MediaByteSinkContractTest {
 
     @Test
     fun aRemuxIntoMemoryIsByteIdenticalToTheSameRemuxIntoAFile() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         // Bit exact, so neither output carries a random segment id or the writing library's version.
         val options = mapOf("fflags" to "+bitexact")
         for (format in listOf("matroska", "mp4")) {
@@ -108,7 +108,7 @@ internal class MediaByteSinkContractTest {
 
     @Test
     fun fragmentedMp4GoesIntoASinkThatCannotSeek() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         val memory = MemorySink(seekable = false)
         remux(input, MediaSink.open(memory, "mp4", mapOf("movflags" to "frag_keyframe+empty_moov")))
         // Read back through the input door, so the bytes never touch a file.
@@ -144,7 +144,7 @@ internal class MediaByteSinkContractTest {
 
     @Test
     fun aContainerThatHasToSeekRefusesASinkThatCannotAndSaysWhatToDo() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         val memory = MemorySink(seekable = false)
         val failure = assertFailsWith<FFmpegException> { remux(input, MediaSink.open(memory, "mp4")) }
         assertIs<FFmpegError.InvalidArgument>(failure.error, "was ${failure.error}")
@@ -172,7 +172,7 @@ internal class MediaByteSinkContractTest {
      */
     @Test
     fun aCodecTheContainerCannotHoldIsMuxerNotFoundAndNeverAboutSeeking() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         val memory = MemorySink(seekable = false)
         val failure = assertFailsWith<FFmpegException> { remux(input, MediaSink.open(memory, "ogg")) }
         assertIs<FFmpegError.MuxerNotFound>(failure.error, "was ${failure.error}")
@@ -245,7 +245,7 @@ internal class MediaByteSinkContractTest {
 
     @Test
     fun aSinkThatThrowsFailsTheWriteWithItsOwnException() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         val memory = MemorySink(seekable = true, failAfter = 1_000)
         val failure = assertFailsWith<FFmpegException> { remux(input, MediaSink.open(memory, "matroska")) }
         val causes = generateSequence<Throwable>(failure) { it.cause }.toList()
@@ -258,7 +258,7 @@ internal class MediaByteSinkContractTest {
 
     @Test
     fun theMuxerNeverHoldsMoreThanItsBufferAheadOfTheSink() {
-        val input = fixture() ?: return println("byte sink contract degraded: no ffmpeg")
+        val input = fixture()
         val memory = MemorySink(seekable = true)
         remux(input, MediaSink.open(memory, "matroska"))
         assertTrue(memory.largestWrite in 1..64 * 1024, "one write carried ${memory.largestWrite} bytes")

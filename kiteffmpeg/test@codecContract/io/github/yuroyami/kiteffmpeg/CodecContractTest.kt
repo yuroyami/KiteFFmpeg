@@ -590,7 +590,7 @@ internal class CodecContractTest {
                 val repeatedFailure = assertFailsWith<FFmpegException> {
                     runBlocking { encoder.drive(flowOf()) }
                 }
-                assertTrue(repeatedFailure.message?.contains("header failed") == true)
+                assertTrue(repeatedFailure.message.contains("header failed"))
             } finally {
                 encoder.close()
             }

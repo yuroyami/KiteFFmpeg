@@ -85,7 +85,7 @@ internal class TrimmedChapterContractTest {
         assertTrue(abs(marker.startMicros - shown) <= 1_000L, "the chapter starts at ${marker.startMicros} us and its frame shows at $shown us")
         assertTrue(abs(marker.endMicros - marker.startMicros - markerMicros) <= 1_000L, "the chapter runs for ${marker.endMicros - marker.startMicros} us")
         assertEquals(marker.startMicros, before.endMicros, "the chapter before it ends where it starts")
-        MediaOracle.chapterStarts(output)?.let { starts ->
+        MediaOracle.chapterStarts(output).let { starts ->
             val probed = checkNotNull(starts[MARKER]) { "ffprobe reads no $MARKER chapter: $starts" }
             assertTrue(abs(probed - shown) <= 1_000L, "ffprobe reads the chapter at $probed us and its frame shows at $shown us")
         }

@@ -61,12 +61,11 @@ internal class TranscodeFilterTimingTest {
      */
     private fun assertFrames(expected: List<Int>, output: String, input: String, oracleFilter: String, rate: Rational) {
         assertEquals(expected, TranscodeFixtures.decodedFrameIndices(output), "input frames the output shows")
-        MediaOracle.videoFrameCount(output)?.let { assertEquals(expected.size, it, "frames ffprobe counts in the output") }
+        assertEquals(expected.size, MediaOracle.videoFrameCount(output), "frames ffprobe counts in the output")
         val reference = path("mkv")
         val oracleArguments = listOf("-vf", "$oracleFilter,fps=$rate", "-c:v", "mpeg4", "-q:v", "2")
-        if (MediaOracle.reference(input, oracleArguments, reference)) {
-            assertEquals(expected, TranscodeFixtures.decodedFrameIndices(reference), "input frames ffmpeg shows with $oracleFilter")
-        }
+        MediaOracle.reference(input, oracleArguments, reference)
+        assertEquals(expected, TranscodeFixtures.decodedFrameIndices(reference), "input frames ffmpeg shows with $oracleFilter")
     }
 
     /**
@@ -78,7 +77,7 @@ internal class TranscodeFilterTimingTest {
         val output = transcodeVideo(twoSeconds(), "setpts=2*PTS", Rational(25, 1), endMicros = 1_000_000L)
         val duration = MediaSource.open(output).use { assertNotNullDuration(it.durationMicros) }
         assertTrue(duration in 1_900_000L..2_200_000L, "the slowed first second lasts $duration us")
-        MediaOracle.durationMicros(output)?.let { probed ->
+        MediaOracle.durationMicros(output).let { probed ->
             assertTrue(probed in 1_900_000L..2_200_000L, "ffprobe reads $probed us")
         }
     }
@@ -156,9 +155,8 @@ internal class TranscodeFilterTimingTest {
         // atempo works in windows of a few thousand samples, so its length is only near double.
         assertTrue(abs(samples - rate) < 4_096, "half a second at half speed came out as $samples samples")
         val reference = path("wav")
-        if (MediaOracle.reference(input, listOf("-af", "atrim=end=0.5,atempo=0.5", "-c:a", "pcm_s16le"), reference)) {
-            assertEquals(MediaOracle.audioSampleCount(reference), samples, "samples ffmpeg made from the same selection")
-        }
+        MediaOracle.reference(input, listOf("-af", "atrim=end=0.5,atempo=0.5", "-c:a", "pcm_s16le"), reference)
+        assertEquals(MediaOracle.audioSampleCount(reference), samples, "samples ffmpeg made from the same selection")
     }
 
     private fun assertNotNullDuration(duration: Long?): Long = checkNotNull(duration) { "the output declares no duration" }

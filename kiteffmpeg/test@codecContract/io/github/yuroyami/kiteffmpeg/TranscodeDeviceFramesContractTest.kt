@@ -31,13 +31,13 @@ class TranscodeDeviceFramesContractTest {
         get() = FFmpeg.hasEncoder(EncoderId.H264VideoToolbox.name)
 
     /** Two seconds of moving H.264 at 25 fps, with B-frames, or null without a host ffmpeg. */
-    private fun h264Clip(): String? {
+    private fun h264Clip(): String {
         val out = path("mp4")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-c:v", "libx264", "-g", "25", "-bf", "2", "-pix_fmt", "yuv420p"),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     private fun pictures(file: String): List<Pair<Long?, ByteArray>> = runBlocking {
@@ -96,8 +96,8 @@ class TranscodeDeviceFramesContractTest {
 
     @Test
     fun theDevicePathEncodesThePicturesOfTheDownloadPath() {
-        if (!hasVideoToolboxEncoder) return println("device frames contract degraded: no VideoToolbox encoder")
-        val input = h264Clip() ?: return println("device frames contract degraded: no ffmpeg")
+        if (!hasVideoToolboxEncoder) return skipped("no h264_videotoolbox encoder in this build")
+        val input = h264Clip()
         // `null` is not a device filter, so it sends each hardware picture through main memory.
         val (download, downloadPath) = transcode(input, 320, 240, videoFilter = "null")
         val (device, devicePath) = transcode(input, 320, 240, videoFilter = null)
@@ -108,8 +108,8 @@ class TranscodeDeviceFramesContractTest {
 
     @Test
     fun aSoftwarePictureInTheHardwareStreamIsUploaded() {
-        if (!hasVideoToolboxEncoder) return println("device frames contract degraded: no VideoToolbox encoder")
-        val input = h264Clip() ?: return println("device frames contract degraded: no ffmpeg")
+        if (!hasVideoToolboxEncoder) return skipped("no h264_videotoolbox encoder in this build")
+        val input = h264Clip()
         val (download, _) = transcode(input, 320, 240, videoFilter = "null")
         DeviceFaults.armSoftwareFrame(10)
         val (device, devicePath) = transcode(input, 320, 240, videoFilter = null)
@@ -119,9 +119,9 @@ class TranscodeDeviceFramesContractTest {
 
     @Test
     fun scaleVtKeepsThePicturesOnTheDevice() {
-        if (!hasVideoToolboxEncoder) return println("device frames contract degraded: no VideoToolbox encoder")
-        if (!FFmpeg.hasFilter("scale_vt")) return println("device frames contract degraded: no scale_vt in this build")
-        val input = h264Clip() ?: return println("device frames contract degraded: no ffmpeg")
+        if (!hasVideoToolboxEncoder) return skipped("no h264_videotoolbox encoder in this build")
+        if (!FFmpeg.hasFilter("scale_vt")) return skipped("no scale_vt filter in this build")
+        val input = h264Clip()
         val (download, downloadPath) = transcode(input, 160, 120, videoFilter = "scale=160:120")
         DeviceFaults.armSoftwareFrame(7)
         val (device, devicePath) = transcode(input, 160, 120, videoFilter = "scale_vt=w=160:h=120")
@@ -133,7 +133,7 @@ class TranscodeDeviceFramesContractTest {
 
     @Test
     fun aSoftwareDecodeTakesThePathThroughMainMemory() {
-        val input = h264Clip() ?: return println("device frames contract degraded: no ffmpeg")
+        val input = h264Clip()
         val output = path("mkv")
         var last: TranscodeProgress? = null
         runBlocking {

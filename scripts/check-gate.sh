@@ -84,11 +84,12 @@ c_sanitizers() {
 }
 # The macOS tests write the codec-contract transcript that the jni step compares.
 macos() { run env KITECODEC_CONTRACT_TRANSCRIPT="$GATE_ROOT/build/contract-transcripts/macosArm64.txt" \
-    KOTLIN_CLI_NO_WELCOME_BANNER=1 ./kotlin test -m kiteffmpeg -p macosArm64; }
+    KOTLIN_CLI_NO_WELCOME_BANNER=1 scripts/check-test-skips.sh macos-native ./kotlin test -m kiteffmpeg -p macosArm64; }
 # The JVM tests include the JNI boundary harness.
-jvm() { kotlin test -m kiteffmpeg -p jvm; }
+jvm() { run env KOTLIN_CLI_NO_WELCOME_BANNER=1 scripts/check-test-skips.sh macos-jvm ./kotlin test -m kiteffmpeg -p jvm; }
 # The Android unit tests, which need no phone (#323).
-android() { kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android; }
+android() { run env KOTLIN_CLI_NO_WELCOME_BANNER=1 scripts/check-test-skips.sh android \
+    ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android; }
 jni() {
     # The JVM and macOS codec-contract transcripts must agree byte for byte. The macos and jvm steps write them.
     kotlin do compareCodecContract

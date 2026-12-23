@@ -10,6 +10,9 @@ abstract class ContractFiles {
     internal fun contractMedia(bytes: ByteArray, sha256: String): String =
         materializeContractMedia(bytes, sha256).also(written::add)
 
+    /** A path for an output, whose file lasts as long as the test. */
+    internal fun contractOutput(extension: String): String = contractOutputPath(extension).also(written::add)
+
     @AfterTest
     fun deleteContractFiles() {
         written.forEach(::deleteContractPath)

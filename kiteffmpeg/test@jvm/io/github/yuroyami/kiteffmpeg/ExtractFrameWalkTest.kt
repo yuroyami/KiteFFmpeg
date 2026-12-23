@@ -22,11 +22,10 @@ class ExtractFrameWalkTest {
 
     private fun walksFromTheKeyframeBeforeEachTarget(extension: String) {
         val input = contractOutputPath(extension).also(paths::add)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=20", "-c:v", "mpeg4", "-g", "50", "-bf", "2", "-q:v", "5"),
             input,
         )
-        if (!made) return println("extract walk degraded: no ffmpeg")
         MediaSource.open(input).use { source ->
             val walks = (6..19).map { second ->
                 runBlocking { source.extractFrame(second * 1_000_000L - 120_000L) }.close()

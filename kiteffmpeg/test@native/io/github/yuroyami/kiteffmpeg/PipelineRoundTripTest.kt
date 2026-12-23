@@ -456,7 +456,7 @@ class PipelineRoundTripTest {
      */
     @Test
     fun streamCodecReportsTheCanonicalNameNotADecoderAlias() {
-        if (!FFmpeg.hasEncoder("libopus")) return  // nothing to prove on this build
+        if (!FFmpeg.hasEncoder("libopus")) return skipped("no libopus encoder in this build")
         val path = tmp("codecname.ogg")
         MediaSink.open(path).use { sink ->
             val enc = sink.addAudioEncoder(

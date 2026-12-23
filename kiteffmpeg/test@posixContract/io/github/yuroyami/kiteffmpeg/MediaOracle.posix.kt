@@ -20,7 +20,7 @@ private fun oracleExecutable(tool: String): String =
 /** One shell word, whatever it contains. */
 private fun shellWord(text: String): String = "'" + text.replace("'", "'\\''") + "'"
 
-internal actual fun runMediaOracle(tool: String, arguments: List<String>): String? {
+internal actual fun runMediaOracle(tool: String, arguments: List<String>): String {
     val command = (listOf(oracleExecutable(tool)) + arguments).joinToString(" ", transform = ::shellWord)
     val pipe = popen("$command 2>/dev/null", "r") ?: error("Could not start $tool")
     val output = StringBuilder()
@@ -34,7 +34,7 @@ internal actual fun runMediaOracle(tool: String, arguments: List<String>): Strin
     return output.toString()
 }
 
-internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle? {
+internal actual fun startMediaOracle(tool: String, arguments: List<String>): RunningOracle {
     val command = (listOf(oracleExecutable(tool)) + arguments).joinToString(" ", transform = ::shellWord)
     // Nothing is read from the pipe: the tool writes to /dev/null, and pclose only waits for it.
     val pipe = popen("$command >/dev/null 2>&1", "r") ?: error("Could not start $tool")

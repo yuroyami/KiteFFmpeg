@@ -264,7 +264,7 @@ abstract class AsyncRuntimeContract {
     @Test
     fun aLostFrameOrPacketIsFreedWhileTheRuntimeStaysOpen() = eachRuntime { name, runtime ->
         if (!collectGarbage()) {
-            println("$name: no way to force a collection here, nothing checked")
+            skipped("no way to force a garbage collection here", name)
             return@eachRuntime
         }
         // A new source each time, because one that has its bytes in the buffer never waits again.
@@ -772,7 +772,7 @@ abstract class AsyncRuntimeContract {
     /** A growing event playlist publishes a new snapshot, though no packet reports a change (#471). */
     @Test
     fun theDurationFollowsAnEventPlaylistThatGrows() = eachRuntime { name, runtime ->
-        liveSkipReason(name)?.let { return@eachRuntime println("$name: skipped, $it") }
+        liveSkipReason(name)?.let { return@eachRuntime skipped(it, name) }
         fun playlist(segments: Int) = buildString {
             append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n")
             repeat(segments) { append("#EXTINF:1.0,\nseg$it.ts\n") }
@@ -999,7 +999,7 @@ abstract class AsyncRuntimeContract {
     /** A cut while FFmpeg waits for the next load of a live playlist (#299). */
     @Test
     fun aLivePlaylistRecoversFromACutInTheWaitForTheNextLoad() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
-        liveSkipReason(name)?.let { println("skipped $name: $it"); return@eachRuntime }
+        liveSkipReason(name)?.let { skipped(it, name); return@eachRuntime }
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server) { source ->
             // The second load holds the window, so FFmpeg waits half a target duration for the next.
@@ -1014,7 +1014,7 @@ abstract class AsyncRuntimeContract {
     /** A cut while a segment read of a live playlist waits for bytes (#299). */
     @Test
     fun aLivePlaylistRecoversFromACutInASegmentRead() = eachRuntime(LIVE_LIMIT_MILLIS) { name, runtime ->
-        liveSkipReason(name)?.let { println("skipped $name: $it"); return@eachRuntime }
+        liveSkipReason(name)?.let { skipped(it, name); return@eachRuntime }
         val server = LiveHlsServer()
         val run = liveCutRun(name, runtime, server, arm = { server.parkNextSegment = true }) { source ->
             withTimeout(10_000) { server.parked.await() }

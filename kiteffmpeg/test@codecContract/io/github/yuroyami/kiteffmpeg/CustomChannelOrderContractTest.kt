@@ -21,11 +21,11 @@ class CustomChannelOrderContractTest {
     private fun path(extension: String) = contractOutputPath(extension).also(paths::add)
 
     /** One second in which each speaker has a level of its own: L 0.1, C 0.2, R 0.3, Ls 0.4, Rs 0.5, LFE 0.6. */
-    private fun film(): String? = path("mov").takeIf {
+    private fun film(): String = path("mov").also {
         MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "aevalsrc=0.1|0.2|0.3|0.4|0.5|0.6:c=FL+FC+FR+SL+SR+LFE:s=48000:d=1", "-c:a", "pcm_s16le"), it,
         )
-    }.also { if (it == null) println("channel order contract degraded: no ffmpeg") }
+    }
 
     private fun tenths(path: String): List<Int> {
         val channels = MediaSource.open(path).use { it.primaryAudio!!.audio!!.channels }
@@ -41,7 +41,7 @@ class CustomChannelOrderContractTest {
 
     @Test
     fun theLayoutIsReadAsText() {
-        val film = film() ?: return
+        val film = film()
         MediaSource.open(film).use { source ->
             val audio = source.primaryAudio!!
             assertNull(audio.audio!!.channelLayoutMask)
@@ -56,7 +56,7 @@ class CustomChannelOrderContractTest {
 
     @Test
     fun aTranscodeGivesEachSpeakerItsChannel() {
-        val film = film() ?: return
+        val film = film()
         val stereo = path("m4a")
         runBlocking { Transcoder.transcode(film, stereo, audioSpec = AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000, channels = 2)) }
         assertEquals("stereo", MediaSource.open(stereo).use { it.primaryAudio!!.audio!!.channelLayout })
@@ -72,7 +72,7 @@ class CustomChannelOrderContractTest {
 
     @Test
     fun theStereoMixTakesEachSpeakerForWhatItIs() {
-        val film = film() ?: return
+        val film = film()
         val stereo = path("wav")
         runBlocking { Transcoder.transcode(film, stereo, audioSpec = AudioEncoderSpec(CodecId.PcmS16, channels = 2, sampleFormat = SampleFormat.S16)) }
         val samples = TranscodeFixtures.decodedS16Samples(stereo)
@@ -86,7 +86,7 @@ class CustomChannelOrderContractTest {
 
     @Test
     fun anEncoderFedByHandGivesEachSpeakerItsChannel() {
-        val film = film() ?: return
+        val film = film()
         val output = path("wav")
         MediaSource.open(film).use { source ->
             MediaSink.open(output).use { sink ->

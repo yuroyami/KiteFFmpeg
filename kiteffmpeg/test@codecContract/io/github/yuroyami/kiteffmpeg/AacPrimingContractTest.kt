@@ -66,7 +66,7 @@ internal class AacPrimingContractTest {
                 "encoder's $AAC_FRAME priming samples are played as audio.",
         )
         if (!askTheOracle) return
-        MediaOracle.audioSampleCount(output)?.let { probed ->
+        MediaOracle.audioSampleCount(output).let { probed ->
             assertTrue(probed in allowed, "ffprobe decodes $probed samples from $output")
         }
     }
@@ -78,19 +78,16 @@ internal class AacPrimingContractTest {
      * An Opus file's pre-skip is cut and its first frame starts at zero, on both decoder opens.
      * Without the packet time base libavcodec cut the 312 samples but left the frame at its old
      * time, 6.5 ms early (#258). The file comes from the host's `ffmpeg` with libopus, which writes
-     * that pre-skip, and the case is skipped where the host has no libopus.
+     * that pre-skip.
      */
     @OptIn(KiteFFmpegLowLevelApi::class)
     @Test
     fun anOpusFilesFirstFrameAfterItsPreSkipStartsAtZero() {
-        val encoders = runMediaOracle("ffmpeg", listOf("-hide_banner", "-encoders")) ?: return
-        if (encoders.lineSequence().none { line -> line.split(' ').filter { it.isNotEmpty() }.getOrNull(1) == "libopus" }) return
         val output = path("opus")
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=0.5", "-c:a", "libopus"),
             output,
         )
-        if (!written) return
         MediaSource.open(output).use { source ->
             val audio = checkNotNull(source.primaryAudio)
             val frames = runBlocking { source.decodedFrames(audio).toList() }

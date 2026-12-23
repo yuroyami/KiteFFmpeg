@@ -19,17 +19,16 @@ class D3d11SurfaceTest {
 
     @Test
     fun everyHardwareFrameCarriesItsTexture() {
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p"),
             path,
         )
-        if (!made) return println("d3d11 surface arm degraded: no ffmpeg")
         MediaSource.open(path).use { source ->
             val video = checkNotNull(source.primaryVideo)
             val decoder = try {
                 source.openDecoder(video, hardware = HardwareAccel.D3d11va)
             } catch (refused: FFmpegException) {
-                return println("d3d11 surface arm degraded: ${refused.message}")
+                return skipped("Direct3D 11 did not open here", refused.message)
             }
             var frames = 0
             decoder.use {
@@ -40,7 +39,7 @@ class D3d11SurfaceTest {
                         while (true) {
                             val frame = decoder.receive() ?: break
                             frame.use {
-                                if (!it.info.isHardware) return println("d3d11 surface arm degraded: the decode fell back to software")
+                                if (!it.info.isHardware) return skipped("the Direct3D 11 decode fell back to software")
                                 assertNotNull(it.hardwareSurface, "a hardware frame must carry its surface")
                                 frames++
                             }

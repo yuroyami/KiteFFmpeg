@@ -7,8 +7,7 @@ import kotlin.test.assertEquals
 /**
  * A caller's language preference picks the audio track from a real file.
  *
- * `ffmpeg` writes the fixture, so the test is skipped where there is no command-line oracle,
- * which is an Android device.
+ * `ffmpeg` writes the fixture.
  */
 internal class TrackSelectionContractTest {
     private val paths = mutableListOf<String>()
@@ -22,7 +21,7 @@ internal class TrackSelectionContractTest {
     @Test
     fun thePreferredLanguagePicksTheAudioTrack() {
         val output = contractOutputPath("mkv").also(paths::add)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
                 "-f", "lavfi", "-i", "sine=frequency=880:duration=1",
@@ -32,10 +31,6 @@ internal class TrackSelectionContractTest {
             ),
             output,
         )
-        if (!written) {
-            println("track selection contract degraded: no ffmpeg on this platform to write the fixture")
-            return
-        }
         MediaSource.open(output).use { source ->
             val (english, japanese) = source.streams
             assertEquals("eng", english.language)

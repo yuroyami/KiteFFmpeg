@@ -52,7 +52,7 @@ class OpenInContractTest : ContractFiles() {
     @Test
     fun aCancelEndsAnOpenAndAProbeOfAServerThatNeverAnswers() {
         for (probes in listOf(false, true)) {
-            val listener = listenOnLoopback() ?: return println("open in degraded: cannot listen on the loopback")
+            val listener = listenOnLoopback() ?: return skipped("cannot listen on the loopback")
             listener.use {
                 val url = "http://127.0.0.1:${listener.port}/stall.mkv"
                 runBlocking {
@@ -100,7 +100,7 @@ class OpenInContractTest : ContractFiles() {
 
     @Test
     fun anInterruptedProbeOfASilentServerFailsTyped() {
-        val listener = listenOnLoopback() ?: return println("probe interrupt degraded: cannot listen on the loopback")
+        val listener = listenOnLoopback() ?: return skipped("cannot listen on the loopback")
         listener.use {
             val request = OpenInterrupt()
             runBlocking {

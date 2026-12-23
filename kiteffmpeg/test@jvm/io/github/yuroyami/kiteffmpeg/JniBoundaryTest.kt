@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -111,21 +110,19 @@ class JniBoundaryTest {
     }
 
     private fun runProbe(pathProperty: String, mode: String) {
-        JniHarness.unavailable?.let { reason -> println("Skipped: $reason."); return }
+        JniHarness.unavailable?.let { reason -> skipped("the harness names no mismatch library", reason); return }
         val library = JniHarness.library(pathProperty)
         val classpath = JniHarness.classpath
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
-        val process = ProcessBuilder(
+        val child = ProcessBuilder(
             java,
             "-cp", classpath,
             "-Dkiteffmpeg.jni.path=$library",
             "-Dkiteffmpeg.jni.probe=$mode",
             "io.github.yuroyami.kiteffmpeg.JniProbeMain",
-        ).redirectErrorStream(true).start()
-        assertTrue(process.waitFor(60, TimeUnit.SECONDS), "isolated JNI probe timed out")
-        val output = process.inputStream.bufferedReader().readText()
-        assertEquals(0, process.exitValue(), output)
-        assertTrue("PASS $mode" in output, output)
+        ).runWithin(60, "the isolated JNI probe")
+        assertEquals(0, child.exitCode, child.output)
+        assertTrue("PASS $mode" in child.output, child.output)
     }
 }
 

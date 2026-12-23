@@ -26,13 +26,13 @@ class ExtractFrameSeekContractTest {
     }
 
     /** Twenty seconds of mpeg4 at 25 fps with B-frames and a keyframe every two seconds. */
-    private fun clip(extension: String): String? {
+    private fun clip(extension: String): String {
         val out = path(extension)
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=20", "-c:v", "mpeg4", "-g", "50", "-bf", "2", "-q:v", "5"),
             out,
         )
-        return out.takeIf { made }
+        return out
     }
 
     /** Every frame's time in microseconds from the media's start, in display order. */
@@ -49,7 +49,7 @@ class ExtractFrameSeekContractTest {
     }
 
     private fun extractsTheFrameAtEachTarget(extension: String) {
-        val input = clip(extension) ?: return println("extract contract degraded: no ffmpeg")
+        val input = clip(extension)
         val times = frameTimes(input)
         assertTrue(times.size >= 490, "the fixture decodes whole: ${times.size} frames")
         val targets = (1..19).map { it * 1_000_000L - 120_000L } + listOf(0L, 4_000_000L, 10_000_000L)

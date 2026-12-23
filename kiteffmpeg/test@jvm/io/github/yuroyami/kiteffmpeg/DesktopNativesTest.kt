@@ -25,7 +25,7 @@ class DesktopNativesTest {
     @Test
     fun thisMacLoadsItsLibraryFromTheMacosArm64Artifact() {
         val platform = JniLibrary.platformDirectoryFor(System.getProperty("os.name"), System.getProperty("os.arch"))
-        if (platform != "macos-arm64") return println("desktop natives: not an arm64 Mac, skipped")
+        if (platform != "macos-arm64") return skipped("a check for an arm64 Mac only", platform)
         val bundle = assertNotNull(loader.getResource("kiteffmpeg-native/macos-arm64/manifest.txt"))
         assertTrue("kiteffmpeg-natives-macos-arm64" in bundle.toString(), "the bundle comes from $bundle")
         // With neither property naming a library, the loader can only take the bundle on the classpath.

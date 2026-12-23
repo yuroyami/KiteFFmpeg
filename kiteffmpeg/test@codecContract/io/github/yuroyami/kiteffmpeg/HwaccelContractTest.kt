@@ -61,7 +61,7 @@ class HwaccelContractTest {
     @Test
     fun videoToolboxDecodesHardwareFramesIdenticallyOnEveryBoundary() {
         if (!FFmpeg.hasEncoder(EncoderId.H264VideoToolbox.name)) {
-            println("hwaccel contract arm degraded: no h264_videotoolbox encoder on this target")
+            skipped("no h264_videotoolbox encoder in this build")
             return
         }
 
@@ -119,7 +119,7 @@ class HwaccelContractTest {
     @Test
     fun d3d11vaIsRefusedTypedAtOpenByABuildWithoutIt() {
         if ("--enable-d3d11va" in FFmpeg.buildConfiguration) {
-            println("d3d11va contract arm degraded: this build carries D3D11VA")
+            skipped("this build carries D3D11VA, so it does not refuse it")
             return
         }
         val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(cleanup::add)

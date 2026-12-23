@@ -11,8 +11,7 @@ import kotlin.test.assertTrue
  *
  * Matroska carries audio description as its visually-impaired flag, commentary as its
  * commentary flag, and descriptive subtitles as its text-descriptions flag. `ffmpeg` writes the
- * fixture, so the test is skipped where there is no command-line oracle, which is an Android
- * device.
+ * fixture.
  */
 internal class DispositionContractTest {
     private val paths = mutableListOf<String>()
@@ -46,15 +45,11 @@ internal class DispositionContractTest {
             listOf("-f", "lavfi", "-i", "sine=frequency=440:duration=1")
         }
         val output = contractOutputPath(extension).also(paths::add)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             inputs + flags.flatMap { listOf("-map", "0") } + codec +
                 flags.flatMapIndexed { index, (name, _) -> listOf("-disposition:$index", name) },
             output,
         )
-        if (!written) {
-            println("disposition contract degraded: no ffmpeg on this platform to write the fixture")
-            return
-        }
         MediaSource.open(output).use { source ->
             assertEquals(flags.map { it.second }, source.streams.map { it.disposition }, "$extension of ${flags.map { it.first }}")
             then(source)
@@ -98,7 +93,7 @@ internal class DispositionContractTest {
     fun descriptiveAndCommentaryStreamsAreReadAndNeverAutoPicked() {
         val subtitles = materializeContractMedia(SRT, SRT_SHA256).also(paths::add)
         val output = contractOutputPath("mkv").also(paths::add)
-        val written = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
                 "-f", "lavfi", "-i", "sine=frequency=880:duration=1",
@@ -113,10 +108,6 @@ internal class DispositionContractTest {
             ),
             output,
         )
-        if (!written) {
-            println("disposition contract degraded: no ffmpeg on this platform to write the fixture")
-            return
-        }
         MediaSource.open(output).use { source ->
             val streams = source.streams
             assertEquals(4, streams.size, "the fixture has three audio streams and one subtitle stream")

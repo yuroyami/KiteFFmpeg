@@ -21,12 +21,10 @@ internal class DeclaredColorContractTest {
     fun aRareColourIsDeclaredAndSurvivesATranscode() {
         val plain = path("mkv")
         val source = listOf("-f", "lavfi", "-i", "testsrc=size=64x48:rate=5:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p")
-        if (!MediaOracle.generate(source, plain)) return println("declared colour contract degraded: no ffmpeg with libx264")
+        MediaOracle.generate(source, plain)
         val tagged = path("mkv")
         val tags = "h264_metadata=colour_primaries=22:transfer_characteristics=12:matrix_coefficients=12"
-        if (!MediaOracle.generate(listOf("-i", plain, "-c", "copy", "-bsf:v", tags), tagged)) {
-            return println("declared colour contract degraded: no h264_metadata")
-        }
+        MediaOracle.generate(listOf("-i", plain, "-c", "copy", "-bsf:v", tags), tagged)
         val expected = listOf(ColorMatrix.ChromaDerivedNcl, ColorPrimaries.Ebu3213, ColorTransfer.Bt1361Ecg, true, true, true)
         fun fields(color: ColorInfo) =
             listOf(color.matrix, color.primaries, color.transfer, color.matrixSpecified, color.primariesSpecified, color.transferSpecified)

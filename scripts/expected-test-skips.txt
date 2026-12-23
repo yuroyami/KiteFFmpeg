@@ -1,0 +1,82 @@
+# The reasons for which tests of each suite may skip, read by scripts/check-test-skips.sh (#325).
+# A reason is the text that a test gives to skipped(), without its detail in brackets. Remove a line
+# when its tests run. Add one only for a test that really cannot run in that suite.
+
+[macos-native]
+this system does not name its threads
+this system has no list of encoders to try in turn
+
+[macos-jvm]
+a check for Linux only
+a check for Windows only
+a check for a Linux machine that is known to have no GPU
+this system does not name its threads
+this system has no list of encoders to try in turn
+
+[linux-native]
+no h264_videotoolbox encoder in this build
+this build carries no AV1 accelerator
+
+[linux-x64-jvm]
+a check for Windows only
+a check for a Linux machine that is known to have no GPU
+a check for an arm64 Mac only
+no h264_videotoolbox encoder in this build
+the harness names no mismatch library
+this build carries no AV1 accelerator
+
+[linux-x64-jvm-no-gpu]
+
+[linux-arm64-jvm]
+a check for Windows only
+a check for an arm64 Mac only
+no desktop bundle for this host on the classpath
+no h264_videotoolbox encoder in this build
+the harness names no mismatch library
+this build carries no AV1 accelerator
+
+[windows-native]
+# Kotlin/Native has no listening socket in the test support for Windows.
+cannot listen on the loopback
+no h264_videotoolbox encoder in this build
+this build carries D3D11VA, so it does not refuse it
+this system does not name its threads
+# The runner has no GPU, so Direct3D 11 has no video decoder there.
+Direct3D 11 did not open here
+the Direct3D 11 decode fell back to software
+
+[windows-jvm]
+-Dkiteffmpeg.av1.clip names no AV1 file
+a check for Linux only
+a check for a Linux machine that is known to have no GPU
+a check for an arm64 Mac only
+no desktop bundle for this host on the classpath
+no h264_videotoolbox encoder in this build
+the harness names no mismatch library
+this build carries D3D11VA, so it does not refuse it
+this system does not name its threads
+
+[android]
+
+# The web tests before any codec module is linked.
+[web-no-modules]
+no linked asynchronous modules
+no linked kite.mjs
+no page serves a linked kite.mjs
+
+[web-node]
+no page serves a linked kite.mjs
+
+[web-chrome]
+no way to force a garbage collection here
+
+[web-worker]
+
+[web-firefox]
+no way to force a garbage collection here
+this engine has no WebAssembly.Suspending, so kite-jspi cannot run
+
+[web-safari]
+Safari can stall a live HLS stream after a cut (#312)
+no way to force a garbage collection here
+this engine has no WebAssembly.Suspending, so kite-jspi cannot run

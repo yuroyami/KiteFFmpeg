@@ -27,11 +27,11 @@ class TranscodeStreamChoiceContractTest {
      * A film: 0 the English sound, 1 the picture, 2 the French sound, 3 English and
      * 4 French subtitles, 5 an attached font. Null without the oracle that makes it.
      */
-    private fun film(): String? {
+    private fun film(): String {
         val subtitles = written(SRT)
         val font = written(FONT)
         val film = path("mkv")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-f", "lavfi", "-i", "testsrc=s=64x64:r=25:d=2",
                 "-f", "lavfi", "-i", "sine=880:r=48000:d=2", "-f", "srt", "-i", subtitles,
@@ -42,8 +42,7 @@ class TranscodeStreamChoiceContractTest {
             ),
             film,
         )
-        if (!made) println("stream choice degraded: no host ffmpeg to make the film")
-        return film.takeIf { made }
+        return film
     }
 
     /** The streams of [path], each as its type and language. */
@@ -82,7 +81,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun oneLanguageIsChosenByItsIndex(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val output = path("mkv")
         Transcoder.transcode(film, output, spec = spec, audioSpec = aac, streamIndices = listOf(1, 2))
         assertEquals(listOf("Video -", "Audio"), streamsOf(output).map { it.replace(Regex("Audio .*"), "Audio") })
@@ -94,7 +93,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun everyNamedSoundTrackGetsItsOwnEncoder(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val output = path("mp4")
         Transcoder.transcode(film, output, spec = spec, audioSpec = aac, streamIndices = listOf(0, 1, 2))
         assertEquals(listOf(MediaType.Video, MediaType.Audio, MediaType.Audio), typesOf(output))
@@ -106,7 +105,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun aCopiedPictureStaysTheFirstStreamBesideEncodedSound(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val named = path("mkv")
         Transcoder.transcode(film, named, videoCopy = true, audioSpec = aac, streamIndices = listOf(0, 1))
         assertEquals(listOf(MediaType.Video, MediaType.Audio), typesOf(named))
@@ -117,7 +116,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun aListWithoutSoundWritesThePictureAlone(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val output = path("mkv")
         Transcoder.transcode(film, output, spec = spec, audioSpec = aac, streamIndices = listOf(1))
         assertEquals(listOf("Video -"), streamsOf(output))
@@ -125,7 +124,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun oneSubtitleLanguageBecomesAnSrt(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val output = path("srt")
         Transcoder.transcode(film, output, subtitleCodec = CodecId.SubRip, streamIndices = listOf(4))
         assertEquals(1, streamsOf(output).size)
@@ -133,7 +132,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun aNamedFontIsCopied(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         val output = path("mkv")
         Transcoder.transcode(film, output, spec = spec, subtitleCopy = true, streamIndices = listOf(1, 3, 5))
         assertEquals(listOf("Video -", "Subtitle eng", "Attachment -"), streamsOf(output))
@@ -145,14 +144,13 @@ class TranscodeStreamChoiceContractTest {
         val images = written(SubtitleConversionContractTest.PGS)
         val text = written(SRT)
         val film = path("mkv")
-        val made = MediaOracle.generate(
+        MediaOracle.generate(
             listOf(
                 "-f", "lavfi", "-i", "testsrc=s=64x64:r=25:d=2", "-f", "sup", "-i", images, "-f", "srt", "-i", text,
                 "-map", "0", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-c:s:0", "copy", "-c:s:1", "srt",
             ),
             film,
         )
-        if (!made) return@runBlocking println("image subtitle degraded: no host ffmpeg to make the film")
         assertFailsWith<FFmpegException> {
             Transcoder.transcode(film, path("mp4"), spec = spec, subtitleCodec = CodecId.MovText)
         }
@@ -163,7 +161,7 @@ class TranscodeStreamChoiceContractTest {
 
     @Test
     fun aListThatMakesNoSenseIsRefusedBeforeAnyOutput(): Unit = runBlocking {
-        val film = film() ?: return@runBlocking
+        val film = film()
         suspend fun refused(vararg indices: Int, says: String): FFmpegError {
             val output = contractOutputPath("mkv")
             val failure = assertFailsWith<FFmpegException>("${indices.toList()} was taken") {

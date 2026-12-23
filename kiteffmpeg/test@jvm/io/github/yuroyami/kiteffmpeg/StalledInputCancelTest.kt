@@ -10,6 +10,7 @@ import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlin.test.Test
 
@@ -38,10 +39,12 @@ class StalledInputCancelTest {
     }
 
     private fun cancelsPromptly(name: String, work: suspend () -> Unit) = runBlocking {
+        val ended = AtomicReference<Result<Unit>>()
         // Not a child of runBlocking, so a cancel that never returns fails the test instead of
         // hanging it; the silent server then lets go and frees the worker.
-        val job = CoroutineScope(Dispatchers.Default).launch { runCatching { work() } }
+        val job = CoroutineScope(Dispatchers.Default).launch { ended.set(runCatching { work() }) }
         delay(1_000)
+        check(job.isActive) { "$name: the work ended before the cancel, so it did not wait for the peer: ${ended.get()}" }
         job.cancel()
         withTimeout(10_000) { job.join() }
         println("$name: the cancel returned")
