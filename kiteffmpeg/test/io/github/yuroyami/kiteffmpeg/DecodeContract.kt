@@ -451,6 +451,26 @@ abstract class DecodeContract : BackendContract() {
         assertEquals(List(25) { null }, read(1024, last = 1), "a message with something else in its padding")
     }
 
+    /** The level that the container states (#536). */
+    @Test
+    fun aVp9StreamTellsTheLevelOfItsFile() = contract {
+        suspend fun level(bytes: ByteArray) = open(FixtureBytes(bytes)).use { assertNotNull(assertNotNull(it.primaryVideo).video?.vp9).level }
+        assertEquals(Vp9Level.Level3_1, level(Vp9LevelMedia.mp4), "MP4")
+        val packets = open(FixtureBytes(Vp9LevelMedia.mp4)).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                generateSequence { reader.read()?.use { it.copyBytes() } }.toList()
+            }
+        }
+        assertEquals(2, packets.size)
+        suspend fun webm(vararg features: Int) =
+            level(Vp9LevelMedia.webm(packets, ByteArray(features.size) { features[it].toByte() }.takeIf { it.isNotEmpty() }))
+        assertEquals(Vp9Level.Level3_1, webm(2, 1, 31), "WebM")
+        assertEquals(Vp9Level.Level3_1, webm(1, 1, 0, 2, 1, 31, 3, 1, 8), "WebM with the level behind the profile")
+        assertEquals(null, webm(), "WebM without a level")
+        assertEquals(null, webm(2, 1, 0), "WebM with an unknown level")
+        assertEquals(null, webm(1, 1, 0, 2, 9, 31), "WebM with a feature that is cut off")
+    }
+
     /** FFmpeg opens each tile as a stream of its own, and the first one stands for the photo (#423). */
     @Test
     fun aPhotoOfTwoTilesIsOnePicture() = contract {

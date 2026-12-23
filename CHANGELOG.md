@@ -693,6 +693,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   its first picture.
 - An HEVC recording with a padded HDR10+ message in front of each picture decodes (#358). Some phones write a
   message of 1024 bytes, FFmpeg refused more than 907, and `send` threw at the first packet.
+- `VideoStreamInfo.vp9.level` holds the level that an MP4 or a WebM file states (#536). It was null for every file.
+  A copy into MP4 keeps that level instead of an estimate of it.
 
 ## [0.8.0] - 2026-12-18
 

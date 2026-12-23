@@ -390,8 +390,8 @@ public enum class FieldOrder {
 }
 
 /**
- * Codec-level VP9 declarations copied from FFmpeg's probed stream parameters. [level] is null for every
- * file: WebM and MP4 can state it, and FFmpeg's readers of both skip it (#536).
+ * Codec-level VP9 declarations copied from FFmpeg's probed stream parameters. [level] is what the file states,
+ * so it is null for a file that states none. Many WebM files do not, FFmpeg's own among them.
  */
 public data class Vp9CodecInfo(
     /** The profile, or null when the file does not state it. */

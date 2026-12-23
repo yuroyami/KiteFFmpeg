@@ -1,0 +1,84 @@
+Read the level that an MP4 or a WebM file states for its VP9 track.
+
+Neither reader took it. mov_read_vpcc() skipped byte 2 of the vpcC box, and the Matroska reader dropped
+the CodecPrivate, where feature 2 is the level in WebM. The VP9 decoder does not set a level, so
+AVCodecParameters.level stayed unknown for every VP9 file.
+
+Both readers now set it. The value 0 means that the file does not know the level, and it stays
+unknown. The CodecPrivate is still not exported as extradata. A muxer that writes a vpcC box takes the
+level of the parameters before its own estimate, so a stream copy keeps the level of the source.
+
+Applied by BuildFFmpegTask before configure, after 0014. Fixes yuroyami/KiteFFmpeg#536.
+
+diff --git a/libavformat/matroskadec.c b/libavformat/matroskadec.c
+index 7621ffe..5f4207e 100644
+--- a/libavformat/matroskadec.c
++++ b/libavformat/matroskadec.c
+@@ -2992,6 +2992,24 @@ static int mka_parse_audio(MatroskaTrack *track, AVStream *st,
+     return 0;
+ }
+ 
++/* The CodecPrivate of VP9 in WebM is a list of features, each one an ID, a length and a value.
++ * Feature 2 is the level, one byte. */
++static void mkv_parse_vp9_level(const EbmlBin *priv, AVCodecParameters *par)
++{
++    const uint8_t *p = priv->data;
++    int left = priv->size;
++
++    while (left >= 2 && left - 2 >= p[1]) {
++        if (p[0] == 2 && p[1] == 1) {
++            if (p[2]) /* 0 says that the level is unknown */
++                par->level = p[2];
++            return;
++        }
++        left -= 2 + p[1];
++        p    += 2 + p[1];
++    }
++}
++
+ /* Performs the codec-specific part of parsing a video track. */
+ static int mkv_parse_video_codec(MatroskaTrack *track, AVCodecParameters *par,
+                                  const MatroskaDemuxContext *matroska,
+@@ -3056,8 +3074,9 @@ static int mkv_parse_video_codec(MatroskaTrack *track, AVCodecParameters *par,
+             par->codec_tag = AV_RL32(track->codec_priv.data);
+         break;
+     case AV_CODEC_ID_VP9:
+-        /* we don't need any value stored in CodecPrivate.
++        /* the level is the only value we need of the CodecPrivate.
+          * make sure that it's not exported as extradata. */
++        mkv_parse_vp9_level(&track->codec_priv, par);
+         track->codec_priv.size = 0;
+         break;
+     }
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 32ee8bb..890225c 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -6913,7 +6913,7 @@ static int mov_read_tmcd(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ static int mov_read_vpcc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ {
+     AVStream *st;
+-    int version, color_range, color_primaries, color_trc, color_space;
++    int version, level, color_range, color_primaries, color_trc, color_space;
+ 
+     if (c->fc->nb_streams < 1)
+         return 0;
+@@ -6931,7 +6931,8 @@ static int mov_read_vpcc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     }
+     avio_skip(pb, 3); /* flags */
+ 
+-    avio_skip(pb, 2); /* profile + level */
++    avio_skip(pb, 1); /* profile */
++    level           = avio_r8(pb);
+     color_range     = avio_r8(pb); /* bitDepth, chromaSubsampling, videoFullRangeFlag */
+     color_primaries = avio_r8(pb);
+     color_trc       = avio_r8(pb);
+@@ -6946,6 +6947,8 @@ static int mov_read_vpcc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     if (!av_color_space_name(color_space))
+         color_space = AVCOL_SPC_UNSPECIFIED;
+ 
++    if (level) /* 0 says that the level is unknown */
++        st->codecpar->level       = level;
+     st->codecpar->color_range     = (color_range & 1) ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+     st->codecpar->color_primaries = color_primaries;
+     st->codecpar->color_trc       = color_trc;
