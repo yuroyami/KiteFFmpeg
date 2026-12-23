@@ -12,9 +12,7 @@ view on the axes spherical.h draws for AVSphericalMapping, heading from -180 at 
 at the right and pitch from -90 at the bottom to 90 at the top, and its roll of 90 turns the up
 vector to the right, where spherical.h tilts the view to the right for a positive roll. So
 heading becomes yaw, pitch stays pitch and roll stays roll with their signs as they are, as this
-demuxer already reads sv3d's pose. VLC's MP4 reader skips these
-angles, and it reads the same three from a photo sphere's metadata with the signs it gives sv3d's
-pose. The specification states each angle as an integer, and a fraction is kept too, rounded to the
+demuxer already reads sv3d's pose. The specification states each angle as an integer, and a fraction is kept too, rounded to the
 nearest step of 16.16. The number is read with av_sscanf, because strtod follows the process
 locale, and a JVM sets that from the user's, so in a German one it read 15.5 as 15. An element
 that holds no number, or one that 16.16 cannot carry, leaves its angle at 0 as before.

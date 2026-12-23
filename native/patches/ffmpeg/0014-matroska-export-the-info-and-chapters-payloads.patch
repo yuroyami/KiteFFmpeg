@@ -5,7 +5,7 @@ its chapters in their own order, a chapter can play a range or a whole edition o
 by its SegmentUUID, and segments chain through PrevUUID and NextUUID (RFC 9559, sections 20.2 to
 20.4). The demuxer reads one edition as plain chapters and none of the rest, and an AVChapter has no
 place for nested chapters, edition flags, skip types or links, so a caller that plays such a file
-the way mpv and VLC do has to read those elements itself.
+as it was meant has to read those elements itself.
 
 The demuxer now keeps the payload of the segment's first Info element and of its first Chapters
 element, the bytes between the element's size and its end exactly as the file holds them, and

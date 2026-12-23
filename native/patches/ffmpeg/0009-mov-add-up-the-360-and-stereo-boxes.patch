@@ -16,7 +16,7 @@ because it states the projection and also the turn and any bounds or padding, wh
 box has no room for; Apple's projection is used when there is not. Apple's primary eye, baseline
 and disparity adjustment join Google's packing when the two agree, which is when Apple's boxes
 say both views, not reversed, packed the same way or in a way they do not say. When they
-disagree, Google's stereo description is kept whole, as VLC, which reads only Google's boxes,
+disagree, Google's stereo description is kept whole, as a program that reads only Google's boxes
 shows it. The field of view describes the lens rather than the views and joins either way. A
 file with one set of boxes reads as it does without this patch.
 
