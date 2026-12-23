@@ -1050,7 +1050,12 @@ jobs:
       - name: Install the ffmpeg CLI (for e2e assertions only)
         shell: pwsh
         run: choco install ffmpeg -y --no-progress
-      # kotlin.bat is the Windows wrapper of the Kotlin Toolchain.
+      # kotlin.bat is the Windows wrapper of the Kotlin Toolchain. Its first run unpacks the toolchain with
+      # the tar on the PATH. Git Bash, which the test steps use, has a GNU tar that reads C: as a host name,
+      # so the first run is here, where tar is the one of Windows.
+      - name: Unpack the Kotlin Toolchain
+        shell: cmd
+        run: kotlin.bat --version
       - name: Unit + native tests
         run: scripts/check-test-skips.sh windows-native ./kotlin.bat test -m kiteffmpeg -p mingwX64
       # The windows-x64 JNI library, which the Linux job linked from the same tree, loaded in a JVM
