@@ -1,0 +1,15 @@
+# The plugin that turns the Kotlin samples of the guides and of the KDoc into sources of the
+# kiteffmpeg-docs-samples module. The logic is in native-build.
+product: jvm/amper-plugin
+
+dependencies:
+  - //build-plugins/native-build
+
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 25
+    # The bytecode target it had on JDK 21.
+    release: 21

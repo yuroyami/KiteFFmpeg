@@ -73,6 +73,8 @@ message you read.
 
 ## Install
 
+<!-- not compiled: a Gradle or module file -->
+
 ```kotlin
 commonMain.dependencies {
     implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
@@ -80,7 +82,8 @@ commonMain.dependencies {
 ```
 
 You don't install FFmpeg (it comes inside the artifact), and there is no Gradle plugin to apply.
-Each platform adds about 10 MB to download. In a plain Android or JVM project, put the line in
+Each platform adds about 10 MB to download. On the JVM the one line brings the libraries of all
+five desktop platforms, and [Platform support](docs/platforms.md#one-jar-per-platform) shows how to keep one. In a plain Android or JVM project, put the line in
 your usual `dependencies { }` block. On Android the library needs `minSdk` 26 and sets no
 `compileSdk` floor, and on the JVM it needs Java 11 or later.
 
@@ -145,6 +148,8 @@ WebAssembly module:
 3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call. Under Vite or
    Rollup, instantiate the module from a plain `<script type="module">` and pass it to
    `KiteFFmpegWeb.attach()` instead.
+
+<!-- not compiled: for the web only -->
 
 ```kotlin
 KiteFFmpegWeb.load()                 // fetches kite.mjs from beside the page
@@ -312,7 +317,7 @@ player.
   encodes nothing. The hardware encoders are VideoToolbox H.264 and HEVC on macOS, the iPhone and
   the Apple TV (not the simulators), MediaCodec H.264, HEVC, VP8, VP9 and AV1 on Android, NVENC and
   VA-API H.264, HEVC and AV1 on Linux, and NVENC, AMF and Media Foundation H.264, HEVC and AV1 on
-  Windows, where the machine has them. The Linux and Windows encoders have not run on real hardware.
+  Windows, where the machine has them.
   Decoding covers far more formats than encoding.
 - No GPL build is published, because a GPL FFmpeg would make your whole app GPL-3.0, which a
   library should not decide for you. You can still build KiteFFmpeg against a GPL FFmpeg of your
@@ -321,13 +326,10 @@ player.
   `MediaByteSource`, with a `MediaByteOpener` for HLS.
 - Hardware decoding uses VideoToolbox on Apple platforms, MediaCodec on Android, Direct3D 11 on
   Windows, and NVDEC or VA-API on Linux. On Linux, you can also ask for the V4L2 M2M decoders by
-  name, and they need a board whose kernel has a V4L2 memory-to-memory decoder. Neither the V4L2
-  M2M decoders, nor NVDEC and VA-API, nor the Direct3D 11 path has run on real hardware.
+  name, and they need a board whose kernel has a V4L2 memory-to-memory decoder.
 - You cannot pick a bitstream filter by hand. FFmpeg applies the right one during a stream copy.
-- Some targets build but have not played media yet: `iosX64`, `tvosArm64`, `tvosSimulatorArm64`,
-  the Android `x86_64` library, the Linux arm64 JNI library of the desktop JVM, and the
-  `androidNative*` targets. The Linux x64 and Windows x64 JNI libraries decode media in CI:
-  the `linux-x64` and `windows-x64` jobs of `ci.yml` run the JVM tests on them.
+- Not every target and not every hardware codec has run on a real device.
+  [Platform support](docs/platforms.md#targets) lists what has run where.
 
 Missing features and known bugs are [open issues](https://github.com/yuroyami/KiteFFmpeg/issues).
 

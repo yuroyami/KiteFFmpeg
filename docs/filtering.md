@@ -230,13 +230,17 @@ val graph = FilterGraph.buildAudioMulti(
 Multi-input graphs cannot use the single-input `process` flow, because there is more than one source to feed. You push frames into each input by index with `feedInput`, and every output frame that becomes available is handed to your callback.
 
 ```kotlin
-graph.feedInput(0, mainFrame) { composited ->
-    // ... encode the composited frame ...
-}
-graph.feedInput(1, logoFrame) { composited ->
-    // ... usually nothing emerges yet ...
-}
+// A still logo: one frame, and then the end of its input.
+graph.feedInput(1, logoFrame) { composited -> encode(composited) }
+graph.flushInput(1) { composited -> encode(composited) }
+
+// Then each frame of the video.
+graph.feedInput(0, mainFrame) { composited -> encode(composited) }
 ```
+
+Encode what every call hands out. A graph gives what it can produce after any call, whichever input was fed.
+
+`overlay` waits until it knows the next frame of its second input, and it repeats the last picture of an input that has ended. So flush the input of a still logo right after its one frame. Otherwise the graph holds every picture until the end, which is about 90 MB for each second of 1080p at 30 fps. A logo that moves has frames of its own: feed both inputs in time order.
 
 `feedInput` closes the frame you pass in. The graph keeps its own reference, so you must not touch that frame afterward. Output frames passed to the `onOutput` callback are valid **only for the duration of the callback**. Use [`Frame.copy`](decoding.md#frame-ownership) to keep one.
 
@@ -260,11 +264,11 @@ A frame that an input cannot take yet stays with the graph. It goes in first on 
 
 ### Flushing
 
-Some filters only emit their tail once every input has reached EOF. `overlay`, for example, holds frames back until both the main and the overlay streams are flushed. Signal EOF on each input with `flushInput`, in any order; the final flush delivers whatever remains.
+Some filters hand out their last frames only when an input has ended. Tell the graph so with `flushInput`, once for each input, in any order. Each flush can hand out frames, and the last one hands out whatever remains.
 
 ```kotlin
-graph.flushInput(0) { tail -> /* ... encode ... */ }
-graph.flushInput(1) { tail -> /* ... encode ... */ }   // last flush drains the remainder
+graph.flushInput(0) { tail -> encode(tail) }
+graph.flushInput(1) { tail -> encode(tail) }   // when the logo moved, and its input is still open
 graph.close()
 ```
 

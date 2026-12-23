@@ -7,15 +7,21 @@ package io.github.yuroyami.kiteffmpeg
  * without decoding negative errno math:
  *
  * ```kotlin
- * try { Transcoder.transcode(...) } catch (e: FFmpegException) {
+ * try {
+ *     Transcoder.transcode(input, output, spec = spec)
+ * } catch (e: FFmpegException) {
  *     when (e.error) {
- *         is FFmpegError.FileNotFound     -> promptForFile()
- *         is FFmpegError.EncoderNotFound  -> fallBackToSoftwareEncoder()
- *         is FFmpegError.InvalidData      -> reportCorruptInput()
- *         else                            -> log(e.error.code, e.message)
+ *         is FFmpegError.FileNotFound -> promptForFile()
+ *         // The build has no such encoder, or it has one and this machine has no hardware for it.
+ *         is FFmpegError.EncoderNotFound,
+ *         is FFmpegError.EncoderUnavailable -> fallBackToSoftwareEncoder()
+ *         is FFmpegError.InvalidData -> reportCorruptInput()
+ *         else -> println("${e.error.code}: ${e.message}")
  *     }
  * }
  * ```
+ *
+ * To know before the call which encoders open, ask [FFmpeg.usableEncoders].
  *
  * Every subclass keeps the raw code in [code] (0 for [Internal]), so nothing is lost by the
  * classification; unmapped codes surface as [AvError].

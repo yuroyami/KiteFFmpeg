@@ -45,6 +45,8 @@ MediaSource.open("input.mp4").use { src ->
 
 Android:
 
+<!-- not compiled: for Android only -->
+
 ```kotlin
 val info = frame.info
 val pixels = ByteBuffer.allocateDirect(info.width * info.height * 4)
@@ -57,12 +59,17 @@ bitmap.copyPixelsFromBuffer(pixels)
 JVM desktop, with AWT:
 
 ```kotlin
+import java.awt.image.BufferedImage
+import java.awt.image.DataBufferByte
+
 val info = frame.info
 val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_3BYTE_BGR)
 frame.copyPictureInto((image.raster.dataBuffer as DataBufferByte).data, PixelFormat("bgr24"))
 ```
 
 Compose Multiplatform, with Skia:
+
+<!-- not compiled: needs Compose Multiplatform -->
 
 ```kotlin
 val info = frame.info
@@ -72,6 +79,8 @@ val image = Image.makeRaster(ImageInfo.makeN32(info.width, info.height, ColorAlp
 ```
 
 iOS and macOS, with Core Graphics:
+
+<!-- not compiled: for Apple platforms only -->
 
 ```kotlin
 val info = frame.info
@@ -107,22 +116,144 @@ Transcoder.transcode(
 
 `startMicros` / `endMicros` cut a frame-exact clip with the video re-encoded; output timestamps rebase to zero. `endMicros` has no upper bound unless you set it.
 
-## Watermark overlay (two inputs)
+## A video from pictures that you draw
+
+A chart, a game replay or a slide show: draw each picture into an RGBA array and hand it to the encoder.
+
+<!-- sample: drawing -->
 
 ```kotlin
-import io.github.yuroyami.kiteffmpeg.FilterGraph
+import io.github.yuroyami.kiteffmpeg.*
 
-// Composite a logo into the bottom-right corner.
-val graph = FilterGraph.buildVideoMulti(
-    description = "[in0][in1]overlay=W-w-10:H-h-10[out]",
-    inputs = listOf(mainVideoInput, logoInput),   // VideoInput per source
-)
-
-graph.feedInput(0, videoFrame) { composited -> /* encode composited */ }
-graph.feedInput(1, logoFrame)  { /* logo input produces no output on its own */ }
+/** Writes [count] pictures to [output]. [draw] fills an RGBA picture, four bytes a pixel, for each index. */
+fun videoOfPictures(output: String, width: Int, height: Int, fps: Int, count: Int, draw: (index: Int, rgba: ByteArray) -> Unit) {
+    MediaSink.open(output).use { sink ->
+        val video = sink.addVideoEncoder(
+            VideoEncoderSpec(CodecId.Mpeg4, width, height, frameRate = Rational(fps, 1)),
+        )
+        val rgba = ByteArray(width * height * 4)
+        for (index in 0 until count) {
+            draw(index, rgba)
+            video.encode(Frame.ofVideo(rgba, width, height, PixelFormat.Rgba, ptsMicros = index * 1_000_000L / fps))
+        }
+    }
+}
 ```
 
-Multi-input graphs take a push callback rather than a `Flow`. Label inputs `[in0]…[inN-1]` in order and emit a single `[out]`. Each `VideoInput` describes one source (`width`, `height`, `pixelFormat`, `timeBase`, `frameRate`). Close the graph with `graph.close()` when done.
+- The rows follow each other from top to bottom with no gap between them. A row is `width * 4` bytes.
+- `Frame.ofVideo` copies the bytes, so one array serves every picture. `encode` closes the frame.
+- Each picture has the size that the encoder was given. Most encoders want an even width and height.
+- The time counts from 0 in microseconds. `index * 1_000_000L / fps` does not drift, because it starts from the index each time. For a slide that stays for some seconds, encode the same picture again for each frame of that time.
+- The encoder converts RGBA to the format that it stores. Transparent pixels are not blended with anything, so draw on an opaque background.
+- [`FFmpeg.usableEncoders`](encoding-muxing.md#vp9-av1-and-h264) tells which encoder of a better format, such as H.264, works on this machine.
+
+## A sound file from samples that you have
+
+A recorder or a synthesizer has its sound as floats from -1 to 1. Pack them into bytes and hand them to the encoder in blocks:
+
+<!-- sample: recording -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+
+/** Writes [samples] to [output] as AAC. With two channels they are interleaved: left, right, left, right. */
+fun soundOfSamples(output: String, samples: FloatArray, sampleRate: Int, channels: Int) {
+    MediaSink.open(output).use { sink ->
+        val audio = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Aac, sampleRate = sampleRate, channels = channels))
+        val total = samples.size / channels
+        val block = sampleRate / 10   // any size works, and a tenth of a second is a good one
+        for (first in 0 until total step block) {
+            val count = minOf(block, total - first)
+            val bytes = ByteArray(count * channels * 4)
+            for (i in 0 until count * channels) {
+                val bits = samples[first * channels + i].toRawBits()
+                for (b in 0 until 4) bytes[i * 4 + b] = (bits shr (8 * b)).toByte()
+            }
+            audio.encode(Frame.ofAudio(bytes, count, sampleRate, channels, SampleFormat.Flt, ptsMicros = first * 1_000_000L / sampleRate))
+        }
+    }
+}
+```
+
+- `SampleFormat.Flt` is interleaved float, with the low byte first. 16-bit samples are `SampleFormat.S16`, two bytes each.
+- The encoder cuts the sound into the blocks that it needs, such as 1024 samples for AAC, and converts the sample format.
+- An encoder that takes only some sample rates, such as Opus, throws for another one. Convert the sound with a [`Resampler`](#sound-at-16-khz-for-speech-recognition) first.
+- For sound and pictures in one file, add both encoders to one sink before the first frame, then encode in time order.
+
+## Sound at 16 kHz for speech recognition
+
+Speech recognition mostly wants one channel at 16 kHz, in 16-bit samples or in floats. A `Resampler` turns every decoded frame into that:
+
+<!-- sample: speech -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+
+/** The sound of [input] as mono floats from -1 to 1, 16000 of them a second. */
+suspend fun speechSamples(input: String, onSamples: (FloatArray) -> Unit) {
+    fun give(frame: Frame?) = frame?.use { block ->
+        val samples = FloatArray(block.info.sampleCount * block.info.channelCount)
+        block.copySamplesInto(samples)
+        onSamples(samples)
+    }
+    MediaSource.open(input).use { source ->
+        val stream = source.primaryAudio ?: error("no sound in $input")
+        val sound = stream.audio ?: error("no sound in $input")
+        val from = AudioSpec(sound.sampleRate, sound.channels, sound.sampleFormat, sound.channelLayoutMask, sound.channelLayout)
+        val to = AudioSpec(sampleRate = 16_000, channels = 1, sampleFormat = SampleFormat.S16)
+        Resampler(from, to).use { resampler ->
+            source.decodedFrames(stream).collect { frame -> frame.use { give(resampler.convert(it)) } }
+            give(resampler.flush())   // the last samples, which the filter still holds
+        }
+    }
+}
+```
+
+The target is `S16` on purpose. FFmpeg then keeps the mix of the two stereo channels within the range. With `Flt` as the target it does not, so a loud stereo sound gives mono samples above 1.
+
+A `Resampler` takes one shape of sound. When a stream changes its rate or its channels in the middle, open another one for the new shape. The web has no `Resampler`.
+
+## Watermark overlay (two inputs)
+
+<!-- sample: watermark -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+
+/** Writes the picture of [input] to [output] with [logo], an RGBA frame, in the bottom-right corner. */
+suspend fun watermark(input: String, logo: Frame, output: String) {
+    MediaSource.open(input).use { source ->
+        val stream = source.primaryVideo ?: error("no video in $input")
+        val picture = stream.video ?: error("no picture size in $input")
+        FilterGraph.buildVideoMulti(
+            description = "[in0][in1]overlay=W-w-10:H-h-10,format=yuv420p[out]",
+            inputs = listOf(   // one VideoInput for each [inN], in order
+                VideoInput.of(stream),
+                VideoInput(logo.info.width, logo.info.height, logo.info.pixelFormat, logo.info.timeBase, picture.frameRate),
+            ),
+        ).use { graph ->
+            MediaSink.open(output).use { sink ->
+                val video = sink.addVideoEncoder(
+                    VideoEncoderSpec(CodecId.Mpeg4, picture.width, picture.height, frameRate = picture.frameRate),
+                )
+                // Encode what every call hands out, whichever input it feeds.
+                graph.feedInput(1, logo) { video.encode(it) }
+                graph.flushInput(1) { video.encode(it) }   // the logo is one picture, and it stays
+                source.decodedFrames(stream).collect { frame ->
+                    graph.feedInput(0, frame) { video.encode(it) }
+                }
+                graph.flushInput(0) { video.encode(it) }
+            }
+        }
+    }
+}
+```
+
+`overlay` waits until it knows the next frame of its second input. So end the input of a still logo with `flushInput` right after its one frame. Without that call the graph holds every picture until the end of the video. `overlay` repeats the last picture of an input that has ended.
+
+A logo that moves is a second video. Feed both inputs in time order and flush each one at its own end. The graph says which input it waits for, as [Which input to feed next](filtering.md#which-input-to-feed-next) shows.
+
+A graph with several inputs takes a callback in place of a `Flow`. Label the inputs `[in0]` to `[inN-1]` in order, and give the graph one `[out]`.
 
 !!! tip "Single-input filters use a Flow"
     For a one-input chain (scale, hue, format), build with `FilterGraph.buildVideo(...)` and call `process(input: Flow<Frame>): Flow<Frame>` instead. See [Filtering](filtering.md).
@@ -144,9 +275,11 @@ val graph = FilterGraph.buildVideoMulti(
     ),
 )
 
-graph.feedInput(0, videoFrame) { composited -> /* encode composited */ }
-graph.feedInput(1, textFrame) { composited -> /* encode composited */ }
+graph.feedInput(0, videoFrame) { composited -> encode(composited) }
+graph.feedInput(1, textFrame) { composited -> encode(composited) }
 ```
+
+Feed one text picture for each video frame, or for each change of the text. The graph holds a video frame until it knows the text that comes after it. Text that never changes is a still picture: flush its input right after it, as for the [watermark](#watermark-overlay-two-inputs).
 
 - `overlay` blends by the alpha channel. A transparent pixel keeps the video, and a half-transparent glyph edge mixes with it.
 - `overlay` holds the last text picture until the next one arrives. To remove the text, send a fully transparent picture.
@@ -216,7 +349,7 @@ fun withCover(input: String, image: ByteArray, output: String) {
             val copy = sink.addCopyStream(source, sound)
             sink.addCoverPicture(image)
             source.openPacketReader(listOf(sound)).use { reader ->
-                generateSequence { reader.next() }.forEach { packet -> packet.use(copy::write) }
+                generateSequence { reader.read() }.forEach { packet -> packet.use(copy::write) }
             }
         }
     }
@@ -297,11 +430,11 @@ Transcoder.transcode(
     output = "output.mp4",
     spec = VideoEncoderSpec(codec = CodecId.Mpeg4, maxSize = VideoSize(1280, 720)),
     audioCopy   = true,        // copy audio packets verbatim, no decode/encode
-    subtitleCopy = true,       // copy subtitle streams too
+    subtitleCodec = CodecId.MovText,  // text subtitles, in the format that MP4 holds
 )
 ```
 
-`audioCopy = true` re-muxes the audio packets bit-exact (timestamps rescaled only), so the audio is untouched while the video is re-encoded. `subtitleCopy = true` carries subtitle streams through the same way.
+`audioCopy = true` re-muxes the audio packets bit-exact (timestamps rescaled only), so the audio is untouched while the video is re-encoded. `subtitleCopy = true` copies the subtitles in the same way, into a container that takes them as they are, such as MKV. MP4 takes only `CodecId.MovText`, so the call above converts them.
 
 !!! note "Nothing to re-encode at all?"
     If you do not need to touch any codec, skip the transcoder entirely and rewrite the container losslessly with `Remuxer.remux(...)`. See [Remuxing](remuxing.md).
@@ -326,7 +459,7 @@ Transcoder.transcode(
 )
 ```
 
-`onProgress` receives a `TranscodeProgress` carrying `framesEncoded`, `outputMicros` (the output timeline end), and a nullable `fraction` (0.0 to 1.0 of the input, or null when its duration is unknown). It fires roughly every 30 video frames (or every 100 frames for audio-only work), not on an exact count.
+`onProgress` receives a `TranscodeProgress` carrying `framesEncoded`, `outputMicros` (the output timeline end), and a nullable `fraction` (0.0 to 1.0 of the input, or null when its duration is unknown). [Transcoding](transcoding.md#progress-reporting) lists its other fields. It fires roughly every 30 video frames (or every 100 frames for audio-only work), not on an exact count.
 
 !!! tip "Progress for a lossless remux"
     `Remuxer.remux(...)` takes its own `onProgress` callback, which receives a `RemuxProgress` with `packetsWritten`, `outputMicros` and the same `fraction`.

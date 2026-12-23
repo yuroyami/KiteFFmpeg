@@ -310,6 +310,47 @@ source.primaryAudio?.audio?.let { a ->
 | `bitrateBps` | `Long?` | Declared bitrate, or null |
 | `video` | `VideoStreamInfo?` | Non-null for video streams |
 | `audio` | `AudioStreamInfo?` | Non-null for audio streams |
+| `metadata` | `Map<String, String>` | The tags of the stream. `language` and `title` read two of them |
+| `disposition` | `Disposition` | What the track is for: see [Tracks and chapters](#tracks-and-chapters) |
+| `rotationDegrees`, `mirrored` | `Int`, `Boolean` | How to turn the picture: see [Show a picture](#show-a-picture) |
+| `startTimeMicros` | `Long` | Where the stream's own timeline starts, in microseconds |
+| `codecExtradata` | `ByteArray?` | The setup record of the codec, such as the `avcC` of H.264, for a decoder of your own |
+| `codecProfile` | `Int?` | FFmpeg's number for the profile, such as 100 for H.264 High |
+| `containerId` | `Int?` | The number that the container gives the stream: the PID in MPEG-TS, the track id in MP4 |
+| `declaredFrameCount` | `Long?` | How many frames the container says that the stream has |
+
+`stream.video` also has `fieldOrder`, which says whether the video is interlaced and which field comes first.
+Many files do not say it, and `FrameInfo.fieldOrder` of the first frame then does. `yadif` and `bwdif` turn an
+interlaced video into whole pictures ([Filtering](filtering.md)).
+
+### Tracks and chapters
+
+The disposition tells the default track, the forced subtitles, a commentary and more:
+
+```kotlin
+val forced = source.streams.firstOrNull { it.type == MediaType.Subtitle && it.disposition.forced }
+val japanese = source.streams.filter { it.type == MediaType.Audio && it.language == "jpn" }
+val main = japanese.firstOrNull { it.disposition.default } ?: japanese.firstOrNull { !it.disposition.comment }
+```
+
+A `TrackSelector` makes this choice for you from a list of languages ([Programs](#programs) has an example).
+
+`MediaSource.chapters` lists the chapters with a start, an end and a title. To write chapters of your own, call
+`MediaSink.setChapters` before the first frame. There the times count from the start of the output:
+
+```kotlin
+source.chapters.forEach { println("${source.positionMicros(it) / 1_000_000} s: ${it.title}") }
+
+sink.setChapters(
+    listOf(
+        Chapter(id = 1, startMicros = 0, endMicros = 60_000_000, metadata = mapOf("title" to "Intro")),
+        Chapter(id = 2, startMicros = 60_000_000, endMicros = 300_000_000, metadata = mapOf("title" to "The match")),
+    ),
+)
+```
+
+`Transcoder` and `Remuxer` carry the chapters of the input by themselves. `MediaSource.matroska` is a `MatroskaSegment` with
+what only a Matroska file has: editions, hidden chapters, and the files that belong before and after this one.
 
 ### 360 degree and stereo video
 
@@ -348,15 +389,22 @@ A radio station, a chained Ogg and a live HLS stream change their tags while the
 that brings a change hands it out on the first packet after it:
 
 ```kotlin
-source.openPacketReader(listOf(audio)).use { reader ->
-    while (true) {
-        val packet = reader.read() ?: break
-        packet.newContainerTags?.let { tags -> nowPlaying.at(packet.ptsMicros, tags["title"]) }
-        packet.newStreamTags?.let { tags -> nowPlaying.at(packet.ptsMicros, tags["title"]) }
-        decoder.send(packet)
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun playStation(source: MediaSource, audio: StreamInfo, decoder: StreamDecoder) {
+    source.openPacketReader(listOf(audio)).use { reader ->
+        while (true) {
+            (reader.read() ?: break).use { packet ->
+                packet.newContainerTags?.let { tags -> nowPlaying.at(packet.ptsMicros, tags["title"]) }
+                packet.newStreamTags?.let { tags -> nowPlaying.at(packet.ptsMicros, tags["title"]) }
+                decoder.feed(packet, ::handleAudio)
+            }
+        }
+        decoder.feed(null, ::handleAudio)   // the frames that the decoder still holds
     }
 }
 ```
+
+`feed` is the loop of [Decoding packet by packet](#decoding-packet-by-packet), and `nowPlaying` is your display.
 
 `newContainerTags` is the container's whole new set, which a station's ICY title through FFmpeg's
 own `http`, an ID3 tag between ADTS frames and an FLV `onMetaData` change. `newStreamTags` is the
@@ -384,22 +432,45 @@ read through your own client reaches FFmpeg as bytes alone. Ask for the titles w
 take each block out of the bytes before `read` hands them over, and hand the title over from
 `takeTags`, which is asked after every read that brought bytes:
 
-```kotlin
-override fun read(into: ByteArray, offset: Int, length: Int): Int {
-    if (untilBlock == 0) {
-        // One length byte times 16, then text such as StreamTitle='Artist - Song';
-        streamTitle(readBlock())?.takeIf { it != lastTitle }?.let { title ->
-            lastTitle = title
-            pending = mapOf("title" to title)
-        }
-        untilBlock = metaInterval
-    }
-    val n = body.read(into, offset, minOf(length, untilBlock))
-    if (n > 0) untilBlock -= n
-    return n
-}
+<!-- sample: station -->
 
-override fun takeTags(): Map<String, String>? = pending.also { pending = null }
+```kotlin
+/** [body] is the answer of the station, and [metaInterval] its icy-metaint header. */
+class StationSource(private val body: MediaByteSource, private val metaInterval: Int) : MediaByteSource by body {
+    private var untilBlock = metaInterval
+    private var lastTitle: String? = null
+    private var pending: Map<String, String>? = null
+
+    override fun read(into: ByteArray, offset: Int, length: Int): Int {
+        if (untilBlock == 0) {
+            // One length byte times 16, then text such as StreamTitle='Artist - Song';
+            val block = take(take(1)[0].toUByte().toInt() * 16).decodeToString()
+            val title = block.substringAfter("StreamTitle='", "").substringBefore("';")
+            if (title.isNotEmpty() && title != lastTitle) {
+                lastTitle = title
+                pending = mapOf("title" to title)
+            }
+            untilBlock = metaInterval
+        }
+        val n = body.read(into, offset, minOf(length, untilBlock))
+        if (n > 0) untilBlock -= n
+        return n
+    }
+
+    override fun takeTags(): Map<String, String>? = pending.also { pending = null }
+
+    /** The next [count] bytes, or zeros after the end of the stream. */
+    private fun take(count: Int): ByteArray {
+        val bytes = ByteArray(count)
+        var filled = 0
+        while (filled < count) {
+            val n = body.read(bytes, filled, count - filled)
+            if (n < 0) break
+            filled += n
+        }
+        return bytes
+    }
+}
 ```
 
 The tags belong at the first byte of the read that reported them, so stopping each read at the
@@ -430,7 +501,7 @@ for (program in source.programs) {
 }
 ```
 
-A `Program` holds FFmpeg's id for it, the program number the container states, which in a transport stream is the service id a channel guide names the channel by, the indexes of its streams, and its own tags, where a transport stream keeps the channel's name and provider under `service_name` and `service_provider`. FFmpeg also makes one program for each variant of an HLS master playlist, with the variant's bit rate under `variant_bitrate`, and one holding every stream of a DASH presentation, and neither states a number. MP4, Matroska and the other containers without such tables have none, so the list is empty. A stream can sit in two programs, as a sound that two channels share does, or in none, as a transport stream's stream does when FFmpeg found it by its packets rather than in a program table. A channel that only the service description table names has a name but no number and no streams. `MediaSource.probe(path).programs` reads the same list without keeping the source open.
+A `Program` holds FFmpeg's id for it, the program number the container states, which in a transport stream is the service id a channel guide names the channel by, the indexes of its streams, and its own tags, where a transport stream keeps the channel's name and provider under `service_name` and `service_provider`. FFmpeg also makes one program for each variant of an HLS master playlist, with the variant's bit rate under `variant_bitrate` and no number. MP4, Matroska and the other containers without such tables have none, so the list is empty. A stream can sit in two programs, as a sound that two channels share does, or in none, as a transport stream's stream does when FFmpeg found it by its packets rather than in a program table. A channel that only the service description table names has a name but no number and no streams. `MediaSource.probe(path).programs` reads the same list without keeping the source open.
 
 A `TrackSelector` with your own language preferences keeps a channel together when you hand it the picture and the programs:
 
@@ -450,19 +521,24 @@ The picture fixes the channel, and the language preference chooses only among th
 A live transport stream can start its sound after its picture, add subtitles at a program boundary or move a channel's sound to a new stream, and FFmpeg adds such a stream while it reads, long after the open. `source.streams` grows when it does, in index order and never shorter, and `source.programs` follows the program tables, so a stream the container stopped carrying shows by leaving its program. The first packet a reader hands out after a change carries the whole new list as `newStreams` or `newPrograms`:
 
 ```kotlin
-source.openPacketReader(listOf(video)).use { reader ->
-    var known = source.streams
-    while (true) {
-        val packet = reader.read() ?: break
-        packet.newStreams?.let { streams ->
-            val sound = streams.drop(known.size).firstOrNull { it.type == MediaType.Audio }
-            if (sound != null && !playingSound) {
-                reader.reselect(listOf(video, sound))
-                playingSound = true
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun playWithLateSound(source: MediaSource, video: StreamInfo) {
+    var playingSound = false
+    source.openPacketReader(listOf(video)).use { reader ->
+        var known = source.streams
+        while (true) {
+            (reader.read() ?: break).use { packet ->
+                packet.newStreams?.let { streams ->
+                    val sound = streams.drop(known.size).firstOrNull { it.type == MediaType.Audio }
+                    if (sound != null && !playingSound) {
+                        reader.reselect(listOf(video, sound))
+                        playingSound = true
+                    }
+                    known = streams
+                }
+                route(packet)   // hand it to the decoder of its stream
             }
-            known = streams
         }
-        route(packet)
     }
 }
 ```
@@ -517,6 +593,41 @@ Frames arrive in demux (roughly presentation) order, mixed across streams. Use `
 
 !!! tip
     Pass only the streams you actually consume. Packets for streams you leave out of the list are skipped, so a video-only `decodeStreams(listOf(primaryVideo))` does no audio decode work at all.
+
+## Decoding packet by packet
+
+A player reads packets and decodes them itself, because it queues each stream apart. `openPacketReader` gives the packets and `openDecoder` the decoder. Both belong to the low-level API. One packet can give no frame or several, and a full decoder takes no packet until you take a frame out. This loop handles all of that:
+
+<!-- sample: feed -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+
+/** Decodes [packet] and hands each frame it gives to [onFrame]. Null ends the stream and gives the last frames. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun StreamDecoder.feed(packet: Packet?, onFrame: (Frame) -> Unit) {
+    while (!send(packet)) receive()?.use(onFrame)    // full: take a frame out, then offer the packet again
+    while (true) (receive() ?: break).use(onFrame)   // everything that this packet made
+}
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun decodeByPacket(path: String, onFrame: (Frame) -> Unit) = MediaSource.open(path).use { source ->
+    val video = source.primaryVideo ?: error("no video track")
+    source.openDecoder(video).use { decoder ->
+        source.openPacketReader(listOf(video)).use { reader ->
+            while (true) {
+                val packet = reader.read() ?: break
+                packet.use { decoder.feed(it, onFrame) }
+            }
+            decoder.feed(null, onFrame)   // the frames that the decoder still holds
+        }
+    }
+}
+```
+
+- You own each packet and each frame, so close them. `use` does that here, and a frame that you want to keep needs a `copy()`.
+- Feed null once, after the last packet. With B-frames the last pictures come out only then.
+- After `reader.seek`, call `decoder.flush()`. It drops the frames from before the seek, and it lets a decoder that has ended take packets again.
 
 ## Working with a Frame
 
@@ -576,6 +687,8 @@ source.decodedFrames(video).collect { frame ->
 For sound as numbers, `copySamplesInto` writes interleaved floats and `copyChannelInto` writes one channel. Both read every sample format, planar or packed, and scale it to -1..1:
 
 ```kotlin
+import kotlin.math.abs
+
 val floats = FloatArray(frame.info.sampleCount * frame.info.channelCount)
 frame.copySamplesInto(floats)
 val peak = floats.maxOf { abs(it) }
@@ -586,6 +699,8 @@ On the JVM and Android, `copyPlanesInto` and `Packet.copyInto` also take a `Byte
 `Frame.ofVideo` makes a frame from such bytes again. YUV samples need their colour to be read, so pass it with them. `info.color` of the decoded frame fits as it is:
 
 ```kotlin
+val info = frame.info
+val bytes = frame.copyPlanesToByteArray()
 val copy = Frame.ofVideo(bytes, info.width, info.height, info.pixelFormat, info.color, info.sampleAspectRatio)
 ```
 
@@ -599,6 +714,28 @@ val camera = ColorInfo(
 ```
 
 `Frame.ofVideo` without a colour reads YUV samples as limited range, with BT.709 for a high definition picture and BT.601 for a smaller one.
+
+### Show a picture
+
+A decoded frame is the picture as the file stores it, which is not always the picture to show. A phone stores a
+portrait video on its side. A DVD stores pixels that are not square. Take these steps, in this order:
+
+1. **Crop.** Leave out the rows and the columns of `stream.video?.crop`. They are not part of the image, and they can be green or black.
+2. **Pixel shape.** Multiply the width by `stream.video?.sampleAspectRatio`.
+3. **Mirror.** When `stream.mirrored` is true, mirror the picture left to right.
+4. **Turn.** Turn it clockwise by `stream.rotationDegrees`.
+
+The pixel shape belongs to the stored picture, so it comes before the turn. `StreamInfo.displaySize()` takes all four steps
+and gives the size on the screen:
+
+```kotlin
+val stream = source.primaryVideo ?: error("no video track")
+val size = stream.displaySize() ?: error("no picture size")
+println("draw ${size.width}x${size.height}, turned by ${stream.rotationDegrees} degrees, mirrored: ${stream.mirrored}")
+```
+
+FFmpeg does not turn a decoded frame, so the renderer does, for example with a rotation of its canvas. To store the
+upright picture in a file, use [`orientation`](transcoding.md) of `Transcoder.transcode`.
 
 ### Frame ownership
 
@@ -753,8 +890,7 @@ Four rules to know:
 - Scale the canvas onto your output to place the images, and call `flush()` after a seek.
 - Call `drain()` when the packets run out. A CEA-608 caption decoder gives a caption only when the
   screen next changes, because only then is its end known, so the caption on screen at the end of
-  the stream comes out of the drain and nothing else; teletext holds its page the same way. Every
-  other decoder drains to null. Call `flush()` before decoding again.
+  the stream comes out of the drain and nothing else. Every other decoder drains to null. Call `flush()` before decoding again.
 
 ### Subtitles that are not UTF-8
 
@@ -763,6 +899,7 @@ Windows-1252, Windows-1251, GBK or Shift-JIS. `decode` fails with `FFmpegError.I
 a letter outside ASCII. Name the character set to read them:
 
 ```kotlin
+@OptIn(KiteFFmpegLowLevelApi::class)
 val decoder = source.openSubtitleDecoder(stream, characterSet = "windows-1251")
 ```
 
@@ -772,8 +909,10 @@ web know `ISO-8859-1` only, and refuse another name with `FFmpegError.Unsupporte
 each byte as the character with the same number, so convert the text yourself there. On Android:
 
 ```kotlin
-val decoder = source.openSubtitleDecoder(stream, characterSet = "ISO-8859-1")
-val text = decoder.decode(packet)?.texts?.map { String(it.toByteArray(Charsets.ISO_8859_1), charset("windows-1251")) }
+/** The lines of one cue. Open [decoder] with characterSet = "ISO-8859-1". */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun cyrillic(decoder: SubtitleDecoder, packet: Packet): List<String>? =
+    decoder.decode(packet)?.texts?.map { String(it.toByteArray(Charsets.ISO_8859_1), charset("windows-1251")) }
 ```
 
 FFmpeg does not detect the character set, and neither does this library.
@@ -785,8 +924,9 @@ settings and its identifier there, in a `.vtt` file and in Matroska alike, so th
 not carry them. Read them from the packet before you decode it:
 
 ```kotlin
-val settings = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString()
-// "align:start position:10% line:10%", or null when the cue has none
+/** Such as "align:start position:10% line:10%", or null when the cue has no settings. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun cueSettings(packet: Packet): String? = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString()
 ```
 
 To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
@@ -794,8 +934,9 @@ array you keep. `copyBytes()` makes a new array for the whole payload, while `co
 the range you ask for:
 
 ```kotlin
-val head = ByteArray(64)
-val copied = packet.copyInto(head, length = minOf(head.size, packet.sizeBytes))
+/** Copies the first bytes of [packet] into [head] and says how many. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun copyHead(packet: Packet, head: ByteArray): Int = packet.copyInto(head, length = minOf(head.size, packet.sizeBytes))
 ```
 
 `copyInto` throws `IndexOutOfBoundsException` for a range outside the payload or outside the array,
@@ -812,11 +953,18 @@ CEA-608 and CEA-708 captions reach you in one of two ways:
 default, or the one you pass to `open`. CC1 and CC2 travel in field 1, CC3 and CC4 in field 2.
 
 ```kotlin
-val captions = ClosedCaptionDecoder.open(CaptionChannel.CC3, realTime = true)
-// For each video frame, in the order the frames are shown:
-val subtitle = frame.closedCaptions()?.let { bytes -> captions.decode(bytes, frame.ptsMicros ?: 0) }
-// When the frames run out:
-captions.close()
+@OptIn(KiteFFmpegLowLevelApi::class)
+suspend fun printCaptions(source: MediaSource, video: StreamInfo) {
+    ClosedCaptionDecoder.open(CaptionChannel.CC3, realTime = true).use { captions ->
+        // The frames have to come in the order they are shown, as a decode flow gives them.
+        source.decodedFrames(video).collect { frame ->
+            frame.use {
+                val bytes = it.closedCaptions() ?: return@use
+                captions.decode(bytes, it.ptsMicros ?: 0)?.let { caption -> println(caption.plainText) }
+            }
+        }
+    }
+}
 ```
 
 ## Two timelines
@@ -860,6 +1008,20 @@ The keyframe is the last one that shows at or before the target, in the first vi
 A seek that the input cannot make throws `FFmpegException` with `FFmpegError.SeekRefused`. Raw H.264 has no times to seek by, so every seek by time there is refused. A `SeekDirection.Forward` seek of a `PacketReader` is refused when no keyframe lies after its target, which in a normal file is any target after the last keyframe.
 
 A `PacketReader` seeks the same way when it selects that video stream. A stream it selects after a seek and before its first read starts where the seek would have landed it; after a read, a newly selected stream joins where the demuxer has read to, as `reselect` describes.
+
+### Scrub quickly
+
+While the viewer drags a seek bar, keyframes are enough, and they cost little. A decoder with
+`DecoderOptions.Scrubbing` decodes nothing else:
+
+```kotlin
+val scrubbing = DecodeOptions(options = DecoderOptions.Scrubbing)
+source.seekMicros(30_000_000)
+source.decodedFrames(video, scrubbing).take(1).collect { frame -> frame.use(::render) }
+```
+
+A `StreamDecoder` that is already open changes this with `setSkipFrame`: `DecoderSkip.NonKey` while the bar moves, and
+`DecoderSkip.None` after it. [Many thumbnails from one file](#many-thumbnails-from-one-file) has the call for a strip of pictures.
 
 ## Thumbnails
 
@@ -997,6 +1159,26 @@ try {
 }
 ```
 
+### Check what you got
+
+A file can decode with no error and still be wrong. The source knows more than it throws:
+
+```kotlin
+source.unusedOpenOptions.forEach { println("no part of FFmpeg took the option $it") }   // often a typing mistake
+if (source.durationOrigin == DurationOrigin.Bitrate) println("the length is a guess from the bit rate")
+if (!source.isSeekable) println("this input plays from start to end only")
+
+source.decodedFrames(video).collect { frame -> frame.use(::handleVideo) }
+
+if (source.corruptDataSkipped > 0) println("${source.corruptDataSkipped} damaged places, so the video is not whole")
+source.streamDivergences.forEach { println(it.message) }
+```
+
+- `streamDivergences` lists where the frames differ from what the container declared, such as another size or
+  another sample rate. Trust the frames.
+- `startTimeMicros` is the time that the file starts at. It is often not zero: see [Two timelines](#two-timelines).
+- A decode skips damaged data by default. Set `source.corruptData = CorruptData.Fail` to stop at the first of it.
+
 ### Damaged packets
 
 A packet that does not decode is skipped by default, and `MediaSource.corruptDataSkipped` counts it. Most decoders repair a damaged picture instead: it comes out with `FrameInfo.isDamaged` set, and it is counted too. So the count mixes frames that are missing with frames that look wrong, and one lost piece can count for its packet and for its picture. HEVC and VP8 say nothing of wrong bytes inside a picture, so a count of zero does not prove that a file is whole. Set `source.corruptData = CorruptData.Fail` to make the decode fail at the first damage instead. [`Transcoder`](transcoding.md#damaged-input) takes the same choice as a parameter. Once a software decoder gave its first frame, every error of its own for a broken frame counts as damage. Before that, and from a hardware decoder, only FFmpeg's codes for invalid data do, so a stream that cannot be decoded at all still fails.
@@ -1013,6 +1195,7 @@ arm64, macOS x64, Linux x64, Linux arm64 and Windows x64, one jar per platform. 
 The low-level decoder API also takes an exact FFmpeg decoder name. On Android,
 `source.openDecoder(stream, decoder = DecoderId.H264MediaCodec)` selects FFmpeg's MediaCodec
 decoder for H.264. It checks that the named decoder matches the stream before it opens.
+`FFmpeg.decodersFor(CodecId.H264)` lists the decoders of a format in this build.
 KiteFFmpeg does not call Android's codec API directly.
 
 To choose between two downloads before you open one, ask the machine:
@@ -1029,8 +1212,8 @@ names of their own, and `MediaCodecList` of Android answers for them.
 
 The low-level decoder API also attaches a hardware device: `source.openDecoder(stream, hardware =
 HardwareAccel.Vaapi)`. On Linux, `HardwareAccel.Cuda` attaches NVIDIA's decoder (NVDEC) and
-`HardwareAccel.Vaapi` attaches VA-API, the decoder of Intel and AMD graphics. Both are built, not
-run. A machine without the driver, or a build without the device, fails typed at open, and the
+`HardwareAccel.Vaapi` attaches VA-API, the decoder of Intel and AMD graphics. [Platform
+support](platforms.md#hardware-decoding) lists where each has run. A machine without the driver, or a build without the device, fails typed at open, and the
 decoded frames stay in GPU memory until `downloadFromHardware()` copies them. On a computer with
 several graphics chips, `hardwareDevice = "/dev/dri/renderD129"` names the one to use, as
 [Platform support](platforms.md#a-computer-with-several-graphics-chips) describes.
@@ -1041,7 +1224,8 @@ short queue works. When you keep more, pass the number, or the decode ends with 
 a lack of memory:
 
 ```kotlin
-source.openDecoder(video, hardware = HardwareAccel.D3d11va, options = DecoderOptions(heldHardwareFrames = 12))
+@OptIn(KiteFFmpegLowLevelApi::class)
+val decoder = source.openDecoder(video, hardware = HardwareAccel.D3d11va, options = DecoderOptions(heldHardwareFrames = 12))
 ```
 
 One surface of 4K video in 10 bits takes about 25 MB. The other device types allocate surfaces as they go.

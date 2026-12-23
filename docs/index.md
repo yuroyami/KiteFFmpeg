@@ -29,6 +29,8 @@ that you build yourself. [Platform support](platforms.md) lists what each build 
 
 ## Install
 
+<!-- not compiled: a Gradle or module file -->
+
 ```kotlin
 commonMain.dependencies {
     implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
@@ -45,8 +47,10 @@ small JNI library that the artifact carries. `wasmJs` calls a WebAssembly build 
 page loads. Every target shares the same common API, so the code you write in `commonMain` runs on
 each of them.
 
-Every pipeline reads its input once. When you decode several streams, or composite two inputs, the
-demuxer reads the file a single time and hands the packets to the decoders that need them.
+A decode of several streams reads its input once: the demuxer reads the file a single time and hands
+the packets to the decoders that need them. A transcode first opens the input a second time for a short look
+at its first picture ([What follows the source](transcoding.md#what-follows-the-source)). This matters for a pipe,
+which can be read only once.
 
 ## What you can do
 
@@ -120,8 +124,11 @@ val graph = FilterGraph.buildVideoMulti(
     "[in0][in1]overlay=W-w-10:H-h-10[out]",
     listOf(mainVideoInput, logoInput),
 )
-graph.feedInput(0, videoFrame) { composited -> /* encode it */ }
-graph.feedInput(1, logoFrame) { }
+graph.feedInput(1, logoFrame) { encode(it) }
+graph.flushInput(1) { encode(it) }                // the logo is one picture, and it stays
+videoFrames.collect { frame -> graph.feedInput(0, frame) { encode(it) } }
+graph.flushInput(0) { encode(it) }
+graph.close()
 ```
 
 See [Filter graphs](filtering.md).

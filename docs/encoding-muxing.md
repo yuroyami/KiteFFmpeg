@@ -31,7 +31,9 @@ MediaSink.open("output.mp4").use { sink ->
 }                                // close() writes the trailer
 ```
 
-The output format is inferred from the file extension. `.mp4`, `.mkv`, `.mov` and the rest are chosen for you; you never name a muxer.
+The frames can come from a decoder, from a filter graph, or from your own bytes with `Frame.ofVideo` and `Frame.ofAudio`. The recipes [draw a video](recipes.md#a-video-from-pictures-that-you-draw) and [write a sound file from samples](recipes.md#a-sound-file-from-samples-that-you-have) in full.
+
+The file extension picks the container: `.mp4`, `.mkv`, `.mov` and the rest. Name the container yourself with `format` when the path has no useful extension, such as `output.mp4.part`, and when the output is a [byte sink](#writing-into-your-own-bytes).
 
 !!! note "Add streams before the first frame"
     `addVideoEncoder`, `addAudioEncoder`, `addCopyStream`, and `setMetadata` all have to be called before any frame or packet reaches the muxer. The header is written once, on the first write, and it carries the full stream list and the metadata tags. After that the set is frozen.
@@ -60,7 +62,7 @@ val encoder = sink.addVideoEncoder(spec)
 | `width` / `height` | `Int?` | `null` | Output frame size. A `MediaSink` has no source to take it from, so set both. [`Transcoder`](transcoding.md) follows its input. |
 | `pixelFormat` | `PixelFormat` | `Yuv420p` | Most codecs want `Yuv420p`. |
 | `frameRate` | `Rational?` | `null` | Exact fraction, e.g. `Rational(30000, 1001)` for 29.97. Set it for a `MediaSink`, as `width`. |
-| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` picks one by size and rate, such as 4 Mbit/s for 1280x720 at 30. Ignored when you set `crf`. |
+| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` picks one by size and rate, such as 4 Mbit/s for 1280x720 at 30. A `crf` in `options` does not switch it off: see [below](#speed-quality-and-bit-rate-without-the-option-names). |
 | `keyframeIntervalFrames` | `Int?` | `null` | GOP length. `null` is two seconds of frames. |
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `pix_fmt`, is refused. |
 | `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.H264VideoToolbox`. `null` takes the one FFmpeg picks for the format, or on Linux and Windows the first hardware encoder that opens for H.264, HEVC and AV1. |
@@ -154,12 +156,12 @@ The spec has to name its encoder, because the options depend on it. A setting th
 
 The option names come from FFmpeg's sources. The hardware encoders were not run with each of them.
 
-!!! tip "crf overrides bitrate"
-    With `crf`, libx264 and libx265 run in constant-quality mode and ignore `bitrateBps`. Those two encoders exist only in a GPL FFmpeg, which no published artifact carries, so this applies only to a build you make yourself.
+!!! tip "A raw crf keeps the bit rate"
+    `ConstantQuality` also turns the bit rate off. `"crf"` in the `options` map does not. `libvpx-vp9` then holds the quality and takes the bit rate as its upper limit, and libx264 and libx265, which exist only in a GPL build of your own, ignore the bit rate.
 
 ## Driving the encoder
 
-A `VideoEncoder` does not take frames one at a time. You hand it a `Flow<Frame>` and it drains the whole flow:
+A `VideoEncoder` takes frames in two ways. `encode(frame)` takes one frame, and `finish()` ends the stream. `drive` takes a `Flow<Frame>` and drains the whole flow:
 
 ```kotlin
 suspend fun encode(sink: MediaSink, frames: Flow<Frame>) {
@@ -215,7 +217,7 @@ audio.drive(audioFrames)         // audioFrames: Flow<Frame>
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `codec` | `CodecId` | required | The format: `Aac`, `Opus`, `Flac`, `Mp3`, `Vorbis`, `PcmS16`, and so on. Which encoder writes it is `encoder`, below. |
+| `codec` | `CodecId` | required | The format: `Aac`, `Opus`, `Flac`, `Mp3`, `Alac`, `PcmS16`, and so on. Which encoder writes it is `encoder`, below. |
 | `sampleRate` | `Int?` | `null` | Output sample rate in Hz. `null` is 48,000, or the nearest rate the encoder takes. [`Transcoder`](transcoding.md) starts from the rate of the source. |
 | `channels` | `Int?` | `null` | Channel count. `null` is 2, or the count of the source in a `Transcoder`, and never more than the encoder takes. |
 | `sampleFormat` | `SampleFormat` | `None` | `None` lets the encoder pick its preferred format (`fltp` for AAC). In a `Transcoder` it is the format that keeps the most of the source. |
@@ -267,11 +269,11 @@ AAC, MP3, Opus and AC-3 take blocks of one size, such as 1024 samples for AAC. Y
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.MediaSource
 
-val source = MediaSource.open("input.mp3")
-val audioStream = source.primaryAudio ?: error("no audio track")
-
-val audio = sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Aac))
-audio.drive(source.decodedFrames(audioStream))   // 1152 samples at a time in, 1024 out
+MediaSource.open("input.mp3").use { source ->
+    val audioStream = source.primaryAudio ?: error("no audio track")
+    val audio = sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Aac))
+    audio.drive(source.decodedFrames(audioStream))   // 1152 samples at a time in, 1024 out
+}
 ```
 
 `frameSize` reports the block size of the codec, or 0 for a codec that takes blocks of any length, such as PCM. Samples that do not fill a block wait for the next frame, and `finish()`, or the end of `drive`, writes the last short block. To change the sound on the way, put an [audio filter graph](filtering.md) in front of the encoder.
@@ -359,7 +361,7 @@ A hardware encoder is selected with the spec's `encoder`, an `EncoderId`, the sa
     val encoder = sink.addVideoEncoder(spec)
     ```
 
-    Verified end-to-end on macOS arm64. `h264_videotoolbox` encodes on the Apple media engine instead of the CPU.
+    `h264_videotoolbox` encodes on the Apple media engine instead of the CPU.
 
 === "Android (MediaCodec)"
 
@@ -374,7 +376,7 @@ A hardware encoder is selected with the spec's `encoder`, an `EncoderId`, the sa
     val encoder = sink.addVideoEncoder(spec)
     ```
 
-    `h264_mediacodec` targets the device's hardware encoder. See [Platform support](platforms.md) for the current Android status.
+    `h264_mediacodec` targets the device's hardware encoder.
 
 === "Linux (NVENC, VA-API)"
 
@@ -389,7 +391,7 @@ A hardware encoder is selected with the spec's `encoder`, an `EncoderId`, the sa
     val encoder = sink.addVideoEncoder(spec)
     ```
 
-    A VA-API encoder takes hardware frames only. The encoder uploads each picture you give it to the GPU first, as NV12 for an 8-bit spec and P010 for a 10-bit spec. Built, not run.
+    A VA-API encoder takes hardware frames only. The encoder uploads each picture you give it to the GPU first, as NV12 for an 8-bit spec and P010 for a 10-bit spec.
 
 === "Windows (NVENC, AMF, Media Foundation)"
 
@@ -404,7 +406,9 @@ A hardware encoder is selected with the spec's `encoder`, an `EncoderId`, the sa
     val encoder = sink.addVideoEncoder(spec)
     ```
 
-    `h264_mf` encodes in software unless its option `hw_encoding` is `1`. A Windows N edition has no Media Foundation, so the `_mf` encoders do not open there. Built, not run.
+    `h264_mf` encodes in software unless its option `hw_encoding` is `1`. A Windows N edition has no Media Foundation, so the `_mf` encoders do not open there.
+
+[Platform support](platforms.md#encoders) lists where each encoder has run.
 
 On a machine without the GPU or its driver, `addVideoEncoder` fails, and the sink stays usable for another encoder. The library itself still loads there, because FFmpeg opens the GPU libraries only when an encoder opens. A spec that names its encoder fails with the `FFmpegException` that FFmpeg gives. A spec that names none fails with `FFmpegError.EncoderUnavailable` when no encoder of the system opens, and its `encoders` lists the ones it tried. A [transcode](transcoding.md) gives `EncoderUnavailable` in both cases.
 
@@ -513,6 +517,8 @@ On the JVM and Android, `MediaByteSink.of(channel)` writes through a `FileChanne
 Anything else is a class of yours. An upload stream cannot go back, so it says so and gets fragmented MP4:
 
 ```kotlin
+import java.io.OutputStream
+
 class UploadSink(private val upload: OutputStream) : MediaByteSink {
     override val seekable = false
     override fun write(bytes: ByteArray, offset: Int, length: Int) = upload.write(bytes, offset, length)
@@ -521,7 +527,8 @@ class UploadSink(private val upload: OutputStream) : MediaByteSink {
     override fun close() = upload.close()
 }
 
-val sink = MediaSink.open(UploadSink(stream), "mp4", mapOf("movflags" to "frag_keyframe+empty_moov"))
+fun openUpload(upload: OutputStream): MediaSink =
+    MediaSink.open(UploadSink(upload), "mp4", mapOf("movflags" to "frag_keyframe+empty_moov"))
 ```
 
 The rules:

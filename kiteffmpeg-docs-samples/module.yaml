@@ -1,0 +1,20 @@
+# The Kotlin samples of docs/, README.md and the KDoc, compiled against the JVM build of kiteffmpeg.
+# Nothing here is published. The doc-samples plugin writes one source file for each sample, src/ holds the
+# names that the samples take for granted, and test/ runs the samples that a page promises a result for.
+product: jvm/lib
+
+dependencies:
+  - //kiteffmpeg
+  - $libs.kotlinx.coroutines.core
+
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 25
+    # The bytecode target it had before the JDK was pinned.
+    release: 25
+
+plugins:
+  doc-samples: enabled

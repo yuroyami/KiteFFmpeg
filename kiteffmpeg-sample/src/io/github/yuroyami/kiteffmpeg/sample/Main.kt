@@ -103,8 +103,12 @@ private fun printInfo() {
     println("=".repeat(60))
     println(FFmpeg.identity.describe())
     println()
-    val encoders = listOf("libx264", "libx265", "libsvtav1", "libvpx-vp9", "mpeg4", "mjpeg", "aac", "libopus", "libmp3lame", "flac", "h264_videotoolbox")
-    val filters  = listOf("scale", "eq", "overlay", "rotate", "amix", "drawtext", "vignette", "atempo")
+    // Names that a published build of some platform has. Hardware encoders differ from system to system.
+    val encoders = listOf(
+        "mpeg4", "mjpeg", "libvpx-vp9", "h264_videotoolbox", "h264_nvenc", "h264_vaapi", "h264_amf", "h264_mf",
+        "aac", "libopus", "libmp3lame", "flac",
+    )
+    val filters  = listOf("scale", "overlay", "rotate", "amix", "vignette", "atempo")
     println("encoders: " + encoders.joinToString { "$it=${if (FFmpeg.hasEncoder(it)) "✓" else "✗"}" })
     println("filters:  " + filters.joinToString  { "$it=${if (FFmpeg.hasFilter(it))  "✓" else "✗"}" })
     println()

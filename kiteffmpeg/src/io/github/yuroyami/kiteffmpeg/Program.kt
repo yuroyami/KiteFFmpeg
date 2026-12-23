@@ -9,8 +9,7 @@ package io.github.yuroyami.kiteffmpeg
  * in its service description table. A transport stream with one channel has one programme.
  *
  * FFmpeg also makes one programme for each variant of an HLS master playlist, with the variant's
- * bit rate under `variant_bitrate` in [metadata], and one programme holding every stream of a DASH
- * presentation. A container with no such tables, such as MP4 or Matroska, has none.
+ * bit rate under `variant_bitrate` in [metadata]. A container with no such tables, such as MP4 or Matroska, has none.
  *
  * A stream can belong to more than one programme, as an audio track two channels share does. It
  * can also belong to none, as a transport stream's stream does when FFmpeg found it by its packets
@@ -22,7 +21,7 @@ public class Program(
     /**
      * The programme number the container states, which in a transport stream is the service id
      * that the DVB and ATSC guide tables name a channel by. Null when the container states none,
-     * as HLS and DASH do not. A transport stream states it in its programme association table, so
+     * as HLS does not. A transport stream states it in its programme association table, so
      * a channel that only its service description table names has none, and no streams either.
      */
     public val number: Int?,

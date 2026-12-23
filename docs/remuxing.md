@@ -15,12 +15,14 @@ Remuxer.remux("input.mp4", "output.mkv")
 
 The full signature:
 
+<!-- not compiled: the signature of Remuxer.remux -->
+
 ```kotlin
 suspend fun remux(
     input: String,
     output: String,
     streamIndices: List<Int>? = null,
-    startMicros: Long = 0,
+    startMicros: Long = 0L,
     endMicros: Long = Long.MAX_VALUE,
     metadata: Map<String, String> = emptyMap(),
     onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
@@ -82,7 +84,7 @@ Remuxer.remux("input.mp4", "output.mkv")
 Remuxer.remux("input.mkv", "output.mp4")
 
 // Into a QuickTime movie
-Remuxer.remux("input.mov", "output.mp4")
+Remuxer.remux("input.mp4", "output.mov")
 ```
 
 The output is bit-exact for the media data: the H.264, HEVC, AAC, or Opus packets in `output.mkv` are byte-identical to those in `input.mp4`. Quality is unchanged because nothing was re-encoded.
@@ -135,9 +137,9 @@ These streams stay behind most often:
 | Stream | Output that cannot hold it |
 |---|---|
 | SubRip or ASS subtitles, an attached font | MP4, MOV |
+| The text subtitles of an MP4 or a MOV (`mov_text`) | Matroska |
 | The time code track of a camera's MOV | MP4, Matroska |
 | Anything but one sound and its cover picture | MP3, FLAC |
-| The text subtitles of an MP4 or a MOV (`mov_text`) | Matroska |
 
 The calls come after the copy, before `remux` returns. To know before the copy, ask `FFmpeg.canStore(codec, format)`, for example `FFmpeg.canStore(CodecId("subrip"), "mp4")`. It answers `null` for a container about which FFmpeg does not say, such as Ogg and FLAC. To keep text subtitles in an MP4, convert them with the `subtitleCodec` of [`Transcoder.transcode`](transcoding.md), which can copy the video and the audio beside them.
 
@@ -228,7 +230,7 @@ MediaSource.open("input.mkv").use { src ->
 }
 ```
 
-This opens the source once, keeps only the primary video and audio, copies the keyframe-aligned range from 90s to 120s into an mp4, tags it, and reports progress. No frame is decoded or re-encoded.
+This opens the input to read its streams, and `remux` opens it again to copy them. It keeps only the primary video and audio, copies the keyframe-aligned range from 90s to 120s into an mp4, tags it, and reports progress. No frame is decoded or re-encoded.
 
 ## Errors
 

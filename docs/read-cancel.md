@@ -1,5 +1,7 @@
 # Cancelling a read
 
+<!-- samples use: async -->
+
 A player that seeks during a slow network read must not wait for that read, and it must not open
 the media again. `cancelRead()` cuts the read short and keeps the source. The next seek makes the
 source read again.
@@ -83,28 +85,33 @@ On an `AsyncMediaSource`:
 ## Example: a seek cuts a slow read
 
 ```kotlin
-val source = runtime.open(fetchSource(url), url = url)
-val reader = source.openPacketReader(source.info.streams)
-val seeked = Channel<Unit>(Channel.CONFLATED)
+import io.github.yuroyami.kiteffmpeg.*
+import kotlinx.coroutines.channels.Channel
 
-// The playback loop. A read can wait for the network for a long time.
-val playback = scope.launch {
-    while (true) {
-        val packet = try {
-            reader.read() ?: break
-        } catch (e: FFmpegException) {
-            if (e.error !is FFmpegError.ReadCancelled) throw e
-            seeked.receive() // wait for the seek that cut the read
-            continue
+/** Plays what [reader] reads. Open it with `source.openPacketReader(source.info.streams)`. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class Playback(private val reader: AsyncPacketReader) {
+    private val seeked = Channel<Unit>(Channel.CONFLATED)
+
+    /** The playback loop. A read can wait for the network for a long time. */
+    suspend fun run() {
+        while (true) {
+            val packet = try {
+                reader.read() ?: break
+            } catch (e: FFmpegException) {
+                if (e.error !is FFmpegError.ReadCancelled) throw e
+                seeked.receive()   // wait for the seek that cut the read
+                continue
+            }
+            packet.useAsync { play(it) }
         }
-        packet.useAsync { play(it) }
     }
-}
 
-// The user drags the seek bar. The seek cuts the slow read, and the loop reads again after it.
-suspend fun onSeek(micros: Long) {
-    reader.seek(micros)
-    seeked.send(Unit)
+    /** The user drags the seek bar. The seek cuts the slow read, and the loop reads again after it. */
+    suspend fun onSeek(micros: Long) {
+        reader.seek(micros)
+        seeked.send(Unit)
+    }
 }
 ```
 
@@ -113,6 +120,7 @@ then seek on the thread that reads:
 
 ```kotlin
 source.cancelRead()   // any thread: the blocked read returns with ReadCancelled
+@OptIn(KiteFFmpegLowLevelApi::class)
 reader.seek(micros)   // the reading thread: the state is Ready again
 ```
 

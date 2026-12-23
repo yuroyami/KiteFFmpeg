@@ -21,8 +21,10 @@ pushes the frames through libavfilter graphs, encodes them, and interleaves the 
 valid container. Progress arrives as a typed callback, errors arrive as typed exceptions, and
 frames arrive as a coroutine `Flow`.
 
-Every pipeline reads its input once. When you decode several streams, or composite two inputs, the
-demuxer reads the file a single time and hands the packets to the decoders that need them.
+A decode of several streams reads its input once: the demuxer reads the file a single time and hands
+the packets to the decoders that need them. A transcode first opens the input a second time for a short look
+at its first picture ([What follows the source](transcoding.md#what-follows-the-source)). This matters for a pipe,
+which can be read only once.
 
 ## Status
 
@@ -39,14 +41,14 @@ work that is still to do.
     canceled flow drops what they queued without closing it. Use `bufferFrames()` to decode
     ahead. Close every frame you collect, or its native buffers leak. A frame passed to a callback
     (the `onOutput` of `FilterGraph.feedInput`) is valid only during that call. `Frame.copy()`
-    takes an owned snapshot in constant time. The native `AVFrame*` is not exposed in `commonMain`.
+    takes an owned snapshot in constant time. The native `AVFrame*` is not part of the common API.
 
 ## Architecture
 
 ### One opaque native boundary
 
 The Kotlin/Native binding is one cinterop module
-(`kiteffmpeg/src/nativeInterop/cinterop/ffmpeg.def`). The def parses only KiteFFmpeg's helper,
+(`kiteffmpeg/interop/ffmpeg.def`). The def parses only KiteFFmpeg's helper,
 handle and ABI headers, not the libav\* functions, constants or struct layouts. Twelve `kc_*`
 aliases stand for FFmpeg's structs as incomplete types, and Kotlin code never names those structs
 directly. The aliases and the `ffkmp_*` functions are the whole native boundary. The compiled C
@@ -58,7 +60,7 @@ typed ones.
 
 ### The `ffkmp_*` C helpers
 
-Kotlin calls more than 270 C helpers, all named `ffkmp_*`, through the twelve `kc_*` aliases. They
+Kotlin calls more than 330 C helpers, all named `ffkmp_*`, through the twelve `kc_*` aliases. They
 live in `native/kitecodec-c/`, with one source file for each subsystem, and the build compiles them
 into a static archive for each Kotlin/Native target. The C layer has its own test suites, three
 sanitizer builds and fuzz targets.
@@ -87,27 +89,12 @@ The helpers exist because some of FFmpeg's surface does not survive cinterop cle
 
 ### Source layout
 
-```
-native/kitecodec-c/                  the C helper layer, with its tests and fuzz targets
-├── include/kitecodec_helpers.h      helper declarations, with no FFmpeg header
-├── include/kitecodec_handles.h      the twelve opaque handle aliases
-├── include/kitecodec_abi.h          the contract of the FFmpeg identity check
-├── src/helpers_*.c                  one implementation file for each subsystem
-├── src/kitecodec_abi.c              the identity check itself
-└── tests/ fuzz/ scripts/            the C suites, the fuzz targets and the audits
-native/kitecodec-jni/                the JNI library, with no libav headers
-native/kitecodec-web/                the web module around the WebAssembly FFmpeg
-kiteffmpeg/
-├── interop/ffmpeg.def               the opaque cinterop, which names the helper archive
-├── src/                             the public API: FFmpeg, MediaSource, Frame, FilterGraph,
-│                                    MediaSink, Transcoder, Remuxer and the value types
-├── src@native/                      the Kotlin/Native implementation
-├── src@jvmAndAndroid/               the JVM and Android implementation over JNI
-├── src@hostAsync/                   what those two share, such as the encoders and Transcoder
-├── src@wasmJs/                      the web implementation over the generated binding
-├── src@web/                         what the web build refuses: encode, mux, remux, transcode
-└── src@js/                          the js placeholder
-```
+- [`native/kitecodec-c`](https://github.com/yuroyami/KiteFFmpeg/tree/main/native/kitecodec-c) is the C helper layer, with its tests and fuzz targets.
+- [`native/kitecodec-jni`](https://github.com/yuroyami/KiteFFmpeg/tree/main/native/kitecodec-jni) is the JNI library, and
+  [`native/kitecodec-web`](https://github.com/yuroyami/KiteFFmpeg/tree/main/native/kitecodec-web) the web module around the WebAssembly FFmpeg.
+- [`kiteffmpeg/interop`](https://github.com/yuroyami/KiteFFmpeg/tree/main/kiteffmpeg/interop) holds the cinterop definition.
+- [`kiteffmpeg`](https://github.com/yuroyami/KiteFFmpeg/tree/main/kiteffmpeg) has the public API in `src`. Each folder `src@<platform>` beside it has the
+  code for one platform, or for the group of platforms that shares it.
 
 Most public types live in `io.github.yuroyami.kiteffmpeg`. The option and filter builders, such as
 `DemuxOptions`, `DecoderOptions`, `FilterChain` and the filter steps, live in

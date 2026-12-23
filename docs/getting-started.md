@@ -7,6 +7,8 @@ This page adds KiteFFmpeg to a project, sets up iOS and the web, and runs a firs
 FFmpeg is compiled into every published artifact, so one dependency line is the whole setup on
 most targets. There is nothing to install and no Gradle plugin:
 
+<!-- not compiled: a Gradle or module file -->
+
 ```kotlin
 sourceSets.commonMain.dependencies {
     implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
@@ -44,6 +46,8 @@ WebAssembly module:
 2. Unpack it beside your page, so that the page serves `kite.mjs`, `kite.wasm` and `licenses/`.
    The page does not need the `META-INF/` folder of the jar.
 3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call.
+
+<!-- not compiled: for the web only -->
 
 ```kotlin
 KiteFFmpegWeb.load()                 // fetches kite.mjs from beside the page
@@ -158,12 +162,11 @@ open on this machine rather than hard-coding a name. `EncoderId.Libx264` exists 
 the published builds are LGPL, so asking for it there throws `FFmpegException`:
 
 ```kotlin
-val encoders = FFmpeg.usableEncoders(CodecId.H264, 1280, 720)   // the ones that open here, the best first
-val spec = if (encoders.isEmpty()) null else VideoEncoderSpec(
-    codec = CodecId.H264,
-    encoder = encoders.first(),
-    width = 1280, height = 720,
-    frameRate = Rational(30, 1),
+val encoder = FFmpeg.usableEncoders(CodecId.H264, 1280, 720).firstOrNull()   // the best one that opens here
+val spec = VideoEncoderSpec(
+    codec = if (encoder != null) CodecId.H264 else CodecId.Mpeg4,   // mpeg4 opens on every machine
+    encoder = encoder,
+    maxSize = VideoSize(1280, 720),   // at most this large, in the shape of the source
 )
 ```
 

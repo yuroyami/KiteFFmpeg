@@ -1,6 +1,6 @@
 # Transcoding A/V in one call
 
-Use `Transcoder.transcode` to run a complete audio and video pipeline from a single suspending call. It opens the input, demuxes it once, decodes the selected streams, optionally filters them, encodes with the codecs you ask for, and interleaves everything back into a valid output container. Demuxing means splitting a container file into its separate streams.
+Use `Transcoder.transcode` to run a complete audio and video pipeline from a single suspending call. It opens the input, demuxes it in one pass, decodes the selected streams, optionally filters them, encodes with the codecs you ask for, and interleaves everything back into a valid output container. Demuxing means splitting a container file into its separate streams.
 
 ## Basic workflow
 
@@ -29,7 +29,7 @@ Transcoder.transcode(
 )
 ```
 
-The call opens the file through libavformat, demuxes it **once**, routes packets to per-stream
+The call opens the file through libavformat, demuxes it in one pass, routes packets to per-stream
 libavcodec decoders, pushes video frames through a libavfilter graph, resamples and chunks audio
 through a second graph, encodes with the codecs you named, and interleaves both streams into the
 output as they are produced. There is no `ffmpeg` process. Kotlin/Native reaches the C helpers
@@ -43,6 +43,8 @@ through cinterop, and the JVM and Android reach them through JNI.
 ## The option surface
 
 The full signature, with every default:
+
+<!-- not compiled: the signature of Transcoder.transcode -->
 
 ```kotlin
 suspend fun transcode(
@@ -90,7 +92,7 @@ that way, as [Remuxing](remuxing.md#save-an-https-stream-as-a-file) shows.
 | `audioSpec` | `null` | Audio encoder spec. `null` (with `audioCopy` false) drops audio. |
 | `audioFilter` | `null` | Filter chain for the audio stream. `null` plain resamples and reformats to what the encoder needs. |
 | `audioCopy` | `false` | Stream-copy audio instead of re-encoding. Mutually exclusive with `audioSpec` and `audioFilter`. |
-| `subtitleCopy` | `false` | Stream-copy every subtitle stream the output container accepts. |
+| `subtitleCopy` | `false` | Stream-copy every subtitle stream. One that the output container cannot hold fails the call. |
 | `subtitleCodec` | `null` | Convert every subtitle stream to this text codec instead of copying it, such as `CodecId.MovText` for MP4. Mutually exclusive with `subtitleCopy`. |
 | `startMicros` | `0L` | Trim start, in microseconds. |
 | `endMicros` | `Long.MAX_VALUE` | Trim end, in microseconds. The default means no upper bound. |
@@ -189,8 +191,10 @@ By default the transcode decodes the input video on the CPU. Pass `videoDecoding
 | macOS, iOS, tvOS | VideoToolbox |
 | Windows (`mingwX64` and the JVM) | Direct3D 11, AV1 included |
 | Android (the JVM library) | MediaCodec, for H.264, HEVC, AV1, VP9 and VP8 of 8 bits. A source of more than 8 bits decodes on the CPU. |
-| Linux (`linuxX64`, `linuxArm64` and the JVM) | NVDEC first, then VA-API. A machine without either decodes on the CPU. Built, not run. |
+| Linux (`linuxX64`, `linuxArm64` and the JVM) | NVDEC first, then VA-API. A machine without either decodes on the CPU. |
 | native Android | none: the video decodes on the CPU |
+
+[Platform support](platforms.md#hardware-decoding) lists where each one has run.
 
 ```kotlin
 Transcoder.transcode(
@@ -234,7 +238,7 @@ The decoder can still hand over a picture in main memory, for example when the h
 
 The iPhone and Apple TV builds carry no device filter. There `scale_vt` needs iOS and tvOS 16, which is above the iOS 15.0 floor of these builds, and FFmpeg's configure leaves the filter out. `transpose_vt` needs macOS 13 as well, so no build carries it. A transcode that names a filter the build does not have fails with an `FFmpegException`.
 
-Android has no device path. In surface mode, FFmpeg's MediaCodec encoder renders each decoder buffer once, but the constant frame rate of the transcode must be able to send a picture twice. MediaCodec also fixes the input mode of an encoder when it is configured, so one transcode cannot switch between a surface and buffers. A relay through OpenGL that keeps Android pictures on the GPU is filed as #289.
+Android has no device path. In surface mode, FFmpeg's MediaCodec encoder renders each decoder buffer once, but the constant frame rate of the transcode must be able to send a picture twice. MediaCodec also fixes the input mode of an encoder when it is configured, so one transcode cannot switch between a surface and buffers. So on Android each picture goes through main memory. That is a decision and not a gap: a 4K clip was fast enough on two phones without a relay through OpenGL (#289).
 
 ### What follows the source
 
@@ -284,13 +288,13 @@ try {
 }
 ```
 
-With `VideoDecoding.Hardware`, a source of more than 8 bits still decodes on the CPU on Android. FFmpeg's MediaCodec decoders give 10-bit pictures only when the decoder option `p010_output` asks for them, and that path is not checked on a phone yet.
+With `VideoDecoding.Hardware`, a source of more than 8 bits still decodes on the CPU on Android. FFmpeg's MediaCodec decoders give 10-bit pictures only when the decoder option `p010_output` asks for them, and a transcode does not set that option.
 
 A Dolby Vision profile 8.4 source has an HLG base layer. A transcode keeps that base layer and drops the Dolby Vision record, because the encoder writes no RPU. When the base layer declares no colour, the output declares HLG in BT.2020, as the record says.
 
 The native Android targets (`androidNativeArm64` and the others) have no `MediaCodecList`, so they do not check the encoder first.
 
-Android status: built, not run. The checks wait for a run on a phone.
+[Platform support](platforms.md#encoders) lists where each encoder has run.
 
 ### Choosing a format and an encoder
 
@@ -303,7 +307,7 @@ An encoder that writes another format than `codec` is refused with `FFmpegError.
 
 - In every published build: the `mpeg4`, `h263`, `mjpeg` and `png` encoders. `mpeg4` is the software video encoder that every build carries.
 - Software H.264 and HEVC encoders: `EncoderId.Libx264` and `EncoderId.Libx265`. Both are GPL, and no published build has them.
-- Hardware video encoders: `EncoderId.H264VideoToolbox` and `EncoderId.HevcVideoToolbox` on macOS and the iPhone, and `EncoderId.H264MediaCodec` and `EncoderId.HevcMediaCodec` on Android. On Linux, the NVENC and VA-API encoders for H.264, HEVC and AV1. On Windows, the NVENC, AMF and Media Foundation encoders for H.264, HEVC and AV1. No Android, Linux or Windows hardware encoder has run on a device yet.
+- Hardware video encoders: `EncoderId.H264VideoToolbox` and `EncoderId.HevcVideoToolbox` on macOS and the iPhone, and `EncoderId.H264MediaCodec` and `EncoderId.HevcMediaCodec` on Android. On Linux, the NVENC and VA-API encoders for H.264, HEVC and AV1. On Windows, the NVENC, AMF and Media Foundation encoders for H.264, HEVC and AV1. [Platform support](platforms.md#encoders) lists where each one has run.
 
 #### The encoder of a transcode on Linux and Windows
 
@@ -320,7 +324,7 @@ On Linux and Windows, a transcode to H.264, HEVC or AV1 with `encoder = null` tr
 - Other systems and other formats keep the encoder that FFmpeg picks for the format.
 - `MediaSink.addVideoEncoder` with `encoder = null` tries the same list.
 
-Built, not run.
+[Platform support](platforms.md#encoders) lists where each encoder has run.
 
 !!! tip "Probe before you encode"
     Whether a given encoder is present depends on how FFmpeg was built, and whether it opens depends on the machine. Ask rather than hard-coding a name. `FFmpeg.usableEncoders` opens each one and lists those that work, the best first. `FFmpeg.encodersFor` lists what the build has for a format, FFmpeg's default first, and `FFmpeg.codecOf` gives the format an encoder writes:
@@ -522,7 +526,7 @@ What the trim keeps depends on how a stream is written. Re-encoded streams exclu
 | Copied video (`videoCopy`) | Whole packets, from the keyframe at or before `startMicros`, because a copy cannot make a new keyframe. |
 | Copied audio and subtitles | Whole packets that start at or after `startMicros`. |
 
-Copied streams drop the packets whose decode time is at or after `endMicros`, and demuxing stops once the lead stream reaches it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
+Copied streams drop the packets whose decode time is at or after `endMicros`, and each stream stops at its own end. The demuxing stops when every stream has reached it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
 
 Where an input starts its clock again part way, as two joined TS files do, the time goes on, and both values count from the start of the first part.
 
@@ -608,13 +612,18 @@ Transcoder.transcode(
 )
 ```
 
-`TranscodeProgress` carries these fields among others:
+`TranscodeProgress` carries these fields:
+
+<!-- the fields of TranscodeProgress -->
 
 | Field | Type | Meaning |
 |---|---|---|
 | `framesEncoded` | `Long` | Video frames encoded so far. `0` for audio-only runs. |
 | `outputMicros` | `Long` | Where the output timeline currently ends, in microseconds. |
 | `fraction` | `Double?` | How much of the input is done, from 0.0 to 1.0, against the trim window or the length of the input. A filter that changes the speed does not change it. The last report of a run that ends normally holds 1.0. `null` before that when the input duration is unknown. |
+| `videoFramePath` | `VideoFramePath` | Where the pictures are between the decoder and the encoder: in main memory or [on the device](#keep-the-pictures-on-the-device). |
+| `videoEncoder` | `EncoderId?` | The video encoder that opened. `null` without encoded video. |
+| `corruptDataSkipped` | `Long` | How many damaged packets and frames of the input were skipped or repaired so far. |
 
 The callback fires roughly every 30 encoded video frames, or roughly every 100 frames for audio-only runs. It is for UI updates and logging, not for exact frame accounting.
 
@@ -686,7 +695,7 @@ suspend fun makeClip() {
         ),
         audioSpec   = AudioEncoderSpec(codec = CodecId.Aac, bitrateBps = 160_000),
         audioFilter = "volume=0.9",
-        subtitleCopy = true,
+        subtitleCodec = CodecId.MovText,   // the text format that MP4 holds
         startMicros = 12_300_000,   // 12.3 s
         endMicros   = 45_600_000,   // 45.6 s
         metadata = mapOf("title" to "Highlight reel"),

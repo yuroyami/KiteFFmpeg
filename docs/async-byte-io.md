@@ -1,5 +1,7 @@
 # Asynchronous byte sources
 
+<!-- samples use: async -->
+
 A `MediaByteSource` must answer each read at once. That suits bytes in memory, a file or a blocking
 HTTP client, but not a source that answers later, such as a Fetch response in a browser. An
 `AsyncMediaRuntime` reads media from an `AsyncMediaByteSource`, whose calls suspend until the bytes
@@ -20,6 +22,8 @@ val runtime = FFmpeg.createAsyncRuntime()
 On the web, the lane is a codec module of its own, apart from the module that `KiteFFmpegWeb.load()`
 installs. `FFmpeg.createAsyncRuntime()` fails there with `FFmpegError.Unsupported`, so load the
 runtime from the web loader instead:
+
+<!-- not compiled: for the web only -->
 
 ```kotlin
 val runtime = KiteFFmpegWeb.loadAsyncRuntime(
@@ -62,6 +66,8 @@ that it gave out and that is still open.
 
 An `AsyncMediaByteSource` has the same shape as `MediaByteSource`, with suspending calls. This one
 serves a `ByteArray`. A real one would await a network client in `read`:
+
+<!-- sample: bytesSource -->
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.AsyncMediaByteSource
@@ -137,6 +143,8 @@ for video. To paint a frame to a canvas, use a `WebAsyncRgbaConverter` made from
 converts the frame to RGBA inside the runtime's codec module and writes it straight into a JS
 array, as `WebRgbaConverter` does for the page's module:
 
+<!-- not compiled: for the web only -->
+
 ```kotlin
 val converter = WebAsyncRgbaConverter(runtime)
 val image = context.createImageData(frame.info.width, frame.info.height)
@@ -175,6 +183,8 @@ The runtime works in a Web Worker as on a page, and there a long decode holds up
 different. `Dispatchers.Default` of kotlinx.coroutines runs each task from a timer in a Worker, and a
 browser holds most of those timers for 4 ms. A loop over `read()` then gets at most about 250 packets a
 second. Start your coroutines on `KiteFFmpegWeb.dispatcher`, which uses messages in place of timers:
+
+<!-- not compiled: for the web only -->
 
 ```kotlin
 val scope = CoroutineScope(KiteFFmpegWeb.dispatcher)

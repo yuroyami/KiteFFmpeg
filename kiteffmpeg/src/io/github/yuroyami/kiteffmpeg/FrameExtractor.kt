@@ -25,7 +25,9 @@ import kotlin.time.TimeSource
  * ```kotlin
  * MediaSource.open("film.mkv").use { source ->
  *     source.openFrameExtractor().use { extractor ->
- *         val thumbnails = (0 until 100).map { extractor.extract(it * 6_000_000L) }
+ *         val thumbnails = (0 until 100).map { index ->
+ *             extractor.extract(index * 6_000_000L).use { it.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 160)) }
+ *         }
  *     }
  * }
  * ```

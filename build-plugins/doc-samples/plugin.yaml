@@ -1,0 +1,14 @@
+# The sources of kiteffmpeg-docs-samples: one file for each Kotlin block of docs/, README.md and the KDoc.
+
+tasks:
+  samples:
+    action: !io.github.yuroyami.kiteffmpeg.docsamples.generateDocSamples
+      docs: ${project.rootDir}/docs
+      readme: ${project.rootDir}/README.md
+      librarySources: ${project.rootDir}/kiteffmpeg/src
+      sourcesDir: ${taskOutputDir}/kotlin
+
+generated:
+  sources:
+    - directory: ${tasks.samples.action.sourcesDir}
+      language: kotlin

@@ -131,10 +131,11 @@ libx264 exists only in a GPL FFmpeg. A system FFmpeg from Homebrew or apt usuall
 
 Two ways forward:
 
-- **Use an encoder that is actually there.** `FFmpeg.usableEncoders(CodecId.H264, 1280, 720)` lists the ones that open:
-  `EncoderId.H264VideoToolbox` or `EncoderId.HevcVideoToolbox` on macOS, `h264_mediacodec` on
-  Android, or the universal `mpeg4`
-  baseline, which every build carries. No Android hardware encoder has run on a device yet.
+- **Use an encoder that is actually there.** `FFmpeg.usableEncoders(CodecId.H264, 1280, 720)` lists the H.264
+  encoders that open on this machine: `h264_videotoolbox` on a Mac, `h264_mediacodec` on Android,
+  `h264_nvenc` or `h264_vaapi` on Linux, and `h264_nvenc`, `h264_amf` or `h264_mf` on Windows. When the
+  list is empty, ask the same for `CodecId.Hevc`, or take `CodecId.Mpeg4`, whose encoder is in every
+  build that can encode.
 - **Link an FFmpeg tree you built.** Put it under `native-libs/gpl/<target>/` and select it with
   the environment variable `KITEFFMPEG_FFMPEG_LICENSE=gpl`. Read the [license consequences](licensing.md) first: it makes
   your whole application GPL.

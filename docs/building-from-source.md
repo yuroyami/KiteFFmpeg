@@ -265,6 +265,8 @@ asynchronous runtime.
 Then add `mavenLocal()` to the repositories of your project and use the version in
 `library.module-template.yaml`:
 
+<!-- not compiled: a Gradle or module file -->
+
 ```kotlin
 kotlin {
     macosArm64()

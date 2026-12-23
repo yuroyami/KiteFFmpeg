@@ -192,7 +192,9 @@ first, or you are testing yesterday's binaries.
 - **Keep PRs focused**: one change per PR, with tests where the change is testable.
 - **Tests must pass**: the tests of the host platform and, for anything touching the pipeline, `scripts/e2e.sh`.
 - **New public API needs KDoc**: the docs site and the API reference are generated from it, and the KDoc contracts (frame ownership, confinement, timestamps) are part of the API.
-- **Docs**: if behavior described under `docs/` changes, update the page in the same PR.
+- **Docs**: if behavior described under `docs/` changes, update the page in the same PR. Two checks help, and CI runs both:
+  - `./kotlin test -m kiteffmpeg-docs-samples` compiles every Kotlin sample of the README, of `docs/` and of the KDoc against the JVM library, and runs the ones that write a file. A block that cannot compile there carries `<!-- not compiled: the reason -->` above it.
+  - `python3 scripts/check-docs.py` compares the signatures and the field tables of the guides with the source. It fails for a new public member that no guide names: name it in a guide, or add it to `scripts/members-without-a-guide.txt`.
 - **Commit messages**: imperative subject line; explain the *why* in the body when it is not obvious.
 - CI must be green before review.
 

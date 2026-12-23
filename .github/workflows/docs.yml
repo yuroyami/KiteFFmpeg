@@ -9,6 +9,9 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'README.md'
+      - 'scripts/check-docs.py'
+      - 'scripts/members-without-a-guide.txt'
       - 'mkdocs.yml'
       - '**/*.kt'
       - '**/module.yaml'
@@ -45,6 +48,10 @@ jobs:
       - name: Install MkDocs Material
         run: pip install -r docs/requirements.txt
 
+      # Signatures, field lists and public members against the source, and what the pages may not say.
+      - name: Compare the guides with the source
+        run: python3 scripts/check-docs.py
+
       - name: Build the docs site
         run: mkdocs build --strict --site-dir site
 
@@ -70,6 +77,13 @@ jobs:
           test -f native-libs/lgpl/linux-x64/lib/libavformat.a
           ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
           rm -f "${asset}"
+
+      # Compiles each Kotlin sample of the guides, the README and the KDoc against the JVM library, and runs
+      # the ones that a page promises a result for (#386).
+      - name: Compile and run the samples of the guides
+        run: ./kotlin test -m kiteffmpeg-docs-samples
+        env:
+          KOTLIN_CLI_NO_WELCOME_BANNER: 1
 
       # Dokka reads the standard libraries of the documented platform folders (src@native and
       # src@wasmJs) from the toolchain cache, so one build of each kind comes first.
