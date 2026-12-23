@@ -17,9 +17,8 @@ import kotlin.js.JsAny
  * and the result reaches the caller's JS array in one copy. [AsyncFrame.copyPlanesToByteArray]
  * would bring the pixels into Kotlin instead, which costs more than the frame's time on the web.
  *
- * The conversion calls into the module, and the module takes no call while a demux call of the
- * runtime waits for bytes. So [copyInto] waits for the runtime's lane, as decoding does: paint the
- * frames you hold before a read that may wait, as for every other operation of the runtime.
+ * The conversion does not wait for a read of the runtime that waits for its bytes (#340), so frames
+ * that are decoded already are painted while the next packets load.
  *
  * The scratch memory lives in the runtime's module, is reused across frames and grows only when a
  * bigger frame arrives. Own one converter per renderer and [close] it with the renderer. Closing
@@ -31,7 +30,7 @@ import kotlin.js.JsAny
 public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : AsyncCloseable {
 
     /**
-     * The page's painter, run inside the runtime's lane, where the runtime's module is the one the
+     * The page's painter, run as codec work of the runtime, where the runtime's module is the one the
      * synchronous classes use. Its scratch buffer therefore lives in the runtime's module.
      */
     private val painter = WebRgbaConverter()
@@ -57,10 +56,7 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
         // names something else there.
         require(frame.lane === runtime.lane) { "this frame belongs to another AsyncMediaRuntime" }
         frame.handle.requireOpen()
-        return runtime.lane.immediate {
-            // The converter or the frame may have closed while this waited for the lane.
-            check(!closed) { "this WebAsyncRgbaConverter is closed" }
-            frame.handle.requireOpen()
+        return runtime.lane.codecWork {
             painter.copyInto(frame.frame, destination)
         }
     }
@@ -71,7 +67,7 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
         closed = true
         withContext(NonCancellable) {
             try {
-                runtime.lane.immediate { painter.close() }
+                runtime.lane.codecWork { painter.close() }
             } catch (refused: IllegalStateException) {
                 // A closed runtime freed its module, and the scratch memory with it.
                 if (!runtime.lane.isClosing) throw refused

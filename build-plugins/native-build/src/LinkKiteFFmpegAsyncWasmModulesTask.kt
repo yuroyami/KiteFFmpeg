@@ -110,6 +110,13 @@ open class LinkKiteFFmpegAsyncWasmModulesTask : BuildStep() {
          */
         const val ASYNCIFY_STACK_BYTES = 262144
 
+        /**
+         * The C stack, in bytes. A parked call keeps its part while a decode runs below it (#340): an
+         * HLS read parks about 20 KB deep, and an H.264 or AV1 decode takes about 35 KB. Emscripten's
+         * default of 64 KB would leave little room for a deeper stream.
+         */
+        const val STACK_BYTES = 262144
+
         /** Every exported C name: the plain module's, and the bridge's. */
         fun exports(signatureBaseline: String): List<String> =
             LinkKiteFFmpegWasmModuleTask.exports(signatureBaseline) + BRIDGE_EXPORTS.map { "_$it" }
@@ -132,6 +139,7 @@ open class LinkKiteFFmpegAsyncWasmModulesTask : BuildStep() {
                     "-sEXPORTED_FUNCTIONS=@${exportsFile.path}",
                     "-sEXPORTED_RUNTIME_METHODS=${RUNTIME_METHODS.joinToString(",", "[", "]") { "\"$it\"" }}",
                     "-sALLOW_TABLE_GROWTH=1",
+                    "-sSTACK_SIZE=$STACK_BYTES",
                     "-sALLOW_MEMORY_GROWTH=1",
                     "-sMODULARIZE=1",
                     "-sEXPORT_ES6=1",

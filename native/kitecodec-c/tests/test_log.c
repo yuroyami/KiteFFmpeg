@@ -206,6 +206,27 @@ int main(void)
     ffkmp_log_capture_free(&outer);
     KC_CHECK(ffkmp_log_capture_end() == NULL);
 
+    kc_case("captures that were swapped out keep no line until they are put back");
+    KC_EQ_INT(ffkmp_log_capture_begin(), 0);
+    av_log(&kc_test_object, AV_LOG_ERROR, "before the swap\n");
+    outer = ffkmp_log_capture_swap(NULL);
+    KC_CHECK(outer != NULL);
+    av_log(&kc_test_object, AV_LOG_ERROR, "of the other work\n");
+    KC_EQ_INT(ffkmp_log_capture_begin(), 0);
+    av_log(&kc_test_object, AV_LOG_ERROR, "inside the other work\n");
+    inner = ffkmp_log_capture_end();
+    KC_EQ_INT(ffkmp_log_capture_count(inner), 1);
+    KC_EQ_STR(ffkmp_log_capture_message(inner, 0), "inside the other work");
+    ffkmp_log_capture_free(&inner);
+    KC_CHECK(ffkmp_log_capture_swap(outer) == NULL);
+    av_log(&kc_test_object, AV_LOG_ERROR, "after the swap\n");
+    lines = ffkmp_log_capture_end();
+    KC_CHECK(lines == outer);
+    KC_EQ_INT(ffkmp_log_capture_count(lines), 2);
+    KC_EQ_STR(ffkmp_log_capture_message(lines, 0), "before the swap");
+    KC_EQ_STR(ffkmp_log_capture_message(lines, 1), "after the swap");
+    ffkmp_log_capture_free(&lines);
+
     kc_case("a line another thread logs does not land in this thread's capture");
     KC_EQ_INT(ffkmp_log_capture_begin(), 0);
     KC_EQ_INT(pthread_create(&thread, NULL, kc_log_elsewhere, NULL), 0);

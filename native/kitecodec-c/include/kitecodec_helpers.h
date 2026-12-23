@@ -96,6 +96,14 @@ KC_API int ffkmp_log_capture_begin(void);
  * releases with ffkmp_log_capture_free; NULL when no capture is open on this thread. */
 KC_API kc_log_capture *ffkmp_log_capture_end(void);
 
+/* Ownership. Replaces this thread's open captures with captures, the innermost of a set that an
+ * earlier call returned, or NULL for none, and returns the innermost of those that were open. The
+ * lines logged from here on reach only the new set. A caller whose thread runs other FFmpeg work
+ * while a captured call is suspended, as one web thread does, takes the captures away before that
+ * work and puts them back after it. The caller owns what this returns and must put it back: a
+ * capture ends only while it is the innermost open one. */
+KC_API kc_log_capture *ffkmp_log_capture_swap(kc_log_capture *captures);
+
 /* The number of lines c kept, from 0 to KC_LOG_CAPTURE_LINES; 0 for NULL. */
 KC_API int ffkmp_log_capture_count(const kc_log_capture *c);
 

@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 9
+internal const val C_ABI_MINOR: Int = 10
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_component(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_component(module: JsAny, a0: Int, a1: Int): Int
@@ -744,6 +744,9 @@ internal external fun ffkmp_interrupt_new(module: JsAny): Int
 
 @JsFun("(m) => { try { return m._ffkmp_log_capture_end(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_end(module: JsAny): Int
+
+@JsFun("(m, a0) => { try { return m._ffkmp_log_capture_swap(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_log_capture_swap(module: JsAny, a0: Int): Int
 
 @JsFun("(m) => { try { return m._ffkmp_packet_alloc(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_alloc(module: JsAny): Int

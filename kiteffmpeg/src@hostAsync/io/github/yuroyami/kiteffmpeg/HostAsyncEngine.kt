@@ -27,6 +27,7 @@ internal fun createHostAsyncRuntime(): AsyncMediaRuntime {
 internal class HostAsyncEngine : AsyncEngine {
 
     override val framesOffLane: Boolean get() = true
+    override val codecWorkOffLane: Boolean get() = false
     lateinit var lane: AsyncLane
     private val thread = newSingleThreadContext("kiteffmpeg-async")
 

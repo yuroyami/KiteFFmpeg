@@ -17,7 +17,7 @@ public class AsyncPacketReader internal constructor(
     private val reader: PacketReader,
 ) : AsyncCloseable {
 
-    internal val handle = AsyncHandle(lane, "AsyncPacketReader") { reader.close() }
+    internal val handle = AsyncHandle(lane, "AsyncPacketReader", touchesContainer = true) { reader.close() }
 
     init {
         // Made with the lane held. The source closes this reader before it closes itself.
@@ -135,7 +135,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun copy(): AsyncPacket {
         handle.requireOpen()
-        return lane.immediate(dispose = { it.handle.discard() }) {
+        return lane.codecWork(dispose = { it.handle.discard() }) {
             val cloned = packet.copy()
             try {
                 AsyncPacket(lane, cloned)
@@ -150,7 +150,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun copyBytes(): ByteArray {
         handle.requireOpen()
-        return lane.immediate { packet.copyBytes() }
+        return lane.codecWork { packet.copyBytes() }
     }
 
     /**
@@ -168,14 +168,14 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     ): Int {
         handle.requireOpen()
         checkPacketCopyRange(capturedSize, destination, destinationOffset, offset, length)
-        return lane.immediate { packet.copyInto(destination, destinationOffset, offset, length) }
+        return lane.codecWork { packet.copyInto(destination, destinationOffset, offset, length) }
     }
 
     /** The packet's side data of [type], copied out, or null when it has none. See [Packet.sideData]. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun sideData(type: PacketSideDataType): ByteArray? {
         handle.requireOpen()
-        return lane.immediate { packet.sideData(type) }
+        return lane.codecWork { packet.sideData(type) }
     }
 
     @Throws(Exception::class)
@@ -219,7 +219,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     /** [corruptDataSkipped], also after the close. */
     internal val skippedNow: Long get() = skippedRaw - skippedBase
 
-    /** Copies the decoder's counters. Runs with the lane held. */
+    /** Copies the decoder's counters. Runs inside the codec work that changed them. */
     private fun sync() {
         drained = decoder.isDrained
         skippedRaw = decoder.corruptDataSkipped
@@ -239,7 +239,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
             }
             packet.handle.requireOpen()
         }
-        return lane.immediate {
+        return lane.codecWork {
             try {
                 decoder.send(packet?.packet)
             } finally {
@@ -252,7 +252,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun receive(): AsyncFrame? {
         handle.requireOpen()
-        return lane.immediate(dispose = { it?.handle?.discard() }) {
+        return lane.codecWork(dispose = { it?.handle?.discard() }) {
             val frame = try {
                 decoder.receive()
             } finally {
@@ -266,7 +266,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun flush() {
         handle.requireOpen()
-        lane.immediate {
+        lane.codecWork {
             decoder.flush()
             sync()
             skippedBase = 0L
@@ -277,7 +277,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun setSkipFrame(skip: DecoderSkip) {
         handle.requireOpen()
-        lane.immediate { decoder.setSkipFrame(skip) }
+        lane.codecWork { decoder.setSkipFrame(skip) }
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
@@ -307,21 +307,21 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
             "this packet belongs to another AsyncMediaRuntime. A packet stays in the runtime that read it."
         }
         packet.handle.requireOpen()
-        return lane.immediate { decoder.decode(packet.packet) }
+        return lane.codecWork { decoder.decode(packet.packet) }
     }
 
     /** The subtitle the decoder still holds at the end of the stream, or null. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun drain(): Subtitle? {
         handle.requireOpen()
-        return lane.immediate { decoder.drain() }
+        return lane.codecWork { decoder.drain() }
     }
 
     /** Drops what the decoder holds, as after a seek. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun flush() {
         handle.requireOpen()
-        lane.immediate { decoder.flush() }
+        lane.codecWork { decoder.flush() }
     }
 
     @Throws(Exception::class)
@@ -332,7 +332,7 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
 
 /**
  * One decoded frame of an [AsyncMediaRuntime]. It is the suspending form of [Frame]. [info] was
- * read when the frame was made. Everything that reads the frame's data waits for the lane.
+ * read when the frame was made. A copy does not wait for a read of the runtime that waits for bytes.
  */
 public class AsyncFrame internal constructor(internal val lane: AsyncLane, internal val frame: Frame) : AsyncCloseable {
 
@@ -347,7 +347,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
 
     internal val handle = AsyncHandle(lane, "AsyncFrame") { frame.close() }
 
-    /** The planes as memory reads, on an engine whose frames otherwise wait for the lane (#183). */
+    /** The planes as memory reads, on an engine that can read them without the codec (#183). */
     private val planes: FramePlanes? = lane.engine.directPlanes(frame)
 
     /** What the frame holds: its size, format, time and colour. */
@@ -380,7 +380,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
 
     private suspend fun derive(block: (Frame) -> Frame): AsyncFrame {
         handle.requireOpen()
-        return lane.immediate(dispose = { it.handle.discard() }) { wrapFrame(lane, block(frame)) }
+        return lane.codecWork(dispose = { it.handle.discard() }) { wrapFrame(lane, block(frame)) }
     }
 
     /** A second reference to the same data, which the caller owns and closes. */
@@ -439,7 +439,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     }
 }
 
-/** Wraps [frame] and frees it when the wrap fails. Runs with the lane held. */
+/** Wraps [frame] and frees it when the wrap fails. Runs inside codec work. */
 internal fun wrapFrame(lane: AsyncLane, frame: Frame): AsyncFrame = try {
     AsyncFrame(lane, frame)
 } catch (failure: Throwable) {

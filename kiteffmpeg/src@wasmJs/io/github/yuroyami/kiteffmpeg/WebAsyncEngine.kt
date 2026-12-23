@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_nested_io_available
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_interrupt_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_interrupt_new
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_log_capture_swap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -26,13 +27,17 @@ internal var scopedModule: JsAny? = null
  * `kite-jspi` or `kite-asyncify`.
  *
  * A demux call that can wait goes through `Module.kiteAsyncCall` and answers a Promise. While it
- * waits, the C stack is parked, and this engine never calls an export of the module: it raises an
- * interrupt by writing the cell in the module's memory. The byte sources are named to C by
- * numbers from this engine's own table.
+ * waits, the C stack is parked. Meanwhile this engine calls only exports that never wait, through
+ * [immediate], and it raises an interrupt by writing the cell in the module's memory. The byte
+ * sources are named to C by numbers from this engine's own table.
  */
 internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
 
     override val framesOffLane: Boolean get() = false
+    override val codecWorkOffLane: Boolean get() = true
+
+    /** True while an export of this module is parked. The lane allows one at a time. */
+    private var isParked = false
     lateinit var lane: AsyncLane
 
     /** The byte sources C knows, by the number it knows them by. */
@@ -70,6 +75,7 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
         val list = newArguments()
         args.forEach { addArgument(list, it) }
         scopedModule = null
+        isParked = true
         try {
             return suspendCoroutine { continuation ->
                 callParking(
@@ -83,6 +89,7 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
                 )
             }
         } finally {
+            isParked = false
             scopedModule = module
         }
     }
@@ -115,7 +122,16 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
         }
     }
 
-    override suspend fun <T> immediate(block: () -> T): T = scoped(block)
+    override suspend fun <T> immediate(block: () -> T): T = scoped {
+        if (!isParked) return@scoped block()
+        // An open that is parked collects the lines FFmpeg logs, and this work's lines are not its own (#340).
+        val captures = ffkmp_log_capture_swap(module, 0)
+        try {
+            block()
+        } finally {
+            ffkmp_log_capture_swap(module, captures)
+        }
+    }
 
     override suspend fun open(request: AsyncOpen): MediaSource {
         val opened = request.input
@@ -233,7 +249,7 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
     }
 
     override fun abort(input: AsyncInput) {
-        // Memory only. A call of this input may be parked, and a parked module takes no export call.
+        // Memory only, so it needs no turn of the module.
         val cell = input.engineData as? Int ?: return
         writeInt32(module, cell, CELL_STOP)
     }

@@ -171,7 +171,7 @@ class WebAsyncRgbaTest {
 
 /** An `ImageData`'s pixels in a browser, and a `Uint8ClampedArray` of the same size in Node. */
 @JsFun("(w, h) => typeof ImageData === 'function' ? new ImageData(w, h).data : new Uint8ClampedArray(w * h * 4)")
-private external fun newPicture(width: Int, height: Int): JsAny
+internal external fun newPicture(width: Int, height: Int): JsAny
 
 @JsFun("(n) => new Uint8ClampedArray(n)")
 private external fun newBytes(length: Int): JsAny

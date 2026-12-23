@@ -57,10 +57,19 @@ internal interface AsyncEngine {
 
     /**
      * True when a frame that reached the caller may be read and freed on the caller's thread,
-     * under the frame's own lock, instead of in the lane (#249). The host engines can: such a
-     * frame is an AVFrame of its own. The web cannot enter its module while a call is parked.
+     * under the frame's own lock, instead of in the lane (#249). Such a frame is an AVFrame of its
+     * own. The web answers false, because its module must be named around every call; there
+     * [codecWorkOffLane] lets the work run.
      */
     val framesOffLane: Boolean
+
+    /**
+     * True when codec work that touches no container runs through [immediate] without the lane, also
+     * while a demux call waits for bytes (#340). The web can: a parked call has given the module's
+     * one thread back, and a call that cannot park itself runs to its end there. The host engines
+     * run all codec work on one thread, which a demux call holds.
+     */
+    val codecWorkOffLane: Boolean
 
     /** Opens [request]'s input and reads its stream information. */
     suspend fun open(request: AsyncOpen): MediaSource
@@ -104,10 +113,7 @@ internal interface AsyncEngine {
     suspend fun close()
 }
 
-/**
- * The planes of one frame, read from memory without the codec (#183). The web engine answers one,
- * so a copy runs while a demux call is parked, when the module takes no call.
- */
+/** The planes of one frame, read from memory without the codec (#183). The web engine answers one. */
 internal interface FramePlanes {
     /** The bytes [copyInto] writes, as [Frame.planesByteCount] counts them. */
     val byteCount: Int
@@ -356,8 +362,6 @@ internal class AsyncLane(val engine: AsyncEngine) {
 
     private val ownAncestry = AsyncAncestry(setOf(this))
 
-    /** Frames closed while the lane was held, freed when it is free again (#183). */
-    private val deferredFrees = ArrayList<AsyncHandle>()
     private val leases = ArrayList<ProviderLease>()
     private val inputs = LinkedHashSet<AsyncInput>()
     private val handles = LinkedHashSet<AsyncHandle>()
@@ -392,8 +396,8 @@ internal class AsyncLane(val engine: AsyncEngine) {
     // ---- Codec work ---------------------------------------------------------------------------
 
     /**
-     * Runs codec work that never waits for a byte source. A caller cancelled while it waits for
-     * the lane starts nothing. A caller cancelled after the work began gets its result disposed
+     * Runs codec work that never waits for a byte source, in the lane. A caller cancelled while it
+     * waits for the lane starts nothing. A caller cancelled after the work began gets its result disposed
      * through [dispose].
      */
     suspend fun <T> immediate(dispose: ((T) -> Unit)? = null, block: () -> T): T {
@@ -409,28 +413,21 @@ internal class AsyncLane(val engine: AsyncEngine) {
             }
             return result
         } finally {
-            unlockLane()
+            mutex.unlock()
         }
     }
 
-    /** Frees the frames closed while the lane was held, then lets the lane go. */
-    private suspend fun unlockLane() {
-        try {
-            withContext(NonCancellable) {
-                val pending = synchronized(lock) { deferredFrees.toList().also { deferredFrees.clear() } }
-                for (handle in pending) {
-                    if (synchronized(lock) { handles.remove(handle) }) {
-                        try {
-                            engine.immediate { handle.releaseNow() }
-                        } catch (ignored: Throwable) {
-                            // The frame's close already returned. The runtime's close reports nothing more.
-                        }
-                    }
-                }
-            }
-        } finally {
-            mutex.unlock()
-        }
+    /**
+     * Runs codec work that touches no container: a decoder, a packet or a frame the caller holds. It
+     * runs while a read waits for its bytes when the engine allows it, and in the lane otherwise
+     * (#340). The rules for a cancelled caller are those of [immediate].
+     */
+    suspend fun <T> codecWork(dispose: ((T) -> Unit)? = null, block: () -> T): T {
+        if (!engine.codecWorkOffLane) return immediate(dispose, block)
+        enter()
+        checkOpen()
+        currentCoroutineContext().ensureActive()
+        return engine.immediate(block)
     }
 
     /**
@@ -454,7 +451,7 @@ internal class AsyncLane(val engine: AsyncEngine) {
             if (seeking && input.cut.isCompleted) input.cut = CompletableDeferred()
             return entered(input, ancestry, dispose, call)
         } finally {
-            unlockLane()
+            mutex.unlock()
         }
     }
 
@@ -536,7 +533,7 @@ internal class AsyncLane(val engine: AsyncEngine) {
             }
             throw failure
         } finally {
-            if (locked) unlockLane()
+            if (locked) mutex.unlock()
         }
     }
 
@@ -648,50 +645,42 @@ internal class AsyncLane(val engine: AsyncEngine) {
         synchronized(lock) { handles += handle }
     }
 
-    /** Releases [handle] in the lane, unless the runtime already did. */
+    /**
+     * Releases [handle], unless the runtime already did: in the lane when it [AsyncHandle.touchesContainer]
+     * or the engine runs all codec work there, and otherwise at once (#340).
+     */
     suspend fun release(handle: AsyncHandle) {
         withContext(NonCancellable) {
-            mutex.withLock {
-                if (synchronized(lock) { handles.remove(handle) }) engine.immediate { handle.releaseNow() }
+            if (engine.codecWorkOffLane && !handle.touchesContainer) {
+                free(handle)
+            } else {
+                mutex.withLock { free(handle) }
             }
         }
     }
 
+    /** The runtime's close takes a handle out of the registry before it frees it, so one of the two frees it. */
+    private suspend fun free(handle: AsyncHandle) {
+        if (synchronized(lock) { handles.remove(handle) }) engine.immediate { handle.releaseNow() }
+    }
+
     /**
-     * Runs [block], which reads a frame the caller holds, in the lane, or on the caller's thread
-     * when the engine allows it, so a read waiting for bytes does not hold it up (#249).
+     * Runs [block], which reads a frame the caller holds, on the caller's thread when the engine
+     * allows it, so a read waiting for bytes does not hold it up (#249), and as [codecWork] otherwise.
      */
     suspend fun <T> frameWork(block: () -> T): T {
-        if (!engine.framesOffLane) return immediate(block = block)
+        if (!engine.framesOffLane) return codecWork(block = block)
         enter()
         checkOpen()
         return block()
     }
 
     /**
-     * Releases a frame's [handle], off the lane when the engine allows it, and later when the lane
-     * is busy and the engine does not allow it (#183). The runtime's close takes
-     * a handle out of the registry before it frees it, so one of the two frees it, and the frame's
-     * own lock makes its free wait for an operation in flight.
+     * Releases a frame's [handle], on the caller's thread when the engine allows it, and as
+     * [release] otherwise. The frame's own lock makes its free wait for an operation in flight.
      */
     suspend fun releaseFrame(handle: AsyncHandle) {
-        if (!engine.framesOffLane) {
-            // The lane may wait for bytes for a long time. The free then waits, not the caller.
-            if (mutex.tryLock()) {
-                try {
-                    if (synchronized(lock) { handles.remove(handle) }) {
-                        withContext(NonCancellable) { engine.immediate { handle.releaseNow() } }
-                    }
-                } finally {
-                    unlockLane()
-                }
-                return
-            }
-            synchronized(lock) { deferredFrees += handle }
-            // The lane may have been let go between the two steps.
-            if (mutex.tryLock()) unlockLane()
-            return
-        }
+        if (!engine.framesOffLane) return release(handle)
         if (synchronized(lock) { handles.remove(handle) }) handle.releaseNow()
     }
 
@@ -947,10 +936,16 @@ internal class AsyncLane(val engine: AsyncEngine) {
 }
 
 /**
- * The native resource behind one handle of an [AsyncMediaRuntime]. [free] releases it and runs in
- * the lane, once: at the handle's close, or at the runtime's close when that comes first.
+ * The native resource behind one handle of an [AsyncMediaRuntime]. [free] releases it, once: at the
+ * handle's close, or at the runtime's close when that comes first. [touchesContainer] is true when
+ * the free uses the source, which a demux call may be reading; such a free waits for the lane.
  */
-internal class AsyncHandle(internal val lane: AsyncLane, private val what: String, private val free: () -> Unit) {
+internal class AsyncHandle(
+    internal val lane: AsyncLane,
+    private val what: String,
+    internal val touchesContainer: Boolean = false,
+    private val free: () -> Unit,
+) {
     private val once = CloseOnce()
     private val stateLock = SynchronizedObject()
     private var released = false

@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   resolves against the page, as the guides say, and in a worker against the worker's script (#345). It
   resolved against the script that holds the Kotlin code. An app that keeps the module beside its
   script, in another folder than the page, must name that address.
+- Web: an `AsyncMediaRuntime` decodes, paints, copies and frees packets and frames while one of its reads
+  waits for bytes (#340). Before, one slow request stopped the picture. A second read, a seek and an
+  open still wait. `kite-jspi` and `kite-asyncify` need the module of the same release.
 
 ### Fixed
 

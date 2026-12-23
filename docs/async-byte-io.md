@@ -130,10 +130,14 @@ val image = context.createImageData(frame.info.width, frame.info.height)
 if (converter.copyInto(frame, image.data)) context.putImageData(image, 0.0, 0.0)
 ```
 
-The converter takes only frames of its own runtime, and it waits for the runtime's lane like any
-other operation, so paint the frames you hold before a read that may wait. Close it with the
-renderer. `copyInto` answers false for a frame it cannot draw, such as a destination of the wrong
+The converter takes only frames of its own runtime. Close it with the renderer. `copyInto` answers false for a frame it cannot draw, such as a destination of the wrong
 size, and that is not an error.
+
+On the web, decoding and painting go on while a read waits for its bytes: `send`, `receive` and
+`flush` of a decoder, the copy and the close of packets and frames, and the converter. So a coroutine
+that reads packets ahead and a second one that decodes them do not hold each other up. A second read,
+a seek, `reselect`, and the open of a source or a decoder still wait for the read. On the other
+targets, decoding waits for the read too, because the lane is one thread.
 
 To buffer frames, use `bufferAsyncFrames()`. It closes every frame that the collector never
 receives. It takes `Channel.BUFFERED` or a count of zero or more, and it refuses an unlimited or
@@ -180,9 +184,9 @@ request at `offset`.
 
 ## How cancellation and waiting work
 
-- The runtime runs one operation at a time. While one source waits for bytes, every other
-  operation of the same runtime waits too. The copy and the close of a frame do not wait: a copy
-  reads the frame's memory, and on the web a close frees the frame when the lane is free again.
+- The runtime reads one source at a time. While one source waits for bytes, every other read, seek
+  and open of the same runtime waits too, and on the JVM, Android and native so does decoding. The
+  copy and the close of a frame never wait.
   Two runtimes do not wait for each other.
 - A caller canceled while it waits for the lane starts nothing, and the source stays usable.
 - A caller canceled after its read entered FFmpeg acts as `cancelRead()`. A source that

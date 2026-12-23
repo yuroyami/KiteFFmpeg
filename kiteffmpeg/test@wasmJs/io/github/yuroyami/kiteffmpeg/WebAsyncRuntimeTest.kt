@@ -3,10 +3,14 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -202,11 +206,11 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
     }
 
     /**
-     * A held frame is copied and closed while a read of the same module is parked, and neither step
-     * calls an export: the copy reads memory, and the free waits until the read ends (#183).
+     * A held frame is copied and closed while a read of the same module is parked. The copy reads
+     * memory and calls no export (#183), and the close frees the frame at once (#340).
      */
     @Test
-    fun aFrameCopyWhileAReadIsParkedNeverEntersTheModule() = eachRuntime { name, runtime ->
+    fun aFrameIsCopiedAndClosedWhileAReadIsParked() = eachRuntime { name, runtime ->
         val clip = DecodeContractMedia.bytes
         val module = (runtime.lane.engine as WebAsyncEngine).module
         val stalled = AsyncBytes(clip, chunk = 256)
@@ -232,8 +236,9 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
                     val into = ByteArray(expected.size + 3)
                     assertEquals(expected.size, frame.copyPlanesInto(into), "$name: bytes copied into an array")
                     assertEquals(expected.size, frame.planesByteCount(), "$name: the byte count")
+                    assertEquals(0, calls.count(), "$name: exports called by the copies: ${calls.names()}")
                     withTimeout(2_000) { frame.close() }
-                    assertEquals(0, calls.count(), "$name: exports called while the read was parked: ${calls.names()}")
+                    assertTrue("ffkmp_frame_free" in calls.names(), "$name: exports called by the close: ${calls.names()}")
                     assertTrue(expected.contentEquals(copy), "$name: the copy from memory differs from the codec's copy")
                     assertTrue(expected.contentEquals(into.copyOf(expected.size)), "$name: the copy into an array differs")
                 } finally {
@@ -244,6 +249,114 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
                     reader.close()
                 }
             }
+        }
+    }
+
+    /** Opens a second source, holds one of its reads, runs [body], and answers the packets of that source. */
+    private suspend fun CoroutineScope.whileAReadIsHeld(runtime: AsyncMediaRuntime, body: suspend () -> Unit): List<String> {
+        val held = AsyncBytes(DecodeContractMedia.bytes, chunk = 256)
+        return runtime.open(held).useAsync { source ->
+            val waiting = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            held.beforeRead = {
+                waiting.complete(Unit)
+                release.await()
+            }
+            val packets = async { source.packetFacts() }
+            try {
+                withTimeout(10_000) { waiting.await() }
+                body()
+                assertTrue(packets.isActive, "the held read ended before the work beside it")
+            } finally {
+                held.beforeRead = null
+                release.complete(Unit)
+            }
+            packets.await()
+        }
+    }
+
+    /** Ten queued packets decode and paint while a read of the same runtime waits for its bytes (#340). */
+    @Test
+    fun queuedPacketsDecodeWhileAReadWaits() = eachRuntime { name, runtime ->
+        val clip = DecodeContractMedia.bytes
+        val expected = MediaSource.open(SyncBytes(clip)).use { sync ->
+            sync.decodedFrames(sync.primaryVideo!!).take(5).toList().map { frame -> frame.use { it.copyPlanesToByteArray() } }
+        }
+        runtime.open(AsyncBytes(clip)).useAsync { source ->
+            val video = source.info.primaryVideo!!
+            val decoder = source.openDecoder(video)
+            val reader = source.openPacketReader(listOf(video))
+            val queued = List(10) { reader.read()!! }
+            val converter = WebAsyncRgbaConverter(runtime)
+            val pictures = ArrayList<ByteArray>()
+            val facts = whileAReadIsHeld(runtime) {
+                withTimeout(2_000) {
+                    for (packet in queued) {
+                        packet.copy().close()
+                        assertTrue(decoder.send(packet), "$name: the decoder took a packet")
+                        packet.close()
+                        while (true) {
+                            val frame = decoder.receive() ?: break
+                            val pixels = newPicture(frame.info.width, frame.info.height)
+                            assertTrue(converter.copyInto(frame, pixels), "$name: the frame was painted")
+                            pictures += frame.copyPlanesToByteArray()
+                            frame.close()
+                        }
+                    }
+                }
+            }
+            assertTrue(pictures.size >= 5, "$name: ten packets gave ${pictures.size} pictures while the read waited")
+            expected.forEachIndexed { i, planes -> assertTrue(planes.contentEquals(pictures[i]), "$name: picture $i differs") }
+            assertEquals(syncPacketFacts(clip), facts, "$name: packets of the source whose read was held")
+            converter.close()
+            decoder.close()
+            reader.close()
+        }
+    }
+
+    /** An open explains itself with the lines FFmpeg logged for it, and not with those of a decode beside it (#340). */
+    @Test
+    fun aDecodeDuringAnOpenAddsNothingToTheReasonOfTheOpen() = eachRuntime { name, runtime ->
+        val clip = DecodeContractMedia.bytes.copyOf()
+        // Damage every packet's payload, and leave the header that describes them alone.
+        val healthy = MediaSource.open(SyncBytes(clip)).use { source ->
+            source.openPacketReader(listOf(source.primaryVideo!!)).use { reader ->
+                generateSequence { reader.read() }.map { packet -> packet.use { it.bytePosition to it.sizeBytes } }.toList()
+            }
+        }
+        for ((position, size) in healthy) for (i in 6 until size) clip[position.toInt() + i] = (i * 37).toByte()
+        // The page's module has a log sink, so it says which component complains about this clip.
+        val logged = HashSet<String>()
+        FFmpeg.addLogListener(FFmpegLogLevel.Error) { _, component, _ -> logged += component }.use {
+            MediaSource.open(SyncBytes(clip)).use { source ->
+                runCatching { source.decodedFrames(source.primaryVideo!!).collect { it.close() } }
+            }
+        }
+        assertTrue(logged.isNotEmpty(), "the damaged packets logged nothing, so this proves nothing")
+        runtime.open(AsyncBytes(clip)).useAsync { source ->
+            val video = source.info.primaryVideo!!
+            val decoder = source.openDecoder(video)
+            val reader = source.openPacketReader(listOf(video))
+            val broken = generateSequence(0) { it + 1 }.take(healthy.size).toList().mapNotNull { reader.read() }
+            reader.close()
+            val garbage = AsyncBytes(ByteArray(4_096) { (it * 31).toByte() })
+            val waiting = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            garbage.beforeRead = {
+                waiting.complete(Unit)
+                release.await()
+            }
+            val opening = async { runCatching { runtime.open(garbage) } }
+            withTimeout(10_000) { waiting.await() }
+            for (packet in broken) {
+                runCatching { decoder.send(packet) }
+                while (runCatching { decoder.receive() }.getOrNull()?.also { it.close() } != null) Unit
+                packet.close()
+            }
+            release.complete(Unit)
+            val failure = assertIs<FFmpegException>(opening.await().exceptionOrNull(), name)
+            assertTrue(failure.logged.none { it.component in logged }, "$name: the open took the lines of the decoder: ${failure.logged}")
+            decoder.close()
         }
     }
 

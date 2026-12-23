@@ -106,6 +106,13 @@ KC_API kc_log_capture *ffkmp_log_capture_end(void)
     return c;
 }
 
+KC_API kc_log_capture *ffkmp_log_capture_swap(kc_log_capture *captures)
+{
+    kc_log_capture *previous = kc_log_captures;
+    kc_log_captures = captures;
+    return previous;
+}
+
 KC_API int ffkmp_log_capture_count(const kc_log_capture *c)
 {
     return c != NULL ? c->count : 0;

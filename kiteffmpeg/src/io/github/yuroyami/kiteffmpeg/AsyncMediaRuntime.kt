@@ -13,8 +13,8 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Reads media whose bytes may answer later, from an [AsyncMediaByteSource].
  *
- * A runtime owns one lane, which is the one place it runs codec work. Every operation of every
- * handle it gave out waits its turn there, so the sources of one runtime take turns and the
+ * A runtime owns one lane, which is the one place it runs codec work. The operations of the
+ * handles it gave out take turns there, so the sources of one runtime wait for each other and the
  * sources of two runtimes do not wait for each other. On the JVM, Android and native the lane is a
  * thread. On the web it is a codec module of its own, apart from the one [MediaSource] uses.
  *
@@ -22,11 +22,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * `KiteFFmpegWeb.loadAsyncRuntime`. Close it when every source is done: the close also closes
  * every source, reader, decoder, packet and frame that is still open.
  *
- * While one source waits for bytes, every other operation of the same runtime waits too. On the
- * JVM, Android and native, a frame that [AsyncStreamDecoder.receive] already returned is the
- * exception: copying its planes, reading its side data and closing it run on the caller's thread
- * and do not wait. On the web they wait too, so copy the pictures and the sound you need there
- * before you start a read that may wait.
+ * While one source waits for bytes, a second read, a seek, `reselect`, and the open and the close
+ * of a source or a decoder of the same runtime wait too. A frame that [AsyncStreamDecoder.receive]
+ * already returned does not: its planes are copied, its side data is read and it is closed at once.
+ * On the web, nothing that touches only decoders, packets and frames waits, so decoding goes on
+ * while the next packets load. On the JVM, Android and native, decoding waits for the read, because
+ * the lane is one thread.
  */
 public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane) : AsyncCloseable {
 
