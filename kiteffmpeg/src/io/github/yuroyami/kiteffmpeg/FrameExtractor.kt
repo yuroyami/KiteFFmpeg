@@ -96,6 +96,9 @@ public class FrameExtractor internal constructor(
                 val last = lastMicros
                 val decodeOn = last != null && !draining && atMicros > last && atMicros - last <= DECODE_ON_MICROS
                 if (!decodeOn) reposition(atMicros)
+                // The walk moves the reader ahead of the last answer, so one that ends early has no
+                // last answer to decode on from (#365).
+                lastMicros = null
                 walkTo(atMicros, context, busySince)
             }
             while (found == null) {
@@ -113,7 +116,6 @@ public class FrameExtractor internal constructor(
     private fun reposition(atMicros: Long) {
         heldPacket?.close()
         heldPacket = null
-        lastMicros = null
         val landing = (atMicros - readerSeekBackoffMicros(stream)).coerceAtLeast(0L)
         fromStart = try {
             reader.seek(landing, SeekDirection.Backward, null)
@@ -134,10 +136,7 @@ public class FrameExtractor internal constructor(
             context.ensureActive()
             matching(atMicros)?.let { return it }
             if (eventsWait(busySince)) return null
-            if (decoder.isDrained) {
-                lastMicros = null
-                throw noFrameAt(atMicros)
-            }
+            if (decoder.isDrained) throw noFrameAt(atMicros)
             if (draining) {
                 decoder.send(null)
                 continue

@@ -405,6 +405,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of a CUDA frame (#467). Both read as null, which means a frame in main memory.
 - The first picture after a seek in an HEVC stream is one of the new position (#357). A seek after the end
   of the stream could answer pictures of the old one when the decoder ran without frame threads.
+- `FrameExtractor.extract` answers the right picture after an `extract` that was cancelled or that failed,
+  and reads again after `cancelRead()` (#365).
 
 ## [0.8.0] - 2026-12-18
 

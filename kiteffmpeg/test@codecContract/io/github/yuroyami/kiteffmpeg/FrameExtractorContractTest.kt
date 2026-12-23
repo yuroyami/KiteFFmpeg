@@ -1,6 +1,9 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -107,6 +110,64 @@ class FrameExtractorContractTest {
                 assertFailsWith<FFmpegException> { extractor.extract(30_000_000L) }
                 val expected = MediaSource.open(input).use { other -> other.extractFrame(5_000_000L).use { it.copyPlanesToByteArray() } }
                 extractor.extract(5_000_000L).use { assertContentEquals(expected, it.copyPlanesToByteArray()) }
+            }
+        }
+    }
+
+    private fun shortGops(): String? {
+        val out = contractOutputPath("mkv").also(paths::add)
+        val made = MediaOracle.generate(
+            listOf("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=20", "-c:v", "libx264", "-g", "50", "-bf", "0"),
+            out,
+        )
+        return out.takeIf { made }
+    }
+
+    /** A cancelled walk leaves the reader and the decoder ahead of the last answer (#365). */
+    @Test
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    fun aTargetAfterACancelledWalkAnswersLikeExtractFrame() = runBlocking {
+        val input = shortGops() ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        val bytes = readContractBytes(input)
+        val near = MediaSource.open(input).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                generateSequence { reader.read() }.map { p -> p.use { checkNotNull(it.ptsMicros) to it.bytePosition } }.first { it.first >= 11_400_000L }.second
+            }
+        }
+        var walk: Job? = null
+        val cancelling = object : MediaByteSource by SyncBytes(bytes) {
+            private val inner = SyncBytes(bytes)
+            private var position = 0L
+            override fun read(into: ByteArray, offset: Int, length: Int): Int =
+                inner.read(into, offset, length).also { position += it; if (position > near) walk?.cancel() }
+            override fun seek(position: Long) {
+                this.position = position
+                inner.seek(position)
+            }
+        }
+        MediaSource.open(cancelling).use { source ->
+            source.openFrameExtractor().use { extractor ->
+                extractor.extract(10_000_000L).close()
+                walk = launch(start = CoroutineStart.LAZY) { extractor.extract(11_900_000L).close() }
+                walk?.join()
+                assertEquals(true, walk?.isCancelled, "the walk reached its target")
+                walk = null
+                extractor.extract(10_200_000L).use { assertEquals(10_200_000L, it.ptsMicros) }
+            }
+        }
+    }
+
+    /** After cancelRead a source reads again only from a seek, so the next target seeks (#365). */
+    @Test
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    fun aTargetAfterACancelledReadSeeks() = runBlocking {
+        val input = shortGops() ?: return@runBlocking println("frame extractor contract degraded: no ffmpeg")
+        MediaSource.open(input).use { source ->
+            source.openFrameExtractor().use { extractor ->
+                extractor.extract(10_000_000L).close()
+                source.cancelRead()
+                assertFailsWith<FFmpegException> { extractor.extract(10_400_000L) }
+                extractor.extract(10_800_000L).use { assertEquals(10_800_000L, it.ptsMicros) }
             }
         }
     }
