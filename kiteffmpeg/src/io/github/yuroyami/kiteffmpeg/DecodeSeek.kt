@@ -54,7 +54,7 @@ internal fun unseekableExtract(atMicros: Long): FFmpegException = FFmpegExceptio
  * H.264 is such a stream, and this is how the `ffmpeg` command line dates its frames too.
  */
 internal fun untimedFrameMicros(index: Int, frameRate: Rational?): Long? {
-    val rate = frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: return null
+    val rate = frameRate.knownRate() ?: return null
     return index * 1_000_000L * rate.den / rate.num
 }
 

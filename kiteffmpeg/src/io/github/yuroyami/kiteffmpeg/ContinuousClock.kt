@@ -65,8 +65,8 @@ internal class ContinuousClock {
 
     private fun lengthMicros(stream: StreamInfo, duration: Long): Long {
         if (duration > 0L) return rescaleQ(duration, stream.timeBase, Rational.Tb_us)
-        val rate = stream.video?.frameRate ?: return 0L
-        return if (rate.num > 0 && rate.den > 0) 1_000_000L * rate.den / rate.num else 0L
+        val rate = stream.video?.frameRate.knownRate() ?: return 0L
+        return 1_000_000L * rate.den / rate.num
     }
 
     private companion object {

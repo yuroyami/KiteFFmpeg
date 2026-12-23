@@ -42,9 +42,7 @@ internal suspend fun videoPlan(
 
 /** The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures. */
 private fun frameRateOf(source: MediaSource, stream: StreamInfo): Rational =
-    source.withStream(stream) { it.guessedFrameRate }
-        ?: stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }
-        ?: Rational(25, 1)
+    source.withStream(stream) { it.guessedFrameRate } ?: stream.frameRateOr25
 
 /**
  * The size that a picture of [stream] has behind [filter], for an input that cannot be opened twice
@@ -64,7 +62,7 @@ private fun declaredSize(stream: StreamInfo, filter: String?): Pair<Int, Int>? {
         height = video.height,
         pixelFormat = PixelFormat.Yuv420p,
         timeBase = stream.timeBase,
-        frameRate = video.frameRate.takeIf { it.num > 0 } ?: Rational(25, 1),
+        frameRate = stream.frameRateOr25,
         sampleAspectRatio = video.sampleAspectRatio,
     ).use { graph ->
         val chroma = ((video.width + 1) / 2) * ((video.height + 1) / 2)

@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteffmpeg
  * knows it; then nothing gets a time until something states one.
  */
 internal class UntimedClock(private val timeBase: Rational, frameRate: Rational?, private val start: () -> Long) {
-    private val picture = (frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: Rational(25, 1)).inverse
+    private val picture = (frameRate.knownRate() ?: Rational(25, 1)).inverse
 
     /** The end of the latest one is [counted] of [unit] after [anchor]. Counting from one place keeps the rounding from adding up. */
     private var anchor: Long? = null

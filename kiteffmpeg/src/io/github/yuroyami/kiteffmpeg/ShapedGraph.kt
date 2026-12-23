@@ -143,7 +143,7 @@ internal fun transcodeVideoGraph(description: String, stream: StreamInfo): Shape
             height = shape.height,
             pixelFormat = shape.pixelFormat,
             timeBase = stream.timeBase,
-            frameRate = stream.video?.frameRate ?: Rational(25, 1),
+            frameRate = stream.frameRateOr25,
             sampleAspectRatio = shape.sampleAspectRatio,
             color = shape.color,
         )

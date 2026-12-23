@@ -61,7 +61,7 @@ internal suspend fun firstEncodedFrameInfo(
                         frame.close()
                     }
                     val filter = graph ?: try {
-                        device.graph(videoFilter, uploaded, video.timeBase, video.video?.frameRate ?: Rational(25, 1))
+                        device.graph(videoFilter, uploaded, video.timeBase, video.frameRateOr25)
                     } catch (failure: Throwable) {
                         uploaded.close()
                         throw failure
@@ -76,7 +76,7 @@ internal suspend fun firstEncodedFrameInfo(
                         height = info.height,
                         pixelFormat = info.pixelFormat,
                         timeBase = video.timeBase,
-                        frameRate = video.video?.frameRate ?: Rational(25, 1),
+                        frameRate = video.frameRateOr25,
                         sampleAspectRatio = info.sampleAspectRatio,
                         // As the transcode's own graph is built, so the peek sees its colour (#214).
                         color = GraphColor.of(info.color),

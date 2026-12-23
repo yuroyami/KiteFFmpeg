@@ -142,7 +142,12 @@ public class VideoStreamInfo(
     public val height: Int,
     /** The pixel format the decoder produces. */
     public val pixelFormat: PixelFormat,
-    /** The frame rate the container declares. */
+    /**
+     * FFmpeg's average frame rate: the frames of the stream over its duration where the container
+     * tells both, or the rate that the track states. `0/1` when it is unknown, as for a cover picture,
+     * so test for a positive rate before you divide by it. A stream with a variable rate has no single
+     * right value.
+     */
     public val frameRate: Rational,
     /** The shape of one pixel, width over height. 1:1 is square. */
     public val sampleAspectRatio: Rational,
@@ -636,6 +641,12 @@ public class FrameInfo(
         hdr: HdrMetadata? = this.hdr,
     ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged)
 }
+
+/** This rate, or null for the `0/1` that says that nothing knows it. */
+internal fun Rational?.knownRate(): Rational? = this?.takeIf { it.num > 0 && it.den > 0 }
+
+/** The rate to build with for this stream: its own, or 25 as FFmpeg takes for raw pictures (#505). */
+internal val StreamInfo.frameRateOr25: Rational get() = video?.frameRate.knownRate() ?: Rational(25, 1)
 
 /** FFmpeg's `AV_PROFILE_UNKNOWN`, the profile of a stream nothing determined. */
 private const val AV_PROFILE_UNKNOWN = -99

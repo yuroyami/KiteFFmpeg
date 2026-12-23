@@ -106,7 +106,7 @@ internal class DeviceVideoGraph(
     private var like: Frame? = null
 
     private val shaped = ShapedGraph(VideoShape(0, 0, PixelFormat.None, Rational(1, 1)), { VideoShape.of(it) }) {
-        device.graph(description, checkNotNull(like), stream.timeBase, stream.video?.frameRate ?: Rational(25, 1))
+        device.graph(description, checkNotNull(like), stream.timeBase, stream.frameRateOr25)
     }
 
     /** As [ShapedGraph.feed]. Closes [frame]. */
