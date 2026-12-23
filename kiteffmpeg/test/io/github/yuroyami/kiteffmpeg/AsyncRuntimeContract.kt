@@ -121,14 +121,14 @@ internal fun PacketReader.facts(): List<String> = buildList {
     }
 }
 
+internal suspend fun AsyncPacket.fact(): String = fact(streamIndex, pts, dts, sizeBytes, isKeyframe, copyBytes())
+
 /** Every packet from the read position on, through the asynchronous API. */
 internal suspend fun AsyncPacketReader.facts(): List<String> {
     val facts = ArrayList<String>()
     while (true) {
         val packet = read() ?: break
-        packet.useAsync {
-            facts += fact(it.streamIndex, it.pts, it.dts, it.sizeBytes, it.isKeyframe, it.copyBytes())
-        }
+        packet.useAsync { facts += it.fact() }
     }
     return facts
 }
@@ -266,6 +266,30 @@ abstract class AsyncRuntimeContract {
         assertEquals(expected, facts, "$name: packets")
         assertTrue(bytes.reads > 10, "$name: only ${bytes.reads} reads waited")
         assertEquals(1, bytes.closes, "$name: closes of the byte source")
+    }
+
+    /** Lists of packets give what single reads give, whatever a byte source hands out at a time (#354). */
+    @Test
+    fun listsOfPacketsGiveThePacketsOfTheSynchronousApi() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(clip)
+        for (chunk in listOf(512, Int.MAX_VALUE)) {
+            runtime.open(AsyncBytes(clip, chunk = chunk)).useAsync { source ->
+                source.openPacketReader(source.info.streams).useAsync { reader ->
+                    assertFailsWith<IllegalArgumentException> { reader.read(0) }
+                    val facts = ArrayList<String>()
+                    while (true) {
+                        val packets = reader.read(8)
+                        if (packets.isEmpty()) break
+                        assertTrue(packets.size <= 8, "$name: ${packets.size} packets where 8 were asked for")
+                        packets.forEach { packet -> packet.useAsync { facts += it.fact() } }
+                    }
+                    assertEquals(expected, facts, "$name: packets, $chunk bytes at a time")
+                    assertTrue(reader.read(8).isEmpty(), "$name: the end stays the end")
+                    reader.seek(0)
+                    assertEquals(expected.first(), reader.read(1).single().useAsync { it.fact() }, "$name: after a seek")
+                }
+            }
+        }
     }
 
     @Test

@@ -3,10 +3,13 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -66,6 +69,165 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
     // kite-asyncify now and then (#312). Remove this when both runtimes pass there.
     override fun liveSkipReason(name: String): String? =
         if (isSafari()) "Safari can stall a live HLS stream after a cut (#312)" else null
+
+    /** The clip in pieces of 1 KB, with a gate that one read of the test's choice waits at (#354). */
+    private class GatedClip {
+        val gate = CompletableDeferred<Unit>()
+
+        /** Completes when a read waits at the gate. */
+        var waits = CompletableDeferred<Unit>()
+            private set
+        private var hold = false
+        val bytes = AsyncBytes(DecodeContractMedia.bytes, chunk = 1024)
+
+        init {
+            bytes.beforeRead = {
+                if (hold) {
+                    hold = false
+                    waits.complete(Unit)
+                    gate.await()
+                }
+            }
+        }
+
+        /** Makes the next read wait at the gate. */
+        fun holdNext() {
+            waits = CompletableDeferred()
+            hold = true
+        }
+    }
+
+    /** Opens the clip and reads lists of packets up to the one that a read at the gate cut short. */
+    private suspend fun gated(
+        name: String,
+        runtime: AsyncMediaRuntime,
+        body: suspend (clip: GatedClip, source: AsyncMediaSource, reader: AsyncPacketReader, first: List<AsyncPacket>) -> Unit,
+    ) {
+        val clip = GatedClip()
+        runtime.open(clip.bytes).useAsync { source ->
+            val reader = source.openPacketReader(source.info.streams)
+            reader.seek(0)
+            val first = ArrayList(reader.read(1000))
+            clip.holdNext()
+            // Each call of the byte source ends a list, and the one at the gate ends the last.
+            withTimeout(5_000) {
+                while (!clip.waits.isCompleted) {
+                    first += reader.read(1000).also { assertTrue(it.isNotEmpty(), "$name: the clip ended without a wait") }
+                }
+            }
+            body(clip, source, reader, first)
+            reader.close()
+        }
+    }
+
+    @Test
+    fun aListOfPacketsComesBeforeTheReadThatWaits() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(DecodeContractMedia.bytes)
+        gated(name, runtime) { clip, source, reader, first ->
+            // The read behind this list still waits, and the packets decode meanwhile.
+            val video = source.info.primaryVideo!!
+            withTimeout(5_000) {
+                first.first { it.streamIndex == video.index }.copy().close()
+            }
+            val facts = first.map { packet -> packet.useAsync { it.fact() } }.toMutableList()
+            clip.gate.complete(Unit)
+            facts += reader.facts()
+            assertEquals(expected, facts, "$name: packets")
+        }
+    }
+
+    @Test
+    fun aReaderClosesWhileAReadGoesOnBehindItsCaller() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(DecodeContractMedia.bytes)
+        gated(name, runtime) { clip, source, reader, first ->
+            first.forEach { it.close() }
+            withTimeout(5_000) { reader.close() }
+            clip.gate.complete(Unit)
+            assertEquals(expected, source.packetFacts(seekMicros = 0), "$name: packets of a new reader")
+        }
+    }
+
+    @Test
+    fun aSeekDropsThePacketReadBehindTheCaller() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(DecodeContractMedia.bytes)
+        gated(name, runtime) { clip, source, reader, first ->
+            first.forEach { it.close() }
+            val seek = async { reader.seek(0) }
+            withTimeout(5_000) { seek.await() }
+            clip.gate.complete(Unit)
+            assertEquals(expected, reader.facts(), "$name: packets after the seek")
+        }
+        gated(name, runtime) { clip, source, reader, first ->
+            first.forEach { it.close() }
+            clip.gate.complete(Unit)
+            // The packet has arrived by now, and it lies before the target of the seek.
+            delay(50)
+            reader.seek(0)
+            assertEquals(expected, reader.facts(), "$name: packets after a late seek")
+        }
+    }
+
+    @Test
+    fun aReselectDropsThePacketOfAStreamThatIsNoLongerWanted() = eachRuntime { name, runtime ->
+        gated(name, runtime) { clip, source, reader, first ->
+            first.forEach { it.close() }
+            clip.gate.complete(Unit)
+            for (stream in source.info.streams) {
+                reader.reselect(listOf(stream))
+                reader.read(4).forEach { packet ->
+                    assertEquals(stream.index, packet.useAsync { it.streamIndex }, "$name: stream of a packet")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aCancelledListReadUnwindsAndASeekReadsAgain() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(DecodeContractMedia.bytes)
+        gated(name, runtime) { clip, _, reader, first ->
+            first.forEach { it.close() }
+            reader.seek(0)
+            clip.holdNext()
+            // The first packet is larger than one piece, so this list waits before it has any.
+            val read = async { reader.read(1000).size }
+            withTimeout(5_000) { clip.waits.await() }
+            assertTrue(read.isActive, "$name: the read did not wait")
+            withTimeout(5_000) { read.cancelAndJoin() }
+            val refused = assertFailsWith<FFmpegException>(name) { reader.read(1000) }
+            assertIs<FFmpegError.ReadCancelled>(refused.error, name)
+            reader.seek(0)
+            assertEquals(expected, reader.facts(), "$name: packets after the seek")
+        }
+    }
+
+    @Test
+    fun aCallerCancelledWhileTheReadBehindItWaitsLosesNothing() = eachRuntime { name, runtime ->
+        val expected = syncPacketFacts(DecodeContractMedia.bytes)
+        gated(name, runtime) { clip, _, reader, first ->
+            val facts = first.map { packet -> packet.useAsync { it.fact() } }.toMutableList()
+            val read = async { reader.read(1000).size }
+            delay(20)
+            withTimeout(5_000) { read.cancelAndJoin() }
+            clip.gate.complete(Unit)
+            facts += reader.facts()
+            assertEquals(expected, facts, "$name: packets")
+        }
+    }
+
+    /** The runtime calls its byte sources in the context it was given, and a job in it changes nothing (#354). */
+    @Test
+    fun theByteSourcesRunInTheContextOfTheRuntime() = eachRuntime { name, _ ->
+        val module = instantiate(asyncModuleUrl("kite-$name.mjs")!!).await<JsAny>()
+        val names = HashSet<String?>()
+        val bytes = AsyncBytes(DecodeContractMedia.bytes)
+        bytes.beforeRead = { names += currentCoroutineContext()[CoroutineName]?.name }
+        val dead = Job().apply { cancel() }
+        KiteFFmpegWeb.attachAsyncRuntime(module, CoroutineName("bytes") + dead).useAsync { runtime ->
+            runtime.open(bytes).useAsync { it.packetFacts() }
+        }
+        assertEquals(setOf<String?>("bytes"), names, name)
+        assertEquals(1, bytes.closes, "$name: closes of the byte source")
+    }
 
     /** The HLS stream of the Node check, served as a page would serve it. */
     private class Hls(private val live: Boolean) {

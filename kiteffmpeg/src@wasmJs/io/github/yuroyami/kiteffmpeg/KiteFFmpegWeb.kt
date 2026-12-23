@@ -49,7 +49,7 @@ public object KiteFFmpegWeb {
      *
      * Everywhere else, `Dispatchers.Default` has no such wait, and this is that dispatcher.
      */
-    public val dispatcher: CoroutineDispatcher get() = TODO("the next commit adds the dispatcher of a Worker")
+    public val dispatcher: CoroutineDispatcher get() = webDispatcher
 
     /**
      * Adopts a codec module the page has already instantiated.
@@ -234,7 +234,6 @@ public object KiteFFmpegWeb {
         artifacts: WebAsyncCodecArtifacts,
         context: CoroutineContext = EmptyCoroutineContext,
     ): AsyncMediaRuntime {
-        if (context !== EmptyCoroutineContext) TODO("the next commit runs the byte sources in the context")
         val (named, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
             ?: throw FFmpegException(
                 FFmpegError.Unsupported(
@@ -245,7 +244,7 @@ public object KiteFFmpegWeb {
             )
         val url = resolveAddress(named)
         // A caller cancelled here resumes at once. The instance that arrives later has no owner.
-        return adoptAsync(awaitModule(url, fetchModule(url)), strategy)
+        return adoptAsync(awaitModule(url, fetchModule(url)), strategy, context)
     }
 
     /**
@@ -260,10 +259,8 @@ public object KiteFFmpegWeb {
      * @throws FFmpegException with [FFmpegError.Unsupported] for a plain `kite.mjs`, and for a
      *   module whose bridge has another version than this library reads.
      */
-    public fun attachAsyncRuntime(codecModule: JsAny, context: CoroutineContext = EmptyCoroutineContext): AsyncMediaRuntime {
-        if (context !== EmptyCoroutineContext) TODO("the next commit runs the byte sources in the context")
-        return adoptAsync(codecModule, expected = null)
-    }
+    public fun attachAsyncRuntime(codecModule: JsAny, context: CoroutineContext = EmptyCoroutineContext): AsyncMediaRuntime =
+        adoptAsync(codecModule, expected = null, context)
 
     @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
     public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime =
@@ -273,7 +270,7 @@ public object KiteFFmpegWeb {
     public fun attachAsyncRuntime(codecModule: JsAny): AsyncMediaRuntime = attachAsyncRuntime(codecModule, EmptyCoroutineContext)
 
     /** Validates [codecModule], claims it and builds its runtime. Nothing waits between the steps. */
-    private fun adoptAsync(codecModule: JsAny, expected: String?): AsyncMediaRuntime {
+    private fun adoptAsync(codecModule: JsAny, expected: String?, context: CoroutineContext): AsyncMediaRuntime {
         val strategy = asyncStrategy(codecModule) ?: throw FFmpegException(
             FFmpegError.Unsupported(
                 0,
@@ -314,7 +311,7 @@ public object KiteFFmpegWeb {
         }
         WebLog.silence(codecModule)
         val engine = WebAsyncEngine(codecModule)
-        val lane = AsyncLane(engine)
+        val lane = AsyncLane(engine, dispatcher + context)
         engine.lane = lane
         engine.install()
         return AsyncMediaRuntime(lane)

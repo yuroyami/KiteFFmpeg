@@ -17,7 +17,13 @@ public class AsyncPacketReader internal constructor(
     private val reader: PacketReader,
 ) : AsyncCloseable {
 
-    internal val handle = AsyncHandle(lane, "AsyncPacketReader", touchesContainer = true) { reader.close() }
+    /** What the read that [read] with a count left behind gave. */
+    private val ahead = ReadAhead<AsyncPacket>()
+
+    internal val handle = AsyncHandle(lane, "AsyncPacketReader", touchesContainer = true) {
+        dropAhead()
+        reader.close()
+    }
 
     init {
         // Made with the lane held. The source closes this reader before it closes itself.
@@ -32,9 +38,19 @@ public class AsyncPacketReader internal constructor(
     public suspend fun read(): AsyncPacket? {
         handle.requireOpen()
         return lane.demux(owner.input, dispose = { it?.handle?.discard() }) {
-            val packet = lane.engine.readPacket(reader) ?: return@demux null
-            lane.engine.immediate { owner.capturePacket(packet) }
+            val waiting = ahead.take()
+            if (waiting != null) waiting.getOrThrow() else readNext()
         }
+    }
+
+    private suspend fun readNext(): AsyncPacket? {
+        val packet = lane.engine.readPacket(reader) ?: return null
+        return lane.engine.immediate { owner.capturePacket(packet) }
+    }
+
+    /** Forgets the packet that was read ahead. Runs with the lane held. */
+    private fun dropAhead() {
+        ahead.take()?.getOrNull()?.handle?.discard()
     }
 
     /**
@@ -58,7 +74,17 @@ public class AsyncPacketReader internal constructor(
      * @throws IllegalArgumentException when [max] is below 1.
      */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun read(max: Int): List<AsyncPacket> = TODO("the next commit reads a list of packets")
+    public suspend fun read(max: Int): List<AsyncPacket> {
+        require(max >= 1) { "max must be at least 1, was $max" }
+        handle.requireOpen()
+        if (!lane.engine.codecWorkOffLane) return listOfNotNull(read())
+        return lane.demuxAll(
+            owner.input, max, ahead,
+            dispose = { it.handle.discard() },
+            goOn = { !it.changesContainer },
+            call = ::readNext,
+        )
+    }
 
     /** Moves the read position. The parameters mean what they mean in [PacketReader.seek]. */
     @Throws(FFmpegException::class, CancellationException::class)
@@ -71,6 +97,7 @@ public class AsyncPacketReader internal constructor(
         // A read that waits for bytes is cut first, so the seek does not queue behind it (#284).
         if (owner.input.recovers && lane.busyWith(owner.input)) lane.cut(owner.input)
         lane.demux(owner.input, seeking = true) {
+            lane.engine.immediate { dropAhead() }
             lane.engine.seek(reader, micros, direction, notEarlierThan)
             lane.engine.immediate { owner.refresh() }
         }
@@ -80,6 +107,7 @@ public class AsyncPacketReader internal constructor(
     internal suspend fun rewindToFirstByte(): Int {
         handle.requireOpen()
         return lane.demux(owner.input, seeking = true) {
+            lane.engine.immediate { dropAhead() }
             val rc = lane.engine.rewindToFirstByte(reader)
             lane.engine.immediate { owner.refresh() }
             rc
@@ -90,12 +118,19 @@ public class AsyncPacketReader internal constructor(
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun reselect(streams: List<StreamInfo>) {
         handle.requireOpen()
-        lane.immediate { reader.reselect(streams) }
+        lane.immediate {
+            reader.reselect(streams)
+            // A packet read ahead for a stream that is no longer wanted goes, unless it announces something.
+            val waiting = ahead.peek() ?: return@immediate
+            if (!waiting.changesContainer && streams.none { it.index == waiting.streamIndex }) dropAhead()
+        }
     }
 
     /** Gives the read position back to the source. */
     @Throws(Exception::class)
     override suspend fun close() {
+        // A read that went on behind the caller has nobody to give its packet to.
+        if (lane.busyBehind(owner.input)) lane.cut(owner.input)
         handle.close()
     }
 }

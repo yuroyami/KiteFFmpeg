@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   frame from bytes there (#349). `FFmpeg.hasFilter` answers what the module carries, such as `bwdif`,
   which deinterlaces. Before, each of them refused. The js target still refuses.
 - Web: `openSubtitleDecoder` decodes text subtitles: SubRip, ASS, SSA, WebVTT and MP4 text (#353).
+- `AsyncPacketReader.read(max)` answers a list of packets (#354). On the web the whole list costs one turn
+  of the event loop, and it ends early when the next packet would wait for the byte source.
+- Web: `KiteFFmpegWeb.dispatcher` is the dispatcher for coroutines in a Web Worker, and
+  `loadAsyncRuntime` and `attachAsyncRuntime` take the context that the byte sources are called in (#354).
 
 ### Changed
 
@@ -204,6 +208,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   columns and rows, and a transcode at the size of the stream was refused.
 - A colour number that a stream declares and the library has no name for is no longer replaced by a guess
   (#415). Its field is `Unspecified` with its `...Specified` flag true.
+- Web: in a Web Worker, an asynchronous runtime no longer waits for a timer at each call of a byte source
+  (#354). With `KiteFFmpegWeb.dispatcher`, a packet that is in memory costs about 0.1 ms there instead of 5.
 
 ## [0.8.0] - 2026-12-18
 

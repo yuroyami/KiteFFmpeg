@@ -174,7 +174,7 @@ internal class CloseOnce {
 }
 
 /** A byte source the runtime owns, with the one close every owner shares. */
-internal class ProviderLease(val source: AsyncMediaByteSource, val isRoot: Boolean) {
+internal class ProviderLease(val source: AsyncMediaByteSource, val isRoot: Boolean, private val context: CoroutineContext) {
     private val once = CloseOnce()
 
     /** Where the cursor is, for a seek relative to it. */
@@ -203,7 +203,7 @@ internal class ProviderLease(val source: AsyncMediaByteSource, val isRoot: Boole
      * runtimes the close runs inside.
      */
     suspend fun close(ancestry: AsyncAncestry) {
-        once.close { withContext(Dispatchers.Default + ancestry) { source.close() } }
+        once.close { withContext(context + ancestry) { source.close() } }
     }
 }
 
@@ -317,8 +317,15 @@ internal class AsyncOperation(val input: AsyncInput, val ancestry: AsyncAncestry
     var asked: Boolean = false
         private set
 
+    /** Called when the call begins to wait for something outside C: a byte source, a close or a timer. */
+    var onWait: (() -> Unit)? = null
+
+    /** True when the caller took its packets and this call goes on behind it (#354). */
+    var behind: Boolean = false
+
     fun track(call: Job) {
         asked = true
+        onWait?.invoke()
         synchronized(lock) { calls += call }
     }
 
@@ -332,6 +339,20 @@ internal class AsyncOperation(val input: AsyncInput, val ancestry: AsyncAncestry
     }
 }
 
+/** The result of a call that ended after its caller had gone on (#354). Used with the lane held. */
+internal class ReadAhead<T : Any> {
+    private var result: Result<T?>? = null
+
+    fun put(value: Result<T?>) {
+        result = value
+    }
+
+    /** The result once, or null when there is none. */
+    fun take(): Result<T?>? = result.also { result = null }
+
+    fun peek(): T? = result?.getOrNull()
+}
+
 /** What a nested open answered when the opener served the address. */
 internal class AsyncChild(val lease: ProviderLease, val size: Long, val seekable: Boolean)
 
@@ -341,8 +362,12 @@ internal class AsyncChild(val lease: ProviderLease, val size: Long, val seekable
  * The lane owns the rules that are the same on every platform: who waits, what a cancelled caller
  * leaves behind, who closes a byte source, and what a closed runtime refuses. The [engine] under
  * it only knows how to run a call.
+ *
+ * [context] is where the byte sources are called and closed. A job in it is ignored, because the work
+ * of a lane ends with the lane.
  */
-internal class AsyncLane(val engine: AsyncEngine) {
+internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Dispatchers.Default) {
+    private val providerContext: CoroutineContext = Dispatchers.Default + context.minusKey(Job)
     private val lock = SynchronizedObject()
     private val mutex = Mutex()
     private val closeOnce = CloseOnce()
@@ -352,13 +377,13 @@ internal class AsyncLane(val engine: AsyncEngine) {
     private val supervisor = CoroutineScope(SupervisorJob(root) + Dispatchers.Unconfined)
 
     /** Runs the byte source calls, away from the thread that waits for them. */
-    private val providers = CoroutineScope(SupervisorJob(root) + Dispatchers.Default)
+    private val providers = CoroutineScope(providerContext + SupervisorJob(root))
 
     /** Runs the closes that a stop starts. */
-    private val cleanup = CoroutineScope(SupervisorJob(root) + Dispatchers.Default)
+    private val cleanup = CoroutineScope(providerContext + SupervisorJob(root))
 
     /** Runs the imports of the web engine. */
-    val imports: CoroutineScope = CoroutineScope(SupervisorJob(root) + Dispatchers.Default)
+    val imports: CoroutineScope = CoroutineScope(providerContext + SupervisorJob(root))
 
     private val ownAncestry = AsyncAncestry(setOf(this))
 
@@ -486,6 +511,106 @@ internal class AsyncLane(val engine: AsyncEngine) {
             current = null
         }
     }
+
+    /**
+     * Runs [call] for [input] again and again in one hold of the lane, and answers what it gave: at most
+     * [max] items, fewer when [goOn] refuses to go on after one, and none only at the end (#354).
+     *
+     * The caller gets the items as soon as the next call waits for something outside C. That call goes
+     * on behind the caller with the lane held, and its result goes into [ahead], where the next
+     * operation finds it. Only for an engine with [AsyncEngine.codecWorkOffLane]: elsewhere the
+     * caller could not decode what it got before that call ended.
+     */
+    suspend fun <T : Any> demuxAll(
+        input: AsyncInput,
+        max: Int,
+        ahead: ReadAhead<T>,
+        dispose: (T) -> Unit,
+        goOn: (T) -> Boolean,
+        call: suspend () -> T?,
+    ): List<T> {
+        val ancestry = enter()
+        checkOpen()
+        mutex.lock()
+        val answer = CompletableDeferred<Result<List<T>>>()
+        val calls = try {
+            checkOpen()
+            input.requireUsable()
+            supervisor.async(start = CoroutineStart.UNDISPATCHED) {
+                val last = try {
+                    fill(input, ancestry, max, ahead, goOn, call, answer)
+                } catch (failure: Throwable) {
+                    Result.failure(failure)
+                } finally {
+                    current = null
+                    mutex.unlock()
+                }
+                answer.complete(last)
+            }
+        } catch (refused: Throwable) {
+            mutex.unlock()
+            throw refused
+        }
+        val outcome = try {
+            answer.await()
+        } catch (cancelled: CancellationException) {
+            // As one cancelled call: the read ends now, and what it gave is freed (#284).
+            withContext(NonCancellable) {
+                cut(input)
+                calls.join()
+                answer.await().onSuccess { items -> engine.immediate { items.forEach(dispose) } }
+            }
+            throw cancelled
+        }
+        return outcome.getOrThrow()
+    }
+
+    /** The calls of [demuxAll]. Completes [answer] itself only when a call goes on behind the caller. */
+    private suspend fun <T : Any> fill(
+        input: AsyncInput,
+        ancestry: AsyncAncestry,
+        max: Int,
+        ahead: ReadAhead<T>,
+        goOn: (T) -> Boolean,
+        call: suspend () -> T?,
+        answer: CompletableDeferred<Result<List<T>>>,
+    ): Result<List<T>> {
+        val items = ArrayList<T>()
+        while (true) {
+            val operation = AsyncOperation(input, ancestry)
+            if (items.isNotEmpty()) {
+                operation.onWait = {
+                    if (!operation.behind) {
+                        operation.behind = true
+                        answer.complete(Result.success(items))
+                    }
+                }
+            }
+            current = operation
+            val result = ahead.take() ?: runCatching { call() }
+            operation.settle()
+            val item = result.getOrNull()
+            when {
+                operation.behind -> {
+                    ahead.put(result)
+                    return Result.success(items)
+                }
+                item != null -> {
+                    items += item
+                    if (items.size >= max || !goOn(item)) return Result.success(items)
+                }
+                items.isEmpty() -> return result.map { emptyList() }
+                // The end or a failure, which the next call reports.
+                else -> {
+                    ahead.put(result)
+                    return Result.success(items)
+                }
+            }
+        }
+    }
+
+    /** True while a call of [input] goes on behind the caller that took its packets. */
+    fun busyBehind(input: AsyncInput): Boolean = current?.let { it.input === input && it.behind } == true
 
     // ---- Opening and closing an input ---------------------------------------------------------
 
@@ -731,7 +856,7 @@ internal class AsyncLane(val engine: AsyncEngine) {
             "this byte source object is already open in this runtime. One object serves one open: " +
                 "give every open and every nested address its own object."
         }
-        ProviderLease(source, isRoot).also { leases += it }
+        ProviderLease(source, isRoot, providerContext).also { leases += it }
     }
 
     private fun forget(lease: ProviderLease) {
@@ -897,6 +1022,7 @@ internal class AsyncLane(val engine: AsyncEngine) {
      */
     suspend fun providerClose(lease: ProviderLease): Throwable? {
         val operation = current
+        operation?.onWait?.invoke()
         val input = operation?.input
         val failure = try {
             lease.close(operation?.ancestry ?: ownAncestry)
@@ -925,6 +1051,7 @@ internal class AsyncLane(val engine: AsyncEngine) {
             }
         }
         if (micros <= 0 || ended() != 0) return ended()
+        current?.onWait?.invoke()
         withTimeoutOrNull(maxOf(1L, micros / 1000L)) {
             select<Unit> {
                 input.stopped.onAwait {}

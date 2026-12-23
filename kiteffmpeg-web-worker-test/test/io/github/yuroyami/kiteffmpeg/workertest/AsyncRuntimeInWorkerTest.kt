@@ -46,6 +46,19 @@ class AsyncRuntimeInWorkerTest {
         assertEquals("true", facts["eachLiveClosedOnce"], "$name: closes of each nested source")
     }
 
+    /** A browser holds a timer of a Worker for 4 ms, so no packet may cost one (#354). */
+    @Test
+    fun packetsInMemoryCostFarLessThanATimer() = eachStrategy { name, facts ->
+        val packets = facts.getValue("memoryPackets").toInt()
+        assertTrue(packets > 300, "$name: only $packets packets")
+        assertEquals(packets, facts.getValue("listPackets").toInt(), "$name: packets read in lists")
+        val single = facts.getValue("memoryMillis").toDouble() / packets
+        val listed = facts.getValue("listMillis").toDouble() / packets
+        println("$name: $single ms for each packet, $listed in lists")
+        assertTrue(single < 1.0, "$name: $single ms for each packet")
+        assertTrue(listed < 1.0, "$name: $listed ms for each packet in lists")
+    }
+
     /** Runs the Worker once for each strategy this engine has, and hands [check] what it posted. */
     private fun eachStrategy(check: (String, Map<String, String>) -> Unit) = runTest(timeout = 3.minutes) {
         val strategies = ArrayList<String>()

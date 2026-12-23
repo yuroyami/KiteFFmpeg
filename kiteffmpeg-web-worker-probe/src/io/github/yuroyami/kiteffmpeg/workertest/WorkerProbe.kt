@@ -13,7 +13,6 @@ import io.github.yuroyami.kiteffmpeg.KiteFFmpegWeb
 import io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts
 import io.github.yuroyami.kiteffmpeg.useAsync
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -31,7 +30,7 @@ import kotlin.js.Promise
  * `name=value` pairs, or `error=` and a reason.
  */
 fun main() {
-    val scope = CoroutineScope(Dispatchers.Default)
+    val scope = CoroutineScope(KiteFFmpegWeb.dispatcher)
     serve { strategy, moduleUrl, fixtureUrl ->
         scope.launch {
             val line = try {
@@ -51,6 +50,7 @@ private suspend fun probe(strategy: String, moduleUrl: String, fixtureUrl: Strin
     facts["inWorker"] = inWorker()
     KiteFFmpegWeb.loadAsyncRuntime(artifacts).useAsync { runtime ->
         finite(runtime, facts)
+        fromMemory(runtime, facts)
         live(runtime, facts)
     }
     return facts.entries.joinToString(";") { "${it.key}=${it.value}" }
@@ -71,6 +71,47 @@ private suspend fun finite(runtime: AsyncMediaRuntime, facts: MutableMap<String,
     facts["opensAfterSeek"] = hls.opened.size
     facts["refused"] = hls.refused.size
     facts["eachClosedOnce"] = hls.opened.all { it.closes == 1 }
+}
+
+/** Some hundred packets of a source that answers at once, one by one and then in lists (#354). */
+private suspend fun fromMemory(runtime: AsyncMediaRuntime, facts: MutableMap<String, Any>) {
+    runtime.open(Bytes(silence(seconds = 40), waits = false)).useAsync { source ->
+        source.openPacketReader(source.info.streams).useAsync { reader ->
+            var started = nowMillis()
+            facts["memoryPackets"] = reader.countToEnd()
+            facts["memoryMillis"] = nowMillis() - started
+            reader.seek(0)
+            started = nowMillis()
+            var packets = 0
+            while (true) {
+                val list = reader.read(64)
+                if (list.isEmpty()) break
+                packets += list.size
+                list.forEach { it.close() }
+            }
+            facts["listPackets"] = packets
+            facts["listMillis"] = nowMillis() - started
+        }
+    }
+}
+
+/** A WAV file of 8 kHz mono sound in 8 bits, so that a packet is small and its bytes cost nothing much. */
+private fun silence(seconds: Int): ByteArray {
+    val data = seconds * 8_000
+    val file = ByteArray(44 + data) { 0x80.toByte() }
+    "RIFF....WAVEfmt ".encodeToByteArray().copyInto(file)
+    "data".encodeToByteArray().copyInto(file, 36)
+    fun put(at: Int, value: Int, bytes: Int) = repeat(bytes) { file[at + it] = (value shr (8 * it)).toByte() }
+    put(4, 36 + data, 4)
+    put(16, 16, 4)
+    put(20, 1, 2)
+    put(22, 1, 2)
+    put(24, 8_000, 4)
+    put(28, 8_000, 4)
+    put(32, 1, 2)
+    put(34, 8, 2)
+    put(40, data, 4)
+    return file
 }
 
 /** A live playlist that stops growing: FFmpeg waits for it, and the Worker's event loop must run. */
@@ -159,7 +200,7 @@ private class Hls(live: Boolean) {
     )
 }
 
-private class Bytes(private val bytes: ByteArray) : AsyncMediaByteSource {
+private class Bytes(private val bytes: ByteArray, private val waits: Boolean = true) : AsyncMediaByteSource {
     private var position = 0
     var closes = 0
         private set
@@ -169,7 +210,7 @@ private class Bytes(private val bytes: ByteArray) : AsyncMediaByteSource {
     override suspend fun size(): Long? = bytes.size.toLong()
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
-        delay(1)
+        if (waits) delay(1)
         if (position >= bytes.size) return -1
         val count = minOf(length, bytes.size - position)
         bytes.copyInto(into, offset, position, position + count)
@@ -178,7 +219,7 @@ private class Bytes(private val bytes: ByteArray) : AsyncMediaByteSource {
     }
 
     override suspend fun seek(position: Long) {
-        delay(1)
+        if (waits) delay(1)
         this.position = position.toInt()
     }
 

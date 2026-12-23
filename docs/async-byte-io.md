@@ -145,9 +145,34 @@ that reads packets ahead and a second one that decodes them do not hold each oth
 a seek, `reselect`, and the open of a source or a decoder still wait for the read. On the other
 targets, decoding waits for the read too, because the lane is one thread.
 
+`AsyncPacketReader.read(max)` answers a list of packets, at most `max` of them, and an empty list at
+the end. It waits only for the first packet, and hands over what it has as soon as the next one would
+wait for the byte source. On the web a list costs one turn of the event loop, where `read()` costs one
+for each packet. The read that ended the list goes on in the runtime, and the next `read` takes its
+packet. On the other targets a list holds one packet, because a read that goes on would hold decoding up.
+
 To buffer frames, use `bufferAsyncFrames()`. It closes every frame that the collector never
 receives. It takes `Channel.BUFFERED` or a count of zero or more, and it refuses an unlimited or
 conflated buffer, because that would hold or lose native memory.
+
+## Use a Web Worker
+
+The runtime works in a Web Worker as on a page, and there a long decode holds up no page. One thing is
+different. `Dispatchers.Default` of kotlinx.coroutines runs each task from a timer in a Worker, and a
+browser holds most of those timers for 4 ms. A loop over `read()` then gets at most about 250 packets a
+second. Start your coroutines on `KiteFFmpegWeb.dispatcher`, which uses messages in place of timers:
+
+```kotlin
+val scope = CoroutineScope(KiteFFmpegWeb.dispatcher)
+scope.launch {
+    val runtime = KiteFFmpegWeb.loadAsyncRuntime(artifacts)
+    // Open the media and read it here.
+}
+```
+
+On a page, `KiteFFmpegWeb.dispatcher` is `Dispatchers.Default`. The runtime calls your byte sources on
+the same dispatcher. To call them elsewhere, pass a coroutine context to `loadAsyncRuntime` or
+`attachAsyncRuntime`. The runtime ignores a `Job` in that context, because its work ends with its close.
 
 ## Serve the addresses that the media names
 
