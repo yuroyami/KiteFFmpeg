@@ -75,8 +75,8 @@ class Av1D3d11vaRecipeTest {
 
     @Test
     fun theBakeRequiresTheAv1Direct3d11HwaccelAfterConfigure() {
-        assertTrue("CONFIG_AV1_D3D11VA2_HWACCEL" in BuildFFmpegTask.requiredComponents(TargetTriple.MingwX64))
-        assertFalse("CONFIG_AV1_D3D11VA2_HWACCEL" in BuildFFmpegTask.requiredComponents(TargetTriple.LinuxX64))
+        assertTrue("CONFIG_AV1_D3D11VA2_HWACCEL" in BuildFFmpegTask.namedComponents(arguments(TargetTriple.MingwX64)))
+        assertFalse("CONFIG_AV1_D3D11VA2_HWACCEL" in BuildFFmpegTask.namedComponents(arguments(TargetTriple.LinuxX64)))
     }
 
     @Test

@@ -164,17 +164,7 @@ open class BuildFFmpegTask : BuildStep() {
                         "wanted, update ExternalLibraries.EXPECTED.",
                 )
             }
-            // configure drops a component whose header check fails without a word (#213).
-            val missing = missingComponents(
-                scratchBuild.resolve("config_components.h").toFile().readText(),
-                requiredComponents(target) + namedComponents(configureArgs),
-            )
-            if (missing.isNotEmpty()) {
-                throw BuildFailure(
-                    "FFmpeg's configure for ${target.dirName} did not enable ${missing.joinToString()}. " +
-                        "Read ffbuild/config.log in $scratch for the check that failed.",
-                )
-            }
+            requireNamedComponents(target.dirName, scratchBuild.resolve("config_components.h"), configureArgs)
             runIn("build", scratchBuild.toFile(), listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
             runIn("build", scratchBuild.toFile(), listOf("make", "install"), env)
 
@@ -790,7 +780,7 @@ open class BuildFFmpegTask : BuildStep() {
      * the list is a PIN, like the VideoToolbox one. It names the d3d11va2 hwaccels because those
      * allocate their own surfaces from the attached device. AV1 joined in #213: its hwaccel needs
      * `DXVA_PicParams_AV1`, which the MinGW headers of konan's sysroot lack, so the Windows bake puts
-     * the shim `native/compat/mingw/dxva.h` ahead of them, and [requiredComponents] checks the result.
+     * the shim `native/compat/mingw/dxva.h` ahead of them, and [requireNamedComponents] checks the result.
      *
      * DXVA2 is named too. Autodetect enabled it before #223, so the trees carry its hwaccels.
      */
@@ -1080,18 +1070,6 @@ open class BuildFFmpegTask : BuildStep() {
                 ?.trim('"', '\'')
                 ?.takeIf { it.isNotEmpty() }
 
-        /**
-         * The `CONFIG_*` macros that configure must set to 1 for [target]. configure turns off a
-         * component whose header check fails and says nothing, so the bake reads
-         * `config_components.h` before make.
-         */
-        fun requiredComponents(target: TargetTriple): Set<String> = when (target) {
-            TargetTriple.MingwX64 -> setOf("CONFIG_AV1_D3D11VA2_HWACCEL") + WINDOWS_HW_ENCODERS.map { "CONFIG_${it.uppercase()}_ENCODER" }
-            TargetTriple.LinuxX64, TargetTriple.LinuxArm64 ->
-                (LINUX_HWACCELS.map { "CONFIG_${it.uppercase()}_HWACCEL" } + LINUX_HW_ENCODERS.map { "CONFIG_${it.uppercase()}_ENCODER" }).toSet()
-            else -> emptySet()
-        }
-
         /** The hardware encoders of the Windows tree (#218): NVENC, AMF and Media Foundation, each for H.264, HEVC and AV1. */
         val WINDOWS_HW_ENCODERS: List<String> = listOf("nvenc", "amf", "mf").flatMap { api -> listOf("h264", "hevc", "av1").map { "${it}_$api" } }
 
@@ -1103,7 +1081,7 @@ open class BuildFFmpegTask : BuildStep() {
          * `mfplat.dll` with LoadLibrary, so the DLL still loads on a machine without the GPU
          * driver, and on a Windows N edition without Media Foundation. The NVIDIA and AMD
          * headers come from [NvCodecHeaders] and [AmfHeaders]. The encoder class needs every
-         * name in `--enable-encoder=`, and [requiredComponents] checks that each one is on.
+         * name in `--enable-encoder=`, and [requireNamedComponents] checks that each one is on.
          */
         val WINDOWS_HW_ENCODE_ARGS: List<String> = listOf(
             "--enable-ffnvcodec", "--enable-nvenc", "--enable-amf", "--enable-mediafoundation",
@@ -1132,11 +1110,31 @@ open class BuildFFmpegTask : BuildStep() {
             "--enable-hwaccel=${LINUX_HWACCELS.joinToString(",")}",
         )
 
-        /** The `CONFIG_` macros of the muxers, encoders and filters that [args] enable by name (#410). FFmpeg has no macro for [GRAPH_ENDS]. */
+        /**
+         * The `CONFIG_` macros of the components that [args] enable by name, one for each name of each
+         * class, so the recipe itself is the list and every tree is checked, the web one too (#321).
+         * FFmpeg has no macro for [GRAPH_ENDS].
+         */
         fun namedComponents(args: List<String>): Set<String> = args.flatMap { arg ->
-            val (kind, names) = Regex("--enable-(muxer|encoder|filter)=(.+)").matchEntire(arg)?.destructured ?: return@flatMap emptyList()
+            val (kind, names) = NAMED_COMPONENTS.matchEntire(arg)?.destructured ?: return@flatMap emptyList()
             names.split(',').minus(GRAPH_ENDS).map { "CONFIG_${it.uppercase()}_${kind.uppercase()}" }
         }.toSet()
+
+        private val NAMED_COMPONENTS = Regex("--enable-(encoder|decoder|hwaccel|muxer|demuxer|parser|filter|protocol|bsf)=(.+)")
+
+        /**
+         * Fails before make when configure dropped a component that [configureArgs] name. configure
+         * turns one off when a header check fails or when no component has the name, and says nothing
+         * (#213). [configComponents] is the `config_components.h` that it wrote.
+         */
+        internal fun requireNamedComponents(tree: String, configComponents: Path, configureArgs: List<String>) {
+            val missing = missingComponents(Files.readString(configComponents), namedComponents(configureArgs))
+            if (missing.isEmpty()) return
+            throw BuildFailure(
+                "FFmpeg's configure for $tree did not enable ${missing.joinToString()}. " +
+                    "Read ffbuild/config.log beside $configComponents for the check that failed.",
+            )
+        }
 
         /** The ends of a filter graph, which every libavfilter has. */
         private val GRAPH_ENDS = setOf("buffer", "buffersink", "abuffer", "abuffersink")

@@ -97,11 +97,11 @@ class HardwareEncodeRecipeTest {
 
     @Test
     fun theBakesRequireEveryPinnedEncoderAfterConfigure() {
-        val windows = BuildFFmpegTask.requiredComponents(TargetTriple.MingwX64)
+        val windows = BuildFFmpegTask.namedComponents(arguments(TargetTriple.MingwX64))
         assertTrue(windowsEncoders.map { "CONFIG_${it.uppercase()}_ENCODER" }.all { it in windows }, windows.toString())
         assertTrue("CONFIG_AV1_D3D11VA2_HWACCEL" in windows)
         linux.forEach { target ->
-            val required = BuildFFmpegTask.requiredComponents(target)
+            val required = BuildFFmpegTask.namedComponents(arguments(target))
             assertTrue(linuxEncoders.map { "CONFIG_${it.uppercase()}_ENCODER" }.all { it in required }, required.toString())
             assertTrue("CONFIG_AV1_VAAPI_HWACCEL" in required)
         }

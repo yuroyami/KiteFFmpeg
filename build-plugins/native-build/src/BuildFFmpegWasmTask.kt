@@ -75,6 +75,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
         val workspace = BuildFFmpegTask.createScratchWorkspace(
             Path.of(System.getProperty("java.io.tmpdir")),
         )
+        var succeeded = false
         try {
             val build = workspace.resolve("ffmpeg")
             val prefix = workspace.resolve("install")
@@ -94,7 +95,9 @@ open class BuildFFmpegWasmTask : BuildStep() {
                 "PATH" to "${emscriptenLlvmBin.get()}:${System.getenv("PATH").orEmpty()}",
                 "PKG_CONFIG_LIBDIR" to dav1d.resolve("lib/pkgconfig").absolutePath,
             )
-            runIn("wasm", build.toFile(), listOf("./configure") + configureArgs(prefix), env, quiet = true)
+            val configureArgs = configureArgs(prefix)
+            runIn("wasm", build.toFile(), listOf("./configure") + configureArgs, env, quiet = true)
+            BuildFFmpegTask.requireNamedComponents("wasm32", build.resolve("config_components.h"), configureArgs)
             runIn("wasm", build.toFile(), listOf("make", "-j", Runtime.getRuntime().availableProcessors().toString()), env, quiet = true)
             runIn("wasm", build.toFile(), listOf("make", "install"), env, quiet = true)
 
@@ -107,8 +110,13 @@ open class BuildFFmpegWasmTask : BuildStep() {
             install.deleteRecursively()
             install.parentFile.mkdirs()
             BuildFFmpegTask.copySourceTree(prefix, install.toPath())
+            succeeded = true
+        } catch (failure: Throwable) {
+            // config.log says why configure dropped a component, so a failed build keeps its scratch.
+            logger.error("[KiteFFmpeg wasm] FFmpeg scratch retained after failure: $workspace")
+            throw failure
         } finally {
-            BuildFFmpegTask.deleteScratch(workspace)
+            if (succeeded) BuildFFmpegTask.deleteScratch(workspace)
         }
         logger.lifecycle("[KiteFFmpeg wasm] installed to $install")
     }

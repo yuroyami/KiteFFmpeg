@@ -17,6 +17,8 @@ import kotlin.test.assertTrue
 
 class BuildFFmpegTaskTest {
 
+    private val repoRoot = java.io.File(checkNotNull(System.getProperty("kiteffmpeg.repo.root"))).canonicalFile
+
     /**
      * The staleness check exists because of a MEASURED silence, and this row replays it.
      *
@@ -84,15 +86,44 @@ class BuildFFmpegTaskTest {
         )
     }
 
-    /** configure drops a filter with an unmet need without a word, so the bake asks for each one by its macro (#410). */
+    /** configure drops a component with an unmet need or an unknown name without a word (#321). */
     @Test
-    fun `each muxer, encoder and filter that the recipe names is checked after configure`() {
-        assertEquals(
-            setOf("CONFIG_ADTS_MUXER", "CONFIG_TGP_MUXER", "CONFIG_GIF_ENCODER", "CONFIG_PALETTEUSE_FILTER"),
-            BuildFFmpegTask.namedComponents(
-                listOf("--enable-muxer=adts,tgp", "--enable-encoder=gif", "--enable-filter=buffer,paletteuse", "--enable-hwaccel=h264_vaapi", "--enable-gpl"),
-            ),
+    fun `each component that the recipe names is checked after configure`() {
+        val args = listOf(
+            "--enable-encoder=gif", "--enable-decoder=libdav1d", "--enable-hwaccel=h264_vaapi", "--enable-muxer=adts,tgp",
+            "--enable-demuxer=mov", "--enable-parser=h264", "--enable-filter=buffer,paletteuse", "--enable-protocol=file",
+            "--enable-bsf=null", "--enable-gpl", "--disable-decoder=libopus",
         )
+        val named = setOf(
+            "CONFIG_GIF_ENCODER", "CONFIG_LIBDAV1D_DECODER", "CONFIG_H264_VAAPI_HWACCEL", "CONFIG_ADTS_MUXER", "CONFIG_TGP_MUXER",
+            "CONFIG_MOV_DEMUXER", "CONFIG_H264_PARSER", "CONFIG_PALETTEUSE_FILTER", "CONFIG_FILE_PROTOCOL", "CONFIG_NULL_BSF",
+        )
+        assertEquals(named, BuildFFmpegTask.namedComponents(args))
+        val header = Files.createTempFile("config_components", ".h")
+        try {
+            header.writeText(named.joinToString("\n") { "#define $it 1" } + "\n")
+            BuildFFmpegTask.requireNamedComponents("a-tree", header, args)
+            header.writeText(named.joinToString("\n") { "#define $it 0" } + "\n")
+            val failure = assertFailsWith<BuildFailure> { BuildFFmpegTask.requireNamedComponents("a-tree", header, args) }
+            named.forEach { assertTrue(it in failure.message.orEmpty(), "$it is not named in: ${failure.message}") }
+            // A component that FFmpeg renamed has no macro at all.
+            header.writeText(named.minus("CONFIG_TGP_MUXER").joinToString("\n") { "#define $it 1" } + "\n")
+            val renamed = assertFailsWith<BuildFailure> { BuildFFmpegTask.requireNamedComponents("a-tree", header, args) }
+            assertTrue("did not enable CONFIG_TGP_MUXER." in renamed.message.orEmpty(), renamed.message)
+        } finally {
+            Files.delete(header)
+        }
+    }
+
+    /** The ten Apple and Android trees had no check at all before #321. */
+    @Test
+    fun `the Apple and Android recipes check their hardware codecs too`() {
+        fun named(target: TargetTriple) = BuildFFmpegTask.namedComponents(Bakes.ffmpegTask(repoRoot, target).expectedRecipeFingerprint().toList())
+        assertTrue(named(TargetTriple.AndroidArm64).containsAll(listOf("CONFIG_H264_MEDIACODEC_ENCODER", "CONFIG_H264_MEDIACODEC_DECODER")))
+        assertTrue(named(TargetTriple.IosArm64).containsAll(listOf("CONFIG_HEVC_VIDEOTOOLBOX_ENCODER", "CONFIG_HEVC_VIDEOTOOLBOX_HWACCEL")))
+        assertTrue("CONFIG_SCALE_VT_FILTER" in named(TargetTriple.MacosArm64))
+        TargetTriple.entries.forEach { target -> assertTrue("CONFIG_FILE_PROTOCOL" in named(target), target.dirName) }
+        assertTrue("CONFIG_EXTRACT_EXTRADATA_BSF" in BuildFFmpegTask.namedComponents(BuildFFmpegWasmTask.recipe()))
     }
 
     /**
