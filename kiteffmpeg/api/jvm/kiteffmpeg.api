@@ -167,21 +167,24 @@ public final class io/github/yuroyami/kiteffmpeg/AudioEncoder : java/lang/AutoCl
 public final class io/github/yuroyami/kiteffmpeg/AudioEncoderSpec {
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-QXkqj7w (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public static synthetic fun copy-QXkqj7w$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public final synthetic fun copy-legEB14 (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
-	public final fun copy-legEB14 (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public static synthetic fun copy-legEB14$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
-	public static synthetic fun copy-legEB14$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBitrateBps ()Ljava/lang/Long;
 	public final fun getChannelLayoutMask ()Ljava/lang/Long;
 	public final fun getChannels ()Ljava/lang/Integer;
 	public final fun getCodec-lIZ29Oc ()Ljava/lang/String;
+	public final fun getDisposition ()Lio/github/yuroyami/kiteffmpeg/Disposition;
 	public final fun getEncoder-AN1xFrg ()Ljava/lang/String;
+	public final fun getLanguage ()Ljava/lang/String;
 	public final fun getOptions ()Ljava/util/Map;
 	public final fun getSampleFormat-cYyR-PY ()Ljava/lang/String;
 	public final fun getSampleRate ()Ljava/lang/Integer;
+	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2333,26 +2336,29 @@ public final class io/github/yuroyami/kiteffmpeg/VideoEncoder : java/lang/AutoCl
 public final class io/github/yuroyami/kiteffmpeg/VideoEncoderSpec {
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;JILjava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;JILjava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-sjciBZg (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
-	public static synthetic fun copy-sjciBZg$default (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-37ZBXLY (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
+	public static synthetic fun copy-37ZBXLY$default (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
 	public final synthetic fun copy-wKqYNhk (Ljava/lang/String;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;JILjava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
 	public static synthetic fun copy-wKqYNhk$default (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;JILjava/util/Map;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/HdrMetadata;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBitrateBps ()Ljava/lang/Long;
 	public final fun getCodec-lIZ29Oc ()Ljava/lang/String;
 	public final fun getColor ()Lio/github/yuroyami/kiteffmpeg/ColorInfo;
+	public final fun getDisposition ()Lio/github/yuroyami/kiteffmpeg/Disposition;
 	public final fun getEncoder-AN1xFrg ()Ljava/lang/String;
 	public final fun getFrameRate ()Lio/github/yuroyami/kiteffmpeg/Rational;
 	public final fun getHardwareDevice ()Ljava/lang/String;
 	public final fun getHdr ()Lio/github/yuroyami/kiteffmpeg/HdrMetadata;
 	public final fun getHeight ()Ljava/lang/Integer;
 	public final fun getKeyframeIntervalFrames ()Ljava/lang/Integer;
+	public final fun getLanguage ()Ljava/lang/String;
 	public final fun getMaxSize ()Lio/github/yuroyami/kiteffmpeg/VideoSize;
 	public final fun getOptions ()Ljava/util/Map;
 	public final fun getPixelFormat-OLR4av4 ()Ljava/lang/String;
 	public final fun getSampleAspectRatio ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public final fun getTitle ()Ljava/lang/String;
 	public final fun getWidth ()Ljava/lang/Integer;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
+  languages (#370). `Transcoder` copies them from the source when they are null.
 - `MediaSink.addCopyStream` takes `atMicros`, where the start of the source lies in the output (#356).
 - `MediaSink.discard()` gives an output up (#402): it drains no encoder and writes no trailer, so it
   returns sooner than `close()`. An output that holds nothing yet stays as it was.

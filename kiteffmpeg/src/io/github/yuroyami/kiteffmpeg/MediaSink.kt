@@ -319,6 +319,20 @@ public class VideoEncoderSpec(
      * for an encoder that does not open. The device a [Transcoder] decodes on is a parameter of its own.
      */
     public val hardwareDevice: String? = null,
+    /**
+     * The language of the track, as a BCP 47 tag such as `pt-BR` or a three-letter code such as `por`.
+     * Null writes none, except that [Transcoder] then copies it from the source. Empty writes none in
+     * both cases. MP4, MOV and MPEG-TS store a three-letter code only.
+     */
+    public val language: String? = null,
+    /** The name of the track, such as "Commentary". Null and empty mean what they mean for [language]. */
+    public val title: String? = null,
+    /**
+     * What the track is for, such as the default one or a commentary. Null sets no flag, except that
+     * [Transcoder] then copies the flags of the source. A flag that the container has no place for is
+     * left out by its muxer.
+     */
+    public val disposition: Disposition? = null,
 ) {
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -352,7 +366,10 @@ public class VideoEncoderSpec(
             hdr == other.hdr &&
             encoder == other.encoder &&
             maxSize == other.maxSize &&
-            hardwareDevice == other.hardwareDevice
+            hardwareDevice == other.hardwareDevice &&
+            language == other.language &&
+            title == other.title &&
+            disposition == other.disposition
     }
 
     override fun hashCode(): Int {
@@ -370,11 +387,14 @@ public class VideoEncoderSpec(
         result = 31 * result + encoder.hashCode()
         result = 31 * result + maxSize.hashCode()
         result = 31 * result + hardwareDevice.hashCode()
+        result = 31 * result + language.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + disposition.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize, hardwareDevice=$hardwareDevice)"
+        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize, hardwareDevice=$hardwareDevice, language=$language, title=$title, disposition=$disposition)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -392,7 +412,10 @@ public class VideoEncoderSpec(
         encoder: EncoderId? = this.encoder,
         maxSize: VideoSize? = this.maxSize,
         hardwareDevice: String? = this.hardwareDevice,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice)
+        language: String? = this.language,
+        title: String? = this.title,
+        disposition: Disposition? = this.disposition,
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition)
 
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -408,7 +431,7 @@ public class VideoEncoderSpec(
         sampleAspectRatio: Rational? = this.sampleAspectRatio,
         hdr: HdrMetadata? = this.hdr,
         encoder: EncoderId? = this.encoder,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice)
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition)
 }
 
 /**
@@ -456,6 +479,20 @@ public class AudioEncoderSpec(
     public val channelLayoutMask: Long? = null,
     /** The encoder that writes [codec]; null takes FFmpeg's default for the format. See [VideoEncoderSpec.encoder]. */
     public val encoder: EncoderId? = null,
+    /**
+     * The language of the track, as a BCP 47 tag such as `pt-BR` or a three-letter code such as `por`.
+     * Null writes none, except that [Transcoder] then copies it from the source. Empty writes none in
+     * both cases. MP4, MOV and MPEG-TS store a three-letter code only.
+     */
+    public val language: String? = null,
+    /** The name of the track, such as "Commentary". Null and empty mean what they mean for [language]. */
+    public val title: String? = null,
+    /**
+     * What the track is for, such as the default one or a commentary. Null sets no flag, except that
+     * [Transcoder] then copies the flags of the source. A flag that the container has no place for is
+     * left out by its muxer.
+     */
+    public val disposition: Disposition? = null,
 ) {
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -479,7 +516,10 @@ public class AudioEncoderSpec(
             bitrateBps == other.bitrateBps &&
             options == other.options &&
             channelLayoutMask == other.channelLayoutMask &&
-            encoder == other.encoder
+            encoder == other.encoder &&
+            language == other.language &&
+            title == other.title &&
+            disposition == other.disposition
     }
 
     override fun hashCode(): Int {
@@ -491,11 +531,14 @@ public class AudioEncoderSpec(
         result = 31 * result + options.hashCode()
         result = 31 * result + channelLayoutMask.hashCode()
         result = 31 * result + encoder.hashCode()
+        result = 31 * result + language.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + disposition.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder)"
+        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder, language=$language, title=$title, disposition=$disposition)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -507,7 +550,10 @@ public class AudioEncoderSpec(
         options: Map<String, String> = this.options,
         channelLayoutMask: Long? = this.channelLayoutMask,
         encoder: EncoderId? = this.encoder,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder)
+        language: String? = this.language,
+        title: String? = this.title,
+        disposition: Disposition? = this.disposition,
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition)
 
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -519,7 +565,7 @@ public class AudioEncoderSpec(
         options: Map<String, String> = this.options,
         channelLayoutMask: Long? = this.channelLayoutMask,
         encoder: EncoderId? = this.encoder,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder)
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder, language, title, disposition)
 }
 
 /**

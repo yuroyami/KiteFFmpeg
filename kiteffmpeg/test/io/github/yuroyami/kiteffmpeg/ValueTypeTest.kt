@@ -67,6 +67,24 @@ class ValueTypeTest {
     }
 
     @Test
+    fun theNamesOfATrackTakePartInTheEqualityOfAnEncoderSpec() {
+        val video = VideoEncoderSpec(CodecId.Mpeg4)
+        val audio = AudioEncoderSpec(CodecId.Aac)
+        val changed = listOf<Pair<Any, Any>>(
+            video to video.copy(language = "jpn"),
+            video to video.copy(title = "Main"),
+            video to video.copy(disposition = Disposition(default = true)),
+            audio to audio.copy(language = "jpn"),
+            audio to audio.copy(title = "Main"),
+            audio to audio.copy(disposition = Disposition(default = true)),
+        )
+        for ((base, value) in changed) assertNotEquals(base, value, "$value")
+        val named = audio.copy(language = "jpn", title = "Main", disposition = Disposition(default = true))
+        assertEquals(named, named.copy())
+        assertEquals(named.hashCode(), named.copy().hashCode())
+    }
+
+    @Test
     fun transcodeProgressCarriesItsVideoFramePath() {
         val memory = TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, fraction = 0.5)
         assertEquals(VideoFramePath.Memory, memory.videoFramePath)

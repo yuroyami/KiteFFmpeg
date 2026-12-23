@@ -69,6 +69,8 @@ val encoder = sink.addVideoEncoder(spec)
 | `hdr` | `HdrMetadata?` | `null` | The mastering display and the content light level of HDR video. |
 | `maxSize` | `VideoSize?` | `null` | The largest picture a `Transcoder` writes. A `MediaSink` scales nothing and refuses it. |
 | `hardwareDevice` | `String?` | `null` | The device a VA-API, NVENC or AMF encoder runs on, on a [computer with several graphics chips](platforms.md#a-computer-with-several-graphics-chips). |
+| `language` / `title` | `String?` | `null` | The language and the name of the track, such as `"jpn"` and `"Commentary"`. A `Transcoder` copies them from the source when they are `null`, and writes none when they are empty. |
+| `disposition` | `Disposition?` | `null` | What the track is for, such as `Disposition(default = true)`. A `Transcoder` copies it from the source when it is `null`. |
 
 A `ColorInfo` read from a stream or a frame fills what the source did not declare with a guess, such as BT.709 for high definition. Pass its `withoutGuesses()` to write only what the source declared:
 
@@ -220,6 +222,8 @@ audio.drive(audioFrames)         // audioFrames: Flow<Frame>
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `ar`, is refused. |
 | `channelLayoutMask` | `Long?` | `null` | The exact layout as an FFmpeg channel mask, when the count is ambiguous. `null` takes FFmpeg's default for `channels`: six channels are 5.1 with back surrounds. |
 | `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.Aac`. `null` takes the one FFmpeg picks for the format. |
+| `language` / `title` | `String?` | `null` | The language and the name of the track, such as `"jpn"` and `"Commentary"`. A `Transcoder` copies them from the source when they are `null`, and writes none when they are empty. |
+| `disposition` | `Disposition?` | `null` | What the track is for, such as `Disposition(default = true)`. A `Transcoder` copies it from the source when it is `null`. |
 
 Six channels are 5.1 with back surrounds or 5.1 with side surrounds, and the count alone cannot say which. `0x60FL` is 5.1 with side surrounds, the layout AC-3 decodes to. A mask whose channel count differs from `channels` is refused.
 
