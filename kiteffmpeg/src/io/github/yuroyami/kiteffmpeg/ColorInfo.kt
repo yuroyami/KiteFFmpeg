@@ -12,9 +12,11 @@ package io.github.yuroyami.kiteffmpeg
  * | [chromaLocation] | Colour bleeds half a pixel at sharp coloured edges. |
  * | [transfer] | High dynamic range content looks washed out or far too dark. |
  *
- * The values map one to one onto FFmpeg's own enumerations, so nothing is lost or guessed at the
- * boundary. [Unspecified] is a real and common answer: many containers declare nothing, and
- * [guessFor] gives the conventional interpretation.
+ * What a stream or a frame declares is kept, and what it does not declare is guessed: many containers
+ * declare nothing, and [guessFor] gives the conventional interpretation. [matrixSpecified],
+ * [primariesSpecified], [transferSpecified] and [rangeSpecified] tell the two apart. A declared number
+ * that these types have no name for is not replaced by a guess: its field is `Unspecified` and its flag
+ * is true, so a renderer can say that it does not know the colour.
  */
 public class ColorInfo(
     public val matrix: ColorMatrix = ColorMatrix.Unspecified,
@@ -358,12 +360,50 @@ internal fun resolveDeclaredColor(declared: ColorInfo, width: Int, height: Int):
     } else {
         ColorInfo.guessFor(width, height)
     }
+    // The flag of a caller counts too: a declared number without a name here arrives as Unspecified.
+    val matrixSpecified = declared.matrixSpecified || declared.matrix != ColorMatrix.Unspecified
+    val primariesSpecified = declared.primariesSpecified || declared.primaries != ColorPrimaries.Unspecified
+    val transferSpecified = declared.transferSpecified || declared.transfer != ColorTransfer.Unspecified
     return declared.copy(
-        matrix = declared.matrix.takeUnless { it == ColorMatrix.Unspecified } ?: guessed.matrix,
-        primaries = declared.primaries.takeUnless { it == ColorPrimaries.Unspecified } ?: guessed.primaries,
-        transfer = declared.transfer.takeUnless { it == ColorTransfer.Unspecified } ?: guessed.transfer,
-        matrixSpecified = declared.matrix != ColorMatrix.Unspecified,
-        primariesSpecified = declared.primaries != ColorPrimaries.Unspecified,
-        transferSpecified = declared.transfer != ColorTransfer.Unspecified,
+        matrix = if (matrixSpecified) declared.matrix else guessed.matrix,
+        primaries = if (primariesSpecified) declared.primaries else guessed.primaries,
+        transfer = if (transferSpecified) declared.transfer else guessed.transfer,
+        matrixSpecified = matrixSpecified,
+        primariesSpecified = primariesSpecified,
+        transferSpecified = transferSpecified,
     )
 }
+
+/**
+ * The colour of a stream or a frame from FFmpeg's own numbers, which every backend reads. It decides on
+ * the numbers whether a field was declared, so one that has no name here is not taken for a silence
+ * (#415). 2 is H.273's "unspecified" in all three fields. 0 is reserved for primaries and transfer,
+ * and files write it for "unknown"; as a matrix it is RGB.
+ */
+internal fun declaredColor(
+    matrix: Int,
+    primaries: Int,
+    transfer: Int,
+    range: Int,
+    chromaLocation: Int,
+    width: Int,
+    height: Int,
+): ColorInfo = resolveDeclaredColor(
+    ColorInfo(
+        matrix = ColorMatrix.fromAv(matrix),
+        primaries = ColorPrimaries.fromAv(primaries),
+        transfer = ColorTransfer.fromAv(transfer),
+        // AVCOL_RANGE_JPEG is 2. Anything else means the studio range, which almost all video uses.
+        fullRange = range == 2,
+        chromaLocation = ChromaLocation.fromAv(chromaLocation),
+        rangeSpecified = range == 1 || range == 2,
+        matrixSpecified = matrix != AV_UNSPECIFIED,
+        primariesSpecified = primaries != AV_UNSPECIFIED && primaries != 0,
+        transferSpecified = transfer != AV_UNSPECIFIED && transfer != 0,
+    ),
+    width,
+    height,
+)
+
+/** AVCOL_SPC_UNSPECIFIED, AVCOL_PRI_UNSPECIFIED and AVCOL_TRC_UNSPECIFIED. */
+private const val AV_UNSPECIFIED = 2

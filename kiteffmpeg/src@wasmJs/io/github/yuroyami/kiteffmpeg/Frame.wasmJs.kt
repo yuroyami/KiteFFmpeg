@@ -91,24 +91,14 @@ public actual class Frame internal constructor(
                 } else null,
                 duration = ffkmp_frame_duration(m, p),
                 isKeyframe = ffkmp_frame_is_keyframe(m, p) != 0,
-                // Only the two fields this backend can currently answer. The rest keep their
-                // documented defaults rather than being invented, and the colour policy above
-                // this layer treats Unspecified as "guess", which is the honest input.
-                // Read like the other backends read it, then resolved by the same rule. This used
-                // to answer range only, so a web frame reported Unspecified for matrix, primaries
-                // and transfer no matter what the stream declared, and the three backends
-                // disagreed about the same file.
-                color = resolveDeclaredColor(
-                    ColorInfo(
-                        matrix = ColorMatrix.fromAv(ffkmp_frame_colorspace(m, p)),
-                        primaries = ColorPrimaries.fromAv(ffkmp_frame_color_primaries(m, p)),
-                        transfer = ColorTransfer.fromAv(ffkmp_frame_color_trc(m, p)),
-                        fullRange = ffkmp_frame_color_range(m, p) == AVCOL_RANGE_JPEG,
-                        chromaLocation = ChromaLocation.fromAv(ffkmp_frame_chroma_location(m, p)),
-                        rangeSpecified = ffkmp_frame_color_range(m, p) != 0,
-                    ),
-                    ffkmp_frame_width(m, p),
-                    ffkmp_frame_height(m, p),
+                color = declaredColor(
+                    matrix = ffkmp_frame_colorspace(m, p),
+                    primaries = ffkmp_frame_color_primaries(m, p),
+                    transfer = ffkmp_frame_color_trc(m, p),
+                    range = ffkmp_frame_color_range(m, p),
+                    chromaLocation = ffkmp_frame_chroma_location(m, p),
+                    width = ffkmp_frame_width(m, p),
+                    height = ffkmp_frame_height(m, p),
                 ),
                 sampleAspectRatio = if (type == MediaType.Video) {
                     readRational(m, fallbackNum = 1, fallbackDen = 1) { n, d -> ffkmp_frame_sample_aspect_ratio(m, p, n, d) }
@@ -351,9 +341,6 @@ public actual class Frame internal constructor(
                 "the playback half of KiteFFmpeg."
     }
 }
-
-/** FFmpeg's AVCOL_RANGE_JPEG, the full-range enumerator. */
-private const val AVCOL_RANGE_JPEG = 2
 
 internal actual fun rescaleQ(value: Long, source: Rational, destination: Rational): Long =
     ffkmp_rescale_q(requireModule(), value, source.num, source.den, destination.num, destination.den)

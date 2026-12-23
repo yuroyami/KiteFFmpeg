@@ -1174,25 +1174,17 @@ private external fun openInputIo2(
 /**
  * The declared colour, with FFmpeg's Unspecified values filled in by the same guess the other
  * backends make, so the three agree about a stream that declares nothing.
- *
- * The guessing itself is a known wart: a guessed value is indistinguishable from a declared one on
- * every backend except for RANGE, which carries `rangeSpecified`. Extending that provenance to the
- * other three fields is its own item; matching the other backends is this one's job, and a wasm
- * answer that was better but different would leave them disagreeing, which is the actual defect.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-private fun readParameterColor(m: kotlin.js.JsAny, par: Int): ColorInfo {
-    val range = ffkmp_codecpar_color_range(m, par)
-    val declared = ColorInfo(
-        matrix = ColorMatrix.fromAv(ffkmp_codecpar_color_space(m, par)),
-        primaries = ColorPrimaries.fromAv(ffkmp_codecpar_color_primaries(m, par)),
-        transfer = ColorTransfer.fromAv(ffkmp_codecpar_color_transfer(m, par)),
-        fullRange = range == 2,
-        chromaLocation = ChromaLocation.fromAv(ffkmp_codecpar_chroma_location(m, par)),
-        rangeSpecified = range == 1 || range == 2,
-    )
-    return resolveDeclaredColor(declared, ffkmp_codecpar_width(m, par), ffkmp_codecpar_height(m, par))
-}
+private fun readParameterColor(m: kotlin.js.JsAny, par: Int): ColorInfo = declaredColor(
+    matrix = ffkmp_codecpar_color_space(m, par),
+    primaries = ffkmp_codecpar_color_primaries(m, par),
+    transfer = ffkmp_codecpar_color_transfer(m, par),
+    range = ffkmp_codecpar_color_range(m, par),
+    chromaLocation = ffkmp_codecpar_chroma_location(m, par),
+    width = ffkmp_codecpar_width(m, par),
+    height = ffkmp_codecpar_height(m, par),
+)
 
 /**
  * The VP9 profile, level, bit depth and chroma subsampling, through the same four generic

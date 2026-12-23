@@ -1493,18 +1493,15 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
     )
 }
 
-private fun readCodecParameterColor(parameters: CPointer<kc_codec_par>): ColorInfo {
-    val range = ffkmp_codecpar_color_range(parameters)
-    val declared = ColorInfo(
-        matrix = ColorMatrix.fromAv(ffkmp_codecpar_color_space(parameters)),
-        primaries = ColorPrimaries.fromAv(ffkmp_codecpar_color_primaries(parameters)),
-        transfer = ColorTransfer.fromAv(ffkmp_codecpar_color_transfer(parameters)),
-        fullRange = range == 2,
-        chromaLocation = ChromaLocation.fromAv(ffkmp_codecpar_chroma_location(parameters)),
-        rangeSpecified = range == 1 || range == 2,
-    )
-    return resolveDeclaredColor(declared, ffkmp_codecpar_width(parameters), ffkmp_codecpar_height(parameters))
-}
+private fun readCodecParameterColor(parameters: CPointer<kc_codec_par>): ColorInfo = declaredColor(
+    matrix = ffkmp_codecpar_color_space(parameters),
+    primaries = ffkmp_codecpar_color_primaries(parameters),
+    transfer = ffkmp_codecpar_color_transfer(parameters),
+    range = ffkmp_codecpar_color_range(parameters),
+    chromaLocation = ffkmp_codecpar_chroma_location(parameters),
+    width = ffkmp_codecpar_width(parameters),
+    height = ffkmp_codecpar_height(parameters),
+)
 
 private fun readVp9CodecInfo(parameters: CPointer<kc_codec_par>): Vp9CodecInfo = Vp9CodecInfo(
     profile = Vp9Profile.fromNumber(ffkmp_codecpar_profile(parameters)),

@@ -73,18 +73,15 @@ public actual class Frame internal constructor(
         cropTop = Internals.frameCropTop(open),
     )
 
-    private fun readColorInfo(open: Long): ColorInfo {
-        val range = Internals.frameColorRange(open)
-        val declared = ColorInfo(
-            matrix = ColorMatrix.fromAv(Internals.frameColorSpace(open)),
-            primaries = ColorPrimaries.fromAv(Internals.frameColorPrimaries(open)),
-            transfer = ColorTransfer.fromAv(Internals.frameColorTransfer(open)),
-            fullRange = range == 2,
-            chromaLocation = ChromaLocation.fromAv(Internals.frameChromaLocation(open)),
-            rangeSpecified = range == 1 || range == 2,
-        )
-        return resolveDeclaredColor(declared, Internals.frameWidth(open), Internals.frameHeight(open))
-    }
+    private fun readColorInfo(open: Long): ColorInfo = declaredColor(
+        matrix = Internals.frameColorSpace(open),
+        primaries = Internals.frameColorPrimaries(open),
+        transfer = Internals.frameColorTransfer(open),
+        range = Internals.frameColorRange(open),
+        chromaLocation = Internals.frameChromaLocation(open),
+        width = Internals.frameWidth(open),
+        height = Internals.frameHeight(open),
+    )
 
     @Throws(FFmpegException::class)
     public actual fun copyPlanesToByteArray(): ByteArray = locked { Internals.frameCopyPlanes(it) }

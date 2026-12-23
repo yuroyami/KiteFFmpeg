@@ -176,23 +176,15 @@ public actual class Frame internal constructor(
             cropTop       = ffkmp_frame_crop_top(nativeFrame),
         )
 
-    private fun readColorInfo(): ColorInfo {
-        val range = ffkmp_frame_color_range(nativeFrame)
-        val declared = ColorInfo(
-            matrix = ColorMatrix.fromAv(ffkmp_frame_colorspace(nativeFrame)),
-            primaries = ColorPrimaries.fromAv(ffkmp_frame_color_primaries(nativeFrame)),
-            transfer = ColorTransfer.fromAv(ffkmp_frame_color_trc(nativeFrame)),
-            // AVCOL_RANGE_JPEG is 2 and means full range. Anything else, including unspecified,
-            // means the studio range, which is what almost all video uses.
-            fullRange = range == 2,
-            chromaLocation = ChromaLocation.fromAv(ffkmp_frame_chroma_location(nativeFrame)),
-            rangeSpecified = range == 1 || range == 2,
-        )
-        // A container that declares nothing is common. Handing the renderer "unspecified" would make
-        // it guess, and it would guess without knowing the height. Guess here, where the height is
-        // known, and by the rule every player uses.
-        return resolveDeclaredColor(declared, ffkmp_frame_width(nativeFrame), ffkmp_frame_height(nativeFrame))
-    }
+    private fun readColorInfo(): ColorInfo = declaredColor(
+        matrix = ffkmp_frame_colorspace(nativeFrame),
+        primaries = ffkmp_frame_color_primaries(nativeFrame),
+        transfer = ffkmp_frame_color_trc(nativeFrame),
+        range = ffkmp_frame_color_range(nativeFrame),
+        chromaLocation = ffkmp_frame_chroma_location(nativeFrame),
+        width = ffkmp_frame_width(nativeFrame),
+        height = ffkmp_frame_height(nativeFrame),
+    )
 
     private fun readFrameSar(): Rational = memScoped {
         val n = alloc<IntVar>(); val d = alloc<IntVar>()

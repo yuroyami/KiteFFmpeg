@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Frame.ofVideo` takes a `ColorInfo` and a sample aspect ratio (#491). YUV pixels from a camera, another
   decoder or `copyPlanesToByteArray` are then read in their own matrix and range, not in the guess for
   their size.
+- `ColorMatrix`, `ColorPrimaries` and `ColorTransfer` name every value of FFmpeg 9.1 (#415): SMPTE 2085,
+  the matrices derived from the primaries, IPT-C2, YCgCo-R, EBU 3213, V-Gamut and V-Log.
 
 ### Changed
 
@@ -172,6 +174,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A decoded frame has the size of its stream when the bitstream crops at the left or the top (#401). A
   software frame kept up to 63 of the cropped columns, a download from the hardware kept the cropped
   columns and rows, and a transcode at the size of the stream was refused.
+- A colour number that a stream declares and the library has no name for is no longer replaced by a guess
+  (#415). Its field is `Unspecified` with its `...Specified` flag true.
 
 ## [0.8.0] - 2026-12-18
 

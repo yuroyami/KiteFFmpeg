@@ -925,18 +925,15 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
     }
 }
 
-private fun readCodecParameterColor(parameters: Long): ColorInfo {
-    val range = Internals.codecParColorRange(parameters)
-    val declared = ColorInfo(
-        matrix = ColorMatrix.fromAv(Internals.codecParColorSpace(parameters)),
-        primaries = ColorPrimaries.fromAv(Internals.codecParColorPrimaries(parameters)),
-        transfer = ColorTransfer.fromAv(Internals.codecParColorTransfer(parameters)),
-        fullRange = range == 2,
-        chromaLocation = ChromaLocation.fromAv(Internals.codecParChromaLocation(parameters)),
-        rangeSpecified = range == 1 || range == 2,
-    )
-    return resolveDeclaredColor(declared, Internals.codecParWidth(parameters), Internals.codecParHeight(parameters))
-}
+private fun readCodecParameterColor(parameters: Long): ColorInfo = declaredColor(
+    matrix = Internals.codecParColorSpace(parameters),
+    primaries = Internals.codecParColorPrimaries(parameters),
+    transfer = Internals.codecParColorTransfer(parameters),
+    range = Internals.codecParColorRange(parameters),
+    chromaLocation = Internals.codecParChromaLocation(parameters),
+    width = Internals.codecParWidth(parameters),
+    height = Internals.codecParHeight(parameters),
+)
 
 private fun readVp9CodecInfo(parameters: Long): Vp9CodecInfo = Vp9CodecInfo(
     profile = Vp9Profile.fromNumber(Internals.codecParProfile(parameters)),
