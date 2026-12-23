@@ -114,7 +114,7 @@ FFmpeg.createAsyncRuntime().useAsync { runtime ->
 `useAsync` closes the resource after the block, also when the block fails or the caller is
 canceled. Every handle of the runtime is `AsyncCloseable`, because its close waits for the lane.
 
-An `AsyncMediaSource` also has `decodeStreams`, `extractFrame`, `seekMicros`, `pause`, `resume` and
+An `AsyncMediaSource` also has `decodeStreams`, `extractFrame`, `openFrameExtractor`, `seekMicros`, `pause`, `resume` and
 `interrupt`. An `AsyncFrame` copies its pixels with the suspending `copyPlanesToByteArray()` and
 `copyPlanesInto(...)`. The packet reader and the decoders (`openPacketReader`, `openDecoder` and
 `openSubtitleDecoder`) need `@OptIn(KiteFFmpegLowLevelApi::class)`, as in the synchronous API.

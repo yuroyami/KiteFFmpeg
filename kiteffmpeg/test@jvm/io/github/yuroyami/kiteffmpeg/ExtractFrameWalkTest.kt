@@ -28,8 +28,11 @@ class ExtractFrameWalkTest {
         )
         MediaSource.open(input).use { source ->
             val walks = (6..19).map { second ->
-                runBlocking { source.extractFrame(second * 1_000_000L - 120_000L) }.close()
-                source.extractWalk
+                // What extractFrame runs: an extractor for one answer.
+                source.openFrameExtractor().use { extractor ->
+                    runBlocking { extractor.extract(second * 1_000_000L - 120_000L) }.close()
+                    extractor.walked
+                }
             }
             assertTrue(walks.all { it in 1..54 }, "$extension decoded more than the keyframe's group for a target: $walks")
         }

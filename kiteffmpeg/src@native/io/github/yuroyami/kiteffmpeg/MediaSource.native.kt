@@ -6,6 +6,7 @@ import cnames.structs.kc_subtitle_converter
 import ffmpeg.ffkmp_subtitle_converter_open
 import ffmpeg.ffkmp_subtitle_decoder_open2
 import ffmpeg.ffkmp_codec_id_name
+import ffmpeg.ffkmp_codec_id
 import ffmpeg.ffkmp_codecctx_alloc
 import ffmpeg.ffkmp_codecctx_free
 import ffmpeg.ffkmp_codecctx_from_par
@@ -43,6 +44,7 @@ import ffmpeg.ffkmp_codecpar_sample_aspect_ratio
 import ffmpeg.ffkmp_codecpar_sample_rate
 import ffmpeg.ffkmp_codecpar_width
 import ffmpeg.ffkmp_find_decoder_by_id
+import ffmpeg.ffkmp_find_decoder_by_name
 import ffmpeg.ffkmp_frame_is_damaged
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
@@ -366,6 +368,9 @@ public actual class MediaSource internal constructor(
 
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
+    /** Compares the first frame of [stream] with what the container declared. */
+    internal actual fun noteDecoded(stream: StreamInfo, info: () -> FrameInfo): Unit = divergences.observe(stream, info)
+
     internal fun noteCorruptData(failure: () -> FFmpegException) {
         if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
@@ -390,15 +395,16 @@ public actual class MediaSource internal constructor(
 
     public actual fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame> = decodeStreams(listOf(stream), decode)
 
-    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> =
-        decodeStreams(streams, decode.threadCount)
+    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> =
+        decodeFlow(streams) { DecodeOptions(threadCount = threadCount) }
 
-    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
-        requireThreadCount(threadCount)
+    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> = decodeFlow(streams) { decode }
+
+    private fun decodeFlow(streams: List<StreamInfo>, how: () -> DecodeOptions): Flow<Frame> = frameFlow {
         // Emit OWNED clones (O(1) refcount bumps): collectors may buffer or hold frames and
         // must close each one. The internal reusable landing frame never escapes this call, and a
         // clone a cancelled collector cannot receive is closed by handOver (#199).
-        demuxRouted(decode = streams, copy = emptyList(), onFrame = { handOver(it.copy()) }, onPacket = { _, _ -> }, threadCount = threadCount)
+        demuxRouted(decode = streams, copy = emptyList(), onFrame = { handOver(it.copy()) }, onPacket = { _, _ -> }, how = how())
     }
 
     /**
@@ -412,12 +418,8 @@ public actual class MediaSource internal constructor(
         copy: List<StreamInfo>,
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
-        hardwareVideo: Boolean = false,
-        hardwareDevice: String? = null,
-        /** How many threads each decoder may use. 0 lets FFmpeg choose (#368). */
-        threadCount: Int = 0,
-        /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
-        timesFrames: Boolean = true,
+        /** How the streams of [decode] decode (#514). */
+        how: DecodeOptions = DecodeOptions(),
         /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
         mendsClock: Boolean = false,
         /** Whether FFmpeg works out the presentation times that the container leaves out (#396). */
@@ -435,8 +437,8 @@ public actual class MediaSource internal constructor(
         try {
             val copyByIndex = copy.associateBy { it.index }
             decode.forEach { stream ->
-                decoders += DecoderState.open(ctx, stream, threadCount, hardwareVideo, hardwareDevice).also {
-                    if (timesFrames) it.clock = cursor.clockFor(stream, startTimeMicros)
+                decoders += DecoderState.open(ctx, stream, how.forOne(stream, decode)).also {
+                    it.clock = cursor.clockFor(stream, startTimeMicros)
                 }
             }
             // Frame first, packet second: if the second alloc throws, the frame remains visible
@@ -620,7 +622,7 @@ public actual class MediaSource internal constructor(
     public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
 
     @Throws(FFmpegException::class, CancellationException::class)
-    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?) {
+    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?): Unit = offload(dispatcher, this) {
         val rc = seekResult(micros)
         if (rc < 0) throw demuxFailure(rc)
     }
@@ -729,48 +731,7 @@ public actual class MediaSource internal constructor(
         pick: FramePick,
         decode: DecodeOptions,
         dispatcher: CoroutineDispatcher?,
-    ): Frame {
-        val target = stream ?: primaryVideo
-            ?: throw noPictureStream()
-        // [atMicros] is media-relative; the seek and toRelativeMicros both apply the container's
-        // start offset, so the comparison below stays in one consistent timeline. The seek backs
-        // off as seekForDecode does, because the loop below decodes forward to the target and a
-        // seek that overshoots would silently return a much later frame. A stream that cannot seek
-        // is decoded from its start while nothing has read it yet (#253).
-        val seek = seekResult((atMicros - decodeSeekBackoffMicros(streams, target)).coerceAtLeast(0L))
-        val fromStart = seek == FFmpegError.KC_SEEK_REFUSED
-        if (fromStart) {
-            if (rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-        } else if (seek < 0) {
-            throw demuxFailure(seek)
-        }
-        var result: Frame? = null
-        var walked = 0
-        demuxRouted(
-            decode = listOf(target),
-            copy = emptyList(),
-            onFrame = { frame ->
-                walked += 1
-                val ptsMicros = when {
-                    frame.info.hasPts -> toRelativeMicros(frame.info.pts, target.timeBase)
-                    // Counted from the first byte, an untimed frame's place gives its time.
-                    fromStart -> untimedFrameMicros(walked - 1, target.video?.frameRate) ?: Long.MAX_VALUE
-                    else -> Long.MAX_VALUE  // no pts and no known place: accept the first frame
-                }
-                if (ptsMicros >= atMicros) {
-                    result = frame.copy()
-                    frame.close()
-                    throw StopDemux()
-                }
-                frame.close()  // decode-discard: frames between keyframe and target
-            },
-            onPacket = { _, _ -> },
-            timesFrames = false,
-            threadCount = FEW_THREADS,
-        )
-        return result
-            ?: throw noFrameAt(atMicros)
-    }
+    ): Frame = extractOnce(atMicros, stream, pick, decode, dispatcher)
 
     /**
      * Opens a reader that hands out owned packets, one at a time, under your control.
@@ -1064,27 +1025,13 @@ private class DecoderState(
 
     companion object {
         /**
-         * Opens the decoder of [stream]. With [hardware], a video stream first tries this
-         * platform's hardware decoders in [hardwareDecodeOrder] and falls back to software when none
-         * opens (#273, #217). An AV1 stream takes the AV1 route, which falls back when no hardware
-         * picture comes (#288).
-         * With a [device] the stream opens on that one device, and a refusal is the caller's (#506).
+         * Opens the decoder of [stream] as [decode] says; see [openByRoute]. An AV1 stream takes the AV1
+         * route, which falls back when no hardware picture comes (#288).
          */
-        fun open(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, threadCount: Int, hardware: Boolean = false, device: String? = null): DecoderState {
-            if (hardware && device != null && stream.type == MediaType.Video) {
-                val named = namedDeviceType(platformHardwareHost(), device)
-                return withLoggedReason { openLogged(ctx, stream, threadCount, named, device) }
-            }
-            val order = if (hardware && stream.type == MediaType.Video) hardwareDecodeOrder(platformHardwareHost()) else emptyList()
-            return openFirstHardware(
-                order,
-                open = { accel -> withLoggedReason { openLogged(ctx, stream, threadCount, accel, device = null) } },
-                refused = { accel, refusal -> warnHardwareFallback(stream, refusal, order.getOrNull(order.indexOf(accel) + 1)) },
-                software = { withLoggedReason { openLogged(ctx, stream, threadCount, null, device = null) } },
-            )
-        }
+        fun open(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions): DecoderState =
+            openByRoute(stream, decode) { route -> withLoggedReason { openLogged(ctx, stream, decode, route) } }
 
-        private fun openLogged(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, threadCount: Int, accel: HardwareAccel?, device: String?): DecoderState {
+        private fun openLogged(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions, route: HardwareVideoRoute?): DecoderState {
             val streamPtr = ffkmp_fmt_stream(ctx, stream.index.toUInt())
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} disappeared"))
             val codecpar = ffkmp_stream_codecpar(streamPtr)
@@ -1092,22 +1039,28 @@ private class DecoderState(
             val configure: (CPointer<kc_codec_ctx>) -> Unit = { codecCtx ->
                 check0(ffkmp_codecctx_from_par(codecCtx, codecpar), "avcodec_parameters_to_context")
                 stream.packetTimeBaseOption?.let { check0(ffkmp_codecctx_set_opt(codecCtx, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
-                ffkmp_codecctx_set_threads(codecCtx, threadCount, if (stream.type == MediaType.Video) 1 else 0)
+                ffkmp_codecctx_set_threads(codecCtx, decode.threadCount, if (stream.type == MediaType.Video) 1 else 0)
+                decode.options?.compile()?.forEach { (key, value) ->
+                    check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
+                }
             }
+            val accel = (route as? HardwareVideoRoute.Accel)?.accel
             if (accel != null && Av1Route.applies(stream, accel, decoder = null)) {
-                openAv1Route(accel, device, configure)?.let { routed -> return DecoderState(stream, routed, RouteReport(stream, accel)) }
+                openAv1Route(accel, decode.hardwareDevice, configure)?.let { routed -> return DecoderState(stream, routed, RouteReport(stream, accel)) }
             }
             val codecId = ffkmp_codecpar_codec_id(codecpar)
-            val codec = ffkmp_find_decoder_by_id(codecId)
+            val named = (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder
+            val codec = (if (named == null) ffkmp_find_decoder_by_id(codecId) else ffkmp_find_decoder_by_name(named.name.forCArgument()))
                 ?: throw FFmpegException(
-                    FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = null)),
+                    FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = named)),
                 )
+            if (named != null && ffkmp_codec_id(codec) != codecId) throw wrongCodecDecoder(stream.codec, named)
 
             val codecCtx = ffkmp_codecctx_alloc(codec)
                 ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
             try {
                 configure(codecCtx)
-                accel?.let { attachHardware(codecCtx, it, device) }
+                accel?.let { attachHardware(codecCtx, it, decode.hardwareDevice) }
                 check0(ffkmp_codecctx_open(codecCtx, codec), "avcodec_open2")
             } catch (t: Throwable) {
                 ffkmp_codecctx_free(codecCtx)
@@ -1753,4 +1706,10 @@ internal actual fun platformHardwareHost(): HardwareHost = when (kotlin.native.P
 internal inline fun readLayoutText(read: (CPointer<ByteVar>, Int) -> Int): String? = memScoped {
     val text = allocArray<ByteVar>(KC_LAYOUT_TEXT_SIZE)
     if (read(text, KC_LAYOUT_TEXT_SIZE) == 1) text.toKString() else null
+}
+
+/** The hardware decoders of [stream] on this system: a device context behind the ordinary decoder. */
+internal actual fun platformVideoRoutes(stream: StreamInfo, device: String?): List<HardwareVideoRoute> {
+    val host = platformHardwareHost()
+    return (if (device == null) hardwareDecodeOrder(host) else listOf(namedDeviceType(host, device))).map(HardwareVideoRoute::Accel)
 }

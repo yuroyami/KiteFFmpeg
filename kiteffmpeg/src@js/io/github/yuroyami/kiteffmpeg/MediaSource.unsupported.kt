@@ -28,6 +28,9 @@ public actual class MediaSource private constructor() : AutoCloseable {
         // "no disagreement observed", which is exactly true, and it matches corruptDataSkipped's
         // 0L on this backend rather than unusedOpenOptions' throw.
         get() = emptyList()
+
+    internal actual fun noteDecoded(stream: StreamInfo, info: () -> FrameInfo) {}
+
     public actual val startTimeMicros: Long
         get() = placeholderBackendUnavailable("Reading media start time")
     public actual val bitrateBps: Long?

@@ -81,9 +81,9 @@ internal suspend fun <P> runTranscode(
  * This scope is the whole call. A cancel reaches it first, then the watcher that interrupts FFmpeg,
  * and only then the coroutine of [block], so the error can arrive while that one is still active.
  */
-private suspend inline fun CoroutineScope.cancelWins(block: () -> Unit) {
+internal suspend inline fun <T> CoroutineScope.cancelWins(block: () -> T): T {
     try {
-        block()
+        return block()
     } catch (failure: Throwable) {
         if (failure !is CancellationException && !(isActive && currentCoroutineContext().isActive)) {
             throw CancellationException("the call was cancelled", failure)

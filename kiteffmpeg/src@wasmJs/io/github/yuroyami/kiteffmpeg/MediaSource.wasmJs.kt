@@ -348,6 +348,9 @@ public actual class MediaSource internal constructor(
 
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
+    /** Compares the first frame of [stream] with what the container declared. */
+    internal actual fun noteDecoded(stream: StreamInfo, info: () -> FrameInfo): Unit = divergences.observe(stream, info)
+
     public actual var corruptDataSkipped: Long = 0L
         internal set
 
@@ -370,11 +373,13 @@ public actual class MediaSource internal constructor(
 
     public actual fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame> = decodeStreams(listOf(stream), decode)
 
-    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> =
-        decodeStreams(streams, decode.threadCount)
+    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> =
+        decodeFlow(streams) { DecodeOptions(threadCount = threadCount) }
 
-    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
-        requireThreadCount(threadCount)
+    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> = decodeFlow(streams) { decode }
+
+    private fun decodeFlow(streams: List<StreamInfo>, how: () -> DecodeOptions): Flow<Frame> = frameFlow {
+        val decode = how()
         // Refused before any decoder exists. A duplicate index opened a second decoder over the
         // first one's map entry, and only the survivor was closed (#113).
         canonicalPacketSelection(table, streams)
@@ -422,7 +427,7 @@ public actual class MediaSource internal constructor(
             // One try owning both, because openPacketReader takes the cursor lease and can throw.
             // It used to sit BETWEEN the catch that unwound the decoders and the try that owns
             // their cleanup, so a throw there leaked every codec context just built.
-            streams.forEach { decoders[it.index] = openDecoder(it, threadCount, corruptData = corruptData) }
+            streams.forEach { decoders[it.index] = openDecoder(it, decode.forOne(it, streams), decode.threadCount, corruptData) }
             val live = openPacketReader(streams).also { reader = it }
             demuxing = true
             while (true) {
@@ -474,7 +479,7 @@ public actual class MediaSource internal constructor(
     @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
 
-    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?) {
+    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?): Unit = offload(dispatcher, this) {
         if (streams.isEmpty()) throw FFmpegException(FFmpegError.InvalidArgument(0, "cannot seek media with no streams"))
         // Every stream selected, as the other platforms seek the source: the seek checks that it
         // landed on a video keyframe in time, which it cannot with the video turned off, and the
@@ -483,83 +488,18 @@ public actual class MediaSource internal constructor(
         cursor.sought(micros)
     }
 
+    @OptIn(KiteFFmpegLowLevelApi::class)
     @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame =
         extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions(), null)
 
-    @OptIn(KiteFFmpegLowLevelApi::class)
     public actual suspend fun extractFrame(
         atMicros: Long,
         stream: StreamInfo?,
         pick: FramePick,
         decode: DecodeOptions,
         dispatcher: CoroutineDispatcher?,
-    ): Frame {
-        val target = stream ?: primaryVideo
-            ?: throw noPictureStream()
-        // Back off to a safe earlier point and decode forward. A seek lands on a keyframe at or
-        // before the target, so the first frame that comes out of it is the KEYFRAME, not the frame
-        // asked for: returning it answered a sparse-keyframe file with a picture seconds early.
-        // Backward, so the target is never overshot before the walk begins.
-        // With only the target on, the C seek checks its landing, so a picture stream aims at the
-        // target itself (#252).
-        val landing = (atMicros - readerSeekBackoffMicros(target)).coerceAtLeast(0L)
-        // A stream that cannot seek by time goes back to its first byte and decodes forward, as on
-        // the JVM and native (#253).
-        val fromStart = try {
-            openPacketReader(listOf(target)).use { it.seek(landing, SeekDirection.Backward, null) }
-            false
-        } catch (refused: FFmpegException) {
-            if (refused.error !is FFmpegError.SeekRefused) throw refused
-            true
-        }
-        // Both opened INSIDE the try. They used to sit outside it, so a throwing openDecoder left
-        // the reader open and readerActive true for ever: that MediaSource could never open another
-        // reader again, and the leak was permanent for the object's life.
-        var reader: PacketReader? = null
-        var decoder: StreamDecoder? = null
-        try {
-            val liveReader = openPacketReader(listOf(target)).also { reader = it }
-            if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target, FEW_THREADS, corruptData = corruptData).also { decoder = it }
-            var walked = 0
-            // The first frame whose time reaches the target, by the rule of the other backends:
-            // counted from the first byte, an untimed frame's place gives its time, and after a real
-            // seek an untimed frame is taken as it comes.
-            fun next(): Frame? {
-                while (true) {
-                    val frame = liveDecoder.receive() ?: return null
-                    walked += 1
-                    val time = try {
-                        frame.ptsMicros?.let { it - startTimeMicros }
-                            ?: (if (fromStart) untimedFrameMicros(walked - 1, target.video?.frameRate) else null)
-                            ?: Long.MAX_VALUE
-                    } catch (failure: Throwable) {
-                        frame.close()
-                        throw failure
-                    }
-                    if (time >= atMicros) return frame
-                    frame.close()
-                }
-            }
-            var busySince = TimeSource.Monotonic.markNow()
-            while (true) {
-                busySince = letEventsRun(busySince)
-                val packet = liveReader.read() ?: break
-                packet.use { p ->
-                    while (!liveDecoder.send(p)) next()?.let { return it }
-                    next()?.let { return it }
-                }
-            }
-            while (!liveDecoder.send(null)) next()?.let { return it }
-            next()?.let { return it }
-            throw noFrameAt(atMicros)
-        } finally {
-            decoder?.let { corruptDataSkipped += it.corruptDataSkipped }
-            reader?.close()
-            decoder?.close()
-        }
-    }
+    ): Frame = extractOnce(atMicros, stream, pick, decode, dispatcher)
 
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader {
         val context = alive()

@@ -197,6 +197,9 @@ public expect class MediaSource : AutoCloseable {
      */
     public val streamDivergences: List<StreamDivergence>
 
+    /** Compares the first frame of [stream] with what the container declared, for [streamDivergences]. */
+    internal fun noteDecoded(stream: StreamInfo, info: () -> FrameInfo)
+
     /**
      * Decode this stream and emit each decoded frame, owned by the collector.
      *

@@ -5,10 +5,8 @@ internal actual fun MediaSource.seekOrRewindMicros(micros: Long): Boolean = seek
 internal actual suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,
-    hardwareVideo: Boolean,
-    hardwareDevice: String?,
-    threadCount: Int,
+    how: DecodeOptions,
     onDecoding: (Int) -> Unit,
     onFrame: suspend (Frame) -> Unit,
     onPacket: (PacketHandle, StreamInfo) -> Unit,
-): Unit = demuxRouted(decode, copy, onFrame, onPacket, hardwareVideo, hardwareDevice, threadCount, mendsClock = true, fillsTimes = copy.copiesPictures, onDecoding = onDecoding)
+): Unit = demuxRouted(decode, copy, onFrame, onPacket, how, mendsClock = true, fillsTimes = copy.copiesPictures, onDecoding = onDecoding)

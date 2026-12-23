@@ -77,6 +77,10 @@ import kotlin.js.JsAny
             __lastMalloc: () => lastMalloc,
             // FFmpeg's text for a code, which the backend puts in a failure's message.
             _ffkmp_strerror: (code) => cstr("error text for " + code),
+            // No container unless a surface names one, and one that cannot seek.
+            _ffkmp_fmt_iformat_name: () => 0,
+            _ffkmp_fmt_is_seekable: () => 0,
+            _ffkmp_fmt_duration: () => -9223372036854775808n,
             // No HDR metadata unless a surface scripts some: a stream or frame that declares none.
             _ffkmp_codecpar_mastering_display: () => 0,
             _ffkmp_codecpar_content_light: () => 0,

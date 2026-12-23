@@ -184,6 +184,27 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** Every pick against the times of a full decode, on a file whose keyframes come between B-frames (#486, #489). */
+    @Test
+    fun everyPickAnswersItsPicture() = contract {
+        open(FixtureBytes(AviContractMedia.bytes)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            // The flow counts the times of the last two pictures, which the file does not date. An extracted one stays undated.
+            val pictures = source.decodedFrames(video).toList().mapIndexed { index, frame ->
+                frame.use { Triple(assertNotNull(it.ptsMicros), it.info.isKeyframe, AVI_PTS_MICROS[index]) }
+            }
+            source.openFrameExtractor().use { extractor ->
+                for (target in listOf(0L, 410_000L, 480_000L, 570_000L, 970_000L, 60_000_000L, 100_000L)) {
+                    val shown = pictures.lastOrNull { it.first <= target } ?: pictures.first()
+                    val key = pictures.lastOrNull { it.second && it.first <= target } ?: pictures.first { it.second }
+                    extractor.extract(target, FramePick.Shown).use { assertEquals(shown.third, it.ptsMicros, "shown at $target") }
+                    extractor.extract(target, FramePick.Keyframe).use { assertEquals(key.third, it.ptsMicros, "the keyframe at $target") }
+                }
+            }
+            source.extractFrame(570_000L, pick = FramePick.Shown).use { assertEquals(560_000L, it.ptsMicros) }
+        }
+    }
+
     /** FFmpeg opens each tile as a stream of its own, and the first one stands for the photo (#423). */
     @Test
     fun aPhotoOfTwoTilesIsOnePicture() = contract {

@@ -73,7 +73,7 @@ for a thumbnail can go straight to image bytes:
 
 ```kotlin
 MediaSource.open("input.mp4").use { src ->
-    src.extractFrame(atMicros = 90_000_000).use { frame ->
+    src.extractFrame(atMicros = 90_000_000, pick = FramePick.Shown).use { frame ->
         val jpeg = frame.encodeImage(CodecId.Mjpeg)
     }
 }

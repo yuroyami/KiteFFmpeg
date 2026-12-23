@@ -182,13 +182,16 @@ public class AsyncMediaSource internal constructor(
         get() = synchronized(countLock) { skipped + source.corruptDataSkipped - forgotten }
 
     /** Adds what the decoders counted since the last call to the count of this source. */
-    private fun countDamage(tally: DamageTally, counted: Long) {
+    internal fun countDamage(tally: DamageTally, counted: Long) {
         val news = tally.news(counted)
         if (news != 0L) synchronized(countLock) { skipped += news }
     }
 
     /** Where a stream's first decoded frame disagreed with what the container declared. */
     public val streamDivergences: List<StreamDivergence> get() = divergences.found
+
+    /** Compares the first frame of [stream] with what the container declared. */
+    internal fun noteDecoded(stream: StreamInfo, info: () -> FrameInfo) = divergences.observe(stream, info)
 
     /** Publishes a new snapshot. Runs with the lane held. */
     internal fun refresh() {
@@ -226,7 +229,8 @@ public class AsyncMediaSource internal constructor(
      *
      * @param threadCount how many threads each decoder may use, as in [MediaSource.decodedFrames]
      */
-    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<AsyncFrame> = AsyncDecodeFlow(this, streams, threadCount)
+    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<AsyncFrame> =
+        AsyncDecodeFlow(this, streams) { DecodeOptions(threadCount = threadCount) }
 
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodeStreams(streams: List<StreamInfo>): Flow<AsyncFrame> = decodeStreams(streams, 0)
@@ -236,12 +240,11 @@ public class AsyncMediaSource internal constructor(
 
     /** The frames of [streams] as the other [decodeStreams] gives them, decoded as [decode] says. */
     public fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<AsyncFrame> =
-        AsyncDecodeFlow(this, streams, decode.threadCount)
+        AsyncDecodeFlow(this, streams) { decode }
 
     /** Collects the frames of [streams] into [collector]. */
-    internal suspend fun decodeInto(streams: List<StreamInfo>, threadCount: Int, collector: FlowCollector<AsyncFrame>) {
+    internal suspend fun decodeInto(streams: List<StreamInfo>, decode: DecodeOptions, collector: FlowCollector<AsyncFrame>) {
         requireOpen()
-        requireThreadCount(threadCount)
         require(streams.isNotEmpty()) { "Need at least one stream to read" }
         // Refused before any decoder exists, so a second decoder never replaces the first.
         require(streams.distinctBy { it.index }.size == streams.size) { "Duplicate stream indices" }
@@ -262,7 +265,7 @@ public class AsyncMediaSource internal constructor(
             }
         }
         try {
-            streams.forEach { decoders[it.index] = openDecoder(it, threadCount, corruptData = policy) }
+            streams.forEach { decoders[it.index] = openDecoder { source.openDecoder(it, decode.forOne(it, streams), decode.threadCount, policy) } }
             val live = openPacketReader(streams).also { reader = it }
             while (true) {
                 val packet = live.read()
@@ -328,63 +331,11 @@ public class AsyncMediaSource internal constructor(
         pick: FramePick = FramePick.AtOrAfter,
         decode: DecodeOptions = DecodeOptions(),
     ): AsyncFrame {
-        val target = stream ?: info.primaryVideo
-            ?: throw noPictureStream()
-        val startTimeMicros = info.startTimeMicros
-        // A seek lands on a keyframe at or before its target. With only the target on, the C seek
-        // checks that landing for a picture stream, so the walk starts there (#252).
-        val landing = (atMicros - readerSeekBackoffMicros(target)).coerceAtLeast(0L)
-        // A stream that cannot seek by time goes back to its first byte and decodes forward, as
-        // MediaSource.extractFrame does (#253).
-        val fromStart = try {
-            openPacketReader(listOf(target)).useAsync { it.seek(landing, SeekDirection.Backward, null) }
-            false
-        } catch (refused: FFmpegException) {
-            if (refused.error !is FFmpegError.SeekRefused) throw refused
-            true
-        }
-        var reader: AsyncPacketReader? = null
-        var decoder: AsyncStreamDecoder? = null
+        val extractor = openFrameExtractor(stream, decode, if (decode.threadCount == 0) FEW_THREADS else decode.threadCount)
         try {
-            val liveReader = openPacketReader(listOf(target)).also { reader = it }
-            if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target, FEW_THREADS, corruptData = policy).also { decoder = it }
-            var walked = 0
-            // The first frame whose time reaches the target, by the rule MediaSource.extractFrame
-            // follows: counted from the first byte, an untimed frame's place gives its time, and
-            // after a real seek an untimed frame is taken as it comes.
-            suspend fun next(): AsyncFrame? {
-                while (true) {
-                    val frame = liveDecoder.receive() ?: return null
-                    walked += 1
-                    val time = frame.capturedPtsMicros?.let { it - startTimeMicros }
-                        ?: (if (fromStart) untimedFrameMicros(walked - 1, target.video?.frameRate) else null)
-                        ?: Long.MAX_VALUE
-                    if (time >= atMicros) return frame
-                    frame.close()
-                }
-            }
-            while (true) {
-                val packet = liveReader.read() ?: break
-                val found = packet.useAsync { held ->
-                    var hit: AsyncFrame? = null
-                    while (hit == null && !liveDecoder.send(held)) hit = next()
-                    hit ?: next()
-                }
-                if (found != null) return found
-            }
-            while (!liveDecoder.send(null)) next()?.let { return it }
-            next()?.let { return it }
-            throw noFrameAt(atMicros)
+            return extractor.extract(atMicros, pick)
         } finally {
-            decoder?.let { countDamage(DamageTally(), it.skippedNow) }
-            withContext(NonCancellable) {
-                try {
-                    reader?.close()
-                } finally {
-                    decoder?.close()
-                }
-            }
+            extractor.close()
         }
     }
 
@@ -403,7 +354,20 @@ public class AsyncMediaSource internal constructor(
      */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): AsyncFrameExtractor =
-        throw FFmpegException(FFmpegError.Unsupported(0, "AsyncFrameExtractor is declared and not built yet"))
+        openFrameExtractor(stream, decode, decode.threadCount)
+
+    private suspend fun openFrameExtractor(stream: StreamInfo?, decode: DecodeOptions, threadCount: Int): AsyncFrameExtractor {
+        val target = stream ?: info.primaryVideo
+            ?: throw noPictureStream()
+        val reader = openPacketReader(listOf(target))
+        try {
+            val decoder = openDecoder { source.openDecoder(target, decode, threadCount, policy) }
+            return AsyncFrameExtractor(this, target, reader, decoder, decode)
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) { reader.close() }
+            throw failure
+        }
+    }
 
     /** Opens the one packet reader this source can have at a time, for [streams]. */
     @KiteFFmpegLowLevelApi
@@ -433,10 +397,14 @@ public class AsyncMediaSource internal constructor(
         hardware: HardwareAccel? = null,
         corruptData: CorruptData = CorruptData.Skip,
         hardwareDevice: String? = null,
-    ): AsyncStreamDecoder {
+    ): AsyncStreamDecoder = openDecoder {
+        source.openDecoder(stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice)
+    }
+
+    private suspend fun openDecoder(open: () -> StreamDecoder): AsyncStreamDecoder {
         requireOpen()
         return lane.immediate(dispose = { it.handle.discard() }) {
-            val opened = source.openDecoder(stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice)
+            val opened = open()
             try {
                 AsyncStreamDecoder(lane, opened)
             } catch (failure: Throwable) {
@@ -551,9 +519,9 @@ public class AsyncMediaSource internal constructor(
 private class AsyncDecodeFlow(
     private val source: AsyncMediaSource,
     private val streams: List<StreamInfo>,
-    private val threadCount: Int,
+    private val how: () -> DecodeOptions,
 ) : Flow<AsyncFrame> {
     override suspend fun collect(collector: FlowCollector<AsyncFrame>) {
-        source.decodeInto(streams, threadCount, collector)
+        source.decodeInto(streams, how(), collector)
     }
 }

@@ -59,6 +59,31 @@ internal inline fun <R, T> openFirstHardware(
     return software()
 }
 
+/**
+ * The hardware decoders that [VideoDecoding.Hardware] tries for [stream] on this platform, first to
+ * last. A [device] that the caller named leaves one, or throws where no decoder takes a device name.
+ */
+internal expect fun platformVideoRoutes(stream: StreamInfo, device: String?): List<HardwareVideoRoute>
+
+/**
+ * Opens [stream] with [open] as [decode] says. With [VideoDecoding.Hardware] a video stream tries the
+ * hardware decoders of this platform and then software, which is the null route (#273). On a device that
+ * the caller named, a refusal is the caller's (#506).
+ */
+internal inline fun <T> openByRoute(stream: StreamInfo, decode: DecodeOptions, open: (HardwareVideoRoute?) -> T): T {
+    if (decode.video != VideoDecoding.Hardware || stream.type != MediaType.Video) return open(null)
+    val routes = platformVideoRoutes(stream, decode.hardwareDevice)
+    if (decode.hardwareDevice != null) return open(routes.single())
+    return openFirstHardware(
+        routes,
+        open = { route -> open(route) },
+        refused = { route, refusal ->
+            warnHardwareFallback(stream, refusal, (routes.getOrNull(routes.indexOf(route) + 1) as? HardwareVideoRoute.Accel)?.accel)
+        },
+        software = { open(null) },
+    )
+}
+
 /** The MediaCodec decoder the Android builds carry for [codec], or null when there is none. */
 internal fun mediaCodecDecoderFor(codec: CodecId): DecoderId? =
     if (codec.name in MEDIA_CODEC_DECODED) DecoderId("${codec.name}_mediacodec") else null
@@ -92,7 +117,7 @@ internal object HardwareRouteState {
 }
 
 /**
- * Logs which decoder of the AV1 route a transcode runs, and once more when a stream that changes
+ * Logs which decoder of the AV1 route a decode runs, and once more when a stream that changes
  * later goes to the software (#447), so the software fallback is never silent: the hardware path at
  * Info, the fallback as a warning.
  * kiteffmpeg-android-check fails on a warning that starts with "The hardware decoder" (#293).
@@ -111,7 +136,7 @@ internal class RouteReport(private val stream: StreamInfo, private val accel: Ha
             HardwareRouteState.SOFTWARE -> FFmpegLog.warn(
                 "kiteffmpeg",
                 (if (told == HardwareRouteState.HARDWARE) "The hardware decoder refused a later part of" else "The hardware decoder gave no picture for") +
-                    " video stream ${stream.index} (${stream.codec.name}) through ${accel.name}. The transcode decodes it with ${Av1Route.FALLBACK_DECODER}.",
+                    " video stream ${stream.index} (${stream.codec.name}) through ${accel.name}. ${Av1Route.FALLBACK_DECODER} decodes it.",
             )
             else -> return
         }
@@ -128,7 +153,7 @@ internal fun warnHardwareFallback(stream: StreamInfo, refused: Throwable, next: 
         "kiteffmpeg",
         "The hardware decoder did not open for video stream ${stream.index} (${stream.codec.name}): " +
             "${refused.message}. " +
-            if (next == null) "The transcode decodes it in software." else "The transcode tries ${next.name} next.",
+            if (next == null) "It decodes in software." else "${next.name} is tried next.",
     )
 }
 

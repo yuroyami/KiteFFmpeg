@@ -222,9 +222,7 @@ private class TranscodeRun(
             decode = listOfNotNull(streams.video?.takeIf { outputs.video != null }) + streams.audio.filter { it.index in outputs.audio },
             copy = (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
-            hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
-            hardwareDevice = request.hardwareDevice,
-            threadCount = request.threadCount,
+            how = DecodeOptions(request.videoDecoding, threadCount = request.threadCount, hardwareDevice = request.hardwareDevice),
             onDecoding = { sent += it },
             onFrame = { received ->
                 val info = received.info

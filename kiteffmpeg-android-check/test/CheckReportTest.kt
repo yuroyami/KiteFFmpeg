@@ -28,7 +28,7 @@ class CheckReportTest {
     fun theWatchKeepsOnlyTheFallbackWarningsOfKiteFFmpeg() {
         val watch = DecoderFallbackWatch()
         val fallback = "The hardware decoder did not open for video stream 0 (h264): no device. " +
-            "The transcode decodes it in software."
+            "It decodes in software."
         watch.log(FFmpegLogLevel.Warning, "kiteffmpeg", fallback)
         watch.log(FFmpegLogLevel.Warning, "h264", "The hardware decoder of FFmpeg says something else")
         watch.log(FFmpegLogLevel.Warning, "kiteffmpeg", "Another warning of KiteFFmpeg")

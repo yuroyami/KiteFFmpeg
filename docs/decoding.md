@@ -767,7 +767,7 @@ captions.close()
 
 ## Seeking
 
-`seekMicros(micros)` is a `suspend` function that repositions the demuxer to the keyframe at or before the requested time, so call it from a coroutine. The next frames you decode start on that keyframe, which may be slightly earlier than the exact microsecond you asked for:
+`seekMicros(micros)` is a `suspend` function that repositions the demuxer to the keyframe at or before the requested time. It runs its blocking work on `Dispatchers.IO` or on the `dispatcher` that you pass, so the main thread can call it. The next frames you decode start on that keyframe, which may be slightly earlier than the exact microsecond you asked for:
 
 ```kotlin
 source.seekMicros(30_000_000)   // jump to ~30 seconds
@@ -786,19 +786,30 @@ A `PacketReader` seeks the same way when it selects that video stream. A stream 
 
 ## Thumbnails
 
-To read a single frame at a point in time, use `extractFrame(atMicros, stream)`, which is also a `suspend` function. It seeks, decodes forward to the target, and returns one `Frame`. Pass a specific `stream`, or leave it null to use the primary video track:
+To read a single frame at a point in time, use `extractFrame(atMicros, stream)`. It seeks, decodes forward to the target, and returns one `Frame`. It is a `suspend` function that is safe to call from the main thread, because the blocking work runs on `Dispatchers.IO` or on the `dispatcher` that you pass. Pass a specific `stream`, or leave it null to use the primary video track:
 
 ```kotlin
-val thumb = source.extractFrame(atMicros = 90_000_000)   // one frame at 90s
+val thumb = source.extractFrame(atMicros = 90_000_000, pick = FramePick.Shown)   // what is on the screen at 90s
 ```
+
+`pick` says which picture answers the time:
+
+| `FramePick` | The answer | Use it for |
+|---|---|---|
+| `AtOrAfter`, the default | the first frame that starts at or after the time | the first frame of a cut |
+| `Shown` | the last frame that starts at or before the time | a thumbnail |
+| `Keyframe` | the keyframe at or before the time | a quick preview, such as the picture above a seek bar |
+
+A slide that is on the screen from 0 to 5 seconds shows why it matters: at 3 seconds `Shown` answers this slide, and `AtOrAfter` the next one. After the start of the last frame `AtOrAfter` fails with `FFmpegError.EndOfFile`, where `Shown` answers the last frame. `Keyframe` decodes one picture, so it costs a few milliseconds where the others can decode a whole group of pictures. The frame says how far away it is with its own time.
 
 Pair it with `encodeImage(codec)` to get JPEG or PNG bytes that you can save. `encodeImage` re-encodes the frame as a still image and returns the encoded bytes:
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.FramePick
 
 MediaSource.open("input.mp4").use { source ->
-    source.extractFrame(atMicros = 90_000_000).use { frame ->
+    source.extractFrame(atMicros = 90_000_000, pick = FramePick.Shown).use { frame ->
         val jpeg = frame.encodeImage(CodecId.Mjpeg)   // or CodecId.Png
     }
 }
@@ -823,19 +834,34 @@ A JPEG has no field for HDR, so a PQ or HLG frame is tone mapped to SDR for it. 
 
 ### Many thumbnails from one file
 
-`extractFrame` opens a new decoder for every call. For a strip of thumbnails, open a `FrameExtractor` instead. It keeps one decoder until you close it, and each `extract` answers the same frame that `extractFrame` answers for the same time:
+`extractFrame` opens a new decoder for every call. For a strip of thumbnails, open a `FrameExtractor` instead. It keeps one decoder until you close it, and each `extract` answers the same frame that `extractFrame` answers for the same time and the same `pick`:
 
 ```kotlin
 MediaSource.open("input.mp4").use { source ->
     source.openFrameExtractor().use { extractor ->
         val strip = (0 until 20).map { index ->
-            extractor.extract(atMicros = index * 5_000_000L).use { it.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 160)) }
+            extractor.extract(atMicros = index * 5_000_000L, pick = FramePick.Shown).use { it.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 160)) }
         }
     }
 }
 ```
 
-A target up to two seconds after the last answer is reached by decoding on, with no seek. On the way to a target, the decoder skips the frames that nothing else needs and that show before the target. An open extractor holds the source's packet reader, so close it before you decode the source another way.
+A target up to two seconds after the last answer is reached by decoding on, with no seek. On the way to a target, the decoder skips the frames that nothing else needs and that cannot be the answer. An open extractor holds the source's packet reader, so close it before you decode the source another way. An `AsyncMediaSource` has the same extractor.
+
+### Decode in hardware
+
+`decodedFrames`, `decodeStreams`, `extractFrame` and `openFrameExtractor` take `DecodeOptions`, which say how to decode:
+
+```kotlin
+source.openFrameExtractor(decode = DecodeOptions(video = VideoDecoding.Hardware)).use { extractor ->
+    extractor.extract(atMicros = 5_000_000L, pick = FramePick.Shown).use { frame ->
+        val picture = if (frame.info.isHardware) frame.downloadFromHardware() else frame.copy()
+        picture.use { it.encodeImage(CodecId.Mjpeg) }
+    }
+}
+```
+
+With `VideoDecoding.Hardware` the library tries the hardware decoders of the platform, as a transcode does, and decodes in software when none of them takes the stream. A warning in the log then says why. The frames can stay in the memory of the device, so check `isHardware` before you read pixels. `DecodeOptions` also takes a decoder by name, a thread count, `DecoderOptions` such as `skipFrame`, and the `hardwareDevice` of a computer with several.
 
 ## Error handling
 

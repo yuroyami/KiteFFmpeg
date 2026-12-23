@@ -77,3 +77,22 @@ public class DecodeOptions(
         hardwareDevice: String? = this.hardwareDevice,
     ): DecodeOptions = DecodeOptions(video, decoder, threadCount, options, hardwareDevice)
 }
+
+/** What these options say for [stream], which is decoded together with [all]. */
+internal fun DecodeOptions.forOne(stream: StreamInfo, all: List<StreamInfo>): DecodeOptions =
+    if (all.size == 1 || stream.type == MediaType.Video) this else DecodeOptions(threadCount = threadCount)
+
+/** Opens a decoder for [stream] as [decode] says, with [threadCount] threads. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+internal fun MediaSource.openDecoder(stream: StreamInfo, decode: DecodeOptions, threadCount: Int, corruptData: CorruptData): StreamDecoder =
+    openByRoute(stream, decode) { route ->
+        openDecoder(
+            stream,
+            threadCount,
+            decoder = (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder,
+            options = decode.options,
+            hardware = (route as? HardwareVideoRoute.Accel)?.accel,
+            corruptData = corruptData,
+            hardwareDevice = decode.hardwareDevice,
+        )
+    }

@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `extractFrame` and `FrameExtractor.extract` take a `FramePick` (#486, #489). `Shown` answers the frame that
+  is on the screen at the time, which a thumbnail wants, also after the end of the picture. `Keyframe`
+  answers the keyframe before the time for the cost of one picture. `AtOrAfter` stays the default.
+- `AsyncMediaSource.openFrameExtractor` opens an `AsyncFrameExtractor`, which answers many times with one
+  decoder (#486).
+- `DecodeOptions` say how `decodedFrames`, `decodeStreams`, `extractFrame` and `openFrameExtractor` decode
+  (#514): in hardware with a fallback to software, with a decoder by name, with a thread count, or with
+  `DecoderOptions` such as `skipFrame`.
 - `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
   languages (#370). `Transcoder` copies them from the source when they are null.
 - `MediaSource.openIn { }` and `MediaSource.probeIn { }` open and probe from a coroutine (#390). The work
@@ -108,6 +116,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     does not take.
   - A `FilterChain` is one of `VideoStep`s or one of `AudioStep`s, so a chain for the wrong builder does not
     compile. Code that names the type writes `FilterChain<VideoStep>`.
+- `extractFrame`, `FrameExtractor.extract` and `seekMicros` run their blocking work on `Dispatchers.IO`, or on
+  the `dispatcher` that you pass, and no longer on the thread that calls them (#498). A cancel stops the
+  decode, and it cuts a read that waits when the source can recover from that.
 - **Breaking:** `onProgress` of `Remuxer.remux` receives a `RemuxProgress` in place of the packet count, which
   is now its `packetsWritten` (#438). It also carries `outputMicros` and `fraction`. Compiled callers
   keep working.

@@ -4,14 +4,12 @@ import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /**
  * Extracts frames of one stream at many times, with one demuxer cursor and one decoder (#261).
@@ -39,38 +37,22 @@ public class FrameExtractor internal constructor(
     public val stream: StreamInfo,
     private val reader: PacketReader,
     private val decoder: StreamDecoder,
+    decode: DecodeOptions,
 ) : AutoCloseable {
     /** Held for one whole [extract], so a second one waits for it. */
     private val turn = Mutex()
 
-    /**
-     * Held for every step of a call, so [close] waits for the step in flight. Nothing inside
-     * suspends. On the web a long [extract] is several steps, with turns of the event loop between
-     * them; elsewhere it is one.
-     */
+    /** Held for every step of a call, so [close] waits for the step in flight. */
     private val lock = SynchronizedObject()
     private var closed = false
-
-    /** The time of the last frame answered, or null when the next [extract] must seek. */
-    private var lastMicros: Long? = null
-
-    /** True while the walk counts from the first byte of a stream that refused a seek by time. */
-    private var fromStart = false
-
-    /** Frames decoded since the walk began at the first byte, which dates an untimed frame. */
-    private var walked = 0
-
-    /** A packet the decoder had no room for, offered again before the next read. */
-    private var heldPacket: Packet? = null
-
-    /** True once the reader reached the end and the drain signal went to the decoder. */
-    private var draining = false
 
     /** What the decoder counted goes into the count of [source]. */
     private val tally = DamageTally()
 
-    private var skip = DecoderSkip.None
-    private val skips = stream.type == MediaType.Video
+    private val walk = Steps(decode)
+
+    /** The frames decoded since the last seek. */
+    internal val walked: Int get() = walk.walked
 
     /**
      * The frame of [stream] that [pick] says for the time [atMicros], as [MediaSource.extractFrame]
@@ -103,124 +85,37 @@ public class FrameExtractor internal constructor(
         atMicros: Long,
         pick: FramePick = FramePick.AtOrAfter,
         dispatcher: CoroutineDispatcher? = null,
-    ): Frame {
-        val context = currentCoroutineContext()
-        return turn.withLock {
-            var busySince = TimeSource.Monotonic.markNow()
-            var found = synchronized(lock) {
-                check(!closed) { "FrameExtractor is closed" }
-                val last = lastMicros
-                val decodeOn = last != null && !draining && atMicros > last && atMicros - last <= DECODE_ON_MICROS
-                if (!decodeOn) reposition(atMicros)
-                // The walk moves the reader ahead of the last answer, so one that ends early has no
-                // last answer to decode on from (#365).
-                lastMicros = null
-                counted { walkTo(atMicros, context, busySince) }
-            }
-            while (found == null) {
-                busySince = letEventsRun(busySince)
-                found = synchronized(lock) {
-                    check(!closed) { "FrameExtractor is closed" }
-                    counted { walkTo(atMicros, context, busySince) }
-                }
-            }
-            found
+    ): Frame = try {
+        turn.withLock {
+            requireOpen()
+            offload(dispatcher, source, discard = Frame::close) { extractHere(atMicros, pick) }
         }
+    } finally {
+        // A close during the call left what the walk kept to it.
+        if (synchronized(lock) { closed }) forget()
     }
 
     @Deprecated("Kept for callers compiled before pick and dispatcher existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun extract(atMicros: Long): Frame = extract(atMicros, FramePick.AtOrAfter, null)
 
-    /** Runs one step of the walk, and adds the damage that it met to the count of [source]. */
-    private inline fun counted(step: () -> Frame?): Frame? = try {
-        step()
-    } finally {
-        source.corruptDataSkipped += tally.news(decoder.corruptDataSkipped)
+    /** [extract] on the calling thread. The caller holds [turn], or no one else has this extractor. */
+    internal suspend fun extractHere(atMicros: Long, pick: FramePick): Frame = try {
+        walk.extract(atMicros, pick)
+    } catch (failure: Throwable) {
+        withContext(NonCancellable) { walk.lose() }
+        throw failure
     }
 
-    /** Seeks to the keyframe before [atMicros], or back to the first byte, and resets the decoder. */
-    private fun reposition(atMicros: Long) {
-        heldPacket?.close()
-        heldPacket = null
-        val landing = (atMicros - readerSeekBackoffMicros(stream)).coerceAtLeast(0L)
-        fromStart = try {
-            reader.seek(landing, SeekDirection.Backward, null)
-            false
-        } catch (refused: FFmpegException) {
-            if (refused.error !is FFmpegError.SeekRefused) throw refused
-            true
-        }
-        if (fromStart && reader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-        decoder.flush()
-        tally.restarted()
-        draining = false
-        walked = 0
-    }
+    private fun requireOpen() = synchronized(lock) { check(!closed) { "FrameExtractor is closed" } }
 
-    /** The frame at [atMicros], or null when the page's events must run before the walk goes on. */
-    private fun walkTo(atMicros: Long, context: CoroutineContext, busySince: ValueTimeMark): Frame? {
-        while (true) {
-            context.ensureActive()
-            matching(atMicros)?.let { return it }
-            if (eventsWait(busySince)) return null
-            if (decoder.isDrained) throw noFrameAt(atMicros)
-            if (draining) {
-                decoder.send(null)
-                continue
-            }
-            val packet = heldPacket ?: reader.read()
-            heldPacket = null
-            if (packet == null) {
-                draining = true
-                continue
-            }
-            val accepted = try {
-                skipUpTo(packet, atMicros)
-                decoder.send(packet)
-            } catch (failure: Throwable) {
-                packet.close()
-                throw failure
-            }
-            if (accepted) packet.close() else heldPacket = packet
-        }
-    }
-
-    /** The first frame the decoder holds whose time reaches [atMicros]; closes the ones before it. */
-    private fun matching(atMicros: Long): Frame? {
-        while (true) {
-            val frame = decoder.receive() ?: return null
-            walked += 1
-            val time = try {
-                frame.ptsMicros?.let { it - source.startTimeMicros }
-                    // Counted from the first byte, an untimed frame's place gives its time (#253).
-                    ?: (if (fromStart) untimedFrameMicros(walked - 1, stream.video?.frameRate) else null)
-                    // An untimed frame after a real seek is taken as it comes, as extractFrame does.
-                    ?: Long.MAX_VALUE
-            } catch (failure: Throwable) {
-                frame.close()
-                throw failure
-            }
-            if (time >= atMicros) {
-                lastMicros = time.takeIf { it != Long.MAX_VALUE }
-                return frame
-            }
-            frame.close()
-        }
-    }
-
-    /**
-     * Skips the frames of [packet] that nothing predicts from when it shows before [atMicros]. Such
-     * a frame is never the answer, and an H.264 decode lowered from this level at any packet goes on
-     * as one that never skipped. A walk from the first byte skips nothing, because it counts frames.
-     */
-    private fun skipUpTo(packet: Packet, atMicros: Long) {
-        if (!skips) return
-        val shows = packet.ptsMicros?.let { it - source.startTimeMicros }
-        val wanted = if (!fromStart && shows != null && shows < atMicros) DecoderSkip.NonReference else DecoderSkip.None
-        if (wanted != skip) {
-            decoder.setSkipFrame(wanted)
-            skip = wanted
+    /** Closes what the walk keeps, unless a call runs, which then does it at its end. */
+    private fun forget() {
+        if (!turn.tryLock()) return
+        try {
+            withoutSuspending { walk.lose() }
+        } finally {
+            turn.unlock()
         }
     }
 
@@ -229,19 +124,67 @@ public class FrameExtractor internal constructor(
         synchronized(lock) {
             if (closed) return
             closed = true
-            heldPacket?.close()
-            heldPacket = null
             try {
                 decoder.close()
             } finally {
                 reader.close()
             }
         }
+        forget()
     }
 
-    private companion object {
-        /** How far past its last answer an extractor decodes on rather than seeks. */
-        const val DECODE_ON_MICROS: Long = 2_000_000L
+    /** The walk over [reader] and [decoder], one locked step at a time. No step suspends. */
+    private inner class Steps(decode: DecodeOptions) :
+        FrameWalk<Packet, Frame>(stream, skips = stream.type == MediaType.Video && decode.options?.skipFrame == null) {
+        private var busySince = TimeSource.Monotonic.markNow()
+
+        private inline fun <T> step(action: () -> T): T = synchronized(lock) {
+            check(!closed) { "FrameExtractor is closed" }
+            action()
+        }
+
+        /** A step of the decoder, which adds the damage that it met to the count of [source]. */
+        private inline fun <T> counted(action: () -> T): T = step {
+            try {
+                action()
+            } finally {
+                source.corruptDataSkipped += tally.news(decoder.corruptDataSkipped)
+            }
+        }
+
+        override suspend fun seek(micros: Long) = step { reader.seek(micros, SeekDirection.Backward, null) }
+        override suspend fun rewindToFirstByte(): Int = step { reader.rewindToFirstByte() }
+        override suspend fun read(): Packet? = step { reader.read() }
+        override suspend fun send(packet: Packet?): Boolean = counted { decoder.send(packet) }
+        override suspend fun receive(): Frame? = counted {
+            decoder.receive()?.also { frame ->
+                try {
+                    source.noteDecoded(stream) { frame.info }
+                } catch (failure: Throwable) {
+                    frame.close()
+                    throw failure
+                }
+            }
+        }
+        override suspend fun isDrained(): Boolean = step { decoder.isDrained }
+        override suspend fun flush() = step {
+            decoder.flush()
+            tally.restarted()
+        }
+        override suspend fun setSkip(skip: DecoderSkip) = step { decoder.setSkipFrame(skip) }
+        override suspend fun closePacket(packet: Packet) = packet.close()
+        override suspend fun closeFrame(frame: Frame) = frame.close()
+        override suspend fun copy(frame: Frame): Frame = frame.copy()
+        override fun packetMicros(packet: Packet): Long? = packet.ptsMicros?.let { it - source.startTimeMicros }
+        override fun isKeyPacket(packet: Packet): Boolean = packet.isKeyframe
+        override fun frameMicros(frame: Frame): Long? = frame.ptsMicros?.let { it - source.startTimeMicros }
+        override fun isKeyFrame(frame: Frame): Boolean = frame.info.isKeyframe
+        override val durationMicros: Long? get() = source.durationMicros
+
+        // On the web a long walk is several steps, with turns of the event loop between them.
+        override suspend fun breathe() {
+            busySince = letEventsRun(busySince)
+        }
     }
 }
 
@@ -258,9 +201,14 @@ public class FrameExtractor internal constructor(
 public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): FrameExtractor {
     val target = stream ?: primaryVideo
         ?: throw noPictureStream()
+    return openFrameExtractor(target, decode, decode.threadCount)
+}
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+private fun MediaSource.openFrameExtractor(target: StreamInfo, decode: DecodeOptions, threadCount: Int): FrameExtractor {
     val reader = openPacketReader(listOf(target))
     try {
-        return FrameExtractor(this, target, reader, openDecoder(target, corruptData = corruptData))
+        return FrameExtractor(this, target, reader, openDecoder(target, decode, threadCount, corruptData), decode)
     } catch (failure: Throwable) {
         reader.close()
         throw failure
@@ -270,3 +218,20 @@ public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null, decode: De
 @Deprecated("Kept for callers compiled before decode existed.", level = DeprecationLevel.HIDDEN)
 @Throws(FFmpegException::class)
 public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtractor = openFrameExtractor(stream, DecodeOptions())
+
+/** [MediaSource.extractFrame] of every backend: an extractor for one answer, on a few threads. */
+internal suspend fun MediaSource.extractOnce(
+    atMicros: Long,
+    stream: StreamInfo?,
+    pick: FramePick,
+    decode: DecodeOptions,
+    dispatcher: CoroutineDispatcher?,
+): Frame {
+    val target = stream ?: primaryVideo
+        ?: throw noPictureStream()
+    return offload(dispatcher, this, discard = Frame::close) {
+        openFrameExtractor(target, decode, if (decode.threadCount == 0) FEW_THREADS else decode.threadCount).use {
+            it.extractHere(atMicros, pick)
+        }
+    }
+}

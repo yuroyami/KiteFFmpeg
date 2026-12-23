@@ -22,16 +22,13 @@ internal fun outputAt(path: String, format: String?, options: Map<String, String
  * The one demuxer pass everything builds on. Packets for [decode] streams go through a decoder and
  * surface as [onFrame] callbacks. Packets for [copy] streams surface raw through [onPacket], and
  * are valid only during that callback. The decoders are flushed at the end of the container.
- * With [hardwareVideo] the video decodes in hardware, on [hardwareDevice] when that names one.
- * Each decoder runs on [threadCount] threads, and 0 lets FFmpeg choose.
+ * [how] says how the decoders of [decode] decode.
  * [onDecoding] gets the stream index of each packet that goes to a decoder.
  */
 internal expect suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,
-    hardwareVideo: Boolean = false,
-    hardwareDevice: String? = null,
-    threadCount: Int = 0,
+    how: DecodeOptions = DecodeOptions(),
     onDecoding: (Int) -> Unit = {},
     onFrame: suspend (Frame) -> Unit,
     onPacket: (PacketHandle, StreamInfo) -> Unit,
