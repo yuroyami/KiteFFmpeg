@@ -37,6 +37,29 @@ public class AsyncPacketReader internal constructor(
         }
     }
 
+    /**
+     * The next packets of the selected streams, at most [max] of them and in the order of [read]. The
+     * caller owns each one and closes it. The list is empty only at the end.
+     *
+     * It may wait for the byte source for the first packet, and never for another one: it answers what
+     * it has as soon as the next packet would wait. It also stops at a packet that announces a change,
+     * such as [AsyncPacket.newStreams], so that a [reselect] takes effect on the packet after it.
+     *
+     * On the web this costs one turn of the event loop for the whole list, where [read] costs one for
+     * each packet. The read that stopped the list goes on, and the next [read] takes its packet. Until
+     * its bytes arrive the runtime is busy, as it is during a [read]. A [seek] cuts it short. So does
+     * [close], and a source that is still used after that needs a seek first.
+     *
+     * On the JVM, Android and native the list holds one packet. A read that waits holds decoding up
+     * there, so it must not go on behind the caller, and a call costs microseconds.
+     *
+     * A caller that is cancelled gets no packet, and the source is left as a cancelled [read] leaves it.
+     *
+     * @throws IllegalArgumentException when [max] is below 1.
+     */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun read(max: Int): List<AsyncPacket> = TODO("the next commit reads a list of packets")
+
     /** Moves the read position. The parameters mean what they mean in [PacketReader.seek]. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun seek(

@@ -1,6 +1,10 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.js.JsAny
 import kotlin.js.Promise
 import io.github.yuroyami.kiteffmpeg.wasm.C_ABI_MAJOR
@@ -34,6 +38,18 @@ public object KiteFFmpegWeb {
      * still ends. [load] and [attach] then take a new module.
      */
     public val isLoaded: Boolean get() = module?.let { !moduleFailed(it) } ?: false
+
+    /**
+     * The dispatcher for coroutines that use this library in a Web Worker. It runs them from messages,
+     * and the event loop turns between two of them.
+     *
+     * `Dispatchers.Default` of kotlinx.coroutines runs each task from a timer in a Worker, and a browser
+     * holds most of those timers for 4 ms. So a loop over [AsyncPacketReader.read] that runs there
+     * gets at most about 250 packets in a second. No browser holds a message.
+     *
+     * Everywhere else, `Dispatchers.Default` has no such wait, and this is that dispatcher.
+     */
+    public val dispatcher: CoroutineDispatcher get() = TODO("the next commit adds the dispatcher of a Worker")
 
     /**
      * Adopts a codec module the page has already instantiated.
@@ -206,11 +222,19 @@ public object KiteFFmpegWeb {
      * stream (#312). A module that fails to load or to validate fails this call. The other
      * address is never tried instead. A call whose coroutine is cancelled stops waiting at once.
      *
+     * [context] is where the runtime calls the byte sources, the nested opener and their closes. It
+     * adds to [dispatcher], so a context without a dispatcher keeps that one. A [Job] in it is
+     * ignored, because the work of a runtime ends with its close.
+     *
      * @throws FFmpegException with [FFmpegError.Unsupported] when [artifacts] names only
      *   `kite-jspi` and the engine cannot run it, or when the address serves a plain `kite.mjs`. With
      *   [FFmpegError.Io] when the module cannot be fetched or started, and the message names the address.
      */
-    public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime {
+    public suspend fun loadAsyncRuntime(
+        artifacts: WebAsyncCodecArtifacts,
+        context: CoroutineContext = EmptyCoroutineContext,
+    ): AsyncMediaRuntime {
+        if (context !== EmptyCoroutineContext) TODO("the next commit runs the byte sources in the context")
         val (named, strategy) = pickAsyncModule(artifacts, hasPromiseIntegration(), isSafari())
             ?: throw FFmpegException(
                 FFmpegError.Unsupported(
@@ -231,10 +255,22 @@ public object KiteFFmpegWeb {
      * A module has one owner. A module that a runtime already owns, also a closed runtime, is
      * refused with [IllegalStateException], and so is the module of [attach].
      *
+     * [context] means what it means in [loadAsyncRuntime].
+     *
      * @throws FFmpegException with [FFmpegError.Unsupported] for a plain `kite.mjs`, and for a
      *   module whose bridge has another version than this library reads.
      */
-    public fun attachAsyncRuntime(codecModule: JsAny): AsyncMediaRuntime = adoptAsync(codecModule, expected = null)
+    public fun attachAsyncRuntime(codecModule: JsAny, context: CoroutineContext = EmptyCoroutineContext): AsyncMediaRuntime {
+        if (context !== EmptyCoroutineContext) TODO("the next commit runs the byte sources in the context")
+        return adoptAsync(codecModule, expected = null)
+    }
+
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public suspend fun loadAsyncRuntime(artifacts: WebAsyncCodecArtifacts): AsyncMediaRuntime =
+        loadAsyncRuntime(artifacts, EmptyCoroutineContext)
+
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun attachAsyncRuntime(codecModule: JsAny): AsyncMediaRuntime = attachAsyncRuntime(codecModule, EmptyCoroutineContext)
 
     /** Validates [codecModule], claims it and builds its runtime. Nothing waits between the steps. */
     private fun adoptAsync(codecModule: JsAny, expected: String?): AsyncMediaRuntime {

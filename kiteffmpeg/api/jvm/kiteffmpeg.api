@@ -126,6 +126,7 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncPacket : io/github/yuroyam
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncPacketReader : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun read (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reselect (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun seek (JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

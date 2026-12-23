@@ -1240,6 +1240,7 @@ final class io.github.yuroyami.kiteffmpeg/AsyncPacket : io.github.yuroyami.kitef
 final class io.github.yuroyami.kiteffmpeg/AsyncPacketReader : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncPacketReader|null[0]
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.close|close(){}[0]
     final suspend fun read(): io.github.yuroyami.kiteffmpeg/AsyncPacket? // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.read|read(){}[0]
+    final suspend fun read(kotlin/Int): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/AsyncPacket> // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.read|read(kotlin.Int){}[0]
     final suspend fun reselect(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>) // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.reselect|reselect(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>){}[0]
     final suspend fun seek(kotlin/Long, io.github.yuroyami.kiteffmpeg/SeekDirection = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.seek|seek(kotlin.Long;io.github.yuroyami.kiteffmpeg.SeekDirection;kotlin.Long?){}[0]
 }
@@ -3637,14 +3638,18 @@ final object io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb { // io.github.yuroyami
     final const val DEFAULT_URL // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.DEFAULT_URL|{}DEFAULT_URL[0]
         final fun <get-DEFAULT_URL>(): kotlin/String // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.DEFAULT_URL.<get-DEFAULT_URL>|<get-DEFAULT_URL>(){}[0]
 
+    final val dispatcher // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.dispatcher|{}dispatcher[0]
+        final fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
     final val isLoaded // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.isLoaded|{}isLoaded[0]
         final fun <get-isLoaded>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.isLoaded.<get-isLoaded>|<get-isLoaded>(){}[0]
 
     final fun attach(kotlin.js/JsAny) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attach|attach(kotlin.js.JsAny){}[0]
     final fun attachAsyncRuntime(kotlin.js/JsAny): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny){}[0]
+    final fun attachAsyncRuntime(kotlin.js/JsAny, kotlin.coroutines/CoroutineContext = ...): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny;kotlin.coroutines.CoroutineContext){}[0]
     final fun unload() // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.unload|unload(){}[0]
     final suspend fun load(kotlin/String = ...) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.load|load(kotlin.String){}[0]
     final suspend fun loadAsyncRuntime(io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.loadAsyncRuntime|loadAsyncRuntime(io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts){}[0]
+    final suspend fun loadAsyncRuntime(io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts, kotlin.coroutines/CoroutineContext = ...): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.loadAsyncRuntime|loadAsyncRuntime(io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts;kotlin.coroutines.CoroutineContext){}[0]
 
     final class IncompleteModule : kotlin/IllegalArgumentException // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.IncompleteModule|null[0]
 
