@@ -8,7 +8,10 @@ package io.github.yuroyami.kiteffmpeg
  * Blu-ray stream takes a line off the screen.
  */
 public class Subtitle(
-    /** When it starts, in microseconds on the stream's own timeline; null when the packet had no timestamp. */
+    /**
+     * When it starts, in microseconds on the stream's own timeline; null when the packet had no timestamp.
+     * The value includes [MediaSource.startTimeMicros], which a seek does not count.
+     */
     public val startMicros: Long?,
     /**
      * When it ends, on the same timeline, or null when the stream does not say. A Blu-ray subtitle

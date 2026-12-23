@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `positionMicros(frame)` and `positionMicros(chapter)` of a source give the time that a seek, an extraction or
+  a trim accepts (#495). The time that a frame or a chapter reports includes the start time of the file.
 - `extractFrame` and `FrameExtractor.extract` take a `FramePick` (#486, #489). `Shown` answers the frame that
   is on the screen at the time, which a thumbnail wants, also after the end of the picture. `Keyframe`
   answers the keyframe before the time for the cost of one picture. `AtOrAfter` stays the default.

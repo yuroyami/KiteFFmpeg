@@ -2,8 +2,8 @@ package io.github.yuroyami.kiteffmpeg
 
 /**
  * One container chapter, bounds in microseconds on the same ABSOLUTE
- * timeline every other timestamp KiteFFmpeg reports uses (subtract
- * [MediaSource.startTimeMicros] to move onto the relative timeline seeks accept).
+ * timeline every other timestamp KiteFFmpeg reports uses. [positionMicros] gives the start on
+ * the relative timeline that seeks and trims accept.
  */
 public class Chapter(
     public val id: Long,

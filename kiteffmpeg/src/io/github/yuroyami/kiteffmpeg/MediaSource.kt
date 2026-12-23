@@ -128,7 +128,8 @@ public expect class MediaSource : AutoCloseable {
      * ([StreamInfo], [FrameInfo.pts]) are absolute and include this value. Timestamps it accepts
      * ([seekMicros], [extractFrame]'s `atMicros`, [Transcoder.transcode] and [Remuxer.remux] trim
      * bounds) are relative to the start of the content, so `10_000_000` always means ten seconds
-     * in. Subtract this from a frame's own pts to move it onto the timeline those parameters use.
+     * in. [positionMicros] moves the time of a frame or of a
+     * chapter onto the timeline those parameters use.
      */
     public val startTimeMicros: Long
 

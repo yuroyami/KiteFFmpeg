@@ -8,13 +8,18 @@ package io.github.yuroyami.kiteffmpeg
  *
  * [frame] has to come from this source, because every source starts at its own time.
  */
-public fun MediaSource.positionMicros(frame: Frame): Long? = TODO("declared, and not built yet")
+public fun MediaSource.positionMicros(frame: Frame): Long? =
+    relativeMicros(frame.info, startTimeMicros)
 
 /** When [chapter] of this source starts, counted from the start of the content, as for a frame (#495). */
-public fun MediaSource.positionMicros(chapter: Chapter): Long = TODO("declared, and not built yet")
+public fun MediaSource.positionMicros(chapter: Chapter): Long = chapter.startMicros - startTimeMicros
 
 /** When [frame] of this source starts, counted from the start of the content, or null when it has no time. */
-public fun AsyncMediaSource.positionMicros(frame: AsyncFrame): Long? = TODO("declared, and not built yet")
+public fun AsyncMediaSource.positionMicros(frame: AsyncFrame): Long? =
+    relativeMicros(frame.info, info.startTimeMicros)
 
 /** When [chapter] of this source starts, counted from the start of the content. */
-public fun AsyncMediaSource.positionMicros(chapter: Chapter): Long = TODO("declared, and not built yet")
+public fun AsyncMediaSource.positionMicros(chapter: Chapter): Long = chapter.startMicros - info.startTimeMicros
+
+private fun relativeMicros(frame: FrameInfo, startMicros: Long): Long? =
+    if (frame.hasPts) rescaleQ(frame.pts, frame.timeBase, Rational.Tb_us) - startMicros else null

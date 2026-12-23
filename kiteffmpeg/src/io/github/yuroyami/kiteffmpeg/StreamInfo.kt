@@ -489,6 +489,10 @@ public class AudioStreamInfo(
 public class FrameInfo(
     public val streamIndex: Int,
     public val type: MediaType,
+    /**
+     * When the frame starts, in units of [timeBase], or [NOPTS] when it has no time. The value includes the
+     * start time of the source, which a seek does not count: [positionMicros] gives the time for a seek.
+     */
     public val pts: Long,
     public val timeBase: Rational,
     /** The width of the picture in pixels, without the columns that the bitstream crops. 0 for audio. */
@@ -579,6 +583,7 @@ public class FrameInfo(
     /** False when the frame carries no timestamp (`AV_NOPTS_VALUE`). [ptsSeconds] is meaningless then. */
     public val hasPts: Boolean get() = pts != NOPTS
 
+    /** [pts] in seconds, or NaN when the frame has no time. It includes the start time of the source, as [pts] does. */
     public val ptsSeconds: Double get() = if (hasPts) pts * timeBase.asDouble else Double.NaN
 
     /** The sentinel FFmpeg uses for a missing timestamp. */

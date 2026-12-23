@@ -765,6 +765,27 @@ val subtitle = frame.closedCaptions()?.let { bytes -> captions.decode(bytes, fra
 captions.close()
 ```
 
+## Two timelines
+
+KiteFFmpeg reports times on one timeline and accepts them on another.
+
+- A time that it **reports** is the one that the file stores: `FrameInfo.pts`, `Subtitle.startMicros` and `Chapter.startMicros`. It includes `MediaSource.startTimeMicros`, the time that the file starts at. That is 0 for most MP4 files, about 1.4 seconds for an MPEG-TS file that FFmpeg wrote, and hours for a recording of a TV channel.
+- A time that it **accepts** counts from the start of the content: `seekMicros`, `extractFrame`, `FrameExtractor.extract`, and the `startMicros` and `endMicros` of a transcode or a remux. There 10 seconds always means ten seconds in.
+
+`positionMicros` turns a reported time into an accepted one, for a frame or for a chapter. Use it whenever you keep a time for later:
+
+```kotlin
+val marks = mutableListOf<Long>()
+source.decodedFrames(video).collect { frame ->
+    frame.use { if (keep(it)) source.positionMicros(it)?.let(marks::add) }
+}
+marks.forEach { at -> source.extractFrame(at).use(::save) }   // the same frames again
+
+// Cut out a chapter.
+val chapter = source.chapters[2]
+Transcoder.transcode("in.mkv", "chapter.mp4", spec, startMicros = source.positionMicros(chapter))
+```
+
 ## Seeking
 
 `seekMicros(micros)` is a `suspend` function that repositions the demuxer to the keyframe at or before the requested time. It runs its blocking work on `Dispatchers.IO` or on the `dispatcher` that you pass, so the main thread can call it. The next frames you decode start on that keyframe, which may be slightly earlier than the exact microsecond you asked for:
@@ -775,6 +796,8 @@ source.decodedFrames(video).collect { frame ->
     frame.use { /* frames from the keyframe at or before 30s onward */ }
 }
 ```
+
+`micros` counts from the start of the content, which is not the time that a frame reports. See [Two timelines](#two-timelines).
 
 Seeking affects the shared demuxer position, so it influences every flow you collect afterward. Seek before you start collecting, not in the middle of an active flow.
 
@@ -791,6 +814,8 @@ To read a single frame at a point in time, use `extractFrame(atMicros, stream)`.
 ```kotlin
 val thumb = source.extractFrame(atMicros = 90_000_000, pick = FramePick.Shown)   // what is on the screen at 90s
 ```
+
+The time counts from the start of the content. To come back to a frame that you saw, pass `source.positionMicros(frame)`; see [Two timelines](#two-timelines).
 
 `pick` says which picture answers the time:
 
