@@ -1533,14 +1533,29 @@ KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);
+/* What the container says the stream is for: KC_DISPOSITION_* bits, 0 for none and for NULL. The bits
+ * are this library's own, one for each flag FFmpeg knows, and a new flag takes the next one. A flag that
+ * the linked FFmpeg does not have is never set. */
+#define KC_DISPOSITION_DEFAULT           (1 << 0)
+#define KC_DISPOSITION_FORCED            (1 << 1)
+#define KC_DISPOSITION_HEARING_IMPAIRED  (1 << 2)
+#define KC_DISPOSITION_VISUAL_IMPAIRED   (1 << 3)
+#define KC_DISPOSITION_ATTACHED_PICTURE  (1 << 4)
+#define KC_DISPOSITION_DESCRIPTIONS      (1 << 5)
+#define KC_DISPOSITION_COMMENT           (1 << 6)
+#define KC_DISPOSITION_ORIGINAL          (1 << 7)
+#define KC_DISPOSITION_DUB               (1 << 8)
+#define KC_DISPOSITION_CLEAN_EFFECTS     (1 << 9)
+#define KC_DISPOSITION_KARAOKE           (1 << 10)
+#define KC_DISPOSITION_LYRICS            (1 << 11)
+#define KC_DISPOSITION_DEPENDENT         (1 << 12)
+#define KC_DISPOSITION_CAPTIONS          (1 << 13)
+#define KC_DISPOSITION_METADATA          (1 << 14)
+#define KC_DISPOSITION_TIMED_THUMBNAILS  (1 << 15)
+#define KC_DISPOSITION_STILL_IMAGE       (1 << 16)
+#define KC_DISPOSITION_NON_DIEGETIC      (1 << 17)
+#define KC_DISPOSITION_MULTILAYER        (1 << 18)
 KC_API int ffkmp_stream_disposition(kc_stream *s);
-KC_API int ffkmp_disposition_default(void);
-KC_API int ffkmp_disposition_forced(void);
-KC_API int ffkmp_disposition_hearing_impaired(void);
-KC_API int ffkmp_disposition_visual_impaired(void);
-KC_API int ffkmp_disposition_attached_pic(void);
-KC_API int ffkmp_disposition_descriptions(void);
-KC_API int ffkmp_disposition_comment(void);
 /* The display matrix as a mirror and a turn: a renderer mirrors the picture left to right first,
  * when ffkmp_stream_mirrored answers 1, and then turns it clockwise by
  * ffkmp_stream_rotation_degrees, 0 to 359. A stream without a usable matrix answers 0 to both. */

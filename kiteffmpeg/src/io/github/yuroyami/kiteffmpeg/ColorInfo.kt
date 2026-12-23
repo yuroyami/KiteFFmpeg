@@ -485,3 +485,29 @@ internal fun declaredColor(
 
 /** AVCOL_SPC_UNSPECIFIED, AVCOL_PRI_UNSPECIFIED and AVCOL_TRC_UNSPECIFIED. */
 private const val AV_UNSPECIFIED = 2
+
+/** The [Disposition] of the C layer's `KC_DISPOSITION_*` bits, one spelling for every backend (#460). */
+internal fun dispositionOf(bits: Int): Disposition {
+    fun has(bit: Int) = bits and (1 shl bit) != 0
+    return Disposition(
+        default = has(0),
+        forced = has(1),
+        hearingImpaired = has(2),
+        visualImpaired = has(3),
+        attachedPicture = has(4),
+        descriptions = has(5),
+        comment = has(6),
+        original = has(7),
+        dub = has(8),
+        cleanEffects = has(9),
+        karaoke = has(10),
+        lyrics = has(11),
+        dependent = has(12),
+        captions = has(13),
+        metadata = has(14),
+        timedThumbnails = has(15),
+        stillImage = has(16),
+        nonDiegetic = has(17),
+        multilayer = has(18),
+    )
+}

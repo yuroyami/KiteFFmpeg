@@ -108,13 +108,6 @@ import ffmpeg.ffkmp_stream_disposition
 import ffmpeg.ffkmp_stream_mirrored
 import ffmpeg.ffkmp_stream_rotation_degrees
 import ffmpeg.ffkmp_stream_start_time
-import ffmpeg.ffkmp_disposition_attached_pic
-import ffmpeg.ffkmp_disposition_comment
-import ffmpeg.ffkmp_disposition_descriptions
-import ffmpeg.ffkmp_disposition_default
-import ffmpeg.ffkmp_disposition_forced
-import ffmpeg.ffkmp_disposition_hearing_impaired
-import ffmpeg.ffkmp_disposition_visual_impaired
 import ffmpeg.ffkmp_stream_time_base
 import ffmpeg.ffkmp_dict_entry_key
 import ffmpeg.ffkmp_dict_entry_value
@@ -1576,7 +1569,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             channelLayoutMask = ffkmp_codecpar_ch_layout_mask(par).takeIf { it != 0L },
         ) else null,
         metadata = readMetadata(ffkmp_stream_metadata(s)),
-        disposition = readDisposition(ffkmp_stream_disposition(s)),
+        disposition = dispositionOf(ffkmp_stream_disposition(s)),
         rotationDegrees = ffkmp_stream_rotation_degrees(s),
         startTimeMicros = ffkmp_stream_start_time(s)
             .takeIf { it != Long.MIN_VALUE }
@@ -1634,16 +1627,6 @@ private fun readExportedBytes(ctx: CPointer<kc_fmt_ctx>, name: String): ByteArra
     check(copied == size) { "An exported demuxer option changed while it was being copied" }
     return bytes
 }
-
-private fun readDisposition(flags: Int): Disposition = Disposition(
-    default = flags and ffkmp_disposition_default() != 0,
-    forced = flags and ffkmp_disposition_forced() != 0,
-    hearingImpaired = flags and ffkmp_disposition_hearing_impaired() != 0,
-    visualImpaired = flags and ffkmp_disposition_visual_impaired() != 0,
-    attachedPicture = flags and ffkmp_disposition_attached_pic() != 0,
-    descriptions = flags and ffkmp_disposition_descriptions() != 0,
-    comment = flags and ffkmp_disposition_comment() != 0,
-)
 
 /** Call [block] with two IntVar out-params, return the resulting [Rational]. */
 private inline fun readRational(block: (CPointer<IntVar>, CPointer<IntVar>) -> Unit): Rational = memScoped {

@@ -11,13 +11,6 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decoder_open2
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_content_light
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_mastering_display
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_alloc
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_attached_pic
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_comment
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_descriptions
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_default
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_forced
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_hearing_impaired
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_disposition_visual_impaired
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_from_par
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_open
@@ -1096,17 +1089,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
         },
         rotationDegrees = ffkmp_stream_rotation_degrees(m, native),
         mirrored = ffkmp_stream_mirrored(m, native) != 0,
-        disposition = ffkmp_stream_disposition(m, native).let { flags ->
-            Disposition(
-                default = flags and ffkmp_disposition_default(m) != 0,
-                forced = flags and ffkmp_disposition_forced(m) != 0,
-                hearingImpaired = flags and ffkmp_disposition_hearing_impaired(m) != 0,
-                visualImpaired = flags and ffkmp_disposition_visual_impaired(m) != 0,
-                attachedPicture = flags and ffkmp_disposition_attached_pic(m) != 0,
-                descriptions = flags and ffkmp_disposition_descriptions(m) != 0,
-                comment = flags and ffkmp_disposition_comment(m) != 0,
-            )
-        },
+        disposition = dispositionOf(ffkmp_stream_disposition(m, native)),
         metadata = readMetadata(m, ffkmp_stream_metadata(m, native)),
         startTimeMicros = ffkmp_stream_start_time(m, native)
             .takeIf { it != Long.MIN_VALUE }

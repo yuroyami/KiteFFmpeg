@@ -29,6 +29,71 @@ internal class DispositionContractTest {
         const val SRT_SHA256 = "695b4ad8b5b232f966d772e46b76946f1150c8eba0f9ac7939fdd2627ad613ca"
     }
 
+    /**
+     * Makes a file with one stream for each of [flags], reads the dispositions back and compares each
+     * with the flags beside it. The source goes to [then]. Nothing runs where there is no `ffmpeg`.
+     */
+    private fun assertFlagsAreRead(
+        extension: String,
+        codec: List<String>,
+        flags: List<Pair<String, Disposition>>,
+        subtitles: Boolean = false,
+        then: (MediaSource) -> Unit = {},
+    ) {
+        val inputs = if (subtitles) {
+            listOf("-i", materializeContractMedia(SRT, SRT_SHA256).also(paths::add))
+        } else {
+            listOf("-f", "lavfi", "-i", "sine=frequency=440:duration=1")
+        }
+        val output = contractOutputPath(extension).also(paths::add)
+        val written = MediaOracle.generate(
+            inputs + flags.flatMap { listOf("-map", "0") } + codec +
+                flags.flatMapIndexed { index, (name, _) -> listOf("-disposition:$index", name) },
+            output,
+        )
+        if (!written) {
+            println("disposition contract degraded: no ffmpeg on this platform to write the fixture")
+            return
+        }
+        MediaSource.open(output).use { source ->
+            assertEquals(flags.map { it.second }, source.streams.map { it.disposition }, "$extension of ${flags.map { it.first }}")
+            then(source)
+        }
+    }
+
+    /** The issue's file: the first track has no speech in it, so the film is the second one (#460). */
+    @Test
+    fun musicAndEffectsWithoutSpeechIsReadAndNeverAutoPicked() = assertFlagsAreRead(
+        "ts", listOf("-c:a", "ac3", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=eng"),
+        listOf("clean_effects" to Disposition(cleanEffects = true), "0" to Disposition()),
+    ) { source -> assertEquals(1, source.primaryAudio?.index) }
+
+    @Test
+    fun matroskaFlagsOfASoundAreRead() = assertFlagsAreRead(
+        "mkv", listOf("-c:a", "flac"),
+        listOf(
+            "original" to Disposition(original = true),
+            "dub" to Disposition(dub = true),
+            "default" to Disposition(default = true),
+            "forced" to Disposition(forced = true),
+            "hearing_impaired" to Disposition(hearingImpaired = true),
+            "visual_impaired" to Disposition(visualImpaired = true),
+            "comment" to Disposition(comment = true),
+        ),
+    )
+
+    @Test
+    fun theKindOfAWebvttTrackIsRead() = assertFlagsAreRead(
+        "webm", listOf("-c:s", "webvtt"),
+        listOf(
+            "captions" to Disposition(captions = true),
+            "descriptions" to Disposition(descriptions = true),
+            "metadata" to Disposition(metadata = true),
+            "0" to Disposition(),
+        ),
+        subtitles = true,
+    )
+
     @Test
     fun descriptiveAndCommentaryStreamsAreReadAndNeverAutoPicked() {
         val subtitles = materializeContractMedia(SRT, SRT_SHA256).also(paths::add)

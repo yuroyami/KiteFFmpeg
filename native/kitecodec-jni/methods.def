@@ -63,13 +63,6 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeSampleFormatName","(
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeSampleFormatValue","(Ljava/lang/String;)I", kj_abi_sample_format_value)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeSeekFlagBackward","()I",                    kj_abi_seek_flag_backward)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeSeekFlagAny",     "()I",                    kj_abi_seek_flag_any)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionDefault","()I",                 kj_abi_disposition_default)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionForced","()I",                  kj_abi_disposition_forced)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionHearingImpaired","()I",         kj_abi_disposition_hearing)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionVisualImpaired","()I",          kj_abi_disposition_visual)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionAttachedPic","()I",             kj_abi_disposition_attached)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionDescriptions","()I",            kj_abi_disposition_descriptions)
-KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeDispositionComment","()I",                 kj_abi_disposition_comment)
 
 // ── packet (kj_packet.c) ─ COMPLETE ─────────────────────────────────────────────────────────
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketAlloc",      "()J",                    kj_packet_alloc)

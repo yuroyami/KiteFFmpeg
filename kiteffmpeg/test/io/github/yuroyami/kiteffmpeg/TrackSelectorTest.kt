@@ -60,6 +60,17 @@ class TrackSelectorTest {
     }
 
     @Test
+    fun soundWithoutSpeechAndSoundThatIsOnlyAPartNeverBeatAnOrdinarySibling() {
+        val ordinary = stream(9, MediaType.Audio)
+        val special = listOf(Disposition(cleanEffects = true), Disposition(karaoke = true), Disposition(dependent = true))
+        for (disposition in special) {
+            val first = stream(1, MediaType.Audio, disposition = disposition)
+            assertEquals(ordinary, TrackSelector.Default.selectAudio(listOf(first, ordinary)), "$disposition")
+            assertEquals(first, TrackSelector.Default.selectAudio(listOf(first)), "$disposition")
+        }
+    }
+
+    @Test
     fun aSpecialStreamIsStillPickedWhenItIsTheOnlyAudio() {
         val commentary = stream(1, MediaType.Audio, disposition = Disposition(comment = true))
         assertEquals(commentary, TrackSelector.Default.selectAudio(listOf(stream(0, MediaType.Video), commentary)))

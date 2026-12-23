@@ -31,13 +31,6 @@ internal object Internals {
     private external fun nativeSampleFormatValue(name: String): Int
     private external fun nativeSeekFlagBackward(): Int
     private external fun nativeSeekFlagAny(): Int
-    private external fun nativeDispositionDefault(): Int
-    private external fun nativeDispositionForced(): Int
-    private external fun nativeDispositionHearingImpaired(): Int
-    private external fun nativeDispositionVisualImpaired(): Int
-    private external fun nativeDispositionAttachedPic(): Int
-    private external fun nativeDispositionDescriptions(): Int
-    private external fun nativeDispositionComment(): Int
 
     private external fun nativePacketAlloc(): Long
     private external fun nativePacketFree(token: Long)
@@ -382,13 +375,6 @@ internal object Internals {
     internal val mediaTypeAttachment: Int by constant { nativeMediaTypeAttachment() }
     internal val seekFlagBackward: Int by constant { nativeSeekFlagBackward() }
     internal val seekFlagAny: Int by constant { nativeSeekFlagAny() }
-    internal val dispositionDefault: Int by constant { nativeDispositionDefault() }
-    internal val dispositionForced: Int by constant { nativeDispositionForced() }
-    internal val dispositionHearingImpaired: Int by constant { nativeDispositionHearingImpaired() }
-    internal val dispositionVisualImpaired: Int by constant { nativeDispositionVisualImpaired() }
-    internal val dispositionAttachedPic: Int by constant { nativeDispositionAttachedPic() }
-    internal val dispositionDescriptions: Int by constant { nativeDispositionDescriptions() }
-    internal val dispositionComment: Int by constant { nativeDispositionComment() }
 
     internal fun requireCompatible() {
         val state = initialization

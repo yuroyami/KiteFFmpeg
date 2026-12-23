@@ -390,20 +390,6 @@ JNIEXPORT jint JNICALL kj_abi_seek_flag_backward(JNIEnv *env, jclass cls)
 { (void)env; (void)cls; return (jint)ffkmp_avseek_flag_backward(); }
 JNIEXPORT jint JNICALL kj_abi_seek_flag_any(JNIEnv *env, jclass cls)
 { (void)env; (void)cls; return (jint)ffkmp_avseek_flag_any(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_default(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_default(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_forced(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_forced(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_hearing(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_hearing_impaired(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_visual(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_visual_impaired(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_attached(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_attached_pic(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_descriptions(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_descriptions(); }
-JNIEXPORT jint JNICALL kj_abi_disposition_comment(JNIEnv *env, jclass cls)
-{ (void)env; (void)cls; return (jint)ffkmp_disposition_comment(); }
 
 /* Every component of one KC_COMPONENT_* kind the linked FFmpeg contains, newline separated. */
 JNIEXPORT jstring JNICALL kj_component_names(JNIEnv *env, jclass cls, jint kind)

@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 6.18
+# abi-version 7.0
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -100,13 +100,6 @@ KC_API int ffkmp_codecpar_video_delay(const kc_codec_par *p);
 KC_API int ffkmp_codecpar_width(kc_codec_par *p);
 KC_API int ffkmp_component_names(int kind, char *buf, int cap);
 KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int cap);
-KC_API int ffkmp_disposition_attached_pic(void);
-KC_API int ffkmp_disposition_comment(void);
-KC_API int ffkmp_disposition_default(void);
-KC_API int ffkmp_disposition_descriptions(void);
-KC_API int ffkmp_disposition_forced(void);
-KC_API int ffkmp_disposition_hearing_impaired(void);
-KC_API int ffkmp_disposition_visual_impaired(void);
 KC_API int ffkmp_filter_exists(const char *name);
 KC_API int ffkmp_fmt_add_chapter(kc_fmt_ctx *ctx, int64_t id, int64_t start_us, int64_t end_us, const char *const *keys, const char *const *values, int n);
 KC_API int ffkmp_fmt_alloc_output2(kc_fmt_ctx **out, const char *path, const char *format);

@@ -83,7 +83,9 @@ class KiteFFmpegWebTest {
     /** A module of another C layout is refused before any struct is read at the wrong offsets (#265). */
     @Test
     fun attachRefusesAModuleBuiltWithAnotherCLayout() {
-        for (packed in listOf((C_ABI_MAJOR + 1) shl 16, (C_ABI_MAJOR shl 16) or ((C_ABI_MINOR - 1) shl 8))) {
+        // The first release of a major version has no older minor one.
+        val older = ((C_ABI_MAJOR shl 16) or ((C_ABI_MINOR - 1) shl 8)).takeIf { C_ABI_MINOR > 0 }
+        for (packed in listOfNotNull((C_ABI_MAJOR + 1) shl 16, (C_ABI_MAJOR - 1) shl 16, older)) {
             val module = fakeCodecModule()
             setFakeAbiVersion(module, packed)
             val failure = assertFailsWith<FFmpegException> { KiteFFmpegWeb.attach(module) }

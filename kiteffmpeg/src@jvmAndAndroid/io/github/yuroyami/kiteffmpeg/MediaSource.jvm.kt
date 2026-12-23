@@ -987,7 +987,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 channelLayoutMask = Internals.codecParChannelLayout(parameters).takeIf { it != 0L },
             ) else null,
             metadata = readMetadata(Internals.streamMetadata(stream)),
-            disposition = readDisposition(Internals.streamDisposition(stream)),
+            disposition = dispositionOf(Internals.streamDisposition(stream)),
             rotationDegrees = Internals.streamRotation(stream),
             startTimeMicros = Internals.streamStartTime(stream)
                 .takeIf { it != Long.MIN_VALUE }
@@ -1018,16 +1018,6 @@ private fun readVp9CodecInfo(parameters: Long): Vp9CodecInfo = Vp9CodecInfo(
     level = Vp9Level.fromCode(Internals.codecParLevel(parameters)),
     bitDepth = Vp9BitDepth.fromBits(Internals.codecParBitDepth(parameters)),
     chromaSubsampling = Vp9ChromaSubsampling.fromCode(Internals.codecParChromaSubsampling(parameters)),
-)
-
-private fun readDisposition(flags: Int): Disposition = Disposition(
-    default = flags and Internals.dispositionDefault != 0,
-    forced = flags and Internals.dispositionForced != 0,
-    hearingImpaired = flags and Internals.dispositionHearingImpaired != 0,
-    visualImpaired = flags and Internals.dispositionVisualImpaired != 0,
-    attachedPicture = flags and Internals.dispositionAttachedPic != 0,
-    descriptions = flags and Internals.dispositionDescriptions != 0,
-    comment = flags and Internals.dispositionComment != 0,
 )
 
 /**

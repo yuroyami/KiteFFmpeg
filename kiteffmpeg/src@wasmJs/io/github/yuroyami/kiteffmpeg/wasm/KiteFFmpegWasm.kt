@@ -19,8 +19,8 @@ import kotlin.js.JsAny
  */
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
-internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 18
+internal const val C_ABI_MAJOR: Int = 7
+internal const val C_ABI_MINOR: Int = 0
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -291,27 +291,6 @@ internal external fun ffkmp_component_names(module: JsAny, a0: Int, a1: Int, a2:
 
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_component_options(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_component_options(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_attached_pic(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_attached_pic(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_comment(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_comment(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_default(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_default(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_descriptions(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_descriptions(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_forced(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_forced(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_hearing_impaired(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_hearing_impaired(module: JsAny): Int
-
-@JsFun("(m) => { try { return m._ffkmp_disposition_visual_impaired(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_disposition_visual_impaired(module: JsAny): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_filter_exists(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_filter_exists(module: JsAny, a0: Int): Int

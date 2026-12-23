@@ -13,7 +13,9 @@ package io.github.yuroyami.kiteffmpeg
  *   only video is its cover art gets that picture, because a picture beats nothing.
  * - Audio: a stream for a special audience never beats an ordinary sibling. Special means audio
  *   description ([Disposition.descriptions] or [Disposition.visualImpaired]), commentary
- *   ([Disposition.comment]) or a hearing-impaired mix ([Disposition.hearingImpaired]). Among the
+ *   ([Disposition.comment]) or a hearing-impaired mix ([Disposition.hearingImpaired]). So does a
+ *   track that is not the whole sound: music and effects without speech ([Disposition.cleanEffects]),
+ *   karaoke ([Disposition.karaoke]) and a part of another stream ([Disposition.dependent]). Among the
  *   streams left, the best-ranked [preferredAudioLanguages] match wins, then among the streams of
  *   that language the closest one, then the stream the container marks [Disposition.default],
  *   then container order.
@@ -123,6 +125,6 @@ public data class TrackSelector(
     }
 }
 
-/** Audio description, commentary or a hearing-impaired mix: never picked over ordinary audio. */
+/** Sound for a special audience, sound without the speech, or a part of a sound: never picked over ordinary audio. */
 private val Disposition.isForSpecialAudience: Boolean
-    get() = descriptions || visualImpaired || comment || hearingImpaired
+    get() = descriptions || visualImpaired || comment || hearingImpaired || cleanEffects || karaoke || dependent

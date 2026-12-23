@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Transcoder.transcode` takes `passes = 2`, which measures the whole video first and then spends the bit
   rate where the pictures need it (#442). It works with `libvpx-vp9` and FFmpeg's own MPEG-4 encoder, and
   refuses an encoder that has no second pass before it writes anything.
+- `Disposition` has all the flags that FFmpeg knows (#460): `original`, `dub`, `cleanEffects`, `karaoke`,
+  `lyrics`, `dependent`, `captions`, `metadata`, `timedThumbnails`, `stillImage`, `nonDiegetic` and
+  `multilayer` are new. Before, a file that carried one of them read as an ordinary stream.
 
 ### Changed
 
@@ -335,6 +338,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A damaged stretch in an MPEG-TS or Ogg file no longer ends every read (#328). FFmpeg finds the next good
   packet after it, and a decode flow, a `PacketReader`, a remux and a transcode now go on there. What an
   Ogg file lost follows `MediaSource.corruptData`: counted by default, thrown with `CorruptData.Fail`.
+- `MediaSource.primaryAudio` and `TrackSelector` pass over a track of music and effects without speech, a
+  karaoke track and sound that is only a part of another stream, as they pass over commentary (#460).
 
 ## [0.8.0] - 2026-12-18
 

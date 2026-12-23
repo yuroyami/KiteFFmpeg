@@ -21,7 +21,9 @@ class JniAbiTest {
 
     @Test
     fun anOlderMinorAndAnotherMajorAreRefusedWithBothVersions() {
-        val others = listOf(JNI_ABI_MAJOR to JNI_ABI_MINOR - 1, JNI_ABI_MAJOR - 1 to JNI_ABI_MINOR, JNI_ABI_MAJOR + 1 to JNI_ABI_MINOR)
+        // The first release of a major version has no older minor one.
+        val older = (JNI_ABI_MAJOR to JNI_ABI_MINOR - 1).takeIf { JNI_ABI_MINOR > 0 }
+        val others = listOfNotNull(older, JNI_ABI_MAJOR - 1 to JNI_ABI_MINOR, JNI_ABI_MAJOR + 1 to JNI_ABI_MINOR)
         for ((major, minor) in others) {
             val text = assertNotNull(abiRefusal(packed(major, minor)), "$major.$minor was accepted")
             assertTrue("$major.$minor" in text, text)
