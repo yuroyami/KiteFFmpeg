@@ -25,6 +25,39 @@ MediaSource.open("input.mp4").use { source ->
 }   // demuxer freed automatically
 ```
 
+### Opening from a coroutine
+
+`open` blocks its thread, and a server that answers slowly keeps it blocked. `openIn` runs the open
+on `Dispatchers.IO`, or on the `dispatcher` you pass, and a cancel of the coroutine stops it. A
+source that arrives too late is closed for you.
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.openIn
+
+val source = MediaSource.openIn { interrupt -> MediaSource.open(url, emptyMap(), interrupt) }
+```
+
+Pass the `interrupt` on, or the cancel waits until the open ends by itself. The request belongs to
+this one open. Any overload of `open` works inside, also one with a `MediaByteSource`.
+
+`probe` reads what a file holds and closes it again, for a list of files. `probeIn` does that from
+a coroutine. The answer is a plain value, with the tracks, the metadata and the length, and it
+names the same main tracks as an open source does:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.probeIn
+
+val probe = MediaSource.probeIn { interrupt -> MediaSource.probe(url, interrupt = interrupt) }
+println("${probe.durationMicros} us, sound: ${probe.primaryAudio?.language}")
+```
+
+`durationOrigin` says whether the length is a guess, and `unusedOpenOptions` lists the options that
+nothing used. A `MediaByteSource` probes in the same way, and `AsyncMediaRuntime.probe` does it for
+an `AsyncMediaByteSource`.
+
+### Closing
+
 `close()` also closes a `PacketReader` that is still open on the source. Decoders, packets and frames
 live on, and you close each of them. While a decode flow is collecting, `close()` throws
 `IllegalStateException` and frees nothing: cancel the collection first.
@@ -203,8 +236,9 @@ failures retain the caller's exception as the cause of the demux error when FFmp
 failure. The opener decides which addresses are permitted and how transport, redirects, headers,
 timeouts and cancellation work. The backend does not make HTTP requests or bypass that policy.
 On an open `MediaSource`, an interrupt is observed at FFmpeg's checks, including between child
-reads; it cannot preempt a synchronous read that is already inside caller code. `OpenInterrupt`
-retains the web backend's checks before and after open. No other event-loop work can run on the
+reads. On the web nothing else runs while a read or an open runs, so no call can end it. On every
+other target `MediaByteSource.cancelRead()` and `MediaByteOpener.cancelOpen()` end a wait in the
+caller's code. `OpenInterrupt` retains the web backend's checks before and after open. No other event-loop work can run on the
 same Worker while its synchronous open or read is running.
 
 On a browser page, callbacks must answer from bytes already available. Each child keeps the

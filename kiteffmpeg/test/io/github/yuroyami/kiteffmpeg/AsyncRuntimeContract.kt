@@ -769,6 +769,19 @@ abstract class AsyncRuntimeContract {
         }
     }
 
+    /** What a library list reads about a file, which is what an open of it says (#452). */
+    @Test
+    fun aProbeSaysWhatAnOpenSaysAndClosesTheByteSource() = eachRuntime { name, runtime ->
+        val bytes = AsyncBytes(clip)
+        val probe = runtime.probe(bytes, options = mapOf("no_such_option" to "1"))
+        assertEquals(1, bytes.closes, "$name: a probe owns its byte source")
+        assertEquals(listOf("no_such_option"), probe.unusedOpenOptions, name)
+        val info = runtime.open(AsyncBytes(clip)).useAsync { it.info }
+        assertEquals(info.toProbe().copy(unusedOpenOptions = probe.unusedOpenOptions), probe, name)
+        assertEquals(info.durationOrigin, probe.durationOrigin, name)
+        assertEquals(info.streams, probe.streams, name)
+    }
+
     @Test
     fun oneByteSourceObjectServesOneOpen() = eachRuntime { name, runtime ->
         val bytes = AsyncBytes(clip)

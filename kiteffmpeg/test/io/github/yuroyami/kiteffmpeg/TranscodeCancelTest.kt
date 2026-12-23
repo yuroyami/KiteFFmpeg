@@ -63,11 +63,11 @@ class TranscodeCancelTest {
         val interrupt = OpenInterrupt()
         val started = CompletableDeferred<Unit>()
         val raised = CompletableDeferred<Unit>()
-        interrupt.bind {
+        interrupt.bind(OpenInterrupt.Target(raise = {
             raised.complete(Unit)
             val since = TimeSource.Monotonic.markNow()
             while (since.elapsedNow() < 200.milliseconds) Unit
-        }
+        }))
         val transcode = launch(InPlace) {
             runTranscode(Dispatchers.Default, onProgress, interrupt) {
                 started.complete(Unit)

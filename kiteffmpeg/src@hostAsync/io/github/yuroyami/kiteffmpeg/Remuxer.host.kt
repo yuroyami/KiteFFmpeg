@@ -1,8 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlin.coroutines.cancellation.CancellationException
 
 public actual object Remuxer {
@@ -140,7 +138,7 @@ public actual object Remuxer {
         require(startMicros >= 0 && endMicros > startMicros) { "Invalid trim window [$startMicros, $endMicros]" }
         if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
         var leftOut = emptyList<LeftOutStream>()
-        runTranscode(dispatcher ?: Dispatchers.IO, onProgress, input.interrupt) { publish ->
+        runTranscode(dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
             leftOut = remuxHere(input, output, streamIndices, startMicros, endMicros, metadata, publish)
         }
         if (onStreamLeftOut != null) leftOut.forEach(onStreamLeftOut)

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -28,7 +29,7 @@ import kotlin.coroutines.cancellation.CancellationException
 public suspend fun MediaSource.Companion.openIn(
     dispatcher: CoroutineDispatcher? = null,
     open: (OpenInterrupt) -> MediaSource,
-): MediaSource = withContext(dispatcher ?: blockingDispatcher) { open(OpenInterrupt()) }
+): MediaSource = runOpen(dispatcher ?: blockingDispatcher, open) { late -> late.close() }
 
 /**
  * [probe] from a coroutine, as [openIn] opens: it runs [probe] on [dispatcher] and stops it when the
@@ -47,7 +48,35 @@ public suspend fun MediaSource.Companion.openIn(
 public suspend fun MediaSource.Companion.probeIn(
     dispatcher: CoroutineDispatcher? = null,
     probe: (OpenInterrupt) -> MediaProbe,
-): MediaProbe = withContext(dispatcher ?: blockingDispatcher) { probe(OpenInterrupt()) }
+): MediaProbe = runOpen(dispatcher ?: blockingDispatcher, probe) {}
+
+/**
+ * Runs [work] on [dispatcher] with a request that the caller's cancel raises, and answers what it
+ * made. When the caller was cancelled meanwhile, what [work] made still goes to [release], once and
+ * before this throws.
+ */
+private suspend fun <T : Any> runOpen(
+    dispatcher: CoroutineDispatcher,
+    work: (OpenInterrupt) -> T,
+    release: (T) -> Unit,
+): T {
+    val request = OpenInterrupt()
+    var made: T? = null
+    try {
+        runTranscode<Nothing>(dispatcher, onProgress = null, interrupt = request) { made = work(request) }
+    } catch (failure: Throwable) {
+        made?.let { late ->
+            try {
+                // A close can wait too, for a server that is told goodbye.
+                withContext(NonCancellable + dispatcher) { release(late) }
+            } catch (closing: Throwable) {
+                failure.addSuppressed(closing)
+            }
+        }
+        throw failure
+    }
+    return checkNotNull(made)
+}
 
 /** Where a blocking call runs when its caller names no dispatcher. */
 internal expect val blockingDispatcher: CoroutineDispatcher

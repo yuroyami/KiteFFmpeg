@@ -170,7 +170,9 @@ or for 0.5.1 in `kiteffmpeg-wasm-js-0.5.1-web-async.zip`.
 
 ## Usage
 
-The calls below suspend, so run them from a coroutine. The
+`Remuxer`, `Transcoder` and the decode flows suspend, so run them from a coroutine. `MediaSource.open`
+does not suspend: it blocks its thread until the file or the server answers. From a coroutine, use
+`MediaSource.openIn`, which a cancel stops. The
 [documentation](https://yuroyami.github.io/KiteFFmpeg/) has one guide for each task.
 
 ### Convert, cut and copy

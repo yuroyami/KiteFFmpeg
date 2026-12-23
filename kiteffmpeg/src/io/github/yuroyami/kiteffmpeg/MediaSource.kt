@@ -401,6 +401,10 @@ public expect class MediaSource : AutoCloseable {
      * on this source, and it is safe at any time: a [close] waits for an interrupt in progress,
      * and an interrupt after close does nothing.
      *
+     * A source opened over a [MediaByteSource] also calls [MediaByteSource.cancelRead] on the
+     * calling thread, and [MediaByteOpener.cancelOpen] while its opener runs, so that a wait in the
+     * caller's own code ends too (#380).
+     *
      * On wasmJs the runtime is single threaded, so nothing can be blocked while this runs; the
      * flag is still set and later calls still fail fast.
      */
@@ -437,8 +441,8 @@ public expect class MediaSource : AutoCloseable {
      * [ReadState.Stopped], which is final.
      *
      * A source opened over a [MediaByteSource] also calls [MediaByteSource.cancelRead] on the
-     * calling thread, so that a read which waits for the network can return. On wasmJs the runtime
-     * has one thread, so nothing waits while this runs: the call only marks the next read.
+     * calling thread, so that a read which waits for the network can return, and
+     * [MediaByteOpener.cancelOpen] while its opener runs (#381). On wasmJs the runtime has one thread, so nothing waits while this runs: the call only marks the next read.
      */
     public fun cancelRead()
 

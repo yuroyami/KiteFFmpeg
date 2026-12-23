@@ -11,7 +11,7 @@ package io.github.yuroyami.kiteffmpeg
  * is how C tells a failure from a refusal, which is a null. The exception is parked first, so that
  * the error of a failed open can name it.
  */
-internal class JniByteOpener(private val opener: MediaByteOpener) {
+internal class JniByteOpener(private val waits: ByteWaits) {
 
     /** The exception the last failed [open] or nested read swallowed, kept for the error it causes. */
     @Volatile
@@ -21,7 +21,7 @@ internal class JniByteOpener(private val opener: MediaByteOpener) {
 
     /** Called from C. The JNI face of the bytes at [url], or null when the opener declines the address. */
     @Suppress("unused")
-    fun open(url: String): JniByteIo? = answer { opener.open(url) }
+    fun open(url: String): JniByteIo? = answer { opener -> opener.open(url) }
 
     /**
      * Called from C for a URL read in one byte range (#282). [length] is -1 when the range runs to
@@ -29,29 +29,22 @@ internal class JniByteOpener(private val opener: MediaByteOpener) {
      */
     @Suppress("unused")
     fun openRange(url: String, offset: Long, length: Long): JniByteIo? =
-        answer { opener.open(url, offset, length.takeIf { it >= 0 }) }
+        answer { opener -> opener.open(url, offset, length.takeIf { it >= 0 }) }
 
-    private inline fun answer(open: () -> MediaByteSource?): JniByteIo? {
+    private inline fun answer(open: (MediaByteOpener) -> MediaByteSource?): JniByteIo? {
         val source = try {
-            open()
+            waits.openNested(open)
         } catch (t: Throwable) {
             failure = t
             throw t
         }
-        source?.let(live::add)
-        return source?.let(::JniByteIo)
+        return source?.let { JniByteIo(it) }
     }
-
-    /** The sources [open] returned that FFmpeg has not closed yet. */
-    private val live = OpenByteSources()
-
-    /** Lets a read of each nested source that is open return (#284). */
-    fun cancelReads() = live.cancelReads()
 
     /** Called from C, once for each source [open] returned, when FFmpeg is done with it. Never throws. */
     @Suppress("unused")
     fun close(io: JniByteIo) {
-        live.remove(io.source)
+        waits.remove(io.source)
         io.takeFailure()?.let { failure = it }
         try {
             io.closeSource()

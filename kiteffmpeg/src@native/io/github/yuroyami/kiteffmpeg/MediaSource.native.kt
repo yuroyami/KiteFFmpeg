@@ -882,6 +882,8 @@ public actual class MediaSource internal constructor(
         synchronized(interruptLock) {
             if (contextLive) ffkmp_fmt_interrupt(ctx)
         }
+        // The flag first, so the read or the open that the byte source then lets go finds it (#380).
+        ioState?.waits?.cancel()
     }
 
     public actual val readState: ReadState
@@ -892,10 +894,7 @@ public actual class MediaSource internal constructor(
     public actual val recoversFromCancel: Boolean = recoversFromCancel(formatName, isSeekable, durationMicros)
 
     public actual fun cancelRead() {
-        if (recoversFromCancel) cutRead() else {
-            interrupt()
-            ioState?.cancelRead()
-        }
+        if (recoversFromCancel) cutRead() else interrupt()
     }
 
     /* The cut, whatever the demuxer (#284). The cell moves first, so the read the byte source
@@ -904,7 +903,11 @@ public actual class MediaSource internal constructor(
         synchronized(interruptLock) {
             if (contextLive) ffkmp_fmt_cut(ctx)
         }
-        ioState?.cancelRead()
+        ioState?.waits?.cancel()
+    }
+
+    init {
+        ioState?.waits?.opened { readState != ReadState.Ready }
     }
 
     /** What [releaseAtClose] registered, run after [close] frees the context. */
@@ -934,6 +937,7 @@ public actual class MediaSource internal constructor(
             closed = true
         }
         synchronized(interruptLock) { contextLive = false }
+        ioState?.waits?.close()
         failures.run {
             memScoped {
                 val pp = alloc<CPointerVar<kc_fmt_ctx>>()
@@ -980,9 +984,10 @@ public actual class MediaSource internal constructor(
         ): MediaSource = openOwning(io) { handOver ->
             requireCompatibleFFmpeg()
             refuseSeekBreakingOptions(options)
-            openUnder(interrupt, ::newInterruptCell, { ffkmp_interrupt_raise(it) }, ::freeInterruptCell) { cell ->
+            val waits = ByteWaits(io, nestedOpener) { interrupt?.isInterrupted == true }
+            openUnder(interrupt, ::newInterruptCell, { ffkmp_interrupt_raise(it) }, ::freeInterruptCell, waits) { cell ->
                 val all = byteSourceOpenOptions(options, nestedOpener)
-                withLoggedReason { openMediaSourceIo(handOver(), all, cell, url, mimeType, nestedOpener) }
+                withLoggedReason { openMediaSourceIo(handOver(), all, cell, url, mimeType, nestedOpener != null, waits) }
             }
         }
 
@@ -1212,6 +1217,8 @@ internal class ByteSourceState(
     val nested: NestedOpenerState? = null,
     /** A nested source's [MediaByteSource.location] in UTF-8, read as it opened, or null. */
     val location: ByteArray? = null,
+    /** What a cut or a stop of a top-level open calls. Null for a nested source, which its parent's covers. */
+    val waits: ByteWaits? = null,
 ) {
     var position: Long = 0
     val scratch = ByteArray(64 * 1024)
@@ -1231,12 +1238,6 @@ internal class ByteSourceState(
         failure = null
         nested?.takeFailure()
     }
-
-    /** Lets a read that waits return: this source's, and every nested source's open now (#284). */
-    fun cancelRead() {
-        io.cancelReadQuietly()
-        nested?.live?.cancelReads()
-    }
 }
 
 /**
@@ -1244,7 +1245,7 @@ internal class ByteSourceState(
  * the caller's [opener] returns gets a [ByteSourceState] of its own, read by the same trampolines
  * as the top-level source.
  */
-internal class NestedOpenerState(val opener: MediaByteOpener) {
+internal class NestedOpenerState(val waits: ByteWaits) {
     /** The exception the last failed open or nested read swallowed, kept for the error it causes. */
     var failure: Throwable? = null
 
@@ -1252,9 +1253,6 @@ internal class NestedOpenerState(val opener: MediaByteOpener) {
     val closeFailures = mutableListOf<Throwable>()
 
     fun takeFailure(): Throwable? = failure.also { failure = null }
-
-    /** The sources the opener returned that FFmpeg has not closed yet. */
-    val live = OpenByteSources()
 }
 
 /* The C-callable trampolines. Non-capturing by staticCFunction's rule: all state arrives
@@ -1367,21 +1365,23 @@ private inline fun answerNested(
     val nested = opaque!!.asStableRef<NestedOpenerState>().get()
     var io: MediaByteSource? = null
     return try {
-        io = open(nested.opener) ?: return -3
+        io = nested.waits.openNested(open) ?: return -3
         val total = io.size ?: -1L
         val canSeek = io.seekable
         // Read once, here, and a getter that throws fails the address like a failed open, because
         // resolving its playlist against the address it was asked for would be wrong.
         val location = io.openedLocation()?.encodeToByteArray()
         source!!.pointed.value = StableRef.create(ByteSourceState(io, location = location)).asCPointer()
-        nested.live.add(io)
         size!!.pointed.value = total
         seekable!!.pointed.value = if (canSeek) 1 else 0
         0
     } catch (failure: Throwable) {
         nested.failure = failure
         // A source the opener returned but this could not hand over is still the caller's to close.
-        io?.let { opened -> runCatching { opened.close() }.exceptionOrNull()?.let { nested.closeFailures += it } }
+        io?.let { opened ->
+            nested.waits.remove(opened)
+            runCatching { opened.close() }.exceptionOrNull()?.let { nested.closeFailures += it }
+        }
         -2
     }
 }
@@ -1403,7 +1403,7 @@ private val nestedClose = staticCFunction { opaque: COpaquePointer?, source: COp
     val ref = source!!.asStableRef<ByteSourceState>()
     val state = ref.get()
     ref.dispose()
-    nested.live.remove(state.io)
+    nested.waits.remove(state.io)
     state.failure?.let { nested.failure = it }
     try {
         state.io.close()
@@ -1418,13 +1418,15 @@ internal fun openMediaSourceIo(
     interrupt: CPointer<kc_interrupt>? = null,
     url: String? = null,
     mimeType: String? = null,
-    nestedOpener: MediaByteOpener? = null,
+    hasOpener: Boolean = false,
+    waits: ByteWaits = ByteWaits(io),
 ): MediaSource {
-    val nested = nestedOpener?.let(::NestedOpenerState)
+    val nested = if (hasOpener) NestedOpenerState(waits) else null
     val nestedRef = nested?.let { StableRef.create(it) }
-    val state = ByteSourceState(io, nested)
+    val state = ByteSourceState(io, nested, waits = waits)
     val stableRef = StableRef.create(state)
     val cleanup: () -> Unit = {
+        waits.close()
         // Disposed first, so a throwing close cannot keep the references alive.
         stableRef.dispose()
         nestedRef?.dispose()

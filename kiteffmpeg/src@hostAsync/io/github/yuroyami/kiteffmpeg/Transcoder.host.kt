@@ -1,8 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlin.coroutines.cancellation.CancellationException
 
 public actual object Transcoder {
@@ -262,7 +260,7 @@ public actual object Transcoder {
         // The FFmpeg identity gate. First statement of the entry point.
         requireCompatibleFFmpeg()
         request.validate()
-        runTranscode(dispatcher ?: Dispatchers.IO, onProgress, input.interrupt) { publish ->
+        runTranscode(dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
             transcodeHere(input, output, request, publish)
         }
     }

@@ -244,7 +244,7 @@ internal class AsyncInput(val root: ProviderLease, val opener: AsyncMediaByteOpe
     var reader: AsyncHandle? = null
 
     /** The caller's interrupt request and what it runs, until the input closes. */
-    var bound: Pair<OpenInterrupt, () -> Unit>? = null
+    var bound: Pair<OpenInterrupt, OpenInterrupt.Target>? = null
 
     val isStopped: Boolean get() = stopped.isCompleted
 
@@ -635,7 +635,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             lease.location = io.openedLocation()
             if (interrupt != null) {
                 if (interrupt.isInterrupted) throw interruptedOpen("before it started")
-                val target: () -> Unit = { stop(input) }
+                val target = OpenInterrupt.Target(raise = { stop(input) })
                 input.bound = interrupt to target
                 interrupt.bind(target)
             }

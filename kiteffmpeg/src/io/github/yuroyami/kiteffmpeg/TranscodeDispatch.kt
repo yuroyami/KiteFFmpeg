@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the blocking [work] of a transcode or a remux on [dispatcher], and hands every progress
+ * Runs the blocking [work] of a transcode, a remux or an open on [dispatcher], and hands every progress
  * report [P] the work publishes to [onProgress] in the caller's own coroutine context.
  *
  * The reports travel through a conflated channel, so a busy caller gets the newest one, and the
@@ -86,7 +86,7 @@ private suspend inline fun CoroutineScope.cancelWins(block: () -> Unit) {
         block()
     } catch (failure: Throwable) {
         if (failure !is CancellationException && !(isActive && currentCoroutineContext().isActive)) {
-            throw CancellationException("the transcode was cancelled", failure)
+            throw CancellationException("the call was cancelled", failure)
         }
         throw failure
     }

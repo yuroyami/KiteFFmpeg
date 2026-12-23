@@ -16,6 +16,8 @@ internal class JniByteIo(
     private val io: MediaByteSource,
     /** The nested opener of a top-level open, whose failures this reports too. Null for a nested source. */
     private val nested: JniByteOpener? = null,
+    /** What a cut or a stop of a top-level open calls. Null for a nested source, which its parent's covers. */
+    private val waits: ByteWaits? = null,
 ) {
 
     private var position = 0L
@@ -135,10 +137,19 @@ internal class JniByteIo(
     /** The swallowed exception, once. */
     fun takeFailure(): Throwable? = failure.also { failure = null }
 
-    /** Lets a read that waits return: this source's, and every nested source's open now (#284). */
-    fun cancelRead() {
-        io.cancelReadQuietly()
-        nested?.cancelReads()
+    /** Ends a wait in the caller's code: this source's read, a nested source's, or an open of the opener. */
+    fun cancelWaits() {
+        waits?.cancel()
+    }
+
+    /** The open returned a source, whose state [isCut] reads. */
+    fun opened(isCut: () -> Boolean) {
+        waits?.opened(isCut)
+    }
+
+    /** The source closes, so no later [cancelWaits] calls the caller's code. */
+    fun closing() {
+        waits?.close()
     }
 
     /**
@@ -146,6 +157,7 @@ internal class JniByteIo(
      * close is reported here too, because FFmpeg closed it where no caller could hear it.
      */
     fun closeSource() {
+        closing()
         var primary: Throwable? = null
         try {
             io.close()

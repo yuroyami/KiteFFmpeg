@@ -59,6 +59,15 @@ return soon. The read it cuts may throw or return what it has. FFmpeg uses none 
 and moves the cursor back with `seek` before the next read. The default does nothing, and the
 read then ends when its bytes arrive.
 
+A `MediaByteOpener` that waits for an address, such as the next segment of an HLS playlist, gets
+`MediaByteOpener.cancelOpen()` in the same way. It runs only while an `open` runs. Override it to
+make that `open` return soon: throw, answer null, or return the source after all. FFmpeg uses
+none of the three answers.
+
+`MediaSource.interrupt()`, an `OpenInterrupt` and a cancelled `openIn`, `probeIn`,
+`Transcoder.transcode` or `Remuxer.remux` make the same two calls, for a stop that is for good.
+After the source is closed, neither member is called again.
+
 An `AsyncMediaByteSource` needs no extra member. The runtime cancels the coroutine of the read in
 flight, and keeps the source open. The next call is a `seek`.
 

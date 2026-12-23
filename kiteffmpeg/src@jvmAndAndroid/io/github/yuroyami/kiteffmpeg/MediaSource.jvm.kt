@@ -641,6 +641,8 @@ public actual class MediaSource internal constructor(
         synchronized(interruptLock) {
             if (interruptToken != 0L) Internals.fmtInterrupt(interruptToken)
         }
+        // The flag first, so the read or the open that the byte source then lets go finds it (#380).
+        jniIo?.cancelWaits()
     }
 
     public actual val readState: ReadState
@@ -651,10 +653,7 @@ public actual class MediaSource internal constructor(
     public actual val recoversFromCancel: Boolean = recoversFromCancel(formatName, isSeekable, durationMicros)
 
     public actual fun cancelRead() {
-        if (recoversFromCancel) cutRead() else {
-            interrupt()
-            jniIo?.cancelRead()
-        }
+        if (recoversFromCancel) cutRead() else interrupt()
     }
 
     /* The cut, whatever the demuxer (#284). The cell moves first, so the read the byte source
@@ -663,7 +662,11 @@ public actual class MediaSource internal constructor(
         synchronized(interruptLock) {
             if (interruptToken != 0L) Internals.fmtCut(interruptToken)
         }
-        jniIo?.cancelRead()
+        jniIo?.cancelWaits()
+    }
+
+    init {
+        jniIo?.opened { readState != ReadState.Ready }
     }
 
     /** What [releaseAtClose] registered, run after [close] frees the context. */
@@ -692,6 +695,7 @@ public actual class MediaSource internal constructor(
             formatToken.also { formatToken = 0L }
         }
         synchronized(interruptLock) { interruptToken = 0L }
+        jniIo?.closing()
         if (jniIo != null) {
             failures.run { Internals.fmtCloseInputIo(context) }
             failures.run { jniIo.closeSource() }
@@ -733,9 +737,10 @@ public actual class MediaSource internal constructor(
         ): MediaSource = openOwning(io) { handOver ->
             Internals.requireCompatible()
             refuseSeekBreakingOptions(options)
-            openUnder(interrupt, Internals::interruptNew, { Internals.interruptRaise(it) }, { Internals.interruptFree(it) }) { cell ->
+            val waits = ByteWaits(io, nestedOpener) { interrupt?.isInterrupted == true }
+            openUnder(interrupt, Internals::interruptNew, { Internals.interruptRaise(it) }, { Internals.interruptFree(it) }, waits) { cell ->
                 val all = byteSourceOpenOptions(options, nestedOpener)
-                withLoggedReason { openMediaSourceIo(handOver(), all, cell ?: 0L, url, mimeType, nestedOpener) }
+                withLoggedReason { openMediaSourceIo(handOver(), all, cell ?: 0L, url, mimeType, nestedOpener != null, waits) }
             }
         }
 
@@ -890,13 +895,14 @@ private fun assembleMediaSource(
 private fun openMediaSourceIo(
     io: MediaByteSource,
     options: Map<String, String>,
-    interruptToken: Long = 0L,
-    url: String? = null,
-    mimeType: String? = null,
-    nestedOpener: MediaByteOpener? = null,
+    interruptToken: Long,
+    url: String?,
+    mimeType: String?,
+    hasOpener: Boolean,
+    waits: ByteWaits,
 ): MediaSource {
-    val nested = nestedOpener?.let(::JniByteOpener)
-    val adapter = JniByteIo(io, nested)
+    val nested = if (hasOpener) JniByteOpener(waits) else null
+    val adapter = JniByteIo(io, nested, waits)
     val unusedKeys = arrayOfNulls<String>(1)
     // Ownership of the byte source transfers here, at the adapter, so the open ITSELF has to sit
     // inside a scope that closes it. A throw from fmtOpenInputIo escaped before the try below

@@ -12,6 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
   languages (#370). `Transcoder` copies them from the source when they are null.
+- `MediaSource.openIn { }` and `MediaSource.probeIn { }` open and probe from a coroutine (#390). The work
+  runs on `Dispatchers.IO` or on your own dispatcher, a cancel stops it, and a source that arrives after
+  the cancel is closed.
+- `MediaByteOpener.cancelOpen()` ends an `open` that waits, as `MediaByteSource.cancelRead()` does for a
+  read (#381). The default does nothing.
+- `MediaSource.probe` takes an `OpenInterrupt`, and for a byte source also `url`, `mimeType` and
+  `nestedOpener`, so a probe of a silent server can end and an HLS playlist can be probed (#452).
+  `AsyncMediaRuntime.probe` probes an `AsyncMediaByteSource`. `MediaProbe` has `durationOrigin` and
+  `unusedOpenOptions`.
 - `MediaSink.addCopyStream` takes `atMicros`, where the start of the source lies in the output (#356).
 - `MediaSink.discard()` gives an output up (#402): it drains no encoder and writes no trailer, so it
   returns sooner than `close()`. An output that holds nothing yet stays as it was.
@@ -203,6 +212,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again keeps its language, title, disposition and field order.
 - `StreamInfo.title` answers the title of an MP4 or MOV track, and a copy into Matroska keeps it for every
   other program (#430). FFmpeg reads it back under the key `name`, which `metadata` still holds.
+- A stop reaches a byte source that waits (#380, #381). `MediaSource.interrupt`, an `OpenInterrupt` and a
+  cancelled `Transcoder.transcode` now call `MediaByteSource.cancelRead`, which only
+  `MediaSource.cancelRead` did, and each of them calls the new `MediaByteOpener.cancelOpen` when FFmpeg
+  waits for the next HLS segment. Before, they returned after the byte source had its bytes. None of them
+  calls a byte source that is closed.
+- `MediaProbe.primaryVideo` and `primaryAudio` name the same tracks as the opened source (#452). A file
+  whose first sound track is a commentary gave the commentary.
 - The progress of a transcode counts the input, so it is right when a filter changes the speed (#438). With
   `setpts=2*PTS` it said 1.0 after half of the work, with `setpts=0.5*PTS` it ended at 0.5, and
   with sound longer than the picture a little below 1.0. The last report now always holds 1.0.

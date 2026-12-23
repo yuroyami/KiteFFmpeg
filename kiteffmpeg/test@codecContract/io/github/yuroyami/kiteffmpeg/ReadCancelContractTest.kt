@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -10,11 +12,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A read cut short with [MediaSource.cancelRead] leaves the source able to read again after a seek
@@ -38,11 +43,12 @@ class ReadCancelContractTest {
 
         fun arm() { armed.value = true }
 
-        fun beforeRead() {
-            if (armed.value && fired.compareAndSet(expect = false, update = true)) {
-                blocked.complete(Unit)
-                runBlocking { withTimeoutOrNull(10_000) { release.await() } }
-            }
+        /** Waits when it is the first call after [arm], and says whether it was. */
+        fun beforeRead(): Boolean {
+            if (!armed.value || !fired.compareAndSet(expect = false, update = true)) return false
+            blocked.complete(Unit)
+            runBlocking { withTimeoutOrNull(10_000) { release.await() } }
+            return true
         }
 
         fun cancel() {
@@ -82,8 +88,21 @@ class ReadCancelContractTest {
         override fun close() {}
     }
 
-    private class Opener(private val files: Map<String, ByteArray>, private val trap: Trap?) : MediaByteOpener {
-        override fun open(url: String): MediaByteSource? = files[url]?.let { MemorySource(it, trap) }
+    /** Once [trapsOpens], the trap holds the next open rather than a read of what it returns. */
+    private class Opener(
+        private val files: Map<String, ByteArray>,
+        private val trap: Trap?,
+        private val trapsOpens: Boolean = false,
+        private val answersACut: Boolean = false,
+    ) : MediaByteOpener {
+        override fun open(url: String): MediaByteSource? {
+            if (trapsOpens && trap != null && trap.beforeRead() && !answersACut) return null
+            return files[url]?.let { MemorySource(it, trap.takeUnless { trapsOpens }) }
+        }
+
+        override fun cancelOpen() {
+            if (trapsOpens) trap?.cancel()
+        }
     }
 
     /** One packet as the comparison sees it. */
@@ -204,6 +223,136 @@ class ReadCancelContractTest {
         assertTrue(run.cancels >= 1, "cancelRead must reach the byte source")
         assertEquals(plainRun(media, run.readBefore, media.seekMicros, 30), run.after)
     }
+
+    /** The request for the next segment is a wait too, and the cut has to reach it (#381). */
+    @Test
+    fun aCancelReachesAnOpenerThatWaitsAndTheSourceReadsOn() {
+        val media = CancelMedia.hls()
+        for (answersACut in listOf(false, true)) {
+            val trap = Trap()
+            val opener = Opener(media.files, trap, trapsOpens = true, answersACut = answersACut)
+            openHls(media, opener).use { source ->
+                source.openPacketReader(source.streams).use { reader ->
+                    val before = reader.readSeen(8).size
+                    trap.arm()
+                    val (error, tookMillis) = failureOfReadsCutBy(source, reader, trap) { cancelRead() }
+                    assertIs<FFmpegError.ReadCancelled>(error)
+                    assertTrue(tookMillis < 5_000, "the cut read returned after $tookMillis ms")
+                    assertEquals(1, trap.cancels.value, "the opener hears one cut")
+                    reader.seek(media.seekMicros)
+                    assertEquals(plainRun(media, before, media.seekMicros, 60), reader.readSeen(60))
+                    source.cancelRead()
+                    assertEquals(1, trap.cancels.value, "nothing opens now, so the opener hears nothing")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anInterruptReachesAnOpenerThatWaits() {
+        val media = CancelMedia.hls()
+        val trap = Trap()
+        openHls(media, Opener(media.files, trap, trapsOpens = true)).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                trap.arm()
+                val (error, tookMillis) = failureOfReadsCutBy(source, reader, trap) { interrupt() }
+                assertIs<FFmpegError.Interrupted>(error)
+                assertTrue(tookMillis < 5_000, "the read returned after $tookMillis ms")
+                assertEquals(1, trap.cancels.value)
+            }
+        }
+    }
+
+    /** Stopping for good reaches the byte source as the cut does (#380). */
+    @Test
+    fun anInterruptEndsAReadThatWaitsInTheByteSource() {
+        val trap = Trap()
+        assertNotNull(open(CancelMedia.wav(), trap)).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                trap.arm()
+                val (error, tookMillis) = failureOfReadsCutBy(source, reader, trap) { interrupt() }
+                assertIs<FFmpegError.Interrupted>(error)
+                assertTrue(tookMillis < 5_000, "the read returned after $tookMillis ms")
+                assertEquals(1, trap.cancels.value)
+            }
+        }
+    }
+
+    @Test
+    fun anOpenInterruptEndsAnOpenThatWaitsInTheByteSource() {
+        val trap = Trap().apply { arm() }
+        val request = OpenInterrupt()
+        val start = TimeSource.Monotonic.markNow()
+        val failure = runBlocking {
+            launch(Dispatchers.Default) {
+                trap.blocked.await()
+                request.interrupt()
+            }
+            assertFailsWith<FFmpegException> { MediaSource.open(MemorySource(CancelMedia.wav().bytes, trap), emptyMap(), request) }
+        }
+        assertIs<FFmpegError.Interrupted>(failure.error)
+        assertTrue(start.elapsedNow() < 5.seconds, "the open returned after ${start.elapsedNow()}")
+        assertEquals(1, trap.cancels.value)
+        assertEquals(0, request.boundCount)
+    }
+
+    /** The library closed the byte source, so no stop may call it again (#380). */
+    @Test
+    fun noStopReachesTheByteSourceOfAClosedSource() {
+        val trap = Trap()
+        val request = OpenInterrupt()
+        val source = MediaSource.open(MemorySource(CancelMedia.wav().bytes, trap), emptyMap(), request)
+        source.close()
+        source.cancelRead()
+        source.interrupt()
+        request.interrupt()
+        assertEquals(0, trap.cancels.value)
+    }
+
+    @Test
+    fun aCancelledTranscodeEndsAReadThatWaitsInTheByteSource() {
+        val trap = Trap()
+        val media = CancelMedia.mov().bytes
+        val nowhere = object : MediaByteSink {
+            override val seekable: Boolean get() = false
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {}
+            override fun seek(position: Long) {}
+            override fun close() {}
+        }
+        runBlocking {
+            trap.arm()
+            val job = launch(Dispatchers.Default) {
+                Transcoder.transcode(
+                    input = { MemorySource(media, trap) },
+                    output = nowhere,
+                    format = "matroska",
+                    spec = VideoEncoderSpec(codec = CodecId.Mpeg4, width = 320, height = 240, frameRate = Rational(30, 1)),
+                )
+            }
+            trap.blocked.await()
+            val start = TimeSource.Monotonic.markNow()
+            job.cancelAndJoin()
+            assertTrue(start.elapsedNow() < 5.seconds, "the cancel returned after ${start.elapsedNow()}")
+        }
+        assertTrue(trap.cancels.value >= 1, "the byte source never heard the cancel")
+    }
+
+    private fun openHls(media: CancelMedia.Input, opener: MediaByteOpener): MediaSource = MediaSource.open(
+        MemorySource(media.bytes), url = CancelMedia.PLAYLIST_URL, mimeType = CancelMedia.HLS_TYPE, nestedOpener = opener,
+    )
+
+    /** Reads until [cut], made once [trap] holds a call, ends the reads: the error, and how long after the cut it came. */
+    private fun failureOfReadsCutBy(source: MediaSource, reader: PacketReader, trap: Trap, cut: MediaSource.() -> Unit): Pair<FFmpegError, Long> =
+        runBlocking {
+            val canceller = async(Dispatchers.Default) {
+                trap.blocked.await()
+                TimeSource.Monotonic.markNow().also { source.cut() }
+            }
+            val failure = assertFailsWith<FFmpegException> {
+                while (true) (reader.read() ?: fail("the input ended before the cut")).close()
+            }
+            failure.error to canceller.await().elapsedNow().inWholeMilliseconds
+        }
 
     @Test
     fun aCancelWithNothingInFlightFailsTheNextReadUntilASeek() {
