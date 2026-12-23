@@ -133,6 +133,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A re-encoded cut of a video whose pictures last long, such as a screen recording, starts with the picture that
+  is on screen at `startMicros`, and ends at `endMicros` (#406). It dropped that picture, and repeated the
+  last one past the end of the cut, so the picture did not match the sound.
 - A transcode with `endMicros` stops one second past the end at the latest, also when its sound ends before
   the cut or it has a cover picture (#416). It decoded up to 4,096 more pictures and threw them away.
 - A copied cut leaves out the packets that decode at `endMicros`, as `ffmpeg -c copy -to` does (#429). Two

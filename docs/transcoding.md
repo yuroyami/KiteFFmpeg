@@ -476,7 +476,7 @@ What the trim keeps depends on how a stream is written. Re-encoded streams exclu
 
 | Stream | What the trim keeps |
 |---|---|
-| Re-encoded video | Every frame that starts at or after `startMicros` and before `endMicros`. |
+| Re-encoded video | Every frame that starts at or after `startMicros` and before `endMicros`, and the one that is on screen at `startMicros`. The last one shows until `endMicros` at the latest. |
 | Re-encoded audio | Every sample from `startMicros` up to `endMicros`. The first and last decoded blocks are cut to the sample, the way FFmpeg's `atrim` filter cuts them. |
 | Copied video (`videoCopy`) | Whole packets, from the keyframe at or before `startMicros`, because a copy cannot make a new keyframe. |
 | Copied audio and subtitles | Whole packets that start at or after `startMicros`. |

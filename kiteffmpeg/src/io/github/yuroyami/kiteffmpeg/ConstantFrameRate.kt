@@ -8,7 +8,7 @@ package io.github.yuroyami.kiteffmpeg
  * Tick `k` starts at `k / rate` seconds on the input's own timeline: a timestamp becomes a tick by
  * rounding `timestamp * rate` to the nearest whole number. The first frame with a timestamp sets
  * the first tick, and a frame without one before it is dropped. At the end, the last frame
- * repeats until the tick where it ends.
+ * repeats until the tick where it ends, or until the end of a cut that comes first ([RateEnd]).
  *
  * Where the last frame ends depends on [durationsHold]. A frame straight from a decoder ends where
  * its duration says, as in FFmpeg, unless that duration is one unit of its time base and the gap
@@ -35,6 +35,7 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
     val tickBase: Rational = rate.inverse
 
     private var held: Frame? = null
+    private var heldTick = 0L
     private var heldEnd = 0L
     private var started = false
     private var nextTick = 0L
@@ -67,13 +68,15 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
             }
         }
         hold(frame, endTick(info, tick))
+        heldTick = tick
         previousPts = info.pts
         previousTimeBase = info.timeBase
     }
 
-    /** Ends the input: the held frame repeats up to the tick where it ends. */
-    fun finish(emit: (Frame, Long) -> Unit) {
+    /** Ends the input: the held frame repeats up to the tick where it ends, or to [cut] when one is given. */
+    fun finish(cut: RateEnd? = null, emit: (Frame, Long) -> Unit) {
         val current = held ?: return
+        if (cut != null) heldEnd = endTick(cut)
         // One picture at least: a cover can say that it lasts one unit of a fine time base (#362).
         if (!emitted && heldEnd <= nextTick) heldEnd = nextTick + 1
         while (nextTick < heldEnd) emit(current, nextTick++)
@@ -91,6 +94,19 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
         held?.close()
         held = copy
         heldEnd = end
+    }
+
+    /** The tick after the last one that the held frame fills before the end of [cut]. */
+    private fun endTick(cut: RateEnd): Long {
+        val next = cut.next
+        val shown = when {
+            next != null && next.hasPts -> rescaleQ(next.pts, next.timeBase, tickBase)
+            cut.lasts -> Long.MAX_VALUE
+            else -> heldEnd
+        }
+        val end = atOrAfter(cut.micros, tickBase)
+        // A frame from inside the cut that rounds onto the end keeps the tick it has without a cut.
+        return minOf(shown, maxOf(end, heldTick + 1))
     }
 
     private fun endTick(info: FrameInfo, tick: Long): Long {
@@ -112,6 +128,13 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
         return if (tick < Long.MAX_VALUE) tick + 1 else tick
     }
 }
+
+/**
+ * The end of a cut, for the last frame of a [ConstantFrameRate] (#406): [micros] on the input's own
+ * timeline, which no output tick reaches. The frame shows until [next], the first frame from after
+ * the cut. When the read stopped before one came, the frame [lasts] to the end.
+ */
+internal class RateEnd(val micros: Long, val next: FrameInfo?, val lasts: Boolean)
 
 /** The error of a transcode whose pictures came without any time, which would leave an output without a picture (#362). */
 internal fun unplacedPictures(): FFmpegException = FFmpegException(

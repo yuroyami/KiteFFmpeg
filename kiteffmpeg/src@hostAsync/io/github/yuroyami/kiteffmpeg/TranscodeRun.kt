@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
 
 /** The whole transcode, on the calling thread, handing its progress reports to [publish]. */
 internal suspend fun transcodeHere(
@@ -175,6 +176,18 @@ private class TranscodeRun(
     /** Each stream stops at its own end (#233). */
     private val cut = CutEnd(CutEnd.waitingFor(listOfNotNull(streams.video) + streams.audio), endMicros)
     private var videoFramesIn = 0
+
+    /** The picture on screen where the cut starts, for a video stream that is encoded again. */
+    private val shownAtStart = video?.spec?.takeIf { startMicros > 0L }?.let { spec ->
+        ShownAtStart(startMicros, rescaleQ(1L, checkNotNull(spec.frameRate).inverse, Rational.Tb_us), ::atStart, trim)
+    }
+
+    /** The first picture past the end of the cut, and whether the read stopped there. */
+    private var pastEnd: FrameInfo? = null
+    private var stoppedAtEnd = false
+
+    /** Whether a filter moved the pictures in time, so the end of the cut says nothing of its output. */
+    private val filterTimes = FilterTimes()
     private val copyTimes = CopyTimes(source)
 
     /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
@@ -248,14 +261,26 @@ private class TranscodeRun(
     /** Drains the subtitle decoders, the filter graphs and the held video frame, then flushes the encoders. */
     fun finish() {
         outputs.subtitleConversions.values.forEach { it.finish(contentEndMicros()) }
+        if (pastEnd == null) shownAtStart?.showLast(untilEnd = stoppedAtEnd, ::feedVideo)
         deviceGraph?.flush(::encodeVideo)
         videoGraph?.flush(::encodeVideo)
         audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
-        videoRate?.finish(::encodeVideoTick)
+        videoRate?.finish(rateEnd(), ::encodeVideoTick)
         if (videoRate?.placedNone == true) throw unplacedPictures()
         outputs.video?.core?.finish(videoPacket)
         outputs.audio.values.forEach { it.finishAtClose(audioPacket) }
     }
+
+    /** Ends the read: what is still to come lies past the end of the cut. */
+    private fun stop(): Nothing {
+        stoppedAtEnd = true
+        throw StopDemux(drainsDecoders = cut.isWaiting)
+    }
+
+    /** Where the last picture of the cut ends, or null when the input ends it or a filter moved it. */
+    private fun rateEnd(): RateEnd? =
+        if (endMicros == Long.MAX_VALUE || filterTimes.moved) null
+        else RateEnd(source.startTimeMicros + endMicros, pastEnd, lasts = stoppedAtEnd)
 
     /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
     private fun contentEndMicros(): Long? {
@@ -269,29 +294,41 @@ private class TranscodeRun(
         audioGraphs.values.forEach { it.close() }
         videoRate?.close()
         fromFirstByte?.close()
+        shownAtStart?.close()
     }
 
-    /** A cover picture belongs to the whole content, so a cut keeps it and shows it from its start (#362). */
-    private fun coverAtStart(frame: Frame): Frame = frame.use {
-        it.copyAt(atOrAfter(source.startTimeMicros + startMicros, streams.video!!.timeBase), streams.video.timeBase)
-    }
+    /** A copy of [frame] that shows from the start of the cut. */
+    private fun atStart(frame: Frame): Frame =
+        frame.copyAt(atOrAfter(source.startTimeMicros + startMicros, streams.video!!.timeBase), streams.video.timeBase)
 
     /** Sends a decoded frame to its graph or encoder, or drops it outside the trim window. Closes [received]. */
     private fun route(received: Frame) {
         val isCover = streams.video?.disposition?.attachedPicture == true && received.info.streamIndex == videoIndex
-        val frame = if (isCover && trim.startsBeforeStart(received)) coverAtStart(received) else received
+        // A cover picture belongs to the whole content, so a cut keeps it and shows it from its start (#362).
+        val frame = if (isCover && trim.startsBeforeStart(received)) received.use(::atStart) else received
         when {
             trim.isPastEnd(frame) -> {
                 val info = frame.info
                 frame.close()
-                if (cut.passed(info.streamIndex, trim.relativeMicros(info))) throw StopDemux(drainsDecoders = cut.isWaiting)
+                if (info.streamIndex == videoIndex && pastEnd == null) {
+                    shownAtStart?.show(info, ::feedVideo)
+                    pastEnd = info
+                }
+                if (cut.passed(info.streamIndex, trim.relativeMicros(info))) stop()
             }
             frame.info.streamIndex == videoIndex -> when {
                 // Decode-discard up to the exact start.
-                trim.startsBeforeStart(frame) -> frame.close()
-                else -> deviceGraph?.feed(frame, ::encodeVideo)
-                    ?: videoGraph?.feed(frame, ::encodeVideo)
-                    ?: encodeVideo(frame)
+                trim.startsBeforeStart(frame) -> frame.use { shownAtStart?.keep(it) }
+                else -> {
+                    val info = frame.info
+                    try {
+                        shownAtStart?.show(info, ::feedVideo)
+                    } catch (failure: Throwable) {
+                        frame.close()
+                        throw failure
+                    }
+                    feedVideo(frame)
+                }
             }
             frame.info.streamIndex in audioGraphs -> {
                 // Cut to the sample: a block that straddles a bound keeps the part inside it. The
@@ -306,6 +343,14 @@ private class TranscodeRun(
         }
     }
 
+    /** Sends a picture of the cut to its filter, or to the constant rate. Closes [frame]. */
+    private fun feedVideo(frame: Frame) {
+        filterTimes.fed(frame.info)
+        deviceGraph?.feed(frame, ::encodeVideo)
+            ?: videoGraph?.feed(frame, ::encodeVideo)
+            ?: encodeVideo(frame)
+    }
+
     /**
      * No trim check here. The trim applies once, to the decoded input in [route]; a filter that
      * moves time may put its frames past the end, and they still belong to the selection. The
@@ -315,6 +360,7 @@ private class TranscodeRun(
     private fun encodeVideo(frame: Frame) {
         frame.use {
             context.ensureActive()
+            filterTimes.came(it.info)
             videoRate!!.push(it, ::encodeVideoTick)
         }
     }
@@ -343,7 +389,7 @@ private class TranscodeRun(
         val ptsMicros = time.shows
         val isVideoCopy = info.index == outputs.videoCopy?.sourceIndex
         when {
-            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux(drainsDecoders = cut.isWaiting)
+            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) stop()
             !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
             write(packet, info) -> if (ptsMicros != UNKNOWN) progress.noteCopied(ptsMicros)
         }
@@ -360,5 +406,35 @@ private class TranscodeRun(
 
     private companion object {
         const val UNKNOWN = CopyTime.UNKNOWN
+    }
+}
+
+/** Compares the pictures that go into a filter with those that come out, by the times of the first and the last. */
+private class FilterTimes {
+    private var firstIn = FrameInfo.NOPTS
+    private var lastIn = FrameInfo.NOPTS
+    private var firstOut = FrameInfo.NOPTS
+    private var lastOut = FrameInfo.NOPTS
+
+    fun fed(info: FrameInfo) {
+        val time = micros(info)
+        if (firstIn == FrameInfo.NOPTS) firstIn = time
+        if (time != FrameInfo.NOPTS) lastIn = time
+    }
+
+    fun came(info: FrameInfo) {
+        val time = micros(info)
+        if (firstOut == FrameInfo.NOPTS) firstOut = time
+        if (time != FrameInfo.NOPTS) lastOut = time
+    }
+
+    /** True when the filter gave its first or its last picture another time than it had. A millisecond is rounding. */
+    val moved: Boolean get() = abs(firstIn - firstOut) > ROUNDING_MICROS || abs(lastIn - lastOut) > ROUNDING_MICROS
+
+    private fun micros(info: FrameInfo): Long =
+        if (info.hasPts) rescaleQ(info.pts, info.timeBase, Rational.Tb_us) else FrameInfo.NOPTS
+
+    private companion object {
+        const val ROUNDING_MICROS = 1_000L
     }
 }

@@ -5,8 +5,9 @@ package io.github.yuroyami.kiteffmpeg
  *
  * Both bounds are positions in the input, relative to the start of the content, and [endMicros]
  * is excluded: a window from 1 s to 2 s holds exactly one second. A video frame is kept whole or
- * not at all, by the time it starts. An audio frame is cut to the sample, the way FFmpeg's `atrim`
- * cuts it, so a window shorter than one decoded block still keeps its samples.
+ * not at all, by the time it starts; [ShownAtStart] keeps the one that is on screen at the start. An
+ * audio frame is cut to the sample, the way FFmpeg's `atrim` cuts it, so a window shorter than one
+ * decoded block still keeps its samples.
  *
  * A [startMicros] of 0 is no lower bound at all: audio priming with a negative timestamp passes.
  * A frame without a timestamp cannot be placed, so it is always inside.
