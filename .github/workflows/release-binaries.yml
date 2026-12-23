@@ -74,6 +74,11 @@ jobs:
           printf '%s' "$FFMPEG_REF" | grep -Eq '^n[0-9]+(\.[0-9]+)*$' || { echo "::error::ffmpeg_version is not of the form n9.1" >&2; ok=0; }
           printf '%s' "$DAV1D_REF" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "::error::dav1d_version is not of the form 1.5.5" >&2; ok=0; }
           [ "$ok" = 1 ]
+      # A release holds the trees of one commit. A rerun of failed jobs keeps the commit, so it can
+      # still finish its release (#313).
+      - uses: actions/checkout@v7
+      - name: Refuse a release tag that another commit made
+        run: .github/scripts/check-release-tag.sh "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "$RELEASE_TAG" "$GITHUB_SHA"
 
   android:
     name: android ${{ matrix.abi }} (lgpl)
@@ -227,8 +232,8 @@ jobs:
   # as COMPLETE when all 13 zips (one per triple, dav1d inside every one) are present.
   publish:
     name: publish release
-    needs: [android, apple, linux-portable]
-    if: always() && !cancelled()
+    needs: [check-inputs, android, apple, linux-portable]
+    if: ${{ !cancelled() && needs.check-inputs.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -323,6 +328,8 @@ jobs:
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.event.inputs.release_tag }}
+          # Without it GitHub makes a new tag at the head of main, not at the commit of the zips.
+          target_commitish: ${{ github.sha }}
           name: KiteFFmpeg ${{ github.event.inputs.release_tag }}
           fail_on_unmatched_files: true
           # A zip already on the release stays as it is (#188). The workflows check every fetch

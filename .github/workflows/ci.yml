@@ -149,6 +149,12 @@ jobs:
             ./scripts/check-tree-patches.sh "native-libs/lgpl/${triple}"
             rm -f "${asset}"
           done
+      # The release publishes these trees, and nothing rebuilds them when the recipe changes. So a
+      # recipe change fails here until the release is rebuilt and FFMPEG_ASSET_TAG is raised (#313).
+      - name: Every tree matches the recipe of this commit
+        run: |
+          # shellcheck disable=SC1010
+          ./kotlin do checkAllFFmpegRecipes
       # The ratchets.
       # - `./kotlin build -m kiteffmpeg` compiles every platform and every shared native folder
       #   (src@native, src@apple and the others). A publish compiles them too, and the 0.3.0 publish

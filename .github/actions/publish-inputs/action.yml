@@ -48,6 +48,14 @@ runs:
               # naming what it lacks, instead of at the web jars' bill of materials (#175).
               ./scripts/check-tree-patches.sh "native-libs/lgpl/${triple}"
             done
+    # The trees come from another commit than the one that is published. A recipe that changed since
+    # then stops the run here, and so does a tree that does not say what it was built from (#313).
+    - name: Every tree matches the recipe of this commit
+      shell: bash
+      run: |
+          # `do` is a command of the kotlin script here, not the shell keyword.
+          # shellcheck disable=SC1010
+          ./kotlin do checkAllFFmpegRecipes
     # Emscripten from emsdk at a pinned version, and the FFmpeg clone must be the commit the native
     # archives were built from, so a later publish cannot ship different bytes from the same inputs.
     - name: Emscripten and the FFmpeg source

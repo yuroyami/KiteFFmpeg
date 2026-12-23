@@ -97,10 +97,14 @@ fun checkFFmpegRefs(repoRoot: String) {
     BuildLog.lifecycle("[KiteFFmpeg] ${sites.size} FFmpeg release pins agree on ${BuildFFmpegTask.DEFAULT_SOURCE_REF}")
 }
 
-/** Fails when a vendored FFmpeg tree was baked from another recipe than this checkout describes. */
+/**
+ * Fails when a vendored FFmpeg tree was baked from another recipe than this checkout describes. With
+ * [strict], also when the tree of one of the native targets is missing or has no record.
+ */
 @TaskAction(ExecutionAvoidance.Disabled)
-fun checkFFmpegRecipes(repoRoot: String) {
+fun checkFFmpegRecipes(repoRoot: String, strict: Boolean) {
     CheckFFmpegRecipesTask().apply {
+        this.strict = strict
         expectations.set(Bakes.ffmpegRecipeExpectations(File(repoRoot)))
     }.check()
 }

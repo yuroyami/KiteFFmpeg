@@ -31,7 +31,9 @@
 #   - on the Windows tree, COPYING.nv-codec-headers and COPYING.amf-headers, the MIT notices of the
 #     headers that FFmpeg's NVENC and AMF encoders compile against (#218), copied the same way,
 #   - a generated BUILD-INFO.txt (tag, commit, configure line, the libraries outside FFmpeg
-#     that configure enabled, build date, target, license profile, source-code URL).
+#     that configure enabled, build date, target, license profile, source-code URL),
+#   - BAKE-INPUTS.txt, the record of the bake: every release and patch the tree was built from.
+#     `./kotlin do checkAllFFmpegRecipes` compares it with the checkout that unpacks the zip (#313).
 # The FFmpeg source tree defaults to vendor/ffmpeg, where the release workflow clones it.
 set -euo pipefail
 
@@ -264,6 +266,8 @@ is linked. FFmpeg opens nvEncodeAPI64.dll, amfrt64.dll and mfplat.dll at run tim
 EOF
 fi
 
+cp "${bake_inputs}" "${stage}/BAKE-INPUTS.txt"
+
 # --- self-containment check -----------------------------------------------------------------
 # Every profile is PORTABLE and dav1d is MANDATORY: the one third-party archive, the cross-built
 # libdav1d.a, is copied into the tree's lib/ by BuildFFmpegTask itself. A zip without it would
@@ -303,11 +307,11 @@ dist_abs="$(cd dist && pwd)"
 rm -f "${dist_abs}/${asset}"
 
 ( cd "${src}" && zip -r -q "${dist_abs}/${asset}" include lib )
-( cd "${stage}" && zip -q "${dist_abs}/${asset}" "${legal_files[@]}" BUILD-INFO.txt )
+( cd "${stage}" && zip -q "${dist_abs}/${asset}" "${legal_files[@]}" BUILD-INFO.txt BAKE-INPUTS.txt )
 # The zip must hold every licence text at its root. COPYING.dav1d was staged but never zipped
 # until #220, so check the archive itself rather than the stage.
 listing="$(unzip -Z1 "${dist_abs}/${asset}")"
-for f in "${legal_files[@]}" BUILD-INFO.txt; do
+for f in "${legal_files[@]}" BUILD-INFO.txt BAKE-INPUTS.txt; do
   if ! grep -qx "${f}" <<<"${listing}"; then
     echo "::error::${asset} holds no ${f} at its root" >&2
     exit 1
@@ -315,5 +319,5 @@ for f in "${legal_files[@]}" BUILD-INFO.txt; do
 done
 ( cd dist && { sha256sum "${asset}" 2>/dev/null || shasum -a 256 "${asset}"; } > "${asset}.sha256" )
 
-echo "packaged dist/${asset} (+ ${legal_files[*]} BUILD-INFO.txt)"
+echo "packaged dist/${asset} (+ ${legal_files[*]} BUILD-INFO.txt BAKE-INPUTS.txt)"
 cat "dist/${asset}.sha256"

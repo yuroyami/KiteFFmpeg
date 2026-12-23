@@ -193,6 +193,12 @@ tasks:
   ffmpegRecipes:
     action: !io.github.yuroyami.kiteffmpeg.plugin.checkFFmpegRecipes
       repoRoot: ${project.rootDir}
+      strict: false
+
+  allFFmpegRecipes:
+    action: !io.github.yuroyami.kiteffmpeg.plugin.checkFFmpegRecipes
+      repoRoot: ${project.rootDir}
+      strict: true
 
   codecContract:
     action: !io.github.yuroyami.kiteffmpeg.plugin.compareCodecContract
@@ -886,6 +892,8 @@ checks:
 commands:
   - name: checkFFmpegRecipes
     performedBy: ffmpegRecipes
+  - name: checkAllFFmpegRecipes
+    performedBy: allFFmpegRecipes
   - name: compareCodecContract
     performedBy: codecContract
   - name: buildDav1dForMacosArm64

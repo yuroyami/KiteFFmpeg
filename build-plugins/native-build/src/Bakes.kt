@@ -361,6 +361,7 @@ object Bakes {
                 task.outputDir.get().asFile.absolutePath,
                 task.expectedRecipeFingerprint(),
                 ExternalLibraries.EXPECTED.getValue(target),
+                ffmpegInputs(repoRoot, task),
             )
         }
 

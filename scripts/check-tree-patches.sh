@@ -8,7 +8,7 @@
 #
 # WHY. A prebuilt tree is fetched from the release FFMPEG_ASSET_TAG names, and that release does
 # not move when a patch is added. Nothing else compares a fetched tree's patches with the
-# repository's: checkFFmpegRecipes compares configure flags only, and native-sbom.sh refuses a
+# repository's for one platform: checkFFmpegRecipes compares the trees of a whole checkout, and native-sbom.sh refuses a
 # patch the archives carry that the repository lacks, not the other way round. The ffmpeg-n9.0.2-r2
 # trees carried 2 of 15 patches, so every job linked FFmpeg without the other 13, and a publish
 # stopped only after its longest build, at the web zip's bill of materials. This runs right after
