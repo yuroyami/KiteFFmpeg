@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 15
+internal const val C_ABI_MINOR: Int = 16
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -759,6 +759,9 @@ internal external fun ffkmp_frame_clone(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_convert_display(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_convert_display(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_frame_convert_display_size(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_convert_display_size(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_convert_for_encoder(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_convert_for_encoder(module: JsAny, a0: Int, a1: Int): Int

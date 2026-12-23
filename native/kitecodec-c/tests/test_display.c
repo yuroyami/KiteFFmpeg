@@ -536,6 +536,140 @@ static void case_cost(void)
 
 /* ---- Refusals and ownership ---- */
 
+/* ---- The direct 10-bit 4:2:0 loop and the target size (#343) ---- */
+
+/* The yuv420p10 frame of deep_varied with each chroma sample written out for every pixel. Its format is
+ * not the direct loop's, so it takes swscale's 16-bit RGB, which the loop must agree with. */
+static AVFrame *repeated444(const AVFrame *f)
+{
+    AVFrame *g = av_frame_alloc();
+    int x, y;
+    if (g == NULL) return NULL;
+    g->width = f->width;
+    g->height = f->height;
+    g->format = AV_PIX_FMT_YUV444P10;
+    if (av_frame_get_buffer(g, 0) < 0 || av_frame_copy_props(g, f) < 0) {
+        av_frame_free(&g);
+        return NULL;
+    }
+    for (y = 0; y < f->height; y++)
+        for (x = 0; x < f->width; x++) {
+            int p;
+            for (p = 0; p < 3; p++) {
+                int s = p > 0;
+                ((uint16_t *)(g->data[p] + (ptrdiff_t)y * g->linesize[p]))[x] =
+                    ((const uint16_t *)(f->data[p] + (ptrdiff_t)(y >> s) * f->linesize[p]))[x >> s];
+            }
+        }
+    return g;
+}
+
+static void check_direct(int spc, int range, int trc, int fmt, int step)
+{
+    /* Odd sizes, so the last chroma column and row serve one pixel each. */
+    AVFrame *f = deep_varied(163, 91), *g, *a, *b;
+    int x, y, worst = 0;
+    KC_NOT_NULL(f);
+    f->colorspace = (enum AVColorSpace)spc;
+    f->color_range = (enum AVColorRange)range;
+    f->color_trc = (enum AVColorTransferCharacteristic)trc;
+    g = repeated444(f);
+    KC_NOT_NULL(g);
+    a = ffkmp_frame_convert_display(f, fmt);
+    b = ffkmp_frame_convert_display(g, fmt);
+    KC_NOT_NULL(a);
+    KC_NOT_NULL(b);
+    for (y = 0; y < a->height; y++)
+        for (x = 0; x < a->width * step; x++) {
+            int d = abs(a->data[0][(ptrdiff_t)y * a->linesize[0] + x] - b->data[0][(ptrdiff_t)y * b->linesize[0] + x]);
+            if (d > worst) worst = d;
+        }
+    if (worst > 3) KC_FAIL("the direct loop is %d off the way through 16-bit RGB, more than 3", worst);
+    KC_EQ_INT(a->color_trc, b->color_trc);
+    KC_EQ_INT(a->color_primaries, b->color_primaries);
+    KC_EQ_INT(a->colorspace, b->colorspace);
+    KC_EQ_INT(a->color_range, b->color_range);
+    kc_detail("matrix %d range %d transfer %d: %d off at most", spc, range, trc, worst);
+    ffkmp_frame_free(b);
+    ffkmp_frame_free(a);
+    ffkmp_frame_free(g);
+    ffkmp_frame_free(f);
+}
+
+static void case_direct_loop(void)
+{
+    kc_case("a 10-bit 4:2:0 picture maps from its planes as it maps through 16-bit RGB");
+    check_direct(AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_MPEG, AVCOL_TRC_SMPTE2084, AV_PIX_FMT_RGBA, 4);
+    check_direct(AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_JPEG, AVCOL_TRC_SMPTE2084, AV_PIX_FMT_BGRA, 4);
+    check_direct(AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, AVCOL_TRC_SMPTE2084, AV_PIX_FMT_RGB24, 3);
+    check_direct(AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_MPEG, AVCOL_TRC_ARIB_STD_B67, AV_PIX_FMT_RGBA, 4);
+    check_direct(AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED, AVCOL_TRC_ARIB_STD_B67, AV_PIX_FMT_RGBA, 4);
+}
+
+/* The picture scaled to 40x20 has the size asked for and, being flat, the bytes of the full one. */
+static void check_sized(AVFrame *src, const char *what)
+{
+    AVFrame *full, *small;
+    int x, y;
+    KC_NOT_NULL(src);
+    src->sample_aspect_ratio = av_make_q(1, 1);
+    full = ffkmp_frame_convert_display(src, AV_PIX_FMT_RGBA);
+    small = ffkmp_frame_convert_display_size(src, AV_PIX_FMT_RGBA, 40, 20);
+    KC_NOT_NULL(full);
+    KC_NOT_NULL(small);
+    KC_EQ_INT(small->width, 40);
+    KC_EQ_INT(small->height, 20);
+    for (y = 0; y < 20; y++)
+        for (x = 0; x < 160; x++)
+            if (abs(small->data[0][(ptrdiff_t)y * small->linesize[0] + x] - full->data[0][x % 4]) > 3)
+                KC_FAIL("%s: byte %d of row %d is %d, and %d in the full picture", what, x, y,
+                        small->data[0][(ptrdiff_t)y * small->linesize[0] + x], full->data[0][x % 4]);
+    /* 160x120 into 40x20 squeezes the height by half as much again. */
+    KC_EQ_INT(small->sample_aspect_ratio.num * 3, small->sample_aspect_ratio.den * 2);
+    KC_EQ_INT(small->color_trc, full->color_trc);
+    KC_EQ_INT(small->colorspace, AVCOL_SPC_RGB);
+    KC_EQ_INT(small->color_range, AVCOL_RANGE_JPEG);
+    ffkmp_frame_free(small);
+    ffkmp_frame_free(full);
+    ffkmp_frame_free(src);
+}
+
+static AVFrame *flat_deep(int width, int height)
+{
+    AVFrame *f = deep_varied(width, height);
+    int x, y;
+    if (f == NULL) return NULL;
+    for (y = 0; y < height; y++)
+        for (x = 0; x < width; x++) {
+            ((uint16_t *)(f->data[0] + (ptrdiff_t)y * f->linesize[0]))[x] = 600;
+            ((uint16_t *)(f->data[1] + (ptrdiff_t)(y / 2) * f->linesize[1]))[x / 2] = 480;
+            ((uint16_t *)(f->data[2] + (ptrdiff_t)(y / 2) * f->linesize[2]))[x / 2] = 560;
+        }
+    return f;
+}
+
+static void case_target_size(void)
+{
+    AVFrame *src, *dst;
+    kc_case("a target size gives the same colours at that size, SDR, HDR and YCgCo");
+    check_sized(flat_yuv(AV_PIX_FMT_YUV420P, 160, 120, 120, 90, 180, AVCOL_SPC_BT709, AVCOL_RANGE_MPEG), "SDR");
+    check_sized(flat_yuv(AV_PIX_FMT_YUV420P, 160, 120, 126, 150, 110, AVCOL_SPC_YCGCO, AVCOL_RANGE_MPEG), "YCgCo");
+    check_sized(flat_deep(160, 120), "10-bit PQ");
+    kc_case("a target size without pixels is refused");
+    src = flat_deep(16, 16);
+    KC_NOT_NULL(src);
+    KC_NULL(ffkmp_frame_convert_display_size(src, AV_PIX_FMT_RGBA, 0, 16));
+    KC_NULL(ffkmp_frame_convert_display_size(src, AV_PIX_FMT_RGBA, 16, -1));
+    KC_NULL(ffkmp_frame_convert_display_size(NULL, AV_PIX_FMT_RGBA, 16, 16));
+    dst = ffkmp_frame_convert_display_size(src, AV_PIX_FMT_RGBA, 32, 32);
+    KC_NOT_NULL(dst);
+    KC_EQ_INT(dst->width, 32);
+    ffkmp_frame_free(dst);
+    ffkmp_frame_free(src);
+}
+
+/* ---- Refusals and ownership ---- */
+
 static void case_refusals(void)
 {
     static const int formats[] = {
@@ -592,6 +726,8 @@ int main(void)
     case_fcc();
     case_refusals();
     case_no_leak();
+    case_direct_loop();
+    case_target_size();
     case_cost();
 
     return kc_suite_end();

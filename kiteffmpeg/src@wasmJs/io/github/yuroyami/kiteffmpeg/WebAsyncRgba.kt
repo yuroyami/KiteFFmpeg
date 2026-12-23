@@ -51,14 +51,7 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
      * @throws IllegalStateException when this converter or the runtime is closed.
      */
     public suspend fun copyInto(frame: AsyncFrame, destination: JsAny): Boolean {
-        check(!closed) { "this WebAsyncRgbaConverter is closed" }
-        // A frame's memory belongs to its runtime's module, and an address read in another module
-        // names something else there.
-        require(frame.lane === runtime.lane) { "this frame belongs to another AsyncMediaRuntime" }
-        frame.handle.requireOpen()
-        return runtime.lane.codecWork {
-            painter.copyInto(frame.frame, destination)
-        }
+        return paint(frame) { painter.copyInto(it, destination) }
     }
 
     /**
@@ -73,7 +66,17 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
      * @throws IllegalStateException when this converter or the runtime is closed.
      */
     public suspend fun copyInto(frame: AsyncFrame, destination: JsAny, width: Int, height: Int): Boolean {
-        TODO("the next commit scales")
+        require(width > 0 && height > 0) { "a picture of ${width}x$height has no pixels" }
+        return paint(frame) { painter.copyInto(it, destination, width, height) }
+    }
+
+    private suspend fun paint(frame: AsyncFrame, copy: (Frame) -> Boolean): Boolean {
+        check(!closed) { "this WebAsyncRgbaConverter is closed" }
+        // A frame's memory belongs to its runtime's module, and an address read in another module
+        // names something else there.
+        require(frame.lane === runtime.lane) { "this frame belongs to another AsyncMediaRuntime" }
+        frame.handle.requireOpen()
+        return runtime.lane.codecWork { copy(frame.frame) }
     }
 
     /** Frees the scratch memory. A second call does nothing. */

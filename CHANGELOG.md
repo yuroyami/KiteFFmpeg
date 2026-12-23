@@ -28,6 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `FFmpeg.canStore(codec, format)` says whether a container can hold a codec, and
   `Remuxer.remux` takes `onStreamLeftOut`, which gets a `LeftOutStream` for each stream that the
   output cannot hold (#331).
+- Web: `WebRgbaConverter.copyInto` and `WebAsyncRgbaConverter.copyInto` take a size to paint at (#343).
+  The picture is scaled while it is converted, so a canvas smaller than the video costs only its own
+  pixels.
 
 ### Changed
 
@@ -55,6 +58,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   camera's time code track in Matroska, or the text track in which an MP4 repeats its chapters. A
   stream that `streamIndices` names still fails the call, now before the output is opened, with
   `FFmpegError.MuxerNotFound` and its index.
+- Web: painting a 10-bit 4:2:0 PQ or HLG picture at its own size takes less than half of the CPU time
+  (#343). The tone map reads the picture's planes, four pixels at a time. It repeats each chroma sample
+  over its pixels, as the 8-bit path does, so a colour edge can move by half a pixel.
+- Web: the C layer of the codec modules is built with WebAssembly SIMD, which every browser that runs
+  Kotlin/Wasm has (#343).
 
 ### Fixed
 

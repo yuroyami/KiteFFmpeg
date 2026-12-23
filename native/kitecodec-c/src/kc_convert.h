@@ -591,9 +591,10 @@ static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
     return kc_sws_step(src, target);
 }
 
-/* kc_sws_run into a format alone, with KC_SWS_EXACT or KC_SWS_FAST. */
-static inline AVFrame *kc_sws_convert(const AVFrame *src, int dst_fmt, int flags) {
-    kc_sws_target target = { dst_fmt, 0, 0, flags, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED,
+/* kc_sws_run into a format and a size alone, with KC_SWS_EXACT or KC_SWS_FAST. A width or height
+   of 0 keeps the source's. */
+static inline AVFrame *kc_sws_convert(const AVFrame *src, int dst_fmt, int width, int height, int flags) {
+    kc_sws_target target = { dst_fmt, width, height, flags, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED,
                              AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_CENTER, 0 };
     return kc_sws_run(src, &target);
 }

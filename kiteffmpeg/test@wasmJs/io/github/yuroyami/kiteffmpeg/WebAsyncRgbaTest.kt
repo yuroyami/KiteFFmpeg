@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.js.JsAny
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -114,6 +115,44 @@ class WebAsyncRgbaTest {
                 "$name: frame $index differs from the page's painter at byte $first " +
                     "(${first?.let { expected[index][it] }} on the page, ${first?.let { painted[index][it] }} here)",
             )
+        }
+    }
+
+    /** The mean of each of the four channels, which a scale keeps to within a step or two. */
+    private fun means(picture: IntArray): List<Double> =
+        List(4) { channel -> (channel until picture.size step 4).sumOf { picture[it].toDouble() } * 4 / picture.size }
+
+    @Test
+    fun aPictureIsPaintedAtTheSizeOfTheCanvas() = eachRuntime { name, runtime ->
+        val source = MediaSource.open(SyncBytes(clip))
+        val (full, small) = try {
+            source.decodedFrames(source.primaryVideo!!).first().use { frame ->
+                WebRgbaConverter().use { converter ->
+                    val full = newPicture(frame.info.width, frame.info.height)
+                    val small = newPicture(32, 16)
+                    assertTrue(converter.copyInto(frame, full), "the whole picture")
+                    assertTrue(converter.copyInto(frame, small, 32, 16), "the small picture")
+                    assertFalse(converter.copyInto(frame, small, 16, 16), "a destination of another size")
+                    assertFailsWith<IllegalArgumentException> { converter.copyInto(frame, small, 0, 16) }
+                    readAll(full) to readAll(small)
+                }
+            }
+        } finally {
+            source.close()
+        }
+        val (whole, scaled) = means(full) to means(small)
+        for (channel in 0 until 4) {
+            assertTrue(abs(whole[channel] - scaled[channel]) < 4.0, "the colours moved: $whole at full size, $scaled at 32x16")
+        }
+        runtime.open(AsyncBytes(clip)).useAsync { opened ->
+            opened.decodedFrames(opened.info.primaryVideo!!).first().useAsync { frame ->
+                WebAsyncRgbaConverter(runtime).useAsync { converter ->
+                    val picture = newPicture(32, 16)
+                    assertTrue(converter.copyInto(frame, picture, 32, 16), "$name: the small picture")
+                    assertEquals(small.toList(), readAll(picture).toList(), "$name: the page's painter gave other pixels")
+                    assertFailsWith<IllegalArgumentException>(name) { converter.copyInto(frame, picture, 32, -1) }
+                }
+            }
         }
     }
 

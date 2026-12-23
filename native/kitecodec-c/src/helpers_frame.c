@@ -93,7 +93,7 @@ KC_API int ffkmp_frame_a53_cc(AVFrame *f, uint8_t *dst, int dst_size) {
    or as an encoder's input, so the bytes matter more than the time. A picture drawn once per frame
    takes ffkmp_frame_convert_display instead. */
 KC_API AVFrame* ffkmp_frame_convert_pixfmt(const AVFrame *src, int dst_fmt) {
-    return kc_sws_convert(src, dst_fmt, KC_SWS_EXACT);
+    return kc_sws_convert(src, dst_fmt, 0, 0, KC_SWS_EXACT);
 }
 
 /* Where a decoder reads the chroma of a stream that does not say: JPEG and MPEG-1 centre it, and

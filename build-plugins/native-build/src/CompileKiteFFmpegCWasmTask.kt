@@ -99,14 +99,16 @@ open class CompileKiteFFmpegCWasmTask : BuildStep() {
 
     companion object {
         /**
-         * The native task's flags minus `-fPIC`, which emscripten warns is meaningless for wasm.
+         * The native task's flags minus `-fPIC`, which emscripten warns is meaningless for wasm, and
+         * with SIMD, which every browser with Kotlin/Wasm has. It halves the time of the HDR tone map,
+         * which runs for each picture drawn (#343).
          *
          * `-Werror` is kept deliberately. It is what makes this task worth running at all: the
          * point is not that an archive appears, it is that portable C really is portable, and a
          * warning demoted to a note would hide exactly the assumption that breaks.
          */
         val COMPILER_FLAGS: List<String> = listOf(
-            "-O2", "-std=c11",
+            "-O2", "-msimd128", "-std=c11",
             "-fvisibility=hidden",
             "-Wall", "-Wextra", "-Werror", "-Werror=vla",
         )

@@ -191,6 +191,13 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
             total += read_planes(display, rgba, width);
             ffkmp_frame_free(display);
         }
+        /* The same into another size, which takes the way through swscale's 16-bit RGB (#343). */
+        display = ffkmp_frame_convert_display_size(frame, rgba, 24, 18);
+        if (display != NULL) {
+            if (ffkmp_frame_width(display) != 24 || ffkmp_frame_height(display) != 18) abort();
+            total += read_planes(display, rgba, 24);
+            ffkmp_frame_free(display);
+        }
         /* The Dolby Vision composition, over the RPU the decoder attached, in two bands that end
            on even rows as the contract asks. A frame with no RPU answers 0 and leaves dst blank. */
         kc_frame *composed = ffkmp_frame_alloc();

@@ -2,7 +2,7 @@
 
 package io.github.yuroyami.kiteffmpeg
 
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_convert_display
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_convert_display_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_copy_to_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
@@ -21,6 +21,12 @@ import kotlin.js.JsAny
  * one byte at a time through a JS call each: the web probe measured that path at 160 to 240 ms per
  * 1080p frame against a 33.3 ms budget, which is not playback. Doing the same work with the
  * conversion in C and the result handed straight to a JS array measured 8.5 to 9.7 ms.
+ *
+ * That was an SDR frame. An HDR one costs more, because each pixel is tone mapped. In one run of the
+ * module alone, a 1080p PQ frame in 10-bit 4:2:0, the format of most HDR video, took 25 to 29 ms of CPU
+ * time where an SDR frame took 4 ms, and other HDR formats take longer (#343). At 24 frames per second
+ * there are 41.7 ms for a frame, which the decoder shares. When the canvas is smaller than the video,
+ * use the [copyInto] that takes a size, so that only the pixels of the canvas are converted.
  *
  * So this class never returns pixels. It fills a JS array the CALLER owns, which in practice is an
  * `ImageData.data` a canvas is about to draw. The bytes go from the codec module's heap into that
@@ -67,36 +73,12 @@ public class WebRgbaConverter : AutoCloseable {
      */
     public fun copyInto(frame: Frame, destination: JsAny): Boolean {
         check(!closed) { "this WebRgbaConverter is closed" }
-        val module = frame.module()
         val source = frame.pointer
         if (source == 0) return false
-        moveTo(module)
-
-        val width = ffkmp_frame_width(module, source)
-        val height = ffkmp_frame_height(module, source)
+        val width = ffkmp_frame_width(frame.module(), source)
+        val height = ffkmp_frame_height(frame.module(), source)
         if (width <= 0 || height <= 0) return false
-
-        val format = resolveRgba(module)
-        if (format < 0) return false
-
-        val size = ffkmp_image_get_buffer_size(module, format, width, height, 1)
-        if (size <= 0) return false
-        if (webByteLength(destination) != size) return false
-
-        // The converted frame is a NEW frame owned here and freed on every path out, including the
-        // failure ones. It is not the caller's to close and it must not outlive this call.
-        val converted = ffkmp_frame_convert_display(module, source, format)
-        if (converted == 0) return false
-        try {
-            if (!reserve(module, size)) return false
-            // Through a packed buffer rather than reading plane 0 directly, because a converted
-            // frame's linesize may carry row padding and a canvas will not accept a stride.
-            if (ffkmp_frame_copy_to_buffer(module, converted, buffer, size) != size) return false
-            webCopyHeapInto(module, buffer, size, destination)
-            return true
-        } finally {
-            ffkmp_frame_free(module, converted)
-        }
+        return paint(frame, destination, width, height)
     }
 
     /**
@@ -115,7 +97,38 @@ public class WebRgbaConverter : AutoCloseable {
      * @throws IllegalArgumentException when [width] or [height] is not positive.
      */
     public fun copyInto(frame: Frame, destination: JsAny, width: Int, height: Int): Boolean {
-        TODO("the next commit scales")
+        check(!closed) { "this WebRgbaConverter is closed" }
+        require(width > 0 && height > 0) { "a picture of ${width}x$height has no pixels" }
+        return paint(frame, destination, width, height)
+    }
+
+    private fun paint(frame: Frame, destination: JsAny, width: Int, height: Int): Boolean {
+        val module = frame.module()
+        val source = frame.pointer
+        if (source == 0) return false
+        moveTo(module)
+
+        val format = resolveRgba(module)
+        if (format < 0) return false
+
+        val size = ffkmp_image_get_buffer_size(module, format, width, height, 1)
+        if (size <= 0) return false
+        if (webByteLength(destination) != size) return false
+
+        // The converted frame is a NEW frame owned here and freed on every path out, including the
+        // failure ones. It is not the caller's to close and it must not outlive this call.
+        val converted = ffkmp_frame_convert_display_size(module, source, format, width, height)
+        if (converted == 0) return false
+        try {
+            if (!reserve(module, size)) return false
+            // Through a packed buffer rather than reading plane 0 directly, because a converted
+            // frame's linesize may carry row padding and a canvas will not accept a stride.
+            if (ffkmp_frame_copy_to_buffer(module, converted, buffer, size) != size) return false
+            webCopyHeapInto(module, buffer, size, destination)
+            return true
+        } finally {
+            ffkmp_frame_free(module, converted)
+        }
     }
 
     /** Gives the scratch buffer back and forgets the format when the frames come from another module. */

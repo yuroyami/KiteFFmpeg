@@ -130,6 +130,12 @@ val image = context.createImageData(frame.info.width, frame.info.height)
 if (converter.copyInto(frame, image.data)) context.putImageData(image, 0.0, 0.0)
 ```
 
+When the canvas is smaller than the video, make the image at the size of the canvas and pass that size
+too: `converter.copyInto(frame, image.data, width, height)`. The picture is then scaled while it is
+converted, and nothing is spent on pixels that the canvas does not show. That matters most for HDR:
+each pixel is tone mapped, so a 1080p HDR frame takes 25 to 29 ms of CPU time where an SDR one takes
+about 4 ms. `WebRgbaConverter` has the same function.
+
 The converter takes only frames of its own runtime. Close it with the renderer. `copyInto` answers false for a frame it cannot draw, such as a destination of the wrong
 size, and that is not an error.
 

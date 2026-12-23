@@ -239,14 +239,16 @@ KC_API int ffkmp_frame_refused_matrix(const kc_frame *src, int dst_fmt, const kc
  * each chroma sample repeated across a pair of pixels in a row rather than interpolated, for
  * about a seventh of the time on a 1080p frame (#164). An 8-bit 4:2:0 source of even height, which
  * takes the path that repeats chroma, is drawn the same whatever chroma position it declares; every
- * other source is read from its position. One step is added. A PQ or HLG picture is tone mapped to SDR: BT.2020 primaries, declared or not,
- * fold to BT.709,
- * and luminance rolls off from the source's peak to 203 nit reference white, encoded as gamma 2.2.
- * A PQ picture's peak is its MaxCLL, else its mastering display's peak, each only between 100 and
- * 10000 nits, else 1000 nits; HLG maps from 1000 nits. A source deeper than 8 bits is tone mapped
- * from a 16-bit intermediate before the cut to 8 bits (#231). The result's tags say so. Every other picture gives the fast conversion's bytes, with the tags
- * ffkmp_frame_convert_pixfmt gives. A screen must show something, so a matrix with no conversion
- * here is drawn with the matrix that the picture's size suggests, and not refused.
+ * other source is read from its position, but for the 10-bit one named below. One step is added. A
+ * PQ or HLG picture is tone mapped to SDR: BT.2020 primaries, declared or not, fold to BT.709, and
+ * luminance rolls off from the source's peak to 203 nit reference white, encoded as gamma 2.2. A PQ
+ * picture's peak is its MaxCLL, else its mastering display's peak, each only between 100 and 10000
+ * nits, else 1000 nits; HLG maps from 1000 nits. A source deeper than 8 bits is tone mapped from
+ * 16-bit codes before the cut to 8 bits (#231), and a 10-bit 4:2:0 one straight from its planes,
+ * which repeats its chroma as the 8-bit path does (#343). The result's tags say so. Every other
+ * picture gives the fast conversion's bytes, with the tags ffkmp_frame_convert_pixfmt gives. A
+ * screen must show something, so a matrix with no conversion here is drawn with the matrix that the
+ * picture's size suggests, and not refused.
  */
 KC_API kc_frame* ffkmp_frame_convert_display(const kc_frame *src, int dst_fmt);
 
@@ -273,6 +275,12 @@ KC_API kc_frame* ffkmp_frame_convert_display(const kc_frame *src, int dst_fmt);
  */
 KC_API int ffkmp_frame_encode_image(const kc_frame *src, const kc_codec *codec, int max_width, int max_height,
                                     int quality, int square, int upright, kc_packet *out);
+
+/* ffkmp_frame_convert_display into a picture of width by height, scaled in the same pass and tone
+ * mapped after it, so a smaller picture costs less of both. The scale is bilinear and keeps no
+ * aspect ratio of its own: the result's sample aspect ratio follows the shape asked for. A width or
+ * a height that is not positive returns NULL. */
+KC_API kc_frame* ffkmp_frame_convert_display_size(const kc_frame *src, int dst_fmt, int width, int height);
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align);
 KC_API int ffkmp_frame_copy_to_buffer(kc_frame *f, uint8_t *dst, int dst_size);
 KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);
