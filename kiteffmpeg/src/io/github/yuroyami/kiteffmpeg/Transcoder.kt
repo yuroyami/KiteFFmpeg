@@ -200,6 +200,12 @@ public expect object Transcoder {
      * @param videoDecoding [VideoDecoding.Hardware] decodes the input video on the platform's
      *                      hardware decoder, where one takes the stream, and falls back to
      *                      software otherwise. The default decodes on the CPU (#273).
+     * @param hardwareDevice the device that [VideoDecoding.Hardware] decodes on, on a computer with
+     *                       several: a render node such as `/dev/dri/renderD129` for VA-API, or a
+     *                       number such as `1` for NVDEC and Direct3D 11. A device that does not
+     *                       open fails the call with [FFmpegError.Unsupported], and no other decoder
+     *                       is tried. Null tries the devices of the system. The encoder has
+     *                       [VideoEncoderSpec.hardwareDevice].
      * @param streamIndices the input streams to write, by [StreamInfo.index], as in
      *                      [Remuxer.remux]. Null writes the video that [MediaSource.primaryVideo]
      *                      picks, the one sound track that [MediaSource.primaryAudio] picks, and
@@ -274,6 +280,7 @@ public expect object Transcoder {
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
+        hardwareDevice: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -353,6 +360,7 @@ public expect object Transcoder {
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
+        hardwareDevice: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -438,6 +446,7 @@ public expect object Transcoder {
         passes: Int = 1,
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
+        hardwareDevice: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )

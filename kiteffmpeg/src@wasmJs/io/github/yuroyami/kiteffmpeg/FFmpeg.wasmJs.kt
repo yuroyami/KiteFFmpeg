@@ -111,6 +111,9 @@ public actual object FFmpeg {
         return codecLookups.encodersFor(codec)
     }
 
+    // The web backend encodes nothing, whatever the module links.
+    public actual fun usableEncoders(codec: CodecId, width: Int, height: Int, pixelFormat: PixelFormat): List<EncoderId> = emptyList()
+
     public actual fun decodersFor(codec: CodecId): List<DecoderId> {
         requireModule()
         return codecLookups.decodersFor(codec)

@@ -25,6 +25,7 @@ public actual object Transcoder {
         passes: Int,
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
+        hardwareDevice: String?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
@@ -91,6 +92,7 @@ public actual object Transcoder {
         passes: Int,
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
+        hardwareDevice: String?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
@@ -158,6 +160,7 @@ public actual object Transcoder {
         passes: Int,
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
+        hardwareDevice: String?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")

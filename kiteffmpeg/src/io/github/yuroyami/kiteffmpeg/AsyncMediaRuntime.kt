@@ -359,10 +359,11 @@ public class AsyncMediaSource internal constructor(
         options: DecoderOptions? = null,
         hardware: HardwareAccel? = null,
         corruptData: CorruptData = CorruptData.Skip,
+        hardwareDevice: String? = null,
     ): AsyncStreamDecoder {
         requireOpen()
         return lane.immediate(dispose = { it.handle.discard() }) {
-            val opened = source.openDecoder(stream, threadCount, lowDelay, decoder, options, hardware, corruptData)
+            val opened = source.openDecoder(stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice)
             try {
                 AsyncStreamDecoder(lane, opened)
             } catch (failure: Throwable) {

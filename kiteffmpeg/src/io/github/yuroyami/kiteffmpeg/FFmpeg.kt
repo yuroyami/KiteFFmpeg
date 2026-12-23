@@ -99,6 +99,28 @@ public expect object FFmpeg {
      */
     public fun encodersFor(codec: CodecId): List<EncoderId>
 
+    /**
+     * The encoders for [codec] that open on this machine for a picture of [width] x [height] in
+     * [pixelFormat], the best first; empty when none does. [encodersFor] lists what the build
+     * contains, and a hardware encoder of that list opens only beside its graphics card and driver.
+     * This opens each one once and closes it again, so a call can take a second: keep the answer.
+     *
+     * On Windows and Linux the list for H.264, HEVC and AV1 holds the hardware encoders in the order
+     * in which a [Transcoder] and a [MediaSink] with no encoder named try them. Any other list is in
+     * the order of [encodersFor]. An encoder can still refuse a spec with other options, another bit
+     * rate or a second session beside the first. The web encodes nothing, so its list is empty.
+     *
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] when [width] or [height] is not
+     *         positive
+     */
+    @Throws(FFmpegException::class)
+    public fun usableEncoders(
+        codec: CodecId,
+        width: Int,
+        height: Int,
+        pixelFormat: PixelFormat = PixelFormat.Yuv420p,
+    ): List<EncoderId>
+
     /** Every decoder the bound FFmpeg has for [codec], the one FFmpeg picks by default first. */
     public fun decodersFor(codec: CodecId): List<DecoderId>
 

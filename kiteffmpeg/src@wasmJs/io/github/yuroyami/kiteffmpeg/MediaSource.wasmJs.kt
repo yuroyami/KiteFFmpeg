@@ -571,6 +571,7 @@ public actual class MediaSource internal constructor(
         options: DecoderOptions?,
         hardware: HardwareAccel?,
         corruptData: CorruptData,
+        hardwareDevice: String?,
     ): StreamDecoder {
         val m = module()
         // Applied or refused, never ignored. Every parameter below used to be

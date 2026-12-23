@@ -308,6 +308,14 @@ public class VideoEncoderSpec(
      * refused beside either of them. A [MediaSink] scales nothing and refuses it.
      */
     public val maxSize: VideoSize? = null,
+    /**
+     * The device a hardware encoder runs on, on a computer with several: a render node such as
+     * `/dev/dri/renderD129` for a VA-API encoder, or a number such as `1` for an NVENC or an AMF
+     * encoder. Null takes the default of the device type, which [HardwareAccel] describes. A name
+     * that opens no device, or that the [encoder] cannot take, is refused with
+     * [FFmpegError.Unsupported]. The device a [Transcoder] decodes on is a parameter of its own.
+     */
+    public val hardwareDevice: String? = null,
 ) {
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -323,7 +331,7 @@ public class VideoEncoderSpec(
         sampleAspectRatio: Rational? = null,
         hdr: HdrMetadata? = null,
         encoder: EncoderId? = null,
-    ) : this(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, null)
+    ) : this(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, null, null)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -340,7 +348,8 @@ public class VideoEncoderSpec(
             sampleAspectRatio == other.sampleAspectRatio &&
             hdr == other.hdr &&
             encoder == other.encoder &&
-            maxSize == other.maxSize
+            maxSize == other.maxSize &&
+            hardwareDevice == other.hardwareDevice
     }
 
     override fun hashCode(): Int {
@@ -357,11 +366,12 @@ public class VideoEncoderSpec(
         result = 31 * result + hdr.hashCode()
         result = 31 * result + encoder.hashCode()
         result = 31 * result + maxSize.hashCode()
+        result = 31 * result + hardwareDevice.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize)"
+        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize, hardwareDevice=$hardwareDevice)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -378,7 +388,8 @@ public class VideoEncoderSpec(
         hdr: HdrMetadata? = this.hdr,
         encoder: EncoderId? = this.encoder,
         maxSize: VideoSize? = this.maxSize,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize)
+        hardwareDevice: String? = this.hardwareDevice,
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice)
 
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -394,7 +405,7 @@ public class VideoEncoderSpec(
         sampleAspectRatio: Rational? = this.sampleAspectRatio,
         hdr: HdrMetadata? = this.hdr,
         encoder: EncoderId? = this.encoder,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize)
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice)
 }
 
 /**

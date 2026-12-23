@@ -62,6 +62,9 @@ public actual object FFmpeg {
         return codecLookups.encodersFor(codec)
     }
 
+    @Throws(FFmpegException::class)
+    public actual fun usableEncoders(codec: CodecId, width: Int, height: Int, pixelFormat: PixelFormat): List<EncoderId> = TODO("#477")
+
     public actual fun decodersFor(codec: CodecId): List<DecoderId> {
         Internals.requireCompatible()
         return codecLookups.decodersFor(codec)

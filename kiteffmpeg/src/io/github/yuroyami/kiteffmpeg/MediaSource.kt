@@ -280,6 +280,12 @@ public expect class MediaSource : AutoCloseable {
      * [hardware] requests an HWACCEL behind the chosen decoder ([HardwareAccel]); it is attached
      * between context creation and open and fails typed when the running FFmpeg cannot honour it.
      *
+     * [hardwareDevice] names the device that [hardware] opens, on a computer with several: a render
+     * node such as `/dev/dri/renderD129` for [HardwareAccel.Vaapi], or a number such as `1` for
+     * [HardwareAccel.Cuda] and [HardwareAccel.D3d11va]. Null takes the default of the device type,
+     * which [HardwareAccel] describes. A name that opens no device fails with
+     * [FFmpegError.Unsupported], and a name without [hardware] with [FFmpegError.InvalidArgument].
+     *
      * @param threadCount how many threads the decoder may use. 0 lets libavcodec choose, which is
      *        usually the core count. A count the platform cannot run is clamped, as FFmpeg clamps
      *        it: the default web artifact has no threads, so every count above 1 decodes on one
@@ -295,6 +301,7 @@ public expect class MediaSource : AutoCloseable {
         options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions? = null,
         hardware: HardwareAccel? = null,
         corruptData: CorruptData = CorruptData.Skip,
+        hardwareDevice: String? = null,
     ): StreamDecoder
 
     /**

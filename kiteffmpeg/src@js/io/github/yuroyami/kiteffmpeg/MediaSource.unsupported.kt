@@ -61,6 +61,7 @@ public actual class MediaSource private constructor() : AutoCloseable {
         options: DecoderOptions?,
         hardware: HardwareAccel?,
         corruptData: CorruptData,
+        hardwareDevice: String?,
     ): StreamDecoder = placeholderBackendUnavailable("Opening a stream decoder")
 
     public actual fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder =

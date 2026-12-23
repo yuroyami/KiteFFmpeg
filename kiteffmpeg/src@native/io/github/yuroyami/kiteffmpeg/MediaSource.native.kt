@@ -784,6 +784,7 @@ public actual class MediaSource internal constructor(
         options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
         hardware: HardwareAccel?,
         corruptData: CorruptData,
+        hardwareDevice: String?,
     ): StreamDecoder = whileOpen {
         require(stream.type.isAv) { "Only video and audio streams can be decoded, got ${stream.type}" }
         requireOwnStream(stream)
