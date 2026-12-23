@@ -400,6 +400,17 @@ public actual class Frame internal constructor(
         }
 
         @Throws(FFmpegException::class)
+        public actual fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational,
+            ptsMicros: Long,
+        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, "ofVideo with a colour is not implemented yet"))
+
+        @Throws(FFmpegException::class)
         public actual fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,

@@ -2007,6 +2007,7 @@ final class io.github.yuroyami.kiteffmpeg/Frame : kotlin/AutoCloseable { // io.g
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/Frame.Companion|null[0]
         final fun ofAudio(kotlin/ByteArray, kotlin/Int, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Long = ...): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.Companion.ofAudio|ofAudio(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long){}[0]
+        final fun ofVideo(kotlin/ByteArray, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/PixelFormat, io.github.yuroyami.kiteffmpeg/ColorInfo, io.github.yuroyami.kiteffmpeg/Rational = ..., kotlin/Long = ...): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.Companion.ofVideo|ofVideo(kotlin.ByteArray;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.PixelFormat;io.github.yuroyami.kiteffmpeg.ColorInfo;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Long){}[0]
         final fun ofVideo(kotlin/ByteArray, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/PixelFormat, kotlin/Long = ...): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.Companion.ofVideo|ofVideo(kotlin.ByteArray;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.PixelFormat;kotlin.Long){}[0]
     }
 }

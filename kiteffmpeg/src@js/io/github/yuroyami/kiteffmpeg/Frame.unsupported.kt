@@ -45,6 +45,16 @@ public actual class Frame private constructor() : AutoCloseable {
             ptsMicros: Long,
         ): Frame = placeholderBackendUnavailable("Creating a video frame")
 
+        public actual fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational,
+            ptsMicros: Long,
+        ): Frame = placeholderBackendUnavailable("Creating a video frame")
+
         public actual fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,

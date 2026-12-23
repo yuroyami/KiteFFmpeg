@@ -195,6 +195,10 @@ public expect class Frame : AutoCloseable {
          * it for you). [ptsMicros] sets the timestamp on a 1/1_000_000 time-base;
          * [FrameInfo.NOPTS] leaves it unset (encoders then fall back to a frame counter).
          *
+         * The frame declares no colour. Everything that converts it reads YUV pixels by the guess for
+         * the size, [ColorInfo.guessFor], in limited range. Use the function that takes a [ColorInfo]
+         * for pixels in another colour, such as those of a camera.
+         *
          * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]
          */
         @Throws(FFmpegException::class)
@@ -203,6 +207,37 @@ public expect class Frame : AutoCloseable {
             width: Int,
             height: Int,
             pixelFormat: PixelFormat,
+            ptsMicros: Long = FrameInfo.NOPTS,
+        ): Frame
+
+        /**
+         * Build a video frame from raw pixel bytes whose colour is known. [bytes] has the layout that
+         * the function without a colour takes.
+         *
+         * Only what [color] declares goes into the frame, as the
+         * [matrixSpecified][ColorInfo.matrixSpecified], [primariesSpecified][ColorInfo.primariesSpecified],
+         * [transferSpecified][ColorInfo.transferSpecified] and [rangeSpecified][ColorInfo.rangeSpecified]
+         * flags say, with the chroma location. So [FrameInfo.color] of a decoded frame fits as it is. A
+         * [ColorInfo] built by hand must set the flag of each field that it states, for example for a
+         * camera that gives BT.601 in full range:
+         *
+         * ```kotlin
+         * ColorInfo(matrix = ColorMatrix.Smpte170m, matrixSpecified = true, fullRange = true, rangeSpecified = true)
+         * ```
+         *
+         * @param sampleAspectRatio the shape of one pixel; 1:1 for square pixels
+         * @param ptsMicros the timestamp on a 1/1_000_000 time-base, or [FrameInfo.NOPTS] for none
+         * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]. The web
+         *         refuses every call with [FFmpegError.Unsupported].
+         */
+        @Throws(FFmpegException::class)
+        public fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational = Rational(1, 1),
             ptsMicros: Long = FrameInfo.NOPTS,
         ): Frame
 

@@ -1262,6 +1262,8 @@ public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable
 public final class io/github/yuroyami/kiteffmpeg/Frame$Companion {
 	public final fun ofAudio-MIajpSw ([BIIILjava/lang/String;J)Lio/github/yuroyami/kiteffmpeg/Frame;
 	public static synthetic fun ofAudio-MIajpSw$default (Lio/github/yuroyami/kiteffmpeg/Frame$Companion;[BIIILjava/lang/String;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Frame;
+	public final fun ofVideo-HlgWvAs ([BIILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;J)Lio/github/yuroyami/kiteffmpeg/Frame;
+	public static synthetic fun ofVideo-HlgWvAs$default (Lio/github/yuroyami/kiteffmpeg/Frame$Companion;[BIILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Frame;
 	public final fun ofVideo-T97qXyM ([BIILjava/lang/String;J)Lio/github/yuroyami/kiteffmpeg/Frame;
 	public static synthetic fun ofVideo-T97qXyM$default (Lio/github/yuroyami/kiteffmpeg/Frame$Companion;[BIILjava/lang/String;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Frame;
 }

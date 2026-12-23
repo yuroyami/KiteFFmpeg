@@ -327,6 +327,16 @@ public actual class Frame internal constructor(
             ptsMicros: Long,
         ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, NO_AUTHORING))
 
+        public actual fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational,
+            ptsMicros: Long,
+        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, NO_AUTHORING))
+
         public actual fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,
