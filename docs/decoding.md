@@ -233,6 +233,11 @@ Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`
 - An AES-128 segment reaches the opener as the address of its encrypted bytes. The key comes through
   the opener too, and KiteFFmpeg decrypts the segment.
 - A `data:` address never reaches the opener. FFmpeg reads the bytes inside it itself.
+- A part between two `EXT-X-DISCONTINUITY` tags, such as an inserted ad, has a clock of its own. Its
+  times are moved so that it starts where the playlist places it, so packet times go on over each
+  break and a seek counts from the start of the playlist. Separate audio and WebVTT subtitles move
+  with the picture. An audio playlist has to carry the same tags as its video. This holds for a
+  playlist opened by path or address too, and it needs the FFmpeg patch `0022`.
 - A segment that cannot be opened is skipped, and so is a segment whose initialization section
   cannot be opened.
 - A segment or an initialization section cut by a byte range (`EXT-X-BYTERANGE`, or `BYTERANGE`

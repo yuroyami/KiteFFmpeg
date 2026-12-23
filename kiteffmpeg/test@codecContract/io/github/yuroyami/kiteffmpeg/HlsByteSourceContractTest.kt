@@ -23,8 +23,8 @@ import kotlin.test.assertTrue
  * A linked FFmpeg without the trust_io_open patch, such as a prebuilt tree from an older release,
  * refuses the opener with [FFmpegError.Unsupported]. Each test then checks that refusal and stops.
  * The Matroska and subtitle tests need two later FFmpeg patches as well, `0003` and `0004`, the
- * two variable tests need `0011`, and the two timestamp map tests need `0016`. Each fails on a tree
- * built before its patch. The location
+ * two variable tests need `0011`, and the two timestamp map tests need `0016`, and the test of
+ * parts with their own clocks needs `0022`. Each fails on a tree built before its patch. The location
  * tests need no patch of their own: the C layer hands FFmpeg the address, as its own http does.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
@@ -146,6 +146,45 @@ class HlsByteSourceContractTest {
                         packet.ptsMicros!! - media.startTimeMicros
                     }
                     assertEquals(micros / 1_000_000 * 1_000_000, landed, "a seek to $micros")
+                    assertEquals(1, requests.size, "a seek to $micros asked for $requests")
+                }
+            }
+        }
+    }
+
+    /**
+     * Each part between two EXT-X-DISCONTINUITY tags has its own clock and lies at its place in the
+     * playlist, so the times go on over the break and a seek needs one segment (#359).
+     */
+    @Test
+    fun aPartWithItsOwnClockLiesAtItsPlaceInThePlaylist() {
+        val clocks = listOf("0", "50", "2", "36000") // a programme, an ad, the programme again, a live recording
+        val playlist = clocks.indices.joinToString(
+            prefix = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD\n",
+            separator = "#EXT-X-DISCONTINUITY\n",
+            postfix = "#EXT-X-ENDLIST\n",
+        ) { "#EXTINF:2.0,\nseg$it.ts\n" }
+        val opener = RecordingOpener(clocks.withIndex().associate { (i, clock) -> "$BASE_URL/seg$i.ts" to offsetSegment(clock, 60) })
+        val media = openPlaylist(opener, playlist = playlist) ?: return
+        media.use {
+            val length = clocks.size * 2_000_000L
+            assertEquals(length, media.durationMicros)
+            media.openPacketReader(media.streams).use { reader ->
+                val times = generateSequence { reader.read() }
+                    .map { packet -> packet.use { it.ptsMicros!! - media.startTimeMicros } }.toList()
+                assertEquals(clocks.size * 60, times.size)
+                times.forEachIndexed { frame, at ->
+                    assertTrue(at - frame * 1_000_000L / 30 in -100..100, "frame $frame shows at $at us")
+                }
+                for (micros in length - 500_000L downTo 0L step 1_000_000L) {
+                    opener.asked.clear()
+                    reader.seek(micros)
+                    val requests = opener.asked.toList()
+                    val landed = assertNotNull(reader.read(), "a seek to $micros reached the end").use { packet ->
+                        assertTrue(packet.isKeyframe, "a seek to $micros landed on no keyframe")
+                        packet.ptsMicros!! - media.startTimeMicros
+                    }
+                    assertTrue(landed - micros / 1_000_000 * 1_000_000 in -100..100, "a seek to $micros landed at $landed")
                     assertEquals(1, requests.size, "a seek to $micros asked for $requests")
                 }
             }

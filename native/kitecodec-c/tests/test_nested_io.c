@@ -791,6 +791,7 @@ static void case_a_failed_location_fails_that_address(void)
 #define KC_VARIABLES_PATCH "0011-hls-substitute-playlist-variables.patch"
 #define KC_INIT_SECTION_PATCH "0020-hls-skip-a-segment-whose-initialization-section-fails.patch"
 #define KC_VOBSUB_PATCH "0021-vobsub-open-the-sub-file-as-the-index-was-opened.patch"
+#define KC_PARTS_PATCH "0022-hls-place-each-part-by-the-playlist.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1814,6 +1815,309 @@ static void case_a_failed_initialization_section_costs_only_its_segments(void)
     avcodec_parameters_free(&video);
 }
 
+/* ---- Parts with clocks of their own, as inserted ads make them (#359) ---- */
+
+#define KC_PART_SEGMENT 4 /* seconds */
+#define KC_MAX_PARTS 5
+#define KC_MAX_SEGMENTS 20
+
+/* A part of a stream: how long it is, and what its clock says at its first picture. */
+typedef struct {
+    int seconds;
+    int64_t clock_us;
+} part;
+
+typedef struct {
+    const char *why;
+    part parts[KC_MAX_PARTS];
+} joined_stream;
+
+static const joined_stream kc_joined[] = {
+    { "a programme with two ads",
+      { { 12, 0 }, { 8, 50000000 }, { 12, 12000000 }, { 8, 3000000 }, { 16, 24000000 } } },
+    { "a clock that starts again", { { 40, 0 }, { 40, 0 } } },
+    { "an ad before a stream recorded live", { { 8, 0 }, { 40, 36000000000 } } },
+    { "a tag between two parts of one clock", { { 8, 5000000 }, { 8, 13000000 } } },
+};
+
+/* The segments of a stream and its playlist. */
+typedef struct {
+    unsigned char *bytes[KC_MAX_SEGMENTS];
+    int sizes[KC_MAX_SEGMENTS];
+    int count;
+    int seconds;
+    char playlist[4096];
+} joined_segments;
+
+/* Cuts stream into segments called <name><index>.ts, and adds them to resources. */
+static void make_joined(const joined_stream *stream, AVPacket **pictures, const AVCodecParameters *video, int sounds,
+                        const char *name, joined_segments *made, resource *resources, char (*urls)[64], int *count)
+{
+    int at = snprintf(made->playlist, sizeof(made->playlist),
+                      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n", KC_PART_SEGMENT);
+    made->count = made->seconds = 0;
+    for (int p = 0; p < KC_MAX_PARTS && stream->parts[p].seconds; p++) {
+        if (p) at += snprintf(made->playlist + at, sizeof(made->playlist) - (size_t)at, "#EXT-X-DISCONTINUITY\n");
+        for (int from = 0; from < stream->parts[p].seconds; from += KC_PART_SEGMENT) {
+            int i = made->count++;
+            made->bytes[i] = mux_tracks(pictures, video, sounds, from * KC_FILM_RATE, (from + KC_PART_SEGMENT) * KC_FILM_RATE,
+                                        stream->parts[p].clock_us, &made->sizes[i]);
+            snprintf(urls[*count], 64, KC_BASE "%s%d.ts", name, i);
+            resources[*count] = (resource){ urls[*count], made->bytes[i], made->sizes[i] };
+            ++*count;
+            at += snprintf(made->playlist + at, sizeof(made->playlist) - (size_t)at, "#EXTINF:%d.0,\n%s%d.ts\n",
+                           KC_PART_SEGMENT, name, i);
+        }
+        made->seconds += stream->parts[p].seconds;
+    }
+    snprintf(made->playlist + at, sizeof(made->playlist) - (size_t)at, "#EXT-X-ENDLIST\n");
+}
+
+static void free_joined(joined_segments *made)
+{
+    for (int i = 0; i < made->count; i++) free(made->bytes[i]);
+}
+
+static void case_each_part_lies_at_its_place_in_the_playlist(const joined_stream *stream, AVPacket **pictures,
+                                                             const AVCodecParameters *video)
+{
+    joined_segments made;
+    resource resources[KC_MAX_SEGMENTS];
+    char urls[KC_MAX_SEGMENTS][64];
+    int count = 0, frames = 0, is_key = 0;
+    int64_t last[2] = { 0, 0 };
+    AVPacket *packet = av_packet_alloc();
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    KC_NOT_NULL(packet);
+    make_joined(stream, pictures, video, 1, "s", &made, resources, urls, &count);
+    network net = { .resources = resources, .count = count };
+    kc_io_opener opener = opener_for(&net);
+
+    kc_case("%s: the times go on over each break", stream->why);
+    KC_EQ_INT(open_playlist(&ctx, &top, made.playlist, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    while (av_read_frame(ctx, packet) >= 0) {
+        AVStream *st = ctx->streams[packet->stream_index];
+        int video_stream = st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO;
+        int64_t at = av_rescale_q(packet->pts, st->time_base, AV_TIME_BASE_Q) - ctx->start_time;
+        if (video_stream) {
+            KC_CHECKF(llabs(at - KC_FILM_LEAD_US - frames * 1000000LL / KC_FILM_RATE) < 100,
+                      "picture %d shows at %lld us", frames, (long long)at);
+            frames++;
+        } else if (last[1]) {
+            KC_CHECKF(at > last[1] && at - last[1] < 53000, "a sound at %lld us follows one at %lld us",
+                      (long long)at, (long long)last[1]);
+        }
+        last[video_stream ? 0 : 1] = at;
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(frames, made.seconds * KC_FILM_RATE);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    kc_case("%s: each seek lands on its keyframe with one request", stream->why);
+    KC_EQ_INT(open_playlist(&ctx, &top, made.playlist, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    for (int second = made.seconds - 1; second >= 0; second--) {
+        int64_t wanted = KC_FILM_LEAD_US + second * 1000000LL;
+        net.asked_count = 0;
+        KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, ctx->start_time + wanted + 550000), 0);
+        int requests = net.asked_count;
+        int64_t landed = next_picture_time(ctx, &is_key);
+        /* The first packet read in a part places it, and that one can start up to a sound frame after
+           its segment does. */
+        KC_CHECKF(is_key && llabs(landed - wanted) < 27000, "a seek to %lld us landed at %lld us",
+                  (long long)wanted + 550000, (long long)landed);
+        KC_CHECKF(requests == 1, "a seek to second %d asked %d times", second, requests);
+    }
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    av_packet_free(&packet);
+    free_joined(&made);
+}
+
+/* The sound and the subtitles in playlists of their own share the shift of each part with the picture. */
+static void case_every_rendition_moves_with_its_part(const joined_stream *stream, AVPacket **pictures,
+                                                     const AVCodecParameters *video)
+{
+    static const char master[] =
+        "#EXTM3U\n"
+        "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"text\",NAME=\"English\",LANGUAGE=\"en\",URI=\"t.m3u8\"\n"
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=\"English\",DEFAULT=YES,URI=\"a.m3u8\"\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=1600000,AUDIO=\"sound\",SUBTITLES=\"text\"\n"
+        "v.m3u8\n";
+    joined_segments made[2];
+    resource resources[3 * KC_MAX_SEGMENTS + 3];
+    char urls[3 * KC_MAX_SEGMENTS][64], cues[KC_MAX_SEGMENTS][256], text[4096];
+    int count = 0, segment = 0, at;
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    AVPacket *packet = av_packet_alloc();
+    KC_NOT_NULL(packet);
+    make_joined(stream, pictures, video, 0, "v", &made[0], resources, urls, &count);
+    make_joined(stream, NULL, NULL, 1, "a", &made[1], resources, urls, &count);
+    at = snprintf(text, sizeof(text), "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n", KC_PART_SEGMENT);
+    for (int p = 0; p < KC_MAX_PARTS && stream->parts[p].seconds; p++) {
+        if (p) at += snprintf(text + at, sizeof(text) - (size_t)at, "#EXT-X-DISCONTINUITY\n");
+        for (int from = 0; from < stream->parts[p].seconds; from += KC_PART_SEGMENT, segment++) {
+            int64_t clock = (stream->parts[p].clock_us + from * 1000000LL) * 9 / 100;
+            snprintf(cues[segment], sizeof(cues[segment]),
+                     "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:%lld,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\ncue %d\n",
+                     (long long)(clock & ((INT64_C(1) << 33) - 1)), segment);
+            snprintf(urls[count], sizeof(urls[count]), KC_BASE "t%d.vtt", segment);
+            resources[count] = (resource){ urls[count], (const unsigned char *)cues[segment], (int64_t)strlen(cues[segment]) };
+            count++;
+            at += snprintf(text + at, sizeof(text) - (size_t)at, "#EXTINF:%d.0,\nt%d.vtt\n", KC_PART_SEGMENT, segment);
+        }
+    }
+    snprintf(text + at, sizeof(text) - (size_t)at, "#EXT-X-ENDLIST\n");
+    resources[count++] = (resource){ KC_BASE "v.m3u8", (const unsigned char *)made[0].playlist, (int64_t)strlen(made[0].playlist) };
+    resources[count++] = (resource){ KC_BASE "a.m3u8", (const unsigned char *)made[1].playlist, (int64_t)strlen(made[1].playlist) };
+    resources[count++] = (resource){ KC_BASE "t.m3u8", (const unsigned char *)text, (int64_t)strlen(text) };
+    network net = { .resources = resources, .count = count };
+    kc_io_opener opener = opener_for(&net);
+
+    /* The second round starts with a seek into the last part, whose place nothing read has given. */
+    for (int seeks = 0; seeks < 2; seeks++) {
+        int frames = 0, shown = 0, run = 0, longest = 0, last_type = -1;
+        int64_t begin = 0;
+        kc_case("%s: the picture, the sound and the cues of three playlists stay together%s", stream->why,
+                seeks ? " after a seek" : "");
+        net.asked_count = 0;
+        KC_EQ_INT(open_playlist(&ctx, &top, master, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL), 0);
+        KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+        for (unsigned i = 0; i < ctx->nb_streams; i++) ctx->streams[i]->discard = AVDISCARD_DEFAULT;
+        if (seeks) {
+            begin = made[0].seconds - KC_PART_SEGMENT;
+            KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, ctx->start_time + begin * 1000000 + 550000), 0);
+        }
+        while (ffkmp_fmt_read_frame(ctx, packet) >= 0) {
+            AVStream *st = ctx->streams[packet->stream_index];
+            int type = st->codecpar->codec_type;
+            int64_t when = av_rescale_q(packet->pts, st->time_base, AV_TIME_BASE_Q) - ctx->start_time;
+            if (type == AVMEDIA_TYPE_VIDEO) {
+                KC_CHECKF(llabs(when - KC_FILM_LEAD_US - begin * 1000000 - frames * 1000000LL / KC_FILM_RATE) < 30000,
+                          "picture %d shows at %lld us", frames, (long long)when);
+                frames++;
+            }
+            if (type == AVMEDIA_TYPE_SUBTITLE) {
+                int64_t wanted = (begin + shown * KC_PART_SEGMENT + 1) * 1000000LL;
+                KC_CHECKF(llabs(when - wanted) < 60000, "cue %d shows at %lld us, not at %lld us", shown,
+                          (long long)when, (long long)wanted);
+                shown++;
+            } else {
+                run = type == last_type ? run + 1 : 1;
+                last_type = type;
+                if (run > longest) longest = run;
+            }
+            av_packet_unref(packet);
+        }
+        kc_detail("%d pictures, %d cues, at most %d packets of one track in a row", frames, shown, longest);
+        KC_EQ_INT(frames, (made[0].seconds - (int)begin) * KC_FILM_RATE);
+        KC_EQ_INT(shown, (made[0].seconds - (int)begin) / KC_PART_SEGMENT);
+        KC_CHECKF(longest <= 12, "%d packets of one track in a row", longest);
+        ffkmp_fmt_close_input_io(&ctx);
+        KC_EQ_INT(net.closed, net.opened);
+    }
+    av_packet_free(&packet);
+    free_joined(&made[0]);
+    free_joined(&made[1]);
+}
+
+/* A live playlist that drops its first segments and their tags and numbers nothing, one load after the
+   other, over a cursor that starts at the current load. */
+typedef struct {
+    network net; /* first, so that the callbacks of the network take it */
+    const char *const *loads;
+    int load;
+    int load_count;
+} live_network;
+
+static int live_open(void *opaque, const char *url, void **source, int64_t *size, int *seekable)
+{
+    live_network *live = (live_network *)opaque;
+    if (strcmp(url, KC_BASE "live.m3u8") == 0) {
+        served *c = calloc(1, sizeof(served));
+        if (!c) return KC_IO_ERR;
+        if (live->load < live->load_count - 1) live->load++;
+        c->at.bytes = (const unsigned char *)live->loads[live->load];
+        c->at.size = (int64_t)strlen(live->loads[live->load]);
+        *source = c;
+        *size = c->at.size;
+        *seekable = 1;
+        live->net.opened++;
+        return 0;
+    }
+    return network_open(opaque, url, source, size, seekable);
+}
+
+static void case_a_live_window_keeps_the_places_of_its_parts(AVPacket **pictures, const AVCodecParameters *video)
+{
+#define KC_LIVE_HEAD "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:"
+#define KC_LIVE(n) "#EXTINF:1.0,\nl" #n ".ts\n"
+#define KC_BREAK "#EXT-X-DISCONTINUITY\n"
+    static const char *const loads[] = {
+        KC_LIVE_HEAD "0\n" KC_LIVE(0) KC_LIVE(1) KC_BREAK KC_LIVE(2),
+        KC_LIVE_HEAD "1\n" KC_LIVE(1) KC_BREAK KC_LIVE(2) KC_LIVE(3),
+        KC_LIVE_HEAD "2\n" KC_LIVE(2) KC_LIVE(3) KC_BREAK KC_LIVE(4) "#EXT-X-ENDLIST\n",
+    };
+    static const int64_t clocks[] = { 0, 0, 700000000, 700000000, 9000000 };
+    static const int first[] = { 0, 1, 0, 1, 0 };
+    unsigned char *pieces[5];
+    int sizes[5], frames = 0;
+    char urls[5][64];
+    resource resources[5];
+    AVPacket *packet = av_packet_alloc();
+    kc_fmt_ctx *ctx = NULL;
+    cursor top;
+    int64_t start = AV_NOPTS_VALUE;
+    KC_NOT_NULL(packet);
+    for (int i = 0; i < 5; i++) {
+        pieces[i] = mux_film(pictures, video, first[i] * KC_FILM_RATE, (first[i] + 1) * KC_FILM_RATE, clocks[i], &sizes[i]);
+        snprintf(urls[i], sizeof(urls[i]), KC_BASE "l%d.ts", i);
+        resources[i] = (resource){ urls[i], pieces[i], sizes[i] };
+    }
+    live_network live = { .net = { .resources = resources, .count = 5 }, .loads = loads, .load_count = 3 };
+    kc_io_opener opener = opener_for(&live.net);
+    opener.opaque = &live;
+    opener.open_fn = live_open;
+    opener.open_range_fn = NULL;
+
+    kc_case("a live window that drops a break and numbers no part keeps every part at its place");
+    KC_EQ_INT(open_playlist(&ctx, &top, loads[0], KC_BASE "live.m3u8", NULL, &opener, NULL, NULL), 0);
+    while (av_read_frame(ctx, packet) >= 0) {
+        AVStream *st = ctx->streams[packet->stream_index];
+        if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            int64_t at = av_rescale_q(packet->pts, st->time_base, AV_TIME_BASE_Q);
+            if (start == AV_NOPTS_VALUE) start = at;
+            KC_CHECKF(llabs(at - start - frames * 1000000LL / KC_FILM_RATE) < 100, "picture %d shows at %lld us",
+                      frames, (long long)(at - start));
+            frames++;
+        }
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(frames, 5 * KC_FILM_RATE);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(live.net.closed, live.net.opened);
+    for (int i = 0; i < 5; i++) free(pieces[i]);
+}
+
+static void cases_of_parts(void)
+{
+    AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
+    AVCodecParameters *video = avcodec_parameters_alloc();
+    KC_NOT_NULL(video);
+    encode_pictures(pictures, video, 240, 180);
+    for (size_t i = 0; i < sizeof(kc_joined) / sizeof(kc_joined[0]); i++) {
+        case_each_part_lies_at_its_place_in_the_playlist(&kc_joined[i], pictures, video);
+        case_every_rendition_moves_with_its_part(&kc_joined[i], pictures, video);
+    }
+    case_a_live_window_keeps_the_places_of_its_parts(pictures, video);
+    for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
+    avcodec_parameters_free(&video);
+}
+
 /* ---- A second file that no playlist names (#472) ---- */
 
 #define KC_VOBSUB_CUES 3
@@ -1923,6 +2227,8 @@ int main(void)
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_INIT_SECTION_PATCH);
     if (linked_tree_carries(KC_VOBSUB_PATCH)) case_the_pictures_of_a_vobsub_come_from_the_opener();
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_VOBSUB_PATCH);
+    if (linked_tree_carries(KC_PARTS_PATCH)) cases_of_parts();
+    else kc_note("the linked FFmpeg's tree lacks %s, so the cases of parts did not run", KC_PARTS_PATCH);
 
     if (!linked_tree_carries(KC_VARIABLES_PATCH)) {
         kc_note("the linked FFmpeg's tree lacks %s, so the variable cases did not run", KC_VARIABLES_PATCH);
