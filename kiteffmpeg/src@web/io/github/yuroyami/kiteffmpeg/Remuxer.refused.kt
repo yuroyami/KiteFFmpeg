@@ -84,4 +84,16 @@ public actual object Remuxer {
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
+
+    public actual suspend fun remux(
+        input: MediaInput,
+        output: MediaOutput,
+        streamIndices: List<Int>?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = placeholderBackendUnavailable("Remuxing media")
 }

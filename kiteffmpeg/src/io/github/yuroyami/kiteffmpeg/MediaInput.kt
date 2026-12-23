@@ -1,0 +1,83 @@
+package io.github.yuroyami.kiteffmpeg
+
+/**
+ * Where a [Remuxer.remux] or a [Transcoder.transcode] reads: anything that [MediaSource.open] opens.
+ * One value serves any number of calls, because each call opens the input again.
+ *
+ * An HLS stream over https becomes an MP4 file this way. FFmpeg has no https of its own, so the app's
+ * HTTP client reads the playlist and, through the nested opener, the segments:
+ *
+ * ```kotlin
+ * val input = MediaInput.bytes(
+ *     url = "https://cdn.example/film/index.m3u8",
+ *     nestedOpener = { address -> if (address.startsWith("https://cdn.example/")) fetch(address) else null },
+ * ) { fetch("https://cdn.example/film/index.m3u8") }
+ *
+ * Remuxer.remux(input, MediaOutput.path("film.mp4"))
+ * ```
+ */
+public class MediaInput private constructor(
+    /** The input for one call. Each call has its own, because a cancel stops the opens of that call only. */
+    internal val end: () -> InputEnd,
+) {
+    /** Makes inputs. */
+    public companion object {
+        /**
+         * The file or the URL at [address], opened as [MediaSource.open] opens it, with its pre-open
+         * [options]. On Android, `"fd:"` with the descriptor number as the `fd` option reads a file
+         * that the user picked, which a call can open only once.
+         */
+        public fun path(address: String, options: Map<String, String> = emptyMap()): MediaInput =
+            MediaInput { inputAt(address, options) }
+
+        /**
+         * The bytes that [open] gives. [url], [mimeType], [options] and [nestedOpener] mean what they
+         * mean to [MediaSource.open].
+         *
+         * @param open opens a fresh source at position zero each time it is called, on the dispatcher
+         *             of the call. A remux calls it once. A transcode calls it again when an encoder must
+         *             see the first frame, and for each pass. The call closes every source that it
+         *             opened. Cancelling the call calls [MediaByteSource.cancelRead] on the open one, and
+         *             [MediaByteOpener.cancelOpen] while [nestedOpener] runs.
+         */
+        public fun bytes(
+            url: String? = null,
+            mimeType: String? = null,
+            options: Map<String, String> = emptyMap(),
+            nestedOpener: MediaByteOpener? = null,
+            open: () -> MediaByteSource,
+        ): MediaInput = MediaInput { inputFrom(open, options, url, mimeType, nestedOpener) }
+    }
+}
+
+/** Where a [Remuxer.remux] or a [Transcoder.transcode] writes: a path or bytes that the caller keeps. */
+public class MediaOutput private constructor(
+    /** The output for one call. */
+    internal val end: () -> OutputEnd,
+) {
+    /** Makes outputs. */
+    public companion object {
+        /**
+         * The file or the URL at [path].
+         *
+         * @param format the output container, such as `mp4`. Null takes it from the extension of [path],
+         *               so a name such as `movie.mp4.part` needs it.
+         * @param options muxer options, as [MediaSink.open] takes them.
+         */
+        public fun path(path: String, format: String? = null, options: Map<String, String> = emptyMap()): MediaOutput =
+            MediaOutput { outputAt(path, format, options) }
+
+        /**
+         * The bytes that [sink] receives. The call that takes this output owns [sink] and closes it, also
+         * when the call fails, so one value serves one call.
+         *
+         * @param format the output container, such as `mp4` or `matroska`, because there is no file name
+         *               to take it from.
+         * @param options muxer options, as [MediaSink.open] takes them. A [sink] that cannot seek needs a
+         *                layout that never goes back, such as MP4 with `movflags` set to
+         *                `frag_keyframe+empty_moov`.
+         */
+        public fun bytes(sink: MediaByteSink, format: String, options: Map<String, String> = emptyMap()): MediaOutput =
+            MediaOutput { outputInto(sink, format, options) }
+    }
+}

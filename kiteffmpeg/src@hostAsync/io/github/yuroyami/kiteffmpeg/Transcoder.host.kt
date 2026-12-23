@@ -252,6 +252,35 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcode(input = input, output = output, format = format, outputOptions = outputOptions, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = VideoDecoding.Software, dispatcher = dispatcher, onProgress = onProgress)
 
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun transcode(
+        input: MediaInput,
+        output: MediaOutput,
+        spec: VideoEncoderSpec?,
+        videoFilter: String?,
+        videoCopy: Boolean,
+        audioSpec: AudioEncoderSpec?,
+        audioFilter: String?,
+        audioCopy: Boolean,
+        subtitleCopy: Boolean,
+        subtitleCodec: CodecId?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        videoDecoding: VideoDecoding,
+        streamIndices: List<Int>?,
+        corruptData: CorruptData,
+        passes: Int,
+        keyframesAtMicros: List<Long>,
+        keepCover: Boolean,
+        hardwareDevice: String?,
+        threadCount: Int,
+        orientation: Orientation,
+        subtitleCharacterSet: String?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): Unit = TODO("#493")
+
     /** The overloads, once they have said where the input and the output are. [output] is owned from here on (#85). */
     private suspend fun transcodeEnds(
         input: InputEnd,

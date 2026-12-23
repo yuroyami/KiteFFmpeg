@@ -84,8 +84,18 @@ internal class OutputEnd(
 internal fun inputAt(path: String, options: Map<String, String>): InputEnd =
     InputEnd(path, path) { interrupt -> MediaSource.open(path, options, interrupt) }
 
-internal fun inputFrom(source: () -> MediaByteSource): InputEnd =
-    InputEnd("the caller's byte source", null) { interrupt -> MediaSource.open(source(), interrupt = interrupt) }
+internal fun inputFrom(
+    source: () -> MediaByteSource,
+    options: Map<String, String> = emptyMap(),
+    url: String? = null,
+    mimeType: String? = null,
+    nestedOpener: MediaByteOpener? = null,
+): InputEnd = InputEnd(url ?: "the caller's byte source", null) { interrupt ->
+    MediaSource.open(source(), options, interrupt, url, mimeType, nestedOpener)
+}
+
+/** The output of a run at [path]. A cancel of the run ends a write that waits for its receiver. */
+internal expect fun outputAt(path: String, format: String?, options: Map<String, String>): OutputEnd
 
 internal fun outputInto(sink: MediaByteSink, format: String, options: Map<String, String>): OutputEnd =
     OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, sink, format, options)

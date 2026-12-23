@@ -10,8 +10,7 @@ internal expect fun requireCompatibleFFmpeg()
 /** Refuses an [output] path that names the file at [input], which opening the output would empty. */
 internal expect fun refuseSameFile(input: String, output: String)
 
-/** The output of a run at [path]. A cancel of the run ends a write that waits for its receiver. */
-internal fun outputAt(path: String, format: String?, options: Map<String, String>): OutputEnd = OutputEnd(
+internal actual fun outputAt(path: String, format: String?, options: Map<String, String>): OutputEnd = OutputEnd(
     path,
     opener = { interrupt -> MediaSink.open(path, format, options, interrupt) },
     format = format,

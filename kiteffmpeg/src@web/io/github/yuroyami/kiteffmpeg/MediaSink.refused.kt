@@ -102,3 +102,7 @@ public actual class AudioEncoder private constructor() : AutoCloseable {
 
     actual override fun close(): Unit = Unit
 }
+
+/** The run that would open it is refused before. */
+internal actual fun outputAt(path: String, format: String?, options: Map<String, String>): OutputEnd =
+    OutputEnd(path, opener = { MediaSink.open(path, format, options) }, format = format, options = options)

@@ -220,4 +220,24 @@ public expect object Remuxer {
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((packetsWritten: Long) -> Unit)? = null,
     )
+
+    /**
+     * [remux] from and to anything: [MediaInput] and [MediaOutput] name a path or bytes for each end, and
+     * say what else belongs to that end, such as the opener that an HLS stream over https needs. Every
+     * other parameter is as in the path overload.
+     *
+     * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun remux(
+        input: MediaInput,
+        output: MediaOutput,
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
+    )
 }

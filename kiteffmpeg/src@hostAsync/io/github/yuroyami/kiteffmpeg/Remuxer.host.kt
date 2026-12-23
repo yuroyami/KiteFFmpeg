@@ -93,6 +93,19 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remux(input, output, format, outputOptions, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress.asReports())
 
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun remux(
+        input: MediaInput,
+        output: MediaOutput,
+        streamIndices: List<Int>?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = TODO("#493")
+
     /** What a caller compiled before [RemuxProgress] existed gets: the packet count alone. */
     private fun ((Long) -> Unit)?.asReports(): ((RemuxProgress) -> Unit)? = this?.let { count -> { count(it.packetsWritten) } }
 

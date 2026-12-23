@@ -524,6 +524,42 @@ public expect object Transcoder {
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
+
+    /**
+     * [transcode] from and to anything: [MediaInput] and [MediaOutput] name a path or bytes for each end,
+     * and say what else belongs to that end, such as the opener that an HLS stream over https needs. Every
+     * other parameter is as in the path overload.
+     *
+     * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun transcode(
+        input: MediaInput,
+        output: MediaOutput,
+        spec: VideoEncoderSpec? = null,
+        videoFilter: String? = null,
+        videoCopy: Boolean = false,
+        audioSpec: AudioEncoderSpec? = null,
+        audioFilter: String? = null,
+        audioCopy: Boolean = false,
+        subtitleCopy: Boolean = false,
+        subtitleCodec: CodecId? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        videoDecoding: VideoDecoding = VideoDecoding.Software,
+        streamIndices: List<Int>? = null,
+        corruptData: CorruptData = CorruptData.Skip,
+        passes: Int = 1,
+        keyframesAtMicros: List<Long> = emptyList(),
+        keepCover: Boolean = true,
+        hardwareDevice: String? = null,
+        threadCount: Int = 0,
+        orientation: Orientation = Orientation.Stored,
+        subtitleCharacterSet: String? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    )
 }
 
 /**
