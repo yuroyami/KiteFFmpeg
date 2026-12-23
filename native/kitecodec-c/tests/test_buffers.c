@@ -263,6 +263,23 @@ static void case_codecpar_video_metadata(void)
     KC_EQ_INT(ffkmp_codecpar_chroma_subsampling(&par), 0);
 }
 
+static void case_a_colour_number_without_a_name_is_kept(void)
+{
+    AVFrame *f = av_frame_alloc();
+
+    KC_NOT_NULL(f);
+    /* H.273 gives each of the three one byte, and a file can declare a number that FFmpeg does not name. */
+    KC_EQ_INT(ffkmp_frame_set_color(f, 201, 202, 200, 0, 0), 0);
+    KC_EQ_INT(ffkmp_frame_colorspace(f), 200);
+    KC_EQ_INT(ffkmp_frame_color_primaries(f), 201);
+    KC_EQ_INT(ffkmp_frame_color_trc(f), 202);
+    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, 256, 0, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_set_color(f, -1, 2, 2, 0, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, 2, 9, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_colorspace(f), 200);
+    av_frame_free(&f);
+}
+
 static void case_codecpar_video_metadata_unknown(void)
 {
     AVCodecParameters par = { 0 };
@@ -1100,6 +1117,7 @@ static const buffer_case cases[] = {
     { "codecpar extradata partial copy",                   case_codecpar_extradata_partial_copy },
     { "codecpar extradata empty and invalid arguments",    case_codecpar_extradata_empty_and_invalid },
     { "codecpar video metadata preserves declarations",    case_codecpar_video_metadata },
+    { "frame colour keeps a number without a name",        case_a_colour_number_without_a_name_is_kept },
     { "codecpar video metadata preserves unknowns",        case_codecpar_video_metadata_unknown },
     { "frame_copy_to_buffer at exactly the needed size",   case_frame_copy_to_buffer_exact },
     { "frame_copy_to_buffer one byte short",               case_frame_copy_to_buffer_one_byte_short },

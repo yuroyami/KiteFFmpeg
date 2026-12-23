@@ -7,11 +7,15 @@
 #include <libavutil/pixdesc.h>
 #include <libavutil/version.h>
 
+/* H.273 numbers a matrix, primaries and a transfer in one byte. A stream can declare a number that this
+ * FFmpeg has no name for, and a frame, an encoder and a container carry it unchanged (#527). */
+static inline int kc_is_h273(int value) { return value >= 0 && value <= 255; }
+
 static inline int kc_color_is_known(int primaries, int transfer, int matrix, int range, int chroma_location)
 {
-    return av_color_primaries_name((enum AVColorPrimaries)primaries) != NULL &&
-           av_color_transfer_name((enum AVColorTransferCharacteristic)transfer) != NULL &&
-           av_color_space_name((enum AVColorSpace)matrix) != NULL &&
+    return (kc_is_h273(primaries) || av_color_primaries_name((enum AVColorPrimaries)primaries) != NULL) &&
+           (kc_is_h273(transfer) || av_color_transfer_name((enum AVColorTransferCharacteristic)transfer) != NULL) &&
+           (kc_is_h273(matrix) || av_color_space_name((enum AVColorSpace)matrix) != NULL) &&
            av_color_range_name((enum AVColorRange)range) != NULL &&
            av_chroma_location_name((enum AVChromaLocation)chroma_location) != NULL;
 }

@@ -218,7 +218,7 @@ public actual class Packet internal constructor(
 
     @Throws(IllegalStateException::class)
     public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { live ->
-        val code = sideDataCode(type)
+        val code = type.avValue
         val size = ffkmp_packet_side_data(live, code, null, 0)
         if (size == KC_PACKET_NO_SIDE_DATA) return@locked null
         if (size < 0) throw FFmpegException(avError(size))

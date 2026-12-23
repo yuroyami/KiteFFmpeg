@@ -169,29 +169,12 @@ KC_API int ffkmp_codecpar_frame_cropping(AVCodecParameters *p, int *out) {
     return 1;
 }
 
-/* 1 for a projection this layer knows. The switch has no default, so an FFmpeg that adds one fails
-   to compile here until it is handled. */
-static int spherical_projection_known(enum AVSphericalProjection projection) {
-    switch (projection) {
-    case AV_SPHERICAL_EQUIRECTANGULAR:
-    case AV_SPHERICAL_CUBEMAP:
-    case AV_SPHERICAL_EQUIRECTANGULAR_TILE:
-    case AV_SPHERICAL_HALF_EQUIRECTANGULAR:
-    case AV_SPHERICAL_RECTILINEAR:
-    case AV_SPHERICAL_FISHEYE:
-    case AV_SPHERICAL_PARAMETRIC_IMMERSIVE:
-        return 1;
-    }
-    return 0;
-}
-
 KC_API int ffkmp_codecpar_spherical(AVCodecParameters *p, int *out) {
     if (!p || !out) return AVERROR(EINVAL);
     const AVPacketSideData *sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
                                                          AV_PKT_DATA_SPHERICAL);
     if (!sd || sd->size < sizeof(AVSphericalMapping)) return 0;
     const AVSphericalMapping *m = (const AVSphericalMapping *)sd->data;
-    if (!spherical_projection_known(m->projection)) return 0;
     const uint32_t bounds[5] = { m->bound_left, m->bound_top, m->bound_right, m->bound_bottom, m->padding };
     out[0] = (int)m->projection;
     out[1] = m->yaw;
@@ -201,45 +184,12 @@ KC_API int ffkmp_codecpar_spherical(AVCodecParameters *p, int *out) {
     return 1;
 }
 
-/* 1 for a packing, a view and a primary eye this layer knows, with the same compile-time guard. */
-static int stereo3d_known(const AVStereo3D *s) {
-    int type = 0, view = 0;
-    switch (s->type) {
-    case AV_STEREO3D_2D:
-    case AV_STEREO3D_SIDEBYSIDE:
-    case AV_STEREO3D_TOPBOTTOM:
-    case AV_STEREO3D_FRAMESEQUENCE:
-    case AV_STEREO3D_CHECKERBOARD:
-    case AV_STEREO3D_SIDEBYSIDE_QUINCUNX:
-    case AV_STEREO3D_LINES:
-    case AV_STEREO3D_COLUMNS:
-    case AV_STEREO3D_UNSPEC:
-        type = 1;
-    }
-    switch (s->view) {
-    case AV_STEREO3D_VIEW_PACKED:
-    case AV_STEREO3D_VIEW_LEFT:
-    case AV_STEREO3D_VIEW_RIGHT:
-    case AV_STEREO3D_VIEW_UNSPEC:
-        view = 1;
-    }
-    int eye = 0;
-    switch (s->primary_eye) {
-    case AV_PRIMARY_EYE_NONE:
-    case AV_PRIMARY_EYE_LEFT:
-    case AV_PRIMARY_EYE_RIGHT:
-        eye = 1;
-    }
-    return type && view && eye;
-}
-
 KC_API int ffkmp_codecpar_stereo3d(AVCodecParameters *p, int *out) {
     if (!p || !out) return AVERROR(EINVAL);
     const AVPacketSideData *sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
                                                          AV_PKT_DATA_STEREO3D);
     if (!sd || sd->size < sizeof(AVStereo3D)) return 0;
     const AVStereo3D *s = (const AVStereo3D *)sd->data;
-    if (!stereo3d_known(s)) return 0;
     out[0] = (int)s->type;
     out[1] = (s->flags & AV_STEREO3D_FLAG_INVERT) != 0;
     out[2] = (int)s->view;

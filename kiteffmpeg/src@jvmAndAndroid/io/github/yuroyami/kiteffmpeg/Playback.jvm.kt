@@ -63,7 +63,7 @@ public actual class Packet internal constructor(
     }
 
     @Throws(IllegalStateException::class)
-    public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { Internals.packetSideData(it, sideDataCode(type)) }
+    public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { Internals.packetSideData(it, type.avValue) }
 
     actual override fun close() {
         synchronized(lock) { claim.release() }

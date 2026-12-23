@@ -1052,19 +1052,19 @@ static void case_unsigned_fields_keep_their_bits(void)
     avcodec_parameters_free(&par);
 }
 
-static void case_unknown_values_are_none(void)
+static void case_unknown_values_keep_their_number(void)
 {
     size_t size;
     AVSphericalMapping *m = av_spherical_alloc(&size);
     int out[9];
 
-    kc_case("a projection, packing, view or primary eye this layer does not know reads as none and leaves out alone");
+    kc_case("a projection, packing, view or primary eye this layer has no name for keeps its number");
     KC_NOT_NULL(m);
     m->projection = (enum AVSphericalProjection)99;
     AVCodecParameters *par = parameters_with(AV_PKT_DATA_SPHERICAL, m, size);
     for (int i = 0; i < 9; i++) out[i] = -7;
-    KC_EQ_INT(ffkmp_codecpar_spherical(par, out), 0);
-    expect_untouched(out);
+    KC_EQ_INT(ffkmp_codecpar_spherical(par, out), 1);
+    KC_EQ_INT(out[0], 99);
     avcodec_parameters_free(&par);
 
     for (int field = 0; field < 3; field++) {
@@ -1076,8 +1076,10 @@ static void case_unknown_values_are_none(void)
         if (field == 2) s->primary_eye = (enum AVStereo3DPrimaryEye)99;
         par = parameters_with(AV_PKT_DATA_STEREO3D, s, sizeof(*s));
         for (int i = 0; i < 9; i++) out[i] = -7;
-        KC_EQ_INT(ffkmp_codecpar_stereo3d(par, out), 0);
-        expect_untouched(out);
+        KC_EQ_INT(ffkmp_codecpar_stereo3d(par, out), 1);
+        KC_EQ_INT(out[0], field == 0 ? 99 : AV_STEREO3D_TOPBOTTOM);
+        KC_EQ_INT(out[2], field == 1 ? 99 : AV_STEREO3D_VIEW_PACKED);
+        KC_EQ_INT(out[3], field == 2 ? 99 : AV_PRIMARY_EYE_NONE);
         avcodec_parameters_free(&par);
     }
 }
@@ -1124,7 +1126,7 @@ int main(void)
     case_mov_apple_box();
     case_a_stream_without_either_has_neither();
     case_unsigned_fields_keep_their_bits();
-    case_unknown_values_are_none();
+    case_unknown_values_keep_their_number();
     case_short_side_data_is_none();
     case_null_arguments_are_refused();
 

@@ -242,13 +242,6 @@ internal fun checkPacketCopyRange(size: Int, destination: ByteArray, destination
  */
 internal const val NO_SIDE_DATA: Int = -1
 
-/** The C layer's code for [type], a KC_PACKET_SIDE_DATA_* value. */
-internal fun sideDataCode(type: PacketSideDataType): Int = when (type) {
-    PacketSideDataType.WebVttSettings -> 0
-    PacketSideDataType.WebVttIdentifier -> 1
-    else -> TODO("declared, and not built yet")
-}
-
 /** Which way a seek may land relative to the target. */
 @KiteFFmpegLowLevelApi
 public expect enum class SeekDirection {

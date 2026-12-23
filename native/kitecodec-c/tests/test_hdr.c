@@ -42,7 +42,7 @@ static void case_refusals(void)
     int i;
 
     kc_case("values outside their range are refused and change nothing");
-    KC_EQ_INT(ffkmp_codecctx_set_color(c, AVCOL_PRI_NB, 2, 2, 0, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_set_color(c, 300, 2, 2, 0, 0), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecctx_set_color(c, 2, -1, 2, 0, 0), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecctx_set_color(c, 2, 2, 2, AVCOL_RANGE_NB, 0), AVERROR(EINVAL));
     KC_EQ_INT(c->color_primaries, AVCOL_PRI_UNSPECIFIED);
@@ -69,7 +69,7 @@ static void case_a_frame_takes_a_colour(void)
     KC_NOT_NULL(f);
     KC_EQ_INT(ffkmp_frame_set_color(f, AVCOL_PRI_BT2020, AVCOL_TRC_SMPTE2084, AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_JPEG,
                                     AVCHROMA_LOC_TOPLEFT), 0);
-    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, AVCOL_SPC_NB, 0, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, 300, 0, 0), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, 2, 0, -1), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_frame_color_primaries(f), AVCOL_PRI_BT2020);
     KC_EQ_INT(ffkmp_frame_color_trc(f), AVCOL_TRC_SMPTE2084);

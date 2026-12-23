@@ -93,7 +93,7 @@ internal fun sphericalMappingOf(ints: IntArray): SphericalMapping? {
         4 -> SphericalProjection.Rectilinear
         5 -> SphericalProjection.Fisheye
         6 -> SphericalProjection.ParametricImmersive
-        else -> TODO("declared, and not built yet")
+        else -> SphericalProjection.Other(ints[0])
     }
     return SphericalMapping(projection, yaw = degrees(1), pitch = degrees(2), roll = degrees(3))
 }

@@ -166,6 +166,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking:** the lists that FFmpeg keeps extending no longer lose a value that has no name here (#527). Compile
+  against this version again.
+  - `ColorMatrix`, `ColorPrimaries`, `ColorTransfer` and `PacketSideDataType` are value classes over FFmpeg's own number,
+    and `FFmpegComponent` is one too. The names of their constants stay. A `when` over them needs an `else`,
+    and `name`, `ordinal` and `valueOf` are gone. A colour number without a name was `Unspecified`. It now reads
+    back as itself, and a frame, an encoder and a remux carry it on. FFmpeg's Matroska writer still leaves it out of
+    the file, and its MP4 reader does not hand it out.
+  - `fromAv` of the three colour types is deprecated for the constructor, and no longer answers `Unspecified`.
+  - `Stereo3DType` and `Stereo3DView` are sealed classes. They and `SphericalProjection` have a case `Other` with
+    FFmpeg's number, where the whole `Stereo3D` or `SphericalMapping` was null.
+  - `Packet.sideData` reads every type of side data by its number.
 - **Breaking:** `FFmpegError` gains the subclass `InputsDiffer`, so a `when` over `FFmpegError` without an `else`
   branch needs a branch for it (#529).
 - **Breaking:** the steps of the filter DSL, such as `Scale` and `Loudnorm`, `LoudnessMeasurement` and `TrackSelector`

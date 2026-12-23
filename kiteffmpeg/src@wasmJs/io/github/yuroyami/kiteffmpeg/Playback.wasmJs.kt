@@ -128,7 +128,7 @@ public actual class Packet internal constructor(
     public actual fun sideData(type: PacketSideDataType): ByteArray? {
         val m = module()
         val p = alive()
-        val code = sideDataCode(type)
+        val code = type.avValue
         val size = ffkmp_packet_side_data(m, p, code, 0, 0)
         if (size == NO_SIDE_DATA) return null
         if (size < 0) throw FFmpegException(webAvError(m, size, "reading packet side data"))

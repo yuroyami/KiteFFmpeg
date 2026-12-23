@@ -60,17 +60,15 @@ KC_API void      ffkmp_packet_rescale_ts(AVPacket *p, int sn, int sd, int dn, in
     av_packet_rescale_ts(p, s, d);
 }
 
+/* PacketSideDataType holds these two numbers, so an FFmpeg that moves them must stop this build. */
+_Static_assert(KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER == AV_PKT_DATA_WEBVTT_IDENTIFIER, "PacketSideDataType.WebVttIdentifier");
+_Static_assert(KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS == AV_PKT_DATA_WEBVTT_SETTINGS, "PacketSideDataType.WebVttSettings");
+
 KC_API int ffkmp_packet_side_data(const AVPacket *p, int type, uint8_t *dst, int dst_size) {
-    enum AVPacketSideDataType kind;
     const uint8_t *data;
     size_t size = 0;
-    if (!p || dst_size < 0) return AVERROR(EINVAL);
-    switch (type) {
-    case KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS: kind = AV_PKT_DATA_WEBVTT_SETTINGS; break;
-    case KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER: kind = AV_PKT_DATA_WEBVTT_IDENTIFIER; break;
-    default: return AVERROR(EINVAL);
-    }
-    data = av_packet_get_side_data(p, kind, &size);
+    if (!p || type < 0 || dst_size < 0) return AVERROR(EINVAL);
+    data = av_packet_get_side_data(p, (enum AVPacketSideDataType)type, &size);
     if (!data) return KC_PACKET_NO_SIDE_DATA;
     if (size > INT_MAX) return AVERROR(ERANGE);
     if (!dst) return (int)size;

@@ -52,15 +52,26 @@ static void case_the_identifier_of_a_cue_is_its_own_type(void)
     ffkmp_packet_free(p);
 }
 
+static void case_a_type_without_a_name_is_read_by_its_number(void)
+{
+    AVPacket *p = with_side_data(AV_PKT_DATA_STRINGS_METADATA, "tags");
+    uint8_t out[8];
+    kc_case("any type of FFmpeg is read by its own number");
+    KC_EQ_INT(ffkmp_packet_side_data(p, AV_PKT_DATA_STRINGS_METADATA, out, (int)sizeof out), 4);
+    KC_CHECKF(memcmp(out, "tags", 4) == 0, "the data read %.4s", (const char *)out);
+    ffkmp_packet_free(p);
+}
+
 static void case_no_side_data_and_bad_arguments(void)
 {
     AVPacket *p = ffkmp_packet_alloc();
     uint8_t out[4];
-    kc_case("a packet without side data answers KC_PACKET_NO_SIDE_DATA; a NULL packet, an unknown type and a negative size are refused");
+    kc_case("a packet without side data answers KC_PACKET_NO_SIDE_DATA; a NULL packet, a negative type and a negative size are refused");
     KC_NOT_NULL(p);
     KC_EQ_INT(ffkmp_packet_side_data(p, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS, out, (int)sizeof out), KC_PACKET_NO_SIDE_DATA);
     KC_EQ_INT(ffkmp_packet_side_data(NULL, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS, NULL, 0), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_packet_side_data(p, 99, NULL, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_side_data(p, 99, NULL, 0), KC_PACKET_NO_SIDE_DATA);
+    KC_EQ_INT(ffkmp_packet_side_data(p, -1, NULL, 0), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_packet_side_data(p, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS, out, -1), AVERROR(EINVAL));
     ffkmp_packet_free(p);
 }
@@ -97,6 +108,7 @@ int main(void)
     kc_suite_begin("test_packet_side_data");
     case_the_settings_of_a_cue_are_read_back();
     case_the_identifier_of_a_cue_is_its_own_type();
+    case_a_type_without_a_name_is_read_by_its_number();
     case_no_side_data_and_bad_arguments();
     case_the_capture_time_of_a_sender();
     return kc_suite_end();

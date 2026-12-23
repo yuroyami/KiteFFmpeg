@@ -363,6 +363,7 @@ video.spherical?.let { mapping ->
         SphericalProjection.Equirectangular -> println("the whole sphere")
         is SphericalProjection.EquirectangularTile -> println("a part of the sphere, ${projection.left} of it to the left")
         is SphericalProjection.Cubemap -> println("a cube map with ${projection.padding} pixels of padding")
+        is SphericalProjection.Other -> println("projection ${projection.avValue} of FFmpeg, which has no name here")
         else -> println(projection)
     }
     println("turned by yaw ${mapping.yaw}, pitch ${mapping.pitch} and roll ${mapping.roll} degrees")
@@ -372,7 +373,7 @@ video.stereo3d?.let { stereo ->
 }
 ```
 
-A renderer splits each picture into the eyes' views as `stereo3d.type` says, maps each view onto the sphere as the projection says, and turns the sphere by the rotation `Ry(yaw) * Rx(pitch) * Rz(roll)` with the viewer at its center. The angles are exactly the 16.16 fixed-point numbers FFmpeg holds, which a Matroska file's floating-point angles are rounded toward zero to fit. Google's first spherical box states its initial view as heading, pitch and roll in degrees, drawn on the same axes, and they read as yaw, pitch and roll with their signs as they are, a fraction rounded to the nearest step. That needs an FFmpeg tree built with the patch `0010`, without which all three read as 0. Apple's video extension box can say which eyes a picture holds without saying how they are packed, and then the type reads `Unspecified`. Apple's boxes also carry the eye to show in 2D, the distance between the lenses, how far to shift the views against each other, and the field of view, which the other containers do not state. A file that carries both Google's boxes and Apple's, as FFmpeg writes an MP4 under `-strict unofficial`, reads as one description whichever comes first: Google's mapping and packing, joined by Apple's primary eye, baseline and disparity adjustment when the two agree on the packing, and by Apple's field of view either way. That needs an FFmpeg tree built with the patch `0009`, as [Platforms](platforms.md) says.
+A renderer splits each picture into the eyes' views as `stereo3d.type` says, maps each view onto the sphere as the projection says, and turns the sphere by the rotation `Ry(yaw) * Rx(pitch) * Rz(roll)` with the viewer at its center. The angles are exactly the 16.16 fixed-point numbers FFmpeg holds, which a Matroska file's floating-point angles are rounded toward zero to fit. Google's first spherical box states its initial view as heading, pitch and roll in degrees, drawn on the same axes, and they read as yaw, pitch and roll with their signs as they are, a fraction rounded to the nearest step. That needs an FFmpeg tree built with the patch `0010`, without which all three read as 0. A type or a view without a name here is `Stereo3DType.Other` or `Stereo3DView.Other` with FFmpeg's number. Apple's video extension box can say which eyes a picture holds without saying how they are packed, and then the type reads `Unspecified`. Apple's boxes also carry the eye to show in 2D, the distance between the lenses, how far to shift the views against each other, and the field of view, which the other containers do not state. A file that carries both Google's boxes and Apple's, as FFmpeg writes an MP4 under `-strict unofficial`, reads as one description whichever comes first: Google's mapping and packing, joined by Apple's primary eye, baseline and disparity adjustment when the two agree on the packing, and by Apple's field of view either way. That needs an FFmpeg tree built with the patch `0009`, as [Platforms](platforms.md) says.
 
 ### Container metadata
 
@@ -713,6 +714,14 @@ val camera = ColorInfo(
 )
 ```
 
+`ColorMatrix`, `ColorPrimaries` and `ColorTransfer` hold the number of ITU-T H.273, which is FFmpeg's too. A file can
+state a number that has no name here. It arrives as it is, `matrix.avValue` tells it, and an encoder and a remux pass
+it on:
+
+```kotlin
+if (frame.info.color.matrix == ColorMatrix(29)) println("matrix 29 of H.273")
+```
+
 `Frame.ofVideo` without a colour reads YUV samples as limited range, with BT.709 for a high definition picture and BT.601 for a smaller one.
 
 ### Show a picture
@@ -928,6 +937,9 @@ not carry them. Read them from the packet before you decode it:
 @OptIn(KiteFFmpegLowLevelApi::class)
 fun cueSettings(packet: Packet): String? = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString()
 ```
+
+`PacketSideDataType.WebVttIdentifier` is the line before the times of a cue. For any other type, make a
+`PacketSideDataType` from the number of FFmpeg's `AV_PKT_DATA_*`.
 
 To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
 array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only

@@ -373,19 +373,19 @@ KC_API void      ffkmp_packet_rescale_ts(kc_packet *p, int sn, int sd, int dn, i
  * boundary. */
 KC_API kc_packet* ffkmp_packet_clone(const kc_packet *packet);
 
-/* The kinds of side data ffkmp_packet_side_data reads (#260), each one of FFmpeg's AV_PKT_DATA_*. */
-#define KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS 0
-#define KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER 1
+/* The kinds of side data that PacketSideDataType names (#260), as FFmpeg's AV_PKT_DATA_* numbers. */
+#define KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER 16
+#define KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS 17
 
 /* What ffkmp_packet_side_data returns for a packet with no side data of the type asked. It is one
  * fixed number on every platform, unlike an errno: Emscripten numbers its errno values as WASI
  * does, so AVERROR(ENOENT) is -2 on the native targets and -44 on the web. */
 #define KC_PACKET_NO_SIDE_DATA (-1)
 
-/* Copies the side data of type, a KC_PACKET_SIDE_DATA_* value, that packet p carries (#260). A NULL
+/* Copies the side data of type, any AV_PKT_DATA_* number of FFmpeg, that packet p carries (#260, #527). A NULL
  * destination queries the full byte count. A non-NULL destination receives at most dst_size bytes
  * and the copied count is returned. A packet with no side data of that type returns
- * KC_PACKET_NO_SIDE_DATA. A NULL packet, an unknown type or a negative size is refused with
+ * KC_PACKET_NO_SIDE_DATA. A NULL packet, a negative type or a negative size is refused with
  * AVERROR(EINVAL). */
 KC_API int ffkmp_packet_side_data(const kc_packet *p, int type, uint8_t *dst, int dst_size);
 
@@ -594,8 +594,9 @@ KC_API int   ffkmp_codecctx_set_opt(kc_codec_ctx *c, const char *key, const char
 
 /* The colour an encoder declares, as FFmpeg's own enum values: primaries, transfer, matrix, range
  * and chroma location, each written as given, the unspecified values included. Run it before
- * ffkmp_codecctx_open. A NULL context or a value outside its enum is refused with
- * AVERROR(EINVAL) and changes nothing. */
+ * ffkmp_codecctx_open. A NULL context, a range or a chroma location outside its
+ * enum, and primaries, a transfer or a matrix that is neither in FFmpeg's enum nor in the one byte that
+ * H.273 gives it are refused with AVERROR(EINVAL) and change nothing. */
 KC_API int ffkmp_codecctx_set_color(kc_codec_ctx *c, int primaries, int transfer, int matrix,
                                     int range, int chroma_location);
 
@@ -1702,16 +1703,16 @@ KC_API int ffkmp_codecpar_frame_cropping(kc_codec_par *p, int *out);
  * extension box or a Matroska Projection element, which FFmpeg reads and does not apply. out[9]
  * gets FFmpeg's AVSphericalProjection value, the yaw, pitch and roll as 16.16 fixed point, then the
  * bits of four unsigned 0.32 fixed-point bounds, left, top, right and bottom, and of the unsigned
- * cube map padding. Returns 1 when the stream has one, 0 when it has none or its projection is one
- * this layer does not know, and AVERROR(EINVAL) for a NULL argument. */
+ * cube map padding. Returns 1 when the stream has one, 0 when it has none, and
+ * AVERROR(EINVAL) for a NULL argument. A projection that this layer has no name for keeps its number. */
 KC_API int ffkmp_codecpar_spherical(kc_codec_par *p, int *out);
 /* How a stream's pictures hold two eyes' views, from MP4's stereoscopic box, Apple's video
  * extension box or a Matroska StereoMode, which FFmpeg reads and does not apply. out[9] gets
  * FFmpeg's AVStereo3DType, 1 when the views are inverted, the AVStereo3DView, the
  * AVStereo3DPrimaryEye, the bits of the unsigned baseline in micrometres, and the numerator and
  * denominator of the horizontal disparity adjustment and of the horizontal field of view in
- * degrees. Returns 1 when the stream has one, 0 when it has none or a value this layer does not
- * know, and AVERROR(EINVAL) for a NULL argument. */
+ * degrees. Returns 1 when the stream has one, 0 when it has none, and AVERROR(EINVAL) for a
+ * NULL argument. A value that this layer has no name for keeps its number. */
 KC_API int ffkmp_codecpar_stereo3d(kc_codec_par *p, int *out);
 /* The samples per channel an audio packet of frame_bytes bytes holds, as FFmpeg reads it from the
  * codec (av_get_audio_frame_duration2): from the bytes for PCM and the codecs that code each sample

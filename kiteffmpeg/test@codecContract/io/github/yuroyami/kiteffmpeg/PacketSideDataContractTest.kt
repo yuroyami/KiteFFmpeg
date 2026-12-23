@@ -38,6 +38,15 @@ internal class PacketSideDataContractTest {
         assertEquals(PacketSideDataFixtures.IDENTIFIER, identifier.decodeToString())
     }
 
+    /** A type is FFmpeg's own number, so one without a name can be asked for (#527). */
+    @Test
+    fun aTypeWithoutANameIsReadByItsNumber(): Unit = packets { packets ->
+        assertEquals(PacketSideDataFixtures.SETTINGS, packets[0].sideData(PacketSideDataType(17))?.decodeToString())
+        assertNull(packets[0].sideData(PacketSideDataType(3)))
+        assertNull(packets[0].sideData(PacketSideDataType(9_999)))
+        assertFailsWith<FFmpegException> { packets[0].sideData(PacketSideDataType(-1)) }
+    }
+
     @Test
     fun aPacketWithoutSideDataAnswersNull(): Unit = packets { packets ->
         assertNull(packets[1].sideData(PacketSideDataType.WebVttSettings))

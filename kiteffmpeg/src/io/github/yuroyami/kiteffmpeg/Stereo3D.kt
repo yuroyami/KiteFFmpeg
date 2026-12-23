@@ -143,14 +143,14 @@ internal fun stereo3dOf(ints: IntArray): Stereo3D? {
         6 -> Stereo3DType.Lines
         7 -> Stereo3DType.Columns
         8 -> Stereo3DType.Unspecified
-        else -> TODO("declared, and not built yet")
+        else -> Stereo3DType.Other(ints[0])
     }
     val view = when (ints[2]) {
         0 -> Stereo3DView.Packed
         1 -> Stereo3DView.Left
         2 -> Stereo3DView.Right
         3 -> Stereo3DView.Unspecified
-        else -> TODO("declared, and not built yet")
+        else -> Stereo3DView.Other(ints[2])
     }
     val primaryEye = when (ints[3]) {
         1 -> StereoEye.Left
