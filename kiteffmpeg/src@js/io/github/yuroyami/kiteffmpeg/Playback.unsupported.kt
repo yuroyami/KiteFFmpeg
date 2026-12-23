@@ -48,6 +48,18 @@ public actual class Packet private constructor() : AutoCloseable {
     public actual fun sideData(type: PacketSideDataType): ByteArray? = placeholderBackendUnavailable("Reading packet side data")
 
     actual override fun close(): Unit = Unit
+
+    public actual companion object {
+        public actual fun of(
+            bytes: ByteArray,
+            timeBase: Rational,
+            pts: Long,
+            dts: Long,
+            isKeyframe: Boolean,
+            duration: Long,
+            streamIndex: Int,
+        ): Packet = placeholderBackendUnavailable("Making a packet")
+    }
 }
 
 public actual enum class SeekDirection {
@@ -93,4 +105,22 @@ public actual class StreamDecoder private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Setting a decoder's frame skipping")
 
     actual override fun close(): Unit = Unit
+
+    public actual companion object {
+        public actual fun open(
+            codec: CodecId,
+            codecExtradata: ByteArray?,
+            video: VideoStreamInfo?,
+            audio: AudioStreamInfo?,
+            timeBase: Rational,
+            streamIndex: Int,
+            threadCount: Int,
+            lowDelay: Boolean,
+            decoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+        ): StreamDecoder = placeholderBackendUnavailable("Opening a decoder")
+    }
 }

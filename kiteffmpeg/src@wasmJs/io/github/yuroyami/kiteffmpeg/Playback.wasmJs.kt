@@ -136,6 +136,18 @@ public actual class Packet internal constructor(
             ffkmp_packet_free(m, p)
         }
     }
+
+    public actual companion object {
+        public actual fun of(
+            bytes: ByteArray,
+            timeBase: Rational,
+            pts: Long,
+            dts: Long,
+            isKeyframe: Boolean,
+            duration: Long,
+            streamIndex: Int,
+        ): Packet = TODO("#530")
+    }
 }
 
 public actual enum class SeekDirection {
@@ -448,6 +460,24 @@ public actual class StreamDecoder internal constructor(
         // the container frees the format context and its streams, never a caller's codec context.
         // Skipping it when the source went first leaked one context per decoder.
         ffkmp_codecctx_free(m, context)
+    }
+
+    public actual companion object {
+        public actual fun open(
+            codec: CodecId,
+            codecExtradata: ByteArray?,
+            video: VideoStreamInfo?,
+            audio: AudioStreamInfo?,
+            timeBase: Rational,
+            streamIndex: Int,
+            threadCount: Int,
+            lowDelay: Boolean,
+            decoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+        ): StreamDecoder = TODO("#530")
     }
 }
 

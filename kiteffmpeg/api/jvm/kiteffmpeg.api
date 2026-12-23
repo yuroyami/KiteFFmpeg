@@ -1944,6 +1944,8 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSink : java/lang/AutoClose
 	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public static synthetic fun addCopyStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final fun addCoverPicture ([B)V
+	public final fun addPacketStream-gd53XqE (Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;I)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public static synthetic fun addPacketStream-gd53XqE$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final fun addVideoEncoder (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/VideoEncoder;
 	public fun close ()V
 	public final fun discard ()V
@@ -2064,6 +2066,7 @@ public final class io/github/yuroyami/kiteffmpeg/Orientation : java/lang/Enum {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Packet : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Packet$Companion;
 	public fun close ()V
 	public final fun copy ()Lio/github/yuroyami/kiteffmpeg/Packet;
 	public final fun copyBytes ()[B
@@ -2088,6 +2091,11 @@ public final class io/github/yuroyami/kiteffmpeg/Packet : java/lang/AutoCloseabl
 	public final fun isDamaged ()Z
 	public final fun isKeyframe ()Z
 	public final fun sideData (Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;)[B
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Packet$Companion {
+	public final fun of ([BLio/github/yuroyami/kiteffmpeg/Rational;JJZJI)Lio/github/yuroyami/kiteffmpeg/Packet;
+	public static synthetic fun of$default (Lio/github/yuroyami/kiteffmpeg/Packet$Companion;[BLio/github/yuroyami/kiteffmpeg/Rational;JJZJIILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Packet;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/PacketReader : java/lang/AutoCloseable {
@@ -2422,6 +2430,7 @@ public final class io/github/yuroyami/kiteffmpeg/StereoEye : java/lang/Enum {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/StreamDecoder : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/StreamDecoder$Companion;
 	public fun close ()V
 	public final fun flush ()V
 	public final fun getCorruptDataSkipped ()J
@@ -2430,6 +2439,11 @@ public final class io/github/yuroyami/kiteffmpeg/StreamDecoder : java/lang/AutoC
 	public final fun receive ()Lio/github/yuroyami/kiteffmpeg/Frame;
 	public final fun send (Lio/github/yuroyami/kiteffmpeg/Packet;)Z
 	public final fun setSkipFrame (Lio/github/yuroyami/kiteffmpeg/dsl/DecoderSkip;)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/StreamDecoder$Companion {
+	public final fun open-UCevIoA (Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;IIZLjava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/StreamDecoder;
+	public static synthetic fun open-UCevIoA$default (Lio/github/yuroyami/kiteffmpeg/StreamDecoder$Companion;Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;IIZLjava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/StreamDecoder;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/StreamDivergence {

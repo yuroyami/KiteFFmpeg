@@ -58,6 +58,37 @@ public expect class MediaSink : AutoCloseable {
     public fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream
 
     /**
+     * Adds an output stream for compressed packets that the app holds itself, made with [Packet.of]:
+     * the pictures of a platform encoder, or the sound of a call. [CopyStream.write] takes them as they are.
+     *
+     * Call this before any frame or packet is written. The times of the packets count on the clock that
+     * encoded frames count on, so all the streams of an output start together when their times do. A
+     * packet's times must fit [timeBase], and a packet with another time base is refused.
+     *
+     * The description says no more than the parameters do. What else [video] can hold, such as HDR metadata, a
+     * crop or a rotation, is not written.
+     *
+     * @param codecExtradata the headers of the codec, as [StreamInfo.codecExtradata] gives them. A container
+     *        such as MP4 or Matroska needs them for most codecs, for example H.264, AAC and Opus.
+     * @param video what is known of the pictures. A video codec needs it, with the coded size.
+     * @param audio what is known of the sound. An audio codec needs it, with the sample rate and the
+     *        channel count.
+     * @param streamIndex the [Packet.streamIndex] of the packets, for an app that holds several streams.
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] when the description does not fit [codec].
+     *         A stream that FFmpeg refused cannot be taken out again, so this sink is then finished.
+     */
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray? = null,
+        video: VideoStreamInfo? = null,
+        audio: AudioStreamInfo? = null,
+        timeBase: Rational,
+        streamIndex: Int = 0,
+    ): CopyStream
+
+    /**
      * Container-level metadata tags (`title`, `artist`, `comment`, …). Call this before any
      * frame or packet is written, because the tags are stored in the header.
      *

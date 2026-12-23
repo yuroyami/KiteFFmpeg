@@ -158,6 +158,38 @@ public expect class Packet : AutoCloseable {
     public fun sideData(type: PacketSideDataType): ByteArray?
 
     override fun close()
+
+    /** Makes a packet of bytes that no demuxer read. */
+    public companion object {
+        /**
+         * A packet around a copy of [bytes], one whole access unit: the picture that a platform encoder
+         * or a camera hands over, or one packet of sound from the network. Send it to a decoder from
+         * [StreamDecoder.open], or write it to a stream from [MediaSink.addPacketStream].
+         *
+         * The packet carries the bytes and the times below, and no side data, so what a container states
+         * beside a packet is not in it, such as samples to skip at the start.
+         *
+         * @param timeBase the unit of [pts], [dts] and [duration], such as `1/1000000` for microseconds.
+         * @param pts when the packet shows, or [FrameInfo.NOPTS].
+         * @param dts when the packet decodes, or [FrameInfo.NOPTS]. It differs from [pts] only for video
+         *        whose pictures decode in another order than they show.
+         * @param isKeyframe whether decoding can start here. Every packet of sound says true.
+         * @param duration how long the packet shows, or 0 when it is unknown.
+         * @param streamIndex the stream the packet belongs to, for an app that holds several.
+         * @throws FFmpegException with [FFmpegError.InvalidArgument] when [bytes] is empty, [timeBase] is
+         *         not positive, or [duration] or [streamIndex] is negative.
+         */
+        @Throws(FFmpegException::class)
+        public fun of(
+            bytes: ByteArray,
+            timeBase: Rational,
+            pts: Long,
+            dts: Long = pts,
+            isKeyframe: Boolean,
+            duration: Long = 0L,
+            streamIndex: Int = 0,
+        ): Packet
+    }
 }
 
 /**
@@ -461,6 +493,44 @@ public expect class StreamDecoder : AutoCloseable {
     internal val hardwareRoute: Int
 
     override fun close()
+
+    /** Opens a decoder without a [MediaSource]. */
+    public companion object {
+        /**
+         * Opens a decoder for packets that the app holds itself, made with [Packet.of]. No container is
+         * read and nothing is probed, so a live picture comes as soon as its packet does.
+         *
+         * [MediaSource.openDecoder] describes the parameters that both have. The hardware decoders of a
+         * platform need [video] with its size, and [codecExtradata] where the codec has one.
+         *
+         * @param codecExtradata the headers of the codec, as [StreamInfo.codecExtradata] gives them, or null
+         *        when the packets carry them, as an H.264 stream in Annex B form does.
+         * @param video what is known of the pictures. A video codec needs it, with the coded size.
+         * @param audio what is known of the sound. An audio codec needs it, with the sample rate and the
+         *        channel count.
+         * @param timeBase the time base of the packets. [Frame] times count on it.
+         * @param streamIndex the stream index of the packets.
+         * @throws FFmpegException with [FFmpegError.InvalidArgument] when the description does not fit
+         *         [codec], and with [FFmpegError.DecoderNotFound] when this build has no decoder for it.
+         *         A packet with another [Packet.timeBase] or [Packet.streamIndex] is refused by [send].
+         */
+        @Throws(FFmpegException::class)
+        public fun open(
+            codec: CodecId,
+            codecExtradata: ByteArray? = null,
+            video: VideoStreamInfo? = null,
+            audio: AudioStreamInfo? = null,
+            timeBase: Rational,
+            streamIndex: Int = 0,
+            threadCount: Int = 0,
+            lowDelay: Boolean = false,
+            decoder: DecoderId? = null,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions? = null,
+            hardware: HardwareAccel? = null,
+            corruptData: CorruptData = CorruptData.Skip,
+            hardwareDevice: String? = null,
+        ): StreamDecoder
+    }
 }
 
 /**

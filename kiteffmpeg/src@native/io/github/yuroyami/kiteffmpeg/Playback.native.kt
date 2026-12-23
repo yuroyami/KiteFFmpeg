@@ -230,6 +230,19 @@ public actual class Packet internal constructor(
     actual override fun close(): Unit = kotlinx.atomicfu.locks.synchronized(lock) {
         hold.release()
     }
+
+    public actual companion object {
+        @Throws(FFmpegException::class)
+        public actual fun of(
+            bytes: ByteArray,
+            timeBase: Rational,
+            pts: Long,
+            dts: Long,
+            isKeyframe: Boolean,
+            duration: Long,
+            streamIndex: Int,
+        ): Packet = TODO("#530")
+    }
 }
 
 /** Which way a seek may land relative to the target. */
@@ -617,8 +630,25 @@ public actual class StreamDecoder internal constructor(
             if (closed) HardwareRouteState.NONE else ffkmp_codecctx_route_state(codecCtx)
         }
 
-    internal companion object {
-        fun open(
+    public actual companion object {
+        @Throws(FFmpegException::class)
+        public actual fun open(
+            codec: CodecId,
+            codecExtradata: ByteArray?,
+            video: VideoStreamInfo?,
+            audio: AudioStreamInfo?,
+            timeBase: Rational,
+            streamIndex: Int,
+            threadCount: Int,
+            lowDelay: Boolean,
+            decoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+        ): StreamDecoder = TODO("#530")
+
+        internal fun open(
             ctx: CPointer<kc_fmt_ctx>,
             stream: StreamInfo,
             threadCount: Int,

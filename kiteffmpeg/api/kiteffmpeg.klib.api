@@ -2709,6 +2709,7 @@ final class io.github.yuroyami.kiteffmpeg/MediaSink : kotlin/AutoCloseable { // 
     final fun addCopyStream(io.github.yuroyami.kiteffmpeg/MediaSource, io.github.yuroyami.kiteffmpeg/StreamInfo): io.github.yuroyami.kiteffmpeg/CopyStream // io.github.yuroyami.kiteffmpeg/MediaSink.addCopyStream|addCopyStream(io.github.yuroyami.kiteffmpeg.MediaSource;io.github.yuroyami.kiteffmpeg.StreamInfo){}[0]
     final fun addCopyStream(io.github.yuroyami.kiteffmpeg/MediaSource, io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/Long = ..., kotlin/Int? = ...): io.github.yuroyami.kiteffmpeg/CopyStream // io.github.yuroyami.kiteffmpeg/MediaSink.addCopyStream|addCopyStream(io.github.yuroyami.kiteffmpeg.MediaSource;io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.Long;kotlin.Int?){}[0]
     final fun addCoverPicture(kotlin/ByteArray) // io.github.yuroyami.kiteffmpeg/MediaSink.addCoverPicture|addCoverPicture(kotlin.ByteArray){}[0]
+    final fun addPacketStream(io.github.yuroyami.kiteffmpeg/CodecId, kotlin/ByteArray? = ..., io.github.yuroyami.kiteffmpeg/VideoStreamInfo? = ..., io.github.yuroyami.kiteffmpeg/AudioStreamInfo? = ..., io.github.yuroyami.kiteffmpeg/Rational, kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/CopyStream // io.github.yuroyami.kiteffmpeg/MediaSink.addPacketStream|addPacketStream(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.ByteArray?;io.github.yuroyami.kiteffmpeg.VideoStreamInfo?;io.github.yuroyami.kiteffmpeg.AudioStreamInfo?;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Int){}[0]
     final fun addVideoEncoder(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec): io.github.yuroyami.kiteffmpeg/VideoEncoder // io.github.yuroyami.kiteffmpeg/MediaSink.addVideoEncoder|addVideoEncoder(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
     final fun close() // io.github.yuroyami.kiteffmpeg/MediaSink.close|close(){}[0]
     final fun discard() // io.github.yuroyami.kiteffmpeg/MediaSink.discard|discard(){}[0]
@@ -2859,6 +2860,10 @@ final class io.github.yuroyami.kiteffmpeg/Packet : kotlin/AutoCloseable { // io.
     final fun copyBytes(): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Packet.copyBytes|copyBytes(){}[0]
     final fun copyInto(kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): kotlin/Int // io.github.yuroyami.kiteffmpeg/Packet.copyInto|copyInto(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     final fun sideData(io.github.yuroyami.kiteffmpeg/PacketSideDataType): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/Packet.sideData|sideData(io.github.yuroyami.kiteffmpeg.PacketSideDataType){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/Packet.Companion|null[0]
+        final fun of(kotlin/ByteArray, io.github.yuroyami.kiteffmpeg/Rational, kotlin/Long, kotlin/Long = ..., kotlin/Boolean, kotlin/Long = ..., kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/Packet // io.github.yuroyami.kiteffmpeg/Packet.Companion.of|of(kotlin.ByteArray;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Long;kotlin.Long;kotlin.Boolean;kotlin.Long;kotlin.Int){}[0]
+    }
 }
 
 final class io.github.yuroyami.kiteffmpeg/PacketReader : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/PacketReader|null[0]
@@ -3042,6 +3047,10 @@ final class io.github.yuroyami.kiteffmpeg/StreamDecoder : kotlin/AutoCloseable {
     final fun receive(): io.github.yuroyami.kiteffmpeg/Frame? // io.github.yuroyami.kiteffmpeg/StreamDecoder.receive|receive(){}[0]
     final fun send(io.github.yuroyami.kiteffmpeg/Packet?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/StreamDecoder.send|send(io.github.yuroyami.kiteffmpeg.Packet?){}[0]
     final fun setSkipFrame(io.github.yuroyami.kiteffmpeg.dsl/DecoderSkip) // io.github.yuroyami.kiteffmpeg/StreamDecoder.setSkipFrame|setSkipFrame(io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/StreamDecoder.Companion|null[0]
+        final fun open(io.github.yuroyami.kiteffmpeg/CodecId, kotlin/ByteArray? = ..., io.github.yuroyami.kiteffmpeg/VideoStreamInfo? = ..., io.github.yuroyami.kiteffmpeg/AudioStreamInfo? = ..., io.github.yuroyami.kiteffmpeg/Rational, kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/DecoderId? = ..., io.github.yuroyami.kiteffmpeg.dsl/DecoderOptions? = ..., io.github.yuroyami.kiteffmpeg/HardwareAccel? = ..., io.github.yuroyami.kiteffmpeg/CorruptData = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/StreamDecoder // io.github.yuroyami.kiteffmpeg/StreamDecoder.Companion.open|open(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.ByteArray?;io.github.yuroyami.kiteffmpeg.VideoStreamInfo?;io.github.yuroyami.kiteffmpeg.AudioStreamInfo?;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Int;kotlin.Int;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.DecoderId?;io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?;io.github.yuroyami.kiteffmpeg.HardwareAccel?;io.github.yuroyami.kiteffmpeg.CorruptData;kotlin.String?){}[0]
+    }
 }
 
 final class io.github.yuroyami.kiteffmpeg/StreamDivergence { // io.github.yuroyami.kiteffmpeg/StreamDivergence|null[0]

@@ -388,6 +388,17 @@ public actual class MediaSink internal constructor(
         }
     }
 
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray?,
+        video: VideoStreamInfo?,
+        audio: AudioStreamInfo?,
+        timeBase: Rational,
+        streamIndex: Int,
+    ): CopyStream = TODO("#530")
+
     /**
      * An output stream that carries the text subtitle [stream] converted to [codec], for
      * `Transcoder`'s subtitleCodec. It keeps the stream's language, title and disposition, and its

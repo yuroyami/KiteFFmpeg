@@ -20,6 +20,17 @@ public actual class MediaSink private constructor() : AutoCloseable {
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream =
         placeholderBackendUnavailable("Adding a copy stream")
 
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class)
+    public actual fun addPacketStream(
+        codec: CodecId,
+        codecExtradata: ByteArray?,
+        video: VideoStreamInfo?,
+        audio: AudioStreamInfo?,
+        timeBase: Rational,
+        streamIndex: Int,
+    ): CopyStream = placeholderBackendUnavailable("Adding a packet stream")
+
     @Throws(FFmpegException::class)
     public actual fun setMetadata(metadata: Map<String, String>): Unit =
         placeholderBackendUnavailable("Setting output metadata")

@@ -68,6 +68,19 @@ public actual class Packet internal constructor(
     actual override fun close() {
         synchronized(lock) { claim.release() }
     }
+
+    public actual companion object {
+        @Throws(FFmpegException::class)
+        public actual fun of(
+            bytes: ByteArray,
+            timeBase: Rational,
+            pts: Long,
+            dts: Long,
+            isKeyframe: Boolean,
+            duration: Long,
+            streamIndex: Int,
+        ): Packet = TODO("#530")
+    }
 }
 
 @KiteFFmpegLowLevelApi
@@ -337,8 +350,25 @@ public actual class StreamDecoder internal constructor(
         }
     }
 
-    internal companion object {
-        fun open(
+    public actual companion object {
+        @Throws(FFmpegException::class)
+        public actual fun open(
+            codec: CodecId,
+            codecExtradata: ByteArray?,
+            video: VideoStreamInfo?,
+            audio: AudioStreamInfo?,
+            timeBase: Rational,
+            streamIndex: Int,
+            threadCount: Int,
+            lowDelay: Boolean,
+            decoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+        ): StreamDecoder = TODO("#530")
+
+        internal fun open(
             formatToken: Long,
             stream: StreamInfo,
             threadCount: Int,
