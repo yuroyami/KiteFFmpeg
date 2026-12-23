@@ -33,6 +33,13 @@ public class Subtitle(
      */
     public val texts: List<String>,
 ) {
+    /**
+     * The words of a text subtitle with real line breaks, for an app that shows them itself: the text of each entry
+     * of [texts], one below the other, without the fields before it, the style codes and the drawings. Empty
+     * for a text subtitle that clears the screen, and null for one that has no [texts], such as a subtitle of images.
+     */
+    public val plainText: String? get() = TODO("declared, and not built yet")
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Subtitle) return false
@@ -122,6 +129,13 @@ internal fun FFmpegError.about(characterSet: String?): FFmpegError = when (code)
 @KiteFFmpegLowLevelApi
 public expect class SubtitleDecoder : AutoCloseable {
     public val stream: StreamInfo
+
+    /**
+     * The ASS script header that belongs to [Subtitle.texts], which a renderer needs: its styles hold the fonts, the
+     * sizes and the colours. An ASS stream brings its own, and FFmpeg writes one for the other text formats, with the
+     * font of the file for MP4 text. Null for a stream of images. It never changes.
+     */
+    public val header: String?
 
     /**
      * Decodes one packet of [stream]. Null when the packet completes no subtitle, which is normal:

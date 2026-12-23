@@ -361,6 +361,9 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
 
     internal val handle = AsyncHandle(lane, "AsyncSubtitleDecoder") { decoder.close() }
 
+    /** The ASS script header that belongs to [Subtitle.texts]. See [SubtitleDecoder.header]. */
+    public val header: String? get() = decoder.header
+
     /** The subtitle [packet] holds, or null when it holds none. A packet of another runtime is refused. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun decode(packet: AsyncPacket): Subtitle? {

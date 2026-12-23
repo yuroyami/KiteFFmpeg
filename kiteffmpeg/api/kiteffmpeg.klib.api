@@ -1381,6 +1381,9 @@ final class io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder : io.github.yuroyam
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder|null[0]
+    final val header // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder.header|{}header[0]
+        final fun <get-header>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder.header.<get-header>|<get-header>(){}[0]
+
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder.close|close(){}[0]
     final suspend fun decode(io.github.yuroyami.kiteffmpeg/AsyncPacket): io.github.yuroyami.kiteffmpeg/Subtitle? // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder.decode|decode(io.github.yuroyami.kiteffmpeg.AsyncPacket){}[0]
     final suspend fun drain(): io.github.yuroyami.kiteffmpeg/Subtitle? // io.github.yuroyami.kiteffmpeg/AsyncSubtitleDecoder.drain|drain(){}[0]
@@ -3077,6 +3080,8 @@ final class io.github.yuroyami.kiteffmpeg/Subtitle { // io.github.yuroyami.kitef
         final fun <get-endMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/Subtitle.endMicros.<get-endMicros>|<get-endMicros>(){}[0]
     final val images // io.github.yuroyami.kiteffmpeg/Subtitle.images|{}images[0]
         final fun <get-images>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/SubtitleImage> // io.github.yuroyami.kiteffmpeg/Subtitle.images.<get-images>|<get-images>(){}[0]
+    final val plainText // io.github.yuroyami.kiteffmpeg/Subtitle.plainText|{}plainText[0]
+        final fun <get-plainText>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/Subtitle.plainText.<get-plainText>|<get-plainText>(){}[0]
     final val startMicros // io.github.yuroyami.kiteffmpeg/Subtitle.startMicros|{}startMicros[0]
         final fun <get-startMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/Subtitle.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
     final val texts // io.github.yuroyami.kiteffmpeg/Subtitle.texts|{}texts[0]
@@ -3089,6 +3094,8 @@ final class io.github.yuroyami.kiteffmpeg/Subtitle { // io.github.yuroyami.kitef
 }
 
 final class io.github.yuroyami.kiteffmpeg/SubtitleDecoder : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/SubtitleDecoder|null[0]
+    final val header // io.github.yuroyami.kiteffmpeg/SubtitleDecoder.header|{}header[0]
+        final fun <get-header>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/SubtitleDecoder.header.<get-header>|<get-header>(){}[0]
     final val stream // io.github.yuroyami.kiteffmpeg/SubtitleDecoder.stream|{}stream[0]
         final fun <get-stream>(): io.github.yuroyami.kiteffmpeg/StreamInfo // io.github.yuroyami.kiteffmpeg/SubtitleDecoder.stream.<get-stream>|<get-stream>(){}[0]
 

@@ -198,6 +198,7 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncSubtitleDecoder : io/githu
 	public final fun decode (Lio/github/yuroyami/kiteffmpeg/AsyncPacket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun drain (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getHeader ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/AudioEncoder : java/lang/AutoCloseable {
@@ -2429,6 +2430,7 @@ public final class io/github/yuroyami/kiteffmpeg/Subtitle {
 	public final fun getCanvasWidth ()I
 	public final fun getEndMicros ()Ljava/lang/Long;
 	public final fun getImages ()Ljava/util/List;
+	public final fun getPlainText ()Ljava/lang/String;
 	public final fun getStartMicros ()Ljava/lang/Long;
 	public final fun getTexts ()Ljava/util/List;
 	public fun hashCode ()I
@@ -2440,6 +2442,7 @@ public final class io/github/yuroyami/kiteffmpeg/SubtitleDecoder : java/lang/Aut
 	public final fun decode (Lio/github/yuroyami/kiteffmpeg/Packet;)Lio/github/yuroyami/kiteffmpeg/Subtitle;
 	public final fun drain ()Lio/github/yuroyami/kiteffmpeg/Subtitle;
 	public final fun flush ()V
+	public final fun getHeader ()Ljava/lang/String;
 	public final fun getStream ()Lio/github/yuroyami/kiteffmpeg/StreamInfo;
 }
 

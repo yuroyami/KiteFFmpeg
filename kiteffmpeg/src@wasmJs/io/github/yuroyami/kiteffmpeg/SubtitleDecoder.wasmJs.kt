@@ -28,6 +28,9 @@ public actual class SubtitleDecoder internal constructor(
     init {
         owner?.let { countOpen(it, 1) }
     }
+
+    public actual val header: String? = TODO("declared, and not built yet")
+
     private var closed = false
 
     private fun alive() {

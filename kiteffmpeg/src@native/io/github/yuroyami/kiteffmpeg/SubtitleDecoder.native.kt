@@ -33,6 +33,8 @@ public actual class SubtitleDecoder internal constructor(
     public actual val stream: StreamInfo,
     private val codecCtx: CPointer<kc_codec_ctx>,
 ) : AutoCloseable {
+    public actual val header: String? = TODO("declared, and not built yet")
+
     private val lock = kotlinx.atomicfu.locks.SynchronizedObject()
     private var closed = false
 
