@@ -352,7 +352,7 @@ public actual class MediaSource internal constructor(
     public actual var corruptData: CorruptData = CorruptData.Skip
 
     public actual var corruptDataSkipped: Long = 0L
-        private set
+        internal set
 
     /** The one place the batch flows decide about damaged data. */
     private val divergences = DivergenceRecorder()

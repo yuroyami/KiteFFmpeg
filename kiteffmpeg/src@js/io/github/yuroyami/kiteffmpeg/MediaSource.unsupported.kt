@@ -73,7 +73,7 @@ public actual class MediaSource private constructor() : AutoCloseable {
     public actual var corruptData: CorruptData = CorruptData.Skip
 
     public actual var corruptDataSkipped: Long = 0L
-        private set
+        internal set
 
     public actual fun pause(): Boolean = placeholderBackendUnavailable("Pausing a source")
 

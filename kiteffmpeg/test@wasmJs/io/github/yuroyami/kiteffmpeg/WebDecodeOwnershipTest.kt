@@ -90,6 +90,31 @@ class WebDecodeOwnershipTest {
         }
     }
 
+    /** Every way to extract a frame follows the choice of the source, and adds to its count (#457). */
+    @Test
+    fun anExtractionFollowsTheChoiceOfItsSource() = runTest {
+        val ways = listOf<Pair<String, suspend (MediaSource) -> Frame>>(
+            "extractFrame" to { it.extractFrame(0, it.streams[0]) },
+            "FrameExtractor" to { source -> source.openFrameExtractor(source.streams[0]).use { it.extract(0) } },
+        )
+        for ((name, extract) in ways) for (script in listOf("xgg", "dgg", "rgg")) {
+            val module = fakeVideoDecodeCodecModule()
+            val source = openSource(module, script)
+            try {
+                extract(source).close()
+                assertEquals(1L, source.corruptDataSkipped, "$name, $script")
+                setFakeDecodeScript(module, script)
+                source.corruptData = CorruptData.Fail
+                val failure = assertFailsWith<FFmpegException>("$name, $script") { extract(source).close() }
+                assertIs<FFmpegError.InvalidData>(failure.error, "$name, $script")
+                assertEquals(0, fakeLiveDecoders(module), "$name, $script")
+                assertEquals(0, fakeFrameBalance(module), "$name, $script")
+            } finally {
+                source.close()
+            }
+        }
+    }
+
     @Test
     fun decodersAreFreedWhenOpeningThePacketReaderThrows() = runTest {
         val module = fakeDecodeCodecModule()

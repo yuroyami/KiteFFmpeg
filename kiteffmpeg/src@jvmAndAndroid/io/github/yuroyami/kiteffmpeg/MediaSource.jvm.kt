@@ -180,7 +180,7 @@ public actual class MediaSource internal constructor(
 
     @Volatile
     public actual var corruptDataSkipped: Long = 0L
-        private set
+        internal set
 
     private val divergences = DivergenceRecorder()
 

@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -134,11 +136,11 @@ public class AsyncMediaSource internal constructor(
     @Volatile
     private var policy: CorruptData = CorruptData.Skip
 
-    @Volatile
+    /** Guards [skipped] and [forgotten]: a decode adds to the count while a reset can set it back. */
+    private val countLock = SynchronizedObject()
     private var skipped: Long = 0L
 
     /** The damaged stretches [source] had counted when [resetCorruptDataSkipped] was last called. */
-    @Volatile
     private var forgotten: Long = 0L
 
     private val divergences = DivergenceRecorder()
@@ -154,14 +156,21 @@ public class AsyncMediaSource internal constructor(
             return snapshot
         }
 
-    /** What the decode flows do with damaged data. Change it with [setCorruptData]. */
+    /** What the reads, the decode flows and [extractFrame] do with damaged data. Change it with [setCorruptData]. */
     public val corruptData: CorruptData get() = policy
 
     /**
      * How many damaged packets and frames the decode flows of this source met, and how many
      * damaged stretches of the container its reads passed over.
      */
-    public val corruptDataSkipped: Long get() = skipped + source.corruptDataSkipped - forgotten
+    public val corruptDataSkipped: Long
+        get() = synchronized(countLock) { skipped + source.corruptDataSkipped - forgotten }
+
+    /** Adds what the decoders counted since the last call to the count of this source. */
+    private fun countDamage(tally: DamageTally, counted: Long) {
+        val news = tally.news(counted)
+        if (news != 0L) synchronized(countLock) { skipped += news }
+    }
 
     /** Where a stream's first decoded frame disagreed with what the container declared. */
     public val streamDivergences: List<StreamDivergence> get() = divergences.found
@@ -202,11 +211,14 @@ public class AsyncMediaSource internal constructor(
         require(streams.distinctBy { it.index }.size == streams.size) { "Duplicate stream indices" }
         val decoders = LinkedHashMap<Int, AsyncStreamDecoder>()
         val declared = streams.associateBy { it.index }
-        val skippedBefore = skipped
+        val tally = DamageTally()
+        fun countDamage() = countDamage(tally, decoders.values.sumOf { it.skippedNow })
         var reader: AsyncPacketReader? = null
         suspend fun deliver(decoder: AsyncStreamDecoder) {
             while (true) {
                 val frame = decoder.receive() ?: break
+                // Before the collector runs, which can set the count back (#457).
+                countDamage()
                 declared[decoder.stream.index]?.let { stream -> divergences.observe(stream) { frame.capturedInfo } }
                 // Called directly, with no cancellation check between: the frame is the
                 // collector's from here, also when the collector then throws.
@@ -234,10 +246,10 @@ public class AsyncMediaSource internal constructor(
                         deliver(decoder)
                     }
                 }
-                skipped = skippedBefore + decoders.values.sumOf { it.skippedNow }
+                countDamage()
             }
         } finally {
-            skipped = skippedBefore + decoders.values.sumOf { it.skippedNow }
+            countDamage()
             withContext(NonCancellable) {
                 try {
                     reader?.close()
@@ -293,7 +305,7 @@ public class AsyncMediaSource internal constructor(
         try {
             val liveReader = openPacketReader(listOf(target)).also { reader = it }
             if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target).also { decoder = it }
+            val liveDecoder = openDecoder(target, corruptData = policy).also { decoder = it }
             var walked = 0
             // The first frame whose time reaches the target, by the rule MediaSource.extractFrame
             // follows: counted from the first byte, an untimed frame's place gives its time, and
@@ -322,6 +334,7 @@ public class AsyncMediaSource internal constructor(
             next()?.let { return it }
             throw noFrameAt(atMicros)
         } finally {
+            decoder?.let { countDamage(DamageTally(), it.skippedNow) }
             withContext(NonCancellable) {
                 try {
                     reader?.close()
@@ -403,7 +416,7 @@ public class AsyncMediaSource internal constructor(
         return lane.demux(input) { lane.engine.resume(source) }
     }
 
-    /** Sets what the reads and the decode flows started after this call do with damaged data. */
+    /** Sets what the reads, the decode flows and the frame extractions started after this call do with damaged data. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun setCorruptData(value: CorruptData) {
         requireOpen()
@@ -415,8 +428,10 @@ public class AsyncMediaSource internal constructor(
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun resetCorruptDataSkipped() {
         requireOpen()
-        skipped = 0L
-        forgotten = source.corruptDataSkipped
+        synchronized(countLock) {
+            skipped = 0L
+            forgotten = source.corruptDataSkipped
+        }
     }
 
     /**

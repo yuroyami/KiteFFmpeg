@@ -345,7 +345,7 @@ public actual class MediaSource internal constructor(
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
     public actual var corruptDataSkipped: Long = 0L
-        private set
+        internal set
 
     private val damaged = DamagedStretch()
 
@@ -370,11 +370,9 @@ public actual class MediaSource internal constructor(
         // always saw zero and a second pass erased the first one's total, which is not what the
         // commonMain KDoc promises.
         // Added to and never set, because the reader counts here too.
-        var skippedByDecoders = 0L
+        val tally = DamageTally()
         fun countSkipped() {
-            val now = decoders.values.sumOf { it.corruptDataSkipped }
-            corruptDataSkipped += now - skippedByDecoders
-            skippedByDecoders = now
+            corruptDataSkipped += tally.news(decoders.values.sumOf { it.corruptDataSkipped })
         }
         val declaredByIndex = streams.associateBy { it.index }
         // Before the reader below moves the cursor.
@@ -494,7 +492,7 @@ public actual class MediaSource internal constructor(
         try {
             val liveReader = openPacketReader(listOf(target)).also { reader = it }
             if (fromStart && liveReader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
-            val liveDecoder = openDecoder(target).also { decoder = it }
+            val liveDecoder = openDecoder(target, corruptData = corruptData).also { decoder = it }
             var walked = 0
             // The first frame whose time reaches the target, by the rule of the other backends:
             // counted from the first byte, an untimed frame's place gives its time, and after a real
@@ -528,6 +526,7 @@ public actual class MediaSource internal constructor(
             next()?.let { return it }
             throw noFrameAt(atMicros)
         } finally {
+            decoder?.let { corruptDataSkipped += it.corruptDataSkipped }
             reader?.close()
             decoder?.close()
         }

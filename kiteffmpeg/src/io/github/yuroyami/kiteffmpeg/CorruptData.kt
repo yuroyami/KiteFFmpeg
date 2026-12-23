@@ -91,3 +91,16 @@ internal class DamagedStretch {
         const val STILL_READS = 8
     }
 }
+
+/** Moves what one decode counted into the count of its source, which goes on after that decode (#457). */
+internal class DamageTally {
+    private var moved = 0L
+
+    /** What the decoders counted since the last call. [counted] is what they say now. */
+    fun news(counted: Long): Long = (counted - moved).also { moved = counted }
+
+    /** The decoder was flushed, which sets its count back to zero. */
+    fun restarted() {
+        moved = 0L
+    }
+}

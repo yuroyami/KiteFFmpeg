@@ -427,6 +427,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   MPEG-4 fill a damaged part of a picture and report success, so a recording with lost network packets
   counted no damage and passed `CorruptData.Fail`. The repaired picture still comes out under
   `CorruptData.Skip`.
+- `MediaSource.corruptData` reaches every way to extract a frame (#457). `extractFrame` on the web and of an
+  `AsyncMediaSource`, and `openFrameExtractor` on every platform, skipped damage under `CorruptData.Fail` and
+  counted none of it. `AsyncMediaSource.resetCorruptDataSkipped` during a flow also stays in effect: the flow
+  used to write the old count back at its next packet.
 
 ## [0.8.0] - 2026-12-18
 

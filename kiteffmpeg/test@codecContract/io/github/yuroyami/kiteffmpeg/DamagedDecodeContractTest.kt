@@ -204,4 +204,88 @@ class DamagedDecodeContractTest {
             }
         }
     }
+
+    /** What one extraction gave: the time of its frame, and how much damage it met. */
+    private data class Extracted(val micros: Long?, val damaged: Long)
+
+    private val everyExtraction: List<Pair<String, (ByteArray, CorruptData, Long) -> Extracted>> = listOf(
+        "extractFrame" to { media, policy, at ->
+            MediaSource.open(SyncBytes(media)).use { source ->
+                source.corruptData = policy
+                val time = runBlocking { source.extractFrame(at) }.use { it.ptsMicros }
+                Extracted(time, source.corruptDataSkipped)
+            }
+        },
+        "FrameExtractor" to { media, policy, at ->
+            MediaSource.open(SyncBytes(media)).use { source ->
+                source.corruptData = policy
+                source.openFrameExtractor().use { extractor ->
+                    val time = runBlocking { extractor.extract(at) }.use { it.ptsMicros }
+                    val once = source.corruptDataSkipped
+                    // A second walk over the same place seeks back, and meets the same damage again.
+                    runBlocking { extractor.extract(at) }.close()
+                    assertEquals(once * 2, source.corruptDataSkipped, "two walks of one extractor")
+                    Extracted(time, once)
+                }
+            }
+        },
+        "asynchronous extractFrame" to { media, policy, at ->
+            runBlocking {
+                FFmpeg.createAsyncRuntime().useAsync { runtime ->
+                    runtime.open(AsyncBytes(media, waitMillis = 0)).useAsync { source ->
+                        source.setCorruptData(policy)
+                        val frame = source.extractFrame(at)
+                        val time = frame.info.pts * 1_000_000L * frame.info.timeBase.num / frame.info.timeBase.den
+                        frame.close()
+                        Extracted(time, source.corruptDataSkipped)
+                    }
+                }
+            }
+        },
+    )
+
+    /** Every way to extract a frame follows the choice of the source, and adds to its count (#457). */
+    @Test
+    fun everyExtractionFollowsTheChoiceOfItsSource() {
+        val whole = video("mp4", "libx264") ?: return
+        val (at, size) = packetPlaces(whole, MediaType.Video)[40]
+        val broken = whole.copyOf().also { it.fill(0xFF.toByte(), at, at + size) }
+        for ((name, extract) in everyExtraction) {
+            assertEquals(Extracted(1_600_000, 0), extract(whole, CorruptData.Fail, 1_600_000), "$name, untouched")
+            assertEquals(Extracted(1_640_000, 1), extract(broken, CorruptData.Skip, 1_600_000), "$name, a picture that does not decode")
+            val repaired = extract(flipped(whole), CorruptData.Skip, 1_600_000)
+            assertEquals(1_600_000, repaired.micros, "$name, a picture that is repaired")
+            assertTrue(repaired.damaged >= 1, "$name: $repaired")
+            for (media in listOf(broken, flipped(whole))) {
+                val failure = assertFailsWith<FFmpegException>(name) { extract(media, CorruptData.Fail, 1_600_000) }
+                assertIs<FFmpegError.InvalidData>(failure.error, name)
+            }
+        }
+    }
+
+    /** The flow wrote the count from before the reset back at its next packet (#457). */
+    @Test
+    fun aResetDuringAFlowForgetsTheDamageBeforeIt() {
+        val media = video("mp4", "libx264") ?: return
+        val places = packetPlaces(media, MediaType.Video)
+        for (index in listOf(5, 9, 95)) places[index].let { (at, size) -> media.fill(0xFF.toByte(), at, at + size) }
+        val (before, after) = runBlocking {
+            FFmpeg.createAsyncRuntime().useAsync { runtime ->
+                runtime.open(AsyncBytes(media, waitMillis = 0)).useAsync { source ->
+                    var frames = 0
+                    var before = -1L
+                    source.decodedFrames(source.info.streams.first { it.type.isAv }).collect {
+                        it.close()
+                        if (++frames == 40) {
+                            before = source.corruptDataSkipped
+                            source.resetCorruptDataSkipped()
+                            assertEquals(0, source.corruptDataSkipped)
+                        }
+                    }
+                    before to source.corruptDataSkipped
+                }
+            }
+        }
+        assertEquals(2L to 1L, before to after)
+    }
 }

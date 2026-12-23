@@ -65,6 +65,9 @@ public class FrameExtractor internal constructor(
     /** True once the reader reached the end and the drain signal went to the decoder. */
     private var draining = false
 
+    /** What the decoder counted goes into the count of [source]. */
+    private val tally = DamageTally()
+
     private var skip = DecoderSkip.None
     private val skips = stream.type == MediaType.Video
 
@@ -78,6 +81,9 @@ public class FrameExtractor internal constructor(
      * before the target, so it decodes fewer frames than [MediaSource.extractFrame] does.
      *
      * One call at a time: a second call waits for the first.
+     *
+     * Damaged data on the way is skipped and counted in [MediaSource.corruptDataSkipped], or refused, as
+     * [MediaSource.corruptData] said when this extractor was opened.
      *
      * @param atMicros where to read, relative to the start of the content
      * @return an owned frame: hold it as long as you like, then close it
@@ -99,17 +105,24 @@ public class FrameExtractor internal constructor(
                 // The walk moves the reader ahead of the last answer, so one that ends early has no
                 // last answer to decode on from (#365).
                 lastMicros = null
-                walkTo(atMicros, context, busySince)
+                counted { walkTo(atMicros, context, busySince) }
             }
             while (found == null) {
                 busySince = letEventsRun(busySince)
                 found = synchronized(lock) {
                     check(!closed) { "FrameExtractor is closed" }
-                    walkTo(atMicros, context, busySince)
+                    counted { walkTo(atMicros, context, busySince) }
                 }
             }
             found
         }
+    }
+
+    /** Runs one step of the walk, and adds the damage that it met to the count of [source]. */
+    private inline fun counted(step: () -> Frame?): Frame? = try {
+        step()
+    } finally {
+        source.corruptDataSkipped += tally.news(decoder.corruptDataSkipped)
     }
 
     /** Seeks to the keyframe before [atMicros], or back to the first byte, and resets the decoder. */
@@ -126,6 +139,7 @@ public class FrameExtractor internal constructor(
         }
         if (fromStart && reader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
         decoder.flush()
+        tally.restarted()
         draining = false
         walked = 0
     }
@@ -231,7 +245,7 @@ public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtr
         ?: throw noPictureStream()
     val reader = openPacketReader(listOf(target))
     try {
-        return FrameExtractor(this, target, reader, openDecoder(target))
+        return FrameExtractor(this, target, reader, openDecoder(target, corruptData = corruptData))
     } catch (failure: Throwable) {
         reader.close()
         throw failure

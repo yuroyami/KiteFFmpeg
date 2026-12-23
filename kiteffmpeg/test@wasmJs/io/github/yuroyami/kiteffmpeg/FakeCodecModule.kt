@@ -687,6 +687,8 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
         m.__setDecodedVideoSize = (w, h) => { decodedWidth = w; decodedHeight = h; };
         m._ffkmp_frame_pts = () => 0n;
         m._ffkmp_frame_duration = () => 0n;
+        // Every time here is 0, in any time base.
+        m._ffkmp_rescale_q = (value) => value;
         m._ffkmp_frame_width = () => decodedWidth;
         m._ffkmp_frame_height = () => decodedHeight;
         m._ffkmp_frame_format = () => YUV420P;
@@ -694,7 +696,6 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
         m._ffkmp_frame_sample_rate = () => 0;
         m._ffkmp_frame_channels = () => 0;
         m._ffkmp_frame_is_keyframe = () => 1;
-        m._ffkmp_frame_is_damaged = () => 0;
         m._ffkmp_frame_is_hardware = () => 0;
         m._ffkmp_frame_colorspace = () => 1;
         m._ffkmp_frame_color_primaries = () => 1;
@@ -771,7 +772,6 @@ internal fun fakeAudioDecodeCodecModule(): JsAny = installFakeAudioDecodeSurface
         m._ffkmp_frame_ch_layout_mask = () => SIDE_51;
         m._ffkmp_frame_ch_layout_text = m._ffkmp_codecpar_ch_layout_text;
         m._ffkmp_frame_is_keyframe = () => 1;
-        m._ffkmp_frame_is_damaged = () => 0;
         m._ffkmp_frame_is_hardware = () => 0;
         m._ffkmp_frame_colorspace = () => 2;
         m._ffkmp_frame_color_primaries = () => 2;
