@@ -1,11 +1,18 @@
-/* What a decoder of this layer is told and what its answers mean: the threads it may use. No case needs a media file or a device. */
+/* What a decoder of this layer is told and what its answers mean: the threads it may use, and the
+ * surface of a frame that a hardware decoder gave. No case needs a media file or a device. */
 
 #include "harness.h"
 
 #include "kitecodec_helpers.h"
 
 #include <libavcodec/avcodec.h>
+#include <libavutil/buffer.h>
 #include <libavutil/cpu.h>
+#include <libavutil/error.h>
+#include <libavutil/frame.h>
+#include <libavutil/pixfmt.h>
+
+#include <stdint.h>
 
 /* ---- ffkmp_codecctx_set_threads ---- */
 
@@ -47,11 +54,43 @@ static void case_every_video_decoder_uses_the_threads_it_can(void)
     }
 }
 
+/* ---- ffkmp_frame_hw_surface ---- */
+
+static void case_the_surface_of_every_kind_of_hardware_frame(void)
+{
+    static const struct {
+        const char *what;
+        enum AVPixelFormat format;
+        int slot;
+    } rows[] = {
+        { "Direct3D 11", AV_PIX_FMT_D3D11, 0 },
+        { "CUDA", AV_PIX_FMT_CUDA, 0 },
+        { "VideoToolbox", AV_PIX_FMT_VIDEOTOOLBOX, 3 },
+        { "MediaCodec", AV_PIX_FMT_MEDIACODEC, 3 },
+        { "VA-API", AV_PIX_FMT_VAAPI, 3 },
+    };
+    uint8_t surface;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        AVFrame *f = av_frame_alloc();
+        kc_case("a %s frame answers data[%d]", rows[i].what, rows[i].slot);
+        KC_NOT_NULL(f);
+        f->format = rows[i].format;
+        f->data[rows[i].slot] = &surface;
+        KC_NULL(ffkmp_frame_hw_surface(f));
+        /* Only its presence is read, so any buffer stands for the frames context. */
+        f->hw_frames_ctx = av_buffer_alloc(1);
+        KC_NOT_NULL(f->hw_frames_ctx);
+        KC_EQ_PTR(ffkmp_frame_hw_surface(f), &surface);
+        av_frame_free(&f);
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_decode");
 
     case_every_video_decoder_uses_the_threads_it_can();
+    case_the_surface_of_every_kind_of_hardware_frame();
 
     return kc_suite_end();
 }

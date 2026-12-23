@@ -1657,6 +1657,10 @@ KC_API int ffkmp_frame_plane_height(kc_frame *f, int p);
  * ffkmp_samples_copy_to_buffer write it. An audio plane is one row. 0 for a plane the frame
  * does not have. The web reads a frame's planes from memory with it while its module waits. */
 KC_API int ffkmp_frame_plane_row_bytes(kc_frame *f, int p);
+/* The surface of a frame that lives in hardware memory, and NULL for any other frame. It is the
+ * CVPixelBuffer of VideoToolbox, the output buffer of MediaCodec, the ID3D11Texture2D of Direct3D 11,
+ * whose index in the texture array is not told here, the CUdeviceptr of the first CUDA plane, and the
+ * VASurfaceID of VA-API as a number, which can be 0. The frame owns it. */
 KC_API void* ffkmp_frame_hw_surface(kc_frame *f);
 KC_API int ffkmp_frame_is_hardware(kc_frame *f);
 

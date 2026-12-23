@@ -768,9 +768,16 @@ public fun <R> Frame.withPlanes(
 /**
  * The hardware surface behind this frame, or null when its pixels are in main memory.
  *
- * What the pointer is depends on the decoder: a `CVPixelBuffer` for VideoToolbox, a MediaCodec
- * output buffer, a VA-API surface. Only a renderer matched to that decoder can interpret it, which
- * is why it is returned untyped. It is valid until the frame is closed.
+ * What the pointer is depends on the [HardwareAccel] of the decoder, and only code made for that
+ * device can use it. It is valid until the frame is closed.
+ *
+ * | Device | Pointer |
+ * |---|---|
+ * | VideoToolbox | the `CVPixelBufferRef` |
+ * | Direct3D 11 | the `ID3D11Texture2D*`. The decoder draws into one slice of a texture array, and the index of that slice is not told here |
+ * | CUDA | the `CUdeviceptr` of the first plane |
+ * | VA-API | the `VASurfaceID`, a number and no address. Surface 0 reads as null, so ask [FrameInfo.isHardware] whether the frame is a hardware one |
+ * | MediaCodec | the output buffer, as FFmpeg's `AVMediaCodecBuffer*` |
  */
 @KiteFFmpegLowLevelApi
 @OptIn(ExperimentalForeignApi::class)

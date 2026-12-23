@@ -358,12 +358,17 @@ KC_API int ffkmp_frame_plane_row_bytes(AVFrame *f, int p) {
     return bytes < 0 ? 0 : bytes;
 }
 
-/* Non-NULL when the frame lives in GPU or hardware memory. For VideoToolbox this is the
-   CVPixelBuffer, for MediaCodec the output buffer, for VA-API the surface id. The renderer that
-   matches the decoder knows what to do with it; nobody else may touch it. */
+/* libavutil/pixfmt.h says where each hardware format keeps its surface. */
 KC_API void* ffkmp_frame_hw_surface(AVFrame *f) {
     if (!f || !f->hw_frames_ctx) return NULL;
-    return (void *)f->data[3];
+    switch (f->format) {
+    case AV_PIX_FMT_VIDEOTOOLBOX:
+    case AV_PIX_FMT_MEDIACODEC:
+    case AV_PIX_FMT_VAAPI:
+        return f->data[3];
+    default:
+        return f->data[0];
+    }
 }
 KC_API int ffkmp_frame_is_hardware(AVFrame *f) {
     return (f && f->hw_frames_ctx) ? 1 : 0;

@@ -401,6 +401,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   open (#447).
 - `MediaSource.openDecoder` decodes MPEG-1 and MPEG-2 on every core, and a stream opened with `lowDelay`
   whose pictures are cut into slices (#456). They ran on one thread.
+- Kotlin/Native: `Frame.hardwareSurface` answers the texture of a Direct3D 11 frame and the first plane
+  of a CUDA frame (#467). Both read as null, which means a frame in main memory.
 
 ## [0.8.0] - 2026-12-18
 
