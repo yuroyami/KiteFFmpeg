@@ -25,7 +25,11 @@ public interface MediaByteSource : AutoCloseable {
      */
     public val size: Long?
 
-    /** False makes the whole input unseekable; [seek] is then never called. */
+    /**
+     * False makes the whole input unseekable; [seek] is then never called. State [size] all the
+     * same when it is known: FFmpeg computes the duration of an MP3 or a raw AAC file from it
+     * (#419). An HLS playlist seeks even so, because a seek there opens another segment.
+     */
     public val seekable: Boolean
 
     /**

@@ -6,7 +6,8 @@
  * makes on the way. The first case is the control: an honest source opens.
  *
  * FFmpeg's size probe reaches the reader each time FFmpeg asks, so a source whose size moves
- * after the open, as a file still being written does, answers with what it holds now (#177).
+ * after the open, as a file still being written does, answers with what it holds now (#177). A
+ * source that cannot seek still states its size (#419).
  */
 
 #include "harness.h"
@@ -135,12 +136,85 @@ static void case_a_source_that_grows_reports_its_current_size(void)
     free(source.bytes);
 }
 
+/* 400 frames of MPEG-1 Layer III, 128 kbit/s at 44.1 kHz, all silent and without a Xing header, so
+   FFmpeg can learn the duration from the size of the file only. */
+#define KC_MP3_FRAMES 400
+#define KC_MP3_FRAME_BYTES 417
+
+static void make_mp3(memory_source *m)
+{
+    memset(m, 0, sizeof(*m));
+    m->size = (int64_t)KC_MP3_FRAMES * KC_MP3_FRAME_BYTES;
+    m->bytes = calloc(1, (size_t)m->size);
+    KC_NOT_NULL(m->bytes);
+    for (int i = 0; i < KC_MP3_FRAMES; i++) {
+        unsigned char *frame = m->bytes + i * KC_MP3_FRAME_BYTES;
+        frame[0] = 0xFF;
+        frame[1] = 0xFB;
+        frame[2] = 0x90;
+    }
+}
+
+static int memory_moves;
+
+/* memory_seek, counting the calls that ask for a move. */
+static int64_t counted_seek(void *opaque, int64_t offset, int whence)
+{
+    if (whence != AVSEEK_SIZE) memory_moves++;
+    return memory_seek(opaque, offset, whence);
+}
+
+static void case_a_size_without_a_seek_gives_the_duration(int mp3)
+{
+    memory_source source;
+    kc_fmt_ctx *ctx = NULL;
+    int64_t duration, bit_rate;
+
+    kc_case("an unseekable %s that states its size has the duration and the bit rate of a seekable one",
+            mp3 ? "MP3" : "WAV");
+    if (mp3) make_mp3(&source); else make_wav(&source, ANSWER_HONEST);
+    KC_EQ_INT(ffkmp_fmt_open_input_io(&ctx, &source, memory_read, counted_seek, source.size,
+                                      NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    duration = ffkmp_fmt_duration(ctx);
+    bit_rate = ffkmp_fmt_bit_rate(ctx);
+    KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 1);
+    KC_CHECK(duration > 0);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    source.position = 0;
+    memory_moves = 0;
+    KC_EQ_INT(ffkmp_fmt_open_input_io(&ctx, &source, memory_read, NULL, source.size,
+                                      NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    kc_detail("duration %lld of %lld, bit rate %lld of %lld", (long long)ffkmp_fmt_duration(ctx), (long long)duration,
+              (long long)ffkmp_fmt_bit_rate(ctx), (long long)bit_rate);
+    KC_EQ_INT(ffkmp_fmt_duration(ctx), duration);
+    KC_EQ_INT(ffkmp_fmt_bit_rate(ctx), bit_rate);
+    KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 0);
+    KC_EQ_INT(avio_size(ctx->pb), source.size);
+    /* A move back past the buffer still fails, and nothing asked the source for one. */
+    KC_CHECK(avio_skip(ctx->pb, source.size - avio_tell(ctx->pb)) == source.size);
+    KC_CHECK(avio_seek(ctx->pb, 0, SEEK_SET) < 0);
+    KC_EQ_INT(memory_moves, 0);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    /* Without a size there is nothing to go by. */
+    source.position = 0;
+    KC_EQ_INT(ffkmp_fmt_open_input_io(&ctx, &source, memory_read, NULL, -1, NULL, NULL, 0, NULL, NULL), 0);
+    KC_CHECK(avio_size(ctx->pb) < 0);
+    ffkmp_fmt_close_input_io(&ctx);
+    free(source.bytes);
+}
+
 int main(void)
 {
     kc_suite_begin("test_input_io");
 
     case_an_honest_source_opens();
     case_a_source_that_grows_reports_its_current_size();
+    case_a_size_without_a_seek_gives_the_duration(1);
+    case_a_size_without_a_seek_gives_the_duration(0);
     case_an_over_count_fails_the_open(ANSWER_PLUS_16, "16 bytes more than it read");
     case_an_over_count_fails_the_open(ANSWER_FULL_PLUS_1, "one byte more than the whole buffer");
     case_an_over_count_fails_the_open(ANSWER_INT_MAX, "INT_MAX");

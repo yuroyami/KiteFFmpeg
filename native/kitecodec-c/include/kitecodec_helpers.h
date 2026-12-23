@@ -862,7 +862,8 @@ KC_API void ffkmp_dict_free(kc_dict **dict);
  *
  * seek_fn contract: move the cursor to offset (whence is SEEK_SET/SEEK_CUR/SEEK_END) and
  * return the NEW absolute position, or KC_IO_ERR. A NULL seek_fn declares the stream
- * unseekable. FFmpeg's size probe, whence AVSEEK_SIZE (0x10000), reaches it too, as it reaches
+ * unseekable; the size given at open still reaches FFmpeg, which learns the duration of an MP3 or a
+ * raw AAC file from it, and a move answers it an error (#419). FFmpeg's size probe, whence AVSEEK_SIZE (0x10000), reaches it too, as it reaches
  * FFmpeg's own file reader: answer the CURRENT size without moving the cursor, so a source that
  * grows reports what it holds now (#177). A negative answer means "not known", and the size
  * given at open answers instead.
@@ -1468,6 +1469,8 @@ KC_API int ffkmp_avseek_flag_any(void);
  */
 KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,
                                      int64_t min_ts, int64_t ts, int64_t max_ts, int flags);
+/* 1 when the input can seek: its demuxer does not say that it cannot, and its byte stream can move.
+ * An HLS stream answers by its demuxer alone, because a seek there opens another segment (#425). */
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);

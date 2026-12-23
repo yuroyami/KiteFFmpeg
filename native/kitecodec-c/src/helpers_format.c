@@ -1312,11 +1312,20 @@ static int64_t kc_io_seek_through(kc_io_seek_fn seek_fn, void *source, const int
         return size >= 0 ? size : AVERROR(ENOSYS);
     }
     whence &= ~AVSEEK_FORCE;
-    if (!seek_fn) return AVERROR(ENOSYS);
+    /* A source that only states its size cannot move, and avio_seek answers this for one without a
+       seek at all (#419). */
+    if (!seek_fn) return AVERROR(EPIPE);
     int64_t r = seek_fn(source, offset, whence);
     state = kc_cell_state(cell);
     if (state != KC_READ_STATE_READY) return kc_cell_io_answer(state);
     return r < 0 ? AVERROR(EIO) : r;
+}
+
+/* FFmpeg asks for a size through the seek callback alone, and learns the duration of an MP3 or a raw
+   AAC file from it. So a source that states its size gets the callback too, and a move answers an
+   error there. pb->seekable says whether the source can move (#419). */
+static int kc_io_answers_size(kc_io_seek_fn seek_fn, int64_t size) {
+    return seek_fn != NULL || size >= 0;
 }
 
 static int kc_io_read_packet(void *opaque, uint8_t *buf, int len) {
@@ -1370,6 +1379,7 @@ struct kc_io_nested {
     int           plain_len;
     int           ended;        /* the source has no more bytes */
     int64_t       left;         /* bytes of the asked range still to read; -1 for no end (#237) */
+    int           can_seek;     /* the source moves through parent->opener.seek_fn */
     int           broken;       /* the final block's padding was invalid, or a cut lost the cipher
                                    stream; every read fails */
     char         *location;     /* where the bytes came from, owned; NULL for the URL asked for */
@@ -1403,7 +1413,7 @@ static int kc_io_nested_read(void *opaque, uint8_t *buf, int len) {
 
 static int64_t kc_io_nested_seek(void *opaque, int64_t offset, int whence) {
     kc_io_nested *n = (kc_io_nested *)opaque;
-    return kc_io_seek_through(n->parent->opener.seek_fn, n->source, n->parent->cell, n->size,
+    return kc_io_seek_through(n->can_seek ? n->parent->opener.seek_fn : NULL, n->source, n->parent->cell, n->size,
                               offset, whence);
 }
 
@@ -1701,7 +1711,9 @@ static int kc_io_open_nested(AVFormatContext *s, AVIOContext **pb, const char *u
         kc_io_nested_free(n);
         return located;
     }
-    int can_seek = !encrypted && !ranged && seekable && p->opener.seek_fn;
+    /* What an encrypted or a ranged source holds is not what its size says. */
+    int whole = !encrypted && !ranged;
+    n->can_seek = whole && seekable && p->opener.seek_fn;
     unsigned char *buffer = av_malloc(KC_IO_BUFFER_SIZE);
     if (encrypted) {
         n->aes = av_aes_alloc();
@@ -1717,13 +1729,13 @@ static int kc_io_open_nested(AVFormatContext *s, AVIOContext **pb, const char *u
     if (encrypted) memcpy(n->iv, iv, KC_AES_BLOCK);
     n->pb = avio_alloc_context(buffer, KC_IO_BUFFER_SIZE, 0, n,
                                encrypted ? kc_io_crypt_read : kc_io_nested_read, NULL,
-                               can_seek ? kc_io_nested_seek : NULL);
+                               n->can_seek || (whole && size >= 0) ? kc_io_nested_seek : NULL);
     if (!n->pb) {
         av_free(buffer);
         kc_io_nested_free(n);
         return AVERROR(ENOMEM);
     }
-    n->pb->seekable = can_seek ? AVIO_SEEKABLE_NORMAL : 0;
+    n->pb->seekable = n->can_seek ? AVIO_SEEKABLE_NORMAL : 0;
     /* FFmpeg seeks a ranged segment to its offset after the open; at that position already, the
        seek moves nothing. */
     n->pb->pos = range_start;
@@ -1829,7 +1841,7 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
 
     AVIOContext *pb = avio_alloc_context(buffer, KC_IO_BUFFER_SIZE, 0, bridge,
                                          kc_io_read_packet, NULL,
-                                         seek_fn ? kc_io_seek : NULL);
+                                         kc_io_answers_size(seek_fn, size) ? kc_io_seek : NULL);
     if (!pb) { av_freep(&buffer); kc_io_bridge_free(bridge); return AVERROR(ENOMEM); }
     /* Seekability truth for demuxers that ask the pb instead of probing a seek. */
     pb->seekable = seek_fn ? AVIO_SEEKABLE_NORMAL : 0;

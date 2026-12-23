@@ -258,6 +258,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A forward `PacketReader.seek` whose `notEarlierThan` lies after its target lands at the first keyframe
   after that bound (#462). Every such seek failed with "Operation not permitted". A backward seek or a
   `SeekDirection.Any` seek cannot answer such a bound, and throws `IllegalArgumentException`.
+- A `MediaByteSource` that states its `size` and cannot seek now gives FFmpeg that size. An MP3 or a
+  raw AAC file read that way has a duration, and a FLAC or Matroska file has a bit rate, as a
+  seekable source gives (#419).
 
 ## [0.8.0] - 2026-12-18
 
