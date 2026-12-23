@@ -54,6 +54,17 @@ public expect class Packet : AutoCloseable {
     public val durationMicros: Long?
 
     /**
+     * When the sender captured this packet, in microseconds since 1970 by the sender's clock, for an app that
+     * shows the time of a camera or lines up two of them. [ptsMicros] cannot do that, because it counts from
+     * the moment the app joined.
+     *
+     * Null while the sender has not stated a time, which can take the first seconds, and for every input but
+     * RTP and RTSP. So the web always answers null. The clock of a camera can be wrong, and nothing here
+     * corrects it. A [copy] carries the time too.
+     */
+    public val captureTimeMicros: Long?
+
+    /**
      * The container's tags as they stand from this packet on, present only on the first packet a
      * read hands out after FFmpeg applied new container tags during playback, and null on every
      * other packet. A station's ICY title through FFmpeg's own `http`, an ID3 tag between ADTS

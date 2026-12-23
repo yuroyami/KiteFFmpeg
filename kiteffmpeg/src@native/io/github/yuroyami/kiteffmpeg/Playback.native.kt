@@ -150,6 +150,7 @@ public actual class Packet internal constructor(
 
     /** Byte offset in the container, or -1. Useful for progress when timestamps are broken. */
     public actual val bytePosition: Long get() = locked { ffkmp_packet_pos(it) }
+    public actual val captureTimeMicros: Long? get() = TODO("declared, and not built yet")
 
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS
 

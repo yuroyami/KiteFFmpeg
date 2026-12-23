@@ -2784,6 +2784,8 @@ final class io.github.yuroyami.kiteffmpeg/OpenInterrupt { // io.github.yuroyami.
 final class io.github.yuroyami.kiteffmpeg/Packet : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/Packet|null[0]
     final val bytePosition // io.github.yuroyami.kiteffmpeg/Packet.bytePosition|{}bytePosition[0]
         final fun <get-bytePosition>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/Packet.bytePosition.<get-bytePosition>|<get-bytePosition>(){}[0]
+    final val captureTimeMicros // io.github.yuroyami.kiteffmpeg/Packet.captureTimeMicros|{}captureTimeMicros[0]
+        final fun <get-captureTimeMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/Packet.captureTimeMicros.<get-captureTimeMicros>|<get-captureTimeMicros>(){}[0]
     final val dts // io.github.yuroyami.kiteffmpeg/Packet.dts|{}dts[0]
         final fun <get-dts>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/Packet.dts.<get-dts>|<get-dts>(){}[0]
     final val dtsMicros // io.github.yuroyami.kiteffmpeg/Packet.dtsMicros|{}dtsMicros[0]

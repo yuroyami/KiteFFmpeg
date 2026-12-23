@@ -19,6 +19,8 @@ public actual class Packet private constructor() : AutoCloseable {
         get() = placeholderBackendUnavailable("Reading a packet size")
     public actual val bytePosition: Long
         get() = placeholderBackendUnavailable("Reading a packet byte position")
+    public actual val captureTimeMicros: Long?
+        get() = placeholderBackendUnavailable("Reading a packet byte position")
     public actual val hasPts: Boolean
         get() = placeholderBackendUnavailable("Reading packet timestamp presence")
     public actual val ptsMicros: Long?

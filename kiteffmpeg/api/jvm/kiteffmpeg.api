@@ -2023,6 +2023,7 @@ public final class io/github/yuroyami/kiteffmpeg/Packet : java/lang/AutoCloseabl
 	public final fun copyInto ([BIII)I
 	public static synthetic fun copyInto$default (Lio/github/yuroyami/kiteffmpeg/Packet;[BIIIILjava/lang/Object;)I
 	public final fun getBytePosition ()J
+	public final fun getCaptureTimeMicros ()Ljava/lang/Long;
 	public final fun getDts ()J
 	public final fun getDtsMicros ()Ljava/lang/Long;
 	public final fun getDuration ()J
