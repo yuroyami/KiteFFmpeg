@@ -44,6 +44,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_refused_matrix
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_rate
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_samples_to_float
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_ch_layout_default
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_color
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_format
@@ -501,3 +502,25 @@ private fun conversionFailure(m: JsAny, frame: Int, format: Int): FFmpegExceptio
 }
 
 private const val MATRIX_NAME_BYTES = 64
+
+internal actual fun Frame.samplesAsFloats(channel: Int, destination: FloatArray, offset: Int, count: Int): Int {
+    val m = module()
+    val frame = pointerIn(m)
+    val floats = wasmAlloc(m, count * 4)
+    try {
+        val rc = ffkmp_frame_samples_to_float(m, frame, channel, floats, count)
+        if (rc < 0) throw FFmpegException(webAvError(m, rc, "frame samples"))
+        val bytes = ByteArray(rc * 4)
+        readBytesInto(m, floats, bytes, bytes.size)
+        for (i in 0 until rc) {
+            val at = i * 4
+            destination[offset + i] = Float.fromBits(
+                (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+                    ((bytes[at + 2].toInt() and 0xFF) shl 16) or (bytes[at + 3].toInt() shl 24),
+            )
+        }
+        return rc
+    } finally {
+        wasmFree(m, floats)
+    }
+}

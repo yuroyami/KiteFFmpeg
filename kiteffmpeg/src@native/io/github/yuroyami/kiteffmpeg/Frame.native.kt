@@ -44,6 +44,7 @@ import ffmpeg.ffkmp_frame_pts
 import ffmpeg.ffkmp_frame_refused_matrix
 import ffmpeg.ffkmp_frame_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_sample_rate
+import ffmpeg.ffkmp_frame_samples_to_float
 import ffmpeg.ffkmp_frame_set_ch_layout_default
 import ffmpeg.ffkmp_frame_set_color
 import ffmpeg.ffkmp_frame_set_format
@@ -556,3 +557,9 @@ private inline fun Frame.convertedBy(
     val converted = convert(frame, code) ?: throw conversionFailure(frame, code, null)
     Frame(converted, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
 }
+
+internal actual fun Frame.samplesAsFloats(channel: Int, destination: FloatArray, offset: Int, count: Int): Int =
+    withNative { frame ->
+        destination.usePinned { ffkmp_frame_samples_to_float(frame, channel, it.addressOf(offset), count) }
+            .also { check0(it, "frame samples") }
+    }

@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Frame.copySamplesInto` and `Frame.copyChannelInto` give decoded sound as floats from -1 to 1, whatever the sample
+  format is (#520). `AsyncFrame` has both.
 - `AsyncFrame.toFrame()` answers an ordinary `Frame` with the same picture (#518), so a frame of an asynchronous
   source can become an image or enter a filter. The web refuses it with `FFmpegError.Unsupported`.
 - `Frame.copyPictureInto` writes a picture as a screen shows it, in RGBA or BGRA and in any size, with HDR mapped to

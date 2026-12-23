@@ -35,6 +35,7 @@
  *
  *   ffkmp_frame_copy_to_buffer
  *   ffkmp_samples_copy_to_buffer
+ *   ffkmp_frame_samples_to_float
  *   ffkmp_frame_fill_video
  *   ffkmp_frame_fill_audio
  *
@@ -65,6 +66,7 @@
 #include <libavutil/samplefmt.h>
 
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -395,6 +397,86 @@ static void case_frame_fill_video_one_byte_short(void)
     kc_detail("needed=%d short=%d", needed, needed - 1);
     free(shortsrc);
     ffkmp_frame_free(dst);
+}
+
+/* The value that sample i of channel c has in every format below, as a part of full scale. */
+static double float_ramp(int c, int i) { return (double)(i - 8 + c) / 16.0; }
+
+static void case_samples_to_float(void)
+{
+    static const enum AVSampleFormat formats[] = {
+        AV_SAMPLE_FMT_U8, AV_SAMPLE_FMT_S16, AV_SAMPLE_FMT_S32, AV_SAMPLE_FMT_S64, AV_SAMPLE_FMT_FLT, AV_SAMPLE_FMT_DBL,
+        AV_SAMPLE_FMT_U8P, AV_SAMPLE_FMT_S16P, AV_SAMPLE_FMT_S32P, AV_SAMPLE_FMT_S64P, AV_SAMPLE_FMT_FLTP, AV_SAMPLE_FMT_DBLP,
+    };
+    enum { CHANNELS = 10, SAMPLES = 7 };
+    for (size_t n = 0; n < sizeof(formats) / sizeof(formats[0]); n++) {
+        AVFrame *f = av_frame_alloc();
+        float all[CHANNELS * SAMPLES + 1], one[SAMPLES + 1];
+        int planar = av_sample_fmt_is_planar(formats[n]);
+        KC_NOT_NULL(f);
+        f->format = formats[n];
+        f->nb_samples = SAMPLES;
+        f->sample_rate = 48000;
+        av_channel_layout_default(&f->ch_layout, CHANNELS);
+        KC_EQ_INT(av_frame_get_buffer(f, 0), 0);
+        for (int c = 0; c < CHANNELS; c++) for (int i = 0; i < SAMPLES; i++) {
+            uint8_t *plane = f->extended_data[planar ? c : 0];
+            int at = planar ? i : i * CHANNELS + c;
+            double v = float_ramp(c, i);
+            switch (av_get_packed_sample_fmt(formats[n])) {
+                case AV_SAMPLE_FMT_U8:  plane[at] = (uint8_t)(128 + v * 128); break;
+                case AV_SAMPLE_FMT_S16: ((int16_t *)plane)[at] = (int16_t)(v * 32768); break;
+                case AV_SAMPLE_FMT_S32: ((int32_t *)plane)[at] = (int32_t)(v * 2147483648.0); break;
+                case AV_SAMPLE_FMT_S64: ((int64_t *)plane)[at] = (int64_t)(v * 9223372036854775808.0); break;
+                case AV_SAMPLE_FMT_FLT: ((float *)plane)[at] = (float)v; break;
+                default:                ((double *)plane)[at] = v; break;
+            }
+        }
+        all[CHANNELS * SAMPLES] = one[SAMPLES] = 77.0f;
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, KC_ALL_CHANNELS, all, CHANNELS * SAMPLES), CHANNELS * SAMPLES);
+        for (int c = 0; c < CHANNELS; c++) {
+            KC_EQ_INT(ffkmp_frame_samples_to_float(f, c, one, SAMPLES), SAMPLES);
+            for (int i = 0; i < SAMPLES; i++) {
+                KC_CHECKF(all[i * CHANNELS + c] == (float)float_ramp(c, i), "%s channel %d sample %d is %f",
+                          av_get_sample_fmt_name(formats[n]), c, i, (double)all[i * CHANNELS + c]);
+                KC_CHECKF(one[i] == all[i * CHANNELS + c], "channel %d alone differs at %d", c, i);
+            }
+        }
+        KC_CHECKF(all[CHANNELS * SAMPLES] == 77.0f && one[SAMPLES] == 77.0f, "a write past the end");
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, KC_ALL_CHANNELS, all, CHANNELS * SAMPLES - 1), AVERROR(EINVAL));
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, 0, one, SAMPLES - 1), AVERROR(EINVAL));
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, CHANNELS, one, SAMPLES), AVERROR(EINVAL));
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, -2, one, SAMPLES), AVERROR(EINVAL));
+        KC_EQ_INT(ffkmp_frame_samples_to_float(f, 0, NULL, SAMPLES), AVERROR(EINVAL));
+        av_frame_free(&f);
+    }
+    KC_EQ_INT(ffkmp_frame_samples_to_float(NULL, 0, &(float){ 0 }, 1), AVERROR(EINVAL));
+}
+
+static void case_samples_to_float_values(void)
+{
+    AVFrame *f = av_frame_alloc();
+    float out[6];
+    const double values[6] = { NAN, INFINITY, -INFINITY, 1e300, -2.5, 1.5 };
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_frame_samples_to_float(f, KC_ALL_CHANNELS, out, 6), 0);
+    f->nb_samples = 6;
+    f->sample_rate = 48000;
+    av_channel_layout_default(&f->ch_layout, 1);
+    f->format = AV_SAMPLE_FMT_DBL;
+    KC_EQ_INT(av_frame_get_buffer(f, 0), 0);
+    memcpy(f->data[0], values, sizeof(values));
+    KC_EQ_INT(ffkmp_frame_samples_to_float(f, 0, out, 6), 6);
+    for (int i = 0; i < 4; i++) KC_CHECKF(out[i] == 0.0f, "value %d is %f", i, (double)out[i]);
+    KC_CHECKF(out[4] == -2.5f && out[5] == 1.5f, "values above full scale changed");
+    f->format = AV_SAMPLE_FMT_FLT;
+    for (int i = 0; i < 6; i++) ((float *)f->data[0])[i] = (float)values[i == 3 ? 0 : i];
+    KC_EQ_INT(ffkmp_frame_samples_to_float(f, 0, out, 6), 6);
+    for (int i = 0; i < 4; i++) KC_CHECKF(out[i] == 0.0f, "float value %d is %f", i, (double)out[i]);
+    KC_CHECKF(out[4] == -2.5f && out[5] == 1.5f, "float values above full scale changed");
+    f->width = 16;
+    KC_EQ_INT(ffkmp_frame_samples_to_float(f, 0, out, 6), AVERROR(EINVAL));
+    av_frame_free(&f);
 }
 
 static void case_samples_copy_to_buffer_exact_planar(void)
@@ -1022,6 +1104,8 @@ static const buffer_case cases[] = {
     { "frame_copy_to_buffer at degenerate sizes",          case_frame_copy_to_buffer_degenerate_sizes },
     { "frame_fill_video round trip at the needed size",    case_frame_fill_video_round_trip },
     { "frame_fill_video one byte short",                   case_frame_fill_video_one_byte_short },
+    { "samples_to_float, every format",                     case_samples_to_float },
+    { "samples_to_float, odd values",                       case_samples_to_float_values },
     { "samples_copy_to_buffer exact, planar",              case_samples_copy_to_buffer_exact_planar },
     { "samples_copy_to_buffer one byte short",             case_samples_copy_to_buffer_one_byte_short },
     { "frame_fill_audio round trip, planar",               case_fill_audio_round_trip_planar },

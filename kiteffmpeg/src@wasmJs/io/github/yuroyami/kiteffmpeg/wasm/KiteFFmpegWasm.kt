@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 6
+internal const val C_ABI_MINOR: Int = 7
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -519,6 +519,9 @@ internal external fun ffkmp_frame_refused_matrix(module: JsAny, a0: Int, a1: Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_frame_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_sample_rate(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_frame_samples_to_float(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_samples_to_float(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3, a4, a5) => { try { return m._ffkmp_frame_set_color(a0, a1, a2, a3, a4, a5); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_color(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int

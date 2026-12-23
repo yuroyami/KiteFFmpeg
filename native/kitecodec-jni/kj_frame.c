@@ -165,6 +165,23 @@ JNIEXPORT jint JNICALL kj_frame_copy_planes_direct(JNIEnv *env, jclass cls, jlon
     return (jint)kj_frame_bytes_out(&fb, base + position, size);
 }
 
+/* Fills count floats of the caller's array from offset on, which Kotlin checked (#520). Nothing is allocated:
+ * the loop writes into the array itself. */
+JNIEXPORT jint JNICALL kj_frame_samples_to_float(JNIEnv *env, jclass cls, jlong token, jint channel, jfloatArray destination, jint offset, jint count)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    float *dst;
+    jint rc;
+    (void)cls;
+    if (frame == NULL) return 0;
+    if (offset < 0 || count < 0 || count > (*env)->GetArrayLength(env, destination) - offset) return -22;
+    dst = (float *)(*env)->GetPrimitiveArrayCritical(env, destination, NULL);
+    if (dst == NULL) return 0; /* OOM already thrown */
+    rc = ffkmp_frame_samples_to_float(frame, channel, dst + offset, count);
+    (*env)->ReleasePrimitiveArrayCritical(env, destination, dst, 0);
+    return rc;
+}
+
 /* The stride and the number of rows of each plane of a picture, two ints for each. */
 JNIEXPORT jintArray JNICALL kj_frame_plane_layout(JNIEnv *env, jclass cls, jlong token)
 {

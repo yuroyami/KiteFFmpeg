@@ -18,6 +18,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <float.h>
+#include <math.h>
 
 /* ════════════ AVFrame ════════════ */
 
@@ -190,6 +192,48 @@ KC_API int ffkmp_samples_copy_to_buffer(AVFrame *f, uint8_t *dst, int dst_size) 
         memcpy(dst + (size_t)p * plane_size, f->extended_data[p], plane_size);
     }
     return needed;
+}
+
+/* One loop for each kind of sample: count samples from src, step apart, to dst, dst_step apart. */
+#define KC_FLOAT_LOOP(name, type, value)                                                              \
+    static void name(const uint8_t *src, int step, float *dst, int dst_step, int count) {             \
+        const type *in = (const type *)src;                                                           \
+        for (int i = 0; i < count; i++, in += step, dst += dst_step) *dst = (value);                  \
+    }
+KC_FLOAT_LOOP(kc_float_u8_, uint8_t, (float)(*in - 128) / 128.0f)
+KC_FLOAT_LOOP(kc_float_s16_, int16_t, (float)*in / 32768.0f)
+KC_FLOAT_LOOP(kc_float_s32_, int32_t, (float)(*in / 2147483648.0))
+KC_FLOAT_LOOP(kc_float_s64_, int64_t, (float)((double)*in / 9223372036854775808.0))
+KC_FLOAT_LOOP(kc_float_flt_, float, isfinite(*in) ? *in : 0.0f)
+/* The comparison is false for a NaN too. */
+KC_FLOAT_LOOP(kc_float_dbl_, double, fabs(*in) <= FLT_MAX ? (float)*in : 0.0f)
+
+KC_API int ffkmp_frame_samples_to_float(const AVFrame *f, int channel, float *dst, int capacity) {
+    void (*loop)(const uint8_t *, int, float *, int, int);
+    if (!f || !dst || f->width > 0) return AVERROR(EINVAL);
+    if (f->nb_samples <= 0) return 0;
+    const int channels = f->ch_layout.nb_channels;
+    if (channel < KC_ALL_CHANNELS || channel >= channels) return AVERROR(EINVAL);
+    const int first = channel == KC_ALL_CHANNELS ? 0 : channel;
+    const int wide = channel == KC_ALL_CHANNELS ? channels : 1;
+    if ((int64_t)f->nb_samples * wide > capacity) return AVERROR(EINVAL);
+    switch (av_get_packed_sample_fmt(f->format)) {
+        case AV_SAMPLE_FMT_U8:  loop = kc_float_u8_; break;
+        case AV_SAMPLE_FMT_S16: loop = kc_float_s16_; break;
+        case AV_SAMPLE_FMT_S32: loop = kc_float_s32_; break;
+        case AV_SAMPLE_FMT_S64: loop = kc_float_s64_; break;
+        case AV_SAMPLE_FMT_FLT: loop = kc_float_flt_; break;
+        case AV_SAMPLE_FMT_DBL: loop = kc_float_dbl_; break;
+        default: return AVERROR(EINVAL);
+    }
+    const int planar = av_sample_fmt_is_planar(f->format);
+    const int bytes = av_get_bytes_per_sample(f->format);
+    for (int p = 0; p < (planar ? channels : 1); p++) if (!f->extended_data[p]) return AVERROR(EINVAL);
+    for (int c = 0; c < wide; c++) {
+        const uint8_t *src = planar ? f->extended_data[first + c] : f->extended_data[0] + (size_t)(first + c) * bytes;
+        loop(src, planar ? 1 : channels, dst + c, wide, f->nb_samples);
+    }
+    return f->nb_samples * wide;
 }
 
 /* Reverse of ffkmp_frame_copy_to_buffer: fill an allocated video frame's planes from a

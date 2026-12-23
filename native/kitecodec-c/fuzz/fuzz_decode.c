@@ -250,6 +250,12 @@ static size_t inspect_audio(kc_frame *frame) {
             free(copy);
         }
     }
+    int count = ffkmp_frame_nb_samples(frame) * ffkmp_frame_channels(frame);
+    float *floats = (float *)malloc((size_t)count * sizeof(float));
+    if (floats != NULL) {
+        if (ffkmp_frame_samples_to_float(frame, KC_ALL_CHANNELS, floats, count) == count && floats[count - 1] != floats[count - 1]) abort();
+        free(floats);
+    }
     total += (size_t)ffkmp_frame_sample_rate(frame) + (size_t)ffkmp_frame_ch_layout_mask(frame);
     char layout[KC_LAYOUT_TEXT_SIZE];
     total += (size_t)ffkmp_frame_ch_layout_text(frame, layout, sizeof(layout));

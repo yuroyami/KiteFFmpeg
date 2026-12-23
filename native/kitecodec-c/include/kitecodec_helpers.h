@@ -285,6 +285,14 @@ KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align);
 KC_API int ffkmp_frame_copy_to_buffer(kc_frame *f, uint8_t *dst, int dst_size);
 KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);
 KC_API int ffkmp_samples_copy_to_buffer(kc_frame *f, uint8_t *dst, int dst_size);
+/* The samples of an audio frame as floats, interleaved for KC_ALL_CHANNELS or of the one channel whose number is
+ * given (#520). It reads every sample format, planar or packed. An integer sample is divided by its full scale,
+ * with 128 as the middle of u8. A float sample keeps its value, also above full scale, and becomes 0 when it is
+ * not finite or too large for a float. Answers the number of floats written, 0 for an audio frame that holds no
+ * samples, and AVERROR(EINVAL) for a NULL, a frame that is not sound, a channel that it does not have, and a
+ * capacity below that number, with dst untouched. */
+#define KC_ALL_CHANNELS (-1)
+KC_API int ffkmp_frame_samples_to_float(const kc_frame *f, int channel, float *dst, int capacity);
 KC_API int ffkmp_frame_fill_video(kc_frame *f, const uint8_t *src, int src_size);
 KC_API int ffkmp_frame_fill_audio(kc_frame *f, const uint8_t *src, int src_size);
 

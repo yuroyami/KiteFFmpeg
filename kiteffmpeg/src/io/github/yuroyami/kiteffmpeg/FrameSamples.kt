@@ -11,7 +11,7 @@ package io.github.yuroyami.kiteffmpeg
  *         has less room after [offset]
  */
 @Throws(FFmpegException::class)
-public fun Frame.copySamplesInto(destination: FloatArray, offset: Int = 0): Int = TODO("declared, and not built yet")
+public fun Frame.copySamplesInto(destination: FloatArray, offset: Int = 0): Int = floats(null, destination, offset)
 
 /**
  * Copies the samples of one [channel], counted from 0, into [destination] as floats, from [offset] on. The values are
@@ -22,4 +22,25 @@ public fun Frame.copySamplesInto(destination: FloatArray, offset: Int = 0): Int 
  *         does not have, or when [destination] has less room after [offset]
  */
 @Throws(FFmpegException::class)
-public fun Frame.copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int = TODO("declared, and not built yet")
+public fun Frame.copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int = floats(channel, destination, offset)
+
+private fun Frame.floats(channel: Int?, destination: FloatArray, offset: Int): Int {
+    val info = info
+    val channels = if (channel == null) info.channelCount else 1
+    val needed = info.sampleCount.toLong() * channels
+    val refusal = when {
+        info.type != MediaType.Audio -> "this is a ${info.type} frame, which has no samples"
+        channel != null && channel !in 0 until info.channelCount -> "this frame has ${info.channelCount} channels, and none with the number $channel"
+        offset !in 0..destination.size -> "the offset $offset lies outside a destination of ${destination.size} floats"
+        destination.size - offset < needed -> "the destination has room for ${destination.size - offset} floats and this frame needs $needed"
+        needed == 0L -> return 0
+        else -> return samplesAsFloats(channel ?: ALL_CHANNELS, destination, offset, needed.toInt())
+    }
+    throw FFmpegException(FFmpegError.InvalidArgument(0, refusal))
+}
+
+/** `KC_ALL_CHANNELS` of `kitecodec_helpers.h`. */
+internal const val ALL_CHANNELS: Int = -1
+
+/** Runs `ffkmp_frame_samples_to_float` for [channel] and [count] floats, which fit. */
+internal expect fun Frame.samplesAsFloats(channel: Int, destination: FloatArray, offset: Int, count: Int): Int

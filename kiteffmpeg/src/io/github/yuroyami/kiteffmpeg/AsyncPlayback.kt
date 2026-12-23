@@ -513,11 +513,12 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
 
     /** Copies the sound into [destination] as interleaved floats and answers the count. See [Frame.copySamplesInto]. */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun copySamplesInto(destination: FloatArray, offset: Int = 0): Int = TODO("declared, and not built yet")
+    public suspend fun copySamplesInto(destination: FloatArray, offset: Int = 0): Int = read { it.copySamplesInto(destination, offset) }
 
     /** Copies the sound of one [channel] into [destination] and answers the count. See [Frame.copyChannelInto]. */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int = TODO("declared, and not built yet")
+    public suspend fun copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int =
+        read { it.copyChannelInto(channel, destination, offset) }
 
     /** The closed caption bytes the frame carries, or null. */
     @Throws(FFmpegException::class, CancellationException::class)

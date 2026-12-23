@@ -566,6 +566,14 @@ source.decodedFrames(video).collect { frame ->
 }
 ```
 
+For sound as numbers, `copySamplesInto` writes interleaved floats and `copyChannelInto` writes one channel. Both read every sample format, planar or packed, and scale it to -1..1:
+
+```kotlin
+val floats = FloatArray(frame.info.sampleCount * frame.info.channelCount)
+frame.copySamplesInto(floats)
+val peak = floats.maxOf { abs(it) }
+```
+
 On the JVM and Android, `copyPlanesInto` and `Packet.copyInto` also take a `ByteBuffer`. `MediaCodec`, OpenGL ES and TensorFlow Lite want a direct one, which gets the bytes from FFmpeg in one copy. Low-level code can read the planes with no copy: `Frame.withPlaneBuffers` on the JVM and Android, and `Frame.withPlanes` on native.
 
 `Frame.ofVideo` makes a frame from such bytes again. YUV samples need their colour to be read, so pass it with them. `info.color` of the decoded frame fits as it is:

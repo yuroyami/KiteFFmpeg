@@ -81,3 +81,6 @@ internal actual fun Frame.converted(format: PixelFormat): Frame = placeholderBac
 
 internal actual fun Frame.convertedForScreen(format: PixelFormat, width: Int, height: Int): Frame =
     placeholderBackendUnavailable("Converting a frame")
+
+internal actual fun Frame.samplesAsFloats(channel: Int, destination: FloatArray, offset: Int, count: Int): Int =
+    placeholderBackendUnavailable("Reading samples")

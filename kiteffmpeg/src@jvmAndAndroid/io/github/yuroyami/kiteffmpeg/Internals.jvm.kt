@@ -295,6 +295,7 @@ internal object Internals {
     private external fun nativeFrameCopyPlanes(token: Long): ByteArray
     private external fun nativeFramePlanesSize(token: Long): Int
     private external fun nativeFrameCopyPlanesDirect(token: Long, destination: java.nio.ByteBuffer, position: Int): Int
+    private external fun nativeFrameSamplesToFloat(token: Long, channel: Int, destination: FloatArray, offset: Int, count: Int): Int
     private external fun nativeFramePlaneLayout(token: Long): IntArray?
     private external fun nativeFramePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer?
     private external fun nativeFrameCopyPlanesInto(token: Long, destination: ByteArray): Int
@@ -766,6 +767,8 @@ internal object Internals {
     internal fun framePlanesSize(token: Long) = checked { nativeFramePlanesSize(token) }
     internal fun frameCopyPlanesDirect(token: Long, destination: java.nio.ByteBuffer, position: Int) =
         checked { nativeFrameCopyPlanesDirect(token, destination, position) }
+    internal fun frameSamplesToFloat(token: Long, channel: Int, destination: FloatArray, offset: Int, count: Int) =
+        checked { nativeFrameSamplesToFloat(token, channel, destination, offset, count) }
     internal fun framePlaneLayout(token: Long): IntArray = checked { nativeFramePlaneLayout(token) } ?: IntArray(0)
     internal fun framePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer? = checked { nativeFramePlaneBuffer(token, plane) }
     internal fun frameCopyPlanesInto(token: Long, destination: ByteArray) = checked { nativeFrameCopyPlanesInto(token, destination) }

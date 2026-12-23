@@ -340,3 +340,6 @@ private inline fun Frame.convertedBy(format: PixelFormat, convert: (Long, Int) -
     if (code < 0) throw unknownPixelFormat(format)
     Frame(convert(open, code), ownsToken = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
 }
+
+internal actual fun Frame.samplesAsFloats(channel: Int, destination: FloatArray, offset: Int, count: Int): Int =
+    locked { open -> Internals.frameSamplesToFloat(open, channel, destination, offset, count).also { check0(it, "frame samples") } }

@@ -206,6 +206,69 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** One ramp in each sample format, read back as floats: all channels, and one of them (#520). */
+    @Test
+    fun soundOfEveryFormatComesOutAsFloats() = contract {
+        val channels = 6
+        val samples = 33
+        fun ramp(channel: Int, sample: Int): Double = (sample - 16 + channel * 0.5) / 20.0
+        for ((name, step) in listOf("u8" to 1 / 128.0, "s16" to 1 / 32768.0, "s32" to 1e-7, "s64" to 1e-7, "flt" to 1e-7, "dbl" to 1e-7)) {
+            for (format in listOf(name, name + "p")) {
+                val width = when (name) { "u8" -> 1; "s16" -> 2; "s32", "flt" -> 4; else -> 8 }
+                val bytes = ByteArray(channels * samples * width)
+                for (channel in 0 until channels) for (sample in 0 until samples) {
+                    val value = ramp(channel, sample)
+                    val bits = when (name) {
+                        "u8" -> 128 + (value * 128).toLong()
+                        "s16" -> (value * 32768).toLong()
+                        "s32" -> (value * 2147483648.0).toLong()
+                        "s64" -> (value * 9223372036854775807.0).toLong()
+                        "flt" -> value.toFloat().toRawBits().toLong()
+                        else -> value.toRawBits()
+                    }
+                    val at = (if (format.endsWith("p")) channel * samples + sample else sample * channels + channel) * width
+                    for (byte in 0 until width) bytes[at + byte] = (bits shr (8 * byte)).toByte()
+                }
+                Frame.ofAudio(bytes, samples, 48_000, channels, SampleFormat(format)).use { frame ->
+                    val all = FloatArray(channels * samples + 5) { 9f }
+                    assertEquals(channels * samples, frame.copySamplesInto(all, offset = 3))
+                    assertEquals(listOf(9f, 9f, 9f, 9f, 9f), all.take(3) + all.takeLast(2), "nothing else is written, $format")
+                    for (channel in 0 until channels) {
+                        val one = FloatArray(samples)
+                        assertEquals(samples, frame.copyChannelInto(channel, one))
+                        for (sample in 0 until samples) {
+                            assertEquals(ramp(channel, sample), one[sample].toDouble(), step, "$format, channel $channel, sample $sample")
+                            assertEquals(one[sample], all[3 + sample * channels + channel], "$format together")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun floatsAreRefusedForAPictureAMissingChannelAndAShortDestination() = contract {
+        fun refused(block: () -> Unit) = assertIs<FFmpegError.InvalidArgument>(assertFailsWith<FFmpegException>(block = block).error)
+        Frame.ofAudio(ByteArray(64), 16, 48_000, 2, SampleFormat.S16).use { sound ->
+            refused { sound.copySamplesInto(FloatArray(31)) }
+            refused { sound.copySamplesInto(FloatArray(40), offset = 9) }
+            refused { sound.copySamplesInto(FloatArray(40), offset = -1) }
+            refused { sound.copyChannelInto(2, FloatArray(16)) }
+            refused { sound.copyChannelInto(-1, FloatArray(32)) }
+            refused { sound.copyChannelInto(0, FloatArray(15)) }
+            sound.close()
+            assertFailsWith<IllegalStateException> { sound.copySamplesInto(FloatArray(32)) }
+        }
+        Frame.ofVideo(ByteArray(64), 4, 4, PixelFormat.Rgba).use { picture ->
+            refused { picture.copySamplesInto(FloatArray(64)) }
+        }
+        val odd = floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, -3f, 1.5f)
+        val bytes = ByteArray(16) { (odd[it / 4].toRawBits() shr (8 * (it % 4))).toByte() }
+        Frame.ofAudio(bytes, 4, 48_000, 1, SampleFormat.Flt).use { sound ->
+            assertContentEquals(floatArrayOf(0f, 0f, -3f, 1.5f), FloatArray(4).also { sound.copySamplesInto(it) })
+        }
+    }
+
     /** The YCgCo matrix reaches the screen (#516). */
     @Test
     fun aYCgCoPictureIsReadWithItsMatrix() = contract {

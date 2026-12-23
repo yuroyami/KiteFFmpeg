@@ -297,6 +297,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameIsDamaged",   "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanes",  "(J)[B",                  kj_frame_copy_planes)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlanesSize",  "(J)I",                   kj_frame_planes_size)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanesDirect", "(JLjava/nio/ByteBuffer;I)I", kj_frame_copy_planes_direct)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSamplesToFloat", "(JI[FII)I",         kj_frame_samples_to_float)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlaneLayout", "(J)[I",                   kj_frame_plane_layout)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlaneBuffer", "(JI)Ljava/nio/ByteBuffer;", kj_frame_plane_buffer)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanesInto", "(J[B)I",              kj_frame_copy_planes_into)

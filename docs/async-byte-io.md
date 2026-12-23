@@ -128,7 +128,7 @@ val jpeg = source.extractFrame(atMicros = 5_000_000).useAsync { it.toFrame() }.u
 
 | Call on an `AsyncFrame` | JVM, Android, native | Web |
 | --- | --- | --- |
-| `copyPlanesInto`, `copyPictureInto`, `convertTo`, `copy` | yes | yes |
+| `copyPlanesInto`, `copyPictureInto`, `copySamplesInto`, `convertTo`, `copy` | yes | yes |
 | `hdr10Plus`, `dolbyVision`, `dolbyVisionRpu`, `closedCaptions` | yes | yes |
 | `toFrame` | yes | `FFmpegError.Unsupported`, because the picture lies in the memory of the runtime's own codec module |
 
