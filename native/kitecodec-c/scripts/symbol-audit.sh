@@ -390,11 +390,14 @@ command -v "$READER" >/dev/null 2>&1 || {
 # memory before its file is opened, so a refused header keeps the file, but a FIFO or a device has
 # to be opened first. FFmpeg's own file calls either open the path, which waits on a FIFO, or do not
 # say what kind of file it is. The Windows build does not call it.
+# _memcmp and _bcmp joined 2026-12-23 with the scaler step in src/kc_convert.h. It compares the
+# coefficients of two colour matrices, and the key of the cached scaler with the key a frame needs.
+# clang writes a memcmp that is only compared with zero as bcmp where the C library has one.
 ALLOWED_UNDEFINED="_memcpy _snprintf _strstr _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
 _ffkmp_frame_convert_display _ffkmp_frame_dovi_compose_prepare _ffkmp_frame_dovi_compose_rows
-_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat"
+_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat _memcmp _bcmp"
 
 # The ELF archives draw a few more, all from libc and libm and none from a new call in the source.
 # _stderr is the glibc name of ___stderrp. ___tls_get_addr resolves the `static __thread` buffer, as
