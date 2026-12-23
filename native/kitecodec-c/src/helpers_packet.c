@@ -76,6 +76,15 @@ KC_API int ffkmp_packet_side_data(const AVPacket *p, int type, uint8_t *dst, int
     return (int)size;
 }
 
+KC_API int64_t ffkmp_packet_capture_time(const AVPacket *p) {
+    size_t size = 0;
+    const uint8_t *data = p ? av_packet_get_side_data(p, AV_PKT_DATA_PRFT, &size) : NULL;
+    AVProducerReferenceTime stated;
+    if (!data || size < sizeof(stated)) return AV_NOPTS_VALUE;
+    memcpy(&stated, data, sizeof(stated));
+    return stated.wallclock;
+}
+
 KC_API AVPacket* ffkmp_packet_clone(const AVPacket *packet) {
     AVPacket *out;
     if (!packet || !KC_GATE_OPEN()) return NULL;

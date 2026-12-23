@@ -106,6 +106,13 @@ JNIEXPORT jlong JNICALL kj_packet_position(JNIEnv *env, jclass cls, jlong token)
     (void)cls; return p ? (jlong)ffkmp_packet_pos(p) : -1;
 }
 
+JNIEXPORT jlong JNICALL kj_packet_capture_time(JNIEnv *env, jclass cls, jlong token)
+{
+    const kc_packet *p = (const kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    (void)cls;
+    return (jlong)ffkmp_packet_capture_time(p);
+}
+
 JNIEXPORT void JNICALL kj_packet_unref(JNIEnv *env, jclass cls, jlong token)
 {
     kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);

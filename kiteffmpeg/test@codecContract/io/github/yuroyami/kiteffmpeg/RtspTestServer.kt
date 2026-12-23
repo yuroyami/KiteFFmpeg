@@ -53,10 +53,19 @@ internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond:
  * With a [recording] it describes that instead, with its length, and a PLAY that names a time starts
  * at the last keyframe at or before it (#411).
  *
+ * With [captureMicros], the server states the time of its media once, before packet [REPORT_AFTER], as a
+ * camera does with an RTCP sender report (#524).
+ *
  * The server runs on a thread of its own and serves the first connection only.
  */
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-internal class RtspTestServer(private val listener: LoopbackListener, private val timeoutSeconds: Int, private val recording: RtspRecording? = null) : AutoCloseable {
+internal class RtspTestServer(
+    private val listener: LoopbackListener,
+    private val timeoutSeconds: Int,
+    private val recording: RtspRecording? = null,
+    /** The capture time of the first packet after the report, in microseconds since 1970. */
+    private val captureMicros: Long? = null,
+) : AutoCloseable {
     /** The address a client opens. */
     val url: String = "rtsp://127.0.0.1:${listener.port}/live"
 
@@ -132,7 +141,10 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
                     }
                 }
                 expireWhenSilent()
-                if (playing && nextPacket.hasPassedNow() && !send(if (recording == null) packet() else picture(recording))) return
+                if (playing && nextPacket.hasPassedNow()) {
+                    if (captureMicros != null && sequence == REPORT_AFTER && !send(report(captureMicros))) return
+                    if (!send(if (recording == null) packet() else picture(recording))) return
+                }
             }
         }
 
@@ -257,6 +269,15 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
             return out.toByteArray()
         }
 
+        /** The sender report that dates the next packet, framed for channel 1. */
+        private fun report(micros: Long): ByteArray {
+            val seconds = micros / 1_000_000 + SECONDS_FROM_1900_TO_1970
+            val fraction = ((micros % 1_000_000) shl 32) / 1_000_000
+            val words = listOf(0x80C80006L, 0x4B495445L, seconds, fraction, timestamp.toLong(), sequence.toLong(), 160L * sequence)
+            return byteArrayOf('$'.code.toByte(), 1, 0, (4 * words.size).toByte()) +
+                words.flatMap { word -> (0 until 4).map { (word shr (24 - 8 * it)).toByte() } }.toByteArray()
+        }
+
         private fun send(bytes: ByteArray): Boolean {
             if (silent.value) return true
             return try {
@@ -294,6 +315,13 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
         private fun note(line: String) {
             synchronized(logLock) { log += "${start.elapsedNow().inWholeMilliseconds} ms: $line" }
         }
+    }
+
+    internal companion object {
+        /** How many packets go out before the sender report. */
+        const val REPORT_AFTER = 40
+
+        private const val SECONDS_FROM_1900_TO_1970 = 2_208_988_800L
     }
 
     private class Request(val line: String, val method: String, val headers: Map<String, String>)

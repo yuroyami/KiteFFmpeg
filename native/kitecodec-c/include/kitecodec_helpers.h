@@ -1683,6 +1683,10 @@ KC_API int ffkmp_codecpar_audio_frame_samples(kc_codec_par *p, int frame_bytes);
  */
 KC_API void ffkmp_packet_move_ref(kc_packet *dst, kc_packet *src);
 KC_API int64_t ffkmp_packet_pos(kc_packet *p);
+
+/* When the sender of an RTP stream captured the packet, in microseconds since 1970 by its own clock (#524).
+ * AV_NOPTS_VALUE when the packet has no such time, and for NULL. */
+KC_API int64_t ffkmp_packet_capture_time(const kc_packet *p);
 KC_API int ffkmp_frame_color_range(kc_frame *f);
 KC_API int ffkmp_frame_colorspace(kc_frame *f);
 KC_API int ffkmp_frame_color_primaries(kc_frame *f);

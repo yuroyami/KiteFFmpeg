@@ -39,7 +39,7 @@ public actual class Packet internal constructor(
     public actual val isDamaged: Boolean get() = locked { Internals.packetIsDamaged(it) }
     public actual val sizeBytes: Int get() = locked { Internals.packetSize(it) }
     public actual val bytePosition: Long get() = locked { Internals.packetPosition(it) }
-    public actual val captureTimeMicros: Long? get() = TODO("declared, and not built yet")
+    public actual val captureTimeMicros: Long? get() = locked { Internals.packetCaptureTime(it) }.takeIf { it != FrameInfo.NOPTS }
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS
     public actual val ptsMicros: Long?
         get() = if (hasPts) Internals.rescaleQ(pts, timeBase, Rational.Tb_us) else null

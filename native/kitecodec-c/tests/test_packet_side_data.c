@@ -8,6 +8,7 @@
 
 #include "kitecodec_helpers.h"
 
+#include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
 #include <libavutil/error.h>
 
@@ -64,11 +65,39 @@ static void case_no_side_data_and_bad_arguments(void)
     ffkmp_packet_free(p);
 }
 
+static void case_the_capture_time_of_a_sender(void)
+{
+    AVPacket *p = ffkmp_packet_alloc();
+    AVPacket *copy;
+    AVProducerReferenceTime *stated;
+    const int64_t time = INT64_C(1767323045500000);
+    kc_case("the capture time that the RTP reader attached is read back, also from a copy");
+    KC_NOT_NULL(p);
+    KC_CHECK(ffkmp_packet_capture_time(NULL) == AV_NOPTS_VALUE);
+    KC_CHECK(ffkmp_packet_capture_time(p) == AV_NOPTS_VALUE);
+    stated = (AVProducerReferenceTime *)av_packet_new_side_data(p, AV_PKT_DATA_PRFT, sizeof(*stated));
+    KC_NOT_NULL(stated);
+    stated->wallclock = time;
+    stated->flags = 24;
+    KC_CHECK(ffkmp_packet_capture_time(p) == time);
+    copy = ffkmp_packet_clone(p);
+    KC_NOT_NULL(copy);
+    KC_CHECK(ffkmp_packet_capture_time(copy) == time);
+    ffkmp_packet_free(copy);
+    ffkmp_packet_free(p);
+    p = ffkmp_packet_alloc();
+    KC_NOT_NULL(p);
+    KC_NOT_NULL(av_packet_new_side_data(p, AV_PKT_DATA_PRFT, 4));
+    KC_CHECK(ffkmp_packet_capture_time(p) == AV_NOPTS_VALUE);
+    ffkmp_packet_free(p);
+}
+
 int main(void)
 {
     kc_suite_begin("test_packet_side_data");
     case_the_settings_of_a_cue_are_read_back();
     case_the_identifier_of_a_cue_is_its_own_type();
     case_no_side_data_and_bad_arguments();
+    case_the_capture_time_of_a_sender();
     return kc_suite_end();
 }

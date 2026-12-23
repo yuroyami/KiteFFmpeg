@@ -78,6 +78,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketIsDiscard",  "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketIsDamaged",  "(J)Z",                   kj_packet_is_damaged)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSkipStart",  "(J)J",                   kj_packet_skip_start)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketPosition",   "(J)J",                   kj_packet_position)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketCaptureTime", "(J)J",                  kj_packet_capture_time)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketUnref",      "(J)V",                   kj_packet_unref)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSetStreamIndex","(JI)V",              kj_packet_set_stream_index)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSetPts",     "(JJ)V",                  kj_packet_set_pts)

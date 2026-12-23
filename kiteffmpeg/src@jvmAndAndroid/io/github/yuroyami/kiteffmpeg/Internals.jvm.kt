@@ -45,6 +45,7 @@ internal object Internals {
     private external fun nativePacketIsDamaged(token: Long): Boolean
     private external fun nativePacketSkipStart(token: Long): Long
     private external fun nativePacketPosition(token: Long): Long
+    private external fun nativePacketCaptureTime(token: Long): Long
     private external fun nativePacketUnref(token: Long)
     private external fun nativePacketSetStreamIndex(token: Long, value: Int)
     private external fun nativePacketSetPts(token: Long, value: Long)
@@ -496,6 +497,7 @@ internal object Internals {
     internal fun packetIsDamaged(token: Long) = checked { nativePacketIsDamaged(token) }
     internal fun packetSkipStart(token: Long) = checked { nativePacketSkipStart(token) }
     internal fun packetPosition(token: Long) = checked { nativePacketPosition(token) }
+    internal fun packetCaptureTime(token: Long) = checked { nativePacketCaptureTime(token) }
     internal fun packetUnref(token: Long) = checked { nativePacketUnref(token) }
     internal fun packetSetStreamIndex(token: Long, value: Int) = checked { nativePacketSetStreamIndex(token, value) }
     internal fun packetSetPts(token: Long, value: Long) = checked { nativePacketSetPts(token, value) }

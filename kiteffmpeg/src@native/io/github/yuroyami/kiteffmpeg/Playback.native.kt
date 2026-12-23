@@ -45,6 +45,7 @@ import ffmpeg.ffkmp_packet_is_damaged
 import ffmpeg.ffkmp_packet_is_keyframe
 import ffmpeg.ffkmp_packet_clone
 import ffmpeg.ffkmp_packet_move_ref
+import ffmpeg.ffkmp_packet_capture_time
 import ffmpeg.ffkmp_packet_pos
 import ffmpeg.ffkmp_packet_pts
 import ffmpeg.ffkmp_packet_data
@@ -150,7 +151,7 @@ public actual class Packet internal constructor(
 
     /** Byte offset in the container, or -1. Useful for progress when timestamps are broken. */
     public actual val bytePosition: Long get() = locked { ffkmp_packet_pos(it) }
-    public actual val captureTimeMicros: Long? get() = TODO("declared, and not built yet")
+    public actual val captureTimeMicros: Long? get() = locked { ffkmp_packet_capture_time(it) }.takeIf { it != FrameInfo.NOPTS }
 
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS
 

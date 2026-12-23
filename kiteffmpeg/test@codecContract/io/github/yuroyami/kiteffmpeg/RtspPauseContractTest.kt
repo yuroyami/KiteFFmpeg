@@ -143,6 +143,31 @@ class RtspPauseContractTest {
         }
     }
 
+    /** The time that the server states once belongs to every packet after it, and to none before it (#524). */
+    @Test
+    fun aPacketCarriesTheCaptureTimeOnceTheSenderStatedIt() {
+        val stated = 1_767_323_045_500_000L
+        val server = listenOnLoopback()?.let { RtspTestServer(it, timeoutSeconds = 2, captureMicros = stated) }
+            ?: return skipped("cannot listen on the loopback")
+        server.use {
+            withWatchdog { interrupt ->
+                MediaSource.open(server.url, OPEN_OPTIONS + ("analyzeduration" to "100000"), interrupt).use { source ->
+                    val times = mutableListOf<Long?>()
+                    source.openPacketReader(source.streams).use { reader ->
+                        while (times.size < RtspTestServer.REPORT_AFTER + 10) {
+                            val packet = reader.read() ?: break
+                            packet.use { times += it.captureTimeMicros }
+                        }
+                    }
+                    val known = times.dropWhile { it == null }
+                    assertEquals(RtspTestServer.REPORT_AFTER, times.size - known.size, "packets before the report: $times")
+                    assertEquals(List(10) { stated + it * 20_000L }, known, "20 ms of sound in each packet")
+                    server.silence()
+                }
+            }
+        }
+    }
+
     @Test
     fun aFileAndAByteSourceHaveNoNotionOfPausing() {
         val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)

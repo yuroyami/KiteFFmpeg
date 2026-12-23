@@ -318,7 +318,8 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         for (int i = 0; i < size; i++) total += data[i];
 
         total += (size_t)ffkmp_packet_pts(packet) + (size_t)ffkmp_packet_dts(packet);
-        total += (size_t)ffkmp_packet_duration(packet) + (size_t)ffkmp_packet_pos(packet);
+        total += (size_t)ffkmp_packet_duration(packet) + (size_t)ffkmp_packet_pos(packet) +
+                 (size_t)ffkmp_packet_capture_time(packet);
         total += (size_t)ffkmp_packet_is_keyframe(packet) + (size_t)ffkmp_packet_is_damaged(packet);
         if (ffkmp_packet_skip_start(packet) < 0) abort();
         int discard = ffkmp_packet_is_discard(packet);

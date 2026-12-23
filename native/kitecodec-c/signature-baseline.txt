@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.10
+# abi-version 8.13
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -262,6 +262,7 @@ KC_API int64_t ffkmp_fmt_start_time(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_frame_duration(kc_frame *f);
 KC_API int64_t ffkmp_frame_pts(kc_frame *f);
+KC_API int64_t ffkmp_packet_capture_time(const kc_packet *p);
 KC_API int64_t ffkmp_packet_dts(kc_packet *p);
 KC_API int64_t ffkmp_packet_duration(kc_packet *p);
 KC_API int64_t ffkmp_packet_pos(kc_packet *p);

@@ -73,7 +73,11 @@ public actual class Packet internal constructor(
     public actual val isDamaged: Boolean get() = ffkmp_packet_is_damaged(module(), alive()) != 0
     public actual val sizeBytes: Int get() = ffkmp_packet_size(module(), alive())
     public actual val bytePosition: Long get() = ffkmp_packet_pos(module(), alive())
-    public actual val captureTimeMicros: Long? get() = TODO("declared, and not built yet")
+    public actual val captureTimeMicros: Long?
+        get() {
+            alive()
+            return null // A codec module has no RTP.
+        }
     public actual val hasPts: Boolean get() = pts != NOPTS
     public actual val ptsMicros: Long? get() = pts.microsOrNull(base)
     public actual val dtsMicros: Long? get() = dts.microsOrNull(base)

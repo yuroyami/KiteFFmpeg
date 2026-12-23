@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Packet.captureTimeMicros` tells when an RTSP camera captured a packet, by the camera's own clock (#524), so an app
+  can show that time or line up two cameras. It is null until the camera states a time.
 - `FFmpeg.hardwareDecodeSupport` asks the driver whether this machine decodes a codec in hardware at a size, before
   any file is open (#523), and `FFmpeg.hardwareAccelsFor` tells what the build can attach to a decoder.
 - `Subtitle.plainText` gives the words of a text subtitle with real line breaks and no style codes, and
