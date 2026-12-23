@@ -1497,23 +1497,49 @@ final class io.github.yuroyami.kiteffmpeg/DisplayPrimaries { // io.github.yuroya
 
 final class io.github.yuroyami.kiteffmpeg/Disposition { // io.github.yuroyami.kiteffmpeg/Disposition|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg/Disposition.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg/Disposition.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val attachedPicture // io.github.yuroyami.kiteffmpeg/Disposition.attachedPicture|{}attachedPicture[0]
         final fun <get-attachedPicture>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.attachedPicture.<get-attachedPicture>|<get-attachedPicture>(){}[0]
+    final val captions // io.github.yuroyami.kiteffmpeg/Disposition.captions|{}captions[0]
+        final fun <get-captions>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.captions.<get-captions>|<get-captions>(){}[0]
+    final val cleanEffects // io.github.yuroyami.kiteffmpeg/Disposition.cleanEffects|{}cleanEffects[0]
+        final fun <get-cleanEffects>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.cleanEffects.<get-cleanEffects>|<get-cleanEffects>(){}[0]
     final val comment // io.github.yuroyami.kiteffmpeg/Disposition.comment|{}comment[0]
         final fun <get-comment>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.comment.<get-comment>|<get-comment>(){}[0]
     final val default // io.github.yuroyami.kiteffmpeg/Disposition.default|{}default[0]
         final fun <get-default>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.default.<get-default>|<get-default>(){}[0]
+    final val dependent // io.github.yuroyami.kiteffmpeg/Disposition.dependent|{}dependent[0]
+        final fun <get-dependent>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.dependent.<get-dependent>|<get-dependent>(){}[0]
     final val descriptions // io.github.yuroyami.kiteffmpeg/Disposition.descriptions|{}descriptions[0]
         final fun <get-descriptions>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.descriptions.<get-descriptions>|<get-descriptions>(){}[0]
+    final val dub // io.github.yuroyami.kiteffmpeg/Disposition.dub|{}dub[0]
+        final fun <get-dub>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.dub.<get-dub>|<get-dub>(){}[0]
     final val forced // io.github.yuroyami.kiteffmpeg/Disposition.forced|{}forced[0]
         final fun <get-forced>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.forced.<get-forced>|<get-forced>(){}[0]
     final val hearingImpaired // io.github.yuroyami.kiteffmpeg/Disposition.hearingImpaired|{}hearingImpaired[0]
         final fun <get-hearingImpaired>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.hearingImpaired.<get-hearingImpaired>|<get-hearingImpaired>(){}[0]
+    final val karaoke // io.github.yuroyami.kiteffmpeg/Disposition.karaoke|{}karaoke[0]
+        final fun <get-karaoke>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.karaoke.<get-karaoke>|<get-karaoke>(){}[0]
+    final val lyrics // io.github.yuroyami.kiteffmpeg/Disposition.lyrics|{}lyrics[0]
+        final fun <get-lyrics>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.lyrics.<get-lyrics>|<get-lyrics>(){}[0]
+    final val metadata // io.github.yuroyami.kiteffmpeg/Disposition.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val multilayer // io.github.yuroyami.kiteffmpeg/Disposition.multilayer|{}multilayer[0]
+        final fun <get-multilayer>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.multilayer.<get-multilayer>|<get-multilayer>(){}[0]
+    final val nonDiegetic // io.github.yuroyami.kiteffmpeg/Disposition.nonDiegetic|{}nonDiegetic[0]
+        final fun <get-nonDiegetic>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.nonDiegetic.<get-nonDiegetic>|<get-nonDiegetic>(){}[0]
+    final val original // io.github.yuroyami.kiteffmpeg/Disposition.original|{}original[0]
+        final fun <get-original>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.original.<get-original>|<get-original>(){}[0]
+    final val stillImage // io.github.yuroyami.kiteffmpeg/Disposition.stillImage|{}stillImage[0]
+        final fun <get-stillImage>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.stillImage.<get-stillImage>|<get-stillImage>(){}[0]
+    final val timedThumbnails // io.github.yuroyami.kiteffmpeg/Disposition.timedThumbnails|{}timedThumbnails[0]
+        final fun <get-timedThumbnails>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.timedThumbnails.<get-timedThumbnails>|<get-timedThumbnails>(){}[0]
     final val visualImpaired // io.github.yuroyami.kiteffmpeg/Disposition.visualImpaired|{}visualImpaired[0]
         final fun <get-visualImpaired>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.visualImpaired.<get-visualImpaired>|<get-visualImpaired>(){}[0]
 
     final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/Disposition // io.github.yuroyami.kiteffmpeg/Disposition.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/Disposition // io.github.yuroyami.kiteffmpeg/Disposition.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Disposition.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Disposition.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Disposition.toString|toString(){}[0]
@@ -3402,6 +3428,15 @@ sealed class io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.k
         constructor <init>(kotlin/Int, kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegError.FilterNotFound.<init>|<init>(kotlin.Int;kotlin.String){}[0]
     }
 
+    final class HttpStatus : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus|null[0]
+        constructor <init>(kotlin/Int, kotlin/String, kotlin/Int?) // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus.<init>|<init>(kotlin.Int;kotlin.String;kotlin.Int?){}[0]
+
+        final val isServerError // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus.isServerError|{}isServerError[0]
+            final fun <get-isServerError>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus.isServerError.<get-isServerError>|<get-isServerError>(){}[0]
+        final val status // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus.status|{}status[0]
+            final fun <get-status>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg/FFmpegError.HttpStatus.status.<get-status>|<get-status>(){}[0]
+    }
+
     final class IncompatibleFFmpegRuntime : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.IncompatibleFFmpegRuntime|null[0]
         constructor <init>(io.github.yuroyami.kiteffmpeg/FFmpegIdentity) // io.github.yuroyami.kiteffmpeg/FFmpegError.IncompatibleFFmpegRuntime.<init>|<init>(io.github.yuroyami.kiteffmpeg.FFmpegIdentity){}[0]
 
@@ -3451,6 +3486,14 @@ sealed class io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.k
 
     final class ReadCancelled : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.ReadCancelled|null[0]
         constructor <init>(kotlin/Int, kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegError.ReadCancelled.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+    }
+
+    final class SeekRefused : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.SeekRefused|null[0]
+        constructor <init>(kotlin/Int, kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegError.SeekRefused.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+    }
+
+    final class StorageFull : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.StorageFull|null[0]
+        constructor <init>(kotlin/Int, kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegError.StorageFull.<init>|<init>(kotlin.Int;kotlin.String){}[0]
     }
 
     final class StreamNotFound : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.StreamNotFound|null[0]

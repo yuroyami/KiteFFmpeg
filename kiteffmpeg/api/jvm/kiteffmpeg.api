@@ -522,17 +522,33 @@ public final class io/github/yuroyami/kiteffmpeg/DisplayPrimaries {
 public final class io/github/yuroyami/kiteffmpeg/Disposition {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Disposition$Companion;
 	public fun <init> ()V
-	public fun <init> (ZZZZZZZ)V
+	public synthetic fun <init> (ZZZZZZZ)V
 	public synthetic fun <init> (ZZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (ZZZZZZZ)Lio/github/yuroyami/kiteffmpeg/Disposition;
+	public fun <init> (ZZZZZZZZZZZZZZZZZZZ)V
+	public synthetic fun <init> (ZZZZZZZZZZZZZZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (ZZZZZZZ)Lio/github/yuroyami/kiteffmpeg/Disposition;
+	public final fun copy (ZZZZZZZZZZZZZZZZZZZ)Lio/github/yuroyami/kiteffmpeg/Disposition;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/Disposition;ZZZZZZZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Disposition;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/Disposition;ZZZZZZZZZZZZZZZZZZZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Disposition;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAttachedPicture ()Z
+	public final fun getCaptions ()Z
+	public final fun getCleanEffects ()Z
 	public final fun getComment ()Z
 	public final fun getDefault ()Z
+	public final fun getDependent ()Z
 	public final fun getDescriptions ()Z
+	public final fun getDub ()Z
 	public final fun getForced ()Z
 	public final fun getHearingImpaired ()Z
+	public final fun getKaraoke ()Z
+	public final fun getLyrics ()Z
+	public final fun getMetadata ()Z
+	public final fun getMultilayer ()Z
+	public final fun getNonDiegetic ()Z
+	public final fun getOriginal ()Z
+	public final fun getStillImage ()Z
+	public final fun getTimedThumbnails ()Z
 	public final fun getVisualImpaired ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -975,6 +991,12 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpegError$FilterNotFound : io
 	public fun <init> (ILjava/lang/String;)V
 }
 
+public final class io/github/yuroyami/kiteffmpeg/FFmpegError$HttpStatus : io/github/yuroyami/kiteffmpeg/FFmpegError {
+	public fun <init> (ILjava/lang/String;Ljava/lang/Integer;)V
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun isServerError ()Z
+}
+
 public final class io/github/yuroyami/kiteffmpeg/FFmpegError$IncompatibleFFmpegRuntime : io/github/yuroyami/kiteffmpeg/FFmpegError {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;)V
 	public final fun getIdentity ()Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;
@@ -1021,6 +1043,14 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpegError$ProtocolNotFound : 
 }
 
 public final class io/github/yuroyami/kiteffmpeg/FFmpegError$ReadCancelled : io/github/yuroyami/kiteffmpeg/FFmpegError {
+	public fun <init> (ILjava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FFmpegError$SeekRefused : io/github/yuroyami/kiteffmpeg/FFmpegError {
+	public fun <init> (ILjava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FFmpegError$StorageFull : io/github/yuroyami/kiteffmpeg/FFmpegError {
 	public fun <init> (ILjava/lang/String;)V
 }
 

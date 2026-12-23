@@ -272,21 +272,26 @@ public enum class ChromaLocation(public val avValue: Int) {
 }
 
 /**
- * What a container says a stream is for.
+ * What a container says a stream is for. Every flag that FFmpeg knows is here.
  *
  * A track menu needs this. Without [forced] a player cannot mark or auto-select forced subtitles,
  * which is the difference between showing a translation of one foreign line and showing every
  * subtitle in the film. Without [attachedPicture] album art is treated as a one frame video stream
  * and the player tries to synchronise to it. Without [descriptions] and [comment] an audio
  * description for blind viewers or a director's commentary looks like an ordinary audio track,
- * and can be picked for someone who did not ask for it.
+ * and can be picked for someone who did not ask for it. Without [cleanEffects] a film can play
+ * without its dialogue.
  */
 public class Disposition(
     public val default: Boolean = false,
     public val forced: Boolean = false,
     public val hearingImpaired: Boolean = false,
     public val visualImpaired: Boolean = false,
-    /** Cover art, not video. Exactly one frame, and never the synchronisation master. */
+    /**
+     * Pictures stored beside the programme, not video, and never the synchronisation master. Cover
+     * art holds exactly one picture. A stream that is also [timedThumbnails] holds one for each
+     * place it marks.
+     */
     public val attachedPicture: Boolean = false,
     /**
      * The stream describes what is on screen, for viewers who cannot see it: audio description,
@@ -296,36 +301,78 @@ public class Disposition(
     public val descriptions: Boolean = false,
     /** A commentary track, such as a director's commentary, not the programme's own sound. */
     public val comment: Boolean = false,
+    /** The stream is in the original language of the programme. Matroska and MP4 write it. */
+    public val original: Boolean = false,
+    /** The stream is a dub, in another language than the original. At most one of this and [original] is true. */
+    public val dub: Boolean = false,
+    /**
+     * Sound that carries the music and the effects and no voices, which a broadcast or a film ships for
+     * dubbing. Played alone it has no dialogue.
+     */
+    public val cleanEffects: Boolean = false,
+    /** Karaoke sound, such as a song without its lead voice. */
+    public val karaoke: Boolean = false,
+    /** The lyrics of a song. */
+    public val lyrics: Boolean = false,
+    /**
+     * A part that another stream needs beside it, such as the MPEG-TS sound that is mixed into a main
+     * programme, or one tile of a HEIF picture. Alone it is incomplete.
+     */
+    public val dependent: Boolean = false,
+    /** Subtitles that write down the speech and the sounds, usually for viewers who cannot hear them. */
+    public val captions: Boolean = false,
+    /** A subtitle stream of data tied to times, which is not for showing. Leave it out of a menu. */
+    public val metadata: Boolean = false,
+    /**
+     * Small pictures at times of the programme, such as the chapter pictures of a MOV file. Such a
+     * stream is also [attachedPicture], and holds more than one picture.
+     */
+    public val timedThumbnails: Boolean = false,
+    /** A video stream of still pictures. */
+    public val stillImage: Boolean = false,
+    /**
+     * Sound to mix with a spatial track and keep in place when the head of the listener turns, such as
+     * a narration.
+     */
+    public val nonDiegetic: Boolean = false,
+    /** A video stream of several layers, such as the two views of a stereoscopic picture. */
+    public val multilayer: Boolean = false,
 ) {
+    /** The constructor before [original] and the flags after it, kept for compiled callers. */
+    @Deprecated("Use the constructor with every flag.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        default: Boolean = false,
+        forced: Boolean = false,
+        hearingImpaired: Boolean = false,
+        visualImpaired: Boolean = false,
+        attachedPicture: Boolean = false,
+        descriptions: Boolean = false,
+        comment: Boolean = false,
+    ) : this(default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment, original = false)
+
     public companion object {
         public val None: Disposition = Disposition()
     }
 
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is Disposition) return false
-        return default == other.default &&
-            forced == other.forced &&
-            hearingImpaired == other.hearingImpaired &&
-            visualImpaired == other.visualImpaired &&
-            attachedPicture == other.attachedPicture &&
-            descriptions == other.descriptions &&
-            comment == other.comment
-    }
+    private val flags: List<Boolean>
+        get() = listOf(
+            default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment,
+            original, dub, cleanEffects, karaoke, lyrics, dependent, captions, metadata, timedThumbnails,
+            stillImage, nonDiegetic, multilayer,
+        )
 
-    override fun hashCode(): Int {
-        var result = default.hashCode()
-        result = 31 * result + forced.hashCode()
-        result = 31 * result + hearingImpaired.hashCode()
-        result = 31 * result + visualImpaired.hashCode()
-        result = 31 * result + attachedPicture.hashCode()
-        result = 31 * result + descriptions.hashCode()
-        result = 31 * result + comment.hashCode()
-        return result
-    }
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is Disposition && flags == other.flags)
+
+    override fun hashCode(): Int = flags.hashCode()
 
     override fun toString(): String =
-        "Disposition(default=$default, forced=$forced, hearingImpaired=$hearingImpaired, visualImpaired=$visualImpaired, attachedPicture=$attachedPicture, descriptions=$descriptions, comment=$comment)"
+        "Disposition(" +
+            "default=$default, forced=$forced, hearingImpaired=$hearingImpaired, visualImpaired=$visualImpaired, " +
+            "attachedPicture=$attachedPicture, descriptions=$descriptions, comment=$comment, original=$original, " +
+            "dub=$dub, cleanEffects=$cleanEffects, karaoke=$karaoke, lyrics=$lyrics, " +
+            "dependent=$dependent, captions=$captions, metadata=$metadata, timedThumbnails=$timedThumbnails, " +
+            "stillImage=$stillImage, nonDiegetic=$nonDiegetic, multilayer=$multilayer)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -336,7 +383,38 @@ public class Disposition(
         attachedPicture: Boolean = this.attachedPicture,
         descriptions: Boolean = this.descriptions,
         comment: Boolean = this.comment,
-    ): Disposition = Disposition(default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment)
+        original: Boolean = this.original,
+        dub: Boolean = this.dub,
+        cleanEffects: Boolean = this.cleanEffects,
+        karaoke: Boolean = this.karaoke,
+        lyrics: Boolean = this.lyrics,
+        dependent: Boolean = this.dependent,
+        captions: Boolean = this.captions,
+        metadata: Boolean = this.metadata,
+        timedThumbnails: Boolean = this.timedThumbnails,
+        stillImage: Boolean = this.stillImage,
+        nonDiegetic: Boolean = this.nonDiegetic,
+        multilayer: Boolean = this.multilayer,
+    ): Disposition = Disposition(
+        default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment, original,
+        dub, cleanEffects, karaoke, lyrics, dependent, captions, metadata, timedThumbnails, stillImage,
+        nonDiegetic, multilayer,
+    )
+
+    /** The copy before [original] and the flags after it, kept for compiled callers. */
+    @Deprecated("Use the copy with every flag.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        default: Boolean = this.default,
+        forced: Boolean = this.forced,
+        hearingImpaired: Boolean = this.hearingImpaired,
+        visualImpaired: Boolean = this.visualImpaired,
+        attachedPicture: Boolean = this.attachedPicture,
+        descriptions: Boolean = this.descriptions,
+        comment: Boolean = this.comment,
+    ): Disposition = copy(
+        default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment,
+        original = original,
+    )
 }
 
 /**

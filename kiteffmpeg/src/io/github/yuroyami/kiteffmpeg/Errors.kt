@@ -145,6 +145,36 @@ public sealed class FFmpegError(public val code: Int, public val message: String
      */
     public class ReadCancelled(code: Int, message: String) : FFmpegError(code, message)
 
+    /**
+     * This input cannot make the seek that was asked for (#400): the format has no index to seek by,
+     * as raw H.264 has none, or no keyframe lies on the side of the target that the seek may land on,
+     * as after the last keyframe of a file for [SeekDirection.Forward]. It says nothing about the
+     * permissions of the file. The source still reads. [code] is KiteFFmpeg's own fixed number, the
+     * same on every platform, and not an `AVERROR_*` value.
+     */
+    public class SeekRefused(code: Int, message: String) : FFmpegError(code, message)
+
+    /**
+     * The server answered an `http` address with an error status (#480). Only an address that FFmpeg
+     * opens itself gives it. The failure of a [MediaByteSource] is its own exception, as the cause of
+     * an [Io].
+     */
+    public class HttpStatus(
+        code: Int,
+        message: String,
+        /**
+         * 400, 401, 403, 404 or 429, or null for any other status, which FFmpeg reports as a class
+         * only. [isServerError] then says which class.
+         */
+        public val status: Int?,
+    ) : FFmpegError(code, message) {
+        /** True for a 5xx answer, where the server failed, and false for a 4xx one, which refuses the request. */
+        public val isServerError: Boolean get() = code == AVERROR_HTTP_SERVER_ERROR
+    }
+
+    /** No space is left on the device that the output goes to (`AVERROR(ENOSPC)`) (#480). */
+    public class StorageFull(code: Int, message: String) : FFmpegError(code, message)
+
     /** Any `AVERROR_*` code without a dedicated category above. */
     public class AvError(code: Int, message: String) : FFmpegError(code, message)
 
@@ -200,6 +230,9 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         is External -> External(code, message)
         is Interrupted -> Interrupted(code, message)
         is ReadCancelled -> ReadCancelled(code, message)
+        is SeekRefused -> SeekRefused(code, message)
+        is HttpStatus -> HttpStatus(code, message, status)
+        is StorageFull -> StorageFull(code, message)
         is AvError -> AvError(code, message)
         is Internal -> Internal(message)
         is IncompatibleFFmpegRuntime -> this
@@ -231,6 +264,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val AVERROR_PROTOCOL_NOT_FOUND = tag(0xF8, 'P', 'R', 'O')
         internal val AVERROR_STREAM_NOT_FOUND   = tag(0xF8, 'S', 'T', 'R')
         internal val AVERROR_OPTION_NOT_FOUND   = tag(0xF8, 'O', 'P', 'T')
+        internal val AVERROR_HTTP_SERVER_ERROR  = tag(0xF8, '5', 'X', 'X')
         internal val AVERROR_EXTERNAL           = tag('E', 'X', 'T', ' ')
 
         // Winsock's numbers, which FFmpeg's network.h puts in place of errno's on Windows.
