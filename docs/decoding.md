@@ -255,6 +255,10 @@ Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`
 - A playlist of WebM or Matroska segments seeks after it has been read to its end, as MP4 and
   MPEG-TS segments do.
 
+The opener also serves other media that name a second file. A VobSub index
+(`https://host.example/subs/movie.idx`) asks it for the pictures beside it, `movie.sub`, so `url` has
+to be the address of the index. The web build reads no VobSub.
+
 The opener runs on the thread that drives the demuxer, and it may block. The `MediaSource` closes
 every source the opener returned.
 

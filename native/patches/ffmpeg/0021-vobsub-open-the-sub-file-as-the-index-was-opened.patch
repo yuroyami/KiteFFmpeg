@@ -1,0 +1,31 @@
+Open the .sub file of a VobSub index as the index was opened.
+
+VobSub subtitles are two files: a text index (.idx) and the pictures (.sub). FFmpeg's reader opens
+the second one in a format context of its own, and that context had none of the caller's callbacks.
+So a caller that opens the files of the media itself, through io_open, was never asked for the
+pictures: FFmpeg looked for them with its own protocols and the open failed. A caller that
+interrupts the open could not end the wait for that file either.
+
+The second context now takes io_open, io_close2, opaque and the interrupt callback of the first, as
+the IMF reader gives them to its children.
+
+Applied by BuildFFmpegTask before configure, after 0020. Fixes yuroyami/KiteFFmpeg#472.
+
+diff --git a/libavformat/mpeg.c b/libavformat/mpeg.c
+index 43bbf0e..b70865b 100644
+--- a/libavformat/mpeg.c
++++ b/libavformat/mpeg.c
+@@ -817,6 +817,13 @@ static int vobsub_read_header(AVFormatContext *s)
+         return AVERROR(ENOMEM);
+     }
+ 
++    /* KiteFFmpeg: the pictures come from where the index came from. A caller that opens the files of
++     * the index itself opens this one too, and one that interrupts it interrupts this one. */
++    vobsub->sub_ctx->io_open            = s->io_open;
++    vobsub->sub_ctx->io_close2          = s->io_close2;
++    vobsub->sub_ctx->opaque             = s->opaque;
++    vobsub->sub_ctx->interrupt_callback = s->interrupt_callback;
++
+     if ((ret = ff_copy_whiteblacklists(vobsub->sub_ctx, s)) < 0)
+         return ret;
+ 

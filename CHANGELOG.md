@@ -355,6 +355,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An fMP4 HLS stream goes on after an initialization section (`EXT-X-MAP`) that cannot be opened (#388).
   The segments that need it are skipped, and each asks for it once. Before, FFmpeg asked up to 1000
   times and then ended the video. The FFmpeg patch `0020` does this.
+- The `nestedOpener` is asked for the `.sub` file of a VobSub index (#472), so VobSub subtitles open from
+  a `MediaByteSource`. The FFmpeg patch `0021` does this.
 - `VideoStreamInfo.sampleAspectRatio` and `FrameInfo.sampleAspectRatio` give the pixel shape that only the
   container states, such as `pasp` in MP4 or the display size in Matroska, and a transcode keeps it (#364).
   Both said 1:1. On the web a stream that states no shape says 1:1 now, not 0:1.

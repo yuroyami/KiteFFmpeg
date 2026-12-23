@@ -790,6 +790,7 @@ static void case_a_failed_location_fails_that_address(void)
 /* FFmpeg's patch that defines and substitutes playlist variables. */
 #define KC_VARIABLES_PATCH "0011-hls-substitute-playlist-variables.patch"
 #define KC_INIT_SECTION_PATCH "0020-hls-skip-a-segment-whose-initialization-section-fails.patch"
+#define KC_VOBSUB_PATCH "0021-vobsub-open-the-sub-file-as-the-index-was-opened.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1813,6 +1814,67 @@ static void case_a_failed_initialization_section_costs_only_its_segments(void)
     avcodec_parameters_free(&video);
 }
 
+/* ---- A second file that no playlist names (#472) ---- */
+
+#define KC_VOBSUB_CUES 3
+#define KC_VOBSUB_BYTES 32
+
+/* A VobSub index opens a second file, and that one has to come from the opener too. */
+static void case_the_pictures_of_a_vobsub_come_from_the_opener(void)
+{
+    static const char url[] = "https://host.example/subs/movie.idx";
+    char index[512];
+    unsigned char sub[KC_VOBSUB_CUES * 64] = { 0 };
+    int at = snprintf(index, sizeof(index),
+                      "# VobSub index file, v7 (do not modify this line!)\nsize: 720x576\nid: en, index: 0\n");
+    for (int i = 0; i < KC_VOBSUB_CUES; i++) {
+        /* One packet of private stream 1, with a time and the id of the first DVD subtitle track. */
+        unsigned char *pes = sub + i * 64;
+        static const unsigned char head[15] = { 0, 0, 1, 0xBD, 0, 9 + KC_VOBSUB_BYTES, 0x81, 0x80, 5, 0x21, 0, 1, 0, 1, 0x20 };
+        memcpy(pes, head, sizeof(head));
+        pes[13] = (unsigned char)(i * 2 + 1);
+        for (int b = 0; b < KC_VOBSUB_BYTES; b++) pes[15 + b] = (unsigned char)(i * 40 + b + 2);
+        /* The rest is padding. */
+        pes[47] = 0; pes[48] = 0; pes[49] = 1; pes[50] = 0xBE; pes[51] = 0; pes[52] = 11;
+        at += snprintf(index + at, sizeof(index) - (size_t)at, "timestamp: 00:00:%02d:000, filepos: %09x\n", i + 1, i * 64);
+    }
+    resource resources[] = { { "https://host.example/subs/movie.sub", sub, sizeof(sub) } };
+    network net = { .resources = resources, .count = 1 };
+    kc_io_opener opener = opener_for(&net);
+    cursor top = { (const unsigned char *)index, at, 0, 0 };
+    kc_fmt_ctx *ctx = NULL;
+    AVPacket *packet = av_packet_alloc();
+    int cues = 0;
+
+    kc_case("a VobSub index has its .sub file asked for once, and reads its pictures from there");
+    KC_NOT_NULL(packet);
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, url, NULL, NULL, &opener,
+                                       NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(net.asked_count, 1);
+    KC_EQ_STR(net.asked[0], resources[0].url);
+    KC_EQ_INT((int)ctx->nb_streams, 1);
+    KC_EQ_INT(ctx->streams[0]->codecpar->codec_id, AV_CODEC_ID_DVD_SUBTITLE);
+    while (av_read_frame(ctx, packet) >= 0) {
+        KC_EQ_I64(packet->pts, (cues + 1) * 1000);
+        KC_EQ_INT(packet->size, KC_VOBSUB_BYTES);
+        if (packet->size == KC_VOBSUB_BYTES) KC_EQ_MEM(packet->data, sub + cues * 64 + 15, KC_VOBSUB_BYTES);
+        cues++;
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(cues, KC_VOBSUB_CUES);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+
+    kc_case("a VobSub index whose .sub file the opener refuses fails to open, and releases everything");
+    net = (network){ .resources = resources, .count = 1, .refuse = resources[0].url };
+    top.position = 0;
+    KC_CHECK(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, url, NULL, NULL, &opener,
+                                      NULL, NULL, 0, NULL, NULL) < 0);
+    KC_NULL(ctx);
+    KC_EQ_INT(net.asked_count, 1);
+}
+
 int main(void)
 
 {
@@ -1859,6 +1921,8 @@ int main(void)
 
     if (linked_tree_carries(KC_INIT_SECTION_PATCH)) case_a_failed_initialization_section_costs_only_its_segments();
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_INIT_SECTION_PATCH);
+    if (linked_tree_carries(KC_VOBSUB_PATCH)) case_the_pictures_of_a_vobsub_come_from_the_opener();
+    else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_VOBSUB_PATCH);
 
     if (!linked_tree_carries(KC_VARIABLES_PATCH)) {
         kc_note("the linked FFmpeg's tree lacks %s, so the variable cases did not run", KC_VARIABLES_PATCH);
