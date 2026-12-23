@@ -140,6 +140,7 @@ public actual class Packet internal constructor(
     public actual val duration: Long get() = locked { ffkmp_packet_duration(it) }
 
     public actual val isKeyframe: Boolean get() = locked { ffkmp_packet_is_keyframe(it) != 0 }
+    public actual val isDamaged: Boolean get() = false
 
     public actual val sizeBytes: Int get() = locked { ffkmp_packet_size(it) }
 

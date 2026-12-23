@@ -34,6 +34,7 @@ public actual class Packet internal constructor(
     public actual val dts: Long get() = locked { Internals.packetDts(it) }
     public actual val duration: Long get() = locked { Internals.packetDuration(it) }
     public actual val isKeyframe: Boolean get() = locked { Internals.packetIsKeyframe(it) }
+    public actual val isDamaged: Boolean get() = false
     public actual val sizeBytes: Int get() = locked { Internals.packetSize(it) }
     public actual val bytePosition: Long get() = locked { Internals.packetPosition(it) }
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS

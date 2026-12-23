@@ -66,6 +66,7 @@ public actual class Packet internal constructor(
     public actual val dts: Long get() = ffkmp_packet_dts(module(), alive())
     public actual val duration: Long get() = ffkmp_packet_duration(module(), alive())
     public actual val isKeyframe: Boolean get() = ffkmp_packet_is_keyframe(module(), alive()) != 0
+    public actual val isDamaged: Boolean get() = false
     public actual val sizeBytes: Int get() = ffkmp_packet_size(module(), alive())
     public actual val bytePosition: Long get() = ffkmp_packet_pos(module(), alive())
     public actual val hasPts: Boolean get() = pts != NOPTS

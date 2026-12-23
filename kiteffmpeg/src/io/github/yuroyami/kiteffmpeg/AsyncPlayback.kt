@@ -150,6 +150,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     private val capturedDts: Long = packet.dts
     private val capturedDuration: Long = packet.duration
     private val capturedKeyframe: Boolean = packet.isKeyframe
+    private val capturedDamaged: Boolean = packet.isDamaged
     private val capturedSize: Int = packet.sizeBytes
     private val capturedPosition: Long = packet.bytePosition
     private val capturedHasPts: Boolean = packet.hasPts
@@ -178,6 +179,9 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     public val dts: Long get() = open { capturedDts }
     public val duration: Long get() = open { capturedDuration }
     public val isKeyframe: Boolean get() = open { capturedKeyframe }
+
+    /** True when the reader says that part of this packet is missing. See [Packet.isDamaged]. */
+    public val isDamaged: Boolean get() = open { capturedDamaged }
     public val sizeBytes: Int get() = open { capturedSize }
     public val bytePosition: Long get() = open { capturedPosition }
     public val hasPts: Boolean get() = open { capturedHasPts }

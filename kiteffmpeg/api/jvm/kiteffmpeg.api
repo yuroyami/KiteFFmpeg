@@ -120,6 +120,7 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncPacket : io/github/yuroyam
 	public final fun getSizeBytes ()I
 	public final fun getStreamIndex ()I
 	public final fun getTimeBase ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public final fun isDamaged ()Z
 	public final fun isKeyframe ()Z
 	public final fun sideData (Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1357,14 +1358,14 @@ public final class io/github/yuroyami/kiteffmpeg/FrameFlowKt {
 public final class io/github/yuroyami/kiteffmpeg/FrameInfo {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/FrameInfo$Companion;
 	public static final field NOPTS J
-	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy-2ntZkUE (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
 	public static synthetic fun copy-2ntZkUE$default (Lio/github/yuroyami/kiteffmpeg/FrameInfo;ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
-	public final fun copy-EHqtJLM (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
-	public static synthetic fun copy-EHqtJLM$default (Lio/github/yuroyami/kiteffmpeg/FrameInfo;ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public final fun copy-uiDt1WQ (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;Z)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public static synthetic fun copy-uiDt1WQ$default (Lio/github/yuroyami/kiteffmpeg/FrameInfo;ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILjava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChannelCount ()I
 	public final fun getChannelLayout ()Ljava/lang/String;
@@ -1388,6 +1389,7 @@ public final class io/github/yuroyami/kiteffmpeg/FrameInfo {
 	public final fun getType ()Lio/github/yuroyami/kiteffmpeg/MediaType;
 	public final fun getWidth ()I
 	public fun hashCode ()I
+	public final fun isDamaged ()Z
 	public final fun isHardware ()Z
 	public final fun isKeyframe ()Z
 	public fun toString ()Ljava/lang/String;
@@ -1799,6 +1801,7 @@ public final class io/github/yuroyami/kiteffmpeg/Packet : java/lang/AutoCloseabl
 	public final fun getSizeBytes ()I
 	public final fun getStreamIndex ()I
 	public final fun getTimeBase ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public final fun isDamaged ()Z
 	public final fun isKeyframe ()Z
 	public final fun sideData (Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;)[B
 }

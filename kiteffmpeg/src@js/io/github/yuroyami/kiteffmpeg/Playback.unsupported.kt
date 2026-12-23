@@ -13,6 +13,8 @@ public actual class Packet private constructor() : AutoCloseable {
         get() = placeholderBackendUnavailable("Reading a packet duration")
     public actual val isKeyframe: Boolean
         get() = placeholderBackendUnavailable("Reading a packet keyframe flag")
+    public actual val isDamaged: Boolean
+        get() = placeholderBackendUnavailable("Reading whether a packet is damaged")
     public actual val sizeBytes: Int
         get() = placeholderBackendUnavailable("Reading a packet size")
     public actual val bytePosition: Long

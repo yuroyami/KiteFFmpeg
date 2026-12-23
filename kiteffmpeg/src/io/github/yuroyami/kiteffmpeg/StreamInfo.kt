@@ -490,9 +490,15 @@ public class FrameInfo(
      * for the stream. Null for video, and for sound whose layout nothing declared.
      */
     public val channelLayout: String? = null,
+    /**
+     * True when the decoder says that this picture or sound is damaged: it met broken or missing data
+     * and filled the gap as well as it could. [CorruptData.Skip] delivers such a frame and counts it.
+     * Not every decoder says it. HEVC and VP8 report nothing for wrong bytes inside a picture.
+     */
+    public val isDamaged: Boolean = false,
 ) {
     /** The constructor before the crop offsets, kept for compiled callers. */
-    @Deprecated("Use the constructor with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Use the constructor with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
     public constructor(
         streamIndex: Int,
         type: MediaType,
@@ -548,7 +554,8 @@ public class FrameInfo(
             hdr == other.hdr &&
             cropLeft == other.cropLeft &&
             cropTop == other.cropTop &&
-            channelLayout == other.channelLayout
+            channelLayout == other.channelLayout &&
+            isDamaged == other.isDamaged
     }
 
     override fun hashCode(): Int {
@@ -573,11 +580,12 @@ public class FrameInfo(
         result = 31 * result + cropLeft.hashCode()
         result = 31 * result + cropTop.hashCode()
         result = 31 * result + channelLayout.hashCode()
+        result = 31 * result + isDamaged.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout)"
+        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout, isDamaged=$isDamaged)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -602,10 +610,11 @@ public class FrameInfo(
         cropLeft: Int = this.cropLeft,
         cropTop: Int = this.cropTop,
         channelLayout: String? = this.channelLayout,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout)
+        isDamaged: Boolean = this.isDamaged,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged)
 
     /** The copy before the crop offsets, kept for compiled callers. */
-    @Deprecated("Use the copy with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Use the copy with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
     public fun copy(
         streamIndex: Int = this.streamIndex,
         type: MediaType = this.type,
@@ -625,7 +634,7 @@ public class FrameInfo(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         isHardware: Boolean = this.isHardware,
         hdr: HdrMetadata? = this.hdr,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout)
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged)
 }
 
 /** FFmpeg's `AV_PROFILE_UNKNOWN`, the profile of a stream nothing determined. */

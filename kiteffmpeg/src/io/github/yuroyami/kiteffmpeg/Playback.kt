@@ -30,6 +30,13 @@ public expect class Packet : AutoCloseable {
     public val duration: Long
 
     public val isKeyframe: Boolean
+
+    /**
+     * True when the reader says that part of this packet is missing: an MPEG-TS packet that lost network
+     * packets, or the last packet of a file that ends too early. A decoder may still give a picture for
+     * it. [CorruptData] says what a decode does with it.
+     */
+    public val isDamaged: Boolean
     public val sizeBytes: Int
 
     /** Byte offset in the container, or -1 when unknown. */
