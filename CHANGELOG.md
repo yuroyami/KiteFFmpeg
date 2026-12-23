@@ -75,6 +75,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that repairs a damaged picture reports success, so before nothing told it from a good one.
 - `decodedFrames`, `decodeStreams` and `Transcoder.transcode` take a `threadCount` (#368), for a job that
   should leave cores or memory to the rest of the app.
+- `ColorInfo.alphaMode` says whether the colours of a picture with alpha are straight or premultiplied (#451).
+  An encoder does not write it.
+- `FilterGraph.buildVideo` with a typed `FilterChain` takes `inputColor`, as the text overload does (#434).
 
 ### Changed
 

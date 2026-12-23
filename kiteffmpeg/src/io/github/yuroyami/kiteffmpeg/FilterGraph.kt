@@ -871,6 +871,26 @@ public fun FilterGraph.Companion.buildVideo(
     return buildVideo(chain.compile(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio)
 }
 
+/**
+ * [buildVideo] from a typed [FilterChain] for frames that carry [inputColor], such as the
+ * [FrameInfo.color] of a decoded frame. Without it, a step that converts, such as `scale`, takes
+ * FFmpeg's default matrix and range. The text overload with the same parameter says what is read
+ * from it, and what a [ColorInfo] built by hand must set.
+ */
+public fun FilterGraph.Companion.buildVideo(
+    chain: FilterChain,
+    width: Int,
+    height: Int,
+    pixelFormat: PixelFormat,
+    timeBase: Rational,
+    frameRate: Rational,
+    sampleAspectRatio: Rational = Rational(1, 1),
+    inputColor: ColorInfo,
+): FilterGraph {
+    chain.requireAvailable()
+    return buildVideo(chain.compile(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, inputColor)
+}
+
 /** The audio half of [buildVideo]'s chain overload, with the same refusal. */
 public fun FilterGraph.Companion.buildAudio(
     chain: FilterChain,

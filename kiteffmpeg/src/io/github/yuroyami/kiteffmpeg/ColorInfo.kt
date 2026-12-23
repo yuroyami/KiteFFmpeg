@@ -41,7 +41,29 @@ public class ColorInfo(
     public val primariesSpecified: Boolean = false,
     /** True when the transfer function was declared rather than guessed. See [matrixSpecified]. */
     public val transferSpecified: Boolean = false,
+    /**
+     * How the alpha plane relates to the colours. [AlphaMode.Unspecified] for a picture without alpha,
+     * and for a file that does not say it, which nearly always means straight alpha.
+     */
+    public val alphaMode: AlphaMode = AlphaMode.Unspecified,
 ) {
+    /** The constructor before [alphaMode] existed, kept for binary compatibility. */
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        matrix: ColorMatrix = ColorMatrix.Unspecified,
+        primaries: ColorPrimaries = ColorPrimaries.Unspecified,
+        transfer: ColorTransfer = ColorTransfer.Unspecified,
+        fullRange: Boolean = false,
+        chromaLocation: ChromaLocation = ChromaLocation.Unspecified,
+        rangeSpecified: Boolean = false,
+        matrixSpecified: Boolean = false,
+        primariesSpecified: Boolean = false,
+        transferSpecified: Boolean = false,
+    ) : this(
+        matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified,
+        transferSpecified, AlphaMode.Unspecified,
+    )
+
     /** True when the transfer function means high dynamic range. */
     public val isHdr: Boolean
         get() = transfer == ColorTransfer.SmpteSt2084 || transfer == ColorTransfer.AribStdB67
@@ -61,6 +83,7 @@ public class ColorInfo(
         matrixSpecified = matrixSpecified,
         primariesSpecified = primariesSpecified,
         transferSpecified = transferSpecified,
+        alphaMode = alphaMode,
     )
 
     /** True when nothing usable was declared, so [guessFor] should be applied. */
@@ -131,7 +154,8 @@ public class ColorInfo(
             rangeSpecified == other.rangeSpecified &&
             matrixSpecified == other.matrixSpecified &&
             primariesSpecified == other.primariesSpecified &&
-            transferSpecified == other.transferSpecified
+            transferSpecified == other.transferSpecified &&
+            alphaMode == other.alphaMode
     }
 
     override fun hashCode(): Int {
@@ -144,11 +168,12 @@ public class ColorInfo(
         result = 31 * result + matrixSpecified.hashCode()
         result = 31 * result + primariesSpecified.hashCode()
         result = 31 * result + transferSpecified.hashCode()
+        result = 31 * result + alphaMode.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "ColorInfo(matrix=$matrix, primaries=$primaries, transfer=$transfer, fullRange=$fullRange, chromaLocation=$chromaLocation, rangeSpecified=$rangeSpecified, matrixSpecified=$matrixSpecified, primariesSpecified=$primariesSpecified, transferSpecified=$transferSpecified)"
+        "ColorInfo(matrix=$matrix, primaries=$primaries, transfer=$transfer, fullRange=$fullRange, chromaLocation=$chromaLocation, rangeSpecified=$rangeSpecified, matrixSpecified=$matrixSpecified, primariesSpecified=$primariesSpecified, transferSpecified=$transferSpecified, alphaMode=$alphaMode)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -161,7 +186,37 @@ public class ColorInfo(
         matrixSpecified: Boolean = this.matrixSpecified,
         primariesSpecified: Boolean = this.primariesSpecified,
         transferSpecified: Boolean = this.transferSpecified,
-    ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified)
+        alphaMode: AlphaMode = this.alphaMode,
+    ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified, alphaMode)
+
+    /** The copy before [alphaMode] existed, kept for binary compatibility. It keeps [alphaMode]. */
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        matrix: ColorMatrix = this.matrix,
+        primaries: ColorPrimaries = this.primaries,
+        transfer: ColorTransfer = this.transfer,
+        fullRange: Boolean = this.fullRange,
+        chromaLocation: ChromaLocation = this.chromaLocation,
+        rangeSpecified: Boolean = this.rangeSpecified,
+        matrixSpecified: Boolean = this.matrixSpecified,
+        primariesSpecified: Boolean = this.primariesSpecified,
+        transferSpecified: Boolean = this.transferSpecified,
+    ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified, alphaMode)
+}
+
+/** How the alpha plane of a picture relates to its colours. Values match FFmpeg's `AVAlphaMode`. */
+public enum class AlphaMode(public val avValue: Int) {
+    /** The file says nothing, or the picture has no alpha. */
+    Unspecified(0),
+    /** The colours are already multiplied by the alpha. */
+    Premultiplied(1),
+    /** The colours are independent of the alpha. PNG is always straight. */
+    Straight(2),
+    ;
+
+    public companion object {
+        public fun fromAv(value: Int): AlphaMode = entries.firstOrNull { it.avValue == value } ?: Unspecified
+    }
 }
 
 /** The YCbCr to RGB matrix. Values match FFmpeg's `AVColorSpace`. */
