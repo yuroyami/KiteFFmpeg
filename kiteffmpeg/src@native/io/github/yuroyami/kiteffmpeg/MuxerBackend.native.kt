@@ -201,8 +201,8 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
 
     override fun audioSamplesIn(bytes: Int): Int = ffkmp_codecpar_audio_frame_samples(parameters, bytes)
 
-    override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter =
-        NativeSubtitleConverter(source.openSubtitleConverter(stream, codec, parameters))
+    override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId, characterSet: String?): SubtitleConverter =
+        NativeSubtitleConverter(source.openSubtitleConverter(stream, codec, characterSet, parameters))
 
     /** The stream belongs to its container, so there is nothing to let go of. */
     override fun release(): Unit = Unit

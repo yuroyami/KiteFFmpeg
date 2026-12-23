@@ -82,6 +82,10 @@ internal inline fun <R> withCString(module: JsAny, text: String, body: (Int) -> 
     }
 }
 
+/** [withCString], with a null pointer for a null [text]. */
+internal inline fun <R> withCStringOrNull(module: JsAny, text: String?, body: (Int) -> R): R =
+    if (text == null) body(0) else withCString(module, text, body)
+
 /**
  * [text] as a NUL-terminated C string in codec memory, which the caller frees. Every text that this
  * backend hands the C side goes through here, so [forCArgument] does too.

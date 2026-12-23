@@ -96,7 +96,7 @@ internal interface MuxerStream {
     fun audioSamplesIn(bytes: Int): Int
 
     /** A converter from the text subtitle [stream] of [source] into [codec], which describes this stream too. */
-    fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter
+    fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId, characterSet: String?): SubtitleConverter
 
     /** Lets go of the stream, which stays in the container. */
     fun release()

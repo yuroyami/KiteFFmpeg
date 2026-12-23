@@ -22,6 +22,7 @@ internal class TranscodeRequest(
     val hardwareDevice: String? = null,
     val threadCount: Int = 0,
     val orientation: Orientation = Orientation.Stored,
+    val subtitleCharacterSet: String? = null,
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
@@ -38,6 +39,9 @@ internal class TranscodeRequest(
         require(spec != null || videoFilter == null) { "videoFilter requires a video encoder spec" }
         require(!(subtitleCopy && subtitleCodec != null)) {
             "subtitleCopy is mutually exclusive with subtitleCodec: a subtitle stream is either copied or converted"
+        }
+        require(subtitleCharacterSet == null || subtitleCodec != null) {
+            "subtitleCharacterSet is for subtitles that are converted, so it requires subtitleCodec"
         }
         require(wantsVideo || wantsAudio || wantsSubtitles) {
             "Nothing to output: no video spec or copy, no audio, no subtitle copy or conversion"

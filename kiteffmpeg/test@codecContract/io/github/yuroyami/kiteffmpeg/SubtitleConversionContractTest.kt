@@ -74,6 +74,21 @@ internal class SubtitleConversionContractTest {
         assertEquals(listOf("Hello", "Bye"), cueTexts(output))
     }
 
+    @Test
+    fun aCueInAnotherCharacterSetIsWrittenAsUtf8() = runTest {
+        if (!FFmpeg.hasEncoder("subrip")) return@runTest skipped("no subrip encoder in this build")
+        val output = contractOutputPath("srt").also(paths::add)
+        Transcoder.transcode(latin1Cue(), output, subtitleCodec = CodecId.SubRip, subtitleCharacterSet = "ISO-8859-1")
+        assertEquals(listOf("Hello", "Caf\u00E9", "Bye"), cueTexts(output))
+        assertFailsWith<IllegalArgumentException> {
+            Transcoder.transcode(latin1Cue(), output, subtitleCopy = true, subtitleCharacterSet = "ISO-8859-1")
+        }
+        val refused = assertFailsWith<FFmpegException> {
+            Transcoder.transcode(latin1Cue(), output, subtitleCodec = CodecId.SubRip, subtitleCharacterSet = "no such set")
+        }
+        assertTrue("\"no such set\"" in refused.message.orEmpty(), refused.message)
+    }
+
     /** What the last caption of [CAPTIONS] says, which the CEA-608 decoder holds until the input ends (#443). */
     @Test
     fun theLastClosedCaptionIsWritten() = runTest {

@@ -676,8 +676,8 @@ internal external fun ffkmp_stream_set_sample_aspect_ratio(module: JsAny, a0: In
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_converter_convert(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_converter_convert(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_subtitle_converter_open(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_subtitle_converter_open(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
+@JsFun("(m, a0, a1, a2, a3, a4, a5) => { try { return m._ffkmp_subtitle_converter_open(a0, a1, a2, a3, a4, a5); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_subtitle_converter_open(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_decode(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_decode(module: JsAny, a0: Int, a1: Int, a2: Int): Int
@@ -685,8 +685,8 @@ internal external fun ffkmp_subtitle_decode(module: JsAny, a0: Int, a1: Int, a2:
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_subtitle_decoder_open(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_decoder_open(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_subtitle_decoder_open2(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_subtitle_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_subtitle_decoder_open2(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_subtitle_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7) => { try { return m._ffkmp_subtitle_rect(a0, a1, a2, a3, a4, a5, a6, a7); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int): Int

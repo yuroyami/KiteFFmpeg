@@ -58,4 +58,4 @@ ffkmp_stream_set_field_order only the muxer side uses it
 ffkmp_stream_set_metadata only the muxer side uses it
 ffkmp_stream_set_sample_aspect_ratio sets a value that the caller gives
 ffkmp_stream_set_time_base sets a value that the caller gives
-ffkmp_subtitle_decoder_open2 ffkmp_subtitle_decoder_open is this call with real_time 0
+ffkmp_subtitle_decoder_open2 ffkmp_subtitle_decoder_open is this call with real_time 0 and no character set

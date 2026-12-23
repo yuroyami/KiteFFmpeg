@@ -256,7 +256,7 @@ internal object Internals {
     private external fun nativeCodecCtxChannels(context: Long): Int
     private external fun nativeCodecCtxTimeBase(context: Long): Long
     private external fun nativeCodecCtxGlobalHeader(context: Long)
-    private external fun nativeSubtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean): Long
+    private external fun nativeSubtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean, characterSet: String?): Long
     private external fun nativeSubtitleDecode(context: Long, packet: Long): Long
     private external fun nativeCaptionDecoderOpen(channel: Int, realTime: Boolean): Long
     private external fun nativeCaptionDecode(context: Long, captions: ByteArray, ptsMicros: Long): Long
@@ -265,7 +265,7 @@ internal object Internals {
     private external fun nativeSubtitleRectRgba(token: Long, index: Int): ByteArray
     private external fun nativeSubtitleRectText(token: Long, index: Int): String?
     private external fun nativeSubtitleFree(token: Long)
-    private external fun nativeSubtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, parToken: Long): Long
+    private external fun nativeSubtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, characterSet: String?, parToken: Long): Long
     private external fun nativeSubtitleConverterConvert(token: Long, inPacket: Long, outPacket: Long): Int
     private external fun nativeSubtitleConverterFree(token: Long)
     private external fun nativePacketParserOpen(parToken: Long): Long
@@ -705,8 +705,8 @@ internal object Internals {
     internal fun codecCtxSampleRate(context: Long) = checked { nativeCodecCtxSampleRate(context) }
     internal fun codecCtxChannels(context: Long) = checked { nativeCodecCtxChannels(context) }
     internal fun codecCtxTimeBase(context: Long) = unpackRational(checked { nativeCodecCtxTimeBase(context) })
-    internal fun subtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean = false) =
-        token("subtitle decoder") { nativeSubtitleDecoderOpen(fmtToken, streamIndex, realTime) }
+    internal fun subtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean = false, characterSet: String? = null) =
+        token("subtitle decoder") { nativeSubtitleDecoderOpen(fmtToken, streamIndex, realTime, characterSet?.forCArgument()) }
     internal fun subtitleDecode(context: Long, packet: Long) = checked { nativeSubtitleDecode(context, packet) }
     internal fun captionDecoderOpen(channel: Int, realTime: Boolean) =
         token("caption decoder") { nativeCaptionDecoderOpen(channel, realTime) }
@@ -717,8 +717,10 @@ internal object Internals {
     internal fun subtitleRectRgba(token: Long, index: Int) = checked { nativeSubtitleRectRgba(token, index) }
     internal fun subtitleRectText(token: Long, index: Int) = checked { nativeSubtitleRectText(token, index) }
     internal fun subtitleFree(token: Long) = checked { nativeSubtitleFree(token) }
-    internal fun subtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, parToken: Long) =
-        token("subtitle converter") { nativeSubtitleConverterOpen(fmtToken, streamIndex, codec.forCArgument(), parToken) }
+    internal fun subtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, characterSet: String?, parToken: Long) =
+        token("subtitle converter") {
+            nativeSubtitleConverterOpen(fmtToken, streamIndex, codec.forCArgument(), characterSet?.forCArgument(), parToken)
+        }
     internal fun subtitleConverterConvert(token: Long, inPacket: Long, outPacket: Long) =
         checked { nativeSubtitleConverterConvert(token, inPacket, outPacket) }
     internal fun subtitleConverterFree(token: Long) = checked { nativeSubtitleConverterFree(token) }

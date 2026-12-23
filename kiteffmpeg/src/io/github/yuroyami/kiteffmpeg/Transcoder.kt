@@ -532,6 +532,7 @@ internal fun subtitleConversionFailure(
     code: Int,
     stream: StreamInfo,
     codec: CodecId,
+    characterSet: String?,
     other: (Int) -> FFmpegError,
 ): FFmpegException = FFmpegException(
     when (code) {
@@ -541,7 +542,7 @@ internal fun subtitleConversionFailure(
         )
         FFmpegError.AVERROR_ENCODER_NOT_FOUND -> FFmpegError.EncoderNotFound(code, "this build has no ${codec.name} encoder")
         AVERROR_EINVAL -> FFmpegError.InvalidArgument(code, "${codec.name} is not a text subtitle codec")
-        else -> other(code)
+        else -> other(code).about(characterSet)
     },
 )
 

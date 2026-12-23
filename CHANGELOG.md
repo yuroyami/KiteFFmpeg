@@ -92,6 +92,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Frame.tags` reads what a filter wrote on a frame, such as the loudness that `ebur128=metadata=1` measured
   (#526). `Loudnorm` takes such a measurement for its second pass, with `offset` and `linear`.
 - `VideoStreamInfo.hasAlpha` says that the pictures of a stream can be transparent (#424).
+- `openSubtitleDecoder` takes a `characterSet`, and `Transcoder.transcode` a `subtitleCharacterSet`, for text
+  subtitles that are not UTF-8 (#485). Linux and Windows know every name of `iconv`, the other builds `ISO-8859-1`.
 
 ### Changed
 

@@ -59,7 +59,7 @@ internal class TranscodeOutputs private constructor(
             val audio = audioSpecs.mapValues { (index, spec) -> sink.addAudioEncoder(spec, streams.audio.first { it.index == index }) }
             if (request.audioCopy) streams.audio.forEach(::copy)
             if (request.subtitleCodec == null) streams.subtitles.forEach(::copy)
-            val conversions = openConversions(sink, source, streams, request.subtitleCodec)
+            val conversions = openConversions(sink, source, streams, request)
             try {
                 streams.copied.forEach(::copy)
                 streams.cover?.let { keepCover(sink, source, it) }
@@ -81,12 +81,12 @@ internal class TranscodeOutputs private constructor(
             sink: MediaSink,
             source: MediaSource,
             streams: TranscodeStreams,
-            codec: CodecId?,
+            request: TranscodeRequest,
         ): Map<Int, SubtitleConversion> {
-            if (codec == null) return emptyMap()
+            val codec = request.subtitleCodec ?: return emptyMap()
             val opened = mutableMapOf<Int, SubtitleConversion>()
             try {
-                streams.subtitles.forEach { opened[it.index] = sink.addSubtitleConversion(source, it, codec) }
+                streams.subtitles.forEach { opened[it.index] = sink.addSubtitleConversion(source, it, codec, request.subtitleCharacterSet) }
             } catch (failure: Throwable) {
                 opened.values.forEach(SubtitleConversion::close)
                 throw failure

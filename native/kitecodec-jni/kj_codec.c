@@ -347,15 +347,20 @@ JNIEXPORT jint JNICALL kj_codecctx_height(JNIEnv *env,jclass cls,jlong token)
 
 /* A decoder for subtitle stream stream_index of the source behind fmt_token: an owned context,
  * freed with kj_codecctx_free like any other. */
-JNIEXPORT jlong JNICALL kj_subtitle_decoder_open(JNIEnv *env, jclass cls, jlong fmt_token, jint stream_index, jboolean real_time)
+JNIEXPORT jlong JNICALL kj_subtitle_decoder_open(JNIEnv *env, jclass cls, jlong fmt_token, jint stream_index,
+                                                 jboolean real_time, jstring character_set)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, fmt_token, KJ_KIND_FMT_CTX);
     kc_codec_ctx *c = NULL;
+    char *characters;
     jlong token;
     int rc;
     (void)cls;
     if (ctx == NULL) return 0;
-    rc = ffkmp_subtitle_decoder_open2(ctx, stream_index, real_time ? 1 : 0, &c);
+    characters = kj_string_dup(env, character_set);
+    if (characters == NULL && character_set != NULL) return 0;
+    rc = ffkmp_subtitle_decoder_open2(ctx, stream_index, real_time ? 1 : 0, characters, &c);
+    free(characters);
     if (rc < 0 || c == NULL) {
         kj_throw_ffmpeg(env, rc < 0 ? rc : -12, "subtitle_decoder_open");
         return 0;
@@ -544,12 +549,12 @@ JNIEXPORT void JNICALL kj_subtitle_free(JNIEnv *env, jclass cls, jlong token)
  * writes the output stream's parameters into the codecpar behind par_token, and the caller frees it
  * with kj_subtitle_converter_free. */
 JNIEXPORT jlong JNICALL kj_subtitle_converter_open(JNIEnv *env, jclass cls, jlong fmt_token, jint stream_index,
-                                                   jstring codec, jlong par_token)
+                                                   jstring codec, jstring character_set, jlong par_token)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, fmt_token, KJ_KIND_FMT_CTX);
     kc_codec_par *par;
     kc_subtitle_converter *conv = NULL;
-    char *name;
+    char *name, *characters;
     jlong token;
     int rc;
     (void)cls;
@@ -558,7 +563,13 @@ JNIEXPORT jlong JNICALL kj_subtitle_converter_open(JNIEnv *env, jclass cls, jlon
     if (par == NULL) return 0;
     name = kj_string_dup(env, codec);
     if (name == NULL) return 0;
-    rc = ffkmp_subtitle_converter_open(ctx, stream_index, name, par, &conv);
+    characters = kj_string_dup(env, character_set);
+    if (characters == NULL && character_set != NULL) {
+        free(name);
+        return 0;
+    }
+    rc = ffkmp_subtitle_converter_open(ctx, stream_index, name, characters, par, &conv);
+    free(characters);
     free(name);
     if (rc < 0 || conv == NULL) {
         kj_throw_ffmpeg(env, rc < 0 ? rc : -12, "subtitle_converter_open");

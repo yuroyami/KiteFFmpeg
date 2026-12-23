@@ -702,6 +702,30 @@ Four rules to know:
   the stream comes out of the drain and nothing else; teletext holds its page the same way. Every
   other decoder drains to null. Call `flush()` before decoding again.
 
+### Subtitles that are not UTF-8
+
+Many older `.srt`, `.ass` and `.sub` files and some Matroska tracks use another character set, such as
+Windows-1252, Windows-1251, GBK or Shift-JIS. `decode` fails with `FFmpegError.InvalidData` for each cue with
+a letter outside ASCII. Name the character set to read them:
+
+```kotlin
+val decoder = source.openSubtitleDecoder(stream, characterSet = "windows-1251")
+```
+
+FFmpeg converts through `iconv`, which only the builds for Linux and Windows have. A name that `iconv` does
+not know fails with `FFmpegError.InvalidArgument`. The builds for Apple platforms, for Android and for the
+web know `ISO-8859-1` only, and refuse another name with `FFmpegError.Unsupported`. `ISO-8859-1` keeps
+each byte as the character with the same number, so convert the text yourself there. On Android:
+
+```kotlin
+val decoder = source.openSubtitleDecoder(stream, characterSet = "ISO-8859-1")
+val text = decoder.decode(packet)?.texts?.map { String(it.toByteArray(Charsets.ISO_8859_1), charset("windows-1251")) }
+```
+
+FFmpeg does not detect the character set, and neither does this library.
+
+### Settings of a WebVTT cue
+
 FFmpeg keeps some facts about a packet beside its payload, as side data. A WebVTT cue keeps its
 settings and its identifier there, in a `.vtt` file and in Matroska alike, so the decoded text does
 not carry them. Read them from the packet before you decode it:

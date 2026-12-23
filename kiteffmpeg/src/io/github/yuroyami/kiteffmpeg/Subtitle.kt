@@ -99,6 +99,17 @@ public class SubtitleImage(
     override fun toString(): String = "SubtitleImage(x=$x, y=$y, width=$width, height=$height, forced=$forced)"
 }
 
+/** This error, naming [characterSet] when it is about that one (#485). */
+internal fun FFmpegError.about(characterSet: String?): FFmpegError = when (code) {
+    FFmpegError.KC_CHARSET_UNKNOWN ->
+        FFmpegError.InvalidArgument(code, "iconv does not know the character set \"$characterSet\" of the subtitles")
+    FFmpegError.KC_CHARSET_NO_ICONV -> FFmpegError.Unsupported(
+        code,
+        "this build has no iconv, so it cannot convert subtitles from \"$characterSet\". It converts ISO-8859-1",
+    )
+    else -> this
+}
+
 /**
  * Decodes the packets of one subtitle stream, from [MediaSource.openSubtitleDecoder]. Read the
  * packets with a [PacketReader] and hand each one to [decode].

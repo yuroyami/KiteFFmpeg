@@ -693,14 +693,15 @@ public actual class MediaSource internal constructor(
     internal fun openSubtitleConverter(
         stream: StreamInfo,
         codec: CodecId,
+        characterSet: String?,
         outPar: CPointer<kc_codec_par>,
     ): CPointer<kc_subtitle_converter> = whileOpen {
         requireOwnStream(stream)
         withLoggedReason {
             memScoped {
                 val slot = alloc<CPointerVar<kc_subtitle_converter>>()
-                val rc = ffkmp_subtitle_converter_open(ctx, stream.index, codec.name.forCArgument(), outPar, slot.ptr)
-                if (rc < 0) throw subtitleConversionFailure(rc, stream, codec, ::avError)
+                val rc = ffkmp_subtitle_converter_open(ctx, stream.index, codec.name.forCArgument(), characterSet?.forCArgument(), outPar, slot.ptr)
+                if (rc < 0) throw subtitleConversionFailure(rc, stream, codec, characterSet, ::avError)
                 slot.value ?: throw FFmpegException(FFmpegError.Internal("the subtitle converter open returned no converter"))
             }
         }
@@ -855,8 +856,8 @@ public actual class MediaSource internal constructor(
         val codecCtx = withLoggedReason {
             memScoped {
                 val slot = alloc<CPointerVar<kc_codec_ctx>>()
-                val rc = ffkmp_subtitle_decoder_open2(ctx, stream.index, if (realTime) 1 else 0, slot.ptr)
-                if (rc < 0) throw FFmpegException(avError(rc))
+                val rc = ffkmp_subtitle_decoder_open2(ctx, stream.index, if (realTime) 1 else 0, characterSet?.forCArgument(), slot.ptr)
+                if (rc < 0) throw FFmpegException(avError(rc).about(characterSet))
                 slot.value ?: throw FFmpegException(FFmpegError.Internal("the subtitle decoder open returned no context"))
             }
         }

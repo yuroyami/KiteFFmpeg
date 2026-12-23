@@ -2,6 +2,9 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * The text subtitles of each container, with one cue from 1 to 2.5 seconds (#353). Every backend
@@ -28,6 +31,43 @@ abstract class TextSubtitleContract : BackendContract() {
     @Test
     fun aWebVttFileDecodesToItsText() = check(WEBVTT.encodeToByteArray(), CodecId("webvtt"))
 
+    /** The cue in ISO-8859-1, which every build converts, with or without iconv (#485). */
+    @Test
+    fun aCueInLatin1DecodesOnceItsCharacterSetIsNamed() = contract {
+        for (name in listOf("ISO-8859-1", "latin1")) {
+            assertEquals(listOf("0,0,Default,,0,0,0,,Caf\u00E9"), cues(LATIN1_WEBVTT, name).single().texts)
+        }
+        val failure = assertFailsWith<FFmpegException> { cues(LATIN1_WEBVTT, null) }
+        assertIs<FFmpegError.InvalidData>(failure.error)
+        assertEquals(listOf("0,0,Default,,0,0,0,,Hello {\\i1}there{\\i0}"), cues(WEBVTT.encodeToByteArray(), "utf-8").single().texts)
+    }
+
+    /** Only the desktop builds for Linux and Windows have iconv, and FFmpeg says so in its configure line. */
+    @Test
+    fun anotherCharacterSetNeedsIconv() = contract {
+        val iconv = "--enable-iconv" in FFmpeg.buildConfiguration
+        if (iconv) {
+            assertEquals(listOf("0,0,Default,,0,0,0,,Caf\u0439"), cues(LATIN1_WEBVTT, "windows-1251").single().texts)
+        }
+        for (name in listOf("no such set", "")) {
+            val failure = assertFailsWith<FFmpegException>("\"$name\"") { cues(LATIN1_WEBVTT, name) }
+            if (iconv || name.isEmpty()) assertIs<FFmpegError.InvalidArgument>(failure.error) else assertIs<FFmpegError.Unsupported>(failure.error)
+            assertTrue("\"$name\"" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    private suspend fun cues(media: ByteArray, characterSet: String?): List<Subtitle> =
+        MediaSource.open(SyncBytes(media)).use { source ->
+            val stream = source.streams.single()
+            source.openSubtitleDecoder(stream, characterSet = characterSet).use { decoder ->
+                source.openPacketReader(listOf(stream)).use { reader ->
+                    buildList {
+                        while (true) (reader.read() ?: break).use { packet -> decoder.decode(packet)?.let(::add) }
+                    }
+                }
+            }
+        }
+
     private fun check(media: ByteArray, codec: CodecId, text: String = "Hello {\\i1}there{\\i0}") = contract {
         MediaSource.open(SyncBytes(media)).use { source ->
             val stream = source.streams.single()
@@ -50,6 +90,11 @@ abstract class TextSubtitleContract : BackendContract() {
 
     private companion object {
         const val WEBVTT = "WEBVTT\n\n00:01.000 --> 00:02.500\nHello <i>there</i>\n"
+
+        /** One cue of "Caf\u00E9" with the last letter as the byte E9, which is no UTF-8. */
+        val LATIN1_WEBVTT: ByteArray = "WEBVTT\n\n00:01.000 --> 00:02.500\nCaf?\n".encodeToByteArray().also {
+            it[it.indexOf('?'.code.toByte())] = 0xE9.toByte()
+        }
 
         private fun media(text: String): ByteArray = decodeBase64(text.filterNot { it.isWhitespace() })
 

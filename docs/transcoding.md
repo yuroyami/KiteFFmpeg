@@ -70,6 +70,7 @@ suspend fun transcode(
     hardwareDevice: String? = null,
     threadCount: Int = 0,
     orientation: Orientation = Orientation.Stored,
+    subtitleCharacterSet: String? = null,
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((TranscodeProgress) -> Unit)? = null,
 )
@@ -101,6 +102,7 @@ suspend fun transcode(
 | `keepCover` | `true` | Whether an output with sound and no video keeps the cover picture of the input. |
 | `hardwareDevice` | `null` | The graphics chip that `VideoDecoding.Hardware` decodes on, on a computer with several. |
 | `threadCount` | `0` | How many threads each decoder and each encoder may use. 0 lets FFmpeg choose. See [Threads and cancellation](#threads-and-cancellation). |
+| `subtitleCharacterSet` | `null` | The character set of text subtitles that are not UTF-8, for `subtitleCodec`. See [Subtitles that are not UTF-8](decoding.md#subtitles-that-are-not-utf-8). |
 | `dispatcher` | `null` | Where the blocking work runs. `null` means `Dispatchers.IO`. |
 | `onProgress` | `null` | Progress callback, fired periodically during the run, in the caller's own coroutine context. |
 
@@ -557,6 +559,10 @@ Transcoder.transcode(
 `CodecId.MovText`, `SubRip`, `Ass` and `WebVtt` are the text codecs the build encodes. A text
 subtitle converts to any of them. An image subtitle, such as a DVD or Blu-ray track, has no text to
 encode, and the transcode fails with `FFmpegError.Unsupported`.
+
+An older `.srt` file is often not UTF-8, and its cues with letters outside ASCII are then left out as
+damaged. Name what it is written in with `subtitleCharacterSet`, such as `"windows-1251"`. See
+[Subtitles that are not UTF-8](decoding.md#subtitles-that-are-not-utf-8) for the names that each build knows.
 
 ## Metadata
 

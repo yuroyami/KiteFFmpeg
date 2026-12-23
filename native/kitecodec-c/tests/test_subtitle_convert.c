@@ -21,12 +21,12 @@ static const char SRT[] =
 
 static void remove_srt(void) { remove(srt_path); }
 
-static void write_srt(void)
+static void write_file(const char *text, size_t size)
 {
     FILE *file = fopen(srt_path, "wb");
     KC_NOT_NULL(file);
     if (file == NULL) return;
-    KC_CHECK(fwrite(SRT, 1, sizeof SRT - 1, file) == sizeof SRT - 1);
+    KC_CHECK(fwrite(text, 1, size, file) == size);
     fclose(file);
 }
 
@@ -51,7 +51,7 @@ static void case_srt_to_mov_text(void)
     KC_EQ_INT(ffkmp_fmt_open_input(&ctx, srt_path), 0);
     KC_NOT_NULL(ctx);
     if (ctx == NULL || par == NULL || in == NULL || out == NULL) goto done;
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", par, &conv), 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", NULL, par, &conv), 0);
     KC_NOT_NULL(conv);
     if (conv == NULL) goto done;
     KC_EQ_INT((int)par->codec_id, (int)AV_CODEC_ID_MOV_TEXT);
@@ -111,7 +111,7 @@ static int convert_all(const char *path, const char *text, size_t size, char *jo
     }
     KC_EQ_INT(ffkmp_fmt_open_input(&ctx, path), 0);
     if (ctx == NULL || par == NULL || in == NULL || out == NULL) goto done;
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", par, &conv), 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", NULL, par, &conv), 0);
     while (conv != NULL) {
         int rc;
         if (!draining && av_read_frame(ctx, in) < 0) draining = 1;
@@ -171,16 +171,16 @@ static void case_refusals(void)
     KC_NOT_NULL(pkt);
     KC_EQ_INT(ffkmp_fmt_open_input(&ctx, srt_path), 0);
     if (ctx == NULL || par == NULL || pkt == NULL) goto done;
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "h264", par, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "h264", NULL, par, &conv), AVERROR(EINVAL));
     KC_NULL(conv);
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "no such codec", par, &conv), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 5, "mov_text", par, &conv), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(NULL, 0, "mov_text", par, &conv), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, NULL, par, &conv), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", NULL, &conv), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", par, NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "no such codec", NULL, par, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 5, "mov_text", NULL, par, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(NULL, 0, "mov_text", NULL, par, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, NULL, NULL, par, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", NULL, NULL, &conv), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", NULL, par, NULL), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_subtitle_converter_convert(NULL, pkt, pkt), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", par, &conv), 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", NULL, par, &conv), 0);
     KC_EQ_INT(ffkmp_subtitle_converter_convert(conv, pkt, NULL), AVERROR(EINVAL));
     ffkmp_subtitle_converter_free(NULL);
     ffkmp_subtitle_converter_free(&conv);
@@ -192,6 +192,63 @@ done:
     ffkmp_fmt_close_input(&ctx);
 }
 
+/* The cue "Caf\xE9" in ISO-8859-1, which is no UTF-8 (#485). */
+static const char LATIN1[] = "1\n00:00:01,000 --> 00:00:02,500\nCaf\xE9 and more\n\n";
+static const char UTF8[] = "Caf\xC3\xA9 and more";
+
+static void case_character_sets(void)
+{
+    static const char *const names[] = { "ISO-8859-1", "latin1", "iso8859-1" };
+    kc_fmt_ctx *ctx = NULL;
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    AVPacket *in = av_packet_alloc();
+    AVPacket *out = av_packet_alloc();
+    kc_subtitle_converter *conv = NULL;
+    kc_codec_ctx *dec = NULL;
+    kc_subtitle *s = NULL;
+    int unknown;
+
+    kc_case("a cue in ISO-8859-1 decodes and converts in every build once its character set is named");
+    write_file(LATIN1, sizeof LATIN1 - 1);
+    KC_EQ_INT(ffkmp_fmt_open_input(&ctx, srt_path), 0);
+    if (ctx == NULL || par == NULL || in == NULL || out == NULL) goto done;
+    KC_EQ_INT(ffkmp_fmt_read_frame(ctx, in), 0);
+
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 0, NULL, &dec), 0);
+    KC_EQ_INT(ffkmp_subtitle_decode(dec, in, &s), AVERROR_INVALIDDATA);
+    ffkmp_codecctx_free(dec);
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        const char *text;
+        KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 0, names[i], &dec), 0);
+        KC_EQ_INT(ffkmp_subtitle_decode(dec, in, &s), 0);
+        text = ffkmp_subtitle_rect_text(s, 0);
+        KC_CHECKF(text != NULL && strstr(text, UTF8) != NULL, "%s gave %s", names[i], text ? text : "no text");
+        ffkmp_subtitle_free(&s);
+        KC_EQ_INT(ffkmp_subtitle_decode(dec, NULL, &s), 0);
+        KC_NULL(s);
+        ffkmp_codecctx_free(dec);
+    }
+
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", "ISO-8859-1", par, &conv), 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_convert(conv, in, out), 1);
+    KC_CHECK(out->size >= (int)(2 + sizeof UTF8 - 1) && memcmp(out->data + 2, UTF8, sizeof UTF8 - 1) == 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_convert(conv, NULL, out), 0);
+    ffkmp_subtitle_converter_free(&conv);
+
+    unknown = ffkmp_subtitle_decoder_open2(ctx, 0, 0, "no such set", &dec);
+    KC_CHECKF(unknown == KC_CHARSET_UNKNOWN || unknown == KC_CHARSET_NO_ICONV, "an unknown name answers %d", unknown);
+    KC_NULL(dec);
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", "no such set", par, &conv), unknown);
+    KC_NULL(conv);
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 0, "", &dec), KC_CHARSET_UNKNOWN);
+
+done:
+    av_packet_free(&in);
+    av_packet_free(&out);
+    avcodec_parameters_free(&par);
+    ffkmp_fmt_close_input(&ctx);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -199,12 +256,13 @@ int main(void)
     if (tmp == NULL || tmp[0] == '\0') tmp = "/tmp";
     snprintf(srt_path, sizeof(srt_path), "%s%skc_subtitle_convert_%ld.srt", tmp,
              tmp[strlen(tmp) - 1] == '/' ? "" : "/", (long)getpid());
-    write_srt();
+    write_file(SRT, sizeof SRT - 1);
     atexit(remove_srt);
 
     case_srt_to_mov_text();
     case_damage_and_drain();
     case_refusals();
+    case_character_sets();
 
     return kc_suite_end();
 }

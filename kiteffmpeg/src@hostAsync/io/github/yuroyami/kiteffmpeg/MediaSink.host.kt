@@ -389,14 +389,20 @@ public actual class MediaSink internal constructor(
     /**
      * An output stream that carries the text subtitle [stream] converted to [codec], for
      * `Transcoder`'s subtitleCodec. It keeps the stream's language, title and disposition, and its
-     * packets arrive on the input stream's time base, so they write like copied packets.
+     * packets arrive on the input stream's time base, so they write like copied packets. The text of
+     * [stream] is in [characterSet], or in UTF-8 when that is null.
      */
-    internal fun addSubtitleConversion(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConversion =
+    internal fun addSubtitleConversion(
+        source: MediaSource,
+        stream: StreamInfo,
+        codec: CodecId,
+        characterSet: String? = null,
+    ): SubtitleConversion =
         synchronized(muxLock) {
             checkOpenForStreams("streams")
             source.withStream(stream) { from ->
                 configureNewStream(DeclaredStream(stream, codec)) { output ->
-                    val converter = output.openSubtitleConverter(source, stream, codec)
+                    val converter = output.openSubtitleConverter(source, stream, codec, characterSet)
                     try {
                         check0(output.copyIdentity(from), "stream identity copy")
                         output.timeBase = stream.timeBase

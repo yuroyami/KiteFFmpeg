@@ -39,7 +39,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation,
+            orientation, subtitleCharacterSet,
         ),
         dispatcher, onProgress,
     )
@@ -120,7 +120,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation,
+            orientation, subtitleCharacterSet,
         ),
         dispatcher, onProgress,
     )
@@ -202,7 +202,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation,
+            orientation, subtitleCharacterSet,
         ),
         dispatcher, onProgress,
     )

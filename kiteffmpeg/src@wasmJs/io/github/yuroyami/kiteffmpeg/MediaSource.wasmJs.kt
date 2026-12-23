@@ -678,11 +678,12 @@ public actual class MediaSource internal constructor(
         try {
             // What FFmpeg logged while it refused rides on the exception (#170).
             return withLoggedReason {
-                val rc = ffkmp_subtitle_decoder_open2(m, alive(), stream.index, if (realTime) 1 else 0, slot)
+                val context = alive()
+                val rc = withCStringOrNull(m, characterSet) { ffkmp_subtitle_decoder_open2(m, context, stream.index, if (realTime) 1 else 0, it, slot) }
                 if (rc == FFmpegError.AVERROR_DECODER_NOT_FOUND) {
                     throw FFmpegException(FFmpegError.DecoderNotFound(rc, decoderNotFoundMessage(stream.codec, requested = null)))
                 }
-                if (rc < 0) throw FFmpegException(webAvError(m, rc, "opening the subtitle decoder"))
+                if (rc < 0) throw FFmpegException(webAvError(m, rc, "opening the subtitle decoder").about(characterSet))
                 SubtitleDecoder(readInt32(m, slot), stream, lifetime)
             }
         } finally {

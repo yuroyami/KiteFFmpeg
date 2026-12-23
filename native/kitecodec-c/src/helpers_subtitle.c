@@ -9,21 +9,89 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avstring.h>
 #include <libavutil/dict.h>
 #include <libavutil/error.h>
 #include <libavutil/mathematics.h>
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 
+#include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
 KC_API int ffkmp_subtitle_decoder_open(AVFormatContext *ctx, int stream_index, AVCodecContext **out) {
     KC_C_LOCALE;
-    return ffkmp_subtitle_decoder_open2(ctx, stream_index, 0, out);
+    return ffkmp_subtitle_decoder_open2(ctx, stream_index, 0, NULL, out);
 }
 
-KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, int real_time, AVCodecContext **out) {
+/* ---- Character sets (#485) ---- */
+
+static int is_one_of_(const char *name, const char *const *names) {
+    for (; *names; names++) {
+        if (av_strcasecmp(name, *names) == 0) return 1;
+    }
+    return 0;
+}
+
+/* The options of c for text in character set `name`. FFmpeg converts through iconv, which half of the
+   builds do not have. ISO-8859-1 needs none, because each byte is the character of the same number, so
+   latin1_packet_ converts it: sub_charenc with the mode do_nothing marks such a decoder. */
+static int set_character_set_(AVCodecContext *c, const char *name) {
+    static const char *const utf8[] = { "UTF-8", "UTF8", NULL };
+    static const char *const latin1[] = { "ISO-8859-1", "ISO8859-1", "ISO_8859-1", "LATIN1", "L1", NULL };
+    const AVCodecDescriptor *desc = avcodec_descriptor_get(c->codec_id);
+    int rc;
+    if (!name || is_one_of_(name, utf8) || !desc || !(desc->props & AV_CODEC_PROP_TEXT_SUB)) return 0;
+    if (!*name) return KC_CHARSET_UNKNOWN;
+    rc = av_opt_set(c, "sub_charenc", name, 0);
+    if (rc >= 0 && is_one_of_(name, latin1)) c->sub_charenc_mode = FF_SUB_CHARENC_MODE_DO_NOTHING;
+    return rc;
+}
+
+/* The packet p of a decoder in ISO-8859-1, in UTF-8, into *out. */
+static int latin1_packet_(const AVPacket *p, AVPacket **out) {
+    AVPacket *utf8 = av_packet_alloc();
+    size_t size = 0, at = 0;
+    int rc = AVERROR(ENOMEM);
+    *out = NULL;
+    if (!utf8) return rc;
+    for (int i = 0; i < p->size; i++) size += p->data[i] < 0x80 ? 1 : 2;
+    if (size <= INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) rc = av_new_packet(utf8, (int)size);
+    if (rc >= 0) rc = av_packet_copy_props(utf8, p);
+    if (rc < 0) {
+        av_packet_free(&utf8);
+        return rc;
+    }
+    for (int i = 0; i < p->size; i++) {
+        const uint8_t byte = p->data[i];
+        if (byte >= 0x80) utf8->data[at++] = (uint8_t)(0xC0 | byte >> 6);
+        utf8->data[at++] = byte < 0x80 ? byte : (uint8_t)(0x80 | (byte & 0x3F));
+    }
+    *out = utf8;
+    return 0;
+}
+
+/* avcodec_decode_subtitle2 for packet p, or the drain for a NULL one: an empty packet, which a decoder with
+   AV_CODEC_CAP_DELAY, such as the CEA-608 caption decoder, answers with the subtitle it still holds, and
+   which every other decoder is not even handed (#443). */
+static int decode_one_(AVCodecContext *c, AVSubtitle *sub, int *got, const AVPacket *p) {
+    AVPacket *own = NULL;
+    int rc = 0;
+    if (!p) {
+        own = av_packet_alloc();
+        if (!own) rc = AVERROR(ENOMEM);
+    } else if (p->size > 0 && c->sub_charenc && c->sub_charenc_mode == FF_SUB_CHARENC_MODE_DO_NOTHING) {
+        rc = latin1_packet_(p, &own);
+    }
+    if (rc >= 0) rc = avcodec_decode_subtitle2(c, sub, got, own ? own : p);
+    av_packet_free(&own);
+    return rc;
+}
+
+KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, int real_time,
+                                        const char *character_set, AVCodecContext **out) {
     KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
@@ -36,14 +104,19 @@ KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, 
     AVCodecContext *c = avcodec_alloc_context3(codec);
     if (!c) return AVERROR(ENOMEM);
     int rc = avcodec_parameters_to_context(c, st->codecpar);
+    if (rc >= 0) rc = set_character_set_(c, character_set);
     if (rc >= 0) {
         /* Without it avcodec_decode_subtitle2 leaves every decoded time unset. */
         c->pkt_timebase = st->time_base;
         /* Only the caption decoder has a real-time mode (#181). */
         AVDictionary *options = NULL;
         if (real_time && codec->id == AV_CODEC_ID_EIA_608) rc = av_dict_set(&options, "real_time", "1", 0);
+        const int named = c->sub_charenc != NULL;
         if (rc >= 0) rc = avcodec_open2(c, codec, &options);
         av_dict_free(&options);
+        /* What FFmpeg answers when iconv does not take the name, and when it was built without iconv. */
+        if (named && rc == AVERROR(EINVAL)) rc = KC_CHARSET_UNKNOWN;
+        if (named && rc == AVERROR(ENOSYS)) rc = KC_CHARSET_NO_ICONV;
     }
     if (rc < 0) {
         avcodec_free_context(&c);
@@ -58,24 +131,11 @@ KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitl
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
     if (!c) return AVERROR(EINVAL);
-    /* A NULL packet is the drain: an empty packet, which a decoder with AV_CODEC_CAP_DELAY, such
-     * as the CEA-608 caption decoder, answers with the subtitle it still holds, and which every
-     * other decoder is not even handed. */
-    AVPacket *empty = NULL;
-    if (!p) {
-        empty = av_packet_alloc();
-        if (!empty) return AVERROR(ENOMEM);
-        p = empty;
-    }
     AVSubtitle *sub = av_mallocz(sizeof(*sub));
-    if (!sub) {
-        av_packet_free(&empty);
-        return AVERROR(ENOMEM);
-    }
+    if (!sub) return AVERROR(ENOMEM);
     int got = 0;
-    int rc = avcodec_decode_subtitle2(c, sub, &got, p);
+    int rc = decode_one_(c, sub, &got, p);
     if (rc < 0 || !got) {
-        av_packet_free(&empty);
         avsubtitle_free(sub);
         av_free(sub);
         return rc < 0 ? rc : 0;
@@ -84,12 +144,11 @@ KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitl
        start its buffered mode gives a caption. The screen as it now stands shows from the packet
        that changed it (#180, #181). */
     int64_t real_time = 0;
-    if (!empty && p->pts != AV_NOPTS_VALUE && c->codec_id == AV_CODEC_ID_EIA_608 &&
+    if (p && p->pts != AV_NOPTS_VALUE && c->codec_id == AV_CODEC_ID_EIA_608 &&
         av_opt_get_int(c->priv_data, "real_time", 0, &real_time) >= 0 && real_time) {
         sub->pts = av_rescale_q(p->pts, c->pkt_timebase, AV_TIME_BASE_Q);
         sub->start_display_time = 0;
     }
-    av_packet_free(&empty);
     *out = sub;
     return 0;
 }
@@ -310,7 +369,8 @@ KC_API void ffkmp_subtitle_converter_free(kc_subtitle_converter **c) {
 }
 
 KC_API int ffkmp_subtitle_converter_open(AVFormatContext *ctx, int stream_index, const char *codec,
-                                         AVCodecParameters *out_par, kc_subtitle_converter **out) {
+                                         const char *character_set, AVCodecParameters *out_par,
+                                         kc_subtitle_converter **out) {
     KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
@@ -331,7 +391,7 @@ KC_API int ffkmp_subtitle_converter_open(AVFormatContext *ctx, int stream_index,
 
     kc_subtitle_converter *c = av_mallocz(sizeof(*c));
     if (!c) return AVERROR(ENOMEM);
-    int rc = ffkmp_subtitle_decoder_open(ctx, stream_index, &c->dec);
+    int rc = ffkmp_subtitle_decoder_open2(ctx, stream_index, 0, character_set, &c->dec);
     if (rc < 0) goto fail;
     c->enc = avcodec_alloc_context3(encoder);
     c->buf = av_malloc(KC_SUBTITLE_OUT_MAX);
@@ -366,17 +426,7 @@ KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const AVPa
     AVSubtitle sub;
     memset(&sub, 0, sizeof(sub));
     int got = 0;
-    int rc;
-    if (in) {
-        rc = avcodec_decode_subtitle2(c->dec, &sub, &got, in);
-    } else {
-        /* The drain of ffkmp_subtitle_decode: an empty packet, which only a decoder that holds
-         * subtitles back is handed (#443). */
-        AVPacket *empty = av_packet_alloc();
-        if (!empty) return AVERROR(ENOMEM);
-        rc = avcodec_decode_subtitle2(c->dec, &sub, &got, empty);
-        av_packet_free(&empty);
-    }
+    int rc = decode_one_(c->dec, &sub, &got, in);
     /* Told apart from a failure of the encoder below, which is not damaged input (#375). */
     if (rc == AVERROR_INVALIDDATA) return KC_SUBTITLE_DAMAGED;
     if (rc < 0) return rc;

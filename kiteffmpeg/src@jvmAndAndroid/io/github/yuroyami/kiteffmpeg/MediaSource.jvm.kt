@@ -587,14 +587,14 @@ public actual class MediaSource internal constructor(
      * A converter from the text subtitle [stream] into [codec], which writes the output stream's
      * parameters into the codecpar behind [outParameters]; see [MediaSink.addSubtitleConversion].
      */
-    internal fun openSubtitleConverter(stream: StreamInfo, codec: CodecId, outParameters: Long): Long {
+    internal fun openSubtitleConverter(stream: StreamInfo, codec: CodecId, characterSet: String?, outParameters: Long): Long {
         requireOwnStream(stream)
         return synchronized(stateLock) {
             withLoggedReason {
                 try {
-                    Internals.subtitleConverterOpen(checkOpen(), stream.index, codec.name, outParameters)
+                    Internals.subtitleConverterOpen(checkOpen(), stream.index, codec.name, characterSet, outParameters)
                 } catch (failure: FFmpegException) {
-                    throw subtitleConversionFailure(failure.error.code, stream, codec) { failure.error }
+                    throw subtitleConversionFailure(failure.error.code, stream, codec, characterSet) { failure.error }
                 }
             }
         }
@@ -617,7 +617,14 @@ public actual class MediaSource internal constructor(
         require(stream.type == MediaType.Subtitle) { "Only subtitle streams can be decoded here, got ${stream.type}" }
         requireOwnStream(stream)
         return synchronized(stateLock) {
-            SubtitleDecoder(stream, withLoggedReason { Internals.subtitleDecoderOpen(checkOpen(), stream.index, realTime) })
+            val context = withLoggedReason {
+                try {
+                    Internals.subtitleDecoderOpen(checkOpen(), stream.index, realTime, characterSet)
+                } catch (failure: FFmpegException) {
+                    throw FFmpegException(failure.error.about(characterSet))
+                }
+            }
+            SubtitleDecoder(stream, context)
         }
     }
 

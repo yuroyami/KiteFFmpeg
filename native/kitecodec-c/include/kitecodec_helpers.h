@@ -741,10 +741,23 @@ KC_API int64_t ffkmp_ch_layout_default_mask(int channels);
  * AVERROR_DECODER_NOT_FOUND. *out is NULL on every failure. */
 KC_API int ffkmp_subtitle_decoder_open(kc_fmt_ctx *ctx, int stream_index, kc_codec_ctx **out);
 
-/* Ownership. As ffkmp_subtitle_decoder_open, with a CEA-608 caption stream answering in real time
- * when real_time is set (#181): each answer is the screen as it stands, from the packet that changed
- * it, with no end, and an empty rectangle when the screen clears. Every other codec ignores it. */
-KC_API int ffkmp_subtitle_decoder_open2(kc_fmt_ctx *ctx, int stream_index, int real_time, kc_codec_ctx **out);
+/* What opening a text subtitle answers for a character set that iconv does not know, and for any one but
+ * UTF-8 and ISO-8859-1 when the linked FFmpeg has no iconv (#485). FFERRTAG('K','C','S','U') and
+ * FFERRTAG('K','C','S','N'), the same numbers on every platform. */
+#define KC_CHARSET_UNKNOWN (-0x5553434B)
+#define KC_CHARSET_NO_ICONV (-0x4E53434B)
+
+/* Ownership. As ffkmp_subtitle_decoder_open, with two settings more.
+ *
+ * With real_time set a CEA-608 caption stream answers in real time (#181): each answer is the screen as
+ * it stands, from the packet that changed it, with no end, and an empty rectangle when the screen
+ * clears. Every other codec ignores it.
+ *
+ * character_set names what the text of the stream is written in, and NULL means UTF-8 (#485). FFmpeg asks
+ * iconv for every name but ISO-8859-1, which this layer converts itself in every build. An image codec
+ * ignores it. A name is refused with KC_CHARSET_UNKNOWN or KC_CHARSET_NO_ICONV. */
+KC_API int ffkmp_subtitle_decoder_open2(kc_fmt_ctx *ctx, int stream_index, int real_time, const char *character_set,
+                                        kc_codec_ctx **out);
 
 /* Ownership. Decodes packet p into *out, a subtitle the caller frees with ffkmp_subtitle_free.
  * *out is NULL when the packet completed no subtitle, which is not an error. A NULL p is the drain,
@@ -814,10 +827,11 @@ typedef struct kc_subtitle_converter kc_subtitle_converter;
  * parameters are written into out_par, the output stream's. An image subtitle stream has no text
  * to encode and is refused with AVERROR_PATCHWELCOME. A codec that is not a text subtitle codec is
  * refused with AVERROR(EINVAL), and one this build cannot encode with AVERROR_ENCODER_NOT_FOUND.
- * NULL arguments and an index outside ctx are refused with AVERROR(EINVAL). *out is NULL on every
- * failure. */
+ * character_set is the one of ffkmp_subtitle_decoder_open2, and may be NULL. Any other NULL argument and
+ * an index outside ctx are refused with AVERROR(EINVAL). *out is NULL on every failure. */
 KC_API int ffkmp_subtitle_converter_open(kc_fmt_ctx *ctx, int stream_index, const char *codec,
-                                         kc_codec_par *out_par, kc_subtitle_converter **out);
+                                         const char *character_set, kc_codec_par *out_par,
+                                         kc_subtitle_converter **out);
 
 /* What ffkmp_subtitle_converter_convert answers for a packet that the decoder calls invalid data. */
 #define KC_SUBTITLE_DAMAGED 2

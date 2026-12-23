@@ -124,17 +124,19 @@ static int decode(kc_codec_ctx *decoder, const kc_packet *packet, volatile size_
     return 1;
 }
 
-/* The output codecs of the converters: one with a binary packet, one with a text packet. */
+/* The output codecs of the converters: one with a binary packet, one with a text packet. The second
+ * one reads the text as ISO-8859-1. */
 #define KC_FUZZ_CONVERTERS 2
 static const char *const KC_FUZZ_CONVERTER_CODECS[KC_FUZZ_CONVERTERS] = { "mov_text", "webvtt" };
 
 /* Opens one converter for a subtitle stream, or answers NULL when the stream cannot be converted,
  * as for an image subtitle stream. */
-static kc_subtitle_converter *open_converter(kc_fmt_ctx *ctx, int stream, const char *codec) {
+static kc_subtitle_converter *open_converter(kc_fmt_ctx *ctx, int stream, const char *codec,
+                                             const char *character_set) {
     AVCodecParameters *par = avcodec_parameters_alloc();
     if (par == NULL) return NULL;
     kc_subtitle_converter *converter = (kc_subtitle_converter *)(uintptr_t)1;
-    int rc = ffkmp_subtitle_converter_open(ctx, stream, codec, par, &converter);
+    int rc = ffkmp_subtitle_converter_open(ctx, stream, codec, character_set, par, &converter);
     if ((rc == 0) != (converter != NULL)) abort();
     /* A tree without the encoder would test nothing here and pass. */
     if (rc == AVERROR_ENCODER_NOT_FOUND) abort();
@@ -192,7 +194,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (decoder == NULL) continue;
             opened++;
             for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) {
-                converters[i][k] = open_converter(ctx, (int)i, KC_FUZZ_CONVERTER_CODECS[k]);
+                converters[i][k] = open_converter(ctx, (int)i, KC_FUZZ_CONVERTER_CODECS[k], k ? "ISO-8859-1" : NULL);
             }
         }
 

@@ -89,8 +89,8 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
         return Internals.codecParAudioFrameSamples(parameters, bytes)
     }
 
-    override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter =
-        JvmSubtitleConverter(withParameters { source.openSubtitleConverter(stream, codec, it) })
+    override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId, characterSet: String?): SubtitleConverter =
+        JvmSubtitleConverter(withParameters { source.openSubtitleConverter(stream, codec, characterSet, it) })
 
     override fun release() {
         if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)

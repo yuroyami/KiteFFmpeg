@@ -295,12 +295,12 @@ static void case_a_caption_stream_answers_in_real_time_when_asked(void)
     int64_t start, end;
 
     kc_case("the caption stream the drain had to complete answers from its own packets in real time");
-    KC_EQ_INT(ffkmp_subtitle_decoder_open2(NULL, 0, 1, &c), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(NULL, 0, 1, NULL, &c), AVERROR(EINVAL));
     KC_NULL(c);
     KC_NOT_NULL(pkt);
     KC_EQ_INT(ffkmp_fmt_open_input(&ctx, scc_path), 0);
-    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 1, 1, &c), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 1, &c), 0);
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 1, 1, NULL, &c), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_decoder_open2(ctx, 0, 1, NULL, &c), 0);
     while (ffkmp_fmt_read_frame(ctx, pkt) >= 0) {
         const char *text;
         KC_EQ_INT(ffkmp_subtitle_decode(c, pkt, &s), 0);
