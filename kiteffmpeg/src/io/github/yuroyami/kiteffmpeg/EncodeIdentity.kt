@@ -111,7 +111,7 @@ internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo):
     val sourceHdr = if (first != null) first.hdr else video?.hdr
     return copy(
         color = color ?: sourceColor.takeUnless { options.keys.any { it in COLOR_OPTION_KEYS } },
-        sampleAspectRatio = sampleAspectRatio ?: sourceShape.takeUnless { SAR_OPTION_KEY in options },
+        sampleAspectRatio = sampleAspectRatio ?: sourceShape.takeUnless { options.keys.any { it in SAR_OPTION_KEYS } },
         hdr = hdr ?: sourceHdr,
     )
 }
@@ -141,7 +141,7 @@ private val RGB_FORMAT_NAMES = listOf("rgb", "bgr", "gbr", "pal8")
 /** True when [inheriting] has a field to fill, so the peek is worth a second open. */
 internal val VideoEncoderSpec.inheritsAnything: Boolean
     get() = (color == null && options.keys.none { it in COLOR_OPTION_KEYS }) ||
-        (sampleAspectRatio == null && SAR_OPTION_KEY !in options) ||
+        (sampleAspectRatio == null && options.keys.none { it in SAR_OPTION_KEYS }) ||
         hdr == null
 
 /**

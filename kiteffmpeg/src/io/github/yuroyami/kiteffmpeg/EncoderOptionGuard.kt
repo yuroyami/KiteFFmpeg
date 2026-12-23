@@ -19,10 +19,12 @@ package io.github.yuroyami.kiteffmpeg
  */
 private val VIDEO_TYPED_OPTIONS: Map<String, String> = mapOf(
     "b" to "bitrateBps",
+    "ab" to "bitrateBps",
     "bit_rate" to "bitrateBps",
     "g" to "keyframeIntervalFrames",
     "gop_size" to "keyframeIntervalFrames",
     "pix_fmt" to "pixelFormat",
+    "pixel_format" to "pixelFormat",
     "width" to "width",
     "height" to "height",
     "video_size" to "width and height",
@@ -33,6 +35,7 @@ private val VIDEO_TYPED_OPTIONS: Map<String, String> = mapOf(
 
 private val AUDIO_TYPED_OPTIONS: Map<String, String> = mapOf(
     "b" to "bitrateBps",
+    "ab" to "bitrateBps",
     "bit_rate" to "bitrateBps",
     "ar" to "sampleRate",
     "sample_rate" to "sampleRate",
@@ -48,8 +51,8 @@ private val AUDIO_TYPED_OPTIONS: Map<String, String> = mapOf(
 internal val COLOR_OPTION_KEYS: Set<String> =
     setOf("color_primaries", "color_trc", "colorspace", "color_range", "chroma_sample_location")
 
-/** The raw option key for [VideoEncoderSpec.sampleAspectRatio]. */
-internal const val SAR_OPTION_KEY = "aspect"
+/** The raw option keys for [VideoEncoderSpec.sampleAspectRatio], which FFmpeg knows by two names. */
+internal val SAR_OPTION_KEYS: Set<String> = setOf("aspect", "sar")
 
 /** The raw option key for [AudioEncoderSpec.channelLayoutMask]. */
 internal const val LAYOUT_OPTION_KEY = "ch_layout"
@@ -59,7 +62,7 @@ internal fun requireNoTypedVideoOptionCollision(spec: VideoEncoderSpec): Unit = 
     spec.options,
     VIDEO_TYPED_OPTIONS +
         (if (spec.color != null) COLOR_OPTION_KEYS.associateWith { "color" } else emptyMap()) +
-        (if (spec.sampleAspectRatio != null) mapOf(SAR_OPTION_KEY to "sampleAspectRatio") else emptyMap()),
+        (if (spec.sampleAspectRatio != null) SAR_OPTION_KEYS.associateWith { "sampleAspectRatio" } else emptyMap()),
     "VideoEncoderSpec",
 )
 

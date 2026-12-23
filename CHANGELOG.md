@@ -212,6 +212,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (#354). With `KiteFFmpegWeb.dispatcher`, a packet that is in memory costs about 0.1 ms there instead of 5.
 - An exception that `onProgress` of a transcode or a remux throws also ends a read that waits inside
   FFmpeg. The call waited for FFmpeg's own timeout before, which a silent server may not have.
+- `ab`, `sar` and `pixel_format` in the raw encoder `options` are refused like the other names of a typed
+  field (#435). FFmpeg took them, so they replaced `bitrateBps`, `sampleAspectRatio` or `pixelFormat`
+  without a word.
 
 ## [0.8.0] - 2026-12-18
 
