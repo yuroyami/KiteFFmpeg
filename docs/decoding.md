@@ -723,7 +723,19 @@ MediaSource.open("input.mp4").use { source ->
 }
 ```
 
-`CodecId.Mjpeg` produces JPEG bytes; `CodecId.Png` produces PNG bytes. Both `MediaSource` and the extracted `Frame` are `AutoCloseable`, so the `use { }` blocks above release everything once you have the bytes.
+`CodecId.Mjpeg` produces JPEG bytes; `CodecId.Png` produces PNG bytes. That picture has the size of the video and is stored as the video is. Pass `ImageOptions` for a thumbnail:
+
+```kotlin
+val thumbnail = frame.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 320, maxHeight = 320, quality = 80))
+```
+
+- `maxWidth` and `maxHeight` make the picture fit into a box. It keeps its shape, gets square pixels, and is never made larger to fill the box.
+- `upright`, on by default, turns and mirrors the picture by the display matrix of the frame. A phone stores a portrait clip as a lying picture with such a matrix, and `StreamInfo.rotationDegrees` reports it. `encodeImage(codec)` does not turn the picture: its PNG carries the orientation as an EXIF tag, and its JPEG carries none.
+- `quality` runs from 1 to 100 and applies to JPEG. 90 is close to `-q:v 3` of the `ffmpeg` command.
+
+A JPEG has no field for HDR, so a PQ or HLG frame is tone mapped to SDR for it. A PNG keeps the HDR samples, the transparency and, as 16 bits, the depth of the frame.
+
+ Both `MediaSource` and the extracted `Frame` are `AutoCloseable`, so the `use { }` blocks above release everything once you have the bytes.
 
 !!! tip
     `extractFrame` does its own seek internally. You do not need to call `seekMicros` first.
@@ -736,7 +748,7 @@ MediaSource.open("input.mp4").use { source ->
 MediaSource.open("input.mp4").use { source ->
     source.openFrameExtractor().use { extractor ->
         val strip = (0 until 20).map { index ->
-            extractor.extract(atMicros = index * 5_000_000L).use { it.encodeImage(CodecId.Mjpeg) }
+            extractor.extract(atMicros = index * 5_000_000L).use { it.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 160)) }
         }
     }
 }

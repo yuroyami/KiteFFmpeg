@@ -177,8 +177,7 @@ public actual class Frame internal constructor(
     public actual fun encodeImage(codec: CodecId): ByteArray = encodeImage(codec, ImageJob.AsItIs)
 
     @Throws(FFmpegException::class)
-    public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray =
-        throw FFmpegException(FFmpegError.Unsupported(0, "encodeImage with options is not implemented yet"))
+    public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray = encodeImage(codec, options.job())
 
     private fun encodeImage(codec: CodecId, job: ImageJob): ByteArray = locked { source ->
         requireImageFrame(streamType, Internals.frameWidth(source), Internals.frameHeight(source), Internals.frameFormat(source))

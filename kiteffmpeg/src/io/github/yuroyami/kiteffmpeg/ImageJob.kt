@@ -15,6 +15,17 @@ internal class ImageJob(
     }
 }
 
+/** These options as the C layer takes them. */
+internal fun ImageOptions.job(): ImageJob {
+    if (maxWidth < 0 || maxHeight < 0) {
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "The size limits of an image are 0 or more, not ${maxWidth}x$maxHeight"))
+    }
+    if (quality !in 1..100) {
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "The quality of an image is 1 to 100, not $quality"))
+    }
+    return ImageJob(maxWidth, maxHeight, quality, square = true, upright)
+}
+
 /** Refuses a frame that holds no picture, which every backend checks in the same words. */
 internal fun requireImageFrame(type: MediaType, width: Int, height: Int, format: Int) {
     if (type != MediaType.Video) {

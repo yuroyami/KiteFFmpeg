@@ -26,15 +26,17 @@ Builds differ. A hardware encoder like `h264_videotoolbox` exists on macOS but n
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.ImageOptions
 
 MediaSource.open("input.mp4").use { src ->
     src.extractFrame(atMicros = 90_000_000).use { frame ->
-        val jpeg: ByteArray = frame.encodeImage(CodecId.Mjpeg)   // save these bytes as thumb.jpg
+        // Save these bytes as thumb.jpg.
+        val jpeg: ByteArray = frame.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 320, maxHeight = 320))
     }
 }
 ```
 
-`extractFrame` seeks, decodes one frame at the requested timestamp, and returns it. `encodeImage(CodecId.Mjpeg)` returns JPEG bytes. Pass `CodecId.Png` for PNG. Both `MediaSource` and `Frame` are `AutoCloseable`, so wrap them in `use { }`.
+`extractFrame` seeks, decodes one frame at the requested timestamp, and returns it. `encodeImage` returns JPEG bytes, here of an upright picture that fits into 320x320. Leave the options out for the full size as the video stores it, and pass `CodecId.Png` for PNG. An HDR frame becomes an SDR JPEG. Both `MediaSource` and `Frame` are `AutoCloseable`, so wrap them in `use { }`.
 
 ## Cut a frame-exact clip
 

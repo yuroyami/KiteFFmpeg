@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: `KiteFFmpegWeb.unload()` drops the codec module, so the browser can take its memory back, and the
   next `load` or `attach` takes a new one (#347). It throws `IllegalStateException` while a source, a
   decoder, a packet or a frame of the module is open.
+- `Frame.encodeImage(codec, ImageOptions)` makes a thumbnail: a picture that fits into `maxWidth` and
+  `maxHeight` with square pixels, turned upright by the display matrix, at a JPEG `quality` from 1 to
+  100 (#481). `encodeImage(codec)` keeps the size and the orientation of the frame.
 
 ### Changed
 
