@@ -207,6 +207,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   could use them.
 - A graph that gets the colour of its frames logs no warning about changed frame properties (#451). It
   now takes their chroma location, their alpha mode and the RGB matrix too.
+- An HLS open with a nested opener no longer logs that `http_persistent` and `http_multiple` are off (#496).
 - `Remuxer.remux` and `Transcoder.transcode` keep the tags of the file, such as its title and artist (#370).
   `metadata` now adds or replaces single tags, and an empty value removes one. A track that is encoded
   again keeps its language, title, disposition and field order.

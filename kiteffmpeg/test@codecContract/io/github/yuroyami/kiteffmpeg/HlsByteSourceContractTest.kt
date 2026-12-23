@@ -168,7 +168,8 @@ class HlsByteSourceContractTest {
             val origin = media.durationOrigin
             assertEquals(6_000_000, media.durationMicros)
             media.openPacketReader(media.streams).use { reader ->
-                repeat(60 * 5) { assertNotNull(reader.read()).close() }
+                // Into the fifth segment and no further, where the read would wait for a sixth.
+                repeat(60 * 4 + 10) { assertNotNull(reader.read()).close() }
             }
             assertEquals(10_000_000, media.durationMicros, "the playlist lists ten seconds now: ${opener.asked}")
             assertEquals(origin, assertNotNull(media.durationOrigin))

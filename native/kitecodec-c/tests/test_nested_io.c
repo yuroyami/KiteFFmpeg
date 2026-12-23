@@ -804,14 +804,15 @@ static int linked_tree_carries(const char *patch)
     return found;
 }
 
-/* The error lines FFmpeg logged while a capture was on. */
+/* The lines FFmpeg logged at [kc_captured] or worse while a capture was on. */
 static char kc_logged[8192];
+static int kc_captured = AV_LOG_ERROR;
 
 static void capture_errors(void *avcl, int level, const char *fmt, va_list vl)
 {
     char line[1024];
     (void)avcl;
-    if ((level & 0xff) > AV_LOG_ERROR) return;
+    if ((level & 0xff) > kc_captured) return;
     vsnprintf(line, sizeof(line), fmt, vl);
     size_t used = strlen(kc_logged);
     snprintf(kc_logged + used, sizeof(kc_logged) - used, "%s", line);
@@ -993,6 +994,53 @@ static void case_a_playlist_the_specification_refuses_fails_the_open(const faili
     KC_CHECKF(strstr(kc_logged, f->named) != NULL, "the error does not name %s: %s", f->named, kc_logged);
     if (f->says) KC_CHECKF(strstr(kc_logged, f->says) != NULL, "the error does not say %s: %s", f->says, kc_logged);
     KC_CHECK(!was_asked(&net, KC_BASE "seg0.wav"));
+    KC_EQ_INT(net.closed, net.opened);
+    free(wav);
+}
+
+/* A warning asks the caller to look at something, so an open where nothing is wrong logs none (#496). */
+static void case_a_correct_open_logs_no_warning(void)
+{
+    static const char media[] = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                                "#EXTINF:1.0,\nseg0.wav\n#EXT-X-ENDLIST\n";
+    static const char *const keys[] = { "extension_picky", "http_multiple" };
+    static const char *const values[] = { "0", "0" };
+    unsigned char *wav = make_wav();
+    resource resources[] = { { KC_BASE "seg0.wav", wav, KC_WAV_BYTES } };
+    network net = { .resources = resources, .count = 1 };
+    kc_io_opener opener = opener_for(&net);
+    cursor top;
+    kc_fmt_ctx *ctx = NULL;
+    kc_dict *unused = NULL;
+    int rc;
+
+    kc_case("a correct HLS open logs nothing at warning level, and no key of this layer shows as unused");
+    kc_logged[0] = 0;
+    kc_captured = AV_LOG_WARNING;
+    av_log_set_callback(capture_errors);
+    rc = open_playlist(&ctx, &top, media, KC_BASE "index.m3u8", NULL, &opener, NULL, &unused);
+    KC_EQ_INT(rc, 0);
+    KC_CHECKF(kc_logged[0] == 0, "logged: %s", kc_logged);
+    KC_NULL(unused);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    kc_case("a key the caller set stays the caller's");
+    top.position = 0;
+    rc = ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, KC_BASE "index.m3u8", NULL,
+                                  NULL, &opener, keys, values, 2, &unused, NULL);
+    av_log_set_callback(av_log_default_callback);
+    kc_captured = AV_LOG_ERROR;
+    KC_EQ_INT(rc, 0);
+    KC_CHECKF(kc_logged[0] == 0, "logged: %s", kc_logged);
+    KC_NULL(unused);
+    ffkmp_fmt_close_input_io(&ctx);
+
+    kc_case("an input that is no playlist leaves none of them unused either");
+    top = (cursor){ wav, KC_WAV_BYTES, 0, 0 };
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, KC_BASE "a.wav", NULL,
+                                       NULL, &opener, NULL, NULL, 0, &unused, NULL), 0);
+    KC_NULL(unused);
+    ffkmp_fmt_close_input_io(&ctx);
     KC_EQ_INT(net.closed, net.opened);
     free(wav);
 }
@@ -1638,6 +1686,7 @@ int main(void)
     case_the_input_location_rebases_its_variants(KC_CDN "master.m3u8");
     case_the_input_location_rebases_its_variants("");
     case_the_input_location_rebases_its_variants(NULL);
+    case_a_correct_open_logs_no_warning();
     case_a_long_location_takes_a_second_call();
     case_a_failed_location_fails_that_address();
     case_a_rendition_the_reads_leave_stops_downloading();

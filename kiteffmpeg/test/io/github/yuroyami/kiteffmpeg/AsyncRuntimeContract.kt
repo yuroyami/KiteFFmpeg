@@ -787,7 +787,8 @@ abstract class AsyncRuntimeContract {
         runtime.open(AsyncBytes(playlist(3)), url = LiveHlsServer.URL, mimeType = LiveHlsServer.TYPE, nestedOpener = opener).useAsync { source ->
             assertEquals(3_000_000, source.info.durationMicros, name)
             source.openPacketReader(source.info.streams).useAsync { reader ->
-                assertEquals(50, reader.facts(50).size, "$name: packets")
+                // Into the fifth segment and no further, where the read would wait for a sixth.
+                assertEquals(42, reader.facts(42).size, "$name: packets")
             }
             assertEquals(5_000_000, source.info.durationMicros, name)
         }

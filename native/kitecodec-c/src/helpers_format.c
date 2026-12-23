@@ -2248,7 +2248,17 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
     AVDictionary *options = NULL;
     const AVInputFormat *forced = NULL;
     int built = kc_open_options(keys, values, n, &options, &forced);
-    if (built >= 0 && opener) built = av_dict_set(&options, KC_TRUST_IO_OPEN_KEY, "1", 0);
+    /* This layer's own keys. FFmpeg turns the last two off by itself for a caller's io_open, and warns
+       about each (#496). A key the caller set stays the caller's. */
+    static const struct { const char *key, *value; } own[] = {
+        { KC_TRUST_IO_OPEN_KEY, "1" }, { "http_persistent", "0" }, { "http_multiple", "0" },
+    };
+    int added[FF_ARRAY_ELEMS(own)] = { 0 };
+    for (size_t i = 0; opener && built >= 0 && i < FF_ARRAY_ELEMS(own); i++) {
+        if (i > 0 && av_dict_get(options, own[i].key, NULL, 0)) continue;
+        added[i] = 1;
+        built = av_dict_set(&options, own[i].key, own[i].value, 0);
+    }
     if (built < 0) {
         av_dict_free(&options);
         avformat_free_context(c);
@@ -2278,8 +2288,9 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
             return rc;
         }
     }
-    /* The key this layer added is not the caller's, so it never shows as unused. */
-    if (opener) av_dict_set(&options, KC_TRUST_IO_OPEN_KEY, NULL, 0);
+    /* A key this layer added is not the caller's, so it never shows as unused. */
+    for (size_t i = 0; i < FF_ARRAY_ELEMS(own); i++)
+        if (added[i]) av_dict_set(&options, own[i].key, NULL, 0);
     if (unused) *unused = options;
     else av_dict_free(&options);
     *out = c;
