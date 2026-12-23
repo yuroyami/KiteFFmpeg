@@ -642,11 +642,7 @@ public actual class StreamDecoder internal constructor(
                     )
             }
             if (decoder != null && ffkmp_codec_id(codec) != codecId) {
-                throw FFmpegException(
-                    FFmpegError.Internal(
-                        "Decoder '${decoder.name}' cannot decode stream codec id $codecId",
-                    ),
-                )
+                throw wrongCodecDecoder(stream.codec, decoder)
             }
 
             val codecCtx = ffkmp_codecctx_alloc(codec)

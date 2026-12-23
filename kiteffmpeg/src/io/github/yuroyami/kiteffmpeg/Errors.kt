@@ -406,3 +406,8 @@ internal fun decoderNotFoundMessage(streamCodec: CodecId, requested: DecoderId?)
 internal class PlatformErrno(val ENOSYS: Int, val ETIMEDOUT: Int, val ECONNREFUSED: Int, val ECONNRESET: Int)
 
 internal expect val platformErrno: PlatformErrno
+
+/** The refusal of a decoder that decodes another codec than [streamCodec], in the words of every backend (#466). */
+internal fun wrongCodecDecoder(streamCodec: CodecId, requested: DecoderId): FFmpegException = FFmpegException(
+    FFmpegError.InvalidArgument(0, "Decoder '${requested.name}' does not decode ${streamCodec.name}, the codec of the stream"),
+)

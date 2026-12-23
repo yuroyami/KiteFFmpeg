@@ -59,11 +59,15 @@ public actual class ClosedCaptionDecoder private constructor(
         public actual fun open(realTime: Boolean): ClosedCaptionDecoder = open(CaptionChannel.CC1, realTime)
 
         @Throws(FFmpegException::class)
-        public actual fun open(channel: CaptionChannel, realTime: Boolean): ClosedCaptionDecoder = memScoped {
-            val slot = alloc<CPointerVar<kc_codec_ctx>>()
-            val rc = ffkmp_caption_decoder_open2(slot.ptr, captionChannelNumber(channel), if (realTime) 1 else 0)
-            if (rc < 0) throw FFmpegException(avError(rc))
-            ClosedCaptionDecoder(checkNotNull(slot.value) { "the caption decoder opened to nothing" })
+        public actual fun open(channel: CaptionChannel, realTime: Boolean): ClosedCaptionDecoder {
+            // The FFmpeg identity gate. Before the first allocation.
+            requireCompatibleFFmpeg()
+            return memScoped {
+                val slot = alloc<CPointerVar<kc_codec_ctx>>()
+                val rc = ffkmp_caption_decoder_open2(slot.ptr, captionChannelNumber(channel), if (realTime) 1 else 0)
+                if (rc < 0) throw FFmpegException(avError(rc))
+                ClosedCaptionDecoder(checkNotNull(slot.value) { "the caption decoder opened to nothing" })
+            }
         }
     }
 }

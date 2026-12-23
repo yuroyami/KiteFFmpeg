@@ -388,6 +388,17 @@ abstract class DecodeContract : BackendContract() {
         assertTrue("nosuch" in sound.message, sound.message)
     }
 
+    /** The message names the codec of the stream, not the number of its id (#466). */
+    @Test
+    fun aDecoderOfAnotherCodecIsRefusedAsAnArgument() = contract {
+        open().use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            val failure = assertFailsWith<FFmpegException> { source.openDecoder(video, decoder = DecoderId("aac")) }
+            assertIs<FFmpegError.InvalidArgument>(failure.error, failure.toString())
+            assertTrue("'aac'" in failure.message && "h264" in failure.message, failure.message)
+        }
+    }
+
     /** A tenth of a second of silence, mono and 8 kHz, in WAV. */
     private fun silentWav(): ByteArray {
         fun le(value: Int, bytes: Int) = ByteArray(bytes) { (value shr (8 * it)).toByte() }

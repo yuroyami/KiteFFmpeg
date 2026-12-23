@@ -274,6 +274,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `MediaSource.isSeekable` is true for an HLS stream that can seek, also when the bytes of its
   playlist cannot (#425). It was false there while every seek worked, and `cancelRead()` ended the
   source instead of cutting one read.
+- Three errors of the read and decoder calls name their reason (#466). `ReadCancelled` says that the
+  read was cancelled and that a seek makes the source read again; it said "Error number -1414873931
+  occurred". **Breaking:** a decoder of another codec than the stream's is `InvalidArgument` on the
+  JVM, Android and native, as on the web, and the message names the codec; it was `Internal`.
+  `ClosedCaptionDecoder.open` on native reports an FFmpeg that does not match as
+  `IncompatibleFFmpegRuntime`, as the JVM does.
 
 ## [0.8.0] - 2026-12-18
 

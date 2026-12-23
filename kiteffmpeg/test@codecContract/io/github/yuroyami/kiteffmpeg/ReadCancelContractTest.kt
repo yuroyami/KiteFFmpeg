@@ -220,6 +220,7 @@ class ReadCancelContractTest {
                     val error = runCatching { reader.read() }.exceptionOrNull()
                     assertIs<FFmpegException>(error)
                     assertIs<FFmpegError.ReadCancelled>(error.error)
+                    assertTrue("cancelled" in error.message && "seek" in error.message, error.message)
                 }
                 reader.seek(0)
                 assertEquals(ReadState.Ready, source.readState)

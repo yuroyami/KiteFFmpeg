@@ -589,12 +589,7 @@ public actual class MediaSource internal constructor(
                 )
             }
             if (ffkmp_codec_id(m, named) != codecId) {
-                throw FFmpegException(
-                    FFmpegError.InvalidArgument(
-                        0,
-                        "decoder '${decoder.name}' cannot decode ${stream.codec.name}",
-                    ),
-                )
+                throw wrongCodecDecoder(stream.codec, decoder)
             }
             named
         }

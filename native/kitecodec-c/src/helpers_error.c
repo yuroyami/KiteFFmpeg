@@ -10,6 +10,7 @@
 KC_API const char* ffkmp_strerror(int errnum) {
     static __thread char buf[256];
     /* FFmpeg has no text for a number of this layer's own. */
+    if (errnum == KC_READ_CUT) return "The read was cancelled, and the source reads again after a seek";
     if (errnum == KC_SEEK_REFUSED) return "This input cannot make the seek";
     av_strerror(errnum, buf, sizeof(buf));
     return buf;

@@ -132,9 +132,10 @@ internal class CodecContractTest {
 
             exerciseDecoderDrainFlushAndWrongState(source, video, transcript)
 
-            assertFailsWith<FFmpegException> {
+            val wrongCodec = assertFailsWith<FFmpegException> {
                 source.openDecoder(video, decoder = DecoderId("pcm_s16le"))
             }
+            assertIs<FFmpegError.InvalidArgument>(wrongCodec.error)
             transcript.put("decode.incompatible_named_refused", true)
         }
 
