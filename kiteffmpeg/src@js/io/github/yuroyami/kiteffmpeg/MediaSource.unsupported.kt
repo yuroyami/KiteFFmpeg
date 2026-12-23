@@ -70,10 +70,15 @@ public actual class MediaSource private constructor() : AutoCloseable {
         hardwareDevice: String?,
     ): StreamDecoder = placeholderBackendUnavailable("Opening a stream decoder")
 
+    @Deprecated("Kept for callers compiled before realTime existed.", level = DeprecationLevel.HIDDEN)
     public actual fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder =
         placeholderBackendUnavailable("Opening a subtitle decoder")
 
+    @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
     public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder =
+        placeholderBackendUnavailable("Opening a subtitle decoder")
+
+    public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean, characterSet: String?): SubtitleDecoder =
         placeholderBackendUnavailable("Opening a subtitle decoder")
 
     public actual var corruptData: CorruptData = CorruptData.Skip

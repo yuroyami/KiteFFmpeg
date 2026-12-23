@@ -600,13 +600,20 @@ public actual class MediaSource internal constructor(
         }
     }
 
+    @Deprecated("Kept for callers compiled before realTime existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class)
-    public actual fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder = openSubtitleDecoder(stream, realTime = false)
+    public actual fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder = openSubtitleDecoder(stream, false, null)
+
+    @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class)
+    public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder =
+        openSubtitleDecoder(stream, realTime, null)
 
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class)
-    public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder {
+    public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean, characterSet: String?): SubtitleDecoder {
         require(stream.type == MediaType.Subtitle) { "Only subtitle streams can be decoded here, got ${stream.type}" }
         requireOwnStream(stream)
         return synchronized(stateLock) {

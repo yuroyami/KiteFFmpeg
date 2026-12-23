@@ -418,10 +418,14 @@ public class AsyncMediaSource internal constructor(
     /** Opens a subtitle decoder for [stream]. See [MediaSource.openSubtitleDecoder]. */
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean = false): AsyncSubtitleDecoder {
+    public suspend fun openSubtitleDecoder(
+        stream: StreamInfo,
+        realTime: Boolean = false,
+        characterSet: String? = null,
+    ): AsyncSubtitleDecoder {
         requireOpen()
         return lane.immediate(dispose = { it.handle.discard() }) {
-            val opened = source.openSubtitleDecoder(stream, realTime)
+            val opened = source.openSubtitleDecoder(stream, realTime, characterSet)
             try {
                 AsyncSubtitleDecoder(lane, opened)
             } catch (failure: Throwable) {
@@ -430,6 +434,12 @@ public class AsyncMediaSource internal constructor(
             }
         }
     }
+
+    @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean = false): AsyncSubtitleDecoder =
+        openSubtitleDecoder(stream, realTime, null)
 
     /** Asks a network source to pause. True when the source paused. See [MediaSource.pause]. */
     @Throws(FFmpegException::class, CancellationException::class)

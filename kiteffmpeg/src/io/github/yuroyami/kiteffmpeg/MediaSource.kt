@@ -328,25 +328,41 @@ public expect class MediaSource : AutoCloseable {
      * Opens a decoder for the subtitle [stream]: Blu-ray (PGS), DVB and DVD images, and the text
      * formats this build of FFmpeg decodes.
      *
+     * With [realTime] the decoder answers in real time (#181). Only CEA-608 closed captions stored as
+     * a stream of their own, such as a MOV `c608` track, have such a mode, which [ClosedCaptionDecoder]
+     * describes: each answer is the screen as it now stands, from the packet that changed it, with no
+     * end, and an empty answer clears it. Buffered, the default, gives a caption only once it leaves
+     * the screen, too late for a player reading a little ahead. For every other format [realTime]
+     * changes nothing.
+     *
+     * [characterSet] names the character set of a text format that is not UTF-8, such as
+     * `windows-1251`, `GBK` or `SHIFT_JIS` (#485). Many older `.srt` and `.ass` files need it, and
+     * without it a cue with a letter outside ASCII fails with [FFmpegError.InvalidData]. Null means
+     * UTF-8. The Linux and Windows builds know every name that the `iconv` of the system knows. The
+     * builds for Apple platforms, for Android and for the web have no `iconv` and know `ISO-8859-1` only.
+     * That one turns each byte into the character with the same number, so on these builds a caller can
+     * take the bytes back out of the text and convert them itself. For an image format [characterSet]
+     * changes nothing.
+     *
      * @throws IllegalArgumentException when [stream] is not a subtitle stream of this source
-     * @throws FFmpegException with [FFmpegError.DecoderNotFound] when this build has no decoder for it
+     * @throws FFmpegException with [FFmpegError.DecoderNotFound] when this build has no decoder for it,
+     *   with [FFmpegError.InvalidArgument] when `iconv` does not know [characterSet], and with
+     *   [FFmpegError.Unsupported] when this build has no `iconv` to ask
      */
+    @KiteFFmpegLowLevelApi
+    @Throws(FFmpegException::class)
+    public fun openSubtitleDecoder(
+        stream: StreamInfo,
+        realTime: Boolean = false,
+        characterSet: String? = null,
+    ): SubtitleDecoder
+
+    @Deprecated("Kept for callers compiled before realTime existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class)
     public fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder
 
-    /**
-     * Opens a decoder for the subtitle [stream] as [openSubtitleDecoder] does, answering in real
-     * time when [realTime] is set (#181). Only CEA-608 closed captions stored as a stream of their
-     * own, such as a MOV `c608` track, have such a mode, which [ClosedCaptionDecoder] describes:
-     * each answer is the screen as it now stands, from the packet that changed it, with no end, and
-     * an empty answer clears it. Buffered, the default, gives a caption only once it leaves the
-     * screen, too late for a player reading a little ahead. For every other format [realTime]
-     * changes nothing.
-     *
-     * @throws IllegalArgumentException when [stream] is not a subtitle stream of this source
-     * @throws FFmpegException with [FFmpegError.DecoderNotFound] when this build has no decoder for it
-     */
+    @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class)
     public fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder

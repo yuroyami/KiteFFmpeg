@@ -258,6 +258,9 @@ public expect object Transcoder {
      *                    machine. Give a job in the background 1 or 2. `"threads"` in
      *                    [VideoEncoderSpec.options] or [AudioEncoderSpec.options] wins for that
      *                    encoder.
+     * @param subtitleCharacterSet the character set of text subtitles that are not UTF-8, for
+     *                             [subtitleCodec], which it requires. It names what
+     *                             [MediaSource.openSubtitleDecoder] takes, and fails the same way.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls. Pass your own to choose the threads that the calls run
      *                   on, for example `Dispatchers.IO.limitedParallelism(2)` to cap how many
@@ -298,6 +301,7 @@ public expect object Transcoder {
         hardwareDevice: String? = null,
         threadCount: Int = 0,
         orientation: Orientation = Orientation.Stored,
+        subtitleCharacterSet: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -380,6 +384,7 @@ public expect object Transcoder {
         hardwareDevice: String? = null,
         threadCount: Int = 0,
         orientation: Orientation = Orientation.Stored,
+        subtitleCharacterSet: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -468,6 +473,7 @@ public expect object Transcoder {
         hardwareDevice: String? = null,
         threadCount: Int = 0,
         orientation: Orientation = Orientation.Stored,
+        subtitleCharacterSet: String? = null,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
