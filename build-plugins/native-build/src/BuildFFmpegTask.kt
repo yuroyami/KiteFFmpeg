@@ -178,6 +178,7 @@ open class BuildFFmpegTask : BuildStep() {
             bundleThirdPartyArchives(deps, scratchInstall.resolve("lib").toFile())
             bundleLicenses(deps, scratchInstall)
             verifyInstall(scratchInstall, target)
+            REQUIRED_LIBS.forEach { ArchiveMembers.requireStackProtector(scratchInstall.resolve("lib/$it.a").toFile(), target) }
             BakeScratch.requireNoScratchPath(scratchInstall.toFile())
             replaceOutputTree(scratchInstall, outputDir.toPath(), target)
             logger.lifecycle(
@@ -254,7 +255,8 @@ open class BuildFFmpegTask : BuildStep() {
         // The decoder pin makes the intent survive class policy changes like the hwaccel pins do.
         val dav1dArgs = listOf("--enable-libdav1d", "--enable-decoder=libdav1d", "--pkg-config=pkg-config")
         // configure adds every --extra-cflags it gets, so this one joins the profile's own.
-        val compatArgs = (listOfNotNull(compatInclude) + hardwareIncludes).map { "--extra-cflags=-I${it.absolutePath}" }
+        val compatArgs = (listOfNotNull(compatInclude) + hardwareIncludes).map { "--extra-cflags=-I${it.absolutePath}" } +
+            target.hardeningFlags.map { "--extra-cflags=$it" } + if (target == TargetTriple.MingwX64) listOf(LIBSSP_ARG) else emptyList()
         return sharedCoreArgs() + profileArgs + compatArgs + dav1dArgs + encoderLibraryArgs(lameRoot) + videoEncoderLibraryArgs(target) +
             listOf("--prefix=$installPrefix")
     }
@@ -922,6 +924,9 @@ open class BuildFFmpegTask : BuildStep() {
     data class FFmpegRefSite(val where: String, val ref: String)
 
     companion object {
+        /** Configure links its probes, and MinGW keeps the calls of the stack protector in a library of its own (#314). */
+        const val LIBSSP_ARG: String = "--extra-libs=-l:libssp.a"
+
         /**
          * NDK API level the native libs are built against. The published minSdk is 26 (Android
          * 8.0), but the FFmpeg trees deliberately stay at 24: binaries built against a lower API

@@ -99,6 +99,7 @@ open class BuildAssChainTask : BuildStep() {
             listOf("libfribidi.a", "libfreetype.a", "libharfbuzz.a", "libass.a").forEach { archive ->
                 check(install.resolve("lib/$archive").isFile) { "the chain build produced no lib/$archive" }
             }
+            install.resolve("lib").listFiles().orEmpty().filter { it.extension == "a" }.forEach { ArchiveMembers.requireStackProtector(it, target) }
             BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
@@ -129,7 +130,7 @@ open class BuildAssChainTask : BuildStep() {
         // CFLAGS set on purpose: unset, autoconf's AC_PROG_CC picks "-g -O2", so every libass
         // object carried DWARF that each library linked from the chain inherited, a third of the
         // published Android adapter (#191). The meson members build with --buildtype release.
-        val fullEnv = env + toolchainEnv(target, scratch) + ("CFLAGS" to LIBASS_CFLAGS)
+        val fullEnv = env + toolchainEnv(target, scratch) + ("CFLAGS" to libassCflags(target))
         runIn("ass-chain", source, listOf("autoreconf", "-ivf"), fullEnv)
         val build = scratch.resolve("build-libass").also(File::mkdirs)
         val configure = listOf(
@@ -328,6 +329,7 @@ open class BuildAssChainTask : BuildStep() {
                 val bin = ndkToolchainBin()
                 val cc = bin.resolve("$ccPrefix${BuildFFmpegTask.ANDROID_API}-clang")
                 require(cc.exists()) { "NDK compiler not found: $cc" }
+                val hardening = target.hardeningFlags.joinToString { "'$it'" }
                 """
                 [binaries]
                 c = '${cc.absolutePath}'
@@ -335,6 +337,10 @@ open class BuildAssChainTask : BuildStep() {
                 ar = '${bin.resolve("llvm-ar").absolutePath}'
                 strip = '${bin.resolve("llvm-strip").absolutePath}'
                 pkg-config = 'pkg-config'
+
+                [built-in options]
+                c_args = [$hardening]
+                cpp_args = [$hardening]
 
                 [host_machine]
                 system = 'android'
@@ -445,6 +451,9 @@ ${windres?.let { "                windres = '$it'\n" } ?: ""}
         /** libass's C flags: optimised, without debug info, as the meson members of the chain (#191). */
         const val LIBASS_CFLAGS: String = "-O2"
 
+        /** [LIBASS_CFLAGS] and the hardening of [target]. The meson members of the chain get it from their cross file. */
+        fun libassCflags(target: TargetTriple): String = (listOf(LIBASS_CFLAGS) + target.hardeningFlags).joinToString(" ")
+
         /**
          * Every target this task can cross-build the chain for, and therefore every target
          * `:kiteffmpeg` may register a `buildAssChainFor<Target>` task for. One list, read by
@@ -515,7 +524,7 @@ ${windres?.let { "                windres = '$it'\n" } ?: ""}
         fun recipe(target: TargetTriple): List<String> = named("fribidi", FRIBIDI_OPTIONS) +
             named("freetype", freetypeOptions(target)) +
             named("harfbuzz", HARFBUZZ_OPTIONS) +
-            named("libass", libassOptions(target) + "CFLAGS=$LIBASS_CFLAGS")
+            named("libass", libassOptions(target) + "CFLAGS=${libassCflags(target)}")
 
         /** The [options] of one library of the chain, as the bake record names them. */
         internal fun named(library: String, options: List<String>): List<String> = options.map { "$library $it" }

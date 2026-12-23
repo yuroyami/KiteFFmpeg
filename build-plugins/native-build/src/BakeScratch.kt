@@ -82,22 +82,12 @@ internal object BakeScratch {
 
     /** Fails when an archive under [tree] names the scratch folder, because then its bytes depend on this machine. */
     fun requireNoScratchPath(tree: File) {
-        val name = ROOT_NAME.toByteArray()
-        val found = tree.walkTopDown().filter { it.isFile && it.extension == "a" && it.readBytes().holds(name) }.map { it.name }.sorted().toList()
+        val found = tree.walkTopDown().filter { it.isFile && it.extension == "a" && it.readBytes().holds(ROOT_NAME) }.map { it.name }.sorted().toList()
         if (found.isNotEmpty()) {
             throw BuildFailure(
                 "${found.joinToString()} under $tree hold the path of the bake's scratch folder ($ROOT_NAME), " +
                     "so a build on another machine gives other bytes. Give that build relative paths.",
             )
         }
-    }
-
-    private fun ByteArray.holds(text: ByteArray): Boolean {
-        var at = 0
-        while (at <= size - text.size) {
-            if (this[at] == text[0] && text.indices.all { this[at + it] == text[it] }) return true
-            at++
-        }
-        return false
     }
 }

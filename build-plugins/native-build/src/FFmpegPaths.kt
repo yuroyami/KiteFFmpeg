@@ -237,4 +237,14 @@ enum class TargetTriple(val dirName: String, val commandSuffix: String) {
 
     /** How Kotlin/Native spells this target, which is how the C tasks key their sysroots. */
     val konanTargetName: String get() = dirName.replace('-', '_')
+
+    /**
+     * What every C and C++ compile of a bake for this target adds ([CompileKiteFFmpegCTask.hardeningFlagsFor], #314).
+     *
+     * An Android tree has no checked calls. It is compiled for API [BuildFFmpegTask.ANDROID_API], where they
+     * include `__write_chk`, `__fwrite_chk` and `__poll_chk`. Kotlin/Native links every androidNative app
+     * against API 21, whose C library has none of the three, so the link failed.
+     */
+    val hardeningFlags: List<String>
+        get() = if (isAndroid) listOf(CompileKiteFFmpegCTask.STACK_PROTECTOR) else CompileKiteFFmpegCTask.hardeningFlagsFor(konanTargetName)
 }

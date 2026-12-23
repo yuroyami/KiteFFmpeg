@@ -69,6 +69,7 @@ open class BuildDav1dTask : BuildStep() {
             check(install.resolve("lib/libdav1d.a").isFile) {
                 "meson install produced no lib/libdav1d.a under $install"
             }
+            ArchiveMembers.requireStackProtector(install.resolve("lib/libdav1d.a"), target)
             BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()

@@ -111,7 +111,7 @@ class DependencyBakeTest {
         "opus" to RecordedBake("$deps/opus", bakes.getValue("opus").first, "-Ddred=disabled") { _, build ->
             Bakes.opus(repoRoot, target, build)
         },
-        "lame" to RecordedBake("$deps/lame", bakes.getValue("lame").first, BuildLameTask.CFLAGS) { _, build ->
+        "lame" to RecordedBake("$deps/lame", bakes.getValue("lame").first, BuildLameTask.cflags(target)) { _, build ->
             Bakes.lame(repoRoot, target, build)
         },
         "vpx" to RecordedBake("$deps/vpx", bakes.getValue("vpx").first, BuildVpxTask.CONFIGURE_OPTIONS.first()) { _, build ->

@@ -54,6 +54,7 @@ open class BuildOpusTask : BuildStep() {
             runIn("opus", build, listOf(ninja, "install"), env)
 
             check(install.resolve("lib/libopus.a").isFile) { "meson install produced no lib/libopus.a under $install" }
+            ArchiveMembers.requireStackProtector(install.resolve("lib/libopus.a"), target)
             BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()

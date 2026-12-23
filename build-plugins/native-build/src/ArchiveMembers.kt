@@ -65,6 +65,25 @@ internal object ArchiveMembers {
         if (found.isNotEmpty()) throw BuildFailure("$reason: ${found.take(5).joinToString()} in ${archive.name}.")
     }
 
+    /**
+     * Refuses [archive] when none of its objects calls the stack protector although [target] builds
+     * with one. The release check of the linked library cannot see this, because one hardened archive
+     * is enough to satisfy it (#314).
+     */
+    fun requireStackProtector(archive: File, target: TargetTriple) {
+        if (target.hardeningFlags.isEmpty() || archive.readBytes().holds("__stack_chk_fail")) return
+        throw BuildFailure(
+            "No object in ${archive.name} for ${target.dirName} uses the stack protector, so its build " +
+                "did not take ${CompileKiteFFmpegCTask.STACK_PROTECTOR}.",
+        )
+    }
+
     private const val MAGIC = "!<arch>\n"
     private const val HEADER = 60
+}
+
+/** Whether these bytes hold [text] anywhere. */
+internal fun ByteArray.holds(text: String): Boolean {
+    val wanted = text.toByteArray()
+    return (0..size - wanted.size).any { at -> this[at] == wanted[0] && wanted.indices.all { this[at + it] == wanted[it] } }
 }

@@ -140,9 +140,9 @@ class LinkKiteFFmpegJniTaskTest {
         // does not load on a machine without MSYS2.
         assertEquals(
             toolchain + "-Wl,-Bstatic" + ffmpeg + bundled + listOf(
-                "-liconv", "-lz", "-lm", "-lpthread",
+                "-liconv", "-lz", "-lssp", "-lm", "-lpthread",
                 "-lole32", "-luser32", "-lws2_32", "-lbcrypt", "-lmfuuid", "-lstrmiids",
-                "-static-libgcc", "-Wl,--no-insert-timestamp", "-Wl,--build-id",
+                "-fstack-protector-strong", "-static-libgcc", "-Wl,--no-insert-timestamp", "-Wl,--build-id",
             ),
             LinkKiteFFmpegJniTask.desktopLinkFlags(windows, toolchain, bundled),
         )

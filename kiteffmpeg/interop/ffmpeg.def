@@ -36,7 +36,8 @@ linkerOpts.linux = -lz -lm -ldl -lpthread
 # mingw recipe enables it by name), plus the sockets, media and COM APIs FFmpeg reaches for.
 # zlib and iconv are named by their static archives: the sysroot holds an import library beside
 # each, the link runs in dynamic mode, and a plain -lz -liconv made every app import zlib1.dll
-# and libiconv-2.dll, which Windows does not have and kiteffmpeg does not ship (#186).
-linkerOpts.mingw = -l:libz.a -l:libiconv.a -lws2_32 -lbcrypt -lsecur32 -lmfplat -lole32 -lstrmiids -lmfuuid -luuid
+# and libiconv-2.dll, which Windows does not have and kiteffmpeg does not ship (#186). libssp holds
+# the __stack_chk_fail of the stack protector, by its static archive for the same reason (#314).
+linkerOpts.mingw = -l:libz.a -l:libiconv.a -l:libssp.a -lws2_32 -lbcrypt -lsecur32 -lmfplat -lole32 -lstrmiids -lmfuuid -luuid
 # Android: the MediaCodec wrapper needs mediandk + JNI glue; zlib + log are NDK staples.
 linkerOpts.android = -lmediandk -landroid -llog -lz

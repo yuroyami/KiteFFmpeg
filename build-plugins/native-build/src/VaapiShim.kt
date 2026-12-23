@@ -37,7 +37,7 @@ object VaapiShim {
 
     /** The compile of [source] into [objectFile] with [compiler], the FFmpeg compiler of the target. */
     fun compileCommand(compiler: List<String>, include: File, source: File, objectFile: File): List<String> =
-        compiler + listOf(
+        compiler + CompileKiteFFmpegCTask.HARDENING_FLAGS + listOf(
             "-std=gnu11", "-O2", "-fPIC", "-fvisibility=hidden", "-Wall",
             "-I${include.absolutePath}", "-c", source.absolutePath, "-o", objectFile.absolutePath,
         )

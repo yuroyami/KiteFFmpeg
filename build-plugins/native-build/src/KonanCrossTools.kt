@@ -37,8 +37,8 @@ internal data class KonanCross(
     /** Aiming flags only, valid for either language. */
     private fun aimArgs(): List<String> = listOf("-target", triple, "--sysroot=$sysroot")
 
-    /** `-target` and `--sysroot`, plus the C dialect mingw's headers insist on. */
-    fun compileArgs(target: TargetTriple): List<String> = aimArgs() +
+    /** `-target`, `--sysroot` and the hardening flags, plus the C dialect mingw's headers insist on. */
+    fun compileArgs(target: TargetTriple): List<String> = aimArgs() + target.hardeningFlags +
         listOfNotNull("-std=gnu11".takeIf { target == TargetTriple.MingwX64 })
 
     /**
@@ -63,7 +63,7 @@ internal data class KonanCross(
      * one C++ member of the chain.
      */
     fun cppCompileArgs(target: TargetTriple): List<String> =
-        aimArgs() + cxxIncludeDirs.flatMap { listOf("-isystem", it) }
+        aimArgs() + target.hardeningFlags + cxxIncludeDirs.flatMap { listOf("-isystem", it) }
 
     /** [cppCompileArgs] plus everything a C++ link probe needs, libstdc++ included. */
     fun cppLinkArgs(target: TargetTriple): List<String> =

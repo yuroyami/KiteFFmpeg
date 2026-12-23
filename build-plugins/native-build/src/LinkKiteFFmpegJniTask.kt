@@ -475,9 +475,9 @@ open class LinkKiteFFmpegJniTask(
             val ffmpeg = listOf("-lavformat", "-lavcodec", "-lavfilter", "-lavutil", "-lswscale", "-lswresample") + bundled
             return if (recipe.isWindows) {
                 toolchainFlags + "-Wl,-Bstatic" + ffmpeg + listOf(
-                    "-liconv", "-lz", "-lm", "-lpthread",
+                    "-liconv", "-lz", "-lssp", "-lm", "-lpthread",
                     "-lole32", "-luser32", "-lws2_32", "-lbcrypt", "-lmfuuid", "-lstrmiids",
-                    "-static-libgcc", "-Wl,--no-insert-timestamp", "-Wl,--build-id",
+                    CompileKiteFFmpegCTask.STACK_PROTECTOR, "-static-libgcc", "-Wl,--no-insert-timestamp", "-Wl,--build-id",
                 )
             } else {
                 // The same hardening as the Android link: a GOT that is read-only once loaded, and

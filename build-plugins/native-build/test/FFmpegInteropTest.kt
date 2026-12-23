@@ -37,7 +37,7 @@ class FFmpegInteropTest {
     fun theWindowsLinkTakesZlibAndIconvFromTheirStaticArchives() {
         assertEquals(
             listOf(
-                "-l:libz.a", "-l:libiconv.a",
+                "-l:libz.a", "-l:libiconv.a", "-l:libssp.a",
                 "-lws2_32", "-lbcrypt", "-lsecur32", "-lmfplat", "-lole32", "-lstrmiids", "-lmfuuid", "-luuid",
             ),
             FFmpegInterop.linkerFlags(shipped, "mingw"),

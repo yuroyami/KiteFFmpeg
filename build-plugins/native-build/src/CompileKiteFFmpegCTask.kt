@@ -348,16 +348,22 @@ open class CompileKiteFFmpegCTask(
 
         /**
          * The hardening a target's toolchain does not add by itself (#224). Apple's clang puts a
-         * stack protector in the functions that need one. konan's clang for Linux and the NDK's
-         * clang do not (#314), so the helpers of both ask for it, and for the C library's checked
-         * string and memory calls, as Linux distributions and Google's own NDK build files do.
-         * Windows is left as it is until a MinGW link shows that `__stack_chk_fail` resolves there.
+         * stack protector in the functions that need one. konan's clang and the NDK's clang do not
+         * (#314), so the bakes, the helpers and the JNI adapter ask for it. On Linux and Android they
+         * also ask for the C library's checked string and memory calls, as Linux distributions and
+         * Google's own NDK build files do. The headers of the MinGW sysroot have no such calls, and
+         * each Windows link takes `__stack_chk_fail` from the static `libssp.a` of that sysroot.
          */
-        fun hardeningFlagsFor(konanTargetName: String): List<String> =
-            if (konanTargetName.startsWith("linux_") || konanTargetName.startsWith("android_")) HARDENING_FLAGS else emptyList()
+        fun hardeningFlagsFor(konanTargetName: String): List<String> = when {
+            konanTargetName.startsWith("linux_") || konanTargetName.startsWith("android_") -> HARDENING_FLAGS
+            konanTargetName.startsWith("mingw_") -> listOf(STACK_PROTECTOR)
+            else -> emptyList()
+        }
 
-        /** The compile half of [hardeningFlagsFor], which the JNI adapter shares. */
-        val HARDENING_FLAGS: List<String> = listOf("-fstack-protector-strong", "-D_FORTIFY_SOURCE=2")
+        const val STACK_PROTECTOR: String = "-fstack-protector-strong"
+
+        /** [hardeningFlagsFor] on Linux and Android. */
+        val HARDENING_FLAGS: List<String> = listOf(STACK_PROTECTOR, "-D_FORTIFY_SOURCE=2")
 
         /**
          * Triple and sysroot per konan target.

@@ -11,8 +11,8 @@ internal object MesonCrossFile {
 
     /**
      * Writes the cross file for [target] into [scratch] and returns it, or null for a native host
-     * build (macOS arm64 on this machine). [extraCArgs] go after the compile flags of a Linux or
-     * Windows target. [log] receives the konan toolchain lookup.
+     * build (macOS arm64 on this machine). [extraCArgs] go after the compile flags of a target that
+     * is not an Apple one. [log] receives the konan toolchain lookup.
      */
     fun write(target: TargetTriple, scratch: File, extraCArgs: List<String> = emptyList(), log: (String) -> Unit): File? {
         val text = when (target) {
@@ -51,6 +51,9 @@ internal object MesonCrossFile {
                 c = '${cc.absolutePath}'
                 ar = '${bin.resolve("llvm-ar").absolutePath}'
                 strip = '${bin.resolve("llvm-strip").absolutePath}'
+
+                [built-in options]
+                c_args = [${(target.hardeningFlags + extraCArgs).joinToString { "'$it'" }}]
 
                 [host_machine]
                 system = 'android'

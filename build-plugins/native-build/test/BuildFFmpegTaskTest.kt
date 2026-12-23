@@ -1097,7 +1097,10 @@ class BuildFFmpegTaskTest {
         "--ranlib=/fake/llvm/bin/llvm-ar s",
         "--disable-stripping",
         "--host-cc=/usr/bin/clang",
-    ) + trailing + listOf(
+    ) + trailing + "--extra-cflags=-fstack-protector-strong" + listOf(
+        // The MinGW headers have no checked calls, and the protector is in a library of its own (#314).
+        if (targetOs == "linux") "--extra-cflags=-D_FORTIFY_SOURCE=2" else "--extra-libs=-l:libssp.a",
+    ) + listOf(
         // dav1d is MANDATORY since 2026-08-22; every recipe carries these three.
         "--enable-libdav1d", "--enable-decoder=libdav1d", "--pkg-config=pkg-config",
     ) + ENCODER_LIBRARY_ARGUMENTS + DESKTOP_VIDEO_ENCODER_ARGUMENTS + "--prefix=$installPrefix"
@@ -1130,6 +1133,8 @@ class BuildFFmpegTaskTest {
             "--enable-decoder=h264_mediacodec,hevc_mediacodec,av1_mediacodec,vp9_mediacodec,vp8_mediacodec",
             "--enable-zlib",
         ) + suffix + listOf(
+            // No checked calls: Kotlin/Native links against API 21, which lacks some of them (#314).
+            "--extra-cflags=-fstack-protector-strong",
             // dav1d is MANDATORY since 2026-08-22; every recipe carries these three.
             "--enable-libdav1d", "--enable-decoder=libdav1d", "--pkg-config=pkg-config",
         ) + ENCODER_LIBRARY_ARGUMENTS + "--prefix=$installPrefix"

@@ -61,6 +61,7 @@ open class BuildVpxTask : BuildStep() {
             ArchiveMembers.refuse(archive, "vp8", "libvpx carries VP8 code")
             ArchiveMembers.refuse(archive, "_dx_iface", "libvpx carries a decoder")
             check(install.resolve("include/vpx/vp8cx.h").isFile) { "make install produced no include/vpx/vp8cx.h under $install" }
+            ArchiveMembers.requireStackProtector(archive, target)
             BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()

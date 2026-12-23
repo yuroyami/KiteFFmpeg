@@ -669,6 +669,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   calls, as on Linux (#314). The NDK's compiler adds neither by itself.
 - Two builds of one FFmpeg recipe give the same libraries (#315). FFmpeg and libvpx held the random name of
   the folder they were built in, and `FFmpeg.buildConfiguration` showed it.
+- FFmpeg, dav1d, LAME and libvpx have a stack protector in the Linux, Android and Windows libraries (#314).
+  Decoding runs at most 0.5 percent more instructions.
 
 ## [0.8.0] - 2026-12-18
 

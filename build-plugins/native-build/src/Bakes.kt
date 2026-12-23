@@ -121,7 +121,7 @@ object Bakes {
         ) + desktopBundled(target) + hardwareStampValues(target) + dependencyRecords(repoRoot, target)
         return BakeStamp.inputs(
             task.name,
-            listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + floors(target) + bundled,
+            listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + target.hardeningFlags + floors(target) + bundled,
             ffmpegStampFiles(task),
         )
     }
@@ -171,7 +171,7 @@ object Bakes {
             outputDir.set(dependencyTree(repoRoot, target, "dav1d"))
         }
         val output = task.outputDir.get().asFile
-        val inputs = BakeStamp.inputs(task.name, listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + BuildDav1dTask.MESON_OPTIONS + floors(target))
+        val inputs = BakeStamp.inputs(task.name, listOf(target.dirName, task.sourceRef.get(), task.sourceCommit.get()) + BuildDav1dTask.MESON_OPTIONS + target.hardeningFlags + floors(target))
         bakeDependency(output, inputs, listOf("lib/libdav1d.a", "include/dav1d/dav1d.h"), "dav1d for ${target.dirName}") { build { task.run() } }
     }
 
@@ -191,7 +191,7 @@ object Bakes {
         val inputs = BakeStamp.inputs(
             task.name,
             listOf(target.dirName, BuildOpusTask.SOURCE.version, BuildOpusTask.SOURCE.sha256) +
-                BuildOpusTask.MESON_OPTIONS + BuildOpusTask.crossCArgs(target) + floors(target),
+                BuildOpusTask.MESON_OPTIONS + BuildOpusTask.crossCArgs(target) + target.hardeningFlags + floors(target),
         )
         val required = listOf("lib/libopus.a", "include/opus/opus.h", BuildOpusTask.LICENSE_FILE)
         bakeDependency(output, inputs, required, "libopus for ${target.dirName}") { build { task.run() } }
@@ -212,7 +212,7 @@ object Bakes {
         val output = task.outputDir.get().asFile
         val inputs = BakeStamp.inputs(
             task.name,
-            listOf(target.dirName, BuildLameTask.SOURCE.version, BuildLameTask.SOURCE.sha256, BuildLameTask.CFLAGS) +
+            listOf(target.dirName, BuildLameTask.SOURCE.version, BuildLameTask.SOURCE.sha256, BuildLameTask.cflags(target)) +
                 floors(target),
         )
         val required = listOf("lib/libmp3lame.a", "include/lame/lame.h", BuildLameTask.LICENSE_FILE)
@@ -243,7 +243,7 @@ object Bakes {
         val inputs = BakeStamp.inputs(
             task.name,
             listOf(target.dirName, BuildVpxTask.SOURCE.version, BuildVpxTask.SOURCE.sha256, BuildVpxTask.configureTarget(target)) +
-                BuildVpxTask.CONFIGURE_OPTIONS + floors(target) + VendoredTarball.STATIC_PKG_CONFIG,
+                BuildVpxTask.CONFIGURE_OPTIONS + target.hardeningFlags + floors(target) + VendoredTarball.STATIC_PKG_CONFIG,
         )
         val required = listOf("lib/libvpx.a", "include/vpx/vp8cx.h", BuildVpxTask.LICENSE_FILE, BuildVpxTask.PATENTS_FILE)
         bakeDependency(output, inputs, required, "libvpx for ${target.dirName}") { build { task.run() } }
@@ -263,7 +263,7 @@ object Bakes {
         }
         val inputs = BakeStamp.inputs(
             task.name,
-            listOf(target.dirName) + BuildAssChainTask.recordedSources() + BuildAssChainTask.recipe(target) + floors(target),
+            listOf(target.dirName) + BuildAssChainTask.recordedSources() + BuildAssChainTask.recipe(target) + target.hardeningFlags + floors(target),
             task.sourcePatches.files,
         )
         bakeDependency(task.outputDir.get().asFile, inputs, ASS_CHAIN_LIBS, "the libass chain of ${target.dirName}") {

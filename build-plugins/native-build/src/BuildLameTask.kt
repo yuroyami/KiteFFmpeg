@@ -34,13 +34,14 @@ open class BuildLameTask : BuildStep() {
             VendoredTarball.extract(tarball, source)
             val install = scratch.resolve("install")
             // The macOS floor rides the environment, as in the meson builds.
-            val env = BuildFFmpegTask.macosDeploymentEnv(target) + toolchainEnv(target) + ("CFLAGS" to CFLAGS)
+            val env = BuildFFmpegTask.macosDeploymentEnv(target) + toolchainEnv(target) + ("CFLAGS" to cflags(target))
             runIn("lame", source, configureArguments(source, install, target), env)
             runIn("lame", source, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
             runIn("lame", source, listOf("make", "install"), env)
 
             val archive = checkNotNull(installedArchive(install)) { "make install produced no lib/libmp3lame.a under $install" }
             check(install.resolve("include/lame/lame.h").isFile) { "make install produced no include/lame/lame.h under $install" }
+            ArchiveMembers.requireStackProtector(archive, target)
             BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
@@ -112,7 +113,7 @@ open class BuildLameTask : BuildStep() {
         const val LICENSE_FILE: String = "COPYING.lame"
 
         /** Optimised and without debug information, as the meson builds of the tree are. */
-        const val CFLAGS: String = "-O2 -DNDEBUG"
+        fun cflags(target: TargetTriple): String = (listOf("-O2", "-DNDEBUG") + target.hardeningFlags).joinToString(" ")
 
         /**
          * The static library that `make install` put under [install], or null. libtool names it
@@ -138,10 +139,8 @@ open class BuildLameTask : BuildStep() {
 
         /**
          * LAME's configure line for [target]: the library only, static and position independent.
-         * From 4.1 LAME adds fortified calls and a stack protector by default. Those call into a
-         * runtime library (`__memcpy_chk`, `__stack_chk_fail`) that the archive would then need
-         * from every consumer's link, and the konan MinGW sysroot has no libssp, so the build keeps
-         * the plain code of 3.100 with `--disable-hardening`, as FFmpeg's own build does (#302).
+         * `--disable-hardening` turns off the hardening flags that LAME picks by itself from 4.1 on (#302),
+         * because [cflags] carries the ones that every library of the tree gets (#314).
          */
         fun configureArguments(source: File, install: File, target: TargetTriple): List<String> = listOf(
             source.resolve("configure").absolutePath,
