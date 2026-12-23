@@ -1,0 +1,84 @@
+package io.github.yuroyami.kiteffmpeg
+
+/**
+ * The HDR10+ metadata of one frame (SMPTE ST 2094-40), which [Frame.hdr10Plus] reads (#512). It says how bright
+ * this scene is, where [HdrMetadata] describes the whole film, so a tone mapper can treat each scene alone.
+ *
+ * Light on the scale of the content goes from 0 to 1, where 1 is 10,000 candelas per square metre.
+ */
+public class Hdr10PlusMetadata(
+    /** The brightest that the display this metadata was made for can show, in candelas per square metre. */
+    public val targetDisplayLuminance: Double,
+    /** One to three parts of the picture. The first one is the whole picture. */
+    public val windows: List<Hdr10PlusWindow>,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || other is Hdr10PlusMetadata &&
+            targetDisplayLuminance == other.targetDisplayLuminance &&
+            windows == other.windows
+
+    override fun hashCode(): Int = 31 * targetDisplayLuminance.hashCode() + windows.hashCode()
+
+    override fun toString(): String = "Hdr10PlusMetadata(targetDisplayLuminance=$targetDisplayLuminance, windows=$windows)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        targetDisplayLuminance: Double = this.targetDisplayLuminance,
+        windows: List<Hdr10PlusWindow> = this.windows,
+    ): Hdr10PlusMetadata = Hdr10PlusMetadata(targetDisplayLuminance, windows)
+}
+
+/** One part of the picture and how bright it is. */
+public class Hdr10PlusWindow(
+    /** Where the part lies, or null for the whole picture. */
+    public val bounds: Hdr10PlusBounds?,
+    /** The highest red, green and blue of the part, each from 0 to 1. */
+    public val maxScl: List<Double>,
+    /** The average over the pixels of the highest of their three components, from 0 to 1. */
+    public val averageMaxRgb: Double,
+    /** How the highest component of a pixel is spread over the part, lowest percentage first. */
+    public val percentiles: List<Hdr10PlusPercentile>,
+    /** The curve that maps this part onto the target display, or null when the metadata gives none. */
+    public val toneCurve: Hdr10PlusToneCurve? = null,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || other is Hdr10PlusWindow &&
+            bounds == other.bounds &&
+            maxScl == other.maxScl &&
+            averageMaxRgb == other.averageMaxRgb &&
+            percentiles == other.percentiles &&
+            toneCurve == other.toneCurve
+
+    override fun hashCode(): Int {
+        var result = bounds.hashCode()
+        result = 31 * result + maxScl.hashCode()
+        result = 31 * result + averageMaxRgb.hashCode()
+        result = 31 * result + percentiles.hashCode()
+        result = 31 * result + toneCurve.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Hdr10PlusWindow(bounds=$bounds, maxScl=$maxScl, averageMaxRgb=$averageMaxRgb, percentiles=$percentiles, toneCurve=$toneCurve)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        bounds: Hdr10PlusBounds? = this.bounds,
+        maxScl: List<Double> = this.maxScl,
+        averageMaxRgb: Double = this.averageMaxRgb,
+        percentiles: List<Hdr10PlusPercentile> = this.percentiles,
+        toneCurve: Hdr10PlusToneCurve? = this.toneCurve,
+    ): Hdr10PlusWindow = Hdr10PlusWindow(bounds, maxScl, averageMaxRgb, percentiles, toneCurve)
+}
+
+/** The first and the last column and row of a part of the picture, in pixels. */
+public data class Hdr10PlusBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/** [percentage] percent of the pixels have no component above [value], which goes from 0 to 1. */
+public data class Hdr10PlusPercentile(val percentage: Int, val value: Double)
+
+/**
+ * A curve that is a line up to the knee and a Bezier curve after it. The knee and the anchors go from 0 to 1,
+ * where 1 is the brightest of the content across and of the target display upwards.
+ */
+public data class Hdr10PlusToneCurve(val kneeX: Double, val kneeY: Double, val anchors: List<Double>)

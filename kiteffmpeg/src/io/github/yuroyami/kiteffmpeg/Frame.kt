@@ -94,6 +94,15 @@ public expect class Frame : AutoCloseable {
     public fun dolbyVision(): DolbyVisionMetadata?
 
     /**
+     * The HDR10+ metadata of this video frame, or null when it carries none (#512). FFmpeg's HEVC, AV1 and
+     * VVC decoders attach it to each frame of a stream that has it, and VP9 gets it from the container.
+     *
+     * @throws FFmpegException if the metadata cannot be read
+     */
+    @Throws(FFmpegException::class)
+    public fun hdr10Plus(): Hdr10PlusMetadata?
+
+    /**
      * The whole Dolby Vision RPU of this video frame as FFmpeg's decoder parsed it: the reshaping
      * curves, the inverse quantization and the colour matrices, which [dolbyVision] leaves out.
      * See [DolbyVisionRpu].

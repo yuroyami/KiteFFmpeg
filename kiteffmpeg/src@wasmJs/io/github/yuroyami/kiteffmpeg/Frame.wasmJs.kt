@@ -224,6 +224,8 @@ public actual class Frame internal constructor(
         }
     }
 
+    public actual fun hdr10Plus(): Hdr10PlusMetadata? = TODO("declared, and not built yet")
+
     public actual fun dolbyVision(): DolbyVisionMetadata? {
         val m = module()
         val p = alive()

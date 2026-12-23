@@ -487,6 +487,10 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun dolbyVision(): DolbyVisionMetadata? = read { it.dolbyVision() }
 
+    /** The HDR10+ metadata of a video frame, or null when it carries none. See [Frame.hdr10Plus]. */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun hdr10Plus(): Hdr10PlusMetadata? = read { it.hdr10Plus() }
+
     /** The Dolby Vision RPU the frame carries, or null. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun dolbyVisionRpu(): DolbyVisionRpu? = read { it.dolbyVisionRpu() }

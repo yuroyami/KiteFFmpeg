@@ -235,6 +235,9 @@ public actual class Frame internal constructor(
     }
 
     @Throws(FFmpegException::class)
+    public actual fun hdr10Plus(): Hdr10PlusMetadata? = TODO("declared, and not built yet")
+
+    @Throws(FFmpegException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = withNative { frame ->
         memScoped {
             val ints = allocArray<IntVar>(DOLBY_VISION_INTS)

@@ -1218,6 +1218,7 @@ final class io.github.yuroyami.kiteffmpeg/AsyncFrame : io.github.yuroyami.kiteff
     final suspend fun dolbyVision(): io.github.yuroyami.kiteffmpeg/DolbyVisionMetadata? // io.github.yuroyami.kiteffmpeg/AsyncFrame.dolbyVision|dolbyVision(){}[0]
     final suspend fun dolbyVisionRpu(): io.github.yuroyami.kiteffmpeg/DolbyVisionRpu? // io.github.yuroyami.kiteffmpeg/AsyncFrame.dolbyVisionRpu|dolbyVisionRpu(){}[0]
     final suspend fun downloadFromHardware(): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncFrame.downloadFromHardware|downloadFromHardware(){}[0]
+    final suspend fun hdr10Plus(): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata? // io.github.yuroyami.kiteffmpeg/AsyncFrame.hdr10Plus|hdr10Plus(){}[0]
     final suspend fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AsyncFrame.planesByteCount|planesByteCount(){}[0]
 }
 
@@ -2201,6 +2202,7 @@ final class io.github.yuroyami.kiteffmpeg/Frame : kotlin/AutoCloseable { // io.g
     final fun downloadFromHardware(): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.downloadFromHardware|downloadFromHardware(){}[0]
     final fun encodeImage(io.github.yuroyami.kiteffmpeg/CodecId = ...): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Frame.encodeImage|encodeImage(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
     final fun encodeImage(io.github.yuroyami.kiteffmpeg/CodecId, io.github.yuroyami.kiteffmpeg/ImageOptions): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Frame.encodeImage|encodeImage(io.github.yuroyami.kiteffmpeg.CodecId;io.github.yuroyami.kiteffmpeg.ImageOptions){}[0]
+    final fun hdr10Plus(): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata? // io.github.yuroyami.kiteffmpeg/Frame.hdr10Plus|hdr10Plus(){}[0]
     final fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Frame.planesByteCount|planesByteCount(){}[0]
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/Frame.Companion|null[0]
@@ -2282,6 +2284,97 @@ final class io.github.yuroyami.kiteffmpeg/FrameInfo { // io.github.yuroyami.kite
         final const val NOPTS // io.github.yuroyami.kiteffmpeg/FrameInfo.Companion.NOPTS|{}NOPTS[0]
             final fun <get-NOPTS>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/FrameInfo.Companion.NOPTS.<get-NOPTS>|<get-NOPTS>(){}[0]
     }
+}
+
+final class io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds { // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val bottom // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.bottom|{}bottom[0]
+        final fun <get-bottom>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.bottom.<get-bottom>|<get-bottom>(){}[0]
+    final val left // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.left|{}left[0]
+        final fun <get-left>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.left.<get-left>|<get-left>(){}[0]
+    final val right // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.right|{}right[0]
+        final fun <get-right>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.right.<get-right>|<get-right>(){}[0]
+    final val top // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.top|{}top[0]
+        final fun <get-top>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.top.<get-top>|<get-top>(){}[0]
+
+    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata { // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata|null[0]
+    constructor <init>(kotlin/Double, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow>) // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.<init>|<init>(kotlin.Double;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Hdr10PlusWindow>){}[0]
+
+    final val targetDisplayLuminance // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.targetDisplayLuminance|{}targetDisplayLuminance[0]
+        final fun <get-targetDisplayLuminance>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.targetDisplayLuminance.<get-targetDisplayLuminance>|<get-targetDisplayLuminance>(){}[0]
+    final val windows // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.windows|{}windows[0]
+        final fun <get-windows>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow> // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.windows.<get-windows>|<get-windows>(){}[0]
+
+    final fun copy(kotlin/Double = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow> = ...): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.copy|copy(kotlin.Double;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Hdr10PlusWindow>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile { // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile|null[0]
+    constructor <init>(kotlin/Int, kotlin/Double) // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.<init>|<init>(kotlin.Int;kotlin.Double){}[0]
+
+    final val percentage // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.percentage|{}percentage[0]
+        final fun <get-percentage>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.percentage.<get-percentage>|<get-percentage>(){}[0]
+    final val value // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.value|{}value[0]
+        final fun <get-value>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.component1|component1(){}[0]
+    final fun component2(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.component2|component2(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Double = ...): io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.copy|copy(kotlin.Int;kotlin.Double){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve { // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve|null[0]
+    constructor <init>(kotlin/Double, kotlin/Double, kotlin.collections/List<kotlin/Double>) // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.<init>|<init>(kotlin.Double;kotlin.Double;kotlin.collections.List<kotlin.Double>){}[0]
+
+    final val anchors // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.anchors|{}anchors[0]
+        final fun <get-anchors>(): kotlin.collections/List<kotlin/Double> // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.anchors.<get-anchors>|<get-anchors>(){}[0]
+    final val kneeX // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.kneeX|{}kneeX[0]
+        final fun <get-kneeX>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.kneeX.<get-kneeX>|<get-kneeX>(){}[0]
+    final val kneeY // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.kneeY|{}kneeY[0]
+        final fun <get-kneeY>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.kneeY.<get-kneeY>|<get-kneeY>(){}[0]
+
+    final fun component1(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.component1|component1(){}[0]
+    final fun component2(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<kotlin/Double> // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.component3|component3(){}[0]
+    final fun copy(kotlin/Double = ..., kotlin/Double = ..., kotlin.collections/List<kotlin/Double> = ...): io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.copy|copy(kotlin.Double;kotlin.Double;kotlin.collections.List<kotlin.Double>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow { // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds?, kotlin.collections/List<kotlin/Double>, kotlin/Double, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile>, io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve? = ...) // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.<init>|<init>(io.github.yuroyami.kiteffmpeg.Hdr10PlusBounds?;kotlin.collections.List<kotlin.Double>;kotlin.Double;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Hdr10PlusPercentile>;io.github.yuroyami.kiteffmpeg.Hdr10PlusToneCurve?){}[0]
+
+    final val averageMaxRgb // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.averageMaxRgb|{}averageMaxRgb[0]
+        final fun <get-averageMaxRgb>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.averageMaxRgb.<get-averageMaxRgb>|<get-averageMaxRgb>(){}[0]
+    final val bounds // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.bounds|{}bounds[0]
+        final fun <get-bounds>(): io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds? // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.bounds.<get-bounds>|<get-bounds>(){}[0]
+    final val maxScl // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.maxScl|{}maxScl[0]
+        final fun <get-maxScl>(): kotlin.collections/List<kotlin/Double> // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.maxScl.<get-maxScl>|<get-maxScl>(){}[0]
+    final val percentiles // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.percentiles|{}percentiles[0]
+        final fun <get-percentiles>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile> // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.percentiles.<get-percentiles>|<get-percentiles>(){}[0]
+    final val toneCurve // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.toneCurve|{}toneCurve[0]
+        final fun <get-toneCurve>(): io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve? // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.toneCurve.<get-toneCurve>|<get-toneCurve>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteffmpeg/Hdr10PlusBounds? = ..., kotlin.collections/List<kotlin/Double> = ..., kotlin/Double = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Hdr10PlusPercentile> = ..., io.github.yuroyami.kiteffmpeg/Hdr10PlusToneCurve? = ...): io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.copy|copy(io.github.yuroyami.kiteffmpeg.Hdr10PlusBounds?;kotlin.collections.List<kotlin.Double>;kotlin.Double;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Hdr10PlusPercentile>;io.github.yuroyami.kiteffmpeg.Hdr10PlusToneCurve?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Hdr10PlusWindow.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/HdrMetadata { // io.github.yuroyami.kiteffmpeg/HdrMetadata|null[0]
