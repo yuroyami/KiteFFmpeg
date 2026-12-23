@@ -60,6 +60,11 @@ public expect object Remuxer {
      *                        of the input, in the caller's own coroutine context. The calls come
      *                        after the copy, before this function returns, and none comes when the
      *                        remux fails.
+     * @param format the output container, such as `mp4`. Null takes it from the extension of
+     *               [output], so a name such as `movie.mp4.part` needs it.
+     * @param outputOptions muxer options, as [MediaSink.open] takes them. `"movflags" to
+     *                      "+faststart"` puts the index of an MP4 at its front, so a web page plays
+     *                      it before the whole file has arrived.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls.
      * @param onProgress invoked every ~100 packets with the running packet count, in the caller's
@@ -78,6 +83,8 @@ public expect object Remuxer {
         endMicros: Long = Long.MAX_VALUE,
         metadata: Map<String, String> = emptyMap(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        format: String? = null,
+        outputOptions: Map<String, String> = emptyMap(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((packetsWritten: Long) -> Unit)? = null,
     )
@@ -112,6 +119,8 @@ public expect object Remuxer {
         endMicros: Long = Long.MAX_VALUE,
         metadata: Map<String, String> = emptyMap(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        format: String? = null,
+        outputOptions: Map<String, String> = emptyMap(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((packetsWritten: Long) -> Unit)? = null,
     )

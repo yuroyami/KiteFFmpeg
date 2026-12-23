@@ -16,6 +16,8 @@ public actual object Remuxer {
         endMicros: Long,
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remuxEnds(inputAt(input, emptyMap()), outputAt(output), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
@@ -31,7 +33,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
+    ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress)
 
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(
@@ -43,6 +45,8 @@ public actual object Remuxer {
         endMicros: Long,
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remuxEnds(inputAt(input, inputOptions), outputAt(output), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
@@ -59,7 +63,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
+    ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress)
 
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(

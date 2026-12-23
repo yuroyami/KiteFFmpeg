@@ -11,6 +11,8 @@ public actual object Remuxer {
         endMicros: Long,
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
@@ -36,6 +38,8 @@ public actual object Remuxer {
         endMicros: Long,
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")

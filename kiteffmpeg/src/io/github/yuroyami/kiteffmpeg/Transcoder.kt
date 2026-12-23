@@ -24,6 +24,12 @@ public class TranscodeProgress(
      * encoder named in the spec, it says which encoder of the platform's list opened (#218).
      */
     public val videoEncoder: EncoderId? = null,
+    /**
+     * How many damaged packets and frames of the input were skipped so far, under
+     * [CorruptData.Skip]. The last report always arrives, so it holds the number of the whole
+     * transcode. Zero says that every picture and sample that FFmpeg read is in the output.
+     */
+    public val corruptDataSkipped: Long = 0L,
 ) {
     @Deprecated("Kept for callers compiled before videoFramePath existed.", level = DeprecationLevel.HIDDEN)
     public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?) :
@@ -33,6 +39,10 @@ public class TranscodeProgress(
     public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?, videoFramePath: VideoFramePath) :
         this(framesEncoded, outputMicros, percent, videoFramePath, null)
 
+    @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?, videoFramePath: VideoFramePath, videoEncoder: EncoderId?) :
+        this(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, 0L)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is TranscodeProgress) return false
@@ -40,7 +50,8 @@ public class TranscodeProgress(
             outputMicros == other.outputMicros &&
             percent == other.percent &&
             videoFramePath == other.videoFramePath &&
-            videoEncoder == other.videoEncoder
+            videoEncoder == other.videoEncoder &&
+            corruptDataSkipped == other.corruptDataSkipped
     }
 
     override fun hashCode(): Int {
@@ -49,12 +60,13 @@ public class TranscodeProgress(
         result = 31 * result + percent.hashCode()
         result = 31 * result + videoFramePath.hashCode()
         result = 31 * result + videoEncoder.hashCode()
+        result = 31 * result + corruptDataSkipped.hashCode()
         return result
     }
 
     override fun toString(): String =
         "TranscodeProgress(framesEncoded=$framesEncoded, outputMicros=$outputMicros, percent=$percent, " +
-            "videoFramePath=$videoFramePath, videoEncoder=$videoEncoder)"
+            "videoFramePath=$videoFramePath, videoEncoder=$videoEncoder, corruptDataSkipped=$corruptDataSkipped)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -63,7 +75,17 @@ public class TranscodeProgress(
         percent: Double? = this.percent,
         videoFramePath: VideoFramePath = this.videoFramePath,
         videoEncoder: EncoderId? = this.videoEncoder,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder)
+        corruptDataSkipped: Long = this.corruptDataSkipped,
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
+
+    @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        framesEncoded: Long = this.framesEncoded,
+        outputMicros: Long = this.outputMicros,
+        percent: Double? = this.percent,
+        videoFramePath: VideoFramePath = this.videoFramePath,
+        videoEncoder: EncoderId? = this.videoEncoder,
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
 
     @Deprecated("Kept for callers compiled before videoEncoder existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -71,14 +93,14 @@ public class TranscodeProgress(
         outputMicros: Long = this.outputMicros,
         percent: Double? = this.percent,
         videoFramePath: VideoFramePath = this.videoFramePath,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder)
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
 
     @Deprecated("Kept for callers compiled before videoFramePath existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
         framesEncoded: Long = this.framesEncoded,
         outputMicros: Long = this.outputMicros,
         percent: Double? = this.percent,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder)
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
 }
 
 /**
@@ -170,6 +192,26 @@ public expect object Transcoder {
      * @param videoDecoding [VideoDecoding.Hardware] decodes the input video on the platform's
      *                      hardware decoder, where one takes the stream, and falls back to
      *                      software otherwise. The default decodes on the CPU (#273).
+     * @param streamIndices the input streams to write, by [StreamInfo.index], as in
+     *                      [Remuxer.remux]. Null writes the video that [MediaSource.primaryVideo]
+     *                      picks, the one sound track that [MediaSource.primaryAudio] picks, and
+     *                      every subtitle: a second language, a second camera and the fonts
+     *                      attached to a film are then left out. With several sound tracks named,
+     *                      each gets its own encoder with [audioSpec], or its own copy. A cover
+     *                      picture, an attachment or a data track is copied. The video is always
+     *                      the first stream of the output, and the others follow by kind. A stream
+     *                      that no other parameter says how to write, or a second video, is refused
+     *                      with [FFmpegError.InvalidArgument].
+     * @param corruptData what happens to input that does not decode. [CorruptData.Skip] leaves it
+     *                    out and counts it in [TranscodeProgress.corruptDataSkipped]. With
+     *                    [CorruptData.Fail] the first damage ends the transcode with
+     *                    [FFmpegError.InvalidData]. Under either, an encoded stream of which nothing
+     *                    decodes ends it with that error.
+     * @param format the output container, such as `mp4`. Null takes it from the extension of
+     *               [output], so a name such as `movie.mp4.part` needs it.
+     * @param outputOptions muxer options, as [MediaSink.open] takes them. `"movflags" to
+     *                      "+faststart"` puts the index of an MP4 at its front, so a web page plays
+     *                      it before the whole file has arrived.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls. Pass your own to choose the threads, for example
      *                   `Dispatchers.IO.limitedParallelism(2)` to cap how many transcodes run
@@ -183,6 +225,31 @@ public expect object Transcoder {
      *         filter, or a decode, filter, encode or write fails. Swift and Objective-C receive it
      *         as an error.
      */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun transcode(
+        input: String,
+        output: String,
+        spec: VideoEncoderSpec? = null,
+        videoFilter: String? = null,
+        videoCopy: Boolean = false,
+        audioSpec: AudioEncoderSpec? = null,
+        audioFilter: String? = null,
+        audioCopy: Boolean = false,
+        subtitleCopy: Boolean = false,
+        subtitleCodec: CodecId? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        videoDecoding: VideoDecoding = VideoDecoding.Software,
+        streamIndices: List<Int>? = null,
+        corruptData: CorruptData = CorruptData.Skip,
+        format: String? = null,
+        outputOptions: Map<String, String> = emptyMap(),
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun transcode(
         input: String,
@@ -250,6 +317,32 @@ public expect object Transcoder {
         endMicros: Long = Long.MAX_VALUE,
         metadata: Map<String, String> = emptyMap(),
         videoDecoding: VideoDecoding = VideoDecoding.Software,
+        streamIndices: List<Int>? = null,
+        corruptData: CorruptData = CorruptData.Skip,
+        format: String? = null,
+        outputOptions: Map<String, String> = emptyMap(),
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun transcode(
+        input: String,
+        inputOptions: Map<String, String>,
+        output: String,
+        spec: VideoEncoderSpec? = null,
+        videoFilter: String? = null,
+        videoCopy: Boolean = false,
+        audioSpec: AudioEncoderSpec? = null,
+        audioFilter: String? = null,
+        audioCopy: Boolean = false,
+        subtitleCopy: Boolean = false,
+        subtitleCodec: CodecId? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        videoDecoding: VideoDecoding = VideoDecoding.Software,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -290,6 +383,31 @@ public expect object Transcoder {
      *                      `frag_keyframe+empty_moov`.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun transcode(
+        input: () -> MediaByteSource,
+        output: MediaByteSink,
+        format: String,
+        outputOptions: Map<String, String> = emptyMap(),
+        spec: VideoEncoderSpec? = null,
+        videoFilter: String? = null,
+        videoCopy: Boolean = false,
+        audioSpec: AudioEncoderSpec? = null,
+        audioFilter: String? = null,
+        audioCopy: Boolean = false,
+        subtitleCopy: Boolean = false,
+        subtitleCodec: CodecId? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        videoDecoding: VideoDecoding = VideoDecoding.Software,
+        streamIndices: List<Int>? = null,
+        corruptData: CorruptData = CorruptData.Skip,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun transcode(
         input: () -> MediaByteSource,

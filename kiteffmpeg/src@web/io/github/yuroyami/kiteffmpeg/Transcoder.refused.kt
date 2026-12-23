@@ -18,9 +18,33 @@ public actual object Transcoder {
         endMicros: Long,
         metadata: Map<String, String>,
         videoDecoding: VideoDecoding,
+        streamIndices: List<Int>?,
+        corruptData: CorruptData,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun transcode(
+        input: String,
+        output: String,
+        spec: VideoEncoderSpec?,
+        videoFilter: String?,
+        videoCopy: Boolean,
+        audioSpec: AudioEncoderSpec?,
+        audioFilter: String?,
+        audioCopy: Boolean,
+        subtitleCopy: Boolean,
+        subtitleCodec: CodecId?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        videoDecoding: VideoDecoding,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): Unit = transcode(input = input, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun transcode(
@@ -57,9 +81,34 @@ public actual object Transcoder {
         endMicros: Long,
         metadata: Map<String, String>,
         videoDecoding: VideoDecoding,
+        streamIndices: List<Int>?,
+        corruptData: CorruptData,
+        format: String?,
+        outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun transcode(
+        input: String,
+        inputOptions: Map<String, String>,
+        output: String,
+        spec: VideoEncoderSpec?,
+        videoFilter: String?,
+        videoCopy: Boolean,
+        audioSpec: AudioEncoderSpec?,
+        audioFilter: String?,
+        audioCopy: Boolean,
+        subtitleCopy: Boolean,
+        subtitleCodec: CodecId?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        videoDecoding: VideoDecoding,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): Unit = transcode(input = input, inputOptions = inputOptions, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun transcode(
@@ -98,9 +147,33 @@ public actual object Transcoder {
         endMicros: Long,
         metadata: Map<String, String>,
         videoDecoding: VideoDecoding,
+        streamIndices: List<Int>?,
+        corruptData: CorruptData,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
+
+    @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun transcode(
+        input: () -> MediaByteSource,
+        output: MediaByteSink,
+        format: String,
+        outputOptions: Map<String, String>,
+        spec: VideoEncoderSpec?,
+        videoFilter: String?,
+        videoCopy: Boolean,
+        audioSpec: AudioEncoderSpec?,
+        audioFilter: String?,
+        audioCopy: Boolean,
+        subtitleCopy: Boolean,
+        subtitleCodec: CodecId?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        videoDecoding: VideoDecoding,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): Unit = transcode(input = input, output = output, format = format, outputOptions = outputOptions, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun transcode(
