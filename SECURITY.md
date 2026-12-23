@@ -45,13 +45,14 @@ tags, or from release tarballs pinned by SHA-256:
 | libopus | `1.6.1` (`BuildOpusTask.kt`) | every published artifact except the web jars |
 | LAME | `4.1` (`BuildLameTask.kt`) | every published artifact except the web jars |
 | libvpx | `1.17.0` (`BuildVpxTask.kt`) | the macOS, Linux and Windows klibs and the native libraries in the desktop JVM jars |
+| zlib | `1.4` (`BuildZlibTask.kt`) | the `mingwX64` klib and the native library in the Windows JVM jar. The other targets take the zlib of the system |
 | libass | `0.17.5` (`BuildAssChainTask.kt`) | the `ass-chain-<target>.zip` release assets, which KitePlayer's `kiteplayer-libass` module embeds |
 | FreeType | `VER-2-15-0` (`BuildAssChainTask.kt`) | the same assets |
 | HarfBuzz | `15.2.0` (`BuildAssChainTask.kt`) | the same assets |
 | FriBidi | `v1.0.18` (`BuildAssChainTask.kt`) | the same assets |
 
-Three more libraries come from the toolchain sysroots, not from a pin of this repository: zlib 1.2.11
-and GNU libiconv 1.16 in the Windows builds, and the compiler-rt helpers in the `androidNativeArm64`
+Three more libraries come from the toolchain sysroots, not from a pin of this repository: GNU libiconv
+1.16 and the libssp of GCC in the Windows builds, and the compiler-rt helpers in the `androidNativeArm64`
 klib. They move with the Kotlin and Android NDK versions. [Licensing](docs/licensing.md) lists
 where each one is.
 
@@ -81,7 +82,7 @@ Feature work waits until that release is out. When the code is not in the build 
 reached, the fix goes in with the next regular release, and the advisory says why.
 
 The weekly workflow `upstream-pins.yml` runs `scripts/check-upstream-pins.sh`, which also runs on
-your machine. For each library named above, with zlib and GNU libiconv, it reports three things:
+your machine. For each library named above, with GNU libiconv, it reports three things:
 
 - a release that is newer than the pin
 - each commit on the release branch of FFmpeg, libvpx and the other libraries that have one, after the

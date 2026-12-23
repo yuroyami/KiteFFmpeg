@@ -135,7 +135,7 @@ object Bakes {
             BakeStamp.recordDigest(dependencyTree(repoRoot, target, name))?.let { "$name-tree=$it" }
         }
 
-    private val DEPENDENCY_TREES = listOf("dav1d", "opus", "lame", "vpx")
+    private val DEPENDENCY_TREES = listOf("dav1d", "opus", "lame", "vpx", "zlib")
 
     private fun dependencyTree(repoRoot: File, target: TargetTriple, name: String): File =
         repoRoot.resolve("native-libs/deps/${target.dirName}/$name")
@@ -220,11 +220,13 @@ object Bakes {
     }
 
     /**
-     * The libvpx release that the tree of [target] bundles, as the bake input record names it. Empty
+     * The libvpx release that the tree of [target] bundles, and the zlib release of the Windows tree,
+     * as the bake input record names them. Empty
      * for a tree that is not a desktop one, so the stamps of those trees keep their old inputs.
      */
     fun desktopBundled(target: TargetTriple): List<String> =
-        if (target.isDesktop) listOf("vpx=${BuildVpxTask.SOURCE.version}@${BuildVpxTask.SOURCE.sha256}") else emptyList()
+        (if (target.isDesktop) listOf("vpx=${BuildVpxTask.SOURCE.version}@${BuildVpxTask.SOURCE.sha256}") else emptyList()) +
+            (if (target in BuildZlibTask.SUPPORTED_TARGETS) listOf("zlib=${BuildZlibTask.SOURCE.version}@${BuildZlibTask.SOURCE.sha256}") else emptyList())
 
     /** Bakes libvpx, with the VP9 encoder only, for a desktop [target] into `native-libs/deps/<target>/vpx` (#219). */
     fun vpx(repoRoot: File, target: TargetTriple, kotlinVersion: String = KOTLIN_VERSION) =
@@ -247,6 +249,27 @@ object Bakes {
         )
         val required = listOf("lib/libvpx.a", "include/vpx/vp8cx.h", BuildVpxTask.LICENSE_FILE, BuildVpxTask.PATENTS_FILE)
         bakeDependency(output, inputs, required, "libvpx for ${target.dirName}") { build { task.run() } }
+    }
+
+    /** Bakes zlib for Windows into `native-libs/deps/mingw-x64/zlib` (#317). */
+    fun zlib(repoRoot: File, target: TargetTriple, kotlinVersion: String = KOTLIN_VERSION) =
+        zlib(repoRoot, target, buildStep(target, kotlinVersion))
+
+    /** Bakes zlib for a [target] whose system has none, with [build] as the step that builds it. */
+    internal fun zlib(repoRoot: File, target: TargetTriple, build: (run: () -> Unit) -> Unit) {
+        if (target !in BuildZlibTask.SUPPORTED_TARGETS) return
+        val task = BuildZlibTask().apply {
+            name = "buildZlibFor${target.commandSuffix}"
+            this.target.set(target)
+            sourceTarball.set(repoRoot.resolve("vendor/zlib/${BuildZlibTask.SOURCE.fileName}"))
+            outputDir.set(dependencyTree(repoRoot, target, "zlib"))
+        }
+        val inputs = BakeStamp.inputs(
+            task.name,
+            listOf(target.dirName, BuildZlibTask.SOURCE.version, BuildZlibTask.SOURCE.sha256, BuildZlibTask.CFLAGS) + target.hardeningFlags,
+        )
+        val required = listOf("lib/libz.a", "include/zlib.h", "lib/pkgconfig/zlib.pc", BuildZlibTask.LICENSE_FILE)
+        bakeDependency(task.outputDir.get().asFile, inputs, required, "zlib for ${target.dirName}") { build { task.run() } }
     }
 
     fun assChain(repoRoot: File, target: TargetTriple, kotlinVersion: String = KOTLIN_VERSION) =

@@ -29,7 +29,8 @@
 #     headers that FFmpeg's NVDEC, NVENC and VAAPI code compiles against (#217, #218), copied the
 #     same way,
 #   - on the Windows tree, COPYING.nv-codec-headers and COPYING.amf-headers, the MIT notices of the
-#     headers that FFmpeg's NVENC and AMF encoders compile against (#218), copied the same way,
+#     headers that FFmpeg's NVENC and AMF encoders compile against (#218), and COPYING.zlib, the
+#     licence of the zlib in that tree (#317), copied the same way,
 #   - a generated BUILD-INFO.txt (tag, commit, configure line, the libraries outside FFmpeg
 #     that configure enabled, build date, target, license profile, source-code URL),
 #   - BAKE-INPUTS.txt, the record of the bake: every release and patch the tree was built from.
@@ -142,6 +143,8 @@ esac
 if [ "${windows}" = 1 ]; then
   nv_release="$(bundled_release nv-codec-headers)"
   amf_release="$(bundled_release amf-headers)"
+  # The Windows tree carries its own zlib, because Windows has none (#317).
+  zlib_release="$(bundled_release zlib)"
 fi
 
 # --- stage the license texts + build info ---------------------------------------------------
@@ -178,7 +181,7 @@ if [ "${linux}" = 1 ]; then
   bundled_legal+=(COPYING.nv-codec-headers COPYING.libva)
 fi
 if [ "${windows}" = 1 ]; then
-  bundled_legal+=(COPYING.nv-codec-headers COPYING.amf-headers)
+  bundled_legal+=(COPYING.nv-codec-headers COPYING.amf-headers COPYING.zlib)
 fi
 for bundled in "${bundled_legal[@]}"; do
   if [ ! -f "${src}/lib/kiteffmpeg/${bundled}" ]; then
@@ -214,6 +217,7 @@ $(if [ "${linux}" = 1 ]; then
   echo "libva headers:    ${libva_release%@*} (libva-${libva_release%@*}.tar.bz2, SHA-256 ${libva_release#*@})"
 fi)$(if [ "${windows}" = 1 ]; then
   echo "nv-codec-headers: ${nv_release%@*} (nv-codec-headers-${nv_release%@*}.tar.gz, SHA-256 ${nv_release#*@})"
+  echo "zlib:             ${zlib_release%@*} (zlib-${zlib_release%@*}.tar.gz, SHA-256 ${zlib_release#*@})"
   echo "AMF headers:      ${amf_release%@*} (AMF-headers-v${amf_release%@*}.tar.gz, SHA-256 ${amf_release#*@})"
 fi)
 
@@ -263,6 +267,7 @@ if [ "${windows}" = 1 ]; then
 NVENC and AMF compile against the nv-codec-headers and AMF headers named above, both MIT
 (COPYING.nv-codec-headers and COPYING.amf-headers). No NVIDIA, AMD or Media Foundation library
 is linked. FFmpeg opens nvEncodeAPI64.dll, amfrt64.dll and mfplat.dll at run time.
+lib/libz.a is the zlib release named above, under the zlib licence (COPYING.zlib).
 EOF
 fi
 
@@ -286,6 +291,16 @@ for archive in libkiteffmpeg_va; do
   fi
   if [ "${linux}" = 0 ] && [ -f "${src}/lib/${archive}.a" ]; then
     echo "::error::${src}/lib/${archive}.a is in a ${triple} tree; only the Linux trees carry it" >&2
+    exit 1
+  fi
+done
+for archive in libz; do
+  if [ "${windows}" = 1 ] && [ ! -f "${src}/lib/${archive}.a" ]; then
+    echo "::error::${src}/lib/${archive}.a is missing; the Windows tree carries it (bake the tree again)" >&2
+    exit 1
+  fi
+  if [ "${windows}" = 0 ] && [ -f "${src}/lib/${archive}.a" ]; then
+    echo "::error::${src}/lib/${archive}.a is in a ${triple} tree; only the Windows tree carries it" >&2
     exit 1
   fi
 done

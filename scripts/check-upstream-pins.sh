@@ -2,10 +2,9 @@
 # Compares each pinned native library with the newest release tag of its upstream repository.
 #
 # The pins come from the build recipes: FFmpeg and dav1d from their DEFAULT_SOURCE_REF, libopus,
-# LAME, libvpx and the header packages from the version of their PinnedTarball, the libass chain from
-# BuildAssChainTask.SOURCES. zlib and GNU libiconv come into the Windows library from the toolchain of
-# Kotlin/Native, and native-sbom.sh names their versions. The
-# script prints a Markdown table with one row per library. LAME has no git repository, so its
+# LAME, libvpx, zlib and the header packages from the version of their PinnedTarball, the libass chain
+# from BuildAssChainTask.SOURCES. GNU libiconv comes into the Windows library from the toolchain of
+# Kotlin/Native, and native-sbom.sh names its version. The script prints a Markdown table with one row per library. LAME has no git repository, so its
 # releases are the version folders of its SourceForge file list, read from the RSS feed.
 #
 # Below the table, scripts/upstream-news.py lists the commits on the release branch of a library after
@@ -60,10 +59,11 @@ pins() {
     nv=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/NvCodecHeaders.kt")
     amf=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/AmfHeaders.kt")
     va=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/LibvaHeaders.kt")
-    zlib=$(sed -n 's/^WINDOWS_ZLIB="\([^"]*\)"$/\1/p' "$root/scripts/native-sbom.sh")
+    zlib=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/BuildZlibTask.kt")
     iconv=$(sed -n 's/^WINDOWS_LIBICONV="\([^"]*\)"$/\1/p' "$root/scripts/native-sbom.sh")
     [ -n "$nv" ] && [ -n "$amf" ] && [ -n "$va" ] || error "a header package has no PinnedTarball version"
-    [ -n "$zlib" ] && [ -n "$iconv" ] || error "native-sbom.sh names no zlib or libiconv version"
+    [ -n "$zlib" ] || error "BuildZlibTask.kt holds no PinnedTarball version"
+    [ -n "$iconv" ] || error "native-sbom.sh names no libiconv version"
     printf 'nv-codec-headers\thttps://github.com/FFmpeg/nv-codec-headers.git\tn%s\n' "$nv"
     printf 'AMF\thttps://github.com/GPUOpen-LibrariesAndSDKs/AMF.git\tv%s\n' "$amf"
     printf 'libva\thttps://github.com/intel/libva.git\t%s\n' "$va"

@@ -30,14 +30,14 @@ class FFmpegInteropTest {
     }
 
     /**
-     * zlib and iconv are named by their static archives. A plain `-lz -liconv` takes the import
-     * libraries beside them, and every app then needs zlib1.dll and libiconv-2.dll (#186).
+     * iconv and libssp are named by their static archives. A plain `-liconv` takes the import library
+     * beside it, and every app then needs libiconv-2.dll (#186). zlib is not named: the tree carries it.
      */
     @Test
-    fun theWindowsLinkTakesZlibAndIconvFromTheirStaticArchives() {
+    fun theWindowsLinkTakesIconvAndLibsspFromTheirStaticArchives() {
         assertEquals(
             listOf(
-                "-l:libz.a", "-l:libiconv.a", "-l:libssp.a",
+                "-l:libiconv.a", "-l:libssp.a",
                 "-lws2_32", "-lbcrypt", "-lsecur32", "-lmfplat", "-lole32", "-lstrmiids", "-lmfuuid", "-luuid",
             ),
             FFmpegInterop.linkerFlags(shipped, "mingw"),

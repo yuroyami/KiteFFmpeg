@@ -258,7 +258,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dMacosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusMacosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameMacosArm64.action.outputDir}
-      videoEncoderTrees:
+      extraTrees:
         - ${tasks.bakeVpxMacosArm64.action.outputDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/macos-arm64
 
@@ -305,7 +305,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dMacosX64.action.outputDir}
       opusTree: ${tasks.bakeOpusMacosX64.action.outputDir}
       lameTree: ${tasks.bakeLameMacosX64.action.outputDir}
-      videoEncoderTrees:
+      extraTrees:
         - ${tasks.bakeVpxMacosX64.action.outputDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/macos-x64
 
@@ -345,7 +345,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dIosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameIosArm64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/ios-arm64
 
   bakeAssChainIosArm64:
@@ -384,7 +384,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dIosSimulatorArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosSimulatorArm64.action.outputDir}
       lameTree: ${tasks.bakeLameIosSimulatorArm64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/ios-simulator-arm64
 
   bakeAssChainIosSimulatorArm64:
@@ -423,7 +423,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dIosX64.action.outputDir}
       opusTree: ${tasks.bakeOpusIosX64.action.outputDir}
       lameTree: ${tasks.bakeLameIosX64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/ios-x64
 
   bakeAssChainIosX64:
@@ -462,7 +462,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dTvosArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusTvosArm64.action.outputDir}
       lameTree: ${tasks.bakeLameTvosArm64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/tvos-arm64
 
   bakeAssChainTvosArm64:
@@ -501,7 +501,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dTvosSimulatorArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusTvosSimulatorArm64.action.outputDir}
       lameTree: ${tasks.bakeLameTvosSimulatorArm64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/tvos-simulator-arm64
 
   bakeAssChainTvosSimulatorArm64:
@@ -547,7 +547,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dLinuxX64.action.outputDir}
       opusTree: ${tasks.bakeOpusLinuxX64.action.outputDir}
       lameTree: ${tasks.bakeLameLinuxX64.action.outputDir}
-      videoEncoderTrees:
+      extraTrees:
         - ${tasks.bakeVpxLinuxX64.action.outputDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/linux-x64
 
@@ -594,7 +594,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dLinuxArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusLinuxArm64.action.outputDir}
       lameTree: ${tasks.bakeLameLinuxArm64.action.outputDir}
-      videoEncoderTrees:
+      extraTrees:
         - ${tasks.bakeVpxLinuxArm64.action.outputDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/linux-arm64
 
@@ -633,6 +633,13 @@ tasks:
       kotlinVersion: ${module.settings.kotlin.version}
       outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/vpx
 
+  bakeZlibMingwX64:
+    action: !io.github.yuroyami.kiteffmpeg.plugin.bakeZlib
+      target: MingwX64
+      repoRoot: ${project.rootDir}
+      kotlinVersion: ${module.settings.kotlin.version}
+      outputDir: ${project.rootDir}/native-libs/deps/mingw-x64/zlib
+
   bakeFFmpegMingwX64:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpeg
       target: MingwX64
@@ -641,8 +648,9 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dMingwX64.action.outputDir}
       opusTree: ${tasks.bakeOpusMingwX64.action.outputDir}
       lameTree: ${tasks.bakeLameMingwX64.action.outputDir}
-      videoEncoderTrees:
+      extraTrees:
         - ${tasks.bakeVpxMingwX64.action.outputDir}
+        - ${tasks.bakeZlibMingwX64.action.outputDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/mingw-x64
 
   bakeAssChainMingwX64:
@@ -681,7 +689,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dAndroidArm64.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidArm64.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidArm64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/android-arm64
 
   bakeAssChainAndroidArm64:
@@ -720,7 +728,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dAndroidArm32.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidArm32.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidArm32.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/android-arm32
 
   bakeAssChainAndroidArm32:
@@ -759,7 +767,7 @@ tasks:
       dav1dTree: ${tasks.bakeDav1dAndroidX64.action.outputDir}
       opusTree: ${tasks.bakeOpusAndroidX64.action.outputDir}
       lameTree: ${tasks.bakeLameAndroidX64.action.outputDir}
-      videoEncoderTrees: []
+      extraTrees: []
       outputDir: ${project.rootDir}/native-libs/lgpl/android-x64
 
   bakeAssChainAndroidX64:
@@ -1019,6 +1027,8 @@ commands:
     performedBy: bakeLameMingwX64
   - name: buildVpxForMingwX64
     performedBy: bakeVpxMingwX64
+  - name: buildZlibForMingwX64
+    performedBy: bakeZlibMingwX64
   - name: buildFFmpegForMingwX64
     performedBy: bakeFFmpegMingwX64
   - name: buildAssChainForMingwX64

@@ -44,9 +44,16 @@ fun bakeVpx(target: String, repoRoot: String, kotlinVersion: String, @Output out
     expectTree(outputDir)
 }
 
+/** Bakes zlib into `native-libs/deps/<target>/zlib`, for Windows, which has none in its system. */
+@TaskAction(ExecutionAvoidance.Disabled)
+fun bakeZlib(target: String, repoRoot: String, kotlinVersion: String, @Output outputDir: Path) {
+    Bakes.zlib(File(repoRoot), triple(target), kotlinVersion)
+    expectTree(outputDir)
+}
+
 /**
  * Bakes the LGPL FFmpeg of one target into `native-libs/lgpl/<target>`. dav1d, libopus and LAME come
- * first, and on the desktop libvpx, whose folder [videoEncoderTrees] lists.
+ * first, and on the desktop libvpx and for Windows zlib, whose folders [extraTrees] lists.
  */
 @TaskAction(ExecutionAvoidance.Disabled)
 fun bakeFFmpeg(
@@ -56,7 +63,7 @@ fun bakeFFmpeg(
     @Input dav1dTree: Path,
     @Input opusTree: Path,
     @Input lameTree: Path,
-    @Input videoEncoderTrees: List<Path>,
+    @Input extraTrees: List<Path>,
     @Output outputDir: Path,
 ) {
     Bakes.ffmpeg(File(repoRoot), triple(target), kotlinVersion = kotlinVersion)

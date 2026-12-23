@@ -10,8 +10,8 @@
 # also embed the libopus encoder and the LAME MP3 encoder. The desktop ones (macOS, Linux and Windows)
 # also embed the libvpx VP9 encoder. The Linux ones compile NVDEC, NVENC and VAAPI against the
 # nv-codec-headers and libva headers, and embed KiteFFmpeg's libva loader. The Windows one compiles
-# NVENC and AMF against the nv-codec-headers and AMF headers, and its JNI library holds the zlib and
-# GNU libiconv of Kotlin/Native's MSYS2 sysroot. All but the web jars come from the prebuilt
+# NVENC and AMF against the nv-codec-headers and AMF headers, embeds zlib, and its JNI library holds
+# the GNU libiconv and the libssp of Kotlin/Native's MSYS2 sysroot. All but the web jars come from the prebuilt
 # archives on this repository's FFmpeg release, one archive for each target. For each archive the document
 # records its download location and its SHA-256 digest. For each library it records the version,
 # the source (a repository and tag, or a release tarball and its digest) and the licence. For FFmpeg it also records each patch that the archives say was applied. For each
@@ -43,12 +43,14 @@
 #     target that holds the loader,
 #   - a Windows archive whose nv-codec-headers or AMF headers are not the tarballs that
 #     NvCodecHeaders or AmfHeaders pins,
+#   - a Windows archive whose zlib is not the tarball BuildZlibTask pins, and an archive of another
+#     target that holds zlib,
 #   - archives that disagree on the FFmpeg commit, the dav1d, libopus or LAME version or the patches,
 #   - a patch that native/patches/ffmpeg does not hold at the same digest, because NOTICE promises
 #     every patch in this repository,
 #   - a web jar built from another FFmpeg version, commit or set of patches than the archives, with
 #     no recorded emscripten version, or with no record of its dav1d patches,
-#   - a Windows jar whose library names another zlib than WINDOWS_ZLIB below,
+#   - a Windows jar whose library names another zlib than the one BuildZlibTask pins,
 #   - an NDK whose compiler-rt version this script does not know.
 #
 # Needs curl, unzip, shasum, strings and jq.
@@ -64,10 +66,10 @@ WORKFLOW="$ROOT/.github/workflows/publish.yml"
 PATCHES="$ROOT/native/patches"
 REPOSITORY="yuroyami/KiteFFmpeg"
 
-# The two libraries that the Windows builds take from Kotlin/Native's sysroot, msys2-mingw-w64-x86_64-2.
-# libiconv carries no version text, so only --windows-jar proves the zlib one.
-WINDOWS_ZLIB="1.2.11"
+# What the Windows builds take from Kotlin/Native's sysroot, msys2-mingw-w64-x86_64-2: GNU libiconv, and
+# the libssp of its GCC. Neither carries a version text, so nothing here can prove them.
 WINDOWS_LIBICONV="1.16"
+WINDOWS_LIBSSP="9.2.0"
 
 usage() { echo "usage: $0 [--out FILE] [--archives DIR] [--web-jar FILE]... [--windows-jar FILE]" >&2; exit 2; }
 refuse() { echo "native-sbom.sh: $*" >&2; exit 1; }
@@ -115,6 +117,7 @@ pinned_tarball() {
 read -r opus_version opus_url opus_sha <<<"$(pinned_tarball BuildOpusTask)"
 read -r lame_version lame_url lame_sha <<<"$(pinned_tarball BuildLameTask)"
 read -r vpx_version vpx_url vpx_sha <<<"$(pinned_tarball BuildVpxTask)"
+read -r zlib_version zlib_url zlib_sha <<<"$(pinned_tarball BuildZlibTask)"
 read -r nv_version nv_url nv_sha <<<"$(pinned_tarball NvCodecHeaders)"
 read -r libva_version libva_url libva_sha <<<"$(pinned_tarball LibvaHeaders)"
 read -r amf_version amf_url amf_sha <<<"$(pinned_tarball AmfHeaders)"
@@ -277,6 +280,17 @@ for triple in $triples; do
                 refuse "$asset names AMF headers '${amf:-nothing}', but AmfHeaders pins $amf_version at $amf_sha"
             ;;
     esac
+    # The zlib of the Windows tree (#317). Every other target takes zlib from its system.
+    if [ "$triple" = mingw-x64 ]; then
+        zlib=$(field "zlib" <<<"$info")
+        [ "$zlib" = "$zlib_version (${zlib_url##*/}, SHA-256 $zlib_sha)" ] ||
+            refuse "$asset names zlib '${zlib:-nothing}', but BuildZlibTask pins $zlib_version at $zlib_sha"
+        unzip -o -q "$archives/$asset" lib/libz.a -d "$work/$triple" || refuse "$asset holds no lib/libz.a"
+        zlib_string=$(strings -a "$work/$triple/lib/libz.a" | { grep -F "inflate $zlib_version Copyright" || true; })
+        [ -n "$zlib_string" ] || refuse "$asset holds a libz.a that is not zlib $zlib_version"
+    elif grep -qx 'lib/libz\.a' <<<"$(unzip -Z1 "$archives/$asset")"; then
+        refuse "$asset holds zlib, which only the Windows archive carries"
+    fi
     # The Linux hardware decoders (#217): the archives that ExternalLibraries.EXPECTED gives vaapi.
     libva=""
     case " $hardware " in
@@ -355,7 +369,7 @@ if [ -n "$windows_jar" ]; then
     [ -f "$windows_jar" ] || refuse "no Windows jar at $windows_jar"
     unzip -o -q "$windows_jar" 'kiteffmpeg-native/windows-x64/*.dll' -d "$work/windows" || refuse "$windows_jar holds no JNI library"
     found=$(strings -a "$work"/windows/kiteffmpeg-native/windows-x64/*.dll | sed -n 's/^.*inflate \([0-9.]*\) Copyright.*$/\1/p' | sort -u)
-    [ "$found" = "$WINDOWS_ZLIB" ] || refuse "$windows_jar holds zlib '${found:-none}', but this script names $WINDOWS_ZLIB"
+    [ "$found" = "$zlib_version" ] || refuse "$windows_jar holds zlib '${found:-none}', but BuildZlibTask pins $zlib_version"
 fi
 
 # Each web jar, when there is one: the same FFmpeg source as the archives, its own compiler and its
@@ -405,7 +419,8 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
     --arg nv_version "$nv_version" --arg nv_url "$nv_url" --arg nv_sha "$nv_sha" \
     --arg libva_version "$libva_version" --arg libva_url "$libva_url" --arg libva_sha "$libva_sha" \
     --arg amf_version "$amf_version" --arg amf_url "$amf_url" --arg amf_sha "$amf_sha" \
-    --arg entries "$entries" --arg zlib "$WINDOWS_ZLIB" --arg libiconv "$WINDOWS_LIBICONV" \
+    --arg zlib_version "$zlib_version" --arg zlib_url "$zlib_url" --arg zlib_sha "$zlib_sha" \
+    --arg entries "$entries" --arg libiconv "$WINDOWS_LIBICONV" --arg libssp "$WINDOWS_LIBSSP" \
     --arg compiler_rt "$compiler_rt" --arg ndk "$ndk" \
     --arg namespace "${namespace_id:-$(date -u +%Y%m%d%H%M%S)}" \
     --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
@@ -448,14 +463,18 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
          homepage: "https://github.com/intel/libva",
          licence: "MIT", cpe: "cpe:2.3:a:intel:libva:\($libva_version):*:*:*:*:*:*:*",
          sourceInfo: "Headers only, unchanged from the release tarball \($libva_url) (SHA-256 \($libva_sha)). FFmpeg and the libva loader of native/vaapi-shim compile against them. The loader opens libva.so.2 at run time. Only the Linux archives carry code from them."},
-        {id: "zlib", name: "zlib", version: $zlib, sysroot: "mingw-x64",
-         download: "https://zlib.net/fossils/zlib-\($zlib).tar.gz", homepage: "https://zlib.net",
-         licence: "Zlib", cpe: "cpe:2.3:a:zlib:zlib:\($zlib):*:*:*:*:*:*:*",
-         sourceInfo: "The libz.a of the MSYS2 mingw-w64 sysroot that Kotlin/Native ships (msys2-mingw-w64-x86_64-2). The Windows JNI library holds it, and a mingwX64 app links it from there. Every other target takes zlib from the platform."},
+        {id: "zlib", name: "zlib", version: $zlib_version, download: $zlib_url, sha256: $zlib_sha, windowsOnly: true,
+         homepage: "https://zlib.net",
+         licence: "Zlib", cpe: "cpe:2.3:a:zlib:zlib:\($zlib_version):*:*:*:*:*:*:*",
+         sourceInfo: "Built unchanged from the release tarball \($zlib_url) (SHA-256 \($zlib_sha)). Only the Windows archive carries it. Every other target takes zlib from the platform."},
         {id: "libiconv", name: "GNU libiconv", version: $libiconv, sysroot: "mingw-x64",
          download: "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-\($libiconv).tar.gz", homepage: "https://www.gnu.org/software/libiconv/",
          licence: "LGPL-2.0-or-later", cpe: "cpe:2.3:a:gnu:libiconv:\($libiconv):*:*:*:*:*:*:*",
          sourceInfo: "The libiconv.a of the MSYS2 mingw-w64 sysroot that Kotlin/Native ships (msys2-mingw-w64-x86_64-2). The Windows JNI library holds it, and a mingwX64 app links it from there. The FFmpeg release attaches the source tarball."},
+        {id: "libssp", name: "GCC libssp", version: $libssp, sysroot: "mingw-x64",
+         download: "https://ftp.gnu.org/gnu/gcc/gcc-\($libssp)/gcc-\($libssp).tar.xz", homepage: "https://gcc.gnu.org",
+         licence: "GPL-3.0-or-later WITH GCC-exception-3.1",
+         sourceInfo: "The libssp.a of the MSYS2 mingw-w64 sysroot that Kotlin/Native ships (msys2-mingw-w64-x86_64-2), the support code of the stack protector. The Windows JNI library holds it, and a mingwX64 app links it from there."},
         {id: "compiler-rt", name: "LLVM compiler-rt", version: $compiler_rt, klibOf: "android-arm64",
          download: "NOASSERTION", homepage: "https://compiler-rt.llvm.org",
          licence: "Apache-2.0 WITH LLVM-exception",
@@ -476,7 +495,8 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
     # The libraries that the archive given as input holds.
     def held: . as $archive | [libraries[] | select(.sysroot == null and .klibOf == null)
         | select((($archive.desktop) or (.desktopOnly | not)) and (($archive.linux) or (.linuxOnly | not))
-            and (($archive.nvidia) or (.nvidiaOnly | not)) and (($archive.amd) or (.amdOnly | not))) | .id];
+            and (($archive.nvidia) or (.nvidiaOnly | not)) and (($archive.amd) or (.amdOnly | not))
+            and (($archive.triple == "mingw-x64") or (.windowsOnly | not))) | .id];
     # Each published artifact with native code: its name, the archives inside it, and what else it
     # holds (contains) or links from the sysroot of the app that uses it (links).
     def artifacts:
@@ -544,7 +564,7 @@ jq -n --slurpfile archives "$records" --slurpfile patches "$patch_records" --slu
                 licenseConcluded: "NOASSERTION",
                 copyrightText: "NOASSERTION",
                 filesAnalyzed: false,
-                comment: "Static FFmpeg, dav1d, libopus and LAME libraries\(if .desktop then ", and libvpx," else "" end)\(if .linux then " with the libva loader," else "" end) for \(.triple), built by the release-binaries workflow of this repository. Its BUILD-INFO.txt names the FFmpeg commit, the configure line and the releases of the bundled libraries. Its FFmpeg configure enabled these libraries outside FFmpeg: \(.libraries); for hardware acceleration: \(.hardware). Apart from the bundled ones, they come from the platform and are not in the archive."
+                comment: "Static FFmpeg, dav1d, libopus and LAME libraries\(if .desktop then ", and libvpx," else "" end)\(if .linux then " with the libva loader," else "" end)\(if .triple == "mingw-x64" then " with zlib," else "" end) for \(.triple), built by the release-binaries workflow of this repository. Its BUILD-INFO.txt names the FFmpeg commit, the configure line and the releases of the bundled libraries. Its FFmpeg configure enabled these libraries outside FFmpeg: \(.libraries); for hardware acceleration: \(.hardware). Apart from the bundled ones, they come from the platform and are not in the archive."
             }]
         ),
         files: [$patches[] | {

@@ -122,9 +122,9 @@ tree, which configures dav1d in.
                   release zips. It is the VP9 encoder. Its VP8 encoder and its
                   decoders are not built. Google's patent grant comes with it)
   zlib            zlib                https://zlib.net
-                  (linked from the platform SDK or the system, not bundled, except on
-                  Windows: the Windows JNI library of the JVM and every mingwX64 app that
-                  links kiteffmpeg take MSYS2's libz.a, version 1.2.11, statically)
+                  (1.4, bundled in the Windows artifacts only: the mingwX64 klib, the
+                  Windows JNI library of the JVM and the Windows release zip. Every
+                  other target links the zlib of the platform SDK or of the system)
   GNU libiconv    LGPL-2.0-or-later   https://www.gnu.org/software/libiconv/
                   (1.16, from the MSYS2 mingw-w64 sysroot that Kotlin/Native ships,
                   bundled in the Windows JNI library of the JVM and linked
@@ -132,6 +132,11 @@ tree, which configures dav1d in.
                   subtitle charset conversion calls it; its licence is the Library
                   GPL version 2, and its source is
                   https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.16.tar.gz)
+  libssp          GPL-3.0-or-later WITH GCC-exception-3.1   https://gcc.gnu.org
+                  (the stack protector support of GCC, from the same sysroot, linked
+                  statically into the Windows JNI library and into every mingwX64 app
+                  that links kiteffmpeg. The GCC Runtime Library Exception permits
+                  that in a program under any licence)
   compiler-rt     Apache-2.0 WITH LLVM-exception   https://compiler-rt.llvm.org
                   (the outline atomics helpers of the NDK, bundled in the androidNativeArm64 klib)
   musl            MIT                 https://musl.libc.org

@@ -1170,23 +1170,25 @@ open class BuildFFmpegTask : BuildStep() {
 
         /** The libraries that the tree of [target] bundles, in link order. */
         fun bundledDeps(target: TargetTriple): List<String> =
-            BUNDLED_DEPS + if (target.isDesktop) DESKTOP_VIDEO_DEPS else emptyList()
+            BUNDLED_DEPS + (if (target.isDesktop) DESKTOP_VIDEO_DEPS else emptyList()) +
+                (if (target in BuildZlibTask.SUPPORTED_TARGETS) listOf("zlib") else emptyList())
 
         /** The static archive of each bundled library. */
         val BUNDLED_ARCHIVES: Map<String, String> = mapOf(
             "dav1d" to "libdav1d.a", "opus" to "libopus.a", "lame" to "libmp3lame.a",
-            "vpx" to "libvpx.a",
+            "vpx" to "libvpx.a", "zlib" to "libz.a",
         )
 
         /** The command name of each bundled library, as in `buildOpusFor<Target>`. */
         private val BUNDLED_COMMANDS: Map<String, String> =
-            mapOf("dav1d" to "Dav1d", "opus" to "Opus", "lame" to "Lame", "vpx" to "Vpx")
+            mapOf("dav1d" to "Dav1d", "opus" to "Opus", "lame" to "Lame", "vpx" to "Vpx", "zlib" to "Zlib")
 
         /** The licence texts that each deps tree carries and that the bake copies into `lib/kiteffmpeg`. */
         val BUNDLED_LICENSES: Map<String, List<String>> = mapOf(
             "opus" to listOf(BuildOpusTask.LICENSE_FILE),
             "lame" to listOf(BuildLameTask.LICENSE_FILE),
             "vpx" to listOf(BuildVpxTask.LICENSE_FILE, BuildVpxTask.PATENTS_FILE),
+            "zlib" to listOf(BuildZlibTask.LICENSE_FILE),
         )
 
         /** The six libav* archives every profile must produce; a partial install must never ship. */

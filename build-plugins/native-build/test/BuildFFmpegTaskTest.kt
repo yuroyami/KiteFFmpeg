@@ -564,12 +564,14 @@ class BuildFFmpegTaskTest {
         // desktop triples add libvpx.a (#219).
         TargetTriple.entries.forEach { target ->
             // Both Linux triples add the libva loader last (#217).
-            val video = (if (target.isDesktop) listOf("libvpx.a") else emptyList()) +
-                if (target == TargetTriple.LinuxX64 || target == TargetTriple.LinuxArm64) listOf("libkiteffmpeg_va.a") else emptyList()
+            // The Windows triple adds zlib (#317).
+            val extra = (if (target.isDesktop) listOf("libvpx.a") else emptyList()) +
+                if (target == TargetTriple.LinuxX64 || target == TargetTriple.LinuxArm64) listOf("libkiteffmpeg_va.a")
+                else if (target == TargetTriple.MingwX64) listOf("libz.a") else emptyList()
             assertEquals(
-                listOf("libdav1d.a", "libopus.a", "libmp3lame.a") + video,
+                listOf("libdav1d.a", "libopus.a", "libmp3lame.a") + extra,
                 StaticLinkFlags.bundledArchives(target),
-                "$target must bundle exactly dav1d, libopus and LAME, on the desktop libvpx, and on Linux the libva loader",
+                "$target must bundle exactly dav1d, libopus and LAME, on the desktop libvpx, on Linux the libva loader, and on Windows zlib",
             )
         }
     }

@@ -66,6 +66,10 @@ while read -r entry spec; do
         case " $spec " in *" libvpx "*) echo "libvpx:           $(pinned BuildVpxTask)"; cp "$work/libvpx.a" "$tree/lib/" ;; esac
         case " $spec " in *" ffnvcodec "*) echo "nv-codec-headers: $(pinned NvCodecHeaders)" ;; esac
         case " $spec " in *" amf "*) echo "AMF headers:      $(pinned AmfHeaders)" ;; esac
+        if [ "$triple" = mingw-x64 ]; then
+            echo "zlib:             $(pinned BuildZlibTask)"
+            printf ' inflate %s Copyright 1995-2026 Mark Adler \n' "$(pinned BuildZlibTask | cut -d' ' -f1)" > "$tree/lib/libz.a"
+        fi
         case " $spec " in *" vaapi "*) echo "libva headers:    $(pinned LibvaHeaders)"; echo loader > "$tree/lib/libkiteffmpeg_va.a" ;; esac
     } > "$tree/BUILD-INFO.txt"
     asset="ffmpeg-$ffmpeg-lgpl-$triple.zip"
@@ -93,8 +97,9 @@ windows_jar() {
     printf ' inflate %s Copyright 1995-2017 Mark Adler \n' "$1" > "$tree/kiteffmpeg-native/windows-x64/kitecodec_jni.dll"
     (cd "$tree" && zip -q -r "$2" .)
 }
-windows_jar 1.2.11 "$work/jars/windows.jar"
-windows_jar 1.3.1 "$work/jars/windows-other.jar"
+windows_jar "$(pinned BuildZlibTask | cut -d' ' -f1)" "$work/jars/windows.jar"
+# The zlib of the MSYS2 sysroot, which a link takes when the tree lacks its own.
+windows_jar 1.2.11 "$work/jars/windows-other.jar"
 
 out="$work/sbom.json"
 sbom() { "$root/scripts/native-sbom.sh" --archives "$archives" --out "$out" "$@"; }
@@ -132,8 +137,9 @@ number() { pinned "$1" | cut -d' ' -f1; }
 base="FFmpeg ${ffmpeg#n}, LAME $(number BuildLameTask)"
 tail="dav1d $dav1d, libopus $(number BuildOpusTask)"
 desktop="$tail, libvpx $(number BuildVpxTask)"
-same "the Windows JNI library" "AMF headers $(number AmfHeaders), FFmpeg ${ffmpeg#n}, GNU libiconv 1.16, LAME $(number BuildLameTask), $desktop, nv-codec-headers $(number NvCodecHeaders), zlib 1.2.11" "$(holds kiteffmpeg-natives-windows-x64)"
-same "what the Windows klib links" "GNU libiconv 1.16, zlib 1.2.11" "$(holds kiteffmpeg-mingwx64 STATIC_LINK)"
+same "the Windows JNI library" "AMF headers $(number AmfHeaders), FFmpeg ${ffmpeg#n}, GCC libssp 9.2.0, GNU libiconv 1.16, LAME $(number BuildLameTask), $desktop, nv-codec-headers $(number NvCodecHeaders), zlib $(number BuildZlibTask)" "$(holds kiteffmpeg-natives-windows-x64)"
+same "what the Windows klib links" "GCC libssp 9.2.0, GNU libiconv 1.16" "$(holds kiteffmpeg-mingwx64 STATIC_LINK)"
+same "the Windows klib" "AMF headers $(number AmfHeaders), FFmpeg ${ffmpeg#n}, LAME $(number BuildLameTask), $desktop, nv-codec-headers $(number NvCodecHeaders), zlib $(number BuildZlibTask)" "$(holds kiteffmpeg-mingwx64)"
 same "the Mac JNI library" "$base, $desktop" "$(holds kiteffmpeg-natives-macos-arm64)"
 same "the iPhone klib" "$base, $tail" "$(holds kiteffmpeg-iosarm64)"
 same "the Android klib" "$base, LLVM compiler-rt $(jq -r '.packages[] | select(.SPDXID == "SPDXRef-compiler-rt") | .versionInfo' "$out"), $tail" "$(holds kiteffmpeg-androidnativearm64)"
@@ -145,7 +151,7 @@ same "the dav1d patches of the web" "$(cd "$repo" && echo ./native/patches/dav1d
     "$(jq -r '(.files | map({key: .SPDXID, value: .fileName}) | from_entries) as $names
         | [.relationships[] | select(.relationshipType == "PATCH_APPLIED" and .relatedSpdxElement == "SPDXRef-dav1d-web") | $names[.spdxElementId]] | join(" ")' "$out")"
 
-refuses "holds zlib '1.3.1'" --windows-jar "$work/jars/windows-other.jar"
+refuses "holds zlib '1.2.11'" --windows-jar "$work/jars/windows-other.jar"
 rm "$work/web/kiteffmpeg-web/build-info/dav1d-patches.txt"
 (cd "$work/web/kiteffmpeg-web" && mkdir -p "$work/old" && zip -q -r "$work/old/kiteffmpeg-web-$version.jar" .)
 refuses "holds no build-info/dav1d-patches.txt" --web-jar "$work/old/kiteffmpeg-web-$version.jar"

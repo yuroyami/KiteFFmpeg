@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the release tarballs that the FFmpeg bake builds into the trees: libopus and LAME for
-# every tree, libvpx for the five desktop trees, and the NVIDIA and libva headers for Linux.
+# every tree, libvpx for the five desktop trees, zlib for Windows,
+# and the NVIDIA and libva headers for Linux.
 #
 #   fetch-pinned-tarballs.sh [repository-root]
 #
@@ -40,6 +41,7 @@ fetch() {
 fetch BuildOpusTask opus
 fetch BuildLameTask lame
 fetch BuildVpxTask libvpx
+fetch BuildZlibTask zlib
 fetch NvCodecHeaders nv-codec-headers
 fetch LibvaHeaders libva
 fetch AmfHeaders amf

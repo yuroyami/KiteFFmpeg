@@ -671,6 +671,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the folder they were built in, and `FFmpeg.buildConfiguration` showed it.
 - FFmpeg, dav1d, LAME and libvpx have a stack protector in the Linux, Android and Windows libraries (#314).
   Decoding runs at most 0.5 percent more instructions.
+- Windows builds embed zlib 1.4, a release that this repository pins (#317). They took zlib 1.2.11 of 2017
+  from the MinGW sysroot of Kotlin/Native, which has known vulnerabilities and gets no update.
 
 ## [0.8.0] - 2026-12-18
 

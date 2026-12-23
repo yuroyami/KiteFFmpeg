@@ -70,8 +70,10 @@ class VideoEncoderBuildTasksTest {
 
     @Test
     fun onlyTheDesktopBakesRecordTheLibvpxRelease() {
+        val vpx = "vpx=${BuildVpxTask.SOURCE.version}@${BuildVpxTask.SOURCE.sha256}"
+        val zlib = "zlib=${BuildZlibTask.SOURCE.version}@${BuildZlibTask.SOURCE.sha256}"
         desktop.forEach { target ->
-            assertEquals(listOf("vpx=${BuildVpxTask.SOURCE.version}@${BuildVpxTask.SOURCE.sha256}"), Bakes.desktopBundled(target))
+            assertEquals(if (target == TargetTriple.MingwX64) listOf(vpx, zlib) else listOf(vpx), Bakes.desktopBundled(target))
         }
         // The stamps of the other trees keep their inputs, so they are not baked again.
         (TargetTriple.entries - desktop).forEach { assertEquals(emptyList(), Bakes.desktopBundled(it)) }

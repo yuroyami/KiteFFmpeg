@@ -83,7 +83,7 @@ desktop. The build compiles each of them itself, and no text library is linked o
 any target. So configure never asks the host
 package manager for one.
 Apple targets use SDK zlib plus VideoToolbox/AudioToolbox from the SDK; Linux and Windows use
-konan's own sysroot; Android uses the NDK. There are no GPL tasks.
+konan's own sysroot, and Windows a zlib that the build compiles; Android uses the NDK. There are no GPL tasks.
 
 **Path safety.** A checkout or final output path may contain `#`. Configure, make and install run
 only in a unique hash-free workspace under `java.io.tmpdir`; source copying excludes `.git` and

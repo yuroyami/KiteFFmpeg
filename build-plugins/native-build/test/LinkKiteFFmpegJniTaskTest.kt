@@ -135,7 +135,8 @@ class LinkKiteFFmpegJniTaskTest {
                 listOf("-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"),
             LinkKiteFFmpegJniTask.desktopLinkFlags(linux, toolchain, bundled),
         )
-        // Every library after -Bstatic comes from its static archive. The MinGW sysroot also
+        // Every library after -Bstatic comes from its static archive, and -lz from the tree, whose
+        // folder the link names before the sysroot's (#317). The MinGW sysroot also
         // carries DLL import libraries for zlib, iconv and winpthreads, and a DLL importing them
         // does not load on a machine without MSYS2.
         assertEquals(

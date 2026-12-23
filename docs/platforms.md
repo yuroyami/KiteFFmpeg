@@ -227,7 +227,7 @@ about 370 KB to `kite-asyncify.wasm`, measured gzipped. That is about 19 percent
 
 Every build except the web one comes from the same FFmpeg n9.1 recipe. It is LGPL, with no
 `--enable-gpl`. Every build bundles dav1d, libopus and LAME, and the desktop builds (macOS, Linux and
-Windows) also bundle libvpx. Beside these it uses only what the platform itself provides: zlib, and on Linux and
+Windows) also bundle libvpx. The Windows build bundles zlib. Beside these it uses only what the platform itself provides: elsewhere zlib, and on Linux and
 Windows the `iconv` of the C library or the msys2 sysroot, which FFmpeg uses for subtitle character
 sets. The other builds convert subtitles from ISO-8859-1 only
 ([Subtitles that are not UTF-8](decoding.md#subtitles-that-are-not-utf-8)). Every build turns off the search of FFmpeg's configure for libraries, so the recipe names each

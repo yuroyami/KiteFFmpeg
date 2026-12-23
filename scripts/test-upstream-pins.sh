@@ -14,7 +14,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # A copy of the recipes that hold the pins.
 src="$work/root/build-plugins/native-build/src"
 mkdir -p "$src"
-for f in BuildFFmpegTask.kt BuildDav1dTask.kt BuildOpusTask.kt BuildLameTask.kt BuildVpxTask.kt BuildAssChainTask.kt NvCodecHeaders.kt AmfHeaders.kt LibvaHeaders.kt; do
+for f in BuildFFmpegTask.kt BuildDav1dTask.kt BuildOpusTask.kt BuildLameTask.kt BuildVpxTask.kt BuildZlibTask.kt BuildAssChainTask.kt NvCodecHeaders.kt AmfHeaders.kt LibvaHeaders.kt; do
     cp "$repo/build-plugins/native-build/src/$f" "$src/$f"
 done
 mkdir -p "$work/root/scripts"
@@ -44,9 +44,9 @@ version() { sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/$1"; }
 printf '%s\n' n8.1.24.15 "n$(version NvCodecHeaders.kt)" > "$tags/nv-codec-headers"
 printf '%s\n' v1.4.36 "v$(version AmfHeaders.kt)" > "$tags/amf"
 printf '%s\n' 2.0.0 "$(version LibvaHeaders.kt)" 2.99.0.pre1 > "$tags/libva"
-zlib=$(sed -n 's/^WINDOWS_ZLIB="\([^"]*\)"$/\1/p' "$repo/scripts/native-sbom.sh")
+zlib=$(version BuildZlibTask.kt)
 iconv=$(sed -n 's/^WINDOWS_LIBICONV="\([^"]*\)"$/\1/p' "$repo/scripts/native-sbom.sh")
-[ -n "$zlib" ] && [ -n "$iconv" ] || fail "native-sbom.sh names no zlib or libiconv version"
+[ -n "$zlib" ] && [ -n "$iconv" ] || fail "the repository names no zlib or libiconv version"
 printf '%s\n' v1.0.9 "v$zlib" v1.2.3.4-pre > "$tags/zlib"
 printf '%s\n' v1.9 "v$iconv" > "$tags/libiconv"
 # The release branches that must exist, with no commit after the pin.

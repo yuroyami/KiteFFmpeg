@@ -20,7 +20,7 @@ object BakeRecord {
 
     /** How `package-ffmpeg.sh` spells each pinned release in BUILD-INFO.txt, and its name in the bake record. */
     private val BUILD_INFO_NAMES: Map<String, String> = mapOf(
-        "libopus" to "opus", "LAME" to "lame", "libvpx" to "vpx", "nv-codec-headers" to "nv-codec-headers",
+        "libopus" to "opus", "LAME" to "lame", "libvpx" to "vpx", "zlib" to "zlib", "nv-codec-headers" to "nv-codec-headers",
         "libva headers" to "libva", "AMF headers" to "amf-headers",
     )
 

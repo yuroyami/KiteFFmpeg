@@ -4,7 +4,7 @@
 product: jvm/lib
 
 description: >-
-  The Windows x64 JNI library of KiteFFmpeg (kitecodec_jni.dll), with FFmpeg (LGPL), dav1d, libopus, LAME and libvpx
+  The Windows x64 JNI library of KiteFFmpeg (kitecodec_jni.dll), with FFmpeg (LGPL), dav1d, libopus, LAME, libvpx and zlib
   linked in. The JVM variant of kiteffmpeg brings it through kiteffmpeg-desktop-natives.
 
 apply:
