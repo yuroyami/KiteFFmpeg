@@ -150,9 +150,8 @@ public actual class PacketReader internal constructor(
     @Throws(FFmpegException::class)
     public actual fun seek(micros: Long, direction: SeekDirection, notEarlierThan: Long?): Unit = synchronized(lock) {
         check(scratch != 0L) { "PacketReader is closed" }
+        val (min, target, max) = seekWindow(micros, direction, notEarlierThan, source.startTimeMicros)
         settleWaiting(seeking = true)
-        val target = source.toAbsoluteMicros(micros)
-        val (min, max) = seekWindow(target, direction, notEarlierThan?.let(source::toAbsoluteMicros))
         val flags = when (direction) {
             SeekDirection.Backward -> Internals.seekFlagBackward
             SeekDirection.Forward -> 0

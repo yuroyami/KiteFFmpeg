@@ -2,28 +2,50 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** The window a seek hands `avformat_seek_file`, whose derived direction follows the nearer side. */
 @OptIn(KiteFFmpegLowLevelApi::class)
 class SeekWindowTest {
 
+    private fun window(direction: SeekDirection, floor: Long?): SeekWindow = seekWindow(5_000L, direction, floor, origin = 0L)
+
     @Test
     fun forwardIsFlooredAtTheTarget() {
-        assertEquals(5_000L to Long.MAX_VALUE, seekWindow(5_000L, SeekDirection.Forward, null))
-        // A floor later than the target raises the window further.
-        assertEquals(7_000L to Long.MAX_VALUE, seekWindow(5_000L, SeekDirection.Forward, 7_000L))
-        assertEquals(5_000L to Long.MAX_VALUE, seekWindow(5_000L, SeekDirection.Forward, 1_000L))
+        assertEquals(SeekWindow(5_000L, 5_000L, Long.MAX_VALUE), window(SeekDirection.Forward, null))
+        assertEquals(SeekWindow(5_000L, 5_000L, Long.MAX_VALUE), window(SeekDirection.Forward, 1_000L))
+    }
+
+    /** FFmpeg refuses a window that does not hold its target, so the target moves with the floor (#462). */
+    @Test
+    fun aForwardFloorAfterTheTargetBecomesTheTarget() {
+        assertEquals(SeekWindow(7_000L, 7_000L, Long.MAX_VALUE), window(SeekDirection.Forward, 7_000L))
     }
 
     @Test
     fun backwardIsCappedAtTheTarget() {
-        assertEquals(Long.MIN_VALUE to 5_000L, seekWindow(5_000L, SeekDirection.Backward, null))
-        assertEquals(1_000L to 5_000L, seekWindow(5_000L, SeekDirection.Backward, 1_000L))
+        assertEquals(SeekWindow(Long.MIN_VALUE, 5_000L, 5_000L), window(SeekDirection.Backward, null))
+        assertEquals(SeekWindow(1_000L, 5_000L, 5_000L), window(SeekDirection.Backward, 1_000L))
+        assertEquals(SeekWindow(5_000L, 5_000L, 5_000L), window(SeekDirection.Backward, 5_000L))
     }
 
     @Test
     fun anyIsOpenOnBothSidesUnlessFloored() {
-        assertEquals(Long.MIN_VALUE to Long.MAX_VALUE, seekWindow(5_000L, SeekDirection.Any, null))
-        assertEquals(1_000L to Long.MAX_VALUE, seekWindow(5_000L, SeekDirection.Any, 1_000L))
+        assertEquals(SeekWindow(Long.MIN_VALUE, 5_000L, Long.MAX_VALUE), window(SeekDirection.Any, null))
+        assertEquals(SeekWindow(1_000L, 5_000L, Long.MAX_VALUE), window(SeekDirection.Any, 1_000L))
+    }
+
+    @Test
+    fun aFloorAfterTheTargetRefusesTheOtherDirectionsAndNamesBothTimes() {
+        for (direction in listOf(SeekDirection.Backward, SeekDirection.Any)) {
+            val refusal = assertFailsWith<IllegalArgumentException> { window(direction, 7_000L) }
+            assertTrue("7000" in refusal.message.orEmpty() && "5000" in refusal.message.orEmpty(), refusal.message)
+        }
+    }
+
+    @Test
+    fun theWindowIsOnTheContainersTimeline() {
+        assertEquals(SeekWindow(1_400L, 1_500L, 1_500L), seekWindow(500L, SeekDirection.Backward, 400L, origin = 1_000L))
     }
 }

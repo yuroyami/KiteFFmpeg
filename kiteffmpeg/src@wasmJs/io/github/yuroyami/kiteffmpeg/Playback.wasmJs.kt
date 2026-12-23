@@ -241,17 +241,16 @@ public actual class PacketReader internal constructor(
         check(!closed) { "PacketReader is closed" }
         lifetime.check("packet reader")
         val m = module()
+        // Content-relative in, container-absolute out. The public timeline starts at zero and the
+        // container's may not, so a file whose first timestamp is not zero was seeking to the wrong
+        // place by exactly its start time: MPEG-TS captures above all.
+        val (min, target, max) = seekWindow(micros, direction, notEarlierThan, startTimeMicros)
         settleWaiting(seeking = true)
         val flags = when (direction) {
             SeekDirection.Backward -> ffkmp_avseek_flag_backward(m)
             SeekDirection.Any -> ffkmp_avseek_flag_any(m)
             SeekDirection.Forward -> 0
         }
-        // Content-relative in, container-absolute out. The public timeline starts at zero and the
-        // container's may not, so a file whose first timestamp is not zero was seeking to the wrong
-        // place by exactly its start time: MPEG-TS captures above all.
-        val target = micros + startTimeMicros
-        val (min, max) = seekWindow(target, direction, notEarlierThan?.let { it + startTimeMicros })
         source.beginDemuxOperation()
         val rc = seekFile(m, context, min, target, max, flags)
         if (rc < 0) throw source.seekFailure(rc, "seeking to ${micros}us")

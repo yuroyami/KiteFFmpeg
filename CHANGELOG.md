@@ -255,6 +255,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `MediaByteSource.read` that answers 0 fails with a cause that says so, on every backend (#355). The
   synchronous open and read gave an I/O error with no cause, and on a page's main thread the web said
   that the source had ended.
+- A forward `PacketReader.seek` whose `notEarlierThan` lies after its target lands at the first keyframe
+  after that bound (#462). Every such seek failed with "Operation not permitted". A backward seek or a
+  `SeekDirection.Any` seek cannot answer such a bound, and throws `IllegalArgumentException`.
 
 ## [0.8.0] - 2026-12-18
 

@@ -201,22 +201,33 @@ public expect enum class SeekDirection {
     Any,
 }
 
+/** What `avformat_seek_file` takes: the wanted container-absolute time, between the lowest and the highest one allowed. */
+internal data class SeekWindow(val min: Long, val target: Long, val max: Long)
+
 /**
- * The lowest and the highest container-absolute time a seek to [target] in [direction] may land on,
- * as `avformat_seek_file` takes them.
+ * The window of a seek to [micros] in [direction], no earlier than [notEarlierThan]. Both are on the
+ * content's timeline, and the window is on the container's, which begins at [origin].
  *
  * A demuxer without its own two-sided seek, which includes MP4, Matroska, MPEG-TS, AVI and FLV,
  * picks its direction from which side of this window is nearer the target, so an unbounded floor
  * turned every Forward seek backward. Forward is floored at the target itself.
+ *
+ * FFmpeg refuses a window that does not hold its target, so a floor after [micros] becomes the target
+ * of a Forward seek, and no other direction can answer it (#462).
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-internal fun seekWindow(target: Long, direction: SeekDirection, notEarlierThan: Long?): Pair<Long, Long> =
-    when (direction) {
-        SeekDirection.Backward -> (notEarlierThan ?: Long.MIN_VALUE) to target
-        SeekDirection.Forward -> maxOf(target, notEarlierThan ?: target) to Long.MAX_VALUE
-        // Any. An expect enum cannot be matched exhaustively here, so it is the remainder.
-        else -> (notEarlierThan ?: Long.MIN_VALUE) to Long.MAX_VALUE
+internal fun seekWindow(micros: Long, direction: SeekDirection, notEarlierThan: Long?, origin: Long): SeekWindow {
+    val target = micros + origin
+    val floor = notEarlierThan?.plus(origin)
+    if (direction == SeekDirection.Forward) {
+        val wanted = maxOf(target, floor ?: target)
+        return SeekWindow(wanted, wanted, Long.MAX_VALUE)
     }
+    require(floor == null || floor <= target) {
+        "notEarlierThan is $notEarlierThan and lies after the target $micros, so a $direction seek has no place to land"
+    }
+    return SeekWindow(floor ?: Long.MIN_VALUE, target, if (direction == SeekDirection.Backward) target else Long.MAX_VALUE)
+}
 
 /**
  * Reads owned packets from one [MediaSource] cursor under the caller's control. This is the
@@ -258,7 +269,11 @@ public expect class PacketReader : AutoCloseable {
      * matters.
      *
      * @param micros target on the content-relative timeline
-     * @param notEarlierThan optional lower bound for a backward seek
+     * @param notEarlierThan optional lower bound on where the seek lands, on the same timeline. A
+     *   [SeekDirection.Forward] seek with a bound after [micros] lands on the first keyframe at or
+     *   after the bound.
+     * @throws IllegalArgumentException when [notEarlierThan] lies after [micros] and [direction] is
+     *   [SeekDirection.Backward] or [SeekDirection.Any], because no place answers that. Nothing moves.
      */
     @Throws(FFmpegException::class)
     public fun seek(

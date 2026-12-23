@@ -320,6 +320,20 @@ abstract class DecodeContract : BackendContract() {
         assertEquals(1, bytes.closes)
     }
 
+    /** A floor after the target moves a forward seek there, and no other direction can answer it (#462). */
+    @Test
+    fun aSeekFloorAfterTheTargetMovesAForwardSeekAndRefusesTheOthers() = contract {
+        open().use { source ->
+            source.openPacketReader(listOf(assertNotNull(source.primaryVideo))).use { reader ->
+                for (direction in listOf(SeekDirection.Backward, SeekDirection.Any)) {
+                    val refusal = assertFailsWith<IllegalArgumentException> { reader.seek(100_000, direction, notEarlierThan = 200_000) }
+                    assertTrue("100000" in refusal.message.orEmpty() && "200000" in refusal.message.orEmpty(), refusal.message)
+                }
+                assertNotNull(reader.read(), "a refused seek changes nothing").close()
+            }
+        }
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {

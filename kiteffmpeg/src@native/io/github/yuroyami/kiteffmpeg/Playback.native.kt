@@ -354,7 +354,8 @@ public actual class PacketReader internal constructor(
      * bounds the first case; the caller detects the second from the first decoded frame and retries.
      *
      * @param micros where to seek to, on the content-relative timeline the rest of the API uses.
-     * @param notEarlierThan a lower bound on where the seek may land. Null means no bound.
+     * @param notEarlierThan a lower bound on where the seek may land. Null means no bound. A bound after
+     *   [micros] moves a forward seek there, and refuses the others with [IllegalArgumentException].
      */
     @Throws(FFmpegException::class)
     public actual fun seek(
@@ -363,9 +364,8 @@ public actual class PacketReader internal constructor(
         notEarlierThan: Long?,
     ) {
         check(!closed) { "PacketReader is closed" }
+        val (min, target, max) = seekWindow(micros, direction, notEarlierThan, source.startTimeMicros)
         settleWaiting(seeking = true)
-        val target = source.toAbsoluteMicros(micros)
-        val (min, max) = seekWindow(target, direction, notEarlierThan?.let { source.toAbsoluteMicros(it) })
         val flags = when (direction) {
             SeekDirection.Backward -> ffkmp_avseek_flag_backward()
             SeekDirection.Forward -> 0
