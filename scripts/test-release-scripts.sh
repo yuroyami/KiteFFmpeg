@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests the scripts that guard a release, without the network and without a publish:
 # .github/scripts/check-release-tag.sh and scripts/attested-files.sh. It also tests the key of CI's
-# toolchain cache, .github/scripts/toolchain-key.sh. CI runs it on every push.
+# toolchain cache, .github/scripts/toolchain-key.sh, and that build-sanitized-ffmpeg.sh leaves its
+# source alone. CI runs it on every push.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -77,3 +78,18 @@ for change in 's/(kotlin:\n    version: )[^\n]*/${1}99.0.0/ library.module-templ
     before="$after"
 done
 echo "toolchain-key.sh: ok"
+
+# --- a source behind a symbolic link is copied, not changed ---------------------------------------
+# The source is no FFmpeg, so the script stops at the first patch, after it took .git out of its copy.
+recipe="$work/recipe/lib/kiteffmpeg"
+mkdir -p "$recipe" "$work/source/.git"
+touch "$recipe/ffmpeg-configure.txt" "$work/source/configure" "$work/source/.git/HEAD"
+chmod +x "$work/source/configure"
+ln -s "$work/source" "$work/linked"
+before="$(cd "$work/source" && find . | sort)"
+if "$repo/scripts/build-sanitized-ffmpeg.sh" "$work/recipe" "$work/linked" "$work/installed" > "$work/out" 2>&1; then
+    fail "a source without FFmpeg was built"
+fi
+grep -qi "patch" "$work/out" || { cat "$work/out" >&2; fail "the script did not reach the patches"; }
+[ "$(cd "$work/source" && find . | sort)" = "$before" ] || fail "build-sanitized-ffmpeg.sh changed the source behind a link"
+echo "build-sanitized-ffmpeg.sh: ok"

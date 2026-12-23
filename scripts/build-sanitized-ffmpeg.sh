@@ -27,7 +27,8 @@ if [ "$#" -ne 3 ]; then
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RECIPE="$(cd "$1" && pwd)/lib/kiteffmpeg/ffmpeg-configure.txt"
-SOURCE="$(cd "$2" && pwd)"
+# The real folder: cp -R copies a symbolic link as a link, and the build would then change the original.
+SOURCE="$(cd "$2" && pwd -P)"
 mkdir -p "$3"
 INSTALL="$(cd "$3" && pwd)"
 CC="${KC_CC:-clang}"
