@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -10,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.nonCancellable
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -56,7 +55,7 @@ private class AsyncFrameBufferFlow(
                         channel.send(frame)
                     } catch (refused: Throwable) {
                         // A send that throws did not hand the frame over, so it is still ours.
-                        withContext(NonCancellable) { closeQuietly(frame) }
+                        nonCancellable { closeQuietly(frame) }
                         throw refused
                     }
                 }
@@ -70,7 +69,7 @@ private class AsyncFrameBufferFlow(
                 // A buffered frame is received without a suspension, so a cancelled collector
                 // can still take one. It is not delivered, so it is closed here.
                 if (!isActive) {
-                    withContext(NonCancellable) { closeQuietly(frame) }
+                    nonCancellable { closeQuietly(frame) }
                     ensureActive()
                 }
                 collector.emit(frame)
@@ -78,7 +77,7 @@ private class AsyncFrameBufferFlow(
         } finally {
             // Reached on every exit. The producer stops first, so nothing new arrives, and every
             // frame still in the channel is closed before the collection completes.
-            withContext(NonCancellable) {
+            nonCancellable {
                 producer.cancelAndJoin()
                 while (true) closeQuietly(channel.tryReceive().getOrNull() ?: break)
                 channel.cancel()

@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -68,7 +68,7 @@ private suspend fun <T : Any> runOpen(
         made?.let { late ->
             try {
                 // A close can wait too, for a server that is told goodbye.
-                withContext(NonCancellable + dispatcher) { release(late) }
+                nonCancellable { withContext(dispatcher) { release(late) } }
             } catch (closing: Throwable) {
                 failure.addSuppressed(closing)
             }

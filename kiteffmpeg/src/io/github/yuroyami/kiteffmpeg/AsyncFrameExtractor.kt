@@ -1,10 +1,9 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -42,7 +41,7 @@ public class AsyncFrameExtractor internal constructor(
             try {
                 walk.extract(atMicros, pick)
             } catch (failure: Throwable) {
-                withContext(NonCancellable) { walk.lose() }
+                nonCancellable { walk.lose() }
                 throw failure
             }
         }
@@ -55,7 +54,7 @@ public class AsyncFrameExtractor internal constructor(
     private suspend fun forget() {
         if (!turn.tryLock()) return
         try {
-            withContext(NonCancellable) { walk.lose() }
+            nonCancellable { walk.lose() }
         } finally {
             turn.unlock()
         }
@@ -65,7 +64,7 @@ public class AsyncFrameExtractor internal constructor(
     @Throws(Exception::class)
     override suspend fun close() {
         closed = true
-        withContext(NonCancellable) {
+        nonCancellable {
             try {
                 reader.close()
             } finally {

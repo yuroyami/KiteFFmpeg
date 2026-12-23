@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.nonCancellable
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -129,7 +128,7 @@ public suspend fun <T : AsyncCloseable, R> T.useAsync(block: suspend (T) -> R): 
         failure = thrown
         throw thrown
     } finally {
-        withContext(NonCancellable) {
+        nonCancellable {
             val first = failure
             if (first == null) {
                 close()

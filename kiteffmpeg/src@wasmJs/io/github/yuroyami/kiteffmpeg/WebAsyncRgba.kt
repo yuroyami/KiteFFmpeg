@@ -2,8 +2,7 @@
 
 package io.github.yuroyami.kiteffmpeg
 
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.nonCancellable
 import kotlin.js.JsAny
 
 /**
@@ -85,7 +84,7 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
     override suspend fun close() {
         if (closed) return
         closed = true
-        withContext(NonCancellable) {
+        nonCancellable {
             try {
                 runtime.lane.codecWork { painter.close() }
             } catch (refused: IllegalStateException) {

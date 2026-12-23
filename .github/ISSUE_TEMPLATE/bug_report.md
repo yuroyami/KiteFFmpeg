@@ -26,7 +26,7 @@ https://github.com/yuroyami/KiteFFmpeg/security/policy -->
 
 - **Platform / target**: <!-- e.g. macOS arm64, linuxX64, mingwX64, androidNativeArm64 -->
 - **FFmpeg source**: <!-- published artifact / system (brew/apt) / vendored LGPL / a GPL tree that you built yourself (KITEFFMPEG_FFMPEG_LICENSE=gpl) -->
-- **FFmpeg version**: <!-- output of `FFmpeg.versions`, or `ffmpeg -version` for a system install -->
+- **FFmpeg identity**: <!-- output of `FFmpeg.identity.describe()`; add `ffmpeg -version` for a system install -->
 - **KiteFFmpeg version / commit**:
 - **Kotlin version**:
 

@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -19,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -155,7 +155,7 @@ internal class CloseOnce {
                 mine = true
             }
         }
-        val failure = withContext(NonCancellable) {
+        val failure = nonCancellable {
             if (mine) {
                 // The failure travels as a value, so every caller receives the same object.
                 shared.complete(
@@ -431,9 +431,9 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
         mutex.lock()
         try {
             checkOpen()
-            val result = withContext(NonCancellable) { engine.immediate(block) }
+            val result = nonCancellable { engine.immediate(block) }
             if (dispose != null && !currentCoroutineContext().isActive) {
-                withContext(NonCancellable) { engine.immediate { dispose(result) } }
+                nonCancellable { engine.immediate { dispose(result) } }
                 currentCoroutineContext().ensureActive()
             }
             return result
@@ -498,14 +498,14 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             } catch (cancelled: CancellationException) {
                 // A cancelled caller is a cancelRead: a source that recovers stays open (#284).
                 cut(input)
-                withContext(NonCancellable) {
+                nonCancellable {
                     val late = native.await()
                     operation.settle()
                     if (dispose != null) late.onSuccess { result -> engine.immediate { dispose(result) } }
                 }
                 throw cancelled
             }
-            withContext(NonCancellable) { operation.settle() }
+            nonCancellable { operation.settle() }
             return outcome.getOrThrow()
         } finally {
             current = null
@@ -555,7 +555,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             answer.await()
         } catch (cancelled: CancellationException) {
             // As one cancelled call: the read ends now, and what it gave is freed (#284).
-            withContext(NonCancellable) {
+            nonCancellable {
                 cut(input)
                 calls.join()
                 answer.await().onSuccess { items -> engine.immediate { items.forEach(dispose) } }
@@ -649,7 +649,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
                 engine.immediate { AsyncMediaSource(this, input, source) }
             }
         } catch (failure: Throwable) {
-            withContext(NonCancellable) {
+            nonCancellable {
                 try {
                     closeInput(input, ancestry)
                 } catch (closing: Throwable) {
@@ -709,7 +709,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
         input.closed = true
         // An operation of this source that is in C now must unwind before its context is freed.
         if (current?.input === input) stop(input)
-        withContext(NonCancellable) {
+        nonCancellable {
             mutex.withLock {
                 if (synchronized(lock) { input in inputs }) closeInput(input, ancestry)
             }
@@ -775,7 +775,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
      * or the engine runs all codec work there, and otherwise at once (#340).
      */
     suspend fun release(handle: AsyncHandle) {
-        withContext(NonCancellable) {
+        nonCancellable {
             if (engine.codecWorkOffLane && !handle.touchesContainer) {
                 free(handle)
             } else {
@@ -1009,7 +1009,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
                 AsyncChild(lease, size ?: -1L, source.seekable)
             } finally {
                 if (!kept) {
-                    withContext(NonCancellable) {
+                    nonCancellable {
                         try {
                             lease.close(operation.ancestry)
                         } catch (failure: Throwable) {
@@ -1027,7 +1027,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             late = true
             held
         }
-        if (unheard != null) withContext(NonCancellable) { providerClose(unheard) }
+        if (unheard != null) nonCancellable { providerClose(unheard) }
         return ASYNC_IO_ERR
     }
 

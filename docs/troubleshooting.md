@@ -196,6 +196,13 @@ val listener = FFmpeg.addLogListener(FFmpegLogLevel.Error) { level, component, m
 listener.close()
 ```
 
+## The FFmpeg that runs is not the one you expect
+
+`FFmpeg.identity.describe()` prints the version of KiteFFmpeg, the FFmpeg libraries that run, how they were built and their
+licence. Put it into every bug report. For each library, `compatibility` is a `LibraryCompatibility`: `Compatible`, or what differs
+from the headers that KiteFFmpeg was compiled against, such as `MajorMismatch`. The published artifacts carry their own FFmpeg,
+so a mismatch comes from a local build that found another one.
+
 ## A native crash shows addresses instead of FFmpeg's function names
 
 The JNI libraries in the desktop JVM jars and in `kiteffmpeg-android-natives` carry no symbol tables.

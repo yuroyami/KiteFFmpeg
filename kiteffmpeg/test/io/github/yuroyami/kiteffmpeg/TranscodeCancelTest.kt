@@ -3,10 +3,10 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
@@ -25,7 +25,7 @@ class TranscodeCancelTest {
     /** Stands in for an FFmpeg call that a coroutine cancel cannot reach: only the interrupt ends it. */
     private suspend fun waitInFFmpeg(interrupt: OpenInterrupt, started: CompletableDeferred<Unit>): Nothing {
         started.complete(Unit)
-        withContext(NonCancellable) { while (!interrupt.isInterrupted) delay(1) }
+        nonCancellable { while (!interrupt.isInterrupted) delay(1) }
         throw FFmpegException(FFmpegError.Internal("Immediate exit requested"))
     }
 
@@ -71,7 +71,7 @@ class TranscodeCancelTest {
         val transcode = launch(InPlace) {
             runTranscode(Dispatchers.Default, onProgress, interrupt) {
                 started.complete(Unit)
-                withContext(NonCancellable) { raised.await() }
+                nonCancellable { raised.await() }
                 throw FFmpegException(FFmpegError.Internal("Immediate exit requested"))
             }
         }
@@ -97,7 +97,7 @@ class TranscodeCancelTest {
                 runTranscode<Long>(Dispatchers.Default, onProgress = { throw limit }, interrupt) { publish ->
                     publish!!(1L)
                     val since = TimeSource.Monotonic.markNow()
-                    withContext(NonCancellable) {
+                    nonCancellable {
                         while (!interrupt.isInterrupted && since.elapsedNow() < 5_000.milliseconds) delay(1)
                     }
                     check(interrupt.isInterrupted) { "FFmpeg was not interrupted" }

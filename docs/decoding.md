@@ -121,6 +121,14 @@ Remuxer.remux(MediaInput.path("input.mp4", options), MediaOutput.path("copy.mkv"
 - `Transcoder.transcode` takes the options in its `MediaInput`, as the remux above does. `AsyncMediaRuntime.open`
   and `probe` take them too.
 - `DemuxOptions.LowLatency` starts a live stream sooner.
+- `formatWhitelist` holds the only demuxers that may read the input. For files from strangers, name the formats that you
+  expect: `formatWhitelist = setOf("mov", "matroska")`. An input in another format does not open.
+
+### The time of a camera
+
+`Packet.ptsMicros` of a live stream counts from the moment you joined. An RTSP camera also states the time of its own
+clock, and `Packet.captureTimeMicros` gives it in microseconds since 1970. With it you can show the time of a recording or
+line up two cameras. It is null for the first seconds and for every input that is not RTP or RTSP.
 
 ### Finding an option by name
 
@@ -354,6 +362,8 @@ val japanese = source.streams.filter { it.type == MediaType.Audio && it.language
 val main = japanese.firstOrNull { it.disposition.default } ?: japanese.firstOrNull { !it.disposition.comment }
 ```
 
+`hearingImpaired` marks subtitles that also describe sounds, and `visualImpaired` a sound track that describes the pictures.
+
 A `TrackSelector` makes this choice for you from a list of languages ([Programs](#programs) has an example).
 
 `MediaSource.chapters` lists the chapters with a start, an end and a title. To write chapters of your own, call
@@ -395,6 +405,19 @@ video.stereo3d?.let { stereo ->
 ```
 
 A renderer splits each picture into the eyes' views as `stereo3d.type` says, maps each view onto the sphere as the projection says, and turns the sphere by the rotation `Ry(yaw) * Rx(pitch) * Rz(roll)` with the viewer at its center. The angles are exactly the 16.16 fixed-point numbers FFmpeg holds, which a Matroska file's floating-point angles are rounded toward zero to fit. Google's first spherical box states its initial view as heading, pitch and roll in degrees, drawn on the same axes, and they read as yaw, pitch and roll with their signs as they are, a fraction rounded to the nearest step. That needs an FFmpeg tree built with the patch `0010`, without which all three read as 0. A type or a view without a name here is `Stereo3DType.Other` or `Stereo3DView.Other` with FFmpeg's number. Apple's video extension box can say which eyes a picture holds without saying how they are packed, and then the type reads `Unspecified`. Apple's boxes also carry the eye to show in 2D, the distance between the lenses, how far to shift the views against each other, and the field of view, which the other containers do not state. A file that carries both Google's boxes and Apple's, as FFmpeg writes an MP4 under `-strict unofficial`, reads as one description whichever comes first: Google's mapping and packing, joined by Apple's primary eye, baseline and disparity adjustment when the two agree on the packing, and by Apple's field of view either way. That needs an FFmpeg tree built with the patch `0009`, as [Platforms](platforms.md) says.
+
+### The loudness that a file states
+
+Many music files say how loud they are. Add the gain to the sound, and every song plays equally loud:
+
+```kotlin
+val gain = source.primaryAudio?.audio?.replayGain
+val decibels = gain?.trackGainDb ?: 0f          // albumGainDb keeps the quiet songs of an album quiet
+val graph = "volume=${decibels}dB"
+```
+
+`trackPeak` is the highest sample, where 1 is full scale. A gain that lifts it above 1 clips. A file that says nothing has a
+null here, and [`loudnorm`](filtering.md#measure-and-normalise-the-loudness) measures it instead.
 
 ### Container metadata
 
@@ -789,6 +812,20 @@ Callback-style APIs are different. A frame handed to `FilterGraph.feedInput`'s `
 !!! note
     The native `AVFrame*` pointer is not exposed in common code. You work with a frame through its members, such as `info`, `copyPlanesToByteArray()`, `copyPlanesInto()`, `copy()` and `encodeImage()`.
 
+### HDR10 and other HDR
+
+`stream.video?.color?.isHdr` says whether the video is PQ or HLG. The static metadata comes with it: `hdr.masteringDisplay`
+is the display that the film was graded on, with its `luminance`, and `hdr.contentLight` holds the brightest pixel (`maxCll`)
+and the brightest whole picture (`maxFall`) in candelas per square metre:
+
+```kotlin
+val hdr = stream.video?.hdr
+println("graded up to ${hdr?.masteringDisplay?.luminance?.max} nits, brightest pixel ${hdr?.contentLight?.maxCll} nits")
+```
+
+`frame.info.hdr` has the same from the video data, where the container does not say it. A picture that states no colour is
+`ColorInfo.Unspecified`, and `ColorInfo.guessFor` then gives what most programs assume for its size.
+
 ### HDR10+
 
 HDR10+ describes the brightness of each scene, where the mastering display in `frame.info.hdr` describes the whole film. `frame.hdr10Plus()` reads it from a decoded frame, and null means that the frame carries none:
@@ -876,6 +913,10 @@ fun showSubtitles(path: String) = MediaSource.open(path).use { source ->
     }
 }
 ```
+
+A `SubtitleImage` lies on a canvas of `subtitle.canvasWidth` by `subtitle.canvasHeight` pixels, which can have another size
+than the video, so scale both the position and the image to your picture. Its colours are premultiplied with the alpha. An
+image with `forced` is meant to be shown also when subtitles are off, such as the translation of a sign.
 
 An SRT, WebVTT, MP4 text or ASS track has no images, so that sample draws nothing for it. Its words are in `plainText`:
 
@@ -1054,7 +1095,8 @@ source.decodedFrames(video, scrubbing).take(1).collect { frame -> frame.use(::re
 ```
 
 A `StreamDecoder` that is already open changes this with `setSkipFrame`: `DecoderSkip.NonKey` while the bar moves, and
-`DecoderSkip.None` after it. [Many thumbnails from one file](#many-thumbnails-from-one-file) has the call for a strip of pictures.
+`DecoderSkip.None` after it. For a weak machine that has to play everything, `DecoderOptions(skipLoopFilter = DecoderSkip.NonReference)`
+costs a little quality and saves time, and `skipFrame = DecoderSkip.NonReference` drops only pictures that no other one needs. [Many thumbnails from one file](#many-thumbnails-from-one-file) has the call for a strip of pictures.
 
 ## Thumbnails
 
@@ -1191,6 +1233,9 @@ try {
     }
 }
 ```
+
+Three errors of a network input deserve a second try: `TimedOut`, `ConnectionReset` and `ConnectionRefused`. The media itself
+may be fine. The open waits without end unless you set `ioTimeoutMicros` ([Options for the input](#options-for-the-input)).
 
 ### Check what you got
 

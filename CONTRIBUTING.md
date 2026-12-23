@@ -224,6 +224,11 @@ The build compiles the klib of every native target, so it needs an FFmpeg tree i
 
 API-breaking changes must be intentional and called out in `CHANGELOG.md`.
 
+A new version number goes into two places in one commit: `version` under `publishing` in `library.module-template.yaml`, and
+`KITEFFMPEG_VERSION` in `kiteffmpeg/src/io/github/yuroyami/kiteffmpeg/FFmpeg.kt`, which an app reads as `FFmpeg.libraryVersion`.
+`LibraryVersionTest` fails while the two differ. The dependency lines in `README.md`, `docs/index.md`,
+`docs/getting-started.md` and `docs/building-from-source.md` name the released version too.
+
 A default parameter added to a public function still breaks compiled callers, because the
 compiled signature changes. When a public function gains a parameter, keep the old signature as a
 bridge marked `@Deprecated(level = DeprecationLevel.HIDDEN)`. Diff the ABI dumps between the two
