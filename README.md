@@ -226,9 +226,10 @@ Use `decodeStreams(...)` to read video and audio together in one pass. To buffer
 
 A filter string uses FFmpeg's own syntax, so a chain that works with `ffmpeg -vf` works here. Pass
 it as `videoFilter` or `audioFilter` to `transcode`, or build a `FilterGraph` to run frames through
-it yourself. A graph names its inputs `[in0]`, `[in1]` and so on, and its one output `[out]`.
-[Platform support](docs/platforms.md) lists the filters that every build carries, and
-[Filter graphs](docs/filtering.md) shows the graph API.
+it yourself. For a portrait clip of a phone, pass `orientation = Orientation.Upright` too, so that the
+filter sees the upright picture as it does in the command. A graph names its inputs `[in0]`, `[in1]`
+and so on, and its one output `[out]`. [Platform support](docs/platforms.md) lists the filters that
+every build carries, and [Filter graphs](docs/filtering.md) shows the graph API.
 
 ### Read bytes from your own code
 

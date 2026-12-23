@@ -66,7 +66,10 @@ suspend fun transcode(
     outputOptions: Map<String, String> = emptyMap(),
     passes: Int = 1,
     keyframesAtMicros: List<Long> = emptyList(),
+    keepCover: Boolean = true,
+    hardwareDevice: String? = null,
     threadCount: Int = 0,
+    orientation: Orientation = Orientation.Stored,
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((TranscodeProgress) -> Unit)? = null,
 )
@@ -88,12 +91,15 @@ suspend fun transcode(
 | `endMicros` | `Long.MAX_VALUE` | Trim end, in microseconds. The default means no upper bound. |
 | `metadata` | `emptyMap()` | Container tags to add to the ones of the input, or to replace. An empty value removes one. |
 | `videoDecoding` | `Software` | `VideoDecoding.Hardware` decodes the input video on the platform's hardware decoder. See [Decode the input video in hardware](#decode-the-input-video-in-hardware). |
+| `orientation` | `Stored` | Whether `videoFilter` sees a portrait clip as it is stored or upright. See [Portrait clips](#portrait-clips). |
 | `streamIndices` | `null` | Which input streams to write. `null` writes the best video, the best sound track and every subtitle. See [Choosing the tracks](#choosing-the-tracks). |
 | `corruptData` | `Skip` | What happens to input that does not decode. See [Damaged input](#damaged-input). |
 | `format` | `null` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
 | `outputOptions` | `emptyMap()` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
 | `passes` | `1` | 2 encodes the video twice, for a better picture at the same size. See [Two passes](#two-passes). |
 | `keyframesAtMicros` | `emptyList()` | Times in the output that get a keyframe. See [Keyframes where you need them](#keyframes-where-you-need-them). |
+| `keepCover` | `true` | Whether an output with sound and no video keeps the cover picture of the input. |
+| `hardwareDevice` | `null` | The graphics chip that `VideoDecoding.Hardware` decodes on, on a computer with several. |
 | `threadCount` | `0` | How many threads each decoder and each encoder may use. 0 lets FFmpeg choose. See [Threads and cancellation](#threads-and-cancellation). |
 | `dispatcher` | `null` | Where the blocking work runs. `null` means `Dispatchers.IO`. |
 | `onProgress` | `null` | Progress callback, fired periodically during the run, in the caller's own coroutine context. |
@@ -460,6 +466,25 @@ Transcoder.transcode(
 ```
 
 `videoFilter` requires `spec`. A filter that changes timing or the sample rate (such as `setpts` or `atempo`) is handled correctly: the output time-base from the filter graph is what stamps the frames, and the video is then brought to `frameRate` as described in [Video encoding](#video-encoding).
+
+### Portrait clips
+
+A phone stores a portrait clip as a landscape picture with a note that turns it. By default the filter sees the stored picture, and the output keeps the note. A flip then turns the clip on its side, and a logo ends up in another corner. Pass `Orientation.Upright` to turn the picture first, as the `ffmpeg` command does:
+
+```kotlin
+Transcoder.transcode(
+    input  = "portrait.mp4",
+    output = "mirrored.mp4",
+    spec   = VideoEncoderSpec(CodecId.H264),
+    videoFilter = "hflip",
+    orientation = Orientation.Upright,
+)
+```
+
+- The output has no note, and its picture is stored upright. `width` and `height` in the spec are the upright size.
+- It works without a filter too.
+- A filter that turns the picture itself, such as `transpose=clock`, belongs with the default, `Orientation.Stored`. The output then carries no note either.
+- The turn runs in main memory, so a turned clip does not take the [path on the device](#keep-the-pictures-on-the-device).
 
 For the full filter syntax, multi-input composition (overlay, amix), and how to drive filter graphs by hand, see [Filtering](filtering.md).
 

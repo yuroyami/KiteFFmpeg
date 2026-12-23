@@ -78,6 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ColorInfo.alphaMode` says whether the colours of a picture with alpha are straight or premultiplied (#451).
   An encoder does not write it.
 - `FilterGraph.buildVideo` with a typed `FilterChain` takes `inputColor`, as the text overload does (#434).
+- `Transcoder.transcode` takes `orientation` (#391). With `Orientation.Upright`, `videoFilter` sees a portrait
+  clip of a phone upright, as in the `ffmpeg` command. The default filters the picture as it is stored.
 
 ### Changed
 

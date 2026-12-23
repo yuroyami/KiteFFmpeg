@@ -7,7 +7,7 @@ internal class VideoPlan(val spec: VideoEncoderSpec, val filter: String?)
  * The plan of [request] for [stream]. The fields that the spec leaves null follow the source: the size,
  * the colour, the pixel shape and the HDR metadata come from the first picture that leaves the filter,
  * and the rate from the stream (#454). A picture larger than [VideoEncoderSpec.maxSize] gets a scaler
- * behind the filter.
+ * behind the filter, and [Orientation.Upright] puts the turn of the stream in front of it (#391).
  * With [device] the pictures are in its memory, and so is that scaler.
  */
 internal suspend fun videoPlan(
@@ -18,7 +18,7 @@ internal suspend fun videoPlan(
     device: DeviceFrames?,
 ): VideoPlan {
     val spec = checkNotNull(request.spec)
-    val filter = request.videoFilter
+    val filter = orientedFilter(request.videoFilter, request.orientation, stream)
     val first = if (spec.inheritsAnything) {
         firstEncodedFrameInfo(input, stream, filter, request.startMicros, device, request.threadCount) { seekOrRewindMicros(it) }
     } else {

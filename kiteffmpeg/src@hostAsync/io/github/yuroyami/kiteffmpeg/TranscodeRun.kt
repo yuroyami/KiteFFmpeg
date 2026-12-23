@@ -53,7 +53,7 @@ private suspend fun transcodeOnce(
         val landed = seekToStart(source, streams, request)
 
         // The pictures stay on the device only when VideoToolbox both decodes and encodes them (#273).
-        val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, request.videoFilter)?.let { format ->
+        val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, streams.video?.let { orientedFilter(request.videoFilter, request.orientation, it) })?.let { format ->
             openTranscodeFrames(format, streams.video!!.video!!.width, streams.video.video!!.height)
         }
         try {

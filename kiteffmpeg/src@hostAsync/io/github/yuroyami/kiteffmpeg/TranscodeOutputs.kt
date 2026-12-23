@@ -49,7 +49,7 @@ internal class TranscodeOutputs private constructor(
                 )
             }
             val video = opened?.encoder
-            if (video != null && streams.video != null && keepsSourceOrientation(request.videoFilter)) {
+            if (video != null && streams.video != null && request.orientation == Orientation.Stored && keepsSourceOrientation(request.videoFilter)) {
                 sink.inheritOrientation(video, source, streams.video)
             }
             val copies = mutableMapOf<Int, CopyStream>()
