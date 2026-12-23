@@ -73,6 +73,9 @@ import ffmpeg.ffkmp_stream_is_chapter_text
 import ffmpeg.ffkmp_stream_set_attachment
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
 import ffmpeg.ffkmp_stream_set_cover
+import ffmpeg.ffkmp_stream_set_disposition
+import ffmpeg.ffkmp_stream_set_field_order
+import ffmpeg.ffkmp_stream_set_metadata
 import ffmpeg.ffkmp_stream_set_sample_aspect_ratio
 import ffmpeg.ffkmp_stream_set_time_base
 import ffmpeg.ffkmp_stream_time_base
@@ -177,6 +180,9 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
 
     override fun setSampleAspectRatio(ratio: Rational): Int = ffkmp_stream_set_sample_aspect_ratio(stream, ratio.num, ratio.den)
     override fun setFrameRate(rate: Rational): Int = ffkmp_stream_set_avg_frame_rate(stream, rate.num, rate.den)
+    override fun setTag(key: String, value: String): Int = ffkmp_stream_set_metadata(stream, key, value)
+    override fun setDisposition(bits: Int): Int = ffkmp_stream_set_disposition(stream, bits)
+    override fun setFieldOrder(picture: Frame): Int = picture.withNative { ffkmp_stream_set_field_order(stream, it) }
 
     override fun takeParameters(encoder: EncoderContext): Int =
         ffkmp_codecpar_from_context(parameters, (encoder as NativeEncoderContext).context)

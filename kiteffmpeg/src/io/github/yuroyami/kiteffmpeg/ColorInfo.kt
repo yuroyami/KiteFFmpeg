@@ -361,6 +361,10 @@ public class Disposition(
             stillImage, nonDiegetic, multilayer,
         )
 
+    /** The C layer's `KC_DISPOSITION_*` bits, which [dispositionOf] reads: one for each of [flags], in their order. */
+    internal val bits: Int
+        get() = flags.foldIndexed(0) { index, bits, set -> if (set) bits or (1 shl index) else bits }
+
     override fun equals(other: Any?): Boolean =
         this === other || (other is Disposition && flags == other.flags)
 

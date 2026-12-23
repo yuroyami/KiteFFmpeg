@@ -68,6 +68,9 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
 
     override fun setSampleAspectRatio(ratio: Rational): Int = Internals.streamSetSar(token, ratio)
     override fun setFrameRate(rate: Rational): Int = Internals.streamSetAvgFrameRate(token, rate)
+    override fun setTag(key: String, value: String): Int = Internals.streamSetMetadata(token, key, value)
+    override fun setDisposition(bits: Int): Int = Internals.streamSetDisposition(token, bits)
+    override fun setFieldOrder(picture: Frame): Int = picture.locked { Internals.streamSetFieldOrder(token, it) }
 
     override fun takeParameters(encoder: EncoderContext): Int =
         withParameters { Internals.codecParFromContext(it, (encoder as JvmEncoderContext).token) }

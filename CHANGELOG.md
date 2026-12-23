@@ -164,6 +164,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `Remuxer.remux` and `Transcoder.transcode` keep the tags of the file, such as its title and artist (#370).
+  `metadata` now adds or replaces single tags, and an empty value removes one. A track that is encoded
+  again keeps its language, title, disposition and field order.
 - `StreamInfo.title` answers the title of an MP4 or MOV track, and a copy into Matroska keeps it for every
   other program (#430). FFmpeg reads it back under the key `name`, which `metadata` still holds.
 - The progress of a transcode counts the input, so it is right when a filter changes the speed (#438). With

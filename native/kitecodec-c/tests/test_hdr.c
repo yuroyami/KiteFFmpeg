@@ -224,6 +224,46 @@ static void case_a_copied_identity_carries_the_frame_rates(void)
     ffkmp_fmt_free_output(&ctx);
 }
 
+static void case_a_stream_takes_its_names_and_its_field_order(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    kc_stream *s;
+    AVFrame *f = av_frame_alloc();
+
+    kc_case("the tags, the disposition and the field order of an encoded stream are set");
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kiteffmpeg-names.mkv", "matroska"), 0);
+    s = ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(s);
+    KC_EQ_INT(ffkmp_stream_set_metadata(s, "title", "Main"), 0);
+    KC_EQ_INT(ffkmp_stream_set_metadata(s, "language", "jpn"), 0);
+    KC_EQ_INT(ffkmp_stream_set_metadata(s, NULL, "x"), AVERROR(EINVAL));
+    KC_EQ_INT(av_dict_count(((AVStream *)s)->metadata), 2);
+    KC_EQ_INT(ffkmp_stream_set_metadata(s, "title", ""), 0);
+    KC_EQ_INT(ffkmp_stream_set_metadata(s, "language", NULL), 0);
+    KC_EQ_INT(av_dict_count(((AVStream *)s)->metadata), 0);
+
+    /* Every bit but the last, whose flag an older release does not have. */
+    KC_EQ_INT(ffkmp_stream_set_disposition(s, KC_DISPOSITION_MULTILAYER - 1), 0);
+    KC_EQ_INT(ffkmp_stream_disposition(s), KC_DISPOSITION_MULTILAYER - 1);
+    KC_EQ_INT(ffkmp_stream_set_disposition(s, KC_DISPOSITION_DUB), 0);
+    KC_EQ_INT(((AVStream *)s)->disposition, AV_DISPOSITION_DUB);
+
+    KC_EQ_INT(ffkmp_stream_set_field_order(s, f), 0);
+    KC_EQ_INT(((AVStream *)s)->codecpar->field_order, AV_FIELD_PROGRESSIVE);
+    f->flags |= AV_FRAME_FLAG_INTERLACED;
+    KC_EQ_INT(ffkmp_stream_set_field_order(s, f), 0);
+    KC_EQ_INT(((AVStream *)s)->codecpar->field_order, AV_FIELD_BT);
+    f->flags |= AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    KC_EQ_INT(ffkmp_stream_set_field_order(s, f), 0);
+    KC_EQ_INT(((AVStream *)s)->codecpar->field_order, AV_FIELD_TB);
+    ((AVStream *)s)->codecpar->codec_id = AV_CODEC_ID_MJPEG;
+    KC_EQ_INT(ffkmp_stream_set_field_order(s, f), 0);
+    KC_EQ_INT(((AVStream *)s)->codecpar->field_order, AV_FIELD_TT);
+    av_frame_free(&f);
+    ffkmp_fmt_free_output(&ctx);
+}
+
 static void case_an_encoder_takes_an_exact_channel_layout(void)
 {
     AVCodecContext *c = ffkmp_codecctx_alloc(ffkmp_find_encoder_by_name("aac"));
@@ -249,6 +289,7 @@ int main(void)
     case_a_stream_takes_and_copies_its_pixel_shape();
     case_a_stream_takes_its_average_frame_rate();
     case_a_copied_identity_carries_the_frame_rates();
+    case_a_stream_takes_its_names_and_its_field_order();
     case_an_encoder_takes_an_exact_channel_layout();
 
     return kc_suite_end();

@@ -629,6 +629,19 @@ KC_API void ffkmp_fmt_close_input(kc_fmt_ctx **ctx);
  * parameters, not here. Run it before the output header is written. NULL either side is refused with AVERROR(EINVAL). */
 KC_API int ffkmp_stream_copy_identity(kc_stream *dst, const kc_stream *src);
 
+/* Sets one tag of a stream, such as `language` or `title`. An empty or NULL value removes the tag. Run
+ * it before the output header is written. A NULL stream or key is refused with AVERROR(EINVAL). */
+KC_API int ffkmp_stream_set_metadata(kc_stream *s, const char *key, const char *value);
+
+/* Sets what an output stream is for, as KC_DISPOSITION_* bits, in place of every flag it had. A bit that
+ * the linked FFmpeg has no flag for is ignored. Run it before the output header is written. A NULL
+ * stream is refused with AVERROR(EINVAL). */
+KC_API int ffkmp_stream_set_disposition(kc_stream *s, int bits);
+
+/* Declares the field order of an encoded video stream as the one of f, its first picture. Run it before
+ * the output header is written. NULL either side is refused with AVERROR(EINVAL). */
+KC_API int ffkmp_stream_set_field_order(kc_stream *s, const kc_frame *f);
+
 /* Appends one chapter to an output context: bounds in microseconds on the output timeline and n
  * tag pairs. Run it before the header is written. The context owns the chapter. A NULL context,
  * an end before the start, a negative n, or a NULL entry in the arrays is refused with

@@ -40,7 +40,7 @@ Two more overloads exist. One adds `inputOptions`, the pre-open options for the 
 | `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
 | `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. |
 | `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Defaults to no upper bound. |
-| `metadata` | Container-level metadata to set on the output, for example `mapOf("title" to "Episode 1")`. |
+| `metadata` | Container-level tags to add or to replace, for example `mapOf("title" to "Episode 1")`. An empty value removes a tag. The other tags of the input travel. |
 | `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |
 | `format` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
 | `outputOptions` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
@@ -99,7 +99,7 @@ Some files state no times at all, as a raw `.h264` or `.hevc` file. A copy count
 
 Copied audio keeps every sample where it was when the input's clock is coarser than its samples. Matroska and FLV state times in whole milliseconds, which cannot say where a 1024-sample AAC packet at 48 kHz starts, so a copy of such a stream counts samples: each packet starts where the one before it ended, and only a disagreement larger than the rounding explains, a real gap in the sound, moves a packet to its own time. Into MP4 the copy then states every packet, and the length of the sound, to the sample.
 
-What names the streams travels with them. Each stream keeps its tags (language, title and the rest), its disposition flags (default, forced, commentary and the others), its display matrix, its HDR metadata and the shape of its pixels, and the file keeps its chapters. A trimmed remux keeps the chapters that overlap what it copies, from the keyframe it starts on to the end of the window, clipped to that and moved by exactly as much as the media, so each chapter still starts on its own frame. The target container decides what it can store: MP4 keeps the language and the title of a track, and none of its other tags. A language named by a BCP 47 tag, such as `pt-BR` from an HLS rendition or `en` from a Matroska file MKVToolNix wrote, goes into MP4, MOV and MPEG-TS as the three-letter code of its language, `por` and `eng`, because their field holds only such a code; Matroska keeps the whole tag as well.
+What names the file and the streams travels with them. The file keeps its tags, such as `title`, `artist`, `album` and `date`, except the ones that describe the old file: `creation_time`, `company_name`, `product_name`, `product_version` and the brands of an MP4. Each stream keeps its tags (language, title and the rest), its disposition flags (default, forced, commentary and the others), its display matrix, its HDR metadata and the shape of its pixels, and the file keeps its chapters. A trimmed remux keeps the chapters that overlap what it copies, from the keyframe it starts on to the end of the window, clipped to that and moved by exactly as much as the media, so each chapter still starts on its own frame. The target container decides what it can store: MP4 keeps the language and the title of a track, and none of its other tags. A language named by a BCP 47 tag, such as `pt-BR` from an HLS rendition or `en` from a Matroska file MKVToolNix wrote, goes into MP4, MOV and MPEG-TS as the three-letter code of its language, `por` and `eng`, because their field holds only such a code; Matroska keeps the whole tag as well.
 
 !!! note "Container compatibility"
     Not every codec fits in every container. A stream copied from a permissive container into a stricter one can fail if the target format does not accept that codec. When the muxer rejects a stream, `remux` raises an `FFmpegException`. See [Errors](#errors) below.
@@ -190,7 +190,7 @@ Remuxer.remux("input.mp4", "tail.mp4", startMicros = 60_000_000)
 
 ## Setting metadata
 
-The `metadata` map writes container-level metadata onto the output. Keys are standard container metadata names such as `title`, `artist`, or `comment`.
+The tags of the input travel to the output. The `metadata` map adds to them, or replaces single ones, and an empty value removes one. Keys are standard container metadata names such as `title`, `artist`, or `comment`.
 
 ```kotlin
 Remuxer.remux(

@@ -91,7 +91,9 @@ public expect object Remuxer {
      *                    [MediaSource.startTimeMicros])
      * @param endMicros trim end, on the same content-relative scale. A packet that decodes at it or
      *                  later is left out
-     * @param metadata container tags written into the output header (`title`, `artist`, …)
+     * @param metadata container tags that add to the ones of the input or replace them (`title`,
+     *                 `artist`, …). An empty value removes a tag. The tags of the input travel, except
+     *                 the ones that describe the old file, such as `creation_time`.
      * @param onStreamLeftOut invoked once for each stream that the output cannot hold, in the order
      *                        of the input, in the caller's own coroutine context. The calls come
      *                        after the copy, before this function returns, and none comes when the

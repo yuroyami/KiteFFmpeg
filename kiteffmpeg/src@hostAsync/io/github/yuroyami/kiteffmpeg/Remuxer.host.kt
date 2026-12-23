@@ -166,7 +166,7 @@ public actual object Remuxer {
             val landed = startMicros <= 0 || source.seekOrRewindMicros(startMicros)
 
             output.open(input.interrupt).useForRun { sink ->
-                if (metadata.isNotEmpty()) sink.setMetadata(metadata)
+                sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }

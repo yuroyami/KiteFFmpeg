@@ -260,23 +260,24 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null, null) }
+    public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null, null, null) }
 
-    /** [addVideoEncoder] for one [pass] of two (#442). */
-    internal fun addVideoEncoder(spec: VideoEncoderSpec, pass: EncodePass?): VideoEncoder =
-        withLoggedReason { addVideoEncoderLogged(spec, null, pass) }
+    /** [addVideoEncoder] for one [pass] of two (#442). The track keeps the names of [source] that the spec leaves null. */
+    internal fun addVideoEncoder(spec: VideoEncoderSpec, pass: EncodePass?, source: StreamInfo?): VideoEncoder =
+        withLoggedReason { addVideoEncoderLogged(spec, null, pass, source) }
 
     /**
      * A VideoToolbox encoder that takes hardware frames whose pixels are in [softwareFormat], for a
      * transcode whose pictures stay on the device (#273). It refuses software frames.
      */
-    internal fun addDeviceVideoEncoder(spec: VideoEncoderSpec, softwareFormat: PixelFormat): VideoEncoder =
-        withLoggedReason { addVideoEncoderLogged(spec, softwareFormat, null) }
+    internal fun addDeviceVideoEncoder(spec: VideoEncoderSpec, softwareFormat: PixelFormat, source: StreamInfo?): VideoEncoder =
+        withLoggedReason { addVideoEncoderLogged(spec, softwareFormat, null, source) }
 
     private fun addVideoEncoderLogged(
         spec: VideoEncoderSpec,
         deviceFormat: PixelFormat?,
         pass: EncodePass?,
+        source: StreamInfo?,
     ): VideoEncoder = synchronized(muxLock) {
         requireNoTypedVideoOptionCollision(spec)
         val settings = spec.settings()
@@ -289,7 +290,10 @@ public actual class MediaSink internal constructor(
             openVideoEncoder(spec, candidates) { withLoggedReason { muxer.openVideoEncoder(it, settings, deviceFormat, pass) } }.first
         }
         val stream = try {
-            newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, settings.frameRate)
+            newStreamFor(
+                opened.context, encoded(MediaType.Video, spec.codec),
+                TrackNames.of(source, spec.language, spec.title, spec.disposition), spec.sampleAspectRatio, settings.frameRate,
+            )
         } catch (failure: Throwable) {
             opened.context.free()
             opened.frames?.close()
@@ -404,9 +408,13 @@ public actual class MediaSink internal constructor(
         }
 
     @Throws(FFmpegException::class)
-    public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec) }
+    public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec, null) }
 
-    private fun addAudioEncoderLogged(asked: AudioEncoderSpec): AudioEncoder = synchronized(muxLock) {
+    /** [addAudioEncoder], whose track keeps the names of [source] that the spec leaves null. */
+    internal fun addAudioEncoder(spec: AudioEncoderSpec, source: StreamInfo?): AudioEncoder =
+        withLoggedReason { addAudioEncoderLogged(spec, source) }
+
+    private fun addAudioEncoderLogged(asked: AudioEncoderSpec, source: StreamInfo?): AudioEncoder = synchronized(muxLock) {
         requireNoTypedAudioOptionCollision(asked)
         val encoder = codecLookups.encoderFor(asked.codec, asked.encoder)
         val spec = asked.completed(source = null, audioEncoderTakes(encoder))
@@ -415,7 +423,7 @@ public actual class MediaSink internal constructor(
         val opened = muxer.openAudioEncoder(spec)
         val context = opened.context
         val stream = try {
-            newStreamFor(context, encoded(MediaType.Audio, spec.codec))
+            newStreamFor(context, encoded(MediaType.Audio, spec.codec), TrackNames.of(source, spec.language, spec.title, spec.disposition))
         } catch (failure: Throwable) {
             context.free()
             throw failure
@@ -461,14 +469,23 @@ public actual class MediaSink internal constructor(
     private fun newStreamFor(
         encoder: EncoderContext,
         description: DeclaredStream,
+        names: TrackNames,
         sampleAspectRatio: Rational? = null,
         frameRate: Rational? = null,
     ): MuxerStream = configureNewStream(description) { stream ->
         check0(stream.takeParameters(encoder), "avcodec_parameters_from_context")
         sampleAspectRatio?.let { ratio -> check0(stream.setSampleAspectRatio(ratio), "stream sample aspect ratio") }
         frameRate?.let { rate -> check0(stream.setFrameRate(rate), "stream frame rate") }
+        val tags = names.tags.ffmpegTagPairs().orEmpty()
+        for (index in tags.indices step 2) check0(stream.setTag(tags[index], tags[index + 1]), "stream tag '${tags[index]}'")
+        check0(stream.setDisposition(names.disposition.bits), "stream disposition")
         stream.timeBase = encoder.timeBase
         stream
+    }
+
+    /** Declares on [stream] the field order of [picture], the first one that its encoder gets (#370). */
+    internal fun describePicture(stream: MuxerStream, picture: Frame): Unit = synchronized(muxLock) {
+        if (headerState != HeaderState.Written) check0(stream.setFieldOrder(picture), "stream field order")
     }
 
     @Throws(FFmpegException::class)

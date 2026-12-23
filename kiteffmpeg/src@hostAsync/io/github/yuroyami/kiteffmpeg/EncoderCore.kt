@@ -47,6 +47,9 @@ internal class EncoderCore(
     /** The same in microseconds, for the place of this stream in the output, or null when the output's zero is this encoder's. */
     private var baseMicros: Long? = null
 
+    /** True once the stream declares what the first picture says of all of them. */
+    private var described = isAudio
+
     /** True once the sink needs no more news of this encoder's frames. */
     private var originDecided = false
 
@@ -181,6 +184,10 @@ internal class EncoderCore(
             // encoder. Lock order is this encoder, the frame, then the mux lock inside the drain's
             // writes; nothing takes them the other way round.
             frame.leased {
+                if (!described) {
+                    sink.describePicture(stream, frame)
+                    described = true
+                }
                 restampPts(frame)
                 val prepared = prepared(frame)
                 try {

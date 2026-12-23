@@ -43,8 +43,8 @@ internal class TranscodeOutputs private constructor(
             val opened = videoSpec?.let { spec ->
                 openTranscodeVideoEncoder(
                     spec, platformHardwareHost(), device,
-                    openOnDevice = { onDevice, frames -> sink.addDeviceVideoEncoder(onDevice, frames.softwareFormat) },
-                    openInMemory = { sink.addVideoEncoder(it, pass) },
+                    openOnDevice = { onDevice, frames -> sink.addDeviceVideoEncoder(onDevice, frames.softwareFormat, streams.video) },
+                    openInMemory = { sink.addVideoEncoder(it, pass, streams.video) },
                 )
             }
             val video = opened?.encoder
@@ -55,7 +55,7 @@ internal class TranscodeOutputs private constructor(
             fun copy(stream: StreamInfo): CopyStream = sink.addCopyStream(source, stream).also { copies[stream.index] = it }
             // The picture is the first stream of the output, copied or encoded (#459).
             val videoCopy = if (request.videoCopy && streams.video != null) copy(streams.video) else null
-            val audio = audioSpecs.mapValues { (_, spec) -> sink.addAudioEncoder(spec) }
+            val audio = audioSpecs.mapValues { (index, spec) -> sink.addAudioEncoder(spec, streams.audio.first { it.index == index }) }
             if (request.audioCopy) streams.audio.forEach(::copy)
             if (request.subtitleCodec == null) streams.subtitles.forEach(::copy)
             val conversions = openConversions(sink, source, streams, request.subtitleCodec)

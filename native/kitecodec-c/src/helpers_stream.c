@@ -3,6 +3,7 @@
 #include "kitecodec_helpers.h"
 
 #include <libavutil/dict.h>
+#include <libavutil/frame.h>
 
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
@@ -62,5 +63,20 @@ KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     dst->sample_aspect_ratio = src->sample_aspect_ratio;
     dst->avg_frame_rate = src->avg_frame_rate;
     dst->r_frame_rate = src->r_frame_rate;
+    return 0;
+}
+
+KC_API int ffkmp_stream_set_metadata(AVStream *s, const char *key, const char *value) {
+    if (!s || !key) return AVERROR(EINVAL);
+    return av_dict_set(&s->metadata, key, value && *value ? value : NULL, 0);
+}
+
+/* As FFmpeg's command line reads it from the first frame an encoder gets (fftools/ffmpeg_enc.c). */
+KC_API int ffkmp_stream_set_field_order(AVStream *s, const AVFrame *f) {
+    if (!s || !f) return AVERROR(EINVAL);
+    int top = !!(f->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST);
+    if (!(f->flags & AV_FRAME_FLAG_INTERLACED)) s->codecpar->field_order = AV_FIELD_PROGRESSIVE;
+    else if (s->codecpar->codec_id == AV_CODEC_ID_MJPEG) s->codecpar->field_order = top ? AV_FIELD_TT : AV_FIELD_BB;
+    else s->codecpar->field_order = top ? AV_FIELD_TB : AV_FIELD_BT;
     return 0;
 }

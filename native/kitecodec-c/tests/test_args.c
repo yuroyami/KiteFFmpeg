@@ -162,6 +162,21 @@ static int invalid_stream_copy_identity(void)
     return ffkmp_stream_copy_identity(NULL, NULL);
 }
 
+static int invalid_stream_set_metadata(void)
+{
+    return ffkmp_stream_set_metadata(NULL, "title", "x");
+}
+
+static int invalid_stream_set_disposition(void)
+{
+    return ffkmp_stream_set_disposition(NULL, KC_DISPOSITION_DEFAULT);
+}
+
+static int invalid_stream_set_field_order(void)
+{
+    return ffkmp_stream_set_field_order(NULL, NULL);
+}
+
 static int invalid_stream_set_sample_aspect_ratio(void)
 {
     return ffkmp_stream_set_sample_aspect_ratio(NULL, 4, 3);
@@ -587,6 +602,9 @@ static const invalid_case invalid_cases[] = {
     { "invalid_fmt_open_input2_pairs", "ffkmp_fmt_open_input2 refuses pairs without arrays", invalid_fmt_open_input2_pairs },
     { "invalid_fmt_chapter_count", "ffkmp_fmt_chapter_count refuses a NULL context", invalid_fmt_chapter_count },
     { "invalid_stream_copy_identity", "ffkmp_stream_copy_identity refuses NULL streams", invalid_stream_copy_identity },
+    { "invalid_stream_set_metadata", "ffkmp_stream_set_metadata refuses a NULL stream", invalid_stream_set_metadata },
+    { "invalid_stream_set_disposition", "ffkmp_stream_set_disposition refuses a NULL stream", invalid_stream_set_disposition },
+    { "invalid_stream_set_field_order", "ffkmp_stream_set_field_order refuses NULL arguments", invalid_stream_set_field_order },
     { "invalid_stream_set_sample_aspect_ratio", "ffkmp_stream_set_sample_aspect_ratio refuses a NULL stream", invalid_stream_set_sample_aspect_ratio },
     { "invalid_frame_set_color", "ffkmp_frame_set_color refuses a NULL frame", invalid_frame_set_color },
     { "invalid_frame_set_sample_aspect_ratio", "ffkmp_frame_set_sample_aspect_ratio refuses a NULL frame", invalid_frame_set_sample_aspect_ratio },

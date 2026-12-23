@@ -85,7 +85,7 @@ suspend fun transcode(
 | `subtitleCodec` | `null` | Convert every subtitle stream to this text codec instead of copying it, such as `CodecId.MovText` for MP4. Mutually exclusive with `subtitleCopy`. |
 | `startMicros` | `0L` | Trim start, in microseconds. |
 | `endMicros` | `Long.MAX_VALUE` | Trim end, in microseconds. The default means no upper bound. |
-| `metadata` | `emptyMap()` | Container tags written into the output header. |
+| `metadata` | `emptyMap()` | Container tags to add to the ones of the input, or to replace. An empty value removes one. |
 | `videoDecoding` | `Software` | `VideoDecoding.Hardware` decodes the input video on the platform's hardware decoder. See [Decode the input video in hardware](#decode-the-input-video-in-hardware). |
 | `streamIndices` | `null` | Which input streams to write. `null` writes the best video, the best sound track and every subtitle. See [Choosing the tracks](#choosing-the-tracks). |
 | `corruptData` | `Skip` | What happens to input that does not decode. See [Damaged input](#damaged-input). |
@@ -533,7 +533,9 @@ encode, and the transcode fails with `FFmpegError.Unsupported`.
 
 ## Metadata
 
-`metadata` writes container-level tags into the output header. Only the keys you provide are written.
+The tags of the input travel to the output, except the ones that describe the old file, such as `creation_time`. `metadata` adds to them or replaces single ones, and an empty value removes one.
+
+A track that is encoded again keeps its language, its title, its other tags and its disposition. Tags that describe the old encoding, such as `BPS` or `iTunSMPB`, do not travel. Set `language`, `title` or `disposition` in a `VideoEncoderSpec` or an `AudioEncoderSpec` to write other ones, and an empty `language` or `title` to write none.
 
 ```kotlin
 Transcoder.transcode(

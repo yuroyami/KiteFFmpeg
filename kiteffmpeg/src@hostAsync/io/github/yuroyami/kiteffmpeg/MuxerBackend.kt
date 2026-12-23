@@ -67,6 +67,15 @@ internal interface MuxerStream {
     fun setSampleAspectRatio(ratio: Rational): Int
     fun setFrameRate(rate: Rational): Int
 
+    /** Takes a tag that [ffmpegTagPairs] repaired. */
+    fun setTag(key: String, value: String): Int
+
+    /** Sets what the stream is for, as [Disposition.bits]. */
+    fun setDisposition(bits: Int): Int
+
+    /** Declares the field order of [picture], the first one of the stream. */
+    fun setFieldOrder(picture: Frame): Int
+
     /** Describes the stream as what the opened [encoder] writes. */
     fun takeParameters(encoder: EncoderContext): Int
 

@@ -196,7 +196,11 @@ public expect object Transcoder {
      *                  moves time, such as `setpts=2*PTS` or `atempo=0.5`, makes the output longer
      *                  or shorter than the selection, and every frame the filter makes from the
      *                  selection is encoded.
-     * @param metadata container tags written into the output header (`title`, `artist`, …)
+     * @param metadata container tags that add to the ones of the input or replace them (`title`,
+     *                 `artist`, …). An empty value removes a tag. The tags of the input travel, except
+     *                 the ones that describe the old file, such as `creation_time`.
+     *                 A track that is encoded again keeps its language, title, other tags and
+     *                 disposition too, unless its spec sets them.
      * @param videoDecoding [VideoDecoding.Hardware] decodes the input video on the platform's
      *                      hardware decoder, where one takes the stream, and falls back to
      *                      software otherwise. The default decodes on the CPU (#273).

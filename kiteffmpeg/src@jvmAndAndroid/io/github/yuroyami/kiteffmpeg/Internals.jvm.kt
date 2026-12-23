@@ -97,6 +97,9 @@ internal object Internals {
     private external fun nativeComponentNames(kind: Int): String
     private external fun nativeComponentOptions(kind: Int, name: String): String?
     private external fun nativeStreamCopyIdentity(dstToken: Long, srcToken: Long): Int
+    private external fun nativeStreamSetMetadata(token: Long, key: String, value: String): Int
+    private external fun nativeStreamSetDisposition(token: Long, bits: Int): Int
+    private external fun nativeStreamSetFieldOrder(token: Long, frameToken: Long): Int
     private external fun nativeStreamSetSar(token: Long, num: Int, den: Int): Int
     private external fun nativeStreamSetAvgFrameRate(token: Long, num: Int, den: Int): Int
     private external fun nativeFmtAddChapter(
@@ -523,6 +526,9 @@ internal object Internals {
     internal fun swrDefaultLayoutMask(channels: Int): Long = checked { nativeSwrDefaultLayoutMask(channels) }
     internal fun componentNames(kind: Int): String = checked { nativeComponentNames(kind) }
     internal fun componentOptions(kind: Int, name: String): String? = checked { nativeComponentOptions(kind, name.forCArgument()) }
+    internal fun streamSetMetadata(token: Long, key: String, value: String) = checked { nativeStreamSetMetadata(token, key, value) }
+    internal fun streamSetDisposition(token: Long, bits: Int) = checked { nativeStreamSetDisposition(token, bits) }
+    internal fun streamSetFieldOrder(token: Long, frameToken: Long) = checked { nativeStreamSetFieldOrder(token, frameToken) }
     internal fun streamCopyIdentity(dstToken: Long, srcToken: Long) = checked { nativeStreamCopyIdentity(dstToken, srcToken) }
     internal fun streamSetSar(token: Long, sar: Rational) = checked { nativeStreamSetSar(token, sar.num, sar.den) }
     internal fun streamSetAvgFrameRate(token: Long, rate: Rational) = checked { nativeStreamSetAvgFrameRate(token, rate.num, rate.den) }

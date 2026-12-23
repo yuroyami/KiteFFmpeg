@@ -646,6 +646,15 @@ internal external fun ffkmp_stream_set_avg_frame_rate(module: JsAny, a0: Int, a1
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_stream_set_cover(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_cover(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_stream_set_disposition(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_set_disposition(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_stream_set_field_order(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_set_field_order(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_metadata(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_set_metadata(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 

@@ -1479,6 +1479,43 @@ JNIEXPORT jint JNICALL kj_stream_set_avg_frame_rate(JNIEnv *env, jclass cls, jlo
     return s ? ffkmp_stream_set_avg_frame_rate(s, num, den) : -22;
 }
 
+/* One tag of an encoder's stream. An empty value removes it. */
+JNIEXPORT jint JNICALL kj_stream_set_metadata(JNIEnv *env, jclass cls, jlong token, jstring key, jstring value)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    char *k, *v;
+    int rc;
+    (void)cls;
+    if (!s) return -22;
+    k = kj_string_dup(env, key);
+    if (k == NULL) return -1;
+    v = kj_string_dup(env, value);
+    if (v == NULL) { free(k); return -1; }
+    rc = ffkmp_stream_set_metadata(s, k, v);
+    free(k);
+    free(v);
+    return rc;
+}
+
+/* What an encoder's stream is for. */
+JNIEXPORT jint JNICALL kj_stream_set_disposition(JNIEnv *env, jclass cls, jlong token, jint bits)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    (void)cls;
+    return s ? ffkmp_stream_set_disposition(s, bits) : -22;
+}
+
+/* The field order of an encoder's stream, from its first picture. */
+JNIEXPORT jint JNICALL kj_stream_set_field_order(JNIEnv *env, jclass cls, jlong token, jlong frame_token)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    kc_frame *f;
+    (void)cls;
+    if (!s) return -22;
+    f = (kc_frame *)kj_handle_get(env, frame_token, KJ_KIND_FRAME);
+    return f ? ffkmp_stream_set_field_order(s, f) : -22;
+}
+
 /* The identity of a copied stream: every tag, the disposition flags and the pixel shape. */
 JNIEXPORT jint JNICALL kj_stream_copy_identity(JNIEnv *env, jclass cls, jlong dst_token, jlong src_token)
 {

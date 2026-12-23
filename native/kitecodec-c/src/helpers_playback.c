@@ -82,37 +82,50 @@ KC_API void ffkmp_stream_discard_none(AVStream *s) { if (s) s->discard = AVDISCA
 
 /* --- Stream metadata a track menu and a renderer need --- */
 
+/* Each flag with its bit, one row for every bit. */
+static const struct { int flag; int bit; } kc_dispositions[] = {
+    { AV_DISPOSITION_DEFAULT, KC_DISPOSITION_DEFAULT },
+    { AV_DISPOSITION_FORCED, KC_DISPOSITION_FORCED },
+    { AV_DISPOSITION_HEARING_IMPAIRED, KC_DISPOSITION_HEARING_IMPAIRED },
+    { AV_DISPOSITION_VISUAL_IMPAIRED, KC_DISPOSITION_VISUAL_IMPAIRED },
+    { AV_DISPOSITION_ATTACHED_PIC, KC_DISPOSITION_ATTACHED_PICTURE },
+    { AV_DISPOSITION_DESCRIPTIONS, KC_DISPOSITION_DESCRIPTIONS },
+    { AV_DISPOSITION_COMMENT, KC_DISPOSITION_COMMENT },
+    { AV_DISPOSITION_ORIGINAL, KC_DISPOSITION_ORIGINAL },
+    { AV_DISPOSITION_DUB, KC_DISPOSITION_DUB },
+    { AV_DISPOSITION_CLEAN_EFFECTS, KC_DISPOSITION_CLEAN_EFFECTS },
+    { AV_DISPOSITION_KARAOKE, KC_DISPOSITION_KARAOKE },
+    { AV_DISPOSITION_LYRICS, KC_DISPOSITION_LYRICS },
+    { AV_DISPOSITION_DEPENDENT, KC_DISPOSITION_DEPENDENT },
+    { AV_DISPOSITION_CAPTIONS, KC_DISPOSITION_CAPTIONS },
+    { AV_DISPOSITION_METADATA, KC_DISPOSITION_METADATA },
+    { AV_DISPOSITION_TIMED_THUMBNAILS, KC_DISPOSITION_TIMED_THUMBNAILS },
+    { AV_DISPOSITION_STILL_IMAGE, KC_DISPOSITION_STILL_IMAGE },
+    { AV_DISPOSITION_NON_DIEGETIC, KC_DISPOSITION_NON_DIEGETIC },
+#ifdef AV_DISPOSITION_MULTILAYER
+    { AV_DISPOSITION_MULTILAYER, KC_DISPOSITION_MULTILAYER },
+#endif
+};
+
 KC_API int ffkmp_stream_disposition(AVStream *s)
 {
-    static const struct { int flag; int bit; } bits[] = {
-        { AV_DISPOSITION_DEFAULT, KC_DISPOSITION_DEFAULT },
-        { AV_DISPOSITION_FORCED, KC_DISPOSITION_FORCED },
-        { AV_DISPOSITION_HEARING_IMPAIRED, KC_DISPOSITION_HEARING_IMPAIRED },
-        { AV_DISPOSITION_VISUAL_IMPAIRED, KC_DISPOSITION_VISUAL_IMPAIRED },
-        { AV_DISPOSITION_ATTACHED_PIC, KC_DISPOSITION_ATTACHED_PICTURE },
-        { AV_DISPOSITION_DESCRIPTIONS, KC_DISPOSITION_DESCRIPTIONS },
-        { AV_DISPOSITION_COMMENT, KC_DISPOSITION_COMMENT },
-        { AV_DISPOSITION_ORIGINAL, KC_DISPOSITION_ORIGINAL },
-        { AV_DISPOSITION_DUB, KC_DISPOSITION_DUB },
-        { AV_DISPOSITION_CLEAN_EFFECTS, KC_DISPOSITION_CLEAN_EFFECTS },
-        { AV_DISPOSITION_KARAOKE, KC_DISPOSITION_KARAOKE },
-        { AV_DISPOSITION_LYRICS, KC_DISPOSITION_LYRICS },
-        { AV_DISPOSITION_DEPENDENT, KC_DISPOSITION_DEPENDENT },
-        { AV_DISPOSITION_CAPTIONS, KC_DISPOSITION_CAPTIONS },
-        { AV_DISPOSITION_METADATA, KC_DISPOSITION_METADATA },
-        { AV_DISPOSITION_TIMED_THUMBNAILS, KC_DISPOSITION_TIMED_THUMBNAILS },
-        { AV_DISPOSITION_STILL_IMAGE, KC_DISPOSITION_STILL_IMAGE },
-        { AV_DISPOSITION_NON_DIEGETIC, KC_DISPOSITION_NON_DIEGETIC },
-#ifdef AV_DISPOSITION_MULTILAYER
-        { AV_DISPOSITION_MULTILAYER, KC_DISPOSITION_MULTILAYER },
-#endif
-    };
     int out = 0;
     if (!s) return 0;
-    for (size_t i = 0; i < sizeof bits / sizeof bits[0]; i++) {
-        if (s->disposition & bits[i].flag) out |= bits[i].bit;
+    for (size_t i = 0; i < sizeof kc_dispositions / sizeof kc_dispositions[0]; i++) {
+        if (s->disposition & kc_dispositions[i].flag) out |= kc_dispositions[i].bit;
     }
     return out;
+}
+
+KC_API int ffkmp_stream_set_disposition(AVStream *s, int bits)
+{
+    int flags = 0;
+    if (!s) return AVERROR(EINVAL);
+    for (size_t i = 0; i < sizeof kc_dispositions / sizeof kc_dispositions[0]; i++) {
+        if (bits & kc_dispositions[i].bit) flags |= kc_dispositions[i].flag;
+    }
+    s->disposition = flags;
+    return 0;
 }
 
 /* The stream's display matrix, or NULL when it has none or a singular one. A singular matrix, such
