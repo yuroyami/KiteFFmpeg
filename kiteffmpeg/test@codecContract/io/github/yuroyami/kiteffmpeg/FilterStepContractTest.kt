@@ -159,6 +159,33 @@ class FilterStepContractTest {
         assertEquals(setOf(32_000 to 1), mono.map { it.info.sampleRate to it.info.channelCount }.toSet())
     }
 
+    /**
+     * swscale 9.1 puts blue into red when it writes packed 16-bit RGB with full_chroma_int and a scaler that
+     * mixes two rows of chroma. The typed steps use neither, and the guide names the way around it.
+     */
+    @Test
+    fun aRedPictureStaysRedInSixteenBitRgb() {
+        val red = listOf(294 to WIDTH * HEIGHT, 387 to WIDTH * HEIGHT / 4, 960 to WIDTH * HEIGHT / 4)
+        val bytes = red.flatMap { (value, count) -> List(count * 2) { (if (it % 2 == 0) value else value shr 8).toByte() } }.toByteArray()
+        val color = ColorInfo(matrix = ColorMatrix.Bt2020Ncl, matrixSpecified = true)
+        val chains = listOf(
+            videoFilters { format(PixelFormat("rgb48le")) }.compile() to 3,
+            videoFilters { format(PixelFormat("rgba64le")) }.compile() to 4,
+            videoFilters { scale(32, 100); format(PixelFormat("rgba64le")) }.compile() to 4,
+            "scale=flags=accurate_rnd+full_chroma_int+bilinear,format=gbrp16le,format=rgba64le" to 4,
+        )
+        for ((chain, channels) in chains) {
+            val out = mutableListOf<ByteArray>()
+            FilterGraph.buildVideo(chain, WIDTH, HEIGHT, PixelFormat.Yuv420p10le, MICROS, Rational(25, 1), inputColor = color).use { graph ->
+                graph.feedInput(0, Frame.ofVideo(bytes, WIDTH, HEIGHT, PixelFormat.Yuv420p10le, color, ptsMicros = 0L)) { out += it.copyPlanesToByteArray() }
+            }
+            val picture = out.single()
+            fun highByte(channel: Int) = (channel * 2 + 1 until picture.size step channels * 2).map { picture[it].toInt() and 0xff }
+            assertTrue(highByte(0).min() >= 253, "$chain: red goes down to ${highByte(0).min()}")
+            assertTrue(highByte(2).max() <= 2, "$chain: blue goes up to ${highByte(2).max()}")
+        }
+    }
+
     private companion object {
         const val WIDTH = 64
         const val HEIGHT = 50

@@ -73,6 +73,10 @@ val graph = FilterGraph.buildVideo(
 !!! tip "Match the decoder"
     When you are filtering frames straight from a [`MediaSource`](decoding.md), take `width`, `height`, `pixelFormat`, `timeBase`, and `frameRate` from the stream's `VideoStreamInfo` and `StreamInfo` rather than hard-coding them. That keeps the `buffersrc` configured exactly as the decoder emits.
 
+### 16-bit RGB
+
+FFmpeg 9.1 writes wrong colours into packed 16-bit RGB, such as `rgb48le` and `rgba64le`, when the scaler flags hold `full_chroma_int` together with `bilinear`: a pure red gets blue rows. The default flags and the typed steps are not affected. When your own text needs those flags, go through the planar format first: `scale=flags=accurate_rnd+full_chroma_int+bilinear,format=gbrp16le,format=rgb48le`.
+
 ## Single-input audio
 
 `buildAudio` compiles a one-input audio graph. It carries the input audio format the same way the video builder carries the picture format.
