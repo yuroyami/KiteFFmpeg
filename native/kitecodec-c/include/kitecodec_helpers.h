@@ -521,8 +521,6 @@ KC_API int   ffkmp_codec_first_sample_fmt(const kc_codec *codec);
 #define KC_TAKES_SAMPLE_FORMATS 1
 #define KC_TAKES_CHANNEL_MASKS 2
 KC_API int ffkmp_codec_takes(const kc_codec *codec, int what, int64_t *out, int capacity);
-KC_API int ffkmp_codec_first_pix_fmt(const kc_codec *codec);
-KC_API int ffkmp_codec_supports_pix_fmt(const kc_codec *codec, int fmt);
 KC_API int   ffkmp_codecctx_frame_size(kc_codec_ctx *c);
 KC_API int   ffkmp_codecctx_sample_rate(kc_codec_ctx *c);
 KC_API int   ffkmp_codecctx_channels(kc_codec_ctx *c);
@@ -533,7 +531,6 @@ KC_API void  ffkmp_codecctx_set_global_header(kc_codec_ctx *c);
  * may be freed immediately. A NULL context or key is refused with AVERROR(EINVAL).
  */
 KC_API int   ffkmp_codecctx_set_opt(kc_codec_ctx *c, const char *key, const char *value);
-KC_API void  ffkmp_codecctx_set_full_range(kc_codec_ctx *c);
 
 /* The colour an encoder declares, as FFmpeg's own enum values: primaries, transfer, matrix, range
  * and chroma location, each written as given, the unspecified values included. Run it before

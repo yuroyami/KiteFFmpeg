@@ -106,9 +106,6 @@ internal external fun ffkmp_caption_decoder_open(module: JsAny, a0: Int, a1: Int
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_caption_decoder_open2(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_caption_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
-@JsFun("(m, a0) => { try { return m._ffkmp_codec_first_pix_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codec_first_pix_fmt(module: JsAny, a0: Int): Int
-
 @JsFun("(m, a0) => { try { return m._ffkmp_codec_first_sample_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_first_sample_fmt(module: JsAny, a0: Int): Int
 
@@ -117,9 +114,6 @@ internal external fun ffkmp_codec_id(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codec_id_by_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_id_by_name(module: JsAny, a0: Int): Int
-
-@JsFun("(m, a0, a1) => { try { return m._ffkmp_codec_supports_pix_fmt(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codec_supports_pix_fmt(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_codec_takes(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_takes(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
@@ -843,9 +837,6 @@ internal external fun ffkmp_codecctx_free(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_codecctx_set_audio(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_audio(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Long): Unit
-
-@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_set_full_range(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codecctx_set_full_range(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecctx_set_global_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_global_header(module: JsAny, a0: Int): Unit

@@ -346,27 +346,6 @@ KC_API int ffkmp_codec_takes(const AVCodec *codec, int what, int64_t *out, int c
     }
     return found;
 }
-/* Pixel-format twin of the sample-format query above. */
-static const enum AVPixelFormat* ffkmp_codec_pix_fmts_(const AVCodec *codec) {
-    if (!codec) return NULL;
-    const enum AVPixelFormat *fmts = NULL;
-    if (avcodec_get_supported_config(NULL, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0,
-                                     (const void **)&fmts, NULL) < 0) return NULL;
-    return fmts;
-}
-KC_API int ffkmp_codec_first_pix_fmt(const AVCodec *codec) {
-    const enum AVPixelFormat *fmts = ffkmp_codec_pix_fmts_(codec);
-    if (!fmts || fmts[0] == AV_PIX_FMT_NONE) return -1;
-    return (int)fmts[0];
-}
-KC_API int ffkmp_codec_supports_pix_fmt(const AVCodec *codec, int fmt) {
-    const enum AVPixelFormat *fmts = ffkmp_codec_pix_fmts_(codec);
-    if (!fmts) return 0;
-    for (int i = 0; fmts[i] != AV_PIX_FMT_NONE; i++) {
-        if ((int)fmts[i] == fmt) return 1;
-    }
-    return 0;
-}
 KC_API int   ffkmp_codecctx_frame_size(AVCodecContext *c)  { return c ? c->frame_size : 0; }
 KC_API int   ffkmp_codecctx_sample_rate(AVCodecContext *c) { return c ? c->sample_rate : 0; }
 KC_API int   ffkmp_codecctx_channels(AVCodecContext *c)    { return c ? c->ch_layout.nb_channels : 0; }
@@ -388,11 +367,6 @@ KC_API int   ffkmp_codecctx_set_opt(AVCodecContext *c, const char *key, const ch
     /* The fallback opens later with the option; one it does not know stays the hardware's own. */
     if (rc >= 0 && r->state == KC_ROUTE_TRYING) (void)av_opt_set(r->fallback, key, value, AV_OPT_SEARCH_CHILDREN);
     return rc;
-}
-/* FFmpeg ≥7 dropped the yuvj* formats: the mjpeg encoder takes plain yuv420p but refuses to
-   open unless the context declares full (JPEG) color range. */
-KC_API void  ffkmp_codecctx_set_full_range(AVCodecContext *c) {
-    if (c) c->color_range = AVCOL_RANGE_JPEG;
 }
 KC_API const AVCodec* ffkmp_find_decoder_by_id(int id) { return KC_GATE_OPEN() ? avcodec_find_decoder((enum AVCodecID)id) : NULL; }
 KC_API const kc_codec* ffkmp_find_encoder_by_name(const char *name) {
