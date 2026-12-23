@@ -792,6 +792,7 @@ static void case_a_failed_location_fails_that_address(void)
 #define KC_INIT_SECTION_PATCH "0020-hls-skip-a-segment-whose-initialization-section-fails.patch"
 #define KC_VOBSUB_PATCH "0021-vobsub-open-the-sub-file-as-the-index-was-opened.patch"
 #define KC_PARTS_PATCH "0022-hls-place-each-part-by-the-playlist.patch"
+#define KC_BUFFERS_PATCH "0023-seek-fit-the-buffer-of-a-custom-input-to-its-tracks.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1788,8 +1789,14 @@ static void case_a_failed_initialization_section_costs_only_its_segments(void)
 
     kc_case("an initialization section that fails costs the segments that need it, and the picture comes back");
     KC_NOT_NULL(packet);
+    kc_logged[0] = 0;
+    kc_captured = AV_LOG_WARNING;
+    av_log_set_callback(capture_errors);
     KC_EQ_INT(open_playlist(&ctx, &top, master, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL), 0);
     KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    av_log_set_callback(av_log_default_callback);
+    kc_captured = AV_LOG_ERROR;
+    if (linked_tree_carries(KC_BUFFERS_PATCH)) KC_CHECKF(strstr(kc_logged, "recompile") == NULL, "logged: %s", kc_logged);
     while (av_read_frame(ctx, packet) >= 0) {
         AVStream *st = ctx->streams[packet->stream_index];
         if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -2179,6 +2186,119 @@ static void case_the_pictures_of_a_vobsub_come_from_the_opener(void)
     KC_EQ_INT(net.asked_count, 1);
 }
 
+/* ---- MP4 with long chunks (#374) ---- */
+
+#define KC_CHUNK_SECONDS 2
+#define KC_CHUNKED_SECONDS 30
+
+/* Thirty seconds of MP4 whose picture and sound take turns, two seconds of each in a chunk. */
+static unsigned char *make_chunked_mp4(AVPacket **pictures, const AVCodecParameters *video, int *size)
+{
+    AVFormatContext *out = NULL;
+    AVPacket *packet = av_packet_alloc();
+    unsigned char *bytes = NULL, *copy;
+    int64_t audio = 0;
+    KC_NOT_NULL(packet);
+    KC_CHECK(avformat_alloc_output_context2(&out, NULL, "mp4", NULL) >= 0);
+    AVStream *picture = avformat_new_stream(out, NULL);
+    AVStream *sound = avformat_new_stream(out, NULL);
+    KC_NOT_NULL(picture);
+    KC_NOT_NULL(sound);
+    KC_CHECK(avcodec_parameters_copy(picture->codecpar, video) >= 0);
+    picture->time_base = (AVRational){ 1, 1000 };
+    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    sound->codecpar->codec_id = AV_CODEC_ID_MP3;
+    sound->codecpar->sample_rate = 44100;
+    sound->codecpar->frame_size = 1152;
+    sound->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+    sound->time_base = (AVRational){ 1, 44100 };
+    KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    for (int from = 0; from < KC_CHUNKED_SECONDS; from += KC_CHUNK_SECONDS) {
+        for (int i = from * KC_FILM_RATE; i < (from + KC_CHUNK_SECONDS) * KC_FILM_RATE; i++) {
+            KC_EQ_INT(av_packet_ref(packet, pictures[i % KC_FILM_FRAMES]), 0);
+            packet->pts = packet->dts = av_rescale_q(i, (AVRational){ 1, KC_FILM_RATE }, picture->time_base);
+            packet->duration = av_rescale_q(1, (AVRational){ 1, KC_FILM_RATE }, picture->time_base);
+            packet->stream_index = 0;
+            KC_CHECK(av_write_frame(out, packet) >= 0);
+            av_packet_unref(packet);
+        }
+        for (; audio * 1152 < (from + KC_CHUNK_SECONDS) * 44100; audio++) {
+            KC_EQ_INT(av_new_packet(packet, KC_MP3_FRAME_BYTES), 0);
+            memset(packet->data, 0, KC_MP3_FRAME_BYTES);
+            packet->data[0] = 0xFF;
+            packet->data[1] = 0xFB;
+            packet->data[2] = 0x90;
+            packet->pts = packet->dts = av_rescale_q(audio * 1152, (AVRational){ 1, 44100 }, sound->time_base);
+            packet->duration = av_rescale_q(1152, (AVRational){ 1, 44100 }, sound->time_base);
+            packet->flags = AV_PKT_FLAG_KEY;
+            packet->stream_index = 1;
+            KC_CHECK(av_write_frame(out, packet) >= 0);
+            av_packet_unref(packet);
+        }
+    }
+    KC_EQ_INT(av_write_trailer(out), 0);
+    *size = avio_close_dyn_buf(out->pb, &bytes);
+    out->pb = NULL;
+    copy = malloc((size_t)*size);
+    KC_NOT_NULL(copy);
+    memcpy(copy, bytes, (size_t)*size);
+    av_free(bytes);
+    av_packet_free(&packet);
+    avformat_free_context(out);
+    return copy;
+}
+
+/* FFmpeg makes the buffer of an MP4 large enough for its interleaving when the bytes are not local. It
+   asked the address, which says nothing about the bytes of a caller, so each seek there was a new
+   request. The same question logged that the build has no https (#496). */
+static void case_a_byte_source_of_mp4_with_long_chunks_seeks_seldom(const char *url)
+{
+    AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
+    AVCodecParameters *video = avcodec_parameters_alloc();
+    AVPacket *packet = av_packet_alloc();
+    int size, packets = 0, moves;
+    int64_t sounds = 0;
+    kc_fmt_ctx *ctx = NULL;
+    KC_NOT_NULL(video);
+    KC_NOT_NULL(packet);
+    encode_pictures(pictures, video, 240, 180);
+    unsigned char *mp4 = make_chunked_mp4(pictures, video, &size);
+    cursor top = { mp4, size, 0, 0 };
+
+    kc_case("a byte source of MP4 with chunks of two seconds, %s%s, plays with few seeks",
+            url ? "named " : "without a url", url ? url : "");
+    kc_logged[0] = 0;
+    kc_captured = AV_LOG_WARNING;
+    av_log_set_callback(capture_errors);
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, url, NULL, NULL, NULL,
+                                       NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    moves = top.moves;
+    while (av_read_frame(ctx, packet) >= 0) {
+        if (packet->stream_index == 0) {
+            const AVPacket *written = pictures[packets++ % KC_FILM_FRAMES];
+            KC_EQ_INT(packet->size, written->size);
+            if (packet->size == written->size) KC_EQ_MEM(packet->data, written->data, (size_t)packet->size);
+        } else {
+            sounds++;
+        }
+        av_packet_unref(packet);
+    }
+    av_log_set_callback(av_log_default_callback);
+    kc_captured = AV_LOG_ERROR;
+    kc_detail("%d bytes, %d seeks to open, %d to play", size, moves, top.moves - moves);
+    KC_CHECKF(top.moves < 20, "%d seeks", top.moves);
+    KC_CHECKF(kc_logged[0] == 0, "logged: %s", kc_logged);
+    KC_EQ_INT(packets, KC_CHUNKED_SECONDS * KC_FILM_RATE);
+    KC_EQ_I64(sounds, (KC_CHUNKED_SECONDS * 44100 + 1151) / 1152);
+    ffkmp_fmt_close_input_io(&ctx);
+    free(mp4);
+    av_packet_free(&packet);
+    for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
+    avcodec_parameters_free(&video);
+}
+
 int main(void)
 
 {
@@ -2227,6 +2347,12 @@ int main(void)
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_INIT_SECTION_PATCH);
     if (linked_tree_carries(KC_VOBSUB_PATCH)) case_the_pictures_of_a_vobsub_come_from_the_opener();
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_VOBSUB_PATCH);
+    if (linked_tree_carries(KC_BUFFERS_PATCH)) {
+        case_a_byte_source_of_mp4_with_long_chunks_seeks_seldom(NULL);
+        case_a_byte_source_of_mp4_with_long_chunks_seeks_seldom("https://host.example/movie.mp4");
+    } else {
+        kc_note("the linked FFmpeg's tree lacks %s, so its cases did not run", KC_BUFFERS_PATCH);
+    }
     if (linked_tree_carries(KC_PARTS_PATCH)) cases_of_parts();
     else kc_note("the linked FFmpeg's tree lacks %s, so the cases of parts did not run", KC_PARTS_PATCH);
 

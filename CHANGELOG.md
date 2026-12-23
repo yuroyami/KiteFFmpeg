@@ -361,6 +361,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   after it lands on the right keyframe from one segment (#359). Before, each part kept its own clock,
   and a seek landed late, landed before the break or reached the end. Separate audio and WebVTT
   subtitles move with the picture. The FFmpeg patch `0022` does this.
+- An MP4 `MediaByteSource` with long blocks of picture and sound plays with few seeks (#374). FFmpeg makes
+  its read buffer fit the file now, at most 16 MB, as it does for an http address. The FFmpeg patch
+  `0023` does this. The same patch ends the log line that asked to recompile FFmpeg with openssl when
+  the `url` was an https address (#496).
 - `VideoStreamInfo.sampleAspectRatio` and `FrameInfo.sampleAspectRatio` give the pixel shape that only the
   container states, such as `pasp` in MP4 or the display size in Matroska, and a transcode keeps it (#364).
   Both said 1:1. On the web a stream that states no shape says 1:1 now, not 0:1.

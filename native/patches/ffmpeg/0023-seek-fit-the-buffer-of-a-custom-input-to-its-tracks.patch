@@ -1,0 +1,38 @@
+Fit the read buffer of a custom input to its interleaving.
+
+The MP4 reader measures how far apart the picture and the sound of a file lie, and makes the read
+buffer large enough to hold both, so that it does not seek between them. It does so only when the
+bytes are not local, because a seek in a file costs little. The function asked the address which
+protocol reads it. The bytes of a custom AVIOContext come from the caller, and the address says
+nothing about them. Without an address, it read as a file, so a file with blocks of two seconds took
+hundreds of seeks, each of them a new request on a network. With an https address in a build without
+https, the lookup logged a warning that asks the reader to recompile FFmpeg with openssl.
+
+An input with AVFMT_FLAG_CUSTOM_IO now always gets the larger buffer, at most 16 MB, and its address is
+not looked up.
+
+Applied by BuildFFmpegTask before configure, after 0022. Fixes yuroyami/KiteFFmpeg#374 and the last
+part of yuroyami/KiteFFmpeg#496.
+
+diff --git a/libavformat/seek.c b/libavformat/seek.c
+index 8287548..db68688 100644
+--- a/libavformat/seek.c
++++ b/libavformat/seek.c
+@@ -177,12 +177,15 @@ void ff_configure_buffers_for_index(AVFormatContext *s, int64_t time_tolerance)
+     int64_t pos_delta = 0;
+     int64_t skip = 0;
+     //We could use URLProtocol flags here but as many user applications do not use URLProtocols this would be unreliable
+-    const char *proto = avio_find_protocol_name(s->url);
++    /* KiteFFmpeg: the address of an input whose bytes come from the caller says nothing about what a
++     * seek costs there. It can even be empty, which reads as a file. */
++    const int custom_io = s->flags & AVFMT_FLAG_CUSTOM_IO;
++    const char *proto = custom_io ? NULL : avio_find_protocol_name(s->url);
+     FFIOContext *ctx;
+ 
+     av_assert0(time_tolerance >= 0);
+ 
+-    if (!proto) {
++    if (!proto && !custom_io) {
+         av_log(s, AV_LOG_INFO,
+                "Protocol name not provided, cannot determine if input is local or "
+                "a network protocol, buffers and access patterns cannot be configured "
