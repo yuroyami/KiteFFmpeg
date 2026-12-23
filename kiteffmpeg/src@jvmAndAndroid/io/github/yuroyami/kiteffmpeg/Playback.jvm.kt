@@ -229,7 +229,7 @@ public actual class StreamDecoder internal constructor(
      * every backend did.
      */
     private fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
+        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
         corruptDataSkipped++
     }
 
@@ -249,12 +249,12 @@ public actual class StreamDecoder internal constructor(
                 check(packet == null) { DRAINED_DECODER_SEND }
                 true
             }
-            FFmpegError.AVERROR_INVALIDDATA -> {
-                noteCorruptData(rc)
+            Internals.errorEagain -> false
+            else -> {
+                if (rc < 0 && !Internals.codecCtxIsDamage(codecContext, rc)) throw FFmpegException(avError(rc))
+                if (rc < 0) noteCorruptData(rc)
                 true
             }
-            Internals.errorEagain -> false
-            else -> if (rc < 0) throw FFmpegException(avError(rc)) else true
         }
     }
 
@@ -269,14 +269,11 @@ public actual class StreamDecoder internal constructor(
                     return null
                 }
                 Internals.errorEagain -> return null
-                // More pictures can wait behind a damaged one, and null would say there are none (#376).
-                FFmpegError.AVERROR_INVALIDDATA -> {
-                    noteCorruptData(rc)
-                    continue
-                }
             }
-            if (rc < 0) throw FFmpegException(avError(rc))
-            break
+            if (rc >= 0) break
+            if (!Internals.codecCtxIsDamage(codecContext, rc)) throw FFmpegException(avError(rc))
+            // More pictures can wait behind a damaged one, and null would say there are none (#376).
+            noteCorruptData(rc)
         }
         Internals.frameUseBestEffort(landing)
         return Frame(

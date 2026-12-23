@@ -228,6 +228,7 @@ internal object Internals {
     private external fun nativeCodecCtxUseHwFrames(context: Long, like: Long): Int
     private external fun nativeCodecCtxAddFallback(context: Long, fallback: Long): Int
     private external fun nativeCodecCtxRouteState(context: Long): Int
+    private external fun nativeCodecCtxIsDamage(context: Long, code: Int): Boolean
     private external fun nativeCodecCtxSendPacket(context: Long, packet: Long): Int
     private external fun nativeCodecCtxReceiveFrame(context: Long, frame: Long): Int
     private external fun nativeCodecCtxFlush(context: Long)
@@ -662,6 +663,8 @@ internal object Internals {
     internal fun codecCtxUseHwFrames(context: Long, like: Long) = checked { nativeCodecCtxUseHwFrames(context, like) }
     internal fun codecCtxAddFallback(context: Long, fallback: Long) = checked { nativeCodecCtxAddFallback(context, fallback) }
     internal fun codecCtxRouteState(context: Long) = checked { nativeCodecCtxRouteState(context) }
+    /** Whether a send or a receive that answered [code] met damage that the decoder can go on after (#327). */
+    internal fun codecCtxIsDamage(context: Long, code: Int) = checked { nativeCodecCtxIsDamage(context, code) }
     internal fun codecCtxSendPacket(context: Long, packet: Long) = checked { nativeCodecCtxSendPacket(context, packet) }
     internal fun codecCtxReceiveFrame(context: Long, frame: Long) = checked { nativeCodecCtxReceiveFrame(context, frame) }
     internal fun codecCtxFlush(context: Long) = checked { nativeCodecCtxFlush(context) }

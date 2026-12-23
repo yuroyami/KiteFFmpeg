@@ -12,6 +12,7 @@ import ffmpeg.ffkmp_codecctx_free
 import ffmpeg.ffkmp_codecctx_from_par
 import ffmpeg.ffkmp_codecctx_open
 import ffmpeg.ffkmp_codecctx_receive_frame
+import ffmpeg.ffkmp_codecctx_is_damage
 import ffmpeg.ffkmp_codecctx_route_state
 import ffmpeg.ffkmp_codecctx_send_packet
 import ffmpeg.ffkmp_codecctx_set_low_delay
@@ -475,7 +476,7 @@ public actual class StreamDecoder internal constructor(
      * output is short.
      */
     private fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
+        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
         corruptDataSkipped++
     }
 
@@ -508,7 +509,7 @@ public actual class StreamDecoder internal constructor(
             // stream that carries its parameter sets in band, MPEG-TS above all, lands before the
             // next parameter set, so the first packets after it decode to nothing. Treating that as
             // fatal would make seeking a broadcast capture impossible.
-            rc == FFmpegError.AVERROR_INVALIDDATA -> {
+            ffkmp_codecctx_is_damage(codecCtx, rc) != 0 -> {
                 noteCorruptData(rc)
                 true
             }
@@ -536,12 +537,9 @@ public actual class StreamDecoder internal constructor(
             // Same tolerance as the send side: a frame that could not be reconstructed from the packets
             // seen so far is skipped rather than fatal. More pictures can wait behind it, and null
             // would say there are none (#376).
-            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
-                noteCorruptData(rc)
-                continue
-            }
-            if (rc < 0) throw FFmpegException(avError(rc))
-            break
+            if (rc >= 0) break
+            if (ffkmp_codecctx_is_damage(codecCtx, rc) == 0) throw FFmpegException(avError(rc))
+            noteCorruptData(rc)
         }
 
         // Decoders fill best_effort_timestamp even for files with missing presentation timestamps.

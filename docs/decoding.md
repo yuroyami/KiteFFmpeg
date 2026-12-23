@@ -804,7 +804,7 @@ try {
 
 ### Damaged packets
 
-A packet that does not decode is skipped by default, and `MediaSource.corruptDataSkipped` counts it. Set `source.corruptData = CorruptData.Fail` to make the decode fail at the first damage instead. [`Transcoder`](transcoding.md#damaged-input) takes the same choice as a parameter.
+A packet that does not decode is skipped by default, and `MediaSource.corruptDataSkipped` counts it. Set `source.corruptData = CorruptData.Fail` to make the decode fail at the first damage instead. [`Transcoder`](transcoding.md#damaged-input) takes the same choice as a parameter. Once a software decoder gave its first frame, every error of its own for a broken frame counts as damage. Before that, and from a hardware decoder, only FFmpeg's codes for invalid data do, so a stream that cannot be decoded at all still fails.
 
 A stretch of the file itself can be damaged too, as when a download left a run of zeros in it. MPEG-TS and Ogg find the next good packet after such a stretch, so every read goes on there: a decode flow, a `PacketReader`, a remux and a transcode. A stretch in an Ogg file counts as one or more damaged pieces, and with `CorruptData.Fail` the read throws `FFmpegError.InvalidData`. A `PacketReader` stays usable after that, and its next read goes on after the damage. A stretch in MPEG-TS is searched through without an error, so it is not counted.
 

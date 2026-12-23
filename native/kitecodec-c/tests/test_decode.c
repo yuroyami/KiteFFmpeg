@@ -54,6 +54,47 @@ static void case_every_video_decoder_uses_the_threads_it_can(void)
     }
 }
 
+/* ---- ffkmp_codecctx_is_damage ---- */
+
+static void case_which_codes_of_a_decode_mean_damage(void)
+{
+    static const struct {
+        const char *what;
+        int code, first, later, hardware;
+    } rows[] = {
+        { "success", 0, 0, 0, 0 },
+        { "AVERROR(EAGAIN)", AVERROR(EAGAIN), 0, 0, 0 },
+        { "AVERROR_EOF", AVERROR_EOF, 0, 0, 0 },
+        { "AVERROR(ENOMEM)", AVERROR(ENOMEM), 0, 0, 0 },
+        { "AVERROR_EXIT", AVERROR_EXIT, 0, 0, 0 },
+        { "AVERROR_INVALIDDATA", AVERROR_INVALIDDATA, 1, 1, 1 },
+        { "a lost sync word of AC-3", -0x1030c0a, 1, 1, 1 },
+        { "the last parser number", -0x7030c0a, 1, 1, 1 },
+        { "a number past the parsers'", -0x8030c0a, 0, 1, 0 },
+        { "AVERROR_PATCHWELCOME", AVERROR_PATCHWELCOME, 0, 1, 0 },
+        { "AVERROR(EINVAL)", AVERROR(EINVAL), 0, 1, 0 },
+        { "AVERROR_EXTERNAL", AVERROR_EXTERNAL, 0, 1, 0 },
+    };
+    AVCodecContext *c = ffkmp_codecctx_alloc(avcodec_find_decoder_by_name("h264"));
+    AVBufferRef *device = av_buffer_alloc(1);
+    KC_NOT_NULL(c);
+    KC_NOT_NULL(device);
+    KC_EQ_INT(ffkmp_codecctx_is_damage(NULL, AVERROR_INVALIDDATA), 0);
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        kc_case("%s before the first frame, after it, and from hardware", rows[i].what);
+        c->frame_num = 0;
+        KC_EQ_INT(ffkmp_codecctx_is_damage(c, rows[i].code), rows[i].first);
+        c->frame_num = 1;
+        KC_EQ_INT(ffkmp_codecctx_is_damage(c, rows[i].code), rows[i].later);
+        /* Only its presence is read, so any buffer stands for the device. */
+        c->hw_device_ctx = device;
+        KC_EQ_INT(ffkmp_codecctx_is_damage(c, rows[i].code), rows[i].hardware);
+        c->hw_device_ctx = NULL;
+    }
+    av_buffer_unref(&device);
+    ffkmp_codecctx_free(c);
+}
+
 /* ---- ffkmp_frame_hw_surface ---- */
 
 static void case_the_surface_of_every_kind_of_hardware_frame(void)
@@ -90,6 +131,7 @@ int main(void)
     kc_suite_begin("test_decode");
 
     case_every_video_decoder_uses_the_threads_it_can();
+    case_which_codes_of_a_decode_mean_damage();
     case_the_surface_of_every_kind_of_hardware_frame();
 
     return kc_suite_end();

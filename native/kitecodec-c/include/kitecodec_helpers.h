@@ -472,6 +472,13 @@ KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet
 /* FFmpeg's own answer as it is. A NULL context or output frame is refused.
  */
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
+/* 1 when `code`, which a send or a receive of this decoder just answered, means damaged data that the
+ * decoder can go on after, and 0 for every other code (#327). AVERROR_INVALIDDATA is damage, and so are
+ * the numbers of the audio parsers, which the AC-3 decoder hands out as they are. A software decoder that
+ * gave a picture or a sound before takes any other code for damage too, except AVERROR(EAGAIN),
+ * AVERROR_EOF, AVERROR(ENOMEM) and AVERROR_EXIT. Before its first frame such a code can mean a stream
+ * that it does not decode at all, and from a hardware decoder it can mean a lost session. Added in 8.1. */
+KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code);
 
 /* FFmpeg's own answer as it is. A NULL frame is passed through to flush, while a NULL context is refused.
  */

@@ -34,6 +34,18 @@ public enum class CorruptData {
 }
 
 /**
+ * What [CorruptData.Fail] throws for damage that a decoder answered with [error]. A decoder can answer
+ * another code than `AVERROR_INVALIDDATA` for a broken frame (#327), and the message then keeps it.
+ */
+internal fun damagedData(error: FFmpegError): FFmpegException = FFmpegException(
+    if (error is FFmpegError.InvalidData) {
+        error
+    } else {
+        FFmpegError.InvalidData(FFmpegError.AVERROR_INVALIDDATA, "damaged data: ${error.message} (FFmpeg's code ${error.code})")
+    },
+)
+
+/**
  * Decides whether a read that met a damaged stretch of the container is made again (#328). The next
  * read of an Ogg file goes on after the stretch, and a reader that cannot go on answers the same
  * failure from the same place, which ends the tries.

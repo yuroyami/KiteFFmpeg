@@ -109,15 +109,30 @@ static int route_take_one_(kc_route_ *r) {
     return 0;
 }
 
+/* The parsers of AC-3 and ADTS sound answer -0x1030c0a to -0x7030c0a (ac3_parser.h, adts_header.h). */
+static int parser_number_(int code) {
+    unsigned n = 0u - (unsigned)code;
+    return (n & 0xffffffu) == 0x030c0au && (n >> 24) >= 1 && (n >> 24) <= 7;
+}
+
+static int damage_(const AVCodecContext *c, int code) {
+    if (code >= 0) return 0;
+    if (code == AVERROR_INVALIDDATA || parser_number_(code)) return 1;
+    if (code == AVERROR(EAGAIN) || code == AVERROR_EOF || code == AVERROR(ENOMEM) || code == AVERROR_EXIT) return 0;
+    if (c->hw_device_ctx || c->hw_frames_ctx || c->hwaccel || !c->codec) return 0;
+    if (c->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID)) return 0;
+    return c->frame_num > 0;
+}
+
 /* Sends one held packet, or the drain, to the fallback, emptying its output while it is full. A
    packet it cannot use is skipped, as the caller skips one. */
 static int route_replay_(kc_route_ *r, const AVPacket *p) {
     for (;;) {
         int rc = avcodec_send_packet(r->active, p);
-        if (rc != AVERROR(EAGAIN)) return (rc == AVERROR_INVALIDDATA || rc == AVERROR_EOF) ? 0 : rc;
+        if (rc != AVERROR(EAGAIN)) return (damage_(r->active, rc) || rc == AVERROR_EOF) ? 0 : rc;
         rc = route_take_one_(r);
         if (rc == AVERROR(EAGAIN)) return AVERROR_BUG;
-        if (rc < 0 && rc != AVERROR_INVALIDDATA) return rc;
+        if (rc < 0 && !damage_(r->active, rc)) return rc;
     }
 }
 
@@ -262,6 +277,11 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
     kc_route_ *r = route_of_(ctx);
     if (r && frame) return route_receive_(r, frame);
     return (ctx && frame) ? avcodec_receive_frame(ctx, frame) : AVERROR(EINVAL);
+}
+KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code) {
+    kc_route_ *r = route_of_(ctx);
+    if (!ctx || (r && r->failed)) return 0;
+    return damage_(r ? r->active : ctx, code);
 }
 /* avcodec_flush_buffers, and for HEVC also the pictures that the decoder had already moved to its own
    output queue. FFmpeg 9.1 leaves them there without frame threads, and the first receive after a seek

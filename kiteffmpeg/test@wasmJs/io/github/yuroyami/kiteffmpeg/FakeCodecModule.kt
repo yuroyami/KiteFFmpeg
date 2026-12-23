@@ -302,6 +302,8 @@ internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacke
         let nextContext = 0xD00;
         const live = new Set();
         const pending = new Set();
+        // The decoders that gave a frame: any code of theirs is damage from then on, as in the C layer.
+        const gave = new Set();
         const draining = new Set();
         let frameAllocs = 0;
         let frameClones = 0;
@@ -363,11 +365,15 @@ internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacke
             return 0;
         };
         m._ffkmp_codecctx_receive_frame = (c, f) => {
+            if (m.__receiveOnce !== undefined) { const rc = m.__receiveOnce; delete m.__receiveOnce; return rc; }
             if (m.__receiveRc !== undefined) return m.__receiveRc;
-            if (pending.delete(c)) return 0;
+            if (pending.delete(c)) { gave.add(c); return 0; }
             if (draining.has(c)) return EOF;
             return EAGAIN;
         };
+
+        m._ffkmp_codecctx_is_damage = (c, code) =>
+            code === INVALIDDATA || (code < 0 && code !== EAGAIN && code !== EOF && gave.has(c)) ? 1 : 0;
 
         m._ffkmp_frame_alloc = () => { frameAllocs++; return m._malloc(8); };
         m._ffkmp_frame_clone = () => { frameClones++; return m._malloc(8); };
@@ -405,7 +411,7 @@ internal external fun setFakeDecodeScript(module: JsAny, script: String)
  * Makes the fake's step [key] answer [rc]: `__streamInfoRc` for the stream discovery,
  * `__codecOpenRc` for a decoder open, `__subtitleOpenRc` for a subtitle decoder open, and
  * `__sendRc`, `__receiveRc` and `__setOptRc` for a packet send, a frame receive and a decoder
- * option.
+ * option. `__receiveOnce` answers one frame receive only.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun("(m, key, rc) => { m[key] = rc; }")

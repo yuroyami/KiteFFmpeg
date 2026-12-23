@@ -9,6 +9,7 @@ import ffmpeg.ffkmp_codec_id_name
 import ffmpeg.ffkmp_codecctx_alloc
 import ffmpeg.ffkmp_codecctx_free
 import ffmpeg.ffkmp_codecctx_from_par
+import ffmpeg.ffkmp_codecctx_is_damage
 import ffmpeg.ffkmp_codecctx_route_state
 import ffmpeg.ffkmp_codecctx_set_opt
 import ffmpeg.ffkmp_codecctx_open
@@ -358,7 +359,7 @@ public actual class MediaSource internal constructor(
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
     internal fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
+        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
         corruptDataSkipped++
     }
 
@@ -532,7 +533,7 @@ public actual class MediaSource internal constructor(
                 // capture impossible. Skip the packet and continue, which is what ffmpeg's own
                 // CLI does. If the stream is genuinely broken, no frames arrive and the callers
                 // that need output report it.
-                sendRc == FFmpegError.AVERROR_INVALIDDATA -> {
+                ffkmp_codecctx_is_damage(decoder.codecCtx, sendRc) != 0 -> {
                     noteCorruptData(sendRc)
                     drain(decoder, frame, onFrame)
                     return
@@ -550,11 +551,11 @@ public actual class MediaSource internal constructor(
             if (rc == eagain || rc == eof) return
             // Same tolerance as the send side: a frame that could not be reconstructed from the
             // packets seen so far is skipped, not fatal. More pictures can wait behind it (#376).
-            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
+            if (rc < 0) {
+                if (ffkmp_codecctx_is_damage(decoder.codecCtx, rc) == 0) throw FFmpegException(avError(rc))
                 noteCorruptData(rc)
                 continue
             }
-            if (rc < 0) throw FFmpegException(avError(rc))
             // Decoders fill best_effort_timestamp even for files with missing pts. Promote it
             // so everything downstream (filters, encoders) sees a usable timestamp.
             ffkmp_frame_use_best_effort_ts(frame.nativeFrame)

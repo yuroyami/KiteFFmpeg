@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eof
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_avseek_flag_any
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_avseek_flag_backward
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_flush
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_is_damage
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_receive_frame
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_opt
@@ -331,7 +332,7 @@ public actual class StreamDecoder internal constructor(
      */
     private fun noteCorruptData(rc: Int) {
         if (corruptData == CorruptData.Fail) {
-            throw FFmpegException(FFmpegError.InvalidData(rc, "damaged data, and the policy is to fail"))
+            throw damagedData(webAvError(module(), rc, "decoding"))
         }
         corruptDataSkipped++
     }
@@ -373,7 +374,7 @@ public actual class StreamDecoder internal constructor(
             }
             // Same tolerance the JVM and Native backends apply: a packet the decoder cannot use is
             // not a reason to abandon the file, and refusing it here would strand the caller.
-            rc == FFmpegError.AVERROR_INVALIDDATA -> {
+            ffkmp_codecctx_is_damage(m, context, rc) != 0 -> {
                 noteCorruptData(rc)
                 true
             }
@@ -395,12 +396,9 @@ public actual class StreamDecoder internal constructor(
             }
             if (rc == ffkmp_averror_eagain(m)) return null
             // More pictures can wait behind a damaged one, and null would say there are none (#376).
-            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
-                noteCorruptData(rc)
-                continue
-            }
-            if (rc < 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
-            break
+            if (rc >= 0) break
+            if (ffkmp_codecctx_is_damage(m, context, rc) == 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
+            noteCorruptData(rc)
         }
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.

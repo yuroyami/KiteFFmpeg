@@ -193,7 +193,7 @@ public actual class MediaSource internal constructor(
      * clean decode from an incomplete one, which used to be impossible.
      */
     internal fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
+        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
         corruptDataSkipped++
     }
 
@@ -347,12 +347,12 @@ public actual class MediaSource internal constructor(
                     return
                 }
                 Internals.errorEagain -> drain(decoder, frame, onFrame)
-                FFmpegError.AVERROR_INVALIDDATA -> {
+                else -> {
+                    if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
                     noteCorruptData(rc)
                     drain(decoder, frame, onFrame)
                     return
                 }
-                else -> throw FFmpegException(avError(rc))
             }
         }
     }
@@ -365,12 +365,12 @@ public actual class MediaSource internal constructor(
         while (true) {
             val rc = Internals.codecCtxReceiveFrame(decoder.context, frame.checkOpen())
             if (rc == Internals.errorEagain || rc == Internals.errorEof) return
-            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
+            if (rc < 0) {
+                if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
                 // More pictures can wait behind a damaged one (#376).
                 noteCorruptData(rc)
                 continue
             }
-            if (rc < 0) throw FFmpegException(avError(rc))
             Internals.frameUseBestEffort(frame.checkOpen())
             fun wrapped(): Frame =
                 FrameOps.wrap(frame.checkOpen(), decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)

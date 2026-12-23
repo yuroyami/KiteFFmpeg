@@ -410,6 +410,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A damaged picture near the end of a stream no longer takes the healthy pictures after it away (#376).
   `StreamDecoder.receive` goes on past the damage under `CorruptData.Skip`, so null means again that the
   decoder needs input or is drained.
+- One lost packet of AC-3 or E-AC-3 sound, or any other broken frame that a software decoder reports with
+  a code of its own, no longer ends a decode or a transcode (#327). `CorruptData` now covers every such
+  code once the decoder gave its first frame, and `CorruptData.Fail` answers `FFmpegError.InvalidData`
+  with FFmpeg's code in the message.
 
 ## [0.8.0] - 2026-12-18
 

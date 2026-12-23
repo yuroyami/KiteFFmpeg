@@ -206,6 +206,13 @@ JNIEXPORT jint JNICALL kj_codecctx_route_state(JNIEnv *env, jclass cls, jlong to
     return ctx ? (jint)ffkmp_codecctx_route_state(ctx) : -1;
 }
 
+JNIEXPORT jboolean JNICALL kj_codecctx_is_damage(JNIEnv *env, jclass cls, jlong token, jint code)
+{
+    kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    (void)cls;
+    return (ctx && ffkmp_codecctx_is_damage(ctx, (int)code)) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL kj_codecctx_send_packet(JNIEnv *env, jclass cls, jlong ctx_token, jlong packet_token)
 {
     kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, ctx_token, KJ_KIND_CODEC_CTX);

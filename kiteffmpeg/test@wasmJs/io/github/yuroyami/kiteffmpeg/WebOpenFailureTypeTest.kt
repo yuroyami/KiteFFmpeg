@@ -147,6 +147,35 @@ class WebOpenFailureTypeTest {
         }
     }
 
+    /** After its first frame, a decoder's other codes are damage too, as on the other backends (#327). */
+    @Test
+    fun anyCodeAfterTheFirstFrameIsDamage() {
+        val module = fakeDecodeCodecModule()
+        useCodecModule(module)
+        for (policy in CorruptData.entries) {
+            setFakeDecodeScript(module, "gg")
+            MediaSource.open(OneByteSource(), emptyMap()).use { source ->
+                source.openDecoder(source.streams[0], corruptData = policy).use { decoder ->
+                    source.openPacketReader(listOf(source.streams[0])).use { reader ->
+                        reader.read()!!.use { assertEquals(true, decoder.send(it)) }
+                        decoder.receive()!!.close()
+                        reader.read()!!.use { assertEquals(true, decoder.send(it)) }
+                        // The good frame waits behind the damaged one (#376).
+                        setFakeReturn(module, "__receiveOnce", patchWelcome)
+                        if (policy == CorruptData.Fail) {
+                            val failure = assertFailsWith<FFmpegException> { decoder.receive() }
+                            assertIs<FFmpegError.InvalidData>(failure.error, "typed ${failure.error}")
+                            assertEquals(true, "$patchWelcome" in failure.error.message, failure.error.message)
+                        } else {
+                            decoder.receive()!!.close()
+                            assertEquals(1L, decoder.corruptDataSkipped)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** A POSIX errno number means something else on the web, so it is not read as the POSIX one. */
     @Test
     fun theWebReadsErrnoWithWasiNumbers() {
