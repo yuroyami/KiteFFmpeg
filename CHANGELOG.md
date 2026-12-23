@@ -521,6 +521,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The desktop, Android and web libraries no longer hold the path of the folder they were built in, so two
   checkouts build the same helper code (#315). `FFmpegIdentity.buildProvisioningDir` starts at `native-libs/`
   for a tree that the repository baked.
+- The Android helper code and JNI adapter are compiled with a stack protector and checked memory and string
+  calls, as on Linux (#314). The NDK's compiler adds neither by itself.
 
 ## [0.8.0] - 2026-12-18
 

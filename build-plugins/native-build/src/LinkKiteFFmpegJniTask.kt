@@ -386,7 +386,7 @@ open class LinkKiteFFmpegJniTask(
             "-lmediandk", "-landroid", "-llog", "-lz", "-ldl", "-lm",
             "-Wl,-z,defs", "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
             "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
-        ) + if (recipe.sixteenKibPages) {
+        ) + CompileKiteFFmpegCTask.HARDENING_FLAGS + if (recipe.sixteenKibPages) {
             listOf("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384")
         } else {
             emptyList()
@@ -485,7 +485,7 @@ open class LinkKiteFFmpegJniTask(
                 // sources, which this same clang call compiles (#224).
                 toolchainFlags + ffmpeg + listOf("-lz", "-lm", "-ldl", "-lpthread", "-Wl,--no-undefined") +
                     listOf("-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now") +
-                    CompileKiteFFmpegCTask.LINUX_HARDENING_FLAGS
+                    CompileKiteFFmpegCTask.HARDENING_FLAGS
             }
         }
 

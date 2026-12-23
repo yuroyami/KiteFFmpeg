@@ -491,6 +491,7 @@ class LinkKiteFFmpegJniTaskTest {
         "-lmediandk", "-landroid", "-llog", "-lz", "-ldl", "-lm",
         "-Wl,-z,defs", "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
         "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
+        "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2",
     ) + if (sixteenKibPages) {
         listOf("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384")
     } else {

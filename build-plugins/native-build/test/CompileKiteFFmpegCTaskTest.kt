@@ -473,13 +473,13 @@ class CompileKiteFFmpegCTaskTest {
     }
 
 
-    /** Linux asks for the stack protector and checked calls its toolchain does not add (#224). */
+    /** Linux and Android ask for the stack protector and checked calls their toolchains do not add (#224, #314). */
     @Test
-    fun linuxHelpersAreHardenedAndOtherTargetsKeepTheirToolchainDefaults() {
-        for (target in listOf("linux_x64", "linux_arm64")) {
+    fun linuxAndAndroidHelpersAreHardenedAndOtherTargetsKeepTheirToolchainDefaults() {
+        for (target in listOf("linux_x64", "linux_arm64", "android_arm64", "android_arm32", "android_x64")) {
             assertEquals(listOf("-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"), CompileKiteFFmpegCTask.hardeningFlagsFor(target), target)
         }
-        for (target in listOf("macos_arm64", "ios_arm64", "android_arm64", "mingw_x64")) {
+        for (target in listOf("macos_arm64", "ios_arm64", "mingw_x64")) {
             assertEquals(emptyList(), CompileKiteFFmpegCTask.hardeningFlagsFor(target), target)
         }
     }

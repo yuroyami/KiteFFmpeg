@@ -347,17 +347,17 @@ open class CompileKiteFFmpegCTask(
         )
 
         /**
-         * The hardening a target's toolchain does not add by itself (#224). Apple's clang and the
-         * NDK's clang already put a stack protector in every function that needs one; konan's
-         * clang for Linux does not, so the Linux helpers ask for it, and for glibc's checked
-         * string and memory calls, as a distribution's FFmpeg is built. Windows is left as it is
-         * until a MinGW link shows that `__stack_chk_fail` resolves there.
+         * The hardening a target's toolchain does not add by itself (#224). Apple's clang puts a
+         * stack protector in the functions that need one. konan's clang for Linux and the NDK's
+         * clang do not (#314), so the helpers of both ask for it, and for the C library's checked
+         * string and memory calls, as Linux distributions and Google's own NDK build files do.
+         * Windows is left as it is until a MinGW link shows that `__stack_chk_fail` resolves there.
          */
         fun hardeningFlagsFor(konanTargetName: String): List<String> =
-            if (konanTargetName.startsWith("linux_")) LINUX_HARDENING_FLAGS else emptyList()
+            if (konanTargetName.startsWith("linux_") || konanTargetName.startsWith("android_")) HARDENING_FLAGS else emptyList()
 
-        /** The compile half of [hardeningFlagsFor] on Linux, which the JNI adapter shares. */
-        val LINUX_HARDENING_FLAGS: List<String> = listOf("-fstack-protector-strong", "-D_FORTIFY_SOURCE=2")
+        /** The compile half of [hardeningFlagsFor], which the JNI adapter shares. */
+        val HARDENING_FLAGS: List<String> = listOf("-fstack-protector-strong", "-D_FORTIFY_SOURCE=2")
 
         /**
          * Triple and sysroot per konan target.
