@@ -54,6 +54,7 @@ internal object Internals {
     private external fun nativePacketMoveRef(destination: Long, source: Long)
     private external fun nativePacketBytes(token: Long): ByteArray
     private external fun nativePacketSideData(token: Long, type: Int): ByteArray?
+    private external fun nativePacketCopyDirect(token: Long, destination: java.nio.ByteBuffer, position: Int): Int
     private external fun nativePacketCopyInto(token: Long, destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int
 
     private external fun nativeFmtOpenInput2(
@@ -293,6 +294,9 @@ internal object Internals {
     private external fun nativeFrameIsDamaged(token: Long): Boolean
     private external fun nativeFrameCopyPlanes(token: Long): ByteArray
     private external fun nativeFramePlanesSize(token: Long): Int
+    private external fun nativeFrameCopyPlanesDirect(token: Long, destination: java.nio.ByteBuffer, position: Int): Int
+    private external fun nativeFramePlaneLayout(token: Long): IntArray?
+    private external fun nativeFramePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer?
     private external fun nativeFrameCopyPlanesInto(token: Long, destination: ByteArray): Int
     private external fun nativeFrameClosedCaptions(token: Long): ByteArray?
     private external fun nativeFrameUnref(token: Long)
@@ -492,6 +496,8 @@ internal object Internals {
     internal fun packetMoveRef(destination: Long, source: Long) = checked { nativePacketMoveRef(destination, source) }
     internal fun packetBytes(token: Long) = checked { nativePacketBytes(token) }
     internal fun packetSideData(token: Long, type: Int): ByteArray? = checked { nativePacketSideData(token, type) }
+    internal fun packetCopyDirect(token: Long, destination: java.nio.ByteBuffer, position: Int): Int =
+        checked { nativePacketCopyDirect(token, destination, position) }
     internal fun packetCopyInto(token: Long, destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int =
         checked { nativePacketCopyInto(token, destination, destinationOffset, offset, length) }
 
@@ -756,6 +762,10 @@ internal object Internals {
     internal fun frameIsDamaged(token: Long) = checked { nativeFrameIsDamaged(token) }
     internal fun frameCopyPlanes(token: Long) = checked { nativeFrameCopyPlanes(token) }
     internal fun framePlanesSize(token: Long) = checked { nativeFramePlanesSize(token) }
+    internal fun frameCopyPlanesDirect(token: Long, destination: java.nio.ByteBuffer, position: Int) =
+        checked { nativeFrameCopyPlanesDirect(token, destination, position) }
+    internal fun framePlaneLayout(token: Long): IntArray = checked { nativeFramePlaneLayout(token) } ?: IntArray(0)
+    internal fun framePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer? = checked { nativeFramePlaneBuffer(token, plane) }
     internal fun frameCopyPlanesInto(token: Long, destination: ByteArray) = checked { nativeFrameCopyPlanesInto(token, destination) }
     internal fun frameClosedCaptions(token: Long) = checked { nativeFrameClosedCaptions(token) }
     internal fun frameUnref(token: Long) = checked { nativeFrameUnref(token) }

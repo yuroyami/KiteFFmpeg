@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- JVM and Android: `Frame.copyPlanesInto` and `Packet.copyInto` take a `ByteBuffer` (#517), and a direct one gets the
+  bytes in one copy. `Frame.withPlaneBuffers` lends the planes with no copy, for low-level code.
 - `AudioStreamInfo.replayGain` holds the loudness that a file states about itself (#515), also the gain in the LAME
   header of an MP3, which no tag repeats.
 - `FrameInfo.fieldOrder` says whether a frame is interlaced and which field comes first (#513). It also answers for

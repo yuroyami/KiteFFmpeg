@@ -566,6 +566,8 @@ source.decodedFrames(video).collect { frame ->
 }
 ```
 
+On the JVM and Android, `copyPlanesInto` and `Packet.copyInto` also take a `ByteBuffer`. `MediaCodec`, OpenGL ES and TensorFlow Lite want a direct one, which gets the bytes from FFmpeg in one copy. Low-level code can read the planes with no copy: `Frame.withPlaneBuffers` on the JVM and Android, and `Frame.withPlanes` on native.
+
 `Frame.ofVideo` makes a frame from such bytes again. YUV samples need their colour to be read, so pass it with them. `info.color` of the decoded frame fits as it is:
 
 ```kotlin

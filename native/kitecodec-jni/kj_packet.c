@@ -202,6 +202,22 @@ JNIEXPORT jint JNICALL kj_packet_copy_into(JNIEnv *env, jclass cls, jlong token,
     return (jint)kj_bytes_written_in_place(env, destination, kj_packet_range_out, &range);
 }
 
+/* Copies the whole payload into the memory of a direct buffer, from position on (#517), and answers the
+ * size, or -22 (EINVAL) for a buffer without the room, which Kotlin refuses first. */
+JNIEXPORT jint JNICALL kj_packet_copy_direct(JNIEnv *env, jclass cls, jlong token, jobject destination, jint position)
+{
+    kc_packet *packet = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    uint8_t *base = (uint8_t *)(*env)->GetDirectBufferAddress(env, destination);
+    jlong room = (*env)->GetDirectBufferCapacity(env, destination) - position;
+    int size;
+    (void)cls;
+    if (packet == NULL) return 0;
+    size = ffkmp_packet_size(packet);
+    if (base == NULL || position < 0 || room < size) return -22;
+    if (size > 0) memcpy(base + position, ffkmp_packet_data(packet), (size_t)size);
+    return size;
+}
+
 /* The side data of one KC_PACKET_SIDE_DATA_* type a packet carries, copied (#260), or null when it
  * carries none of that type. */
 JNIEXPORT jbyteArray JNICALL kj_packet_side_data(JNIEnv *env, jclass cls, jlong token, jint type)

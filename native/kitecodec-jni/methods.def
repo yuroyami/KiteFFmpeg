@@ -87,6 +87,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketRescale",    "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketMoveRef",    "(JJ)V",                  kj_packet_move_ref)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketBytes",      "(J)[B",                  kj_packet_bytes)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSideData",   "(JI)[B",                 kj_packet_side_data)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketCopyDirect", "(JLjava/nio/ByteBuffer;I)I", kj_packet_copy_direct)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketCopyInto",   "(J[BIII)I",              kj_packet_copy_into)
 
 // ── format, borrowed views and codec parameters (kj_format.c) ─ COMPLETE ────────────────────
@@ -295,6 +296,9 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameFieldOrder",  "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameIsDamaged",   "(J)Z",                   kj_frame_is_damaged)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanes",  "(J)[B",                  kj_frame_copy_planes)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlanesSize",  "(J)I",                   kj_frame_planes_size)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanesDirect", "(JLjava/nio/ByteBuffer;I)I", kj_frame_copy_planes_direct)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlaneLayout", "(J)[I",                   kj_frame_plane_layout)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFramePlaneBuffer", "(JI)Ljava/nio/ByteBuffer;", kj_frame_plane_buffer)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanesInto", "(J[B)I",              kj_frame_copy_planes_into)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameClosedCaptions", "(J)[B",               kj_frame_closed_captions)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameUnref",       "(J)V",                    kj_frame_unref)

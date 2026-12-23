@@ -149,6 +149,55 @@ JNIEXPORT jint JNICALL kj_frame_copy_planes_into(JNIEnv *env, jclass cls, jlong 
     return (jint)kj_bytes_written_in_place(env, destination, kj_frame_bytes_out, &fb);
 }
 
+/* The copy into the memory of a direct buffer, from position on (#517). Kotlin checks the room first, and
+ * this check only keeps a wrong caller from writing out of bounds. It answers as the copy above does. */
+JNIEXPORT jint JNICALL kj_frame_copy_planes_direct(JNIEnv *env, jclass cls, jlong token, jobject destination, jint position)
+{
+    kj_frame_bytes fb;
+    uint8_t *base = (uint8_t *)(*env)->GetDirectBufferAddress(env, destination);
+    jlong room = (*env)->GetDirectBufferCapacity(env, destination) - position;
+    int size;
+    (void)cls;
+    if (!kj_frame_bytes_get(env, token, &fb)) return 0;
+    size = kj_frame_bytes_size(&fb);
+    if (size <= 0) return (jint)size;
+    if (base == NULL || position < 0 || room < size) return -22;
+    return (jint)kj_frame_bytes_out(&fb, base + position, size);
+}
+
+/* The stride and the number of rows of each plane of a picture, two ints for each. */
+JNIEXPORT jintArray JNICALL kj_frame_plane_layout(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    jint out[2 * 8];
+    int count, i;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    count = ffkmp_frame_plane_count(frame);
+    if (count > 8) count = 8;
+    for (i = 0; i < count; i++) {
+        out[2 * i] = ffkmp_frame_linesize(frame, i);
+        out[2 * i + 1] = ffkmp_frame_plane_height(frame, i);
+    }
+    return kj_ints_new(env, out, 2 * (count < 0 ? 0 : count));
+}
+
+/* A direct buffer over the memory of one plane, or NULL when its rows lie bottom up. The last row ends
+ * with its pixels, because nothing promises padding after it. The frame must outlive the buffer. */
+JNIEXPORT jobject JNICALL kj_frame_plane_buffer(JNIEnv *env, jclass cls, jlong token, jint plane)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    uint8_t *data;
+    int stride, rows;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    data = ffkmp_frame_plane(frame, plane);
+    stride = ffkmp_frame_linesize(frame, plane);
+    rows = ffkmp_frame_plane_height(frame, plane);
+    if (data == NULL || stride < 0 || rows <= 0) return NULL;
+    return (*env)->NewDirectByteBuffer(env, data, (jlong)stride * (rows - 1) + ffkmp_frame_plane_row_bytes(frame, plane));
+}
+
 static int kj_frame_captions_out(void *ctx, uint8_t *dst, int32_t len)
 {
     return ffkmp_frame_a53_cc((kc_frame *)ctx, dst, len);
