@@ -5,7 +5,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlin.js.JsAny
 
 /*
- * How many sources, decoders, packets and frames each codec module holds, which [KiteFFmpegWeb.unload]
+ * How many sources, decoders, filter graphs, resamplers, packets and frames each codec module holds, which [KiteFFmpegWeb.unload]
  * asks (#347). The count lives on the module, so the objects of an asynchronous runtime, whose module is
  * another one, never count for the page's module.
  */

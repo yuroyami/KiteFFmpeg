@@ -1,37 +1,49 @@
 package io.github.yuroyami.kiteffmpeg
 
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_count
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_height
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_row_bytes
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_linesize
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_content_light
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_mastering_display
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_a53_cc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_mask
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_channels
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_chroma_location
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_primaries
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_range
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_trc
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_colorspace
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_content_light
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_copy_to_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_compose_prepare
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_compose_rows
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_rpu
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_mask
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_channels
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_range
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_colorspace
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_primaries
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_trc
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_chroma_location
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_copy_to_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_fill_audio
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_fill_video
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_hardware
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_keyframe
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_linesize
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_mastering_display
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_nb_samples
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_count
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_height
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_row_bytes
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_rate
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_ch_layout_default
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_color
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_format
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_height
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_nb_samples
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_rate
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_width
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_width
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_image_get_buffer_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
@@ -65,6 +77,13 @@ public actual class Frame internal constructor(
     private fun alive(): Int {
         check(pointer != 0) { "Frame is closed, its native buffers are gone" }
         return pointer
+    }
+
+    /** This frame's address, for a call in [module], where a frame of another module names something else. */
+    internal fun pointerIn(module: JsAny): Int {
+        val address = alive()
+        require(module() === module) { "this frame belongs to another codec module" }
+        return address
     }
 
     public actual val info: FrameInfo
@@ -315,7 +334,7 @@ public actual class Frame internal constructor(
             height: Int,
             pixelFormat: PixelFormat,
             ptsMicros: Long,
-        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, NO_AUTHORING))
+        ): Frame = ofVideo(bytes, width, height, pixelFormat, ColorInfo.Unspecified, Rational(0, 1), ptsMicros)
 
         public actual fun ofVideo(
             bytes: ByteArray,
@@ -325,7 +344,30 @@ public actual class Frame internal constructor(
             color: ColorInfo,
             sampleAspectRatio: Rational,
             ptsMicros: Long,
-        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, NO_AUTHORING))
+        ): Frame {
+            require(width > 0 && height > 0) { "Invalid dimensions ${width}x$height" }
+            require(bytes.isNotEmpty()) {
+                "bytes is empty; a ${width}x$height ${pixelFormat.name} frame needs its packed planes"
+            }
+            val m = requireModule()
+            val format = pixelFormatId(m, pixelFormat)
+            if (format < 0) throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
+            return author(
+                m, bytes, ptsMicros, MediaType.Video,
+                "need packed ${pixelFormat.name} planes for ${width}x$height",
+                shape = { frame ->
+                    ffkmp_frame_set_width(m, frame, width)
+                    ffkmp_frame_set_height(m, frame, height)
+                    ffkmp_frame_set_format(m, frame, format)
+                    val (primaries, transfer, matrix, range, chroma) = color.withoutGuesses().encoderValues()
+                    val coloured = ffkmp_frame_set_color(m, frame, primaries, transfer, matrix, range, chroma)
+                    if (coloured < 0) throw FFmpegException(webAvError(m, coloured, "the colour of a frame"))
+                    val shaped = ffkmp_frame_set_sample_aspect_ratio(m, frame, sampleAspectRatio.num, sampleAspectRatio.den)
+                    if (shaped < 0) throw FFmpegException(webAvError(m, shaped, "the sample aspect ratio of a frame"))
+                },
+                fill = { frame, from -> ffkmp_frame_fill_video(m, frame, from, bytes.size) },
+            )
+        }
 
         public actual fun ofAudio(
             bytes: ByteArray,
@@ -334,11 +376,59 @@ public actual class Frame internal constructor(
             channels: Int,
             sampleFormat: SampleFormat,
             ptsMicros: Long,
-        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, NO_AUTHORING))
+        ): Frame {
+            require(sampleCount > 0) { "sampleCount must be positive" }
+            require(sampleRate > 0) { "sampleRate must be positive" }
+            require(channels in 1..8) { "channels must be 1..8 (got $channels)" }
+            require(bytes.isNotEmpty()) {
+                "bytes is empty; $sampleCount ${sampleFormat.name} samples x $channels channels were promised"
+            }
+            val m = requireModule()
+            val format = sampleFormatId(m, sampleFormat)
+            if (format < 0) throw FFmpegException(FFmpegError.Internal("Unknown sample format '${sampleFormat.name}'"))
+            return author(
+                m, bytes, ptsMicros, MediaType.Audio,
+                "need $sampleCount ${sampleFormat.name} samples x $channels ch",
+                shape = { frame ->
+                    ffkmp_frame_set_nb_samples(m, frame, sampleCount)
+                    ffkmp_frame_set_sample_rate(m, frame, sampleRate)
+                    ffkmp_frame_set_format(m, frame, format)
+                    ffkmp_frame_set_ch_layout_default(m, frame, channels)
+                },
+                fill = { frame, from -> ffkmp_frame_fill_audio(m, frame, from, bytes.size) },
+            )
+        }
 
-        private const val NO_AUTHORING =
-            "Authoring a frame from bytes is not implemented on the web backend, which carries " +
-                "the playback half of KiteFFmpeg."
+        /** A frame of the geometry [shape] sets, filled from [bytes] by way of the module's memory. */
+        private inline fun author(
+            m: JsAny,
+            bytes: ByteArray,
+            ptsMicros: Long,
+            type: MediaType,
+            needs: String,
+            shape: (frame: Int) -> Unit,
+            fill: (frame: Int, from: Int) -> Int,
+        ): Frame {
+            val staged = wasmAlloc(m, bytes.size)
+            try {
+                writeBytes(m, staged, bytes, bytes.size)
+                val frame = allocated(ffkmp_frame_alloc(m), "a frame")
+                try {
+                    shape(frame)
+                    val buffers = ffkmp_frame_get_buffer(m, frame, 0)
+                    if (buffers < 0) throw FFmpegException(webAvError(m, buffers, "allocating the planes of a frame"))
+                    val filled = fill(frame, staged)
+                    if (filled < 0) throw FFmpegException(webAvError(m, filled, "filling a frame ($needs)"))
+                    ffkmp_frame_set_pts(m, frame, ptsMicros)
+                } catch (failure: Throwable) {
+                    ffkmp_frame_free(m, frame)
+                    throw failure
+                }
+                return Frame(frame, streamIndex = -1, type, Rational.Tb_us)
+            } finally {
+                wasmFree(m, staged)
+            }
+        }
     }
 }
 

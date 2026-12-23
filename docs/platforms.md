@@ -190,10 +190,11 @@ sandbox of the Mac App Store was not examined.
 
 ### The web
 
-`wasmJs` reads, decodes and seeks. It cannot write a file, so `Transcoder`, `Remuxer`, `MediaSink`,
-`FilterGraph` and `Resampler` throw `FFmpegError.Unsupported` there, and `FFmpeg.hasFilter` returns
-`false`. The web module is single-threaded and opens no address by itself. Every byte comes from a
-`MediaByteSource` of yours, as [Decoding frames](decoding.md) describes.
+`wasmJs` reads, decodes, seeks, filters and resamples. It cannot write a file, so `Transcoder`,
+`Remuxer` and `MediaSink` throw `FFmpegError.Unsupported` there. `FilterGraph` and `Resampler` work on
+the frames of the page's module, and not yet on the frames of an asynchronous runtime. The web module
+is single-threaded and opens no address by itself. Every byte comes from a `MediaByteSource` of yours,
+as [Decoding frames](decoding.md) describes.
 
 Everything runs on the one thread that calls it. A decode in a page takes that thread for up to about
 50 ms at a time, then lets the page paint and answer events. For smooth playback, decode in a Web Worker,
@@ -211,7 +212,8 @@ The web module carries a smaller set of formats than the other builds:
   DVB, DVD, DivX (XSUB) and CEA-608.
 - **Demuxers:** MP4 and MOV, Matroska and WebM, MP3, FLAC, Ogg, WAV, AVI, HLS (with MPEG-TS and raw
   AAC, AC-3 and E-AC-3 segments) and WebVTT.
-- **Filters:** the few a decode needs, and `bwdif` for deinterlacing.
+- **Filters:** `bwdif` for deinterlacing, `scale`, `format`, `aresample`, `aformat`, `null` and
+  `anull`. `FFmpeg.hasFilter` answers for each name.
 
 The AV1, VP8 and MPEG-4 Part 2 decoders add about 320 KB to `kite.wasm` and `kite-jspi.wasm` and
 about 370 KB to `kite-asyncify.wasm`, measured gzipped. That is about 19 percent of each module.

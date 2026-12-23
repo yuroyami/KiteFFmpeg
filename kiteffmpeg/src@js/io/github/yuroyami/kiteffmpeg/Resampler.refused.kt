@@ -8,10 +8,8 @@ public actual class Resampler actual constructor(
         placeholderBackendUnavailable("Resampling audio")
     }
 
-    @Throws(FFmpegException::class)
     public actual fun convert(frame: Frame): Frame? = placeholderBackendUnavailable("Resampling audio")
 
-    @Throws(FFmpegException::class)
     public actual fun flush(): Frame? = placeholderBackendUnavailable("Resampling audio")
 
     actual override fun close(): Unit = Unit

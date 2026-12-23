@@ -252,7 +252,7 @@ the ones you expect. See [Decoding](docs/decoding.md#hls-through-your-own-http-c
 
 ```kotlin
 FFmpeg.hasEncoder("h264_videotoolbox")      // true on macOS
-FFmpeg.hasFilter("scale")                   // true everywhere but the web
+FFmpeg.hasFilter("overlay")                 // true everywhere but the web
 FFmpeg.setLogSink(FFmpegLogLevel.Warning) { level, component, message -> println("$component: $message") }
 ```
 
@@ -289,8 +289,9 @@ player.
   ([one jar per platform](docs/platforms.md#one-jar-per-platform)).
   On any other platform, the first call throws `UnsatisfiedLinkError`, unless
   `-Dkiteffmpeg.jni.path` or `java.library.path` names a native library that you built.
-- `wasmJs` reads, decodes and seeks. It cannot write a file, so `Transcoder`, `Remuxer`,
-  `MediaSink` and `FilterGraph` throw `FFmpegError.Unsupported` there.
+- `wasmJs` reads, decodes and seeks, and it filters with the few filters its module carries, such as
+  `bwdif` and `scale`. It cannot write a file, so `Transcoder`, `Remuxer` and `MediaSink` throw
+  `FFmpegError.Unsupported` there.
 - `js` compiles, and every media call throws `FFmpegError.Unsupported`.
 
 [Platform support](docs/platforms.md) has the detail for each target.

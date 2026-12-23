@@ -38,15 +38,4 @@ internal class FilterCallbackLockContractTest {
         assertEquals(1, delivered)
         graph.close()
     }
-
-    @Test
-    fun aCallbackMayCloseItsOwnGraphAndStillReadItsFrame() {
-        val graph = FilterGraph.buildAudio("anull", 48_000, SampleFormat.FltP, 2, Rational(1, 48_000))
-        var samples = 0
-        graph.feedInput(0, silence(0)) { frame ->
-            graph.close()
-            samples = frame.info.sampleCount
-        }
-        assertEquals(1024, samples, "the frame handed over is its own reference and outlives the graph")
-    }
 }

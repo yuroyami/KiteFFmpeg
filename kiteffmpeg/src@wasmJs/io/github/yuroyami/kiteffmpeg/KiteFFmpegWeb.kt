@@ -178,7 +178,7 @@ public object KiteFFmpegWeb {
      * It does nothing when no module is loaded, and it does not stop a [load] that is still on its way.
      * The modules of asynchronous runtimes are apart: closing the runtime drops its module.
      *
-     * @throws IllegalStateException while a source, a decoder, a packet or a frame of the module is
+     * @throws IllegalStateException while a source, a decoder, a filter graph, a packet or a frame of the module is
      *   open. The message counts them, and all of them still work.
      */
     public fun unload() {
@@ -186,7 +186,7 @@ public object KiteFFmpegWeb {
         if (!moduleFailed(loaded)) {
             val open = openObjects(loaded)
             check(open == 0) {
-                "$open sources, decoders, packets or frames of the codec module are still open. Close them " +
+                "$open sources, decoders, filter graphs, packets or frames of the codec module are still open. Close them " +
                     "before unload(), because their memory goes with the module."
             }
         }

@@ -3,8 +3,6 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -24,14 +22,7 @@ import kotlin.test.assertTrue
  * encoders, muxers or file system, so [CodecContractTest] keeps the rest.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-abstract class DecodeContract {
-
-    /** Makes the backend usable, or returns false when this run has none to test. */
-    protected open suspend fun backendReady(): Boolean = true
-
-    private fun contract(block: suspend () -> Unit): TestResult = runTest {
-        if (backendReady()) block()
-    }
+abstract class DecodeContract : BackendContract() {
 
     private fun open(source: FixtureBytes = FixtureBytes()): MediaSource = MediaSource.open(source)
 

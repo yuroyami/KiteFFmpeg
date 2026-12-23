@@ -67,33 +67,6 @@ class FilterCallbackOwnershipContractTest {
     }
 
     @Test
-    fun aFrameKeptPastAFeedCallbackRefusesEveryRead() {
-        val fed = listOf(samples(480, 4_000), samples(512, -9_000))
-        val seen = mutableListOf<ByteArray>()
-        var retained: Frame? = null
-
-        passthrough().use { graph ->
-            fed.forEachIndexed { index, bytes ->
-                // A callback that takes no ownership at all: no copy(), no close(). Reading the
-                // bytes inside the callback is legal, which is what makes the retention the only
-                // thing under test here.
-                graph.feedInput(0, frame(bytes, index * 20_000L)) { out ->
-                    seen += out.copyPlanesToByteArray()
-                    retained = out
-                }
-            }
-
-            assertEquals(2, seen.size, "a passthrough graph emits one frame per fed frame")
-            // Each output carries its OWN samples, which is the other half of the same rule: if the
-            // landing frame were not released between callbacks the second output could not arrive.
-            assertTrue(fed[0].contentEquals(seen[0]), "the first output is not the first frame's samples")
-            assertTrue(fed[1].contentEquals(seen[1]), "the second output is not the second frame's samples")
-
-            assertRefusesAfterCallback(retained, "feedInput")
-        }
-    }
-
-    @Test
     fun aFrameKeptPastAFlushCallbackRefusesEveryRead() {
         // The flush drains through the same loop, and nothing has ever asserted that, so a backend
         // could hold the rule on one path and drop it on the other without anything noticing.

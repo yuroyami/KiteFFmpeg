@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: `WebRgbaConverter.copyInto` and `WebAsyncRgbaConverter.copyInto` take a size to paint at (#343).
   The picture is scaled while it is converted, so a canvas smaller than the video costs only its own
   pixels.
+- Web: `FilterGraph` and `Resampler` work on `wasmJs`, and `Frame.ofVideo` and `Frame.ofAudio` make a
+  frame from bytes there (#349). `FFmpeg.hasFilter` answers what the module carries, such as `bwdif`,
+  which deinterlaces. Before, each of them refused. The js target still refuses.
 
 ### Changed
 

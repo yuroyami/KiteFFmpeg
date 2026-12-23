@@ -227,8 +227,7 @@ public expect class Frame : AutoCloseable {
          *
          * @param sampleAspectRatio the shape of one pixel; 1:1 for square pixels
          * @param ptsMicros the timestamp on a 1/1_000_000 time-base, or [FrameInfo.NOPTS] for none
-         * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]. The web
-         *         refuses every call with [FFmpegError.Unsupported].
+         * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]
          */
         @Throws(FFmpegException::class)
         public fun ofVideo(
