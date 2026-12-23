@@ -183,16 +183,16 @@ Transcoder.transcode(
     spec = VideoEncoderSpec(codec = CodecId.Mpeg4),
     audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
     onProgress = { p ->
-        val pct = p.percent?.let { "${(it * 100).toInt()}%" } ?: "?"
+        val pct = p.fraction?.let { "${(it * 100).toInt()}%" } ?: "?"
         println("$pct  frames=${p.framesEncoded}  t=${p.outputMicros / 1_000_000.0}s")
     },
 )
 ```
 
-`onProgress` receives a `TranscodeProgress` carrying `framesEncoded`, `outputMicros` (the output timeline end), and a nullable `percent` (0.0 to 1.0, or null when the input duration is unknown). It fires roughly every 30 video frames (or every 100 frames for audio-only work), not on an exact count.
+`onProgress` receives a `TranscodeProgress` carrying `framesEncoded`, `outputMicros` (the output timeline end), and a nullable `fraction` (0.0 to 1.0 of the input, or null when its duration is unknown). It fires roughly every 30 video frames (or every 100 frames for audio-only work), not on an exact count.
 
 !!! tip "Progress for a lossless remux"
-    `Remuxer.remux(...)` takes its own `onProgress: ((packetsWritten: Long) -> Unit)?` callback that reports the running packet count instead of a `TranscodeProgress`.
+    `Remuxer.remux(...)` takes its own `onProgress` callback, which receives a `RemuxProgress` with `packetsWritten`, `outputMicros` and the same `fraction`.
 
 ## Make an MP4 that plays while it downloads
 

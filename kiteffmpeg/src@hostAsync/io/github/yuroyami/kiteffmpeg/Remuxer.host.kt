@@ -19,7 +19,7 @@ public actual object Remuxer {
         format: String?,
         outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = remuxEnds(inputAt(input, emptyMap()), outputAt(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -33,7 +33,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress)
+    ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(
@@ -48,7 +48,7 @@ public actual object Remuxer {
         format: String?,
         outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = remuxEnds(inputAt(input, inputOptions), outputAt(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -63,7 +63,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress)
+    ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(
@@ -77,7 +77,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = remuxEnds(inputFrom(input), outputInto(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -93,7 +93,10 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remux(input, output, format, outputOptions, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
+    ): Unit = remux(input, output, format, outputOptions, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress.asReports())
+
+    /** What a caller compiled before [RemuxProgress] existed gets: the packet count alone. */
+    private fun ((Long) -> Unit)?.asReports(): ((RemuxProgress) -> Unit)? = this?.let { count -> { count(it.packetsWritten) } }
 
     /** The three overloads, once they have said where the input and the output are. */
     private suspend fun remuxEnds(
@@ -105,7 +108,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = output.owning {
         remuxEndsOwned(
             input,
@@ -130,7 +133,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ) {
         // The FFmpeg identity gate. First statement of the entry point.
         requireCompatibleFFmpeg()
@@ -143,7 +146,7 @@ public actual object Remuxer {
         if (onStreamLeftOut != null) leftOut.forEach(onStreamLeftOut)
     }
 
-    /** The whole remux, on the calling thread, handing its packet counts to [publish]. Answers the streams it left out. */
+    /** The whole remux, on the calling thread, handing its progress reports to [publish]. Answers the streams it left out. */
     private suspend fun remuxHere(
         input: InputEnd,
         output: OutputEnd,
@@ -151,7 +154,7 @@ public actual object Remuxer {
         startMicros: Long,
         endMicros: Long,
         metadata: Map<String, String>,
-        publish: ((packetsWritten: Long) -> Unit)?,
+        publish: ((RemuxProgress) -> Unit)?,
     ): List<LeftOutStream> {
         input.open().use { source ->
             val streams = RemuxStreams.of(source, streamIndices, output, input.name)
@@ -178,7 +181,7 @@ public actual object Remuxer {
                         if (cut.passed(info.index, micros)) throw StopDemux()
                     } else if (copies.getValue(info.index).writeCopyPacket(packet)) {
                         written += 1
-                        if (publish != null && written % 100 == 0L) publish(written)
+                        if (publish != null && written % 100 == 0L) publish(RemuxProgress(written, 0L, null))
                     }
                 }
                 CopyFromFirstByte(selected.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index, startMicros, write).use { fromFirstByte ->
@@ -195,7 +198,7 @@ public actual object Remuxer {
                 }
                 // The packets a short source still holds go out here.
                 sink.finishCopies()
-                publish?.invoke(written)
+                publish?.invoke(RemuxProgress(written, 0L, null))
             }
             return streams.leftOut
         }

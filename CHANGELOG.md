@@ -59,6 +59,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking:** `onProgress` of `Remuxer.remux` receives a `RemuxProgress` in place of the packet count, which
+  is now its `packetsWritten` (#438). It also carries `outputMicros` and `fraction`. Compiled callers
+  keep working.
+- `TranscodeProgress.percent` is now `fraction`, because it runs from 0.0 to 1.0 (#438). The old name is deprecated
+  and still answers.
 - `kiteffmpeg` depends on kotlinx.coroutines 1.12.0-rc01, up from 1.11.0.
 - An FFmpeg tree of your own must be FFmpeg 8.0 or later (#324). The C layer dropped its code for
   older releases, which no published artifact held.

@@ -3,6 +3,41 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.coroutines.cancellation.CancellationException
 
+/** Progress snapshot delivered during [Remuxer.remux]. */
+public class RemuxProgress(
+    /** Packets written so far, of all streams. */
+    public val packetsWritten: Long,
+    /** Where the output timeline currently ends, in microseconds. */
+    public val outputMicros: Long,
+    /**
+     * How much of the input is done, from 0.0 to 1.0: the time that the copied picture has reached in
+     * it, or the sound without a picture, against the trim window or the length of the input. The last
+     * report of a remux that ends normally holds 1.0. Null before that when nothing states the length
+     * of the input.
+     */
+    public val fraction: Double?,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (
+            other is RemuxProgress &&
+                packetsWritten == other.packetsWritten &&
+                outputMicros == other.outputMicros &&
+                fraction == other.fraction
+        )
+
+    override fun hashCode(): Int = 31 * (31 * packetsWritten.hashCode() + outputMicros.hashCode()) + fraction.hashCode()
+
+    override fun toString(): String =
+        "RemuxProgress(packetsWritten=$packetsWritten, outputMicros=$outputMicros, fraction=$fraction)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        packetsWritten: Long = this.packetsWritten,
+        outputMicros: Long = this.outputMicros,
+        fraction: Double? = this.fraction,
+    ): RemuxProgress = RemuxProgress(packetsWritten, outputMicros, fraction)
+}
+
 /**
  * Lossless container rewrite: `ffmpeg -c copy`. Packets move from input to output without
  * touching a decoder or encoder, so a full-length movie remuxes in seconds and bit-exact
@@ -68,7 +103,7 @@ public expect object Remuxer {
      *                      it before the whole file has arrived.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls.
-     * @param onProgress invoked every ~100 packets with the running packet count, in the caller's
+     * @param onProgress invoked every ~100 packets with how far the remux is, in the caller's
      *                   own coroutine context and never on [dispatcher]. A caller that is busy when
      *                   a report arrives gets only the newest one, and the last report arrives
      *                   before this function returns.
@@ -87,7 +122,7 @@ public expect object Remuxer {
         format: String? = null,
         outputOptions: Map<String, String> = emptyMap(),
         dispatcher: CoroutineDispatcher? = null,
-        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -123,7 +158,7 @@ public expect object Remuxer {
         format: String? = null,
         outputOptions: Map<String, String> = emptyMap(),
         dispatcher: CoroutineDispatcher? = null,
-        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -165,7 +200,7 @@ public expect object Remuxer {
         metadata: Map<String, String> = emptyMap(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
         dispatcher: CoroutineDispatcher? = null,
-        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)

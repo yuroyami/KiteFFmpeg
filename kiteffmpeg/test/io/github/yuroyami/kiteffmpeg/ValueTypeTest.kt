@@ -68,20 +68,38 @@ class ValueTypeTest {
 
     @Test
     fun transcodeProgressCarriesItsVideoFramePath() {
-        val memory = TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, percent = 0.5)
+        val memory = TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, fraction = 0.5)
         assertEquals(VideoFramePath.Memory, memory.videoFramePath)
         val device = memory.copy(videoFramePath = VideoFramePath.Device)
         assertNotEquals(memory, device)
         assertEquals(memory, device.copy(videoFramePath = VideoFramePath.Memory))
         assertEquals(
-            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, percent=0.5, videoFramePath=Device, videoEncoder=null, corruptDataSkipped=0)",
+            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, fraction=0.5, videoFramePath=Device, videoEncoder=null, corruptDataSkipped=0)",
             device.toString(),
         )
     }
 
+    @Suppress("DEPRECATION")
+    @Test
+    fun theFormerNameOfTheFractionAnswersTheSame() {
+        assertEquals(0.5, TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, fraction = 0.5).percent)
+    }
+
+    @Test
+    fun remuxProgressIsAValue() {
+        val base = RemuxProgress(packetsWritten = 100, outputMicros = 1_200_000, fraction = 0.5)
+        val changed = listOf(base.copy(packetsWritten = 200), base.copy(outputMicros = 0), base.copy(fraction = null))
+        for (value in changed) {
+            assertNotEquals(base, value, "$value")
+            assertEquals(value, value.copy())
+            assertEquals(value.hashCode(), value.copy().hashCode())
+        }
+        assertEquals("RemuxProgress(packetsWritten=100, outputMicros=1200000, fraction=0.5)", base.toString())
+    }
+
     @Test
     fun transcodeProgressCarriesItsVideoEncoder() {
-        val memory = TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, percent = 0.5)
+        val memory = TranscodeProgress(framesEncoded = 30, outputMicros = 1_200_000, fraction = 0.5)
         assertEquals(null, memory.videoEncoder)
         val named = memory.copy(videoEncoder = EncoderId.H264Vaapi)
         assertNotEquals(memory, named)
@@ -90,7 +108,7 @@ class ValueTypeTest {
         assertEquals(memory, named.copy(videoEncoder = null))
         assertEquals(EncoderId.H264Vaapi, named.copy(videoFramePath = VideoFramePath.Device).videoEncoder)
         assertEquals(
-            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, percent=0.5, videoFramePath=Memory, " +
+            "TranscodeProgress(framesEncoded=30, outputMicros=1200000, fraction=0.5, videoFramePath=Memory, " +
                 "videoEncoder=EncoderId(name=h264_vaapi), corruptDataSkipped=0)",
             named.toString(),
         )

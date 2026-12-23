@@ -93,7 +93,7 @@ internal class RemuxDispatchTest {
         val output = path("mkv")
         val baseline = contractLiveHandleCount()
         onOneThread {
-            val firstReport = CompletableDeferred<Long>()
+            val firstReport = CompletableDeferred<RemuxProgress>()
             val remux = launch {
                 Remuxer.remux(input = input.path, output = output, onProgress = { firstReport.complete(it) })
             }

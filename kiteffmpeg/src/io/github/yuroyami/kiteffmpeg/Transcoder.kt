@@ -10,10 +10,12 @@ public class TranscodeProgress(
     /** Where the output timeline currently ends, in microseconds. */
     public val outputMicros: Long,
     /**
-     * From 0.0 to 1.0 against the trim window or the input duration, or null when the duration is
-     * unknown.
+     * How much of the input is done, from 0.0 to 1.0: the time that the picture has reached in it, or
+     * the sound without a picture, against the trim window or the length of the input. It counts the
+     * input, so a filter that changes the speed does not change it. The last report of a transcode that
+     * ends normally holds 1.0. Null before that when nothing states the length of the input.
      */
-    public val percent: Double?,
+    public val fraction: Double?,
     /**
      * Where the decoded pictures are between the decoder and the video encoder. It is
      * [VideoFramePath.Memory] when the transcode encodes no video.
@@ -32,23 +34,27 @@ public class TranscodeProgress(
     public val corruptDataSkipped: Long = 0L,
 ) {
     @Deprecated("Kept for callers compiled before videoFramePath existed.", level = DeprecationLevel.HIDDEN)
-    public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?) :
-        this(framesEncoded, outputMicros, percent, VideoFramePath.Memory)
+    public constructor(framesEncoded: Long, outputMicros: Long, fraction: Double?) :
+        this(framesEncoded, outputMicros, fraction, VideoFramePath.Memory)
 
     @Deprecated("Kept for callers compiled before videoEncoder existed.", level = DeprecationLevel.HIDDEN)
-    public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?, videoFramePath: VideoFramePath) :
-        this(framesEncoded, outputMicros, percent, videoFramePath, null)
+    public constructor(framesEncoded: Long, outputMicros: Long, fraction: Double?, videoFramePath: VideoFramePath) :
+        this(framesEncoded, outputMicros, fraction, videoFramePath, null)
 
     @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
-    public constructor(framesEncoded: Long, outputMicros: Long, percent: Double?, videoFramePath: VideoFramePath, videoEncoder: EncoderId?) :
-        this(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, 0L)
+    public constructor(framesEncoded: Long, outputMicros: Long, fraction: Double?, videoFramePath: VideoFramePath, videoEncoder: EncoderId?) :
+        this(framesEncoded, outputMicros, fraction, videoFramePath, videoEncoder, 0L)
+
+    /** The former name of [fraction]. It runs from 0.0 to 1.0, not to 100. */
+    @Deprecated("Renamed, because it runs from 0.0 to 1.0.", ReplaceWith("fraction"))
+    public val percent: Double? get() = fraction
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is TranscodeProgress) return false
         return framesEncoded == other.framesEncoded &&
             outputMicros == other.outputMicros &&
-            percent == other.percent &&
+            fraction == other.fraction &&
             videoFramePath == other.videoFramePath &&
             videoEncoder == other.videoEncoder &&
             corruptDataSkipped == other.corruptDataSkipped
@@ -57,7 +63,7 @@ public class TranscodeProgress(
     override fun hashCode(): Int {
         var result = framesEncoded.hashCode()
         result = 31 * result + outputMicros.hashCode()
-        result = 31 * result + percent.hashCode()
+        result = 31 * result + fraction.hashCode()
         result = 31 * result + videoFramePath.hashCode()
         result = 31 * result + videoEncoder.hashCode()
         result = 31 * result + corruptDataSkipped.hashCode()
@@ -65,42 +71,42 @@ public class TranscodeProgress(
     }
 
     override fun toString(): String =
-        "TranscodeProgress(framesEncoded=$framesEncoded, outputMicros=$outputMicros, percent=$percent, " +
+        "TranscodeProgress(framesEncoded=$framesEncoded, outputMicros=$outputMicros, fraction=$fraction, " +
             "videoFramePath=$videoFramePath, videoEncoder=$videoEncoder, corruptDataSkipped=$corruptDataSkipped)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         framesEncoded: Long = this.framesEncoded,
         outputMicros: Long = this.outputMicros,
-        percent: Double? = this.percent,
+        fraction: Double? = this.fraction,
         videoFramePath: VideoFramePath = this.videoFramePath,
         videoEncoder: EncoderId? = this.videoEncoder,
         corruptDataSkipped: Long = this.corruptDataSkipped,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, fraction, videoFramePath, videoEncoder, corruptDataSkipped)
 
     @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
         framesEncoded: Long = this.framesEncoded,
         outputMicros: Long = this.outputMicros,
-        percent: Double? = this.percent,
+        fraction: Double? = this.fraction,
         videoFramePath: VideoFramePath = this.videoFramePath,
         videoEncoder: EncoderId? = this.videoEncoder,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, fraction, videoFramePath, videoEncoder, corruptDataSkipped)
 
     @Deprecated("Kept for callers compiled before videoEncoder existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
         framesEncoded: Long = this.framesEncoded,
         outputMicros: Long = this.outputMicros,
-        percent: Double? = this.percent,
+        fraction: Double? = this.fraction,
         videoFramePath: VideoFramePath = this.videoFramePath,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, fraction, videoFramePath, videoEncoder, corruptDataSkipped)
 
     @Deprecated("Kept for callers compiled before videoFramePath existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
         framesEncoded: Long = this.framesEncoded,
         outputMicros: Long = this.outputMicros,
-        percent: Double? = this.percent,
-    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, percent, videoFramePath, videoEncoder, corruptDataSkipped)
+        fraction: Double? = this.fraction,
+    ): TranscodeProgress = TranscodeProgress(framesEncoded, outputMicros, fraction, videoFramePath, videoEncoder, corruptDataSkipped)
 }
 
 /**

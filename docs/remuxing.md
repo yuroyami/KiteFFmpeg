@@ -27,7 +27,7 @@ suspend fun remux(
     format: String? = null,
     outputOptions: Map<String, String> = emptyMap(),
     dispatcher: CoroutineDispatcher? = null,
-    onProgress: ((packetsWritten: Long) -> Unit)? = null,
+    onProgress: ((RemuxProgress) -> Unit)? = null,
 ): Unit
 ```
 
@@ -45,7 +45,7 @@ Two more overloads exist. One adds `inputOptions`, the pre-open options for the 
 | `format` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
 | `outputOptions` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
 | `dispatcher` | Where the copy loop runs. `null` runs it on `Dispatchers.IO`, so a call from the main thread does not block it. |
-| `onProgress` | Optional callback invoked with the running count of packets written. |
+| `onProgress` | Optional callback invoked with a `RemuxProgress`: the packets written, where the output ends, and the part of the input that is done. |
 
 `remux` is a `suspend` function, so call it from a coroutine. It uses constant memory regardless of how long the input runs, because it streams packets one at a time rather than buffering the file.
 
@@ -106,17 +106,17 @@ What names the streams travels with them. Each stream keeps its tags (language, 
 
 ### Watching progress
 
-Pass `onProgress` to observe the packet count as the rewrite runs. The callback receives the running total of packets written.
+Pass `onProgress` to observe the rewrite as it runs. The callback receives a `RemuxProgress`: `packetsWritten`, `outputMicros`, which is where the output ends so far, and `fraction`, the part of the input that is done, from 0.0 to 1.0. `fraction` is null when the input does not state its length, except in the last report, which always holds 1.0.
 
 ```kotlin
 Remuxer.remux(
     input = "input.mp4",
     output = "output.mkv",
-    onProgress = { packets -> println("wrote $packets packets") },
+    onProgress = { p -> println("wrote ${p.packetsWritten} packets, ${p.fraction}") },
 )
 ```
 
-Because remuxing copies packets rather than encoding frames, progress is reported in packets written, not frames. For a typical file this completes too quickly to need a progress bar, but the callback is there for large inputs.
+For a typical file this completes too quickly to need a progress bar, but the callback is there for large inputs.
 
 ## Selecting streams
 
@@ -222,7 +222,7 @@ MediaSource.open("input.mkv").use { src ->
         startMicros = 90_000_000,                           // ~90s, keyframe-snapped
         endMicros   = 120_000_000,                          // ~120s
         metadata    = mapOf("title" to "Highlight"),
-        onProgress  = { packets -> println("$packets packets") },
+        onProgress  = { p -> println("${p.packetsWritten} packets") },
     )
 }
 ```

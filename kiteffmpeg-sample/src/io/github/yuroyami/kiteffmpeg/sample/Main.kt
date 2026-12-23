@@ -241,7 +241,7 @@ private fun transcode(
             endMicros = endMicros,
             metadata = title?.let { mapOf("title" to it) } ?: emptyMap(),
             onProgress = { p ->
-                val pct = p.percent?.let { "  ${(it * 100).toInt()}%" } ?: ""
+                val pct = p.fraction?.let { "  ${(it * 100).toInt()}%" } ?: ""
                 println("  …${p.framesEncoded} frames, ${formatSeconds(p.outputMicros / 1_000_000.0)}$pct")
             },
         )

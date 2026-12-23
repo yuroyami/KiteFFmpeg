@@ -4,7 +4,7 @@ package io.github.yuroyami.kiteffmpeg
 internal class TranscodeProgressReport(
     private val outputs: TranscodeOutputs,
     private val startMicros: Long,
-    /** The length of the output in microseconds when the container says it, for the percentage. */
+    /** The length of the output in microseconds when the container says it, for the fraction. */
     private val totalMicros: Long?,
     private val framePath: VideoFramePath,
     /** How many damaged packets and frames of the input were skipped so far. */
@@ -38,7 +38,7 @@ internal class TranscodeProgressReport(
             TranscodeProgress(
                 framesEncoded = outputs.video?.core?.framesEncoded ?: 0,
                 outputMicros = outputMicros,
-                percent = totalMicros?.let { (outputMicros.toDouble() / it).coerceIn(0.0, 1.0) },
+                fraction = totalMicros?.let { (outputMicros.toDouble() / it).coerceIn(0.0, 1.0) },
                 videoFramePath = framePath,
                 videoEncoder = outputs.videoEncoderId,
                 corruptDataSkipped = skipped(),

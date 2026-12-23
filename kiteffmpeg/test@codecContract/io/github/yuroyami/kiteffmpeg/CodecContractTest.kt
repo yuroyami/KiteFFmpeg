@@ -400,7 +400,7 @@ internal class CodecContractTest {
         val remuxed = outputPath("mkv")
         var packets = 0L
         runBlocking {
-            Remuxer.remux(input, remuxed, metadata = mapOf("title" to "remuxed")) { packets = it }
+            Remuxer.remux(input, remuxed, metadata = mapOf("title" to "remuxed")) { packets = it.packetsWritten }
         }
         MediaSource.open(remuxed).useOwner { source ->
             assertTrue(source.streams.isNotEmpty())

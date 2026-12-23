@@ -81,10 +81,10 @@ class TranscodeScopeTest {
             "every report said the output was 0 microseconds long while the whole file was " +
                 "copied: ${seen.map { it.outputMicros }}",
         )
-        val percent = seen.mapNotNull { it.percent }.maxOrNull()
+        val fraction = seen.mapNotNull { it.fraction }.maxOrNull()
         assertTrue(
-            percent != null && percent > 0.5,
-            "a completed copy must finish well past halfway, reported $percent",
+            fraction != null && fraction > 0.5,
+            "a completed copy must finish well past halfway, reported $fraction",
         )
     }
 

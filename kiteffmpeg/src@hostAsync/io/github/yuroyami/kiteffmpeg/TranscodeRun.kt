@@ -26,12 +26,12 @@ internal suspend fun transcodeHere(
     var measured = 0L
     transcodeOnce(input, nowhere(), request, first) { report ->
         measured = report.framesEncoded
-        publish?.invoke(report.copy(percent = report.percent?.div(2)))
+        publish?.invoke(report.copy(fraction = report.fraction?.div(2)))
     }
     transcodeOnce(
         input, output, request, first.second(),
         publish?.let { report ->
-            { progress -> report(progress.copy(framesEncoded = measured + progress.framesEncoded, percent = progress.percent?.let { 0.5 + it / 2 })) }
+            { progress -> report(progress.copy(framesEncoded = measured + progress.framesEncoded, fraction = progress.fraction?.let { 0.5 + it / 2 })) }
         },
     )
 }

@@ -78,8 +78,8 @@ class TwoPassContractTest {
         )
         assertEquals(300, MediaOracle.videoFrameCount(output))
         assertEquals(600L, reports.last().framesEncoded)
-        assertEquals(1.0, reports.last().percent)
-        assertContentEquals(reports.map { it.percent!! }.sorted(), reports.map { it.percent!! })
+        assertEquals(1.0, reports.last().fraction)
+        assertContentEquals(reports.map { it.fraction!! }.sorted(), reports.map { it.fraction!! })
         assertContentEquals(reports.map { it.framesEncoded }.sorted(), reports.map { it.framesEncoded })
     }
 

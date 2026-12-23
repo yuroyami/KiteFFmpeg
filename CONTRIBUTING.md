@@ -230,7 +230,7 @@ that may gain a field is a plain class, not a data class. These types are plain 
 
 - What a probe or a decoder reports: `StreamInfo`, `VideoStreamInfo`, `AudioStreamInfo`,
   `FrameInfo`, `ColorInfo`, `Disposition`, `HdrMetadata`, `Stereo3D`, `MediaProbe`, `MediaInfo`,
-  `Program`, `Chapter`, `Subtitle`, `TranscodeProgress` and `Versions`.
+  `Program`, `Chapter`, `Subtitle`, `TranscodeProgress`, `RemuxProgress` and `Versions`.
 - What a caller passes in: `DemuxOptions`, `DecoderOptions`, `VideoEncoderSpec`,
   `AudioEncoderSpec`, `VideoEncoderTuning`, `AudioEncoderTuning`, `VideoInput`, `AudioInput` and
   `AudioSpec`.

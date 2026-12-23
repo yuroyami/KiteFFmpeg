@@ -555,19 +555,19 @@ Transcoder.transcode(
     output = "output.mp4",
     spec   = videoSpec,
     onProgress = { p: TranscodeProgress ->
-        val pct = p.percent?.let { "${(it * 100).toInt()}%" } ?: "?"
+        val pct = p.fraction?.let { "${(it * 100).toInt()}%" } ?: "?"
         println("frames=${p.framesEncoded} t=${p.outputMicros}us $pct")
     },
 )
 ```
 
-`TranscodeProgress` carries three fields:
+`TranscodeProgress` carries these fields among others:
 
 | Field | Type | Meaning |
 |---|---|---|
 | `framesEncoded` | `Long` | Video frames encoded so far. `0` for audio-only runs. |
 | `outputMicros` | `Long` | Where the output timeline currently ends, in microseconds. |
-| `percent` | `Double?` | Progress from 0.0 to 1.0 against the trim window, or `null` when the input duration is unknown. |
+| `fraction` | `Double?` | How much of the input is done, from 0.0 to 1.0, against the trim window or the length of the input. A filter that changes the speed does not change it. The last report of a run that ends normally holds 1.0. `null` before that when the input duration is unknown. |
 
 The callback fires roughly every 30 encoded video frames, or roughly every 100 frames for audio-only runs. It is for UI updates and logging, not for exact frame accounting.
 
@@ -637,7 +637,7 @@ suspend fun makeClip() {
         startMicros = 12_300_000,   // 12.3 s
         endMicros   = 45_600_000,   // 45.6 s
         metadata = mapOf("title" to "Highlight reel"),
-        onProgress = { p -> println("frames=${p.framesEncoded} ${p.percent}") },
+        onProgress = { p -> println("frames=${p.framesEncoded} ${p.fraction}") },
     )
 }
 ```

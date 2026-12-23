@@ -14,7 +14,7 @@ public actual object Remuxer {
         format: String?,
         outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -41,7 +41,7 @@ public actual object Remuxer {
         format: String?,
         outputOptions: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
@@ -68,7 +68,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
-        onProgress: ((packetsWritten: Long) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)

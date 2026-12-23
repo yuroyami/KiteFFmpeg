@@ -175,7 +175,7 @@ A few defaults to know:
 - `startMicros` and `endMicros` cut a clip that starts on the exact frame, and the output
   timestamps start at zero. `endMicros` has no upper bound unless you set one.
 - `onProgress` receives a `TranscodeProgress` with `framesEncoded`, `outputMicros` and a nullable
-  `percent`. It arrives about every 30 video frames (or every 100 frames for audio-only work), not
+  `fraction` from 0.0 to 1.0. It arrives about every 30 video frames (or every 100 frames for audio-only work), not
   on an exact count.
 
 ```kotlin
