@@ -46,7 +46,7 @@ val spec = VideoEncoderSpec(
     width = 1920, height = 1080,
     pixelFormat = PixelFormat.Yuv420p,       // default
     frameRate = Rational(30, 1),
-    bitrateBps = 6_000_000,                  // default 4_000_000
+    bitrateBps = 6_000_000,                  // default: by size and rate
     options = mapOf("bf" to "2"),            // up to two B-frames between references
 )
 val encoder = sink.addVideoEncoder(spec)
@@ -57,16 +57,17 @@ val encoder = sink.addVideoEncoder(spec)
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `codec` | `CodecId` | required | The format: `Mpeg4`, `H264`, `Hevc`, and so on. Which encoder writes it is `encoder`, below. |
-| `width` / `height` | `Int` | required | Output frame size. Match your filter output. |
+| `width` / `height` | `Int?` | `null` | Output frame size. A `MediaSink` has no source to take it from, so set both. [`Transcoder`](transcoding.md) follows its input. |
 | `pixelFormat` | `PixelFormat` | `Yuv420p` | Most codecs want `Yuv420p`. |
-| `frameRate` | `Rational` | required | Exact fraction, e.g. `Rational(30000, 1001)` for 29.97. |
-| `bitrateBps` | `Long` | `4_000_000` | Target bitrate. Ignored when you set `crf`. |
-| `keyframeIntervalFrames` | `Int` | `frameRate × 2` | GOP length. Computed from the frame rate unless you override it. |
+| `frameRate` | `Rational?` | `null` | Exact fraction, e.g. `Rational(30000, 1001)` for 29.97. Set it for a `MediaSink`, as `width`. |
+| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` picks one by size and rate, such as 4 Mbit/s for 1280x720 at 30. Ignored when you set `crf`. |
+| `keyframeIntervalFrames` | `Int?` | `null` | GOP length. `null` is two seconds of frames. |
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `pix_fmt`, is refused. |
 | `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.H264VideoToolbox`. `null` takes the one FFmpeg picks for the format. |
 | `color` | `ColorInfo?` | `null` | The color the output declares: primaries, transfer, matrix, range and chroma location. Every field that is not unspecified is written. |
 | `sampleAspectRatio` | `Rational?` | `null` | The shape of one pixel, for anamorphic video. `null` writes none, which players read as square. |
 | `hdr` | `HdrMetadata?` | `null` | The mastering display and the content light level of HDR video. |
+| `maxSize` | `VideoSize?` | `null` | The largest picture a `Transcoder` writes. A `MediaSink` scales nothing and refuses it. |
 
 A `ColorInfo` read from a stream or a frame fills what the source did not declare with a guess, such as BT.709 for high definition. Pass its `withoutGuesses()` to write only what the source declared:
 

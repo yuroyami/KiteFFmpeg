@@ -24,16 +24,9 @@ internal suspend fun transcodeHere(
             openTranscodeFrames(format, streams.video!!.video!!.width, streams.video.video!!.height)
         }
         try {
-            // What the source declares and the specs leave open: colour, pixel shape and HDR
-            // metadata from the first frame the encoder will receive, the channel layout from the
-            // audio stream.
-            val videoSpec = request.spec?.let { spec ->
-                if (!spec.inheritsAnything) return@let spec
-                spec.inheriting(
-                    firstEncodedFrameInfo(input, streams.video!!, request.videoFilter, request.startMicros, device) { seekOrRewindMicros(it) },
-                    streams.video,
-                )
-            }
+            // What the source declares and the specs leave open: the picture from the first frame the
+            // encoder will receive, the sound from its stream.
+            val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
             val audioSpecs = request.audioSpec?.let { spec ->
                 streams.audio.filter { it.audio != null }.associate { it.index to spec.inheriting(it) }
             }.orEmpty()
@@ -42,7 +35,7 @@ internal suspend fun transcodeHere(
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
-                TranscodeOutputs.open(sink, source, streams, request, videoSpec, audioSpecs, device).use { outputs ->
+                TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device).use { outputs ->
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
                         outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath,
@@ -51,7 +44,7 @@ internal suspend fun transcodeHere(
                     withPacket { videoPacket ->
                         withPacket { audioPacket ->
                             TranscodeRun(
-                                source, streams, request, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket, landed,
+                                source, streams, request, video, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket, landed,
                             ).use { run ->
                                 run.openGraphs()
                                 run.pump()
@@ -103,6 +96,7 @@ private class TranscodeRun(
     private val source: MediaSource,
     private val streams: TranscodeStreams,
     private val request: TranscodeRequest,
+    private val video: VideoPlan?,
     private val outputs: TranscodeOutputs,
     private val progress: TranscodeProgressReport,
     /**
@@ -135,7 +129,7 @@ private class TranscodeRun(
      * input timeline, so a rate change keeps the duration. A decoder's frame durations hold; a
      * filter's may not.
      */
-    private val videoRate = request.spec?.let { ConstantFrameRate(it.known(it.frameRate), durationsHold = request.videoFilter == null) }
+    private val videoRate = video?.let { ConstantFrameRate(checkNotNull(it.spec.frameRate), durationsHold = request.videoFilter == null) }
 
     /** Both bounds are relative to the start of the content (see [MediaSource.startTimeMicros]). */
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
@@ -150,11 +144,11 @@ private class TranscodeRun(
     private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(videoIndex, startMicros, ::copy)
 
     fun openGraphs() {
-        if (request.videoFilter != null && streams.video != null) {
+        if (video?.filter != null && streams.video != null) {
             if (device != null) {
-                deviceGraph = DeviceVideoGraph(request.videoFilter, streams.video, device)
+                deviceGraph = DeviceVideoGraph(video.filter, streams.video, device)
             } else {
-                videoGraph = transcodeVideoGraph(request.videoFilter, streams.video)
+                videoGraph = transcodeVideoGraph(video.filter, streams.video)
             }
         }
         // Re-encoded audio always runs through a graph, which converts to what the encoder

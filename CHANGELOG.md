@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Transcoder.transcode` takes `streamIndices`, as `Remuxer.remux` does (#459). Each named sound track gets
   its own encoder or copy, a named cover, font or data track is copied, and a track that is not named is left
   out, such as an image subtitle that an MP4 cannot hold.
+- `VideoEncoderSpec.maxSize` scales the picture of a transcode down to fit (#454). It keeps the shape, makes
+  both sides even and never enlarges.
 
 ### Changed
 
@@ -103,6 +105,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   last picture is `EndOfFile`. `encodeImage` of a frame that holds sound, and an unknown format name
   in `Frame.ofVideo` and `Frame.ofAudio`, are `InvalidArgument`. Code that matches `Internal` for one
   of these has to match the new type.
+- **Breaking:** `VideoEncoderSpec` can leave out `width`, `height`, `frameRate`, `bitrateBps` and
+  `keyframeIntervalFrames`, so these properties are nullable (#454). `Transcoder` then keeps the size, the
+  pixel shape and the frame rate of the source, and `MediaSink.addVideoEncoder` refuses a spec without a
+  size or a rate and names the field. A bit rate that is left out depends on the size and the rate, where
+  it was 4 Mbit/s for every picture, and the keyframe interval follows a `copy` with another rate.
 
 ### Fixed
 

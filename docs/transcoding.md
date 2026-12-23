@@ -101,16 +101,27 @@ import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
+import io.github.yuroyami.kiteffmpeg.VideoSize
 
-val spec = VideoEncoderSpec(
+// The size and the frame rate of the source, whatever they are.
+val spec = VideoEncoderSpec(codec = CodecId.Mpeg4)
+
+// At most 1280x720, in the shape of the source, at a rate of your own.
+val small = VideoEncoderSpec(
     codec = CodecId.Mpeg4,
-    width = 1280,
-    height = 720,
     pixelFormat = PixelFormat.Yuv420p,  // default
     frameRate = Rational(30, 1),        // exact fraction, not a float
-    bitrateBps = 4_000_000L,            // default
+    bitrateBps = 3_000_000L,
+    maxSize = VideoSize(1280, 720),
 )
 ```
+
+A field that you leave null follows the source:
+
+- `width` and `height` are the size of the first picture that leaves `videoFilter`. When you set them, they must match that picture, so set them together with a filter such as `scale=1280:720`. A fixed size changes the shape of a picture with other proportions. `maxSize` does not: it scales a larger picture down to fit, keeps its shape, gives both sides an even number of pixels and never enlarges.
+- `frameRate` is the rate that FFmpeg's `av_guess_frame_rate` finds for the stream. It is not the average, so a clip at 30 frames per second with a picture missing now and then stays at 30.
+- `bitrateBps` depends on the size and the rate: 4 Mbit/s for 1280x720 at 30, about 7 Mbit/s for 1920x1080, and about 20 Mbit/s for 3840x2160.
+- `keyframeIntervalFrames` is two seconds of frames.
 
 The `frameRate` is a [`Rational`](https://yuroyami.github.io/KiteFFmpeg/api/), not a `Double`, so rates like NTSC's 29.97 are exact rather than approximated:
 
@@ -180,12 +191,14 @@ The iPhone and Apple TV builds carry no device filter. There `scale_vt` needs iO
 
 Android has no device path. In surface mode, FFmpeg's MediaCodec encoder renders each decoder buffer once, but the constant frame rate of the transcode must be able to send a picture twice. MediaCodec also fixes the input mode of an encoder when it is configured, so one transcode cannot switch between a surface and buffers. A relay through OpenGL that keeps Android pictures on the GPU is filed as #289.
 
-### Color, HDR metadata, pixel shape and channel layout
+### What follows the source
 
 A transcode keeps what describes the picture and the sound. For each of these spec fields that you leave `null`, `Transcoder` copies the value from the source:
 
 | Field | Copied from |
 |---|---|
+| `VideoEncoderSpec.width`, `height` | The first frame the encoder receives, after `videoFilter`. |
+| `VideoEncoderSpec.frameRate` | The stream, as FFmpeg's `av_guess_frame_rate` reads it. |
 | `VideoEncoderSpec.color` | The first frame the encoder receives, after `videoFilter`. Only the fields the source declares, never a guess. |
 | `VideoEncoderSpec.sampleAspectRatio` | The same frame. A square pixel is not written. |
 | `VideoEncoderSpec.hdr` | The same frame, or the stream when no frame comes out. |
@@ -193,10 +206,11 @@ A transcode keeps what describes the picture and the sound. For each of these sp
 
 Because the values come from the first frame after the filter, a filter decides what the output declares. A `scale` that halves the width doubles the pixel width, and a tone mapper that drops the HDR metadata leaves the output without it.
 
-To read that frame, the transcode opens the input a second time and decodes until the first frame comes out. Set all three video fields to skip it. A set value is written as it is:
+To read that frame, the transcode opens the input a second time and decodes until the first frame comes out. Set the size, the color, the pixel shape and the HDR metadata to skip it. A set value is written as it is:
 
 ```kotlin
 val sdr = videoSpec.copy(
+    width = 1280, height = 720,
     color = ColorInfo.Unspecified,        // declare no color
     sampleAspectRatio = Rational(1, 1),   // square pixels
     hdr = HdrMetadata(),                  // no HDR metadata
@@ -212,7 +226,7 @@ A spec with `PixelFormat.P010le` and `CodecId.Hevc` encodes 10-bit HEVC on Andro
 - Before the transcode writes any output, it checks the device's HEVC encoder through `MediaCodecList`. The encoder must list the Main10 profile and P010 input, which needs Android 13. Otherwise the transcode throws `FFmpegException` with `FFmpegError.EncoderProfileUnsupported`, which names the encoder. Try again at 8 bits:
 
 ```kotlin
-val hdr = VideoEncoderSpec(CodecId.Hevc, width = 3840, height = 2160, pixelFormat = PixelFormat.P010le, frameRate = Rational(30, 1))
+val hdr = VideoEncoderSpec(CodecId.Hevc, pixelFormat = PixelFormat.P010le)
 try {
     Transcoder.transcode(input, output, spec = hdr)
 } catch (e: FFmpegException) {
@@ -571,7 +585,7 @@ import io.github.yuroyami.kiteffmpeg.Transcoder
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.Rational
+import io.github.yuroyami.kiteffmpeg.VideoSize
 
 suspend fun makeClip() {
     Transcoder.transcode(
@@ -579,11 +593,9 @@ suspend fun makeClip() {
         output = "clip.mp4",
         spec = VideoEncoderSpec(
             codec = CodecId.Mpeg4,
-            width = 1280, height = 720,
-            frameRate = Rational.Fps30,
             bitrateBps = 3_000_000,
+            maxSize = VideoSize(1280, 720),
         ),
-        videoFilter = "scale=1280:720,format=yuv420p",
         audioSpec   = AudioEncoderSpec(codec = CodecId.Aac, bitrateBps = 160_000),
         audioFilter = "volume=0.9",
         subtitleCopy = true,

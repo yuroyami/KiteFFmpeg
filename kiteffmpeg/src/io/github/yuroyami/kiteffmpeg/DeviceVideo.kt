@@ -74,6 +74,8 @@ internal fun deviceFramePlan(
     }
     if (!encodesWithVideoToolbox(encoder)) return null
     if (!filterStaysOnDevice(videoFilter, FFmpeg::hasFilter)) return null
+    // The limit may need the scaler of the device.
+    if (spec.maxSize != null && !FFmpeg.hasFilter("scale_vt")) return null
     return deviceSoftwareFormat(stream, spec)
 }
 

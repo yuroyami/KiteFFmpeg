@@ -91,11 +91,7 @@ One call handles the trim, the audio copy, the subtitle copy, the metadata and t
 Transcoder.transcode(
     input = "input.mp4",
     output = "clip.mp4",
-    spec = VideoEncoderSpec(
-        codec = CodecId.Mpeg4,
-        width = 1280, height = 720,
-        frameRate = Rational.Fps30,
-    ),
+    spec = VideoEncoderSpec(codec = CodecId.Mpeg4),   // the size and the rate of the source
     audioCopy = true,                    // copy the audio bit for bit
     startMicros = 12_300_000,
     endMicros   = 45_600_000,

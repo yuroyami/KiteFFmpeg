@@ -15,7 +15,11 @@ internal class OpenedAudioEncoder(val context: EncoderContext, val sampleFormat:
  * Opens the encoder of [spec]. With [deviceFormat] it is a VideoToolbox encoder that takes hardware
  * frames whose pixels are in that format (#273).
  */
-internal fun MuxerBackend.openVideoEncoder(spec: VideoEncoderSpec, deviceFormat: PixelFormat?): OpenedVideoEncoder {
+internal fun MuxerBackend.openVideoEncoder(
+    spec: VideoEncoderSpec,
+    settings: VideoSettings,
+    deviceFormat: PixelFormat?,
+): OpenedVideoEncoder {
     val name = codecLookups.encoderFor(spec.codec, spec.encoder)
     // An Android encoder must list what a 10-bit spec needs (#274).
     DeviceEncoders.requireProfile(name, spec)
@@ -26,8 +30,7 @@ internal fun MuxerBackend.openVideoEncoder(spec: VideoEncoderSpec, deviceFormat:
     try {
         val context = openEncoder(name) { context ->
             context.setVideo(
-                spec.known(spec.width), spec.known(spec.height), contextFormat, spec.known(spec.frameRate),
-                spec.bitrateBps ?: 4_000_000L, spec.keyframeIntervalFrames ?: (spec.known(spec.frameRate).asDouble * 2).toInt().coerceAtLeast(1),
+                settings.width, settings.height, contextFormat, settings.frameRate, settings.bitrateBps, settings.keyframeIntervalFrames,
             )
             spec.color?.let { color -> check0(context.setColor(color.encoderValues()), "encoder colour") }
             spec.sampleAspectRatio?.let { ratio -> check0(context.setSampleAspectRatio(ratio), "encoder sample aspect ratio") }
@@ -41,7 +44,7 @@ internal fun MuxerBackend.openVideoEncoder(spec: VideoEncoderSpec, deviceFormat:
             deviceFormat?.let { format -> check0(context.useVideoToolboxFrames(format), "encoder hardware frames") }
             hardwareFramesType(name)?.let { type ->
                 val format = hardwareFramesFormat(spec.pixelFormat) ?: throw noHardwareFramesFormat(name, spec.pixelFormat)
-                val pool = openDeviceFrames(type, format, spec.known(spec.width), spec.known(spec.height))
+                val pool = openDeviceFrames(type, format, settings.width, settings.height)
                 frames = pool
                 context.useFrames(pool)
             }
@@ -93,7 +96,3 @@ private inline fun MuxerBackend.openEncoder(name: String, configure: (EncoderCon
         throw failure
     }
 }
-
-/** A field that an encoder cannot open without. */
-internal fun <T : Any> VideoEncoderSpec.known(field: T?): T =
-    field ?: throw FFmpegException(FFmpegError.InvalidArgument(0, "The size and the frame rate are needed in $this"))

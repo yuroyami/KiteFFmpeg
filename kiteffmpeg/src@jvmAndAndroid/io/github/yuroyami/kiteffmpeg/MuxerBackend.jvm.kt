@@ -149,6 +149,7 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
         if (frame == null) Internals.codecCtxSendFrame(token, 0L)
         else frame.locked { Internals.codecCtxSendFrame(token, it) }
 
+
     override fun receive(packet: PacketHandle): Int = Internals.codecCtxReceivePacket(token, packet.token)
 
     override fun suits(frame: Frame): Boolean = frame.locked { Internals.frameSuitsEncoder(it, token) }
@@ -194,6 +195,8 @@ private class JvmPacketParser(private val token: Long) : PacketParser {
 internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual val SourceStream.isChapterText: Boolean get() = Internals.streamIsChapterText(stream)
+
+internal actual val SourceStream.guessedFrameRate: Rational? get() = Internals.streamGuessFrameRate(stream).takeIf { it.num > 0 }
 
 internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
 

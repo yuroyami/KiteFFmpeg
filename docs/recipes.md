@@ -44,16 +44,11 @@ MediaSource.open("input.mp4").use { src ->
 import io.github.yuroyami.kiteffmpeg.Transcoder
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.Rational
 
 Transcoder.transcode(
     input  = "input.mp4",
     output = "clip.mp4",
-    spec = VideoEncoderSpec(
-        codec = CodecId.Mpeg4,
-        width = 1280, height = 720,
-        frameRate = Rational.Fps30,
-    ),
+    spec = VideoEncoderSpec(codec = CodecId.Mpeg4),  // the size and the rate of the source
     audioCopy   = true,             // keep the audio bit-exact
     startMicros = 12_300_000,       // 12.3 s
     endMicros   = 45_600_000,       // 45.6 s
@@ -158,17 +153,12 @@ Passing `spec = null` runs an audio-only pipeline. The encoder cuts the sound to
 import io.github.yuroyami.kiteffmpeg.Transcoder
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.Rational
+import io.github.yuroyami.kiteffmpeg.VideoSize
 
 Transcoder.transcode(
     input  = "input.mp4",
     output = "output.mp4",
-    spec = VideoEncoderSpec(
-        codec = CodecId.Mpeg4,
-        width = 1280, height = 720,
-        frameRate = Rational.Fps30,
-    ),
-    videoFilter = "scale=1280:720,format=yuv420p",
+    spec = VideoEncoderSpec(codec = CodecId.Mpeg4, maxSize = VideoSize(1280, 720)),
     audioCopy   = true,        // copy audio packets verbatim, no decode/encode
     subtitleCopy = true,       // copy subtitle streams too
 )
@@ -186,16 +176,11 @@ import io.github.yuroyami.kiteffmpeg.Transcoder
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.Rational
 
 Transcoder.transcode(
     input  = "input.mp4",
     output = "output.mp4",
-    spec = VideoEncoderSpec(
-        codec = CodecId.Mpeg4,
-        width = 1280, height = 720,
-        frameRate = Rational.Fps30,
-    ),
+    spec = VideoEncoderSpec(codec = CodecId.Mpeg4),
     audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
     onProgress = { p ->
         val pct = p.percent?.let { "${(it * 100).toInt()}%" } ?: "?"

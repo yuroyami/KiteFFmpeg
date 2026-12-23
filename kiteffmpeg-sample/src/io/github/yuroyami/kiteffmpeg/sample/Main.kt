@@ -201,20 +201,14 @@ private fun transcode(
 ) {
     println("Transcoding $input → $output")
     runBlocking {
-        val (videoInfo, frameRate) = MediaSource.open(input).use { src ->
-            src.primaryVideo?.video to (src.primaryVideo?.video?.frameRate)
-        }
+        val hasVideo = MediaSource.open(input).use { it.primaryVideo != null }
 
-        val spec = if (videoInfo != null) {
-            // If the filter contains `scale=W:H`, the encoder must match the filter's output size.
-            val scaleMatch = Regex("""scale=(\d+):(\d+)""").find(filter)
+        // The size and the frame rate follow what leaves the filter.
+        val spec = if (hasVideo) {
             val encoder = pickVideoEncoder(preferHardware = useVideoToolbox)
             VideoEncoderSpec(
                 codec = CodecId(outputCodecNameFor(encoder)),
                 encoder = encoder,
-                width = scaleMatch?.groupValues?.get(1)?.toIntOrNull() ?: videoInfo.width,
-                height = scaleMatch?.groupValues?.get(2)?.toIntOrNull() ?: videoInfo.height,
-                frameRate = frameRate ?: io.github.yuroyami.kiteffmpeg.Rational(30, 1),
                 bitrateBps = 1_500_000,
                 // allow_sw lets videotoolbox fall back to its software path on machines/VMs
                 // without hardware encode sessions (CI runners).

@@ -95,9 +95,9 @@ internal suspend fun firstEncodedFrameInfo(
 
 /**
  * This spec with the colour, pixel shape and HDR metadata it leaves null copied from [first], the
- * first frame the encoder receives, or from [stream] when there is no such frame. Only what the
- * source declares is copied: a guessed colour field stays unset, and so does a square pixel. A
- * field a raw option already sets is left alone, because the option guard would refuse both. The
+ * first frame the encoder receives, or from [stream] when there is no such frame. The size is set by
+ * then. Only what the source declares is copied: a guessed colour field stays unset, and so does a
+ * square pixel. A field a raw option already sets is left alone, because the option guard would refuse both. The
  * colour of an RGB picture is changed to what its samples become in a YUV encoder: see [asEncoded].
  */
 internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo): VideoEncoderSpec {
@@ -126,7 +126,7 @@ internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo):
 private fun VideoEncoderSpec.asEncoded(color: ColorInfo, format: PixelFormat): ColorInfo {
     if (pixelFormat.isRgb || (color.matrix != ColorMatrix.Rgb && !format.isRgb)) return color
     return color.copy(
-        matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(width ?: 0, height ?: 0).matrix,
+        matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(checkNotNull(width), checkNotNull(height)).matrix,
         fullRange = false,
         rangeSpecified = true,
         matrixSpecified = true,
@@ -141,7 +141,8 @@ private val RGB_FORMAT_NAMES = listOf("rgb", "bgr", "gbr", "pal8")
 
 /** True when [inheriting] has a field to fill, so the peek is worth a second open. */
 internal val VideoEncoderSpec.inheritsAnything: Boolean
-    get() = (color == null && options.keys.none { it in COLOR_OPTION_KEYS }) ||
+    get() = width == null || height == null ||
+        (color == null && options.keys.none { it in COLOR_OPTION_KEYS }) ||
         (sampleAspectRatio == null && options.keys.none { it in SAR_OPTION_KEYS }) ||
         hdr == null
 

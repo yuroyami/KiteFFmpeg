@@ -171,6 +171,7 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         ffkmp_stream_time_base(stream, &num, &den);
         if (den == 0) abort();
         ffkmp_stream_avg_frame_rate(stream, &num, &den);
+        ffkmp_stream_guess_frame_rate(stream, &num, &den);
         total += (size_t)ffkmp_stream_duration_micros(stream) + (size_t)ffkmp_stream_start_time(stream);
         total += (size_t)ffkmp_stream_disposition(stream);
         int rotation = ffkmp_stream_rotation_degrees(stream);

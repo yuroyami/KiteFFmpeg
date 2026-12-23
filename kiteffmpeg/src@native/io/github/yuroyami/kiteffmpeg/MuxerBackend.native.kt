@@ -47,8 +47,8 @@ import ffmpeg.ffkmp_fmt_write_frame
 import ffmpeg.ffkmp_fmt_write_header
 import ffmpeg.ffkmp_fmt_write_trailer
 import ffmpeg.ffkmp_frame_convert_for_encoder
-import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_frame_set_pts
+import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_global_header
@@ -58,6 +58,7 @@ import ffmpeg.ffkmp_packet_parser_free
 import ffmpeg.ffkmp_packet_parser_open
 import ffmpeg.ffkmp_packet_parser_read
 import ffmpeg.ffkmp_stream_copy_identity
+import ffmpeg.ffkmp_stream_guess_frame_rate
 import ffmpeg.ffkmp_stream_index
 import ffmpeg.ffkmp_stream_is_chapter_text
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
@@ -253,6 +254,7 @@ private class NativeEncoderContext(
         if (frame == null) ffkmp_codecctx_send_frame(context, null)
         else frame.withNative { ffkmp_codecctx_send_frame(context, it) }
 
+
     override fun receive(packet: PacketHandle): Int = ffkmp_codecctx_receive_packet(context, packet.pointer)
 
     override fun suits(frame: Frame): Boolean = frame.withNative { ffkmp_frame_suits_encoder(it, context) } != 0
@@ -299,6 +301,14 @@ private class NativePacketParser(private val parser: CPointer<kc_packet_parser>)
 internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual val SourceStream.isChapterText: Boolean get() = ffkmp_stream_is_chapter_text(stream) == 1
+
+internal actual val SourceStream.guessedFrameRate: Rational?
+    get() = memScoped {
+        val num = alloc<IntVar>()
+        val den = alloc<IntVar>()
+        ffkmp_stream_guess_frame_rate(stream, num.ptr, den.ptr)
+        if (num.value > 0) Rational(num.value, den.value) else null
+    }
 
 internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
 

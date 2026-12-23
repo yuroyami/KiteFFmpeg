@@ -28,6 +28,12 @@ KC_API void ffkmp_stream_avg_frame_rate(AVStream *s, int *n, int *d) {
     if (!s || !n || !d) { if (n) *n = 0; if (d) *d = 1; return; }
     *n = s->avg_frame_rate.num; *d = s->avg_frame_rate.den ? s->avg_frame_rate.den : 1;
 }
+KC_API void ffkmp_stream_guess_frame_rate(AVStream *s, int *n, int *d) {
+    if (!n || !d) return;
+    AVRational rate = s ? av_guess_frame_rate(NULL, s, NULL) : (AVRational){ 0, 1 };
+    if (rate.num <= 0 || rate.den <= 0) rate = (AVRational){ 0, 1 };
+    *n = rate.num; *d = rate.den;
+}
 KC_API void ffkmp_stream_set_time_base(AVStream *s, int n, int d) {
     if (s) { s->time_base.num = n; s->time_base.den = d ? d : 1; }
 }

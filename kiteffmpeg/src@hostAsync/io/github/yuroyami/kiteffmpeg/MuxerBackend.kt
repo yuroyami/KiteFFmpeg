@@ -152,6 +152,9 @@ internal const val SUBTITLE_DAMAGED = 2
 /** One stream of an input, as a [MuxerStream] copies from it. It lives as long as [withStream]'s block. */
 internal expect class SourceStream
 
+/** The frame rate that FFmpeg's command line would take for this stream, or null when nothing says it. */
+internal expect val SourceStream.guessedFrameRate: Rational?
+
 /** True for the text track in which an MP4 or a MOV file repeats its chapters. */
 internal expect val SourceStream.isChapterText: Boolean
 

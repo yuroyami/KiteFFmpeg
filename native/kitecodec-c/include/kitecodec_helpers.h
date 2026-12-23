@@ -1303,6 +1303,9 @@ KC_API int64_t              ffkmp_stream_start_time(kc_stream *s);
 KC_API kc_dict*        ffkmp_stream_metadata(kc_stream *s);
 KC_API void ffkmp_stream_time_base(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_avg_frame_rate(kc_stream *s, int *n, int *d);
+/* The frame rate that FFmpeg's command line takes for a stream, av_guess_frame_rate: the rate that
+ * fits all of its timestamps, not their average. 0/1 for a NULL stream or when nothing says it (#454). */
+KC_API void ffkmp_stream_guess_frame_rate(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_set_time_base(kc_stream *s, int n, int d);
 
 /* The stream-level shape of one pixel, which Matroska reads instead of the codec parameters'.

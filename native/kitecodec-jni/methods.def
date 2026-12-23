@@ -153,6 +153,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtMuxerName",      
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtIsNofile",       "(J)I",                   kj_fmt_is_nofile)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtSetOutputInterrupt", "(JJ)V",              kj_fmt_set_output_interrupt)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamIsChapterText", "(J)I",                 kj_stream_is_chapter_text)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamGuessFrameRate", "(J)J",                 kj_stream_guess_frame_rate)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeMuxerHolds",        "(Ljava/lang/String;Ljava/lang/String;)I", kj_muxer_holds)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtWriteHeader",    "(J)I",                   kj_fmt_write_header)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtWriteFrame",     "(JJ)I",                  kj_fmt_write_frame)

@@ -36,6 +36,11 @@ internal class TranscodeRequest(
         require(wantsVideo || wantsAudio || wantsSubtitles) {
             "Nothing to output: no video spec or copy, no audio, no subtitle copy or conversion"
         }
+        if (spec?.maxSize != null && (spec.width != null || spec.height != null)) {
+            throw FFmpegException(
+                FFmpegError.InvalidArgument(0, "VideoEncoderSpec.maxSize limits a picture that keeps the size of the source, so width and height must be null."),
+            )
+        }
         require(startMicros >= 0 && endMicros > startMicros) { "Invalid trim window [$startMicros, $endMicros]" }
     }
 }

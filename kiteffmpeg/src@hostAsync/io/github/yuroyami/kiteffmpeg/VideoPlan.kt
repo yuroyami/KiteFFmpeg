@@ -1,0 +1,76 @@
+package io.github.yuroyami.kiteffmpeg
+
+/** What a transcode does with the picture, once nothing is left open: the [spec] of the encoder, and the [filter] in front of it. */
+internal class VideoPlan(val spec: VideoEncoderSpec, val filter: String?)
+
+/**
+ * The plan of [request] for [stream]. The fields that the spec leaves null follow the source: the size,
+ * the colour, the pixel shape and the HDR metadata come from the first picture that leaves the filter,
+ * and the rate from the stream (#454). A picture larger than [VideoEncoderSpec.maxSize] gets a scaler
+ * behind the filter.
+ * With [device] the pictures are in its memory, and so is that scaler.
+ */
+internal suspend fun videoPlan(
+    input: InputEnd,
+    source: MediaSource,
+    stream: StreamInfo,
+    request: TranscodeRequest,
+    device: DeviceFrames?,
+): VideoPlan {
+    val spec = checkNotNull(request.spec)
+    val filter = request.videoFilter
+    val first = if (spec.inheritsAnything) {
+        firstEncodedFrameInfo(input, stream, filter, request.startMicros, device) { seekOrRewindMicros(it) }
+    } else {
+        null
+    }
+    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream))
+    if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
+
+    val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
+        FFmpegError.InvalidArgument(0, "The size of the picture is not known, because no frame of the input came out. Set VideoEncoderSpec.width and height."),
+    )
+    val limit = spec.maxSize
+    val fitted = limit?.let { fitInside(width, height, it) }
+    val scaled = fitted != null && (fitted.width != width || fitted.height != height)
+    val complete = rated.copy(width = spec.width ?: fitted?.width ?: width, height = spec.height ?: fitted?.height ?: height, maxSize = null)
+        .inheriting(first, stream)
+    if (!scaled) return VideoPlan(complete, filter)
+    val scaler = if (device == null) "scale=${fitted.width}:${fitted.height}" else "scale_vt=w=${fitted.width}:h=${fitted.height}"
+    return VideoPlan(complete, chained(filter, scaler))
+}
+
+/** The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures. */
+private fun frameRateOf(source: MediaSource, stream: StreamInfo): Rational =
+    source.withStream(stream) { it.guessedFrameRate }
+        ?: stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }
+        ?: Rational(25, 1)
+
+/**
+ * The size that a picture of [stream] has behind [filter], for an input that cannot be opened twice
+ * or gave no frame: a black picture of the declared size goes through the filter. Null when the
+ * stream declares no size or the filter gives nothing back.
+ */
+private fun declaredSize(stream: StreamInfo, filter: String?): Pair<Int, Int>? {
+    val video = stream.video?.takeIf { it.width > 0 && it.height > 0 } ?: return null
+    if (filter == null) return video.width to video.height
+    var size: Pair<Int, Int>? = null
+    fun note(out: Frame) {
+        if (size == null) size = out.info.width to out.info.height
+    }
+    FilterGraph.buildVideo(
+        description = filter,
+        width = video.width,
+        height = video.height,
+        pixelFormat = PixelFormat.Yuv420p,
+        timeBase = stream.timeBase,
+        frameRate = video.frameRate.takeIf { it.num > 0 } ?: Rational(25, 1),
+        sampleAspectRatio = video.sampleAspectRatio,
+    ).use { graph ->
+        val chroma = ((video.width + 1) / 2) * ((video.height + 1) / 2)
+        val black = ByteArray(video.width * video.height + 2 * chroma)
+        graph.feedInput(0, Frame.ofVideo(black, video.width, video.height, PixelFormat.Yuv420p, ptsMicros = 0L), ::note)
+        if (size == null) graph.flushInput(0, ::note)
+    }
+    return size
+}

@@ -206,10 +206,11 @@ public actual class MediaSink internal constructor(
 
     private fun addVideoEncoderLogged(spec: VideoEncoderSpec, deviceFormat: PixelFormat?): VideoEncoder = synchronized(muxLock) {
         requireNoTypedVideoOptionCollision(spec)
+        val settings = spec.settings()
         checkOpenForStreams("encoders")
-        val opened = muxer.openVideoEncoder(spec, deviceFormat)
+        val opened = muxer.openVideoEncoder(spec, settings, deviceFormat)
         val stream = try {
-            newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, spec.frameRate)
+            newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, settings.frameRate)
         } catch (failure: Throwable) {
             opened.context.free()
             opened.frames?.close()
