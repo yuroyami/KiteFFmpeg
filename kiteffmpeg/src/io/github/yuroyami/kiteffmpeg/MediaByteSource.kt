@@ -122,7 +122,7 @@ public interface MediaByteSource : AutoCloseable {
          * itself and not a copy, so leave the array unchanged until the source is closed. Several
          * sources can read one array at the same time.
          */
-        public fun of(bytes: ByteArray): MediaByteSource = byteArraySource(bytes)
+        public fun of(bytes: ByteArray): MediaByteSource = ByteArraySource(bytes)
     }
 }
 

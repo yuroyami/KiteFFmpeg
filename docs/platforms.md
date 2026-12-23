@@ -433,8 +433,32 @@ overloads:
 Transcoder.transcode("fd:", mapOf("fd" to pfd.fd.toString()), output = outputPath, spec = spec)
 ```
 
-To write the result into bytes that the app keeps, use the overloads that take a `MediaByteSource`
-factory and a `MediaByteSink`, and name the container with `format`.
+### Save into a file that the user picked
+
+`ACTION_CREATE_DOCUMENT` gives a `content://` address for the output too. A descriptor option does not
+reach an output, so write through `MediaByteSink.of(channel)`, and name the container with `format`,
+because there is no file name to take it from:
+
+```kotlin
+fun reader(uri: Uri): MediaByteSource {
+    val descriptor = contentResolver.openFileDescriptor(uri, "r")!!
+    return MediaByteSource.of(ParcelFileDescriptor.AutoCloseInputStream(descriptor).channel)
+}
+
+fun writer(uri: Uri): MediaByteSink {
+    val descriptor = contentResolver.openFileDescriptor(uri, "wt")!!
+    return MediaByteSink.of(ParcelFileDescriptor.AutoCloseOutputStream(descriptor).channel)
+}
+
+Transcoder.transcode({ reader(picked) }, writer(saved), format = "mp4", spec = spec)
+```
+
+The transcode closes both, and with them the descriptors. The sink seeks, so this is a plain MP4 that
+every player takes. Some document providers give a pipe, which cannot seek. The transcode then fails
+with `FFmpegError.InvalidArgument`, and `outputOptions = mapOf("movflags" to "frag_keyframe+empty_moov")`
+writes a fragmented MP4 instead.
+
+### How a descriptor is read
 
 FFmpeg duplicates the descriptor, so you still own yours, and it treats a regular file as
 seekable. The duplicate shares the file offset with yours, so read one descriptor through one

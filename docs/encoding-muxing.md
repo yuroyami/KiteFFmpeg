@@ -469,16 +469,28 @@ The zero of the output is the earliest picture or sound, whichever stream it is 
 
 `MediaSink.open(sink, format, options)` writes the output into a `MediaByteSink` instead of a path: an in-memory buffer, encrypted storage, a virtual file system or an upload stream. It is the output twin of `MediaByteSource`. The format is required, because there is no path to infer it from.
 
+For an output in memory there is `MediaByteArraySink`. It seeks, so it takes every layout, a plain MP4 included:
+
 ```kotlin
-class MemorySink : MediaByteSink {
-    val bytes = ByteArrayOutputStream()   // any growable buffer
+val bytes = MediaByteArraySink()
+MediaSink.open(bytes, "mp4").use { sink -> /* encoders and frames, as above */ }
+val mp4: ByteArray = bytes.toByteArray()   // once the MediaSink is closed
+```
+
+On the JVM and Android, `MediaByteSink.of(channel)` writes through a `FileChannel`, for example into [a file that the user picked](platforms.md#a-file-that-the-user-picked-on-android). `MediaByteSource` has the same two for reading: `MediaByteSource.of(bytes)` and `MediaByteSource.of(channel)`.
+
+Anything else is a class of yours. An upload stream cannot go back, so it says so and gets fragmented MP4:
+
+```kotlin
+class UploadSink(private val upload: OutputStream) : MediaByteSink {
     override val seekable = false
-    override fun write(bytes: ByteArray, offset: Int, length: Int) = this.bytes.write(bytes, offset, length)
+    override fun write(bytes: ByteArray, offset: Int, length: Int) = upload.write(bytes, offset, length)
     override fun seek(position: Long) = error("not seekable")
-    override fun close() = Unit
+    override fun flush() = upload.flush()
+    override fun close() = upload.close()
 }
 
-val sink = MediaSink.open(MemorySink(), "mp4", mapOf("movflags" to "frag_keyframe+empty_moov"))
+val sink = MediaSink.open(UploadSink(stream), "mp4", mapOf("movflags" to "frag_keyframe+empty_moov"))
 ```
 
 The rules:

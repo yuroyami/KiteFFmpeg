@@ -47,6 +47,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `DecodeOptions` say how `decodedFrames`, `decodeStreams`, `extractFrame` and `openFrameExtractor` decode
   (#514): in hardware with a fallback to software, with a decoder by name, with a thread count, or with
   `DecoderOptions` such as `skipFrame`.
+- `MediaByteSource.of(bytes)` reads an array and `MediaByteArraySink` keeps an output in memory (#528). On
+  the JVM and Android `MediaByteSource.of(channel)` and `MediaByteSink.of(channel)` read and write a
+  `FileChannel`, which gives an Android app one line for a file that the user picked. Each of them seeks,
+  so a plain MP4 goes into it.
 - `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
   languages (#370). `Transcoder` copies them from the source when they are null.
 - `MediaSource.openIn { }` and `MediaSource.probeIn { }` open and probe from a coroutine (#390). The work

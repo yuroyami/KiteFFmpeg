@@ -2621,7 +2621,8 @@ final class io.github.yuroyami.kiteffmpeg/MediaByteArraySink : io.github.yuroyam
 
     final val seekable // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.seekable|{}seekable[0]
         final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.seekable.<get-seekable>|<get-seekable>(){}[0]
-    final val size // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.size|{}size[0]
+
+    final var size // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.size|{}size[0]
         final fun <get-size>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.size.<get-size>|<get-size>(){}[0]
 
     final fun close() // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.close|close(){}[0]

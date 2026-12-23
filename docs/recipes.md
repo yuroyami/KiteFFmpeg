@@ -286,6 +286,20 @@ Remuxer.remux("camera.mov", "web.mp4", outputOptions = mapOf("movflags" to "+fas
 
 To write to a temporary name and rename the file when it is ready, name the container: `Remuxer.remux(input, "web.mp4.part", format = "mp4")`.
 
+## Work in memory
+
+`MediaByteSource.of` reads an array and `MediaByteArraySink` keeps the output in one, so nothing touches
+the disk:
+
+```kotlin
+val output = MediaByteArraySink()
+Remuxer.remux({ MediaByteSource.of(mkvBytes) }, output, format = "mp4")
+val mp4Bytes: ByteArray = output.toByteArray()
+```
+
+[Platform support](platforms.md#save-into-a-file-that-the-user-picked) shows the same for a file that the
+user picked on Android.
+
 ## See also
 
 - [Transcoding](transcoding.md): the full `Transcoder.transcode(...)` surface, hardware encoders, trim, progress.
