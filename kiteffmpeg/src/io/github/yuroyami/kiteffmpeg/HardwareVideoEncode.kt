@@ -84,6 +84,25 @@ internal fun EncoderCandidate.label(): String =
 internal fun hardwareFramesType(encoder: String): String? = if (encoder.endsWith("_vaapi")) "vaapi" else null
 
 /**
+ * The device type that [encoder] takes as a device of its own, with pictures in main memory, or null
+ * for an encoder that takes none (#506).
+ */
+internal fun encoderDeviceType(encoder: String): HardwareAccel? = when {
+    encoder.endsWith("_nvenc") -> HardwareAccel.Cuda
+    encoder.endsWith("_amf") -> HardwareAccel.D3d11va
+    else -> null
+}
+
+/** The refusal of an [encoder] that runs on no [device] a caller can name (#506). */
+internal fun takesNoDevice(encoder: String, device: String): FFmpegException = FFmpegException(
+    FFmpegError.Unsupported(
+        0,
+        "The encoder $encoder takes no device name, so VideoEncoderSpec.hardwareDevice '$device' cannot be honoured. " +
+            "The VA-API, NVENC and AMF encoders take one.",
+    ),
+)
+
+/**
  * The format of the pixels inside the hardware frames for a spec in [format]: NV12 for 8-bit 4:2:0
  * and P010 for 10-bit 4:2:0. Null for any other format, which the VA-API encoders do not take.
  */

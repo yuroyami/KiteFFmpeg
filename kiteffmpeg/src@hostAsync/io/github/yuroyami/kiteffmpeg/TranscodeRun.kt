@@ -222,6 +222,7 @@ private class TranscodeRun(
             copy = (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
             hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
+            hardwareDevice = request.hardwareDevice,
             onDecoding = { sent += it },
             onFrame = { received ->
                 val info = received.info

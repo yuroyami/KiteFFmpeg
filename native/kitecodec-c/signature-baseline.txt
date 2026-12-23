@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 7.0
+# abi-version 8.0
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -65,10 +65,8 @@ KC_API int ffkmp_codecctx_set_color(kc_codec_ctx *c, int primaries, int transfer
 KC_API int ffkmp_codecctx_set_opt(kc_codec_ctx *c, const char *key, const char *value);
 KC_API int ffkmp_codecctx_set_sample_aspect_ratio(kc_codec_ctx *c, int num, int den);
 KC_API int ffkmp_codecctx_set_stats_in(kc_codec_ctx *ctx, const char *stats);
-KC_API int ffkmp_codecctx_use_d3d11va(kc_codec_ctx *c);
-KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type);
+KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type, const char *device);
 KC_API int ffkmp_codecctx_use_hw_frames(kc_codec_ctx *c, const kc_frame *like);
-KC_API int ffkmp_codecctx_use_videotoolbox(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_use_videotoolbox_frames(kc_codec_ctx *c, int sw_pix_fmt);
 KC_API int ffkmp_codecctx_width(kc_codec_ctx *c);
 KC_API int ffkmp_codecpar_audio_frame_samples(kc_codec_par *p, int frame_bytes);
@@ -161,7 +159,7 @@ KC_API int ffkmp_frame_format(kc_frame *f);
 KC_API int ffkmp_frame_get_buffer(kc_frame *f, int align);
 KC_API int ffkmp_frame_height(kc_frame *f);
 KC_API int ffkmp_frame_hw_download(kc_frame *src, kc_frame *dst);
-KC_API int ffkmp_frame_hw_pool(kc_frame *dst, const char *type, int sw_pix_fmt, int width, int height);
+KC_API int ffkmp_frame_hw_pool(kc_frame *dst, const char *type, const char *device, int sw_pix_fmt, int width, int height);
 KC_API int ffkmp_frame_hw_upload(const kc_frame *like, const kc_frame *src, kc_frame *dst);
 KC_API int ffkmp_frame_hw_videotoolbox(kc_frame *dst, int sw_pix_fmt, int width, int height);
 KC_API int ffkmp_frame_is_hardware(kc_frame *f);

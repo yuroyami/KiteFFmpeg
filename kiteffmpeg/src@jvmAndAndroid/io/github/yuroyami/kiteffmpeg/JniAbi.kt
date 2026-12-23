@@ -7,7 +7,7 @@ package io.github.yuroyami.kiteffmpeg
  * A packager can supply its own JNI library, so the library and this code can come from different
  * releases (#385). The first call refuses a library that [abiRefusal] refuses.
  */
-internal const val JNI_ABI_MAJOR: Int = 7
+internal const val JNI_ABI_MAJOR: Int = 8
 internal const val JNI_ABI_MINOR: Int = 0
 
 /**

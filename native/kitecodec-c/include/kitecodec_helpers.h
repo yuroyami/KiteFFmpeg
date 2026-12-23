@@ -1659,25 +1659,26 @@ KC_API int ffkmp_frame_plane_row_bytes(kc_frame *f, int p);
 KC_API void* ffkmp_frame_hw_surface(kc_frame *f);
 KC_API int ffkmp_frame_is_hardware(kc_frame *f);
 
-/* Hardware decode. VideoToolbox is an hwaccel behind the ordinary
- * decoders, so there is no decoder name to select: ffkmp_codecctx_use_videotoolbox attaches a
- * device context between alloc and open (the pre-open window) and installs the format
- * negotiation that prefers hardware output and falls back to the default negotiation when the
- * offer is withdrawn. A build without VideoToolbox answers AVERROR(ENOSYS) at attach time,
- * from FFmpeg's own list of the device types it carries. ffkmp_frame_hw_download copies a hardware frame's pixels and
+/* Hardware decode. The device types are hwaccels behind the ordinary decoders, so there is no
+ * decoder name to select: ffkmp_codecctx_use_hw_device attaches a device context between alloc and
+ * open (the pre-open window) and installs the format negotiation that prefers hardware output and
+ * falls back to the default negotiation when the offer is withdrawn.
+ *
+ * type is FFmpeg's name of the device type: "videotoolbox", "d3d11va", "cuda" (NVDEC and NVENC) or
+ * "vaapi". device names one device of it, as av_hwdevice_ctx_create takes it: a render node for
+ * "vaapi", a number for "cuda" and "d3d11va". A NULL or empty device is the default one, and
+ * "vaapi" then tries each render node in turn until one has a driver (#506).
+ *
+ * A NULL context, a NULL or unknown type, and a cuda or d3d11va device that is no number answer
+ * AVERROR(EINVAL), and a build without the type AVERROR(ENOSYS), from FFmpeg's own list of the types
+ * it carries. A device that does not open answers its own error.
+ *
+ * ffkmp_frame_hw_download copies a hardware frame's pixels and
  * presentation properties into a blank allocated dst, without the columns and rows that the
  * bitstream crops at the left and the top, and leaves dst blank on failure; a
  * software src is refused, because reaching the download on one means the caller's bookkeeping
  * is wrong. */
-KC_API int ffkmp_codecctx_use_videotoolbox(kc_codec_ctx *c);
-/* ffkmp_codecctx_use_d3d11va is the Windows twin: a Direct3D 11 device attached the same way,
- * preferring the hardware frame format the d3d11va2 hwaccels produce. Every build but Windows
- * answers AVERROR(ENOSYS). */
-KC_API int ffkmp_codecctx_use_d3d11va(kc_codec_ctx *c);
-/* ffkmp_codecctx_use_hw_device attaches the device type that FFmpeg names type, the same way:
- * "cuda" (NVDEC) and "vaapi" on Linux (#217), or "videotoolbox" and "d3d11va". A NULL or unknown
- * name answers AVERROR(EINVAL), and a build without the type AVERROR(ENOSYS). */
-KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type);
+KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type, const char *device);
 KC_API int ffkmp_frame_hw_download(kc_frame *src, kc_frame *dst);
 
 /* Frames that stay on the device, VideoToolbox only (#273).
@@ -1703,14 +1704,14 @@ KC_API int ffkmp_frame_hw_upload(const kc_frame *like, const kc_frame *src, kc_f
 /* The same pool for any device type that ffkmp_codecctx_use_hw_device attaches (#218).
  *
  * ffkmp_frame_hw_pool is ffkmp_frame_hw_videotoolbox for the device type that FFmpeg names type:
- * "cuda", "vaapi", "videotoolbox" or "d3d11va". A NULL or unknown type answers AVERROR(EINVAL), a
- * build without the type AVERROR(ENOSYS), and a machine without the device the device error.
+ * "cuda", "vaapi", "videotoolbox" or "d3d11va", on the device that device names. type and device
+ * mean what they mean for ffkmp_codecctx_use_hw_device, and are refused with the same codes.
  *
  * ffkmp_codecctx_use_hw_frames makes an allocated, not yet opened encoder take the hardware frames
  * of the pool of `like`. The context takes its own reference to the pool, and its pix_fmt and
  * sw_pix_fmt become the pool's. The VAAPI encoders need it. A NULL context, a NULL `like` or a
  * `like` without a pool is refused with AVERROR(EINVAL). */
-KC_API int ffkmp_frame_hw_pool(kc_frame *dst, const char *type, int sw_pix_fmt, int width, int height);
+KC_API int ffkmp_frame_hw_pool(kc_frame *dst, const char *type, const char *device, int sw_pix_fmt, int width, int height);
 KC_API int ffkmp_codecctx_use_hw_frames(kc_codec_ctx *c, const kc_frame *like);
 
 /* The fallback route of a hardware decoder (#288). FFmpeg's native av1 decoder decodes only

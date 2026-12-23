@@ -136,6 +136,7 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
     override fun useVideoToolboxFrames(format: PixelFormat): Int =
         Internals.codecCtxUseVideoToolboxFrames(token, pixelFormatToAv(format))
 
+    override fun useDevice(hardware: HardwareAccel, device: String): Unit = attachHardware(token, hardware, device)
     override fun useFrames(frames: DeviceFrames): Unit = (frames as JvmDeviceFrames).attachTo(token)
     override fun setGlobalHeader(): Unit = Internals.codecCtxGlobalHeader(token)
 

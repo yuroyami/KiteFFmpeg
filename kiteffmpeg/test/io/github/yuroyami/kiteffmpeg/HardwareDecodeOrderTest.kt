@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
 
 /** The Linux accelerators of #217 and the order in which a hardware decode tries them. */
@@ -18,6 +19,15 @@ class HardwareDecodeOrderTest {
         assertEquals(listOf(HardwareAccel.VideoToolbox), hardwareDecodeOrder(HardwareHost.Apple))
         assertEquals(listOf(HardwareAccel.D3d11va), hardwareDecodeOrder(HardwareHost.Windows))
         assertEquals(emptyList(), hardwareDecodeOrder(HardwareHost.Other))
+    }
+
+    @Test
+    fun aNamedDevicePicksItsType() {
+        assertEquals(HardwareAccel.Vaapi, namedDeviceType(HardwareHost.Linux, "/dev/dri/renderD129"))
+        assertEquals(HardwareAccel.Cuda, namedDeviceType(HardwareHost.Linux, "1"))
+        assertEquals(HardwareAccel.D3d11va, namedDeviceType(HardwareHost.Windows, "1"))
+        assertEquals(HardwareAccel.VideoToolbox, namedDeviceType(HardwareHost.Apple, "1"))
+        assertIs<FFmpegError.Unsupported>(assertFailsWith<FFmpegException> { namedDeviceType(HardwareHost.Other, "1") }.error)
     }
 
     @Test

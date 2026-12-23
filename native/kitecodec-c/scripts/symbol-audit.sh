@@ -403,10 +403,11 @@ _memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _st
 # _stderr is the glibc name of ___stderrp. ___tls_get_addr resolves the `static __thread` buffer, as
 # __tlv_bootstrap does in Mach-O. ___snprintf_chk is the fortified snprintf. _memset is what clang
 # writes for a cleared struct, where Apple's calls _bzero. _floor and _sqrt are calls on x86-64 and
-# one instruction on arm64.
+# one instruction on arm64. _access asks which render nodes this process can open, before the search for
+# one with a VA-API driver in src/helpers_hwaccel.c (#506). Only the Linux build calls it.
 if [ "$(uname -s)" != Darwin ]; then
     ALLOWED_UNDEFINED="$ALLOWED_UNDEFINED
-_stderr ___tls_get_addr ___snprintf_chk _memset _floor _sqrt"
+_stderr ___tls_get_addr ___snprintf_chk _memset _floor _sqrt _access"
 fi
 
 # Calls that must never appear. A library does not print, does not log through its host's logger,

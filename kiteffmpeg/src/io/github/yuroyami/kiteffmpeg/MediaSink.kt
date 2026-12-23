@@ -315,7 +315,8 @@ public class VideoEncoderSpec(
      * `/dev/dri/renderD129` for a VA-API encoder, or a number such as `1` for an NVENC or an AMF
      * encoder. Null takes the default of the device type, which [HardwareAccel] describes. A name
      * that opens no device, or that the [encoder] cannot take, is refused with
-     * [FFmpegError.Unsupported]. The device a [Transcoder] decodes on is a parameter of its own.
+     * [FFmpegError.Unsupported], or with [FFmpegError.EncoderUnavailable] where that is the answer
+     * for an encoder that does not open. The device a [Transcoder] decodes on is a parameter of its own.
      */
     public val hardwareDevice: String? = null,
 ) {

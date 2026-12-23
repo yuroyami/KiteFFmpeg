@@ -223,9 +223,7 @@ internal object Internals {
     private external fun nativeCodecCtxFromPar(context: Long, parameters: Long): Int
     private external fun nativeCodecCtxOpen(context: Long, codec: Long): Int
     private external fun nativeCodecCtxSetOpt(context: Long, key: String, value: String?): Int
-    private external fun nativeCodecCtxUseVideoToolbox(context: Long): Int
-    private external fun nativeCodecCtxUseD3d11va(context: Long): Int
-    private external fun nativeCodecCtxUseHwDevice(context: Long, type: String): Int
+    private external fun nativeCodecCtxUseHwDevice(context: Long, type: String, device: String?): Int
     private external fun nativeCodecCtxUseVideoToolboxFrames(context: Long, swFormat: Int): Int
     private external fun nativeCodecCtxUseHwFrames(context: Long, like: Long): Int
     private external fun nativeCodecCtxAddFallback(context: Long, fallback: Long): Int
@@ -311,7 +309,7 @@ internal object Internals {
     private external fun nativeFrameCropTop(token: Long): Int
     private external fun nativeFrameHwDownload(source: Long, destination: Long): Int
     private external fun nativeFrameHwUpload(like: Long, source: Long, destination: Long): Int
-    private external fun nativeFrameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int): Int
+    private external fun nativeFrameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int): Int
     private external fun nativeFrameDoviMetadata(token: Long): IntArray?
     private external fun nativeFrameDoviRpu(token: Long): IntArray?
     private external fun nativeFrameDoviComposePrepare(source: Long, destination: Long): Int
@@ -658,9 +656,8 @@ internal object Internals {
     internal fun codecCtxFromPar(context: Long, parameters: Long) = checked { nativeCodecCtxFromPar(context, parameters) }
     internal fun codecCtxOpen(context: Long, codec: Long) = checked { nativeCodecCtxOpen(context, codec) }
     internal fun codecCtxSetOpt(context: Long, key: String, value: String?) = checked { nativeCodecCtxSetOpt(context, key.forCArgument(), value?.forCArgument()) }
-    internal fun codecCtxUseVideoToolbox(context: Long) = checked { nativeCodecCtxUseVideoToolbox(context) }
-    internal fun codecCtxUseD3d11va(context: Long) = checked { nativeCodecCtxUseD3d11va(context) }
-    internal fun codecCtxUseHwDevice(context: Long, type: String) = checked { nativeCodecCtxUseHwDevice(context, type.forCArgument()) }
+    internal fun codecCtxUseHwDevice(context: Long, type: String, device: String?) =
+        checked { nativeCodecCtxUseHwDevice(context, type.forCArgument(), device?.forCArgument()) }
     internal fun codecCtxUseVideoToolboxFrames(context: Long, swFormat: Int) = checked { nativeCodecCtxUseVideoToolboxFrames(context, swFormat) }
     internal fun codecCtxUseHwFrames(context: Long, like: Long) = checked { nativeCodecCtxUseHwFrames(context, like) }
     internal fun codecCtxAddFallback(context: Long, fallback: Long) = checked { nativeCodecCtxAddFallback(context, fallback) }
@@ -759,8 +756,8 @@ internal object Internals {
     internal fun frameCropTop(token: Long) = checked { nativeFrameCropTop(token) }
     internal fun frameHwDownload(source: Long, destination: Long) = checked { nativeFrameHwDownload(source, destination) }
     internal fun frameHwUpload(like: Long, source: Long, destination: Long) = checked { nativeFrameHwUpload(like, source, destination) }
-    internal fun frameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int) =
-        checked { nativeFrameHwPool(destination, type, swFormat, width, height) }
+    internal fun frameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int) =
+        checked { nativeFrameHwPool(destination, type, device?.forCArgument(), swFormat, width, height) }
     internal fun frameDolbyVision(token: Long): DolbyVisionMetadata? =
         checked { nativeFrameDoviMetadata(token) }?.let(::dolbyVisionMetadataOf)
     internal fun frameDolbyVisionRpu(token: Long): DolbyVisionRpu? = checked { nativeFrameDoviRpu(token) }?.let(::dolbyVisionRpuOf)

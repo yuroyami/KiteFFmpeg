@@ -384,18 +384,26 @@ JNIEXPORT jint JNICALL kj_frame_hw_download(JNIEnv *env, jclass cls, jlong src_t
     return (jint)ffkmp_frame_hw_download(src, dst);
 }
 
-/* Fills the blank frame dst from a new hardware frame pool of the named device type (#218). */
-JNIEXPORT jint JNICALL kj_frame_hw_pool(JNIEnv *env, jclass cls, jlong dst_token, jstring type, jint sw_format, jint width, jint height)
+/* Fills the blank frame dst from a new hardware frame pool of the named device type (#218), on the
+   device that FFmpeg names device, or on the default one when it is null (#506). */
+JNIEXPORT jint JNICALL kj_frame_hw_pool(JNIEnv *env, jclass cls, jlong dst_token, jstring type, jstring device, jint sw_format, jint width, jint height)
 {
     kc_frame *dst = (kc_frame *)kj_handle_get(env, dst_token, KJ_KIND_FRAME);
-    char *name;
+    char *type_name, *device_name;
     int rc;
     (void)cls;
     if (dst == NULL) return -1;
-    name = kj_string_dup(env, type);
-    if (name == NULL) { kj_throw_handle(env, "frame_hw_pool refused: NULL device type"); return -1; }
-    rc = ffkmp_frame_hw_pool(dst, name, sw_format, width, height);
-    free(name);
+    type_name = kj_string_dup(env, type);
+    if (type_name == NULL) { kj_throw_handle(env, "frame_hw_pool refused: NULL device type"); return -1; }
+    device_name = kj_string_dup(env, device);
+    if (device != NULL && device_name == NULL) {
+        free(type_name);
+        kj_throw_handle(env, "frame_hw_pool refused: the device name did not copy");
+        return -1;
+    }
+    rc = ffkmp_frame_hw_pool(dst, type_name, device_name, sw_format, width, height);
+    free(type_name);
+    free(device_name);
     return (jint)rc;
 }
 

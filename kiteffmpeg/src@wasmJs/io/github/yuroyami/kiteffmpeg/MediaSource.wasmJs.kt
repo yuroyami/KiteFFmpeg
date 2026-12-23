@@ -586,6 +586,7 @@ public actual class MediaSource internal constructor(
                 ),
             )
         }
+        requireHardwareFor(hardwareDevice, hardware)
         // Zero is FFmpeg's own "decide for me", and one is all this artifact can run: it has no
         // pthreads. A larger count is clamped to one, as FFmpeg clamps a count it cannot honour,
         // so common code that passes the core count opens on the web too (#246).

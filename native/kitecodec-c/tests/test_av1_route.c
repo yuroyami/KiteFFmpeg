@@ -329,7 +329,7 @@ static void case_videotoolbox_gives_hardware_frames_or_falls_back(void)
     fallback = ffkmp_codecctx_alloc(avcodec_find_decoder_by_name("libdav1d"));
     KC_NOT_NULL(c);
     KC_NOT_NULL(fallback);
-    rc = ffkmp_codecctx_use_videotoolbox(c);
+    rc = ffkmp_codecctx_use_hw_device(c, "videotoolbox", NULL);
     if (rc == AVERROR(ENOSYS)) {
         kc_note("this FFmpeg has no VideoToolbox, so only the refusal is checked");
         ffkmp_codecctx_free(c);

@@ -68,6 +68,7 @@ val encoder = sink.addVideoEncoder(spec)
 | `sampleAspectRatio` | `Rational?` | `null` | The shape of one pixel, for anamorphic video. `null` writes none, which players read as square. |
 | `hdr` | `HdrMetadata?` | `null` | The mastering display and the content light level of HDR video. |
 | `maxSize` | `VideoSize?` | `null` | The largest picture a `Transcoder` writes. A `MediaSink` scales nothing and refuses it. |
+| `hardwareDevice` | `String?` | `null` | The device a VA-API, NVENC or AMF encoder runs on, on a [computer with several graphics chips](platforms.md#a-computer-with-several-graphics-chips). |
 
 A `ColorInfo` read from a stream or a frame fills what the source did not declare with a guess, such as BT.709 for high definition. Pass its `withoutGuesses()` to write only what the source declared:
 

@@ -253,6 +253,7 @@ private class NativeEncoderContext(
     override fun setOption(key: String, value: String): Int =
         ffkmp_codecctx_set_opt(context, key.forCArgument(), value.forCArgument())
     override fun useVideoToolboxFrames(format: PixelFormat): Int = ffkmp_codecctx_use_videotoolbox_frames(context, pixelFormatToAv(format))
+    override fun useDevice(hardware: HardwareAccel, device: String): Unit = attachHardware(context, hardware, device)
     override fun useFrames(frames: DeviceFrames): Unit = (frames as NativeDeviceFrames).attachTo(context)
 
     override fun setGlobalHeader() {

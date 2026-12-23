@@ -224,6 +224,7 @@ public actual class MediaSource internal constructor(
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
         hardwareVideo: Boolean = false,
+        hardwareDevice: String? = null,
         /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
         timesFrames: Boolean = true,
         /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
@@ -243,7 +244,7 @@ public actual class MediaSource internal constructor(
         try {
             val copyByIndex = copy.associateBy { it.index }
             decode.forEach { stream ->
-                decoders += DecoderState.open(context, stream, hardwareVideo).also {
+                decoders += DecoderState.open(context, stream, hardwareVideo, hardwareDevice).also {
                     if (timesFrames) it.clock = cursor.clockFor(stream, startTimeMicros)
                 }
             }
@@ -536,11 +537,12 @@ public actual class MediaSource internal constructor(
         hardwareDevice: String?,
     ): StreamDecoder {
         require(stream.type.isAv) { "Only video and audio streams can be decoded, got ${stream.type}" }
+        requireHardwareFor(hardwareDevice, hardware)
         requireOwnStream(stream)
         return synchronized(stateLock) {
             withLoggedReason {
                 StreamDecoder.open(
-                    checkOpen(), stream, threadCount, lowDelay, decoder, options, hardware, corruptData,
+                    checkOpen(), stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice,
                 )
             }
         }
@@ -749,21 +751,26 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
          * Opens the decoder of [stream]. With [hardware], a video stream first tries this
          * platform's hardware decoder and falls back to software when that does not open (#273).
          * An AV1 stream takes the AV1 route, which falls back when no hardware picture comes (#288).
+         * With a [device] the stream opens on that one device, and a refusal is the caller's (#506).
          */
-        fun open(format: Long, stream: StreamInfo, hardware: Boolean = false): DecoderState {
+        fun open(format: Long, stream: StreamInfo, hardware: Boolean = false, device: String? = null): DecoderState {
+            if (hardware && device != null && stream.type == MediaType.Video) {
+                val named = HardwareVideoRoute.Accel(namedDeviceType(platformHardwareHost(), device))
+                return withLoggedReason { openLogged(format, stream, named, device) }
+            }
             val routes = if (hardware && stream.type == MediaType.Video) platformVideoRoutes(stream) else emptyList()
             return openFirstHardware(
                 routes,
-                open = { route -> withLoggedReason { openLogged(format, stream, route) } },
+                open = { route -> withLoggedReason { openLogged(format, stream, route, device = null) } },
                 refused = { route, refusal ->
                     val next = routes.getOrNull(routes.indexOf(route) + 1) as? HardwareVideoRoute.Accel
                     warnHardwareFallback(stream, refusal, next?.accel)
                 },
-                software = { withLoggedReason { openLogged(format, stream, null) } },
+                software = { withLoggedReason { openLogged(format, stream, null, device = null) } },
             )
         }
 
-        private fun openLogged(format: Long, stream: StreamInfo, route: HardwareVideoRoute?): DecoderState {
+        private fun openLogged(format: Long, stream: StreamInfo, route: HardwareVideoRoute?, device: String?): DecoderState {
             val streamToken = Internals.fmtStream(format, stream.index)
             var parameters = 0L
             var codec = 0L
@@ -777,7 +784,7 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
                 }
                 val accelRoute = (route as? HardwareVideoRoute.Accel)?.accel
                 if (accelRoute != null && Av1Route.applies(stream, accelRoute, decoder = null)) {
-                    val routed = openAv1Route(accelRoute, configure)
+                    val routed = openAv1Route(accelRoute, device, configure)
                     if (routed != 0L) return DecoderState(stream, routed, RouteReport(stream, accelRoute))
                 }
                 val named = (route as? HardwareVideoRoute.Named)?.decoder
@@ -790,7 +797,7 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
                 val context = Internals.codecCtxAlloc(codec)
                 try {
                     configure(context)
-                    accelRoute?.let { attachHardware(context, it) }
+                    accelRoute?.let { attachHardware(context, it, device) }
                     check0(Internals.codecCtxOpen(context, codec), "avcodec_open2")
                     return DecoderState(stream, context)
                 } catch (error: Throwable) {

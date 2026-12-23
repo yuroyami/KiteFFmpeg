@@ -47,9 +47,13 @@ internal fun MuxerBackend.openVideoEncoder(
             pass?.let { check0(context.setOption("flags", it.flag), "encoder pass") }
             pass?.statistics?.let { check0(context.setPassStatistics(it), "first pass statistics") }
             deviceFormat?.let { format -> check0(context.useVideoToolboxFrames(format), "encoder hardware frames") }
-            hardwareFramesType(name)?.let { type ->
+            val framesType = hardwareFramesType(name)
+            spec.hardwareDevice?.takeIf { framesType == null }?.let { device ->
+                context.useDevice(encoderDeviceType(name) ?: throw takesNoDevice(name, device), device)
+            }
+            framesType?.let { type ->
                 val format = hardwareFramesFormat(spec.pixelFormat) ?: throw noHardwareFramesFormat(name, spec.pixelFormat)
-                val pool = openDeviceFrames(type, format, settings.width, settings.height)
+                val pool = openDeviceFrames(type, spec.hardwareDevice, format, settings.width, settings.height)
                 frames = pool
                 context.useFrames(pool)
             }

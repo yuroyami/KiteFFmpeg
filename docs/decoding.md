@@ -824,7 +824,9 @@ The low-level decoder API also attaches a hardware device: `source.openDecoder(s
 HardwareAccel.Vaapi)`. On Linux, `HardwareAccel.Cuda` attaches NVIDIA's decoder (NVDEC) and
 `HardwareAccel.Vaapi` attaches VA-API, the decoder of Intel and AMD graphics. Both are built, not
 run. A machine without the driver, or a build without the device, fails typed at open, and the
-decoded frames stay in GPU memory until `downloadFromHardware()` copies them.
+decoded frames stay in GPU memory until `downloadFromHardware()` copies them. On a computer with
+several graphics chips, `hardwareDevice = "/dev/dri/renderD129"` names the one to use, as
+[Platform support](platforms.md#a-computer-with-several-graphics-chips) describes.
 
 ## Next
 

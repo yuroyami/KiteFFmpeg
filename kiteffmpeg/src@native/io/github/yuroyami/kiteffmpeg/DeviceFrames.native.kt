@@ -24,6 +24,7 @@ import kotlinx.cinterop.value
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 internal class NativeDeviceFrames private constructor(
     private val type: String,
+    private val device: String?,
     override val softwareFormat: PixelFormat,
     private var pool: Frame,
 ) : DeviceFrames {
@@ -74,7 +75,7 @@ internal class NativeDeviceFrames private constructor(
     private fun poolFor(width: Int, height: Int): Frame {
         val info = pool.info
         if (info.width != width || info.height != height) {
-            val next = newPool(type, softwareFormat, width, height)
+            val next = newPool(type, device, softwareFormat, width, height)
             pool.close()
             pool = next
         }
@@ -84,23 +85,22 @@ internal class NativeDeviceFrames private constructor(
     override fun close(): Unit = pool.close()
 
     companion object {
-        /** A pool of the device type that FFmpeg names [type]. Fails typed when the device does not open. */
-        fun open(type: String, softwareFormat: PixelFormat, width: Int, height: Int): NativeDeviceFrames =
-            NativeDeviceFrames(type, softwareFormat, newPool(type, softwareFormat, width, height))
+        /** A pool of the device type that FFmpeg names [type], on [device]. Fails typed when it does not open. */
+        fun open(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): NativeDeviceFrames =
+            NativeDeviceFrames(type, device, softwareFormat, newPool(type, device, softwareFormat, width, height))
 
-
-        private fun newPool(type: String, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
+        private fun newPool(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
             val frame = ffkmp_frame_alloc()
                 ?: throw FFmpegException(FFmpegError.Internal("av_frame_alloc returned NULL"))
-            val rc = ffkmp_frame_hw_pool(frame, type, pixelFormatToAv(softwareFormat), width, height)
+            val rc = ffkmp_frame_hw_pool(frame, type, device?.forCArgument(), pixelFormatToAv(softwareFormat), width, height)
             if (rc < 0) {
                 ffkmp_frame_free(frame)
-                throw FFmpegException(avError(rc))
+                throw FFmpegException(deviceAttachRefusal(rc, "${deviceLabel(type, device)} frame pool: ${avError(rc).message}"))
             }
             return Frame(frame, ownsPointer = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational(1, 1))
         }
     }
 }
 
-internal actual fun openDeviceFrames(type: String, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
-    NativeDeviceFrames.open(type, softwareFormat, width, height)
+internal actual fun openDeviceFrames(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
+    NativeDeviceFrames.open(type, device, softwareFormat, width, height)

@@ -324,6 +324,21 @@ at open with `FFmpegError.Unsupported`. Its `code` keeps the error of the device
 device type. `VideoDecoding.Hardware` tries NVDEC first, VA-API second and software last. The
 Linux builds have no Vulkan video decoding.
 
+### A computer with several graphics chips
+
+`hardwareDevice` names the device that decodes or encodes, as FFmpeg's `-hwaccel_device` does. It is a
+parameter of `openDecoder` and of `Transcoder.transcode`, and a field of `VideoEncoderSpec`.
+
+| Device type | A name | Without a name |
+| --- | --- | --- |
+| VA-API | A render node, such as `/dev/dri/renderD129` | The first render node whose chip has a VA-API driver |
+| CUDA (NVDEC and NVENC) | The number of a card, from 0, such as `1` | Card 0 |
+| Direct3D 11, and the AMF encoders | The number of an adapter, from 0, such as `1` | The default adapter |
+| VideoToolbox | None: the system chooses | The chip that the system chooses |
+
+A name that opens no device fails with `FFmpegError.Unsupported`, and nothing falls back to another
+device or to the CPU. Built, not run on a computer with two chips.
+
 FFmpeg uses a MediaCodec decoder only when you ask for it by name, for example
 `source.openDecoder(stream, decoder = DecoderId.H264MediaCodec)` with the low-level API.
 [Decoding frames](decoding.md) describes it.

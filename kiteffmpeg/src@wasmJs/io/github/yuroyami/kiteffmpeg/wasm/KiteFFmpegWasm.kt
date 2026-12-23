@@ -19,7 +19,7 @@ import kotlin.js.JsAny
  */
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
-internal const val C_ABI_MAJOR: Int = 7
+internal const val C_ABI_MAJOR: Int = 8
 internal const val C_ABI_MINOR: Int = 0
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
@@ -187,17 +187,11 @@ internal external fun ffkmp_codecctx_set_sample_aspect_ratio(module: JsAny, a0: 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_set_stats_in(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_stats_in(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_use_d3d11va(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codecctx_use_d3d11va(module: JsAny, a0: Int): Int
-
-@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_hw_device(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codecctx_use_hw_device(module: JsAny, a0: Int, a1: Int): Int
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_use_hw_device(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_use_hw_device(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_hw_frames(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_hw_frames(module: JsAny, a0: Int, a1: Int): Int
-
-@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_use_videotoolbox(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_codecctx_use_videotoolbox(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_use_videotoolbox_frames(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_videotoolbox_frames(module: JsAny, a0: Int, a1: Int): Int
@@ -472,8 +466,8 @@ internal external fun ffkmp_frame_height(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_hw_download(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_download(module: JsAny, a0: Int, a1: Int): Int
 
-@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_frame_hw_pool(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_frame_hw_pool(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
+@JsFun("(m, a0, a1, a2, a3, a4, a5) => { try { return m._ffkmp_frame_hw_pool(a0, a1, a2, a3, a4, a5); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_hw_pool(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_hw_upload(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hw_upload(module: JsAny, a0: Int, a1: Int, a2: Int): Int

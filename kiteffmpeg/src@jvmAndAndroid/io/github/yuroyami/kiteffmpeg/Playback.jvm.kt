@@ -329,6 +329,7 @@ public actual class StreamDecoder internal constructor(
             options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions? = null,
             hardware: HardwareAccel? = null,
             corruptData: CorruptData = CorruptData.Skip,
+            hardwareDevice: String? = null,
         ): StreamDecoder {
             val streamToken = Internals.fmtStream(formatToken, stream.index)
             var parameters = 0L
@@ -350,7 +351,7 @@ public actual class StreamDecoder internal constructor(
                     }
                 }
                 if (hardware != null && Av1Route.applies(stream, hardware, requestedDecoder)) {
-                    val routed = openAv1Route(hardware, configure)
+                    val routed = openAv1Route(hardware, hardwareDevice, configure)
                     if (routed != 0L) {
                         return try {
                             StreamDecoder(stream, routed, corruptData)
@@ -377,10 +378,9 @@ public actual class StreamDecoder internal constructor(
                 val context = Internals.codecCtxAlloc(codec)
                 try {
                     configure(context)
-                    // The hardware decoder attach, in the same pre-open moment. VideoToolbox
-                    // works on macOS and D3D11VA on Windows, where the C archive carries each;
-                    // elsewhere the attach answers ENOSYS and the refusal is typed, never silent.
-                    hardware?.let { attachHardware(context, it) }
+                    // The hardware decoder attach, in the same pre-open moment. A build
+                    // without the device type answers ENOSYS here, the typed capability refusal.
+                    hardware?.let { attachHardware(context, it, hardwareDevice) }
                     check0(Internals.codecCtxOpen(context, codec), "avcodec_open2")
                     return StreamDecoder(stream, context, corruptData)
                 } catch (error: Throwable) {
@@ -398,28 +398,20 @@ public actual class StreamDecoder internal constructor(
 
 private val FREE_PACKET: (Long) -> Unit = { Internals.packetFree(it) }
 
-/** Attaches [hardware] to an allocated, not yet opened context, or throws its typed refusal. */
-internal fun attachHardware(context: Long, hardware: HardwareAccel) {
-    when (hardware) {
-        HardwareAccel.VideoToolbox -> checkAttach(Internals.codecCtxUseVideoToolbox(context), "videotoolbox device attach")
-        HardwareAccel.D3d11va -> checkAttach(Internals.codecCtxUseD3d11va(context), "d3d11va device attach")
-        HardwareAccel.Cuda, HardwareAccel.Vaapi ->
-            checkAttach(Internals.codecCtxUseHwDevice(context, hardware.name), "${hardware.name} device attach")
-        else -> throw unattachableHardware(hardware)
-    }
-}
-
-private fun checkAttach(code: Int, label: String) {
-    if (code < 0) throw FFmpegException(deviceAttachRefusal(code, "$label: ${avError(code).message}"))
+/** Attaches the [device] of [hardware], or its default one, to an allocated, not yet opened context, or throws its typed refusal. */
+internal fun attachHardware(context: Long, hardware: HardwareAccel, device: String?) {
+    requireAttachable(hardware)
+    val code = Internals.codecCtxUseHwDevice(context, hardware.name, device)
+    if (code < 0) throw FFmpegException(deviceAttachRefusal(code, "${deviceLabel(hardware.name, device)} attach: ${avError(code).message}"))
 }
 
 /**
- * Opens FFmpeg's native AV1 decoder with [hardware] and gives it libdav1d as its fallback (#288).
+ * Opens FFmpeg's native AV1 decoder with [hardware] on [device] and gives it libdav1d as its fallback (#288).
  * [configure] runs on both contexts and only the first gets the device. Answers the opened
  * context, which owns the fallback, or 0 when this build lacks either decoder. A device type the
  * build cannot attach throws its typed refusal, as an ordinary open does.
  */
-internal fun openAv1Route(hardware: HardwareAccel, configure: (Long) -> Unit): Long {
+internal fun openAv1Route(hardware: HardwareAccel, device: String?, configure: (Long) -> Unit): Long {
     val native = Internals.findDecoderByName(Av1Route.HARDWARE_DECODER)
     if (native == 0L) return 0L
     try {
@@ -436,7 +428,7 @@ internal fun openAv1Route(hardware: HardwareAccel, configure: (Long) -> Unit): L
             val routed = Internals.codecCtxAlloc(native)
             try {
                 configure(routed)
-                attachHardware(routed, hardware)
+                attachHardware(routed, hardware, device)
                 check0(Internals.codecCtxOpen(routed, native), "avcodec_open2")
                 check0(Internals.codecCtxAddFallback(routed, fallback), "the AV1 fallback route")
                 fallbackOwned = false

@@ -280,19 +280,9 @@ static int invalid_fmt_read_frame(void)
     return ffkmp_fmt_read_frame(NULL, NULL);
 }
 
-static int invalid_codecctx_use_videotoolbox(void)
-{
-    return ffkmp_codecctx_use_videotoolbox(NULL);
-}
-
-static int invalid_codecctx_use_d3d11va(void)
-{
-    return ffkmp_codecctx_use_d3d11va(NULL);
-}
-
 static int invalid_codecctx_use_hw_device(void)
 {
-    return ffkmp_codecctx_use_hw_device(NULL, "cuda");
+    return ffkmp_codecctx_use_hw_device(NULL, "cuda", NULL);
 }
 
 static int invalid_codecctx_use_hw_device_type(void)
@@ -302,8 +292,8 @@ static int invalid_codecctx_use_hw_device_type(void)
     kc_codec_ctx *context = codec ? ffkmp_codecctx_alloc(codec) : NULL;
     int null_type, unknown;
     if (!context) return 0;
-    null_type = ffkmp_codecctx_use_hw_device(context, NULL);
-    unknown = ffkmp_codecctx_use_hw_device(context, "no-such-device");
+    null_type = ffkmp_codecctx_use_hw_device(context, NULL, NULL);
+    unknown = ffkmp_codecctx_use_hw_device(context, "no-such-type", NULL);
     ffkmp_codecctx_free(context);
     return null_type == AVERROR(EINVAL) ? unknown : 0;
 }
@@ -619,8 +609,6 @@ static const invalid_case invalid_cases[] = {
     { "invalid_fmt_add_chapter_backwards", "ffkmp_fmt_add_chapter refuses an end before the start", invalid_fmt_add_chapter_backwards },
     { "invalid_fmt_chapter_get", "ffkmp_fmt_chapter_get refuses NULL arguments", invalid_fmt_chapter_get },
     { "invalid_fmt_read_frame", "ffkmp_fmt_read_frame refuses NULL arguments", invalid_fmt_read_frame },
-    { "invalid_codecctx_use_videotoolbox", "ffkmp_codecctx_use_videotoolbox refuses a NULL context", invalid_codecctx_use_videotoolbox },
-    { "invalid_codecctx_use_d3d11va", "ffkmp_codecctx_use_d3d11va refuses a NULL context", invalid_codecctx_use_d3d11va },
     { "invalid_codecctx_use_hw_device", "ffkmp_codecctx_use_hw_device refuses a NULL context", invalid_codecctx_use_hw_device },
     { "invalid_codecctx_use_hw_device_type", "ffkmp_codecctx_use_hw_device refuses a NULL or unknown device type", invalid_codecctx_use_hw_device_type },
     { "invalid_frame_hw_download", "ffkmp_frame_hw_download refuses NULL frames", invalid_frame_hw_download },
@@ -655,31 +643,11 @@ static void control_codecctx_use_videotoolbox(void)
     KC_NOT_NULL(codec);
     context = ffkmp_codecctx_alloc(codec);
     KC_NOT_NULL(context);
-    rc = ffkmp_codecctx_use_videotoolbox(context);
+    rc = ffkmp_codecctx_use_hw_device(context, "videotoolbox", NULL);
     KC_EQ_INT(rc, expected);
     /* A second attach must replace, not leak; ASan holds this arm to that word. */
-    rc = ffkmp_codecctx_use_videotoolbox(context);
+    rc = ffkmp_codecctx_use_hw_device(context, "videotoolbox", NULL);
     KC_EQ_INT(rc, expected);
-    ffkmp_codecctx_free(context);
-    kc_detail("rc=%d", rc);
-}
-
-static void control_codecctx_use_d3d11va(void)
-{
-    /* No build these host suites link carries D3D11VA, which is Windows only, so the attach must
-       answer FFmpeg's ENOSYS, the typed refusal the Kotlin side forwards, and leave the context
-       untouched: it is freed unopened, twice attached and never leaked. */
-    const kc_codec *codec = ffkmp_find_decoder_by_name("h264");
-    kc_codec_ctx *context;
-    int rc;
-
-    KC_NOT_NULL(codec);
-    context = ffkmp_codecctx_alloc(codec);
-    KC_NOT_NULL(context);
-    rc = ffkmp_codecctx_use_d3d11va(context);
-    KC_EQ_INT(rc, -ENOSYS);
-    rc = ffkmp_codecctx_use_d3d11va(context);
-    KC_EQ_INT(rc, -ENOSYS);
     ffkmp_codecctx_free(context);
     kc_detail("rc=%d", rc);
 }
@@ -696,10 +664,11 @@ static int device_type_built(const char *name)
 
 static void control_codecctx_use_hw_device(void)
 {
-    /* The Linux device types by name (#217). A build without one answers ENOSYS, the typed
-       refusal the Kotlin side forwards. A build with one answers 0 on a machine with the device,
-       or the device error without it; either way the context stays unopened and is not leaked. */
-    static const char *const names[] = { "cuda", "vaapi" };
+    /* The Linux and Windows device types by name (#217). A build without one answers ENOSYS, the
+       typed refusal the Kotlin side forwards. A build with one answers 0 on a machine with the
+       device, or the device error without it; either way the context stays unopened and is not
+       leaked. An empty device name is no name. */
+    static const char *const names[] = { "cuda", "vaapi", "d3d11va" };
     const kc_codec *codec = ffkmp_find_decoder_by_name("h264");
     size_t i;
 
@@ -708,11 +677,49 @@ static void control_codecctx_use_hw_device(void)
         kc_codec_ctx *context = ffkmp_codecctx_alloc(codec);
         int rc;
         KC_NOT_NULL(context);
-        rc = ffkmp_codecctx_use_hw_device(context, names[i]);
+        rc = ffkmp_codecctx_use_hw_device(context, names[i], NULL);
         if (!device_type_built(names[i])) KC_EQ_INT(rc, -ENOSYS);
         else KC_CHECK(rc != AVERROR(EINVAL));
+        KC_EQ_INT(ffkmp_codecctx_use_hw_device(context, names[i], ""), rc);
         ffkmp_codecctx_free(context);
         kc_detail("%s rc=%d", names[i], rc);
+    }
+}
+
+static void control_codecctx_use_hw_device_name(void)
+{
+    /* The name of a device that no machine has is refused, and never read as the default one (#506).
+       FFmpeg takes any text for the number 0 of a CUDA or a Direct3D 11 device. */
+    static const struct { const char *type, *device; int numbered; } cases[] = {
+        { "vaapi", "/dev/dri/renderD999", 0 },
+        { "vaapi", "1", 0 },
+        { "cuda", "/dev/dri/renderD128", 1 },
+        { "cuda", "-1", 1 },
+        { "cuda", "1x", 1 },
+        { "cuda", "99999999999", 1 },
+        { "cuda", "9999", 0 },
+        { "d3d11va", "first", 1 },
+        { "d3d11va", "9999", 0 },
+        { "videotoolbox", "1", 0 },
+    };
+    const kc_codec *codec = ffkmp_find_decoder_by_name("h264");
+    size_t i;
+
+    KC_NOT_NULL(codec);
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        kc_codec_ctx *context = ffkmp_codecctx_alloc(codec);
+        kc_frame *frame = ffkmp_frame_alloc();
+        int rc, pool;
+        KC_NOT_NULL(context);
+        KC_NOT_NULL(frame);
+        rc = ffkmp_codecctx_use_hw_device(context, cases[i].type, cases[i].device);
+        pool = ffkmp_frame_hw_pool(frame, cases[i].type, cases[i].device, AV_PIX_FMT_NV12, 64, 48);
+        KC_CHECK(rc < 0);
+        KC_EQ_INT(pool, rc);
+        if (!device_type_built(cases[i].type)) KC_EQ_INT(rc, -ENOSYS);
+        else if (cases[i].numbered) KC_EQ_INT(rc, AVERROR(EINVAL));
+        ffkmp_frame_free(frame);
+        ffkmp_codecctx_free(context);
     }
 }
 
@@ -725,8 +732,8 @@ static const control_case control_cases[] = {
     { "control_fmt_alloc_output2_null_path", "output allocation accepts a NULL path with an explicit format", control_fmt_alloc_output2_null_path },
     { "control_codec_id", "codec id is null-safe and identifies selected pcm_s16le", control_codec_id },
     { "control_codecctx_use_videotoolbox", "the VideoToolbox attach succeeds pre-open and replaces on repeat, or is refused typed", control_codecctx_use_videotoolbox },
-    { "control_codecctx_use_d3d11va", "the D3D11VA attach answers ENOSYS on a build without it", control_codecctx_use_d3d11va },
-    { "control_codecctx_use_hw_device", "the CUDA and VAAPI attach answers ENOSYS on a build without them", control_codecctx_use_hw_device },
+    { "control_codecctx_use_hw_device", "the CUDA, VAAPI and D3D11VA attach answers ENOSYS on a build without them", control_codecctx_use_hw_device },
+    { "control_codecctx_use_hw_device_name", "a device name that opens nothing is refused by the attach and the pool", control_codecctx_use_hw_device_name },
 };
 
 static int selected(const char *focus, const char *id)

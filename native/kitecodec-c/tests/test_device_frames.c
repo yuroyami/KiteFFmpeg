@@ -142,7 +142,7 @@ static void case_an_upload_holds_the_declared_colour(void)
     KC_NOT_NULL(down);
     KC_NOT_NULL(enc);
     for (t = 0; t < sizeof(types) / sizeof(types[0]) && rc != 0; t++)
-        rc = ffkmp_frame_hw_pool(pool, types[t], AV_PIX_FMT_NV12, 640, 360);
+        rc = ffkmp_frame_hw_pool(pool, types[t], NULL, AV_PIX_FMT_NV12, 640, 360);
     if (rc != 0) {
         kc_note("no hardware frame pool opens on this machine, so the case is skipped");
     } else {
@@ -215,7 +215,7 @@ static void case_a_cropped_surface(void)
     KC_NOT_NULL(up);
     KC_NOT_NULL(down);
     for (t = 0; t < sizeof(types) / sizeof(types[0]) && rc != 0; t++)
-        rc = ffkmp_frame_hw_pool(pool, types[t], AV_PIX_FMT_NV12, 336, 188);
+        rc = ffkmp_frame_hw_pool(pool, types[t], NULL, AV_PIX_FMT_NV12, 336, 188);
     if (rc != 0) {
         kc_note("no hardware frame pool opens on this machine, so the case is skipped");
     } else {
@@ -288,11 +288,11 @@ static void case_a_pool_of_any_device_type(void)
     kc_case("the generic pool refuses a NULL frame, a NULL or unknown type and a bad size");
     KC_NOT_NULL(pool);
     KC_NOT_NULL(c);
-    KC_EQ_INT(ffkmp_frame_hw_pool(NULL, "videotoolbox", AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_frame_hw_pool(pool, NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "no-such-device", AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", AV_PIX_FMT_NV12, 64, 0), AVERROR(EINVAL));
-    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", -5, 64, 48), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hw_pool(NULL, "videotoolbox", NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hw_pool(pool, NULL, NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "no-such-device", NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", NULL, AV_PIX_FMT_NV12, 64, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", NULL, -5, 64, 48), AVERROR(EINVAL));
     KC_NULL(pool->buf[0]);
 
     kc_case("the encoder switch refuses a NULL context and a frame with no pool");
@@ -303,13 +303,13 @@ static void case_a_pool_of_any_device_type(void)
 
     kc_case("a type this build does not carry answers ENOSYS");
     if (!videotoolbox_built()) {
-        KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", AV_PIX_FMT_NV12, 64, 48), AVERROR(ENOSYS));
+        KC_EQ_INT(ffkmp_frame_hw_pool(pool, "videotoolbox", NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(ENOSYS));
         kc_note("this FFmpeg has no VideoToolbox, so the pool itself is not checked");
     } else {
-        KC_EQ_INT(ffkmp_frame_hw_pool(pool, "vaapi", AV_PIX_FMT_NV12, 64, 48), AVERROR(ENOSYS));
+        KC_EQ_INT(ffkmp_frame_hw_pool(pool, "vaapi", NULL, AV_PIX_FMT_NV12, 64, 48), AVERROR(ENOSYS));
 
         kc_case("a videotoolbox pool through the generic call serves the encoder switch");
-        rc = ffkmp_frame_hw_pool(pool, "videotoolbox", AV_PIX_FMT_NV12, 64, 48);
+        rc = ffkmp_frame_hw_pool(pool, "videotoolbox", NULL, AV_PIX_FMT_NV12, 64, 48);
         KC_EQ_INT(rc, 0);
         KC_EQ_INT(pool->format, AV_PIX_FMT_VIDEOTOOLBOX);
         KC_EQ_INT(ffkmp_codecctx_use_hw_frames(c, pool), 0);

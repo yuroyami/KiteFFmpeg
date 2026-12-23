@@ -18,6 +18,18 @@
 #include <libavutil/pixdesc.h>
 #include <libavutil/pixfmt.h>
 
+#include <stdio.h>
+#include <stdlib.h>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
+#ifdef _WIN32
+#define COBJMACROS
+#include <dxgi.h>
+#include <libavutil/hwcontext_d3d11va.h>
+#endif
+
 /* The format negotiation. The decoder calls this with every output format it can produce, and
    the answer is the device's own format when offered. When it is NOT offered, which happens
    mid-stream when the hardware refuses a profile or a resolution change, or from the start for a
@@ -56,41 +68,90 @@ static int ffkmp_device_type_built_(enum AVHWDeviceType type) {
     return 0;
 }
 
-/* Attaches a device context of [type] to an allocated, not yet opened codec context and installs
+/* Whether [name] is a device number, which FFmpeg reads with atoi or strtol: it would take any other
+   name for number 0 and open that device instead. */
+static int ffkmp_device_number_(const char *name) {
+    int digits = 0;
+    for (; name[digits]; digits++) {
+        if (name[digits] < '0' || name[digits] > '9' || digits == 4) return 0;
+    }
+    return digits > 0;
+}
+
+#ifdef __linux__
+/* FFmpeg opens the first render node, and stops there when this process may not read it or the chip
+   behind it has no VA-API driver. This tries each node, and keeps the error of the first (#506). */
+static int ffkmp_next_vaapi_device_(AVBufferRef **device, int refused) {
+    char node[32];
+    int number;
+    for (number = 128; number < 136; number++) {
+        snprintf(node, sizeof(node), "/dev/dri/renderD%d", number);
+        if (access(node, R_OK | W_OK) != 0) continue;
+        if (av_hwdevice_ctx_create(device, AV_HWDEVICE_TYPE_VAAPI, node, NULL, 0) >= 0) return 0;
+    }
+    return refused;
+}
+#endif
+
+#ifdef _WIN32
+/* Whether the adapter of this number exists. FFmpeg opens the default adapter for one that does not,
+   and says nothing (#506). */
+static int ffkmp_has_adapter_(AVBufferRef *device, unsigned number) {
+    static const GUID dxgi_device = { 0x54ec77fa, 0x1377, 0x44e6, { 0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c } };
+    static const GUID dxgi_factory = { 0x7b7166ec, 0x21c7, 0x44ae, { 0xb2, 0x1a, 0xc9, 0xae, 0x32, 0x1a, 0xe3, 0x69 } };
+    AVD3D11VADeviceContext *d3d11 = ((AVHWDeviceContext *)device->data)->hwctx;
+    IDXGIDevice *dxgi = NULL;
+    IDXGIAdapter *used = NULL, *wanted = NULL;
+    IDXGIFactory *factory = NULL;
+    int found = 0;
+    if (SUCCEEDED(ID3D11Device_QueryInterface(d3d11->device, &dxgi_device, (void **)&dxgi)) &&
+        SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &used)) &&
+        SUCCEEDED(IDXGIAdapter_GetParent(used, &dxgi_factory, (void **)&factory))) {
+        found = SUCCEEDED(IDXGIFactory_EnumAdapters(factory, number, &wanted));
+    }
+    if (wanted) IDXGIAdapter_Release(wanted);
+    if (factory) IDXGIFactory_Release(factory);
+    if (used) IDXGIAdapter_Release(used);
+    if (dxgi) IDXGIDevice_Release(dxgi);
+    return found;
+}
+#endif
+
+/* Opens the device of [type] that FFmpeg knows by [name], or its default one for NULL. A build
+   without the type answers AVERROR(ENOSYS). That check is ours: av_hwdevice_ctx_create answers
+   AVERROR(ENOMEM) for a type the build does not carry, because its allocator returns NULL for that
+   and for a failed allocation alike. */
+static int ffkmp_open_device_(AVBufferRef **device, enum AVHWDeviceType type, const char *name) {
+    int numbered = type == AV_HWDEVICE_TYPE_CUDA || type == AV_HWDEVICE_TYPE_D3D11VA;
+    int rc;
+    if (!ffkmp_device_type_built_(type)) return AVERROR(ENOSYS);
+    if (name && numbered && !ffkmp_device_number_(name)) return AVERROR(EINVAL);
+    rc = av_hwdevice_ctx_create(device, type, name, NULL, 0);
+#ifdef __linux__
+    if (rc < 0 && type == AV_HWDEVICE_TYPE_VAAPI && !name) rc = ffkmp_next_vaapi_device_(device, rc);
+#endif
+#ifdef _WIN32
+    if (rc >= 0 && type == AV_HWDEVICE_TYPE_D3D11VA && name && !ffkmp_has_adapter_(*device, (unsigned)atoi(name))) {
+        av_buffer_unref(device);
+        rc = AVERROR(ENODEV);
+    }
+#endif
+    return rc;
+}
+
+/* Attaches the device [name] of [type] to an allocated, not yet opened codec context and installs
    [pick] as its format negotiation. A repeated call replaces the previous device context rather
-   than leaking it. A build without the device type answers AVERROR(ENOSYS). The check is ours:
-   av_hwdevice_ctx_create answers AVERROR(ENOMEM) for a type the build does not carry, because
-   its allocator returns NULL for that and for a failed allocation alike. */
+   than leaking it. */
 static int ffkmp_attach_device_(
-        AVCodecContext *c, enum AVHWDeviceType type,
+        AVCodecContext *c, enum AVHWDeviceType type, const char *name,
         enum AVPixelFormat (*pick)(AVCodecContext *, const enum AVPixelFormat *)) {
     AVBufferRef *device = NULL;
-    int rc;
-    if (!c) return AVERROR(EINVAL);
-    if (!ffkmp_device_type_built_(type)) return AVERROR(ENOSYS);
-    rc = av_hwdevice_ctx_create(&device, type, NULL, NULL, 0);
+    int rc = ffkmp_open_device_(&device, type, name);
     if (rc < 0) return rc;
     av_buffer_unref(&c->hw_device_ctx);
     c->hw_device_ctx = device;
     c->get_format = pick;
     return 0;
-}
-
-/* Attaches a VideoToolbox device context. Call between ffkmp_codecctx_alloc and
-   ffkmp_codecctx_open, the same window the pre-open option funnel uses. Returns 0 or FFmpeg's
-   own error: a build without VideoToolbox answers AVERROR(ENOSYS) here and the caller keeps its
-   typed refusal. */
-KC_API int ffkmp_codecctx_use_videotoolbox(AVCodecContext *c) {
-    if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
-    return ffkmp_attach_device_(c, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, ffkmp_pick_videotoolbox_format_);
-}
-
-/* The Windows twin of ffkmp_codecctx_use_videotoolbox: a Direct3D 11 device on the default
-   adapter, in the same pre-open window. Every build but Windows answers AVERROR(ENOSYS), and a
-   Windows machine whose adapter offers no video decoding answers with the device error. */
-KC_API int ffkmp_codecctx_use_d3d11va(AVCodecContext *c) {
-    if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
-    return ffkmp_attach_device_(c, AV_HWDEVICE_TYPE_D3D11VA, ffkmp_pick_d3d11_format_);
 }
 
 /* The Linux device types (#217): NVDEC through CUDA, and VA-API. Their frames come in
@@ -105,10 +166,11 @@ static enum AVPixelFormat ffkmp_pick_vaapi_format_(
     return ffkmp_pick_format_(ctx, formats, AV_PIX_FMT_VAAPI);
 }
 
-/* Attaches the device type FFmpeg names [type] ("cuda", "vaapi", "videotoolbox" or "d3d11va")
-   in the same pre-open window. A NULL or unknown name answers AVERROR(EINVAL), a build without
-   the type AVERROR(ENOSYS), and a machine without the device or its driver the device error. */
-KC_API int ffkmp_codecctx_use_hw_device(AVCodecContext *c, const char *type) {
+/* Attaches a device of the type FFmpeg names [type] ("cuda", "vaapi", "videotoolbox" or "d3d11va")
+   between ffkmp_codecctx_alloc and ffkmp_codecctx_open, the same window the pre-open option funnel
+   uses. A NULL or unknown type answers AVERROR(EINVAL), a build without the type AVERROR(ENOSYS),
+   and a machine without the device or its driver the device error. */
+KC_API int ffkmp_codecctx_use_hw_device(AVCodecContext *c, const char *type, const char *device) {
     static const struct {
         enum AVHWDeviceType type;
         enum AVPixelFormat (*pick)(AVCodecContext *, const enum AVPixelFormat *);
@@ -124,7 +186,7 @@ KC_API int ffkmp_codecctx_use_hw_device(AVCodecContext *c, const char *type) {
     if (!c || !type) return AVERROR(EINVAL);
     wanted = av_hwdevice_find_type_by_name(type);
     for (i = 0; i < sizeof(devices) / sizeof(devices[0]); i++) {
-        if (devices[i].type == wanted) return ffkmp_attach_device_(c, wanted, devices[i].pick);
+        if (devices[i].type == wanted) return ffkmp_attach_device_(c, wanted, device && *device ? device : NULL, devices[i].pick);
     }
     return AVERROR(EINVAL);
 }
@@ -150,7 +212,7 @@ static enum AVPixelFormat ffkmp_hw_format_(enum AVHWDeviceType type) {
 }
 
 /* One frame from a new pool of [type]. The device and the pool live as long as a frame refers to them. */
-static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, int sw_pix_fmt, int width, int height) {
+static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, const char *name, int sw_pix_fmt, int width, int height) {
     AVBufferRef *device = NULL;
     AVBufferRef *frames;
     AVHWFramesContext *pool;
@@ -160,8 +222,7 @@ static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, int sw_p
         !av_pix_fmt_desc_get((enum AVPixelFormat)sw_pix_fmt)) {
         return AVERROR(EINVAL);
     }
-    if (!ffkmp_device_type_built_(type)) return AVERROR(ENOSYS);
-    rc = av_hwdevice_ctx_create(&device, type, NULL, NULL, 0);
+    rc = ffkmp_open_device_(&device, type, name);
     if (rc < 0) return rc;
     frames = av_hwframe_ctx_alloc(device);
     av_buffer_unref(&device);
@@ -180,13 +241,13 @@ static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, int sw_p
 
 KC_API int ffkmp_frame_hw_videotoolbox(AVFrame *dst, int sw_pix_fmt, int width, int height) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
-    return ffkmp_frame_hw_pool_(dst, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, sw_pix_fmt, width, height);
+    return ffkmp_frame_hw_pool_(dst, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, NULL, sw_pix_fmt, width, height);
 }
 
-KC_API int ffkmp_frame_hw_pool(AVFrame *dst, const char *type, int sw_pix_fmt, int width, int height) {
+KC_API int ffkmp_frame_hw_pool(AVFrame *dst, const char *type, const char *device, int sw_pix_fmt, int width, int height) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!type) return AVERROR(EINVAL);
-    return ffkmp_frame_hw_pool_(dst, av_hwdevice_find_type_by_name(type), sw_pix_fmt, width, height);
+    return ffkmp_frame_hw_pool_(dst, av_hwdevice_find_type_by_name(type), device && *device ? device : NULL, sw_pix_fmt, width, height);
 }
 
 /* The encoder keeps its own reference, so the pool outlives the frame `like`. */

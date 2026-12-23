@@ -8,6 +8,7 @@ package io.github.yuroyami.kiteffmpeg
  */
 internal class JvmDeviceFrames private constructor(
     private val type: String,
+    private val device: String?,
     override val softwareFormat: PixelFormat,
     private var pool: Frame,
 ) : DeviceFrames {
@@ -43,7 +44,7 @@ internal class JvmDeviceFrames private constructor(
     private fun poolFor(width: Int, height: Int): Frame {
         val info = pool.info
         if (info.width != width || info.height != height) {
-            val next = newPool(type, softwareFormat, width, height)
+            val next = newPool(type, device, softwareFormat, width, height)
             pool.close()
             pool = next
         }
@@ -53,22 +54,21 @@ internal class JvmDeviceFrames private constructor(
     override fun close(): Unit = pool.close()
 
     companion object {
-        /** A pool of the device type that FFmpeg names [type]. Fails typed when the device does not open. */
-        fun open(type: String, softwareFormat: PixelFormat, width: Int, height: Int): JvmDeviceFrames =
-            JvmDeviceFrames(type, softwareFormat, newPool(type, softwareFormat, width, height))
+        /** A pool of the device type that FFmpeg names [type], on [device]. Fails typed when it does not open. */
+        fun open(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): JvmDeviceFrames =
+            JvmDeviceFrames(type, device, softwareFormat, newPool(type, device, softwareFormat, width, height))
 
-
-        private fun newPool(type: String, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
+        private fun newPool(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): Frame {
             val token = Internals.frameAlloc()
-            val rc = Internals.frameHwPool(token, type, pixelFormatToAv(softwareFormat), width, height)
+            val rc = Internals.frameHwPool(token, type, device, pixelFormatToAv(softwareFormat), width, height)
             if (rc < 0) {
                 Internals.frameFree(token)
-                throw FFmpegException(avError(rc))
+                throw FFmpegException(deviceAttachRefusal(rc, "${deviceLabel(type, device)} frame pool: ${avError(rc).message}"))
             }
             return Frame(token, ownsToken = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational(1, 1))
         }
     }
 }
 
-internal actual fun openDeviceFrames(type: String, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
-    JvmDeviceFrames.open(type, softwareFormat, width, height)
+internal actual fun openDeviceFrames(type: String, device: String?, softwareFormat: PixelFormat, width: Int, height: Int): DeviceFrames =
+    JvmDeviceFrames.open(type, device, softwareFormat, width, height)

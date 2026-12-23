@@ -25,6 +25,20 @@ internal fun hardwareDecodeOrder(host: HardwareHost): List<HardwareAccel> = when
 }
 
 /**
+ * The device type that opens the device a caller named, which [VideoDecoding.Hardware] then decodes
+ * on without a second choice (#506). On Linux a path is a render node of VA-API, and anything else a
+ * card number of CUDA.
+ */
+internal fun namedDeviceType(host: HardwareHost, device: String): HardwareAccel = when (host) {
+    HardwareHost.Apple -> HardwareAccel.VideoToolbox
+    HardwareHost.Windows -> HardwareAccel.D3d11va
+    HardwareHost.Linux -> if (device.startsWith("/")) HardwareAccel.Vaapi else HardwareAccel.Cuda
+    HardwareHost.Other -> throw FFmpegException(
+        FFmpegError.Unsupported(0, "This system has no hardware decoder that takes a device name, so hardwareDevice '$device' cannot be honoured."),
+    )
+}
+
+/**
  * Answers [open] of the first of [routes] that opens. Each typed refusal goes to [refused], and
  * [software] runs when no route opens. An error that is not an [FFmpegException] is a bug, so it
  * passes through.

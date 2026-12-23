@@ -16,9 +16,7 @@ import ffmpeg.ffkmp_codecctx_route_state
 import ffmpeg.ffkmp_codecctx_send_packet
 import ffmpeg.ffkmp_codecctx_set_low_delay
 import ffmpeg.ffkmp_codecctx_set_opt
-import ffmpeg.ffkmp_codecctx_use_d3d11va
 import ffmpeg.ffkmp_codecctx_use_hw_device
-import ffmpeg.ffkmp_codecctx_use_videotoolbox
 import ffmpeg.ffkmp_codecctx_set_threads
 import ffmpeg.ffkmp_codec_id
 import ffmpeg.ffkmp_codecpar_codec_id
@@ -605,6 +603,7 @@ public actual class StreamDecoder internal constructor(
             options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions? = null,
             hardware: HardwareAccel? = null,
             corruptData: CorruptData = CorruptData.Skip,
+            hardwareDevice: String? = null,
         ): StreamDecoder {
             val streamPtr = ffkmp_fmt_stream(ctx, stream.index.toUInt())
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} disappeared"))
@@ -626,7 +625,7 @@ public actual class StreamDecoder internal constructor(
                 }
             }
             if (hardware != null && Av1Route.applies(stream, hardware, decoder)) {
-                openAv1Route(hardware, configure)?.let { routed ->
+                openAv1Route(hardware, hardwareDevice, configure)?.let { routed ->
                     return try {
                         StreamDecoder(stream, routed, corruptData)
                     } catch (t: Throwable) {
@@ -656,7 +655,7 @@ public actual class StreamDecoder internal constructor(
                 configure(codecCtx)
                 // The hardware decoder attach, in the same pre-open moment. A build
                 // without the device type answers ENOSYS here, the typed capability refusal.
-                hardware?.let { attachHardware(codecCtx, it) }
+                hardware?.let { attachHardware(codecCtx, it, hardwareDevice) }
                 check0(ffkmp_codecctx_open(codecCtx, codec), "avcodec_open2")
                 // Construction allocates the landing frame. Keep it inside this ownership guard
                 // so a landing-frame OOM cannot strand an already-open codec context.
@@ -669,29 +668,22 @@ public actual class StreamDecoder internal constructor(
     }
 }
 
-/** Attaches [hardware] to an allocated, not yet opened context, or throws its typed refusal. */
-internal fun attachHardware(codecCtx: CPointer<kc_codec_ctx>, hardware: HardwareAccel) {
-    when (hardware) {
-        HardwareAccel.VideoToolbox -> checkAttach(ffkmp_codecctx_use_videotoolbox(codecCtx), "videotoolbox device attach")
-        HardwareAccel.D3d11va -> checkAttach(ffkmp_codecctx_use_d3d11va(codecCtx), "d3d11va device attach")
-        HardwareAccel.Cuda, HardwareAccel.Vaapi ->
-            checkAttach(ffkmp_codecctx_use_hw_device(codecCtx, hardware.name.forCArgument()), "${hardware.name} device attach")
-        else -> throw unattachableHardware(hardware)
-    }
-}
-
-private fun checkAttach(rc: Int, label: String) {
-    if (rc < 0) throw FFmpegException(deviceAttachRefusal(rc, "$label: ${avError(rc).message}"))
+/** Attaches the [device] of [hardware], or its default one, to an allocated, not yet opened context, or throws its typed refusal. */
+internal fun attachHardware(codecCtx: CPointer<kc_codec_ctx>, hardware: HardwareAccel, device: String?) {
+    requireAttachable(hardware)
+    val rc = ffkmp_codecctx_use_hw_device(codecCtx, hardware.name, device?.forCArgument())
+    if (rc < 0) throw FFmpegException(deviceAttachRefusal(rc, "${deviceLabel(hardware.name, device)} attach: ${avError(rc).message}"))
 }
 
 /**
- * Opens FFmpeg's native AV1 decoder with [hardware] and gives it libdav1d as its fallback (#288).
+ * Opens FFmpeg's native AV1 decoder with [hardware] on [device] and gives it libdav1d as its fallback (#288).
  * [configure] runs on both contexts and only the first gets the device. Answers the opened
  * context, which owns the fallback, or null when this build lacks either decoder. A device type
  * the build cannot attach throws its typed refusal, as an ordinary open does.
  */
 internal fun openAv1Route(
     hardware: HardwareAccel,
+    device: String?,
     configure: (CPointer<kc_codec_ctx>) -> Unit,
 ): CPointer<kc_codec_ctx>? {
     val native = ffkmp_find_decoder_by_name(Av1Route.HARDWARE_DECODER) ?: return null
@@ -705,7 +697,7 @@ internal fun openAv1Route(
             ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
         try {
             configure(routed)
-            attachHardware(routed, hardware)
+            attachHardware(routed, hardware, device)
             check0(ffkmp_codecctx_open(routed, native), "avcodec_open2")
             check0(ffkmp_codecctx_add_fallback(routed, fallback), "the AV1 fallback route")
             fallbackOwned = false

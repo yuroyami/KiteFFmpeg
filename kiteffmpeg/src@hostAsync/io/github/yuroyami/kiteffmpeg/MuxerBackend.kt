@@ -120,6 +120,9 @@ internal interface EncoderContext {
     /** Makes the encoder take VideoToolbox frames whose pixels are in [format]. */
     fun useVideoToolboxFrames(format: PixelFormat): Int
 
+    /** Makes the encoder run on the [device] of the type [hardware], or fails with [FFmpegError.Unsupported]. */
+    fun useDevice(hardware: HardwareAccel, device: String)
+
     /** Makes the encoder take the frames of [frames]. */
     fun useFrames(frames: DeviceFrames)
     fun setGlobalHeader()

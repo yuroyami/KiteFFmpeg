@@ -65,6 +65,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `FFmpeg.usableEncoders(codec, width, height, pixelFormat)` opens each encoder of a format once,
   closes it, and lists the ones that opened on this machine, the best first. `encodersFor` lists what
   the build contains, and `h264_nvenc` is in every Linux and Windows build (#477).
+- `hardwareDevice` names the graphics chip that decodes or encodes on a computer with several: a render
+  node such as `/dev/dri/renderD129` for VA-API, or a number such as `1` for NVDEC, NVENC, Direct3D 11
+  and AMF. `openDecoder`, `Transcoder.transcode` and `VideoEncoderSpec` take it. A name that opens no
+  device fails with `FFmpegError.Unsupported`, and no other device is used instead (#506).
 
 ### Changed
 
@@ -390,6 +394,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is transcoded, filtered, cut and resampled with each speaker on its channel (#412). It failed with "Invalid argument",
   and an `AudioEncoder` fed by hand mixed the speakers up. A mix from ambisonics to speakers, which FFmpeg cannot
   do, fails with `FFmpegError.Unsupported`.
+- VA-API without a device name goes on to the next render node when the chip of the first one has no
+  VA-API driver. Before, it was refused although a second chip had a driver (#506).
 
 ## [0.8.0] - 2026-12-18
 

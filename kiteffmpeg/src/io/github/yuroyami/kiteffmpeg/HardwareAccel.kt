@@ -12,6 +12,10 @@ import kotlin.jvm.JvmInline
  * decoder and are attached to its context before open. VideoToolbox is the second kind, so it is
  * a request here rather than a [CodecId].
  *
+ * A computer can have several devices of one type. `hardwareDevice` of [MediaSource.openDecoder], of
+ * [Transcoder.transcode] and of [VideoEncoderSpec] names one, as FFmpeg's `-hwaccel_device` does.
+ * Each entry of the companion says which names it takes and which device it opens without one.
+ *
  * It is a value class over the device type name, as [PixelFormat] is over the pixel format name,
  * so a device type that the companion does not list can still be named. A consumer who builds
  * their own FFmpeg tree can carry such a type.
@@ -32,7 +36,10 @@ import kotlin.jvm.JvmInline
 @JvmInline
 public value class HardwareAccel(public val name: String) {
     public companion object {
-        /** Apple VideoToolbox, attached as a device context behind `h264`/`hevc`. */
+        /**
+         * Apple VideoToolbox, attached as a device context behind `h264`/`hevc`. The system chooses the
+         * chip, so a named device is refused.
+         */
         public val VideoToolbox: HardwareAccel = HardwareAccel("videotoolbox")
 
         /**
@@ -42,6 +49,8 @@ public value class HardwareAccel(public val name: String) {
          * Windows builds carry it, which are the `mingwX64` target and the JVM on Windows; on any
          * other platform the request fails typed at open. Its frames stay in GPU memory
          * ([FrameInfo.isHardware]) until [Frame.downloadFromHardware] copies them into main memory.
+         * A named device is the number of an adapter, from 0, such as `1`. Without a name it is the
+         * default adapter.
          */
         public val D3d11va: HardwareAccel = HardwareAccel("d3d11va")
 
@@ -53,6 +62,7 @@ public value class HardwareAccel(public val name: String) {
          * in GPU memory ([FrameInfo.isHardware]) until [Frame.downloadFromHardware] copies them.
          * The Windows build carries the CUDA device for NVENC, but no NVDEC decoder. There a machine
          * without `nvcuda.dll` fails typed at open, and a machine with it decodes in software.
+         * A named device is the number of a card, from 0, such as `1`. Without a name it is card 0.
          */
         public val Cuda: HardwareAccel = HardwareAccel("cuda")
 
@@ -61,7 +71,9 @@ public value class HardwareAccel(public val name: String) {
          * behind the ordinary decoders. Only the Linux builds carry it. They load `libva.so.2` and
          * `libva-drm.so.2` when a decoder opens with it, so a machine without libva or without a
          * render node fails typed at open. Its frames stay in GPU memory until
-         * [Frame.downloadFromHardware] copies them.
+         * [Frame.downloadFromHardware] copies them. A named device is a render node, such as
+         * `/dev/dri/renderD129`. Without a name it is the first render node whose chip has a VA-API
+         * driver.
          */
         public val Vaapi: HardwareAccel = HardwareAccel("vaapi")
     }
@@ -76,6 +88,25 @@ internal fun unattachableHardware(hardware: HardwareAccel): FFmpegException = FF
             "${HardwareAccel.Cuda.name} and ${HardwareAccel.Vaapi.name}.",
     ),
 )
+
+/** Refuses [hardware] when no backend of KiteFFmpeg can attach its device type (#287). */
+internal fun requireAttachable(hardware: HardwareAccel) {
+    if (hardware !in listOf(HardwareAccel.VideoToolbox, HardwareAccel.D3d11va, HardwareAccel.Cuda, HardwareAccel.Vaapi)) {
+        throw unattachableHardware(hardware)
+    }
+}
+
+/** Refuses a [device] without the [hardware] that would open it, which would decode on the CPU instead (#506). */
+internal fun requireHardwareFor(device: String?, hardware: HardwareAccel?) {
+    if (device != null && hardware == null) {
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(0, "hardwareDevice '$device' needs a hardware acceleration that opens it, such as HardwareAccel.Vaapi."),
+        )
+    }
+}
+
+/** What a failed open of [type] says it tried: the device type, and the [device] when one was named. */
+internal fun deviceLabel(type: String, device: String?): String = if (device == null) "$type device" else "$type device '$device'"
 
 /**
  * The typed refusal of a failed device attach, from the [code] that the attach answered. A device

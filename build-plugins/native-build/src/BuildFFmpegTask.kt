@@ -578,7 +578,7 @@ open class BuildFFmpegTask : BuildStep() {
      * hardware route depends on exist even if the class policy above ever changes. Decode is enabled
      * for EVERY Apple target including the simulator (decode works there on Apple silicon; it is
      * encode that does not), and a runtime refusal on any particular machine is FFmpeg's own
-     * typed answer through `ffkmp_codecctx_use_videotoolbox`, which a player's fallback treats
+     * typed answer through `ffkmp_codecctx_use_hw_device`, which a player's fallback treats
      * as one more fallback cause.
      *
      * `vp9_videotoolbox` is pinned on macOS only (#213). VideoToolbox decodes VP9 through a
