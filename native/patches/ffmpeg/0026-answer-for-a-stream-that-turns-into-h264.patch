@@ -1,0 +1,30 @@
+Do not stop the process when a stream turns into H.264 while the streams are read.
+
+has_decode_delay_been_guessed() asserted that a stream with the parameters of H.264 was opened as H.264.
+A damaged file breaks that. A later programme table of an MPEG-TS file, for example, can name another
+codec for a stream whose decoder and parser are still those of the old one. The assertion is always
+compiled in, so it ended the whole process.
+
+The function now answers that there is nothing to wait for. The open decoder is of another codec, so
+it never learns the delay of H.264, and its private data must not be read as that of the H.264
+decoder.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/demux.c b/libavformat/demux.c
+index c8c78ec..0a735e4 100644
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -785,7 +785,11 @@ static int has_decode_delay_been_guessed(AVStream *st)
+     if (st->codecpar->codec_id != AV_CODEC_ID_H264) return 1;
+     if (!sti->info) // if we have left find_stream_info then nb_decoded_frames won't increase anymore for stream copy
+         return 1;
+-    av_assert0(sti->avctx->codec_id == AV_CODEC_ID_H264 || (sti->avctx->codec_id == AV_CODEC_ID_NONE && !avcodec_is_open(sti->avctx)));
++    /* A file can turn a stream that was opened with another codec into H.264.
++     * That decoder says nothing about the delay, so waiting for it is useless. */
++    if (sti->avctx->codec_id != AV_CODEC_ID_H264 &&
++        (sti->avctx->codec_id != AV_CODEC_ID_NONE || avcodec_is_open(sti->avctx)))
++        return 1;
+ #if CONFIG_H264_DECODER
+     if (sti->avctx->has_b_frames && avcodec_is_open(sti->avctx) &&
+         avpriv_h264_has_num_reorder_frames(sti->avctx) == sti->avctx->has_b_frames)

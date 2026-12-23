@@ -695,6 +695,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   message of 1024 bytes, FFmpeg refused more than 907, and `send` threw at the first packet.
 - `VideoStreamInfo.vp9.level` holds the level that an MP4 or a WebM file states (#536). It was null for every file.
   A copy into MP4 keeps that level instead of an estimate of it.
+- A damaged MPEG-TS file that turns an open stream into H.264 no longer ends the process. FFmpeg stopped it with an
+  assertion while it read the streams.
 
 ## [0.8.0] - 2026-12-18
 
