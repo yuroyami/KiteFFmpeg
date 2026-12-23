@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 14
+internal const val C_ABI_MINOR: Int = 15
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -337,6 +337,9 @@ internal external fun ffkmp_fmt_free_output_io(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_io_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_io_open(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_is_nofile(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_is_nofile(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_is_seekable(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_is_seekable(module: JsAny, a0: Int): Int
 
@@ -615,6 +618,9 @@ internal external fun ffkmp_stream_disposition(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_index(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_index(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_is_chapter_text(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_is_chapter_text(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_mirrored(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_mirrored(module: JsAny, a0: Int): Int

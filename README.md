@@ -178,8 +178,9 @@ The calls below suspend, so run them from a coroutine. The
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.Remuxer
 
-// Change the container and keep every stream as it is. Fast, and it loses nothing.
-Remuxer.remux(input = "movie.mkv", output = "movie.mp4")
+// Change the container and copy each stream as it is. Fast, and without a loss of quality. A stream
+// that the new container cannot hold stays behind: MP4 has no place for SubRip subtitles.
+Remuxer.remux(input = "movie.mkv", output = "movie.mp4", onStreamLeftOut = { println("left out: ${it.reason}") })
 
 // Keep 0:10 to 0:40, still without re-encoding.
 Remuxer.remux(input = "movie.mp4", output = "clip.mp4", startMicros = 10_000_000, endMicros = 40_000_000)

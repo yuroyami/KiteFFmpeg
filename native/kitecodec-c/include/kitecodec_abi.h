@@ -40,7 +40,7 @@
  * changes shape; minor when something is added compatibly. Read at runtime by kc_abi_version(). JNI_ABI_MAJOR
  * and JNI_ABI_MINOR in JniAbi.kt follow these two. */
 #define KITECODEC_C_ABI_MAJOR 6
-#define KITECODEC_C_ABI_MINOR 14
+#define KITECODEC_C_ABI_MINOR 15
 
 /* The six libraries the gate covers, and their fixed order inside the report's arrays. Every array
  * in kc_ffmpeg_report is indexed by these, and kc_ffmpeg_library_name() names them. */

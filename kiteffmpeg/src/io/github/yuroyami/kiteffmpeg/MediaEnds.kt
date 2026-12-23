@@ -23,7 +23,8 @@ internal class InputEnd(val name: String, val path: String?, private val opener:
 }
 
 /**
- * Where a transcode or a remux writes. [path] is set only for a path.
+ * Where a transcode or a remux writes. [path] is set only for a path, and [sink], [format] and
+ * [options] only for a caller's byte sink.
  *
  * A caller's byte sink is the call's from the moment the call starts, but a [MediaSink] owns it
  * only once [open] has made one, after the input has been opened, its streams chosen and the seek
@@ -33,9 +34,11 @@ internal class InputEnd(val name: String, val path: String?, private val opener:
 internal class OutputEnd(
     val path: String?,
     private val opener: () -> MediaSink,
-    private val unadopted: AutoCloseable? = null,
+    val sink: MediaByteSink? = null,
+    val format: String? = null,
+    val options: Map<String, String> = emptyMap(),
 ) {
-    /** Set once [open] was called or [unadopted] was closed; either way, never again. */
+    /** Set once [open] was called or [sink] was closed; either way, never again. */
     private var settled = false
 
     /** Opens the output. From here a [MediaSink] owns it, or, when the open fails, that open closed it (#479). */
@@ -61,14 +64,14 @@ internal class OutputEnd(
         }
         if (!settled) {
             settled = true
-            unadopted?.close()
+            sink?.close()
         }
         return result
     }
 
     private fun closeOnto(failure: Throwable) {
         try {
-            unadopted?.close()
+            sink?.close()
         } catch (closeFailure: Throwable) {
             failure.addSuppressed(closeFailure)
         }
@@ -84,4 +87,4 @@ internal fun inputFrom(source: () -> MediaByteSource): InputEnd =
 internal fun outputAt(path: String): OutputEnd = OutputEnd(path, opener = { MediaSink.open(path) })
 
 internal fun outputInto(sink: MediaByteSink, format: String, options: Map<String, String>): OutputEnd =
-    OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, unadopted = sink)
+    OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, sink, format, options)

@@ -14,6 +14,9 @@ internal interface MuxerBackend {
     /** FFmpeg's name of the container format, such as `matroska`. */
     val name: String
 
+    /** True for a muxer that opens its files itself, such as `hls`, or writes none, such as `null`. */
+    val opensItsFiles: Boolean
+
     /** True for a container that wants its encoders' parameter sets in the header. */
     val wantsGlobalHeader: Boolean
 
@@ -133,6 +136,9 @@ internal interface SubtitleConverter : AutoCloseable {
 
 /** One stream of an input, as a [MuxerStream] copies from it. It lives as long as [withStream]'s block. */
 internal expect class SourceStream
+
+/** True for the text track in which an MP4 or a MOV file repeats its chapters. */
+internal expect val SourceStream.isChapterText: Boolean
 
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T

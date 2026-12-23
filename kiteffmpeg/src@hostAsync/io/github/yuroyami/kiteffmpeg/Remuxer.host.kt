@@ -132,12 +132,14 @@ public actual object Remuxer {
         requireCompatibleFFmpeg()
         require(startMicros >= 0 && endMicros > startMicros) { "Invalid trim window [$startMicros, $endMicros]" }
         if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
+        var leftOut = emptyList<LeftOutStream>()
         runTranscode(dispatcher ?: Dispatchers.IO, onProgress, input.interrupt) { publish ->
-            remuxHere(input, output, streamIndices, startMicros, endMicros, metadata, publish)
+            leftOut = remuxHere(input, output, streamIndices, startMicros, endMicros, metadata, publish)
         }
+        if (onStreamLeftOut != null) leftOut.forEach(onStreamLeftOut)
     }
 
-    /** The whole remux, on the calling thread, handing its packet counts to [publish]. */
+    /** The whole remux, on the calling thread, handing its packet counts to [publish]. Answers the streams it left out. */
     private suspend fun remuxHere(
         input: InputEnd,
         output: OutputEnd,
@@ -146,31 +148,10 @@ public actual object Remuxer {
         endMicros: Long,
         metadata: Map<String, String>,
         publish: ((packetsWritten: Long) -> Unit)?,
-    ) {
+    ): List<LeftOutStream> {
         input.open().use { source ->
-            val selected = if (streamIndices == null) {
-                source.streams.filter { it.type != MediaType.Unknown }
-            } else {
-                streamIndices.map { wanted ->
-                    source.streams.firstOrNull { it.index == wanted }
-                        ?: throw FFmpegException(FFmpegError.Internal("No stream with index $wanted in ${input.name}"))
-                }
-            }
-            if (selected.isEmpty()) {
-                throw FFmpegException(FFmpegError.Internal("Nothing to remux from ${input.name}"))
-            }
-            // Validated BEFORE the sink exists: the demuxer refuses a duplicated index too, but only
-            // after the output has a stream for every entry, so a caller who asked for the same
-            // stream twice got a half built container and then the refusal.
-            if (selected.distinctBy { it.index }.size != selected.size) {
-                throw FFmpegException(
-                    FFmpegError.InvalidArgument(
-                        0,
-                        "the same stream index was asked for more than once: " +
-                            selected.map { it.index }.sorted().joinToString(),
-                    ),
-                )
-            }
+            val streams = RemuxStreams.of(source, streamIndices, output, input.name)
+            val selected = streams.copied
             // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is
             // not waited for (#233).
             val cut = CutEnd(CutEnd.waitingFor(selected), endMicros)
@@ -215,6 +196,7 @@ public actual object Remuxer {
                 sink.ensureHeaderWritten()
                 publish?.invoke(written)
             }
+            return streams.leftOut
         }
     }
 }

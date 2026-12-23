@@ -6,7 +6,8 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Lossless container rewrite: `ffmpeg -c copy`. Packets move from input to output without
  * touching a decoder or encoder, so a full-length movie remuxes in seconds and bit-exact
- * quality is preserved. Use it to change containers (mp4 → mkv), strip streams, cut on
+ * quality is preserved. A stream that the new container cannot hold stays behind and is reported,
+ * unless the caller asked for it by its index. Use it to change containers (mp4 → mkv), strip streams, cut on
  * keyframes, or re-wrap after a download.
  */
 public expect object Remuxer {

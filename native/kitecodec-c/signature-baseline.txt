@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 6.14
+# abi-version 6.15
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -115,6 +115,7 @@ KC_API int ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_free_output(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_free_output_io(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_io_open(kc_fmt_ctx *ctx, const char *path);
+KC_API int ffkmp_fmt_is_nofile(kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_nested_io_available(void);
 KC_API int ffkmp_fmt_open_input(kc_fmt_ctx **out, const char *path);
@@ -209,6 +210,7 @@ KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);
 KC_API int ffkmp_stream_copy_identity(kc_stream *dst, const kc_stream *src);
 KC_API int ffkmp_stream_disposition(kc_stream *s);
 KC_API int ffkmp_stream_index(kc_stream *s);
+KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 KC_API int ffkmp_stream_mirrored(kc_stream *s);
 KC_API int ffkmp_stream_rotation_degrees(kc_stream *s);
 KC_API int ffkmp_stream_set_avg_frame_rate(kc_stream *s, int num, int den);

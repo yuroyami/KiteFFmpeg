@@ -232,6 +232,30 @@ static void case_what_a_muxer_holds(void)
     KC_NULL(ffkmp_fmt_muxer_name(NULL));
     KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kc.mkv", NULL), 0);
     KC_CHECK(strcmp(ffkmp_fmt_muxer_name(ctx), "matroska") == 0);
+    KC_EQ_INT(ffkmp_fmt_is_nofile(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_is_nofile(NULL), 0);
+    ffkmp_fmt_free_output(&ctx);
+}
+
+static void case_a_chapter_track_is_told_from_telemetry(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *st;
+
+    kc_case("the text track of the chapters is data with a text tag");
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kc.mov", NULL), 0);
+    st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_DATA;
+    st->codecpar->codec_id = AV_CODEC_ID_BIN_DATA;
+    st->codecpar->codec_tag = MKTAG('t', 'e', 'x', 't');
+    KC_EQ_INT(ffkmp_stream_is_chapter_text(st), 1);
+    st->codecpar->codec_tag = MKTAG('g', 'p', 'm', 'd');
+    KC_EQ_INT(ffkmp_stream_is_chapter_text(st), 0);
+    st->codecpar->codec_type = AVMEDIA_TYPE_SUBTITLE;
+    st->codecpar->codec_tag = MKTAG('t', 'x', '3', 'g');
+    KC_EQ_INT(ffkmp_stream_is_chapter_text(st), 0);
+    KC_EQ_INT(ffkmp_stream_is_chapter_text(NULL), 0);
     ffkmp_fmt_free_output(&ctx);
 }
 
@@ -245,6 +269,7 @@ int main(void)
     case_a_refused_write_fails_the_operation();
     case_a_header_that_fails_keeps_the_old_file();
     case_what_a_muxer_holds();
+    case_a_chapter_track_is_told_from_telemetry();
 
     return kc_suite_end();
 }

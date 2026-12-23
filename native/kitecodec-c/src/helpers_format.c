@@ -1051,6 +1051,18 @@ KC_API const char *ffkmp_fmt_muxer_name(AVFormatContext *ctx) {
     return ctx && ctx->oformat ? ctx->oformat->name : NULL;
 }
 
+KC_API int ffkmp_fmt_is_nofile(AVFormatContext *ctx) {
+    return ctx && ctx->oformat && (ctx->oformat->flags & AVFMT_NOFILE) ? 1 : 0;
+}
+
+/* mov.c turns the track into data of an unnamed kind and leaves its tag as it was. Telemetry such as
+   gpmd has the same type and codec id, so the tag is what tells them apart. */
+KC_API int ffkmp_stream_is_chapter_text(AVStream *st) {
+    const AVCodecParameters *par = st ? st->codecpar : NULL;
+    return par && par->codec_type == AVMEDIA_TYPE_DATA && par->codec_id == AV_CODEC_ID_BIN_DATA &&
+           (par->codec_tag == MKTAG('t', 'e', 'x', 't') || par->codec_tag == MKTAG('t', 'x', '3', 'g')) ? 1 : 0;
+}
+
 /* Whether the Matroska muxer writes id as a VFW, an ACM or a QuickTime track. It falls back to them
    for a codec without a Matroska name of its own. */
 static int kc_matroska_holds_by_tag(enum AVCodecID id) {

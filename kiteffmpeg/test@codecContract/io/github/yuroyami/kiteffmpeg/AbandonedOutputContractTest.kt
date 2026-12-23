@@ -143,13 +143,30 @@ internal class AbandonedOutputContractTest {
         }
     }
 
-    /** H.264 has no place in WebM, and AAC neither, so the header is what fails. */
+    /** H.264 has no place in WebM, and AAC neither. A stream that is named is not left out (#331). */
     @Test
-    fun aRemuxThatFailsAtItsHeaderKeepsTheOldFile() {
+    fun aRemuxOfStreamsThatDoNotFitKeepsTheOldFile() {
+        val input = input()
+        val every = MediaSource.open(input).use { source -> source.streams.map { it.index } }
         for (extension in listOf("webm", "wav", "flac")) {
             val (output, before) = earlierOutput(extension)
-            assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(input(), output) } }
+            assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(input, output, streamIndices = every) } }
             assertContentEquals(before, readContractBytes(output), extension)
+        }
+    }
+
+    /** A remux asks before it opens the output, so here the output's own header is what fails. */
+    @Test
+    fun aHeaderThatFailsKeepsTheOldFile() {
+        MediaSource.open(input()).use { source ->
+            for (extension in listOf("webm", "wav", "flac")) {
+                val (output, before) = earlierOutput(extension)
+                val sink = MediaSink.open(output)
+                source.streams.forEach { sink.addCopyStream(source, it) }
+                assertFailsWith<FFmpegException> { sink.ensureHeaderWritten() }
+                sink.discard()
+                assertContentEquals(before, readContractBytes(output), extension)
+            }
         }
     }
 

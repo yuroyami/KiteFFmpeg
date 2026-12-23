@@ -50,6 +50,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: an `AsyncMediaRuntime` decodes, paints, copies and frees packets and frames while one of its reads
   waits for bytes (#340). Before, one slow request stopped the picture. A second read, a seek and an
   open still wait. `kite-jspi` and `kite-asyncify` need the module of the same release.
+- `Remuxer.remux` without `streamIndices` copies every stream that the output can hold, and leaves the
+  others out (#331). It failed at the first one that did not fit, such as SubRip subtitles in MP4, a
+  camera's time code track in Matroska, or the text track in which an MP4 repeats its chapters. A
+  stream that `streamIndices` names still fails the call, now before the output is opened, with
+  `FFmpegError.MuxerNotFound` and its index.
 
 ### Fixed
 

@@ -1203,6 +1203,17 @@ KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
  */
 KC_API const char *ffkmp_fmt_muxer_name(kc_fmt_ctx *ctx);
 
+/* 1 when the muxer of ctx opens its files itself, as hls and image2 do, or writes none, as null does.
+ * It writes nothing into a byte sink or a path that somebody else opened for it.
+ */
+KC_API int ffkmp_fmt_is_nofile(kc_fmt_ctx *ctx);
+
+/* 1 when st is the text track in which an MP4 or a MOV file repeats its chapters, which FFmpeg lists
+ * as a data stream. It says nothing about the chapters themselves: a file can have such a track with
+ * no chapters read from it.
+ */
+KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
+
 /* Whether the muxer named format can hold a stream of codec, both by their FFmpeg names: 1, 0 or
  * KC_MUXER_DOES_NOT_SAY. FFmpeg cannot say for some muxers, such as flac and ogg, nor for a codec it
  * does not know. The codec "none", which FFmpeg gives a stream it cannot name, is held by none.

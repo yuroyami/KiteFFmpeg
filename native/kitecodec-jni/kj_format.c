@@ -490,6 +490,18 @@ JNIEXPORT jstring JNICALL kj_fmt_muxer_name(JNIEnv *env, jclass cls, jlong token
     (void)cls; return ctx ? kj_string_new(env, ffkmp_fmt_muxer_name(ctx)) : NULL;
 }
 
+JNIEXPORT jint JNICALL kj_fmt_is_nofile(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls; return ctx ? (jint)ffkmp_fmt_is_nofile(ctx) : 0;
+}
+
+JNIEXPORT jint JNICALL kj_stream_is_chapter_text(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    (void)cls; return stream ? (jint)ffkmp_stream_is_chapter_text(stream) : 0;
+}
+
 JNIEXPORT jint JNICALL kj_muxer_holds(JNIEnv *env, jclass cls, jstring format, jstring codec)
 {
     char *f; char *c; int rc; (void)cls;

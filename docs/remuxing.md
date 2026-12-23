@@ -23,6 +23,7 @@ suspend fun remux(
     startMicros: Long = 0,
     endMicros: Long = Long.MAX_VALUE,
     metadata: Map<String, String> = emptyMap(),
+    onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((packetsWritten: Long) -> Unit)? = null,
 ): Unit
@@ -34,10 +35,11 @@ Two more overloads exist. One adds `inputOptions`, the pre-open options for the 
 |---|---|
 | `input` | Path to the source media file. |
 | `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`). |
-| `streamIndices` | Which input streams to carry over. `null` copies every stream. |
+| `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
 | `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. |
 | `endMicros` | End of the copied range, in microseconds. Defaults to no upper bound. |
 | `metadata` | Container-level metadata to set on the output, for example `mapOf("title" to "Episode 1")`. |
+| `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |
 | `dispatcher` | Where the copy loop runs. `null` runs it on `Dispatchers.IO`, so a call from the main thread does not block it. |
 | `onProgress` | Optional callback invoked with the running count of packets written. |
 
@@ -106,7 +108,29 @@ Because remuxing copies packets rather than encoding frames, progress is reporte
 
 ## Selecting streams
 
-By default every stream is carried over. Pass `streamIndices` to keep only the streams you want, using the indices from [`MediaSource.streams`](decoding.md).
+By default every stream that the output can hold is carried over. The others stay behind, and `onStreamLeftOut` reports each one with the reason:
+
+```kotlin
+Remuxer.remux(
+    input = "movie.mkv",
+    output = "movie.mp4",
+    onStreamLeftOut = { left -> println("stream ${left.stream.index} (${left.stream.codec.name}) stays behind: ${left.reason}") },
+)
+```
+
+These streams stay behind most often:
+
+| Stream | Output that cannot hold it |
+|---|---|
+| SubRip or ASS subtitles, an attached font | MP4, MOV |
+| The time code track of a camera's MOV | MP4, Matroska |
+| Anything but one sound and its cover picture | MP3, FLAC |
+
+The calls come after the copy, before `remux` returns. To know before the copy, ask `FFmpeg.canStore(codec, format)`, for example `FFmpeg.canStore(CodecId("subrip"), "mp4")`. It answers `null` for a container about which FFmpeg does not say, such as Ogg and FLAC. To keep text subtitles in an MP4, convert them with the `subtitleCodec` of [`Transcoder.transcode`](transcoding.md), which can copy the video and the audio beside them.
+
+An MP4 or a MOV file stores its chapters a second time as a text track, which FFmpeg lists as a data stream. That track is not copied and not reported, because the output gets the chapters themselves.
+
+Pass `streamIndices` to choose the streams yourself, using the indices from [`MediaSource.streams`](decoding.md). A stream that you name is never left out: when the output cannot hold it, `remux` fails with `FFmpegError.MuxerNotFound`, which names its index, type and codec, and an older file at the output path stays as it was.
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.MediaSource
@@ -124,7 +148,7 @@ MediaSource.open("input.mkv").use { src ->
 }
 ```
 
-Every entry in `streamIndices` is a `StreamInfo.index` value from the source. Streams you omit are not written to the output. This is how you drop a second audio track, a subtitle stream, or a data stream that the target container will not accept.
+Every entry in `streamIndices` is a `StreamInfo.index` value from the source. Streams you omit are not written to the output. This is how you drop a second audio track or a subtitle stream.
 
 ## Keyframe-snapped trim
 
@@ -211,7 +235,7 @@ try {
 }
 ```
 
-A common cause is a codec the target container does not accept. If `remux` rejects a stream, either drop it with [`streamIndices`](#selecting-streams), choose a container that accepts it, or [transcode](transcoding.md) the stream to a compatible codec.
+A common cause is a codec the target container does not accept. If `remux` rejects a stream that you named, either drop it from [`streamIndices`](#selecting-streams), choose a container that accepts it, or [transcode](transcoding.md) the stream to a compatible codec.
 
 ## See also
 

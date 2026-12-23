@@ -143,6 +143,7 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         kc_stream *stream = ffkmp_fmt_stream(ctx, i);
         if (stream == NULL) abort();
         if (ffkmp_stream_index(stream) != (int)i) abort();
+        total += (size_t)ffkmp_stream_is_chapter_text(stream);
         kc_codec_par *par = ffkmp_stream_codecpar(stream);
         if (par == NULL) abort();
 

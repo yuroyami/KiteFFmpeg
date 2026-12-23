@@ -35,6 +35,7 @@ import ffmpeg.ffkmp_fmt_alloc_output2
 import ffmpeg.ffkmp_fmt_avoid_negative_ts
 import ffmpeg.ffkmp_fmt_free_output
 import ffmpeg.ffkmp_fmt_free_output_io
+import ffmpeg.ffkmp_fmt_is_nofile
 import ffmpeg.ffkmp_fmt_muxer_name
 import ffmpeg.ffkmp_fmt_new_stream
 import ffmpeg.ffkmp_fmt_set_metadata
@@ -50,6 +51,7 @@ import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_stream_copy_identity
 import ffmpeg.ffkmp_stream_index
+import ffmpeg.ffkmp_stream_is_chapter_text
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
 import ffmpeg.ffkmp_stream_set_sample_aspect_ratio
 import ffmpeg.ffkmp_stream_set_time_base
@@ -111,6 +113,7 @@ private class NativeMuxer(
     )
 
     override val name: String get() = ffkmp_fmt_muxer_name(ctx)?.toKString().orEmpty()
+    override val opensItsFiles: Boolean get() = ffkmp_fmt_is_nofile(ctx) == 1
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
@@ -254,6 +257,8 @@ internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (Sourc
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
 
 internal actual val MediaSource.path: String? get() = inputPath
+
+internal actual val SourceStream.isChapterText: Boolean get() = ffkmp_stream_is_chapter_text(stream) == 1
 
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int =
     ffkmp_muxer_holds(format.forCArgument(), codec.name.forCArgument())

@@ -6,6 +6,7 @@ ffkmp_fmt_avoid_negative_ts only the muxer side uses it
 ffkmp_fmt_cut the state of the reader, not data from the file
 ffkmp_fmt_interrupt the state of the reader, not data from the file
 ffkmp_fmt_io_open only the muxer side uses it
+ffkmp_fmt_is_nofile only the muxer side uses it
 ffkmp_fmt_muxer_name only the muxer side uses it
 ffkmp_fmt_new_stream only the muxer side uses it
 ffkmp_fmt_output_io_opaque only the muxer side uses it

@@ -56,7 +56,7 @@ public actual object FFmpeg {
     @Throws(FFmpegException::class)
     public actual fun canStore(codec: CodecId, format: String): Boolean? {
         requireCompatibleFFmpeg()
-        throw UnsupportedOperationException("FFmpeg.canStore is declared and not implemented yet")
+        return muxerHolds(format, codec)
     }
 
     public actual fun components(kind: FFmpegComponent): List<String> {

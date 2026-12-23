@@ -149,6 +149,8 @@ internal object Internals {
     private external fun nativeFmtNewStream(format: Long, codec: Long): Long
     private external fun nativeFmtAvoidNegativeTs(token: Long)
     private external fun nativeFmtMuxerName(token: Long): String?
+    private external fun nativeFmtIsNofile(token: Long): Int
+    private external fun nativeStreamIsChapterText(token: Long): Int
     private external fun nativeMuxerHolds(format: String, codec: String): Int
     private external fun nativeFmtWriteHeader(token: Long): Int
     private external fun nativeFmtWriteFrame(token: Long, packet: Long): Int
@@ -568,6 +570,8 @@ internal object Internals {
     internal fun fmtNewStream(format: Long, codec: Long = 0) = token("output stream allocation") { nativeFmtNewStream(format, codec) }
     internal fun fmtAvoidNegativeTs(token: Long) = checked { nativeFmtAvoidNegativeTs(token) }
     internal fun fmtMuxerName(token: Long): String? = checked { nativeFmtMuxerName(token) }
+    internal fun fmtIsNofile(token: Long): Boolean = checked { nativeFmtIsNofile(token) } == 1
+    internal fun streamIsChapterText(token: Long): Boolean = checked { nativeStreamIsChapterText(token) } == 1
     internal fun muxerHolds(format: String, codec: String): Int =
         checked { nativeMuxerHolds(format.forCArgument(), codec.forCArgument()) }
     internal fun fmtWriteHeader(token: Long) = checked { nativeFmtWriteHeader(token) }
