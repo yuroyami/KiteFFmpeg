@@ -29,10 +29,10 @@ internal fun ImageOptions.job(): ImageJob {
 /** Refuses a frame that holds no picture, which every backend checks in the same words. */
 internal fun requireImageFrame(type: MediaType, width: Int, height: Int, format: Int) {
     if (type != MediaType.Video) {
-        throw FFmpegException(FFmpegError.Internal("encodeImage works on video frames, this is a $type frame"))
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "encodeImage works on video frames, this is a $type frame"))
     }
     if (width <= 0 || height <= 0 || format < 0) {
-        throw FFmpegException(FFmpegError.Internal("Frame carries no image data"))
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "Frame carries no image data"))
     }
 }
 

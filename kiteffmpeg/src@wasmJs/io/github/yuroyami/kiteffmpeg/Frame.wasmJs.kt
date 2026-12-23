@@ -351,7 +351,7 @@ public actual class Frame internal constructor(
             }
             val m = requireModule()
             val format = pixelFormatId(m, pixelFormat)
-            if (format < 0) throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
+            if (format < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown pixel format '${pixelFormat.name}'"))
             return author(
                 m, bytes, ptsMicros, MediaType.Video,
                 "need packed ${pixelFormat.name} planes for ${width}x$height",
@@ -385,7 +385,7 @@ public actual class Frame internal constructor(
             }
             val m = requireModule()
             val format = sampleFormatId(m, sampleFormat)
-            if (format < 0) throw FFmpegException(FFmpegError.Internal("Unknown sample format '${sampleFormat.name}'"))
+            if (format < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown sample format '${sampleFormat.name}'"))
             return author(
                 m, bytes, ptsMicros, MediaType.Audio,
                 "need $sampleCount ${sampleFormat.name} samples x $channels ch",

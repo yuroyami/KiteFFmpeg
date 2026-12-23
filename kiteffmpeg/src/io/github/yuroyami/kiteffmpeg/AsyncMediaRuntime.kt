@@ -259,11 +259,15 @@ public class AsyncMediaSource internal constructor(
      * The first frame of [stream], or of the primary video stream, whose time reaches [atMicros].
      * The caller owns the frame and closes it. A stream that cannot seek by time, such as raw
      * H.264, goes back to its first byte and decodes forward, as [MediaSource.extractFrame] does.
+     *
+     * @throws FFmpegException with [FFmpegError.StreamNotFound] when the media has no video stream,
+     *   with [FFmpegError.EndOfFile] when [atMicros] is after the last picture, and when the seek or
+     *   the decode fails
      */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): AsyncFrame {
         val target = stream ?: info.primaryVideo
-            ?: throw FFmpegException(FFmpegError.Internal("this media has no video stream to extract from"))
+            ?: throw noPictureStream()
         val startTimeMicros = info.startTimeMicros
         // A seek lands on a keyframe at or before its target. With only the target on, the C seek
         // checks that landing for a picture stream, so the walk starts there (#252).
@@ -309,7 +313,7 @@ public class AsyncMediaSource internal constructor(
             }
             while (!liveDecoder.send(null)) next()?.let { return it }
             next()?.let { return it }
-            throw FFmpegException(FFmpegError.Internal("no frame at ${atMicros}us (beyond the end of the stream?)"))
+            throw noFrameAt(atMicros)
         } finally {
             withContext(NonCancellable) {
                 try {

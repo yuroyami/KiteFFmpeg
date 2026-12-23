@@ -354,6 +354,49 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** Each of these is a fact about the file or a mistake of the caller, so none is [FFmpegError.Internal] (#464). */
+    @Test
+    fun mediaWithNoPictureHasNoStreamToExtractFrom() = contract {
+        open(FixtureBytes(silentWav())).use { source ->
+            val once = assertFailsWith<FFmpegException> { source.extractFrame(0) }
+            assertIs<FFmpegError.StreamNotFound>(once.error, once.toString())
+            val many = assertFailsWith<FFmpegException> { source.openFrameExtractor() }
+            assertIs<FFmpegError.StreamNotFound>(many.error, many.toString())
+        }
+    }
+
+    @Test
+    fun aTimeAfterTheLastPictureIsTheEndOfTheFile() = contract {
+        open().use { source ->
+            val once = assertFailsWith<FFmpegException> { source.extractFrame(10_000_000) }
+            assertIs<FFmpegError.EndOfFile>(once.error, once.toString())
+            source.openFrameExtractor().use { extractor ->
+                val many = assertFailsWith<FFmpegException> { extractor.extract(10_000_000) }
+                assertIs<FFmpegError.EndOfFile>(many.error, many.toString())
+                extractor.extract(0).close()
+            }
+        }
+    }
+
+    @Test
+    fun aFrameOfAnUnknownFormatIsRefusedAsAnArgument() = contract {
+        val picture = assertFailsWith<FFmpegException> { Frame.ofVideo(ByteArray(64), 4, 4, PixelFormat("nosuch"), ptsMicros = 0) }
+        assertIs<FFmpegError.InvalidArgument>(picture.error, picture.toString())
+        assertTrue("nosuch" in picture.message, picture.message)
+        val sound = assertFailsWith<FFmpegException> { Frame.ofAudio(ByteArray(64), 4, 48_000, 1, SampleFormat("nosuch"), ptsMicros = 0) }
+        assertIs<FFmpegError.InvalidArgument>(sound.error, sound.toString())
+        assertTrue("nosuch" in sound.message, sound.message)
+    }
+
+    /** A tenth of a second of silence, mono and 8 kHz, in WAV. */
+    private fun silentWav(): ByteArray {
+        fun le(value: Int, bytes: Int) = ByteArray(bytes) { (value shr (8 * it)).toByte() }
+        val size = 1_600
+        return "RIFF".encodeToByteArray() + le(36 + size, 4) + "WAVEfmt ".encodeToByteArray() + le(16, 4) +
+            le(1, 2) + le(1, 2) + le(8_000, 4) + le(16_000, 4) + le(2, 2) + le(16, 2) +
+            "data".encodeToByteArray() + le(size, 4) + ByteArray(size)
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {

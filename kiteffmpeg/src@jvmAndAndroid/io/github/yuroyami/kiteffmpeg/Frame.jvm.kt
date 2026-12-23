@@ -217,7 +217,7 @@ public actual class Frame internal constructor(
             require(width > 0 && height > 0) { "Invalid dimensions ${width}x$height" }
             val format = pixelFormatToAv(pixelFormat)
             if (format < 0) {
-                throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
+                throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown pixel format '${pixelFormat.name}'"))
             }
             val tooShort = "frame_fill_video (need packed ${pixelFormat.name} planes for ${width}x$height)"
             // Before the picture is allocated. A size that FFmpeg cannot count fails in the allocation.
@@ -254,7 +254,7 @@ public actual class Frame internal constructor(
             require(channels in 1..8) { "channels must be 1..8 (got $channels)" }
             val format = sampleFormatToAv(sampleFormat)
             if (format < 0) {
-                throw FFmpegException(FFmpegError.Internal("Unknown sample format '${sampleFormat.name}'"))
+                throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown sample format '${sampleFormat.name}'"))
             }
             val token = Internals.frameAlloc()
             try {

@@ -57,3 +57,11 @@ internal fun untimedFrameMicros(index: Int, frameRate: Rational?): Long? {
     val rate = frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: return null
     return index * 1_000_000L * rate.den / rate.num
 }
+
+/** The error of every way to extract a picture from media that has none (#464). */
+internal fun noPictureStream(): FFmpegException =
+    FFmpegException(FFmpegError.StreamNotFound(0, "This media has no video stream to extract a frame from"))
+
+/** The error of every way to extract a frame when the media ends before [atMicros] (#464). */
+internal fun noFrameAt(atMicros: Long): FFmpegException =
+    FFmpegException(FFmpegError.EndOfFile(0, "No frame at ${atMicros}µs or after it: the stream ends before"))

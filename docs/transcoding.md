@@ -553,13 +553,14 @@ try {
         is FFmpegError.FileNotFound    -> println("input does not exist")
         is FFmpegError.EncoderNotFound -> println("this FFmpeg build lacks the encoder")
         is FFmpegError.InvalidData     -> println("corrupt or unrecognized input")
+        is FFmpegError.StreamNotFound  -> println("the input lacks a stream that was asked for")
         is FFmpegError.Internal        -> println("internal invariant: ${err.message}")
         else                           -> println("libav failed: ${err.message} (code ${err.code})")
     }
 }
 ```
 
-`FFmpegError` is a sealed hierarchy of semantic categories mapped from the raw `AVERROR_*` codes: `FileNotFound`, `PermissionDenied`, `InvalidData`, `EncoderNotFound`, `DecoderNotFound`, `MuxerNotFound`, `FilterNotFound`, and more. Anything unmapped arrives as `FFmpegError.AvError`, and every subclass keeps the raw code in `code`. `FFmpegError.Internal` signals a library-side invariant failure. Asking for a `spec` when the input has no video stream throws. A missing audio stream with `audioSpec` set is tolerated, and the output is video-only.
+`FFmpegError` is a sealed hierarchy of semantic categories mapped from the raw `AVERROR_*` codes: `FileNotFound`, `PermissionDenied`, `InvalidData`, `EncoderNotFound`, `DecoderNotFound`, `MuxerNotFound`, `FilterNotFound`, and more. Anything unmapped arrives as `FFmpegError.AvError`, and every subclass keeps the raw code in `code`. `FFmpegError.Internal` signals a library-side invariant failure. Asking for a `spec` when the input has no video stream throws `FFmpegError.StreamNotFound`, as an audio file does here. A missing audio stream with `audioSpec` set is tolerated, and the output is video-only.
 
 ## Complete example
 

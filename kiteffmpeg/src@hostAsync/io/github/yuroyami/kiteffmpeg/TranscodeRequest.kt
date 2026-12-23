@@ -54,12 +54,12 @@ internal class TranscodeStreams(
             val picked = if (indices == null) chosen(source, request) else named(namedStreams(source, indices, inputName), request)
             if (request.wantsVideo && picked.video == null) {
                 val missing = if (indices == null) "No video stream in $inputName" else "streamIndices names no video stream of $inputName"
-                throw FFmpegException(FFmpegError.Internal("$missing (use spec = null for audio-only)"))
+                throw FFmpegException(FFmpegError.StreamNotFound(0, "$missing (use spec = null for audio-only)"))
             }
             // Subtitles count: subtitleCopy on its own, which extracts the subtitles from a film, is
             // a perfectly good output.
             if (picked.video == null && picked.audio.isEmpty() && picked.subtitles.isEmpty() && picked.copied.isEmpty()) {
-                throw FFmpegException(FFmpegError.Internal("Input has none of the requested streams"))
+                throw FFmpegException(FFmpegError.StreamNotFound(0, "Input has none of the requested streams"))
             }
             return picked
         }

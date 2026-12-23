@@ -382,7 +382,7 @@ public actual class Frame internal constructor(
                 "bytes is empty; a ${width}x$height ${pixelFormat.name} frame needs its packed planes"
             }
             val fmt = pixelFormatToAv(pixelFormat)
-            if (fmt < 0) throw FFmpegException(FFmpegError.Internal("Unknown pixel format '${pixelFormat.name}'"))
+            if (fmt < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown pixel format '${pixelFormat.name}'"))
             val raw = ffkmp_frame_alloc()
                 ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
             try {
@@ -428,7 +428,7 @@ public actual class Frame internal constructor(
                 "bytes is empty; $sampleCount ${sampleFormat.name} samples x $channels channels were promised"
             }
             val fmt = sampleFormatToAv(sampleFormat)
-            if (fmt < 0) throw FFmpegException(FFmpegError.Internal("Unknown sample format '${sampleFormat.name}'"))
+            if (fmt < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown sample format '${sampleFormat.name}'"))
             val raw = ffkmp_frame_alloc()
                 ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
             try {

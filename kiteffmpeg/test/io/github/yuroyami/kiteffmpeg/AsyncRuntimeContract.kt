@@ -422,6 +422,14 @@ abstract class AsyncRuntimeContract {
     }
 
     @Test
+    fun aTimeAfterTheLastPictureIsTheEndOfTheFile() = eachRuntime { name, runtime ->
+        runtime.open(AsyncBytes(DecodeContractMedia.bytes)).useAsync { source ->
+            val failure = assertFailsWith<FFmpegException>(name) { source.extractFrame(10_000_000) }
+            assertIs<FFmpegError.EndOfFile>(failure.error, "$name: $failure")
+        }
+    }
+
+    @Test
     fun aSeekLandsWhereTheSynchronousSeekLands() = eachRuntime { name, runtime ->
         val all = syncPacketFacts(clip)
         val expected = syncPacketFacts(clip, seekMicros = 300_000)

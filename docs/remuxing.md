@@ -229,6 +229,7 @@ Failures surface as `FFmpegException`, carrying an `FFmpegError`:
 
 - Semantic subclasses (`FFmpegError.FileNotFound`, `FFmpegError.MuxerNotFound`, `FFmpegError.InvalidData`, and more) classify the common `AVERROR_*` codes. `MuxerNotFound` means the build has no muxer for the output format or extension asked for, which `MediaSink.open` reports, or that the chosen container cannot hold one of the streams' codecs, which the first write reports when it writes the header. Its message names the stream and its codec wherever FFmpeg can tell which one it is. An input that cannot be opened is `FileNotFound` or `InvalidData`. A container that has to seek back to finish its header, written to a `MediaByteSink` that cannot seek, is `InvalidArgument` with a message that names `movflags`.
 - `FFmpegError.AvError` carries any code without a dedicated category.
+- `FFmpegError.StreamNotFound` means that no stream has a requested index, or that the input has no stream to copy.
 - `FFmpegError.Internal` signals a library-side invariant failure.
 
 ```kotlin

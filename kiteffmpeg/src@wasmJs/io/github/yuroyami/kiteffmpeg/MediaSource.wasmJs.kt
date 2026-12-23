@@ -453,7 +453,7 @@ public actual class MediaSource internal constructor(
     @OptIn(KiteFFmpegLowLevelApi::class)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame {
         val target = stream ?: primaryVideo
-            ?: throw FFmpegException(FFmpegError.Internal("this media has no video stream to extract from"))
+            ?: throw noPictureStream()
         // Back off to a safe earlier point and decode forward. A seek lands on a keyframe at or
         // before the target, so the first frame that comes out of it is the KEYFRAME, not the frame
         // asked for: returning it answered a sparse-keyframe file with a picture seconds early.
@@ -510,9 +510,7 @@ public actual class MediaSource internal constructor(
             }
             while (!liveDecoder.send(null)) next()?.let { return it }
             next()?.let { return it }
-            throw FFmpegException(
-                FFmpegError.Internal("no frame at ${atMicros}us (beyond the end of the stream?)"),
-            )
+            throw noFrameAt(atMicros)
         } finally {
             reader?.close()
             decoder?.close()

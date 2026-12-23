@@ -81,8 +81,8 @@ public class FrameExtractor internal constructor(
      *
      * @param atMicros where to read, relative to the start of the content
      * @return an owned frame: hold it as long as you like, then close it
-     * @throws FFmpegException when the seek or the decode fails, or when no frame reaches
-     *   [atMicros]. A stream that cannot seek by time goes back to its first byte, as
+     * @throws FFmpegException when the seek or the decode fails, or with [FFmpegError.EndOfFile]
+     *   when [atMicros] is after the last picture. A stream that cannot seek by time goes back to its first byte, as
      *   [MediaSource.extractFrame] does, and one that cannot go back either fails with
      *   [FFmpegError.Unsupported].
      */
@@ -136,7 +136,7 @@ public class FrameExtractor internal constructor(
             if (eventsWait(busySince)) return null
             if (decoder.isDrained) {
                 lastMicros = null
-                throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}µs (beyond end of stream?)"))
+                throw noFrameAt(atMicros)
             }
             if (draining) {
                 decoder.send(null)
@@ -221,14 +221,15 @@ public class FrameExtractor internal constructor(
 /**
  * Opens a [FrameExtractor] for [stream], by default the primary video stream.
  *
- * @throws FFmpegException when the source has no such stream or its decoder cannot open
+ * @throws FFmpegException with [FFmpegError.StreamNotFound] when the source has no video stream, and
+ *   when the decoder cannot open
  * @throws IllegalStateException when a packet reader or a decode flow is open on this source
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 @Throws(FFmpegException::class)
 public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtractor {
     val target = stream ?: primaryVideo
-        ?: throw FFmpegException(FFmpegError.Internal("No video stream to extract a frame from"))
+        ?: throw noPictureStream()
     val reader = openPacketReader(listOf(target))
     try {
         return FrameExtractor(this, target, reader, openDecoder(target))

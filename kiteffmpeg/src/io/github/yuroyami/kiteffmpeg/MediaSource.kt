@@ -255,6 +255,8 @@ public expect class MediaSource : AutoCloseable {
      *   that carries no time by its place and the stream's frame rate; one that cannot go back
      *   either, such as a pipe, fails with [FFmpegError.Unsupported] (#253). After a seek by
      *   time, the first frame that carries no time is the answer. Every backend follows this rule.
+     *   Media with no video stream fails with [FFmpegError.StreamNotFound], and a time after the
+     *   last picture with [FFmpegError.EndOfFile].
      */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): Frame

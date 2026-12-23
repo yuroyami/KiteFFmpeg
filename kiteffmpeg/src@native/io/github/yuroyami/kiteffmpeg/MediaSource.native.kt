@@ -640,7 +640,7 @@ public actual class MediaSource internal constructor(
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame {
         val target = stream ?: primaryVideo
-            ?: throw FFmpegException(FFmpegError.Internal("No video stream to extract a frame from"))
+            ?: throw noPictureStream()
         // [atMicros] is media-relative; the seek and toRelativeMicros both apply the container's
         // start offset, so the comparison below stays in one consistent timeline. The seek backs
         // off as seekForDecode does, because the loop below decodes forward to the target and a
@@ -677,7 +677,7 @@ public actual class MediaSource internal constructor(
             timesFrames = false,
         )
         return result
-            ?: throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}µs (beyond end of stream?)"))
+            ?: throw noFrameAt(atMicros)
     }
 
     /**

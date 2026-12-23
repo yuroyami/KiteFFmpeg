@@ -97,6 +97,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   platform (#400). A forward seek with no keyframe after its target and a seek by time in raw H.264
   threw `PermissionDenied` with "Operation not permitted", and `AvError` on the web. The `code` is no
   longer -1. Code that compares it with -1 has to match the new type.
+- **Breaking:** failures that belong to the caller or to the file no longer arrive as
+  `FFmpegError.Internal` (#464). Input without a requested stream or stream index is
+  `StreamNotFound` in `transcode`, `remux`, `extractFrame` and `openFrameExtractor`. A time after the
+  last picture is `EndOfFile`. `encodeImage` of a frame that holds sound, and an unknown format name
+  in `Frame.ofVideo` and `Frame.ofAudio`, are `InvalidArgument`. Code that matches `Internal` for one
+  of these has to match the new type.
 
 ### Fixed
 

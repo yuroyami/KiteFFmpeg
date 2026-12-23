@@ -418,7 +418,7 @@ public actual class MediaSource internal constructor(
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame {
         val target = stream ?: primaryVideo
-            ?: throw FFmpegException(FFmpegError.Internal("No video stream to extract a frame from"))
+            ?: throw noPictureStream()
         val seek = seekResult((atMicros - decodeSeekBackoffMicros(streams, target)).coerceAtLeast(0L))
         // A stream that cannot seek by time goes back to its first byte and decodes forward (#253).
         val fromStart = seek == FFmpegError.KC_SEEK_REFUSED
@@ -451,7 +451,7 @@ public actual class MediaSource internal constructor(
             timesFrames = false,
         )
         return result
-            ?: throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}us (beyond end of stream?)"))
+            ?: throw noFrameAt(atMicros)
     }
 
     @KiteFFmpegLowLevelApi
