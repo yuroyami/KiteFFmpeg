@@ -183,7 +183,9 @@ public expect class MediaSink : AutoCloseable {
     /** Opens sinks. */
     public companion object {
         /**
-         * Open a sink writing to [path].
+         * Open a sink writing to [path]. Hand over a path and not a `file:` address, and put `./` before a
+         * relative name that holds a colon, as for [MediaSource.open]. A `file:` address with `%20` makes a
+         * file with `%20` in its name.
          *
          * An MPEG-TS leaves 0.7 s between its clock and its decode times, so a receiver has each picture in
          * time. The option `max_delay` sets another delay, in microseconds.

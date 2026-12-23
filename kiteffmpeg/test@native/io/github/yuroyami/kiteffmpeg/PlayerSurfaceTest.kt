@@ -6,6 +6,8 @@ import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_set_dts
 import ffmpeg.ffkmp_packet_set_pts
+import kotlinx.cinterop.get
+import kotlinx.cinterop.plus
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.map
@@ -18,6 +20,7 @@ import platform.posix.getenv
 import platform.posix.remove
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -413,6 +416,30 @@ class PlayerSurfaceTest {
                 assertEquals(listOf(64, 32, 32), heights)
                 assertTrue(strides.all { it >= 32 }, "implausible row pitches: $strides")
             }
+        }
+    }
+
+    /** `vflip` hands on the same memory from its last row up, so every row pitch is negative (#501). */
+    @Test
+    fun withPlanesReadsAFlippedPictureFromItsTopRowWithTheSignOfThePitch() {
+        val micros = Rational(1, 1_000_000)
+        FilterGraph.buildVideo("vflip", 64, 48, PixelFormat.Yuv420p, micros, Rational(25, 1)).use { graph ->
+            var seen = 0
+            graph.feedInput(0, Frame.ofVideo(yuvFrame(64, 48, 0), 64, 48, PixelFormat.Yuv420p, ptsMicros = 0)) { frame ->
+                val widths = listOf(64, 32, 32)
+                val rows = frame.withPlanes { planes, strides, heights ->
+                    assertTrue(strides.all { it < 0 }, "this picture is not bottom up, so the test shows nothing: $strides")
+                    planes.indices.flatMap { plane ->
+                        (0 until heights[plane]).flatMap { y ->
+                            val row = (planes[plane] + (y * strides[plane]).toLong())!!
+                            List(widths[plane]) { x -> row[x].toByte() }
+                        }
+                    }
+                }
+                assertContentEquals(frame.copyPlanesToByteArray(), rows.toByteArray())
+                seen++
+            }
+            assertEquals(1, seen)
         }
     }
 

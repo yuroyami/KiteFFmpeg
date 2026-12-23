@@ -829,6 +829,13 @@ internal fun openAv1Route(
  * produces an image that skews diagonally, which is the most common first bug in every new video
  * pipeline. The pitch is given here rather than left to be computed for exactly that reason.
  *
+ * The row pitch can be negative. A bottom-up AVI and the `vflip` filter give a picture whose top row is the
+ * last one in memory. The pointer of a plane is always its top row, and row `y` starts at
+ * `pointer + y * stride` with the sign kept. So do not take `stride * height` for the size of a plane.
+ *
+ * A `pal8` picture has one plane here, the indices. Its colours are not in it: send the frame through a graph
+ * with `format=rgba`, or use [Frame.copyPictureInto] or [Frame.copyPlanesToByteArray], which adds them at the end.
+ *
  * The alternative is [Frame.copyPlanesToByteArray], which is correct and costs a full copy of the
  * frame: 3.11 MB for 1080p and 24.9 MB for 4K 10-bit, so between 187 MB/s and 1.5 GB/s at 60 frames
  * a second, plus one allocation per frame. That is right for a thumbnail and unusable for playback.

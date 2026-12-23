@@ -815,8 +815,8 @@ public actual class MediaSource internal constructor(
     }
 
     /**
-     * Canonicalizes a caller-supplied [StreamInfo] against this source's own table. StreamInfo is
-     * a public data class and therefore forgeable: stream zero of another source has a valid index
+     * Canonicalizes a caller-supplied [StreamInfo] against this source's own table. StreamInfo has
+     * a public constructor and is therefore forgeable: stream zero of another source has a valid index
      * here but foreign timing and type metadata, and accepting it would interpret this source's
      * packets with another file's time base. Structural equality against an entry this source
      * itself published is the check, the stream's entry now or one it replaced (#151).
@@ -1002,12 +1002,6 @@ public actual class MediaSource internal constructor(
             options: Map<String, String>,
             interrupt: OpenInterrupt?,
         ): MediaSource = open(io, options, interrupt, url = null, mimeType = null, nestedOpener = null)
-
-        /**
-         * How far before the requested time [seekForDecode] aims. Must comfortably exceed one GOP:
-         * broadcast MPEG-TS typically uses 0.5 to 2 s, and file-based content rarely exceeds 10s. The
-         * only cost of overshooting backwards is decoding frames that are then discarded.
-         */
     }
 }
 

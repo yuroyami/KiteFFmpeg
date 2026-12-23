@@ -113,7 +113,7 @@ internal class StreamTable(
 
     /**
      * Whether [info] names a stream of this source: it is the stream's entry, or one that entry
-     * replaced. [StreamInfo] is a public data class and can be forged, and a forged entry with a valid
+     * replaced. [StreamInfo] has a public constructor and can be forged, and a forged entry with a valid
      * index here would read this source's packets with another source's time base.
      */
     fun owns(info: StreamInfo): Boolean =

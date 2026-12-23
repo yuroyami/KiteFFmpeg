@@ -63,7 +63,10 @@ live on, and you close each of them. While a decode flow is collecting, `close()
 `IllegalStateException` and frees nothing: cancel the collection first.
 
 !!! note
-    Opening a file does not start decoding. It only reads the container header. Decoding happens lazily when you collect one of the frame flows below.
+    An open reads the header and a first part of the streams, and it can decode a few packets to learn what the header does not say. On a network that can take seconds. The decode of the media starts when you collect one of the frame flows below.
+
+!!! warning "File names that FFmpeg reads as an address"
+    Pass a path and not a `file:` address: FFmpeg does not decode `%20`. Put `./` before a relative name that holds a colon, such as `./cam-10:30:00.mp4`. Otherwise FFmpeg takes `cam-10` for a protocol.
 
 ## Opening a live network stream
 
@@ -93,7 +96,8 @@ val camera = MediaSource.open(
 
 A wider protocol list does not widen what a playlist reaches. Without a nested opener, FFmpeg's HLS
 reader opens only `file`, `http` and `data` addresses, whatever else the build carries, and an
-input opened from a file reaches only the three protocols above. Any other open that must reach no
+input opened from a file reaches only the three protocols above. A `MediaByteSource` without a nested
+opener reaches `data` addresses alone, unless `protocolWhitelist` names more. Any other open that must reach no
 further than it needs can say so with `protocolWhitelist`, which holds every nested open to the same
 list.
 

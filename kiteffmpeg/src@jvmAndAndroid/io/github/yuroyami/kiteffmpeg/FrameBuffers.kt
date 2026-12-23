@@ -65,6 +65,8 @@ public fun Packet.copyInto(destination: ByteBuffer): Int = locked { open ->
  * process, and nothing can detect it. The frame's lock is held for the whole call, so a [Frame.close] on another
  * thread waits, and [block] must not wait for that thread. Use [copyPlanesInto] unless the copy is too slow.
  *
+ * A `pal8` picture has one plane here, the indices, without its colours. [Frame.copyPictureInto] applies them.
+ *
  * @throws IllegalStateException when the frame is not a video frame, or lives in hardware memory
  * @throws FFmpegException with [FFmpegError.Unsupported] when the rows of the picture lie bottom up in memory
  */

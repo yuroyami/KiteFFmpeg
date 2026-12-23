@@ -17,14 +17,14 @@ It is not fine to share one object between concurrently running coroutines.
 
 ## Stopping a blocked open, read or seek
 
-Two members exist to be called from another thread while the work they stop is blocked.
+Everything here is safe to call from another thread while the work that it stops is blocked. The [API reference of `MediaSource`](https://yuroyami.github.io/KiteFFmpeg/api/) has the rules for its members in one place.
 
-- `MediaSource.interrupt()` is the one member of a source callable while a read, seek or decode is blocked on it. The blocked call returns with `FFmpegError.Interrupted` at FFmpeg's next check, and every later call on the source fails the same way. It is one-way, and `close` stays required. A `MediaByteSource` hears it through its `cancelRead()`, and a `MediaByteOpener` that is opening an address through its `cancelOpen()`, so a wait in your own code ends too. After `close` it does nothing.
+- `MediaSource.interrupt()` ends a source for good. The blocked call returns with `FFmpegError.Interrupted` at FFmpeg's next check, and every later call on the source fails the same way. It is one-way, and `close` stays required. A `MediaByteSource` hears it through its `cancelRead()`, and a `MediaByteOpener` that is opening an address through its `cancelOpen()`, so a wait in your own code ends too. After `close` it does nothing.
 - `MediaSource.cancelRead()` cuts a read or seek short without ending the source, so a player can seek during a slow network read. [Cancelling a read](read-cancel.md) has the contract.
 - `OpenInterrupt` reaches an open that has not returned a source yet, for example on a server that accepts the connection and then sends nothing. Create one before the open, pass it to `MediaSource.open`, and call its `interrupt()` from any thread. The source the open returns keeps the same request, so a later interrupt stops its reads too.
 - `MediaSource.openIn { }` and `MediaSource.probeIn { }` do that for a coroutine: the open runs off your thread, and a cancel of the coroutine stops it. [Opening from a coroutine](decoding.md#opening-from-a-coroutine) has an example.
 
-FFmpeg looks for either request inside its network protocols and during stream discovery, and this library looks between the reads of a `MediaByteSource`. A wait inside a caller's own `MediaByteSource.read` finishes before the request is seen. On the web nothing runs while an open runs, so the request is seen only before and after it.
+FFmpeg looks for either request inside its network protocols and during stream discovery, and this library looks between the reads of a `MediaByteSource`. A wait inside your own `MediaByteSource.read` ends when your `cancelRead()` ends it. Without a `cancelRead()` of your own, the read finishes before the request is seen. On the web nothing runs while an open runs, so the request is seen only before and after it.
 
 ## MediaSource: one coroutine context
 

@@ -10,9 +10,9 @@ package io.github.yuroyami.kiteffmpeg
  * stream tagged at the wrong rate. The result is a surface of the wrong size or a device opened for
  * a rate nothing will feed it, with nothing anywhere saying why.
  *
- * This library has no logger and no warning callback, on purpose. What it has is values read off
- * the object afterwards, which is how `corruptDataSkipped` and `unusedOpenOptions` already report,
- * and this joins them as [MediaSource.streamDivergences].
+ * [MediaSource.streamDivergences] lists what the decoders have found so far. It is no log line: like
+ * [MediaSource.corruptDataSkipped] and [MediaSource.unusedOpenOptions], it is a value to read when you
+ * want to know.
  *
  * Not an error. The file plays; the numbers to trust are the decoded ones.
  */

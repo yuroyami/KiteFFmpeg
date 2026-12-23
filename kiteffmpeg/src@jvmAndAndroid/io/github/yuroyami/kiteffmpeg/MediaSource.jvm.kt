@@ -558,8 +558,8 @@ public actual class MediaSource internal constructor(
     }
 
     /**
-     * Canonicalizes a caller-supplied [StreamInfo] against this source's own table; StreamInfo is
-     * a public data class and therefore forgeable. Same rule as native, including the entries a
+     * Canonicalizes a caller-supplied [StreamInfo] against this source's own table; StreamInfo has
+     * a public constructor and is therefore forgeable. Same rule as native, including the entries a
      * later reading replaced (#151).
      */
     private fun requireOwnStream(supplied: StreamInfo) = table.requireOwn(supplied)

@@ -6,8 +6,18 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * An opened input: a local file or a URL. It owns the container cursor and per-stream resources,
- * and closing it releases them all. Confine it to one coroutine context, because the underlying
- * media objects are not safe to call concurrently.
+ * and closing it releases them all.
+ *
+ * **Threads.** Confine a source to one coroutine context, because the underlying media objects are not
+ * safe to call concurrently. Four members are safe from any thread at any time, also while another
+ * thread is blocked in a read, a seek or a decode of this source:
+ *
+ * - [interrupt] stops the source for good.
+ * - [cancelRead] stops the read or the seek in flight, and the source reads again after a seek when
+ *   [recoversFromCancel] is true.
+ * - [readState] and [recoversFromCancel] tell which of the two holds.
+ *
+ * None of them waits for the blocked call. After [close], [interrupt] and [cancelRead] do nothing.
  */
 public expect class MediaSource : AutoCloseable {
 
@@ -467,9 +477,8 @@ public expect class MediaSource : AutoCloseable {
      * resuming into freed state is the bug this exists to prevent. [close] stays both legal and
      * required.
      *
-     * This is the ONE member callable from another thread while a read, seek or decode is blocked
-     * on this source, and it is safe at any time: a [close] waits for an interrupt in progress,
-     * and an interrupt after close does nothing.
+     * Safe from any thread at any time, as the class says. A [close] waits for an interrupt in
+     * progress.
      *
      * A source opened over a [MediaByteSource] also calls [MediaByteSource.cancelRead] on the
      * calling thread, and [MediaByteOpener.cancelOpen] while its opener runs, so that a wait in the
@@ -483,7 +492,7 @@ public expect class MediaSource : AutoCloseable {
     /**
      * Whether reads can go on: [ReadState.Ready], [ReadState.NeedsSeek] after a [cancelRead] of a
      * source that [recoversFromCancel], or [ReadState.Stopped] after [interrupt] or a [cancelRead]
-     * of a source that does not. Safe from any thread, like [interrupt].
+     * of a source that does not. Safe from any thread.
      */
     public val readState: ReadState
 
@@ -544,6 +553,14 @@ public expect class MediaSource : AutoCloseable {
          * This is a blocking call. Network URLs perform I/O inside the native open, so call it
          * from a background dispatcher (`Dispatchers.IO` or your media dispatcher). Never call it
          * on the UI thread.
+         *
+         * Two kinds of file name need care, because FFmpeg reads [path] as an address when it can:
+         *
+         * - Hand over a path and not a `file:` address. FFmpeg does not decode `%20`, so the address
+         *   `file:///videos/My%20Video.mp4` names a file that does not exist. `File.path` and
+         *   `NSURL.path` give the path.
+         * - Put `./` before a relative name that holds a colon, such as `./cam-10:30:00.mp4`. Without it,
+         *   FFmpeg takes `cam-10` for a protocol and the open fails with [FFmpegError.ProtocolNotFound].
          */
         @Throws(FFmpegException::class)
         public fun open(path: String): MediaSource
@@ -582,8 +599,8 @@ public expect class MediaSource : AutoCloseable {
          *   probe uses it. An HLS playlist whose [url] does not end in `.m3u8` or `.m3u` opens only
          *   with an HLS type, such as `application/vnd.apple.mpegurl`.
          * - [nestedOpener] opens the other addresses that the media names, such as the segments and
-         *   keys of an HLS playlist. Without it, FFmpeg opens those addresses with its own
-         *   protocols, which have no https.
+         *   keys of an HLS playlist. Without it, such an address does not open, unless the option
+         *   `protocol_whitelist` names its protocol. An inline `data:` address always opens.
          *
          * An HLS stream over https needs [url] and [nestedOpener], and [mimeType] too when [url]
          * does not end in `.m3u8`:
@@ -600,10 +617,9 @@ public expect class MediaSource : AutoCloseable {
          * On the web, [io] is read as FFmpeg asks for its bytes wherever a read may block, which is
          * a Worker, so it can answer with a synchronous range request, and it is closed when the
          * returned source closes. On a page's main thread, where nothing may block, it is read whole
-         * into the codec module's memory during the open, up to 512 MB, and closed then. Every
-         * source that [nestedOpener] returns is read whole as soon as the opener returns it, and
-         * closed. The opener has to answer at once as well, which on a page means bytes it already
-         * holds, and in a Worker can mean a synchronous request.
+         * into the codec module's memory during the open, up to 512 MB, and closed then. The sources
+         * that [nestedOpener] returns follow the same rule. The opener has to answer at once as well,
+         * which on a page means bytes it already holds, and in a Worker can mean a synchronous request.
          */
         @Throws(FFmpegException::class)
         public fun open(

@@ -789,14 +789,6 @@ public actual class MediaSource internal constructor(
             ).also { media -> nested?.let { media.releaseAtClose(it::release) } }
         }
 
-        /**
-         * How far before the wanted position an extraction seek aims.
-         *
-         * The same figure the JVM and Native backends use, for the same reason: a seek lands on a
-         * keyframe at or before its target, and a file whose keyframes are seconds apart needs the
-         * walk to start before the one that covers the target.
-         */
-
         private fun noFilesystem(path: String) = FFmpegException(
             FFmpegError.Unsupported(
                 0,

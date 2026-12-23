@@ -380,8 +380,8 @@ public expect class PacketReader : AutoCloseable {
 }
 
 /**
- * Canonicalizes a packet-reader selection against the stream table of its source. StreamInfo is a
- * public data class and can be forged, so an index alone is not enough: accepting foreign timing
+ * Canonicalizes a packet-reader selection against the stream table of its source. StreamInfo has a
+ * public constructor and can be forged, so an index alone is not enough: accepting foreign timing
  * metadata would stamp this source's packets with another source's time base. An entry that a later
  * reading of its stream replaced still names it (#151), and the time base is the stream's own as the
  * table lists it now.
@@ -444,9 +444,10 @@ public expect class StreamDecoder : AutoCloseable {
      * forgotten flush disappear with no frame and no error.
      *
      * @return true when consumed; false when output must be drained before retrying the same packet
-     * @throws FFmpegException when [packet] is closed or belongs to another stream
-     * @throws IllegalStateException when [packet] is not null and the decoder was drained and not
-     *         flushed since
+     * @throws FFmpegException when [packet] belongs to another stream, or is damaged and the decoder
+     *         was opened with [CorruptData.Fail]
+     * @throws IllegalStateException when [packet] or the decoder is closed, or when [packet] is not null
+     *         and the decoder was drained and not flushed since
      */
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun send(packet: Packet?): Boolean
