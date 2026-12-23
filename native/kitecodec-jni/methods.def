@@ -311,6 +311,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameColorPrimaries"
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameColorTransfer","(J)I",                  kj_frame_color_transfer)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameChromaLocation","(J)I",                 kj_frame_chroma_location)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameAlphaMode",     "(J)I",                 kj_frame_alpha_mode)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameMetadata",      "(J)J",                 kj_frame_metadata)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSampleAspectRatio","(J)J",              kj_frame_sample_aspect_ratio)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameIsHardware",  "(J)Z",                    kj_frame_is_hardware)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCropLeft",    "(J)I",                    kj_frame_crop_left)

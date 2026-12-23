@@ -1650,6 +1650,9 @@ KC_API int ffkmp_frame_chroma_location(kc_frame *f);
  * 1 premultiplied, 2 straight. 0 for a NULL frame and for an FFmpeg older than 8.1, which has no such
  * field. */
 KC_API int ffkmp_frame_alpha_mode(kc_frame *f);
+/* The tags of a frame, such as what a measuring filter found: a borrowed dictionary that the frame owns,
+ * for the ffkmp_dict_get iteration, and valid until the frame changes. NULL without tags or for NULL. */
+KC_API kc_dict* ffkmp_frame_metadata(kc_frame *f);
 KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
 /* 1 when the decoder reported damage in the frame and filled the gap, and 0 for any other frame and for
  * NULL (#330). A decoder that conceals damage answers success, so this is the only sign. Added in 8.2. */

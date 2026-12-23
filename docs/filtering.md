@@ -328,3 +328,38 @@ try {
 ---
 
 Next: feed filtered frames into an encoder in [Encoding & muxing](encoding-muxing.md), or let [`Transcoder`](transcoding.md) wire the whole `decode → filter → encode → mux` pipeline for you. For ready-to-paste compositions, see [Recipes](recipes.md).
+
+## Measure and normalise the loudness
+
+A filter that measures writes what it found on the frames, and `Frame.tags` reads it. `ebur128` with `metadata=1` puts the loudness so far on each frame:
+
+```kotlin
+var measured: LoudnessMeasurement? = null
+val meter = FilterGraph.buildAudio(
+    audioFilters { raw("ebur128=metadata=1:peak=true") },
+    sampleRate, sampleFormat, channels, timeBase,
+)
+meter.use { graph ->
+    source.decodedFrames(audio).collect { frame ->
+        graph.feedInput(0, frame) { out -> measured = LoudnessMeasurement.of(out.tags) ?: measured }
+    }
+    graph.flushInput(0) { out -> measured = LoudnessMeasurement.of(out.tags) ?: measured }
+}
+```
+
+- `lavfi.r128.I` is the integrated loudness in LUFS, `lavfi.r128.M` and `lavfi.r128.S` are the momentary and the short-term loudness for a meter, and `lavfi.r128.LRA` is the loudness range.
+- `lavfi.r128.true_peak` is an amplitude, where 1 is full scale. `LoudnessMeasurement.of` turns it into dBTP.
+
+That is the first of two passes. The second one takes the measurement, applies one gain to the whole sound and keeps its rate:
+
+```kotlin
+Transcoder.transcode(
+    input = "podcast.wav",
+    output = "podcast.m4a",
+    audioSpec = AudioEncoderSpec(CodecId.Aac),
+    audioFilter = audioFilters { loudnorm(integrated = -16.0, truePeak = -1.5, range = 11.0, measured = measured) }.compile(),
+)
+```
+
+Without `measured`, `loudnorm` changes the gain as it goes and hands out sound at 192000 Hz. `Transcoder` converts that to the rate of the encoder. In a graph of your own, set `outputSampleRate`.
+

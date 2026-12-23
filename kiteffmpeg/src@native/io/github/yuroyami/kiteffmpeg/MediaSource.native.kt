@@ -1681,7 +1681,7 @@ private inline fun readRational(block: (CPointer<IntVar>, CPointer<IntVar>) -> U
 /** The tag sets one read changed, either of them null when it did not change (#135). */
 internal class TagChanges(val container: Map<String, String>?, val stream: Map<String, String>?)
 
-private fun readMetadata(dict: CPointer<kc_dict>?): Map<String, String> {
+internal fun readMetadata(dict: CPointer<kc_dict>?): Map<String, String> {
     if (dict == null) return emptyMap()
     val out = LinkedHashMap<String, String>()
     var entry = ffkmp_dict_get(dict, null)

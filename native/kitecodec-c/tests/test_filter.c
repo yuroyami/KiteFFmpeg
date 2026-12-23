@@ -481,10 +481,28 @@ static void case_a_graph_built_from_its_frames_logs_nothing(void)
     av_log_set_callback(av_log_default_callback);
 }
 
+static void case_the_tags_of_a_frame(void)
+{
+    kc_frame *frame = ffkmp_frame_alloc();
+    kc_dict_entry *entry;
+
+    kc_case("what a filter wrote on a frame reads as a dictionary that the frame keeps");
+    KC_NULL(ffkmp_frame_metadata(NULL));
+    KC_NULL(ffkmp_frame_metadata(frame));
+    KC_CHECK(av_dict_set(&frame->metadata, "lavfi.r128.I", "-23.000", 0) >= 0);
+    entry = ffkmp_dict_get(ffkmp_frame_metadata(frame), NULL);
+    KC_NOT_NULL(entry);
+    KC_EQ_STR(ffkmp_dict_entry_key(entry), "lavfi.r128.I");
+    KC_EQ_STR(ffkmp_dict_entry_value(entry), "-23.000");
+    KC_NULL(ffkmp_dict_get(ffkmp_frame_metadata(frame), entry));
+    ffkmp_frame_free(frame);
+}
+
 int main(void)
 {
     kc_suite_begin("test_filter");
 
+    case_the_tags_of_a_frame();
     case_failed_multi_build_leaves_no_dangling_sources();
     case_output_pins_hold_with_and_without_labels();
     case_an_audio_graph_starts_no_thread();

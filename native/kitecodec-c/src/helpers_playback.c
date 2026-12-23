@@ -280,6 +280,7 @@ KC_API int ffkmp_frame_is_damaged(const AVFrame *f) {
     return (f && (f->decode_error_flags || (f->flags & AV_FRAME_FLAG_CORRUPT))) ? 1 : 0;
 }
 KC_API int ffkmp_frame_alpha_mode(AVFrame *f) { return f ? kc_frame_alpha_mode(f) : 0; }
+KC_API AVDictionary *ffkmp_frame_metadata(AVFrame *f) { return f ? f->metadata : NULL; }
 KC_API int ffkmp_frame_is_keyframe(AVFrame *f) {
     return (f && (f->flags & AV_FRAME_FLAG_KEY)) ? 1 : 0;
 }

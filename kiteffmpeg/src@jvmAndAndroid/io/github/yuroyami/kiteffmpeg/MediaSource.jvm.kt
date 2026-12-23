@@ -1072,7 +1072,7 @@ private fun forgetOpenTagChanges(context: Long) {
 /** The tag sets one read changed, either of them null when it did not change (#135). */
 internal class TagChanges(val container: Map<String, String>?, val stream: Map<String, String>?)
 
-private fun readMetadata(dictionary: Long): Map<String, String> {
+internal fun readMetadata(dictionary: Long): Map<String, String> {
     if (dictionary == 0L) return emptyMap()
     val result = LinkedHashMap<String, String>()
     var previous = 0L

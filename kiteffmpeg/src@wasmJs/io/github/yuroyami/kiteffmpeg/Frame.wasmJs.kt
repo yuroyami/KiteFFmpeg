@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_mask
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_text
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_channels
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alpha_mode
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_chroma_location
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_primaries
@@ -89,9 +90,6 @@ public actual class Frame internal constructor(
         return address
     }
 
-    public actual val tags: Map<String, String>
-        get() = alive().let { emptyMap() }
-
     public actual val info: FrameInfo
         get() {
             val m = module()
@@ -142,6 +140,9 @@ public actual class Frame internal constructor(
                 channelLayout = if (type == MediaType.Audio) readLayoutText(m) { text, size -> ffkmp_frame_ch_layout_text(m, p, text, size) } else null,
             )
         }
+
+    public actual val tags: Map<String, String>
+        get() = readMetadata(module(), ffkmp_frame_metadata(module(), alive()))
 
     public actual fun copyPlanesToByteArray(): ByteArray {
         val size = planesByteCount()

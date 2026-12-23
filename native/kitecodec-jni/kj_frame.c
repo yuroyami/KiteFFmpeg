@@ -357,6 +357,13 @@ JNIEXPORT jint JNICALL kj_frame_alpha_mode(JNIEnv *env, jclass cls, jlong token)
     return frame ? (jint)ffkmp_frame_alpha_mode(frame) : 0;
 }
 
+JNIEXPORT jlong JNICALL kj_frame_metadata(JNIEnv *env, jclass cls, jlong token) {
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    kc_dict *tags = frame ? ffkmp_frame_metadata(frame) : NULL;
+    (void)cls;
+    return tags ? kj_handle_put_borrowed(env, KJ_KIND_DICT, tags, token) : 0;
+}
+
 JNIEXPORT jlong JNICALL kj_frame_sample_aspect_ratio(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

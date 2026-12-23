@@ -7,6 +7,7 @@ import ffmpeg.ffkmp_frame_ch_layout_mask
 import ffmpeg.ffkmp_frame_ch_layout_text
 import ffmpeg.ffkmp_frame_channels
 import ffmpeg.ffkmp_frame_alpha_mode
+import ffmpeg.ffkmp_frame_metadata
 import ffmpeg.ffkmp_frame_chroma_location
 import ffmpeg.ffkmp_frame_clone
 import ffmpeg.ffkmp_frame_color_primaries
@@ -139,15 +140,15 @@ public actual class Frame internal constructor(
 
     private var cachedInfo: FrameInfo? = null
 
-    public actual val tags: Map<String, String>
-        get() = withNative { emptyMap() }
-
     public actual val info: FrameInfo
         get() = withNative {
             // The metadata snapshot may be cached, but the open check must run on every read:
             // a warm cache must never stand in for proof that the native frame is still alive.
             cachedInfo ?: buildInfo().also { cachedInfo = it }
         }
+
+    public actual val tags: Map<String, String>
+        get() = withNative { readMetadata(ffkmp_frame_metadata(it)) }
 
     private fun buildInfo(): FrameInfo =
         FrameInfo(

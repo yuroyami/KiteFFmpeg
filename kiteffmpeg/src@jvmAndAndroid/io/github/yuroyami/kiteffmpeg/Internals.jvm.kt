@@ -311,6 +311,7 @@ internal object Internals {
     private external fun nativeFrameColorTransfer(token: Long): Int
     private external fun nativeFrameChromaLocation(token: Long): Int
     private external fun nativeFrameAlphaMode(token: Long): Int
+    private external fun nativeFrameMetadata(token: Long): Long
     private external fun nativeFrameSampleAspectRatio(token: Long): Long
     private external fun nativeFrameIsHardware(token: Long): Boolean
     private external fun nativeFrameCropLeft(token: Long): Int
@@ -767,6 +768,7 @@ internal object Internals {
     internal fun frameColorTransfer(token: Long) = checked { nativeFrameColorTransfer(token) }
     internal fun frameChromaLocation(token: Long) = checked { nativeFrameChromaLocation(token) }
     internal fun frameAlphaMode(token: Long) = checked { nativeFrameAlphaMode(token) }
+    internal fun frameMetadata(token: Long) = checked { nativeFrameMetadata(token) }
     internal fun frameSampleAspectRatio(token: Long) = unpackRational(checked { nativeFrameSampleAspectRatio(token) })
     internal fun frameIsHardware(token: Long) = checked { nativeFrameIsHardware(token) }
     internal fun frameCropLeft(token: Long) = checked { nativeFrameCropLeft(token) }

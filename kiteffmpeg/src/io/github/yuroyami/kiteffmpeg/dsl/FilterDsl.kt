@@ -253,8 +253,15 @@ public data class Loudnorm(
     }
 
     override val filterName: String get() = "loudnorm"
-    override fun compile(): String =
-        "loudnorm=I=${integrated.ffmpegText()}:TP=${truePeak.ffmpegText()}:LRA=${range.ffmpegText()}"
+    override fun compile(): String = buildString {
+        append("loudnorm=I=${integrated.ffmpegText()}:TP=${truePeak.ffmpegText()}:LRA=${range.ffmpegText()}")
+        measured?.let {
+            append(":measured_I=${it.integrated.ffmpegText()}:measured_TP=${it.truePeak.ffmpegText()}")
+            append(":measured_LRA=${it.range.ffmpegText()}:measured_thresh=${it.threshold.ffmpegText()}")
+        }
+        if (offset != 0.0) append(":offset=${offset.ffmpegText()}")
+        if (!linear) append(":linear=false")
+    }
 }
 
 /** The loudness of a whole sound, for the second pass of [Loudnorm]. */

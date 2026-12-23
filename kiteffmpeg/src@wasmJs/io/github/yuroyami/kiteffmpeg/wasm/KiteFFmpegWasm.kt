@@ -784,6 +784,9 @@ internal external fun ffkmp_fmt_metadata(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_program_metadata(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_metadata(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_frame_metadata(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_metadata(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_metadata(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_metadata(module: JsAny, a0: Int): Int
 

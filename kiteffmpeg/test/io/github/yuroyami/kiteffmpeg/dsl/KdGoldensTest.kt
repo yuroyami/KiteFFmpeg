@@ -112,6 +112,22 @@ class KdGoldensTest {
     }
 
     @Test
+    fun loudnormTakesWhatTheFirstPassMeasured() {
+        val tags = mapOf("lavfi.r128.I" to "-23.500", "lavfi.r128.LRA" to "6.250", "lavfi.r128.true_peak" to "0.500")
+        val measured = checkNotNull(LoudnessMeasurement.of(tags))
+        assertEquals(-23.5, measured.integrated)
+        assertEquals(-33.5, measured.threshold)
+        assertEquals(-6.02, measured.truePeak, 0.001)
+        assertEquals(
+            "loudnorm=I=-16.0:TP=-2.0:LRA=7.0:measured_I=-20.0:measured_TP=-3.0:measured_LRA=5.0:measured_thresh=-30.0:offset=0.5:linear=false",
+            Loudnorm(integrated = -16.0, measured = LoudnessMeasurement(-20.0, -3.0, 5.0), offset = 0.5, linear = false).compile(),
+        )
+        assertEquals(null, LoudnessMeasurement.of(tags - "lavfi.r128.I"))
+        assertEquals(null, LoudnessMeasurement.of(tags + ("lavfi.r128.I" to "-inf")))
+        assertFailsWith<IllegalArgumentException> { Loudnorm(offset = 100.0) }
+    }
+
+    @Test
     fun degenerateStepsRefuseTyped() {
         assertFailsWith<IllegalArgumentException> { Crop(100, 50, x = -1) }
         assertFailsWith<IllegalArgumentException> { Loudnorm(integrated = -4.0) }
