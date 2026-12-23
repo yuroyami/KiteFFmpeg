@@ -274,7 +274,10 @@ public enum class FieldOrder {
     }
 }
 
-/** Codec-level VP9 declarations copied from FFmpeg's probed stream parameters. */
+/**
+ * Codec-level VP9 declarations copied from FFmpeg's probed stream parameters. [level] is null for every
+ * file: WebM and MP4 can state it, and FFmpeg's readers of both skip it (#536).
+ */
 public data class Vp9CodecInfo(
     val profile: Vp9Profile?,
     val level: Vp9Level?,
