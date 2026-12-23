@@ -289,6 +289,22 @@ KC_API int64_t ffkmp_codecpar_ch_layout_mask(AVCodecParameters *p) {
     return p ? ffkmp_ch_layout_mask_(&p->ch_layout) : 0;
 }
 
+static int ffkmp_ch_layout_text_(const AVChannelLayout *l, char *buf, int size) {
+    if (!buf || size <= 0) return AVERROR(EINVAL);
+    buf[0] = '\0';
+    if (l->nb_channels <= 0 || l->order == AV_CHANNEL_ORDER_UNSPEC) return 0;
+    int needed = av_channel_layout_describe(l, buf, (size_t)size);
+    if (needed >= 0 && needed <= size) return 1;
+    buf[0] = '\0';
+    return 0;
+}
+KC_API int ffkmp_frame_ch_layout_text(const AVFrame *f, char *buf, int size) {
+    return f ? ffkmp_ch_layout_text_(&f->ch_layout, buf, size) : AVERROR(EINVAL);
+}
+KC_API int ffkmp_codecpar_ch_layout_text(const AVCodecParameters *p, char *buf, int size) {
+    return p ? ffkmp_ch_layout_text_(&p->ch_layout, buf, size) : AVERROR(EINVAL);
+}
+
 /* --- Reaching a frame's pixels without copying them --- */
 
 /* A plane pointer and its row pitch. This is what a renderer uploads from. The alternative, the

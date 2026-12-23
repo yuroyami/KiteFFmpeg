@@ -41,7 +41,6 @@ extern "C" {
  * kj_handle_get refuses a token whose kind differs from the caller's expectation. */
 
 /* One long-array element is one handle token; one int-array element is one scalar argument. */
-int kj_longs_dup(JNIEnv *env, jlongArray values, jlong **out, int32_t *out_len);
 int kj_ints_dup(JNIEnv *env, jintArray values, int **out, int32_t *out_len);
 
 /* The table itself is declared in kc_handles.h and implemented in native/kitecodec-handles, so the

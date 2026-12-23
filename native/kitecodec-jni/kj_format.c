@@ -756,6 +756,13 @@ JNIEXPORT jlong JNICALL kj_codecpar_sar(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);int n=0,d=1;(void)cls;if(p)ffkmp_codecpar_sample_aspect_ratio(p,&n,&d);return((jlong)(uint32_t)n<<32)|(uint32_t)d;}
 JNIEXPORT jlong JNICALL kj_codecpar_layout(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_ch_layout_mask(p):0;}
+JNIEXPORT jstring JNICALL kj_codecpar_layout_text(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    char text[KC_LAYOUT_TEXT_SIZE];
+    (void)cls;
+    return par && ffkmp_codecpar_ch_layout_text(par, text, sizeof(text)) == 1 ? kj_string_new(env, text) : NULL;
+}
 JNIEXPORT jintArray JNICALL kj_codecpar_hdr(JNIEnv *env, jclass cls, jlong token)
 {
     kc_codec_par *p = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);

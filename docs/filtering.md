@@ -89,6 +89,8 @@ val graph = FilterGraph.buildAudio(
 
 The chain is again a plain FFmpeg string. `volume=0.5,atempo=1.25` halves the loudness and speeds the track up by 25%. An empty chain or `anull` is a passthrough.
 
+Six channels can be laid out in more than one way, and the graph refuses a frame whose layout is not the one it was declared with. Pass `channelLayout = frame.info.channelLayout`, or the layout of the stream. It is FFmpeg's own text, such as `5.1(side)`, or `6 channels (FL+FC+FR+SL+SR+LFE)` for the film order of a QuickTime file.
+
 ### Encoder-ready output
 
 Audio encoders are strict about sample rate, sample format, and channel layout. When you pass the `output*` parameters, the graph appends an `aformat` stage so every frame leaves the graph already resampled, reformatted, and remixed for the encoder.

@@ -103,19 +103,20 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_video_hw(
 JNIEXPORT jlongArray JNICALL kj_graph_build_audio(
     JNIEnv *env, jclass cls, jstring description,
     jint rate, jint format, jint channels, jint tbn, jint tbd,
-    jint out_format, jint out_rate, jint out_channels, jlong layout_mask, jlong out_layout_mask)
+    jint out_format, jint out_rate, jint out_channels, jstring layout, jlong out_layout_mask)
 {
-    char *desc = kj_string_dup(env, description);
+    char *desc = kj_string_dup(env, description), *layout_text = NULL;
     kc_filter_graph *graph = NULL;
     kc_filter_ctx *source = NULL, *sink = NULL;
     kc_filter_ctx *sources[1];
     int rc;
     (void)cls;
-    if ((*env)->ExceptionCheck(env)) return NULL;
+    if (!(*env)->ExceptionCheck(env)) layout_text = kj_string_dup(env, layout);
+    if ((*env)->ExceptionCheck(env)) { free(desc); return NULL; }
     rc = ffkmp_graph_build_audio(&graph, &source, &sink, desc, rate, format, channels,
                                  tbn, tbd, out_format, out_rate, out_channels,
-                                 (int64_t)layout_mask, (int64_t)out_layout_mask);
-    free(desc);
+                                 layout_text, (int64_t)out_layout_mask);
+    free(desc); free(layout_text);
     if (rc < 0) {
         kj_throw_ffmpeg(env, rc, "graph_build_audio");
         return NULL;
@@ -181,12 +182,11 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_audio_multi(
     JNIEnv *env, jclass cls, jstring description, jint count,
     jintArray rates, jintArray formats, jintArray channels,
     jintArray tbns, jintArray tbds, jint out_format, jint out_rate, jint out_channels,
-    jlongArray layout_masks, jlong out_layout_mask)
+    jstring layouts, jlong out_layout_mask)
 {
-    char *desc = NULL;
+    char *desc = NULL, *layout_text = NULL;
     int *rate = NULL, *fmt = NULL, *ch = NULL, *tn = NULL, *td = NULL;
-    jlong *masks = NULL;
-    int32_t nr, nf, nc, ntn, ntd, nm;
+    int32_t nr, nf, nc, ntn, ntd;
     kc_filter_graph *graph = NULL;
     kc_filter_ctx **sources = NULL, *sink = NULL;
     jlongArray result = NULL;
@@ -197,6 +197,7 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_audio_multi(
         return NULL;
     }
     desc = kj_string_dup(env, description);
+    if (!(*env)->ExceptionCheck(env)) layout_text = kj_string_dup(env, layouts);
     sources = (kc_filter_ctx **)calloc((size_t)count, sizeof(kc_filter_ctx *));
     if ((*env)->ExceptionCheck(env)) goto done;
     if (sources == NULL) {
@@ -205,16 +206,15 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_audio_multi(
     }
     if (kj_ints_dup(env, rates, &rate, &nr) != 0 || kj_ints_dup(env, formats, &fmt, &nf) != 0
         || kj_ints_dup(env, channels, &ch, &nc) != 0 || kj_ints_dup(env, tbns, &tn, &ntn) != 0
-        || kj_ints_dup(env, tbds, &td, &ntd) != 0
-        || kj_longs_dup(env, layout_masks, &masks, &nm) != 0) goto done;
-    if (nr != count || nf != count || nc != count || ntn != count || ntd != count || nm != count) {
+        || kj_ints_dup(env, tbds, &td, &ntd) != 0) goto done;
+    if (nr != count || nf != count || nc != count || ntn != count || ntd != count) {
         kj_throw_handle(env, "audio multi graph argument-array length mismatch");
         goto done;
     }
     rc = ffkmp_graph_build_audio_multi(&graph, sources, &sink, desc, count,
                                        rate, fmt, ch, tn, td,
                                        out_format, out_rate, out_channels,
-                                       (const int64_t *)masks, (int64_t)out_layout_mask);
+                                       layout_text, (int64_t)out_layout_mask);
     if (rc < 0) {
         kj_throw_ffmpeg(env, rc, "graph_build_audio_multi");
         goto done;
@@ -223,7 +223,7 @@ JNIEXPORT jlongArray JNICALL kj_graph_build_audio_multi(
     graph = NULL;
 done:
     if (graph != NULL) ffkmp_graph_free(&graph);
-    free(desc); free(sources); free(rate); free(fmt); free(ch); free(tn); free(td); free(masks);
+    free(desc); free(layout_text); free(sources); free(rate); free(fmt); free(ch); free(tn); free(td);
     return result;
 }
 

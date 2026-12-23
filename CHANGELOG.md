@@ -59,6 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `MediaSink.addCoverPicture(image)` puts a JPEG or a PNG into an MP4, M4A, MP3, FLAC, Matroska, Ogg or Opus
   as its cover, and `MediaSink.addAttachment(name, mimeType, bytes)` puts a file such as a font into a
   Matroska (#418).
+- `channelLayout` on `AudioStreamInfo`, `FrameInfo`, `AudioSpec`, `AudioInput` and `FilterGraph.buildAudio`: the
+  channel layout as FFmpeg writes it, which covers the custom orders and the ambisonics that
+  `channelLayoutMask` cannot (#412).
 
 ### Changed
 
@@ -376,6 +379,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `TrackSelector` matches a phone set to Norwegian, Filipino, Albanian or Kurdish with the tracks in that
   language (#431). `nb` and `nn` match `no` and each other, with the same written form first and the other
   one last, `fil` matches `tl` and `tgl`, `sq` matches `als`, and `ku` matches `kmr`.
+- Sound that names its speakers in another order than FFmpeg's own, such as the 5.1 of a QuickTime film,
+  is transcoded, filtered, cut and resampled with each speaker on its channel (#412). It failed with "Invalid argument",
+  and an `AudioEncoder` fed by hand mixed the speakers up. A mix from ambisonics to speakers, which FFmpeg cannot
+  do, fails with `FFmpegError.Unsupported`.
 
 ## [0.8.0] - 2026-12-18
 

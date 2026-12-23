@@ -695,6 +695,7 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
             m.HEAP32[den >> 2] = decodedSar[1];
         };
         m._ffkmp_frame_ch_layout_mask = () => 0n;
+        m._ffkmp_frame_ch_layout_text = () => 0;
         return m;
     }""",
 )
@@ -742,6 +743,7 @@ internal fun fakeAudioDecodeCodecModule(): JsAny = installFakeAudioDecodeSurface
         m._ffkmp_codecpar_channels = () => 6;
         m._ffkmp_codecpar_format = () => FLTP;
         m._ffkmp_codecpar_ch_layout_mask = () => SIDE_51;
+        m._ffkmp_codecpar_ch_layout_text = (par, text, size) => { m.stringToUTF8("5.1(side)", text, size); return 1; };
 
         // What the decoder produces.
         m._ffkmp_frame_pts = () => 0n;
@@ -753,6 +755,7 @@ internal fun fakeAudioDecodeCodecModule(): JsAny = installFakeAudioDecodeSurface
         m._ffkmp_frame_sample_rate = () => 48000;
         m._ffkmp_frame_channels = () => 6;
         m._ffkmp_frame_ch_layout_mask = () => SIDE_51;
+        m._ffkmp_frame_ch_layout_text = m._ffkmp_codecpar_ch_layout_text;
         m._ffkmp_frame_is_keyframe = () => 1;
         m._ffkmp_frame_is_hardware = () => 0;
         m._ffkmp_frame_colorspace = () => 2;
@@ -943,6 +946,7 @@ internal fun fakeModelCodecModule(): JsAny = installFakeModelSurface(fakePacketR
         m._ffkmp_codecpar_field_order = () => 2;
         m._ffkmp_fmt_bit_rate = () => 3141592n;
         m._ffkmp_codecpar_ch_layout_mask = () => 3n;
+        m._ffkmp_codecpar_ch_layout_text = () => 0;
         // A luminance-only mastering display and a light level, so the reader has to honour the
         // flags: the primaries half is absent and must stay absent.
         m._ffkmp_codecpar_mastering_display = (par, q, flags) => {

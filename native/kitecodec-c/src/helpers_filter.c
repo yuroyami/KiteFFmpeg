@@ -1,6 +1,7 @@
 /* The filter part of the FFmpeg helper layer: filter graphs. */
 
 #include "kitecodec_helpers.h"
+#include "kc_layout.h"
 
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
@@ -167,22 +168,27 @@ KC_API int ffkmp_graph_build_video_hw(
     return 0;
 }
 
-/* The layout of `channels` channels: the native layout `mask` names, or FFmpeg's default for the
-   count when mask is 0. A negative mask, or one that names another number of channels, is
-   refused. */
-static int ffkmp_layout_for_(AVChannelLayout *out, int channels, int64_t mask) {
-    if (mask < 0) return AVERROR(EINVAL);
-    if (mask == 0) {
-        av_channel_layout_default(out, channels > 0 ? channels : 2);
-        return 0;
-    }
-    int rc = av_channel_layout_from_mask(out, (uint64_t)mask);
-    if (rc < 0) return rc;
-    if (channels > 0 && out->nb_channels != channels) {
-        av_channel_layout_uninit(out);
-        return AVERROR(EINVAL);
-    }
-    return 0;
+/* Adds the source `name` of a sound graph. Its layout goes in as FFmpeg's own type, because the text of one
+   can hold the characters that end a filter argument, and it has to be the layout of the frames: the
+   source refuses any other. */
+static int ffkmp_audio_source_(
+    AVFilterContext **out, AVFilterGraph *graph, const AVFilter *source, const char *name,
+    int sample_rate, int sample_fmt, int channels, int tb_num, int tb_den, const char *layout, size_t layout_length
+) {
+    if (sample_rate <= 0 || !av_get_sample_fmt_name((enum AVSampleFormat)sample_fmt)) return AVERROR(EINVAL);
+    AVFilterContext *ctx = avfilter_graph_alloc_filter(graph, source, name);
+    AVBufferSrcParameters *par = av_buffersrc_parameters_alloc();
+    if (!ctx || !par) { av_free(par); return AVERROR(ENOMEM); }
+    par->format = sample_fmt;
+    par->sample_rate = sample_rate;
+    par->time_base = av_make_q(tb_num, tb_den ? tb_den : 1);
+    int rc = kc_layout_from_text(&par->ch_layout, channels > 0 ? channels : 2, layout, layout_length);
+    if (rc >= 0) rc = av_buffersrc_parameters_set(ctx, par);
+    av_channel_layout_uninit(&par->ch_layout);
+    av_free(par);
+    if (rc >= 0) rc = avfilter_init_dict(ctx, NULL);
+    if (rc >= 0) *out = ctx;
+    return rc;
 }
 
 /* The count a pinned output mask names must agree with the pinned count, when both are given. */
@@ -205,7 +211,7 @@ KC_API int ffkmp_graph_build_audio(
        Implemented by appending an `aformat` filter rather than buffersink options, because the
        option names were renamed across FFmpeg 7→8, the filter-string syntax never changes. */
     int out_sample_fmt, int out_sample_rate, int out_channels,
-    int64_t layout_mask, int64_t out_layout_mask
+    const char *layout, int64_t out_layout_mask
 ) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
@@ -217,27 +223,9 @@ KC_API int ffkmp_graph_build_audio(
     const AVFilter *sink = avfilter_get_by_name("abuffersink");
     if (!src || !sink) { avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
 
-    const char *fmt_name = av_get_sample_fmt_name((enum AVSampleFormat)sample_fmt);
-    if (!fmt_name) { avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-
-    /* The declared input layout has to be the frames' own. The buffer source refuses a frame
-       whose layout differs, so declaring the count's default refused every 5.1 frame with side
-       surrounds, which is what AC-3 decodes to. */
-    AVChannelLayout in_layout = { 0 };
-    int rc = ffkmp_layout_for_(&in_layout, channels, layout_mask);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-    char layout_str[128];
-    rc = av_channel_layout_describe(&in_layout, layout_str, sizeof(layout_str));
-    av_channel_layout_uninit(&in_layout);
-    if (rc < 0) { avfilter_graph_free(&graph); return rc; }
-
-    char args[512];
-    snprintf(args, sizeof(args),
-        "time_base=%d/%d:sample_rate=%d:sample_fmt=%s:channel_layout=%s",
-        tb_num, tb_den ? tb_den : 1, sample_rate, fmt_name, layout_str);
-
     AVFilterContext *src_ctx = NULL, *sink_ctx = NULL;
-    rc = avfilter_graph_create_filter(&src_ctx, src, "in", args, NULL, graph);
+    int rc = ffkmp_audio_source_(&src_ctx, graph, src, "in", sample_rate, sample_fmt, channels, tb_num, tb_den,
+                                 layout, layout ? strlen(layout) : 0);
     if (rc < 0) { avfilter_graph_free(&graph); return rc; }
     rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);
     if (rc < 0) { avfilter_graph_free(&graph); return rc; }
@@ -427,7 +415,7 @@ KC_API int ffkmp_graph_build_audio_multi(
     const int *sample_rates, const int *sample_fmts, const int *channels,
     const int *tb_nums, const int *tb_dens,
     int out_sample_fmt, int out_sample_rate, int out_channels,
-    const int64_t *layout_masks, int64_t out_layout_mask
+    const char *layouts, int64_t out_layout_mask
 ) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_srcs || !out_sink) return AVERROR(EINVAL);
@@ -444,23 +432,15 @@ KC_API int ffkmp_graph_build_audio_multi(
     if (!src || !sink) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR_FILTER_NOT_FOUND; }
 
     for (int i = 0; i < n; i++) {
-        const char *fmt = av_get_sample_fmt_name((enum AVSampleFormat)sample_fmts[i]);
-        if (!fmt) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return AVERROR(EINVAL); }
-        AVChannelLayout lay = { 0 };
-        int rc = ffkmp_layout_for_(&lay, channels[i], layout_masks ? layout_masks[i] : 0);
-        if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-        char lay_str[128];
-        rc = av_channel_layout_describe(&lay, lay_str, sizeof(lay_str));
-        av_channel_layout_uninit(&lay);
-        if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
-        char args[512], name[16];
-        snprintf(args, sizeof(args),
-            "time_base=%d/%d:sample_rate=%d:sample_fmt=%s:channel_layout=%s",
-            tb_nums[i], tb_dens[i] ? tb_dens[i] : 1, sample_rates[i], fmt, lay_str);
+        char name[16];
         snprintf(name, sizeof(name), "in%d", i);
+        size_t length = 0;
+        while (layouts && layouts[length] && layouts[length] != '\n') length++;
         out_srcs[i] = NULL;
-        rc = avfilter_graph_create_filter(&out_srcs[i], src, name, args, NULL, graph);
+        int rc = ffkmp_audio_source_(&out_srcs[i], graph, src, name, sample_rates[i], sample_fmts[i], channels[i],
+                                     tb_nums[i], tb_dens[i], layouts, length);
         if (rc < 0) { ffkmp_clear_srcs_(out_srcs, n); avfilter_graph_free(&graph); return rc; }
+        if (layouts) layouts += length + (layouts[length] == '\n');
     }
     AVFilterContext *sink_ctx = NULL;
     int rc = avfilter_graph_create_filter(&sink_ctx, sink, "out", NULL, NULL, graph);

@@ -200,7 +200,7 @@ static void case_an_audio_graph_takes_the_frames_own_layout(void)
     ffkmp_graph_free(&graph);
 
     KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "anull", 48000, AV_SAMPLE_FMT_FLTP, 6,
-                                      1, 48000, -1, -1, 6, 0x60F, 0x3F), 0);
+                                      1, 48000, -1, -1, 6, "5.1(side)", 0x3F), 0);
     KC_EQ_INT(ffkmp_graph_send(src, side), 0);
     KC_EQ_INT(ffkmp_graph_send(src, NULL), 0);
     KC_EQ_INT(ffkmp_graph_receive(sink, out), 0);
@@ -210,7 +210,7 @@ static void case_an_audio_graph_takes_the_frames_own_layout(void)
 
     kc_case("a mask that names another channel count is refused on either side");
     KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "anull", 48000, AV_SAMPLE_FMT_FLTP, 2,
-                                      1, 48000, -1, -1, 0, 0x60F, 0), AVERROR(EINVAL));
+                                      1, 48000, -1, -1, 0, "0x60f", 0), AVERROR(EINVAL));
     KC_NULL(graph);
     KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "anull", 48000, AV_SAMPLE_FMT_FLTP, 6,
                                       1, 48000, -1, -1, 2, 0, 0x60F), AVERROR(EINVAL));
@@ -232,6 +232,48 @@ static kc_frame *mono_frame(int64_t pts)
     KC_EQ_INT(av_frame_get_buffer(f, 0), 0);
     memset(f->data[0], 0, (size_t)f->nb_samples * sizeof(float));
     return f;
+}
+
+/* A sound in the film order of a QuickTime file goes through both builders, with parentheses in its text (#412). */
+static void case_a_custom_order_goes_through_a_graph(void)
+{
+    const char *film = "6 channels (FL+FC+FR+SL+SR+LFE)";
+    kc_filter_graph *graph = NULL;
+    kc_filter_ctx *src = NULL, *sink = NULL, *srcs[2] = { NULL, NULL };
+    int rates[2] = { 48000, 48000 }, fmts[2] = { AV_SAMPLE_FMT_FLTP, AV_SAMPLE_FMT_FLTP };
+    int chans[2] = { 1, 6 }, tbn[2] = { 1, 1 }, tbd[2] = { 48000, 48000 };
+    AVFrame *in = av_frame_alloc(), *out = av_frame_alloc();
+    KC_NOT_NULL(in);
+    KC_NOT_NULL(out);
+    in->nb_samples = 1024;
+    in->sample_rate = 48000;
+    in->format = AV_SAMPLE_FMT_FLTP;
+    KC_EQ_INT(av_channel_layout_from_string(&in->ch_layout, film), 0);
+    KC_EQ_INT(av_frame_get_buffer(in, 0), 0);
+    for (int c = 0; c < 6; c++)
+        for (int i = 0; i < 1024; i++) ((float *)in->data[c])[i] = (float)(c + 1) / 10;
+
+    kc_case("a graph takes the custom order it was declared with, and puts out each speaker");
+    KC_EQ_INT(ffkmp_graph_build_audio(&graph, &src, &sink, "anull", 48000, AV_SAMPLE_FMT_FLTP, 6,
+                                      1, 48000, AV_SAMPLE_FMT_FLTP, 0, 6, film, 0x60F), 0);
+    KC_EQ_INT(ffkmp_graph_send(src, in), 0);
+    KC_EQ_INT(ffkmp_graph_receive(sink, out), 0);
+    /* The front right speaker, third in the file, and the centre, second there. */
+    KC_CHECK(((float *)out->data[1])[500] > 0.29f && ((float *)out->data[1])[500] < 0.31f);
+    KC_CHECK(((float *)out->data[2])[500] > 0.19f && ((float *)out->data[2])[500] < 0.21f);
+    av_frame_unref(out);
+    ffkmp_graph_free(&graph);
+
+    kc_case("each input of a graph has its own line, and an empty one is the default");
+    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, "[in0][in1]amix=inputs=2[out]", 2, rates, fmts, chans, tbn, tbd,
+                                            -1, 0, 0, "\n6 channels (FL+FC+FR+SL+SR+LFE)", 0), 0);
+    KC_EQ_INT(ffkmp_graph_send(srcs[1], in), 0);
+    ffkmp_graph_free(&graph);
+    KC_EQ_INT(ffkmp_graph_build_audio_multi(&graph, srcs, &sink, "[in0][in1]amix=inputs=2[out]", 2, rates, fmts, chans, tbn, tbd,
+                                            -1, 0, 0, film, 0), AVERROR(EINVAL));
+    KC_NULL(graph);
+    av_frame_free(&in);
+    av_frame_free(&out);
 }
 
 static void case_a_waiting_graph_names_the_input_it_waits_for(void)
@@ -308,6 +350,7 @@ int main(void)
     case_out_label_is_a_label_not_a_substring();
     case_audio_fill_matches_its_reading_twin();
     case_an_audio_graph_takes_the_frames_own_layout();
+    case_a_custom_order_goes_through_a_graph();
     case_a_waiting_graph_names_the_input_it_waits_for();
     case_a_graph_input_declares_the_colour_it_is_given();
 

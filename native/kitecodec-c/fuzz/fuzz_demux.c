@@ -168,6 +168,8 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         total += (size_t)ffkmp_codecpar_bit_depth(par) + (size_t)ffkmp_codecpar_chroma_subsampling(par);
         total += (size_t)ffkmp_codecpar_sample_rate(par) + (size_t)ffkmp_codecpar_channels(par);
         total += (size_t)ffkmp_codecpar_ch_layout_mask(par);
+        char layout[KC_LAYOUT_TEXT_SIZE];
+        total += (size_t)ffkmp_codecpar_ch_layout_text(par, layout, sizeof(layout)) + strlen(layout);
         ffkmp_codecpar_sample_aspect_ratio(par, &num, &den);
         if (den == 0) abort();
         read_extradata(par);

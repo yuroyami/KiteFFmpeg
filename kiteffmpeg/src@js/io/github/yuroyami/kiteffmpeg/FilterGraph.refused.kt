@@ -24,7 +24,7 @@ internal actual fun buildAudioBackend(
     outputSampleRate: Int,
     outputSampleFormat: SampleFormat,
     outputChannels: Int,
-    channelLayoutMask: Long?,
+    channelLayout: String,
     outputChannelLayoutMask: Long?,
 ): FilterBackend = placeholderBackendUnavailable("Building an audio filter graph")
 

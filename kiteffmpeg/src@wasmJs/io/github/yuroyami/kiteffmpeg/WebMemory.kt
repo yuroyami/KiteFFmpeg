@@ -239,3 +239,16 @@ internal fun readDolbyVisionConfig(module: JsAny, par: Int): DolbyVisionConfig? 
         wasmFree(module, ints)
     }
 }
+
+/** `KC_LAYOUT_TEXT_SIZE` of `kitecodec_helpers.h`. */
+private const val LAYOUT_TEXT_SIZE = 2048
+
+/** The channel layout that [read] writes into a buffer of the given size, or null when it answers that there is none. */
+internal fun readLayoutText(module: JsAny, read: (Int, Int) -> Int): String? {
+    val text = wasmAlloc(module, LAYOUT_TEXT_SIZE)
+    try {
+        return if (read(text, LAYOUT_TEXT_SIZE) == 1) utf8OrNull(module, text) else null
+    } finally {
+        wasmFree(module, text)
+    }
+}

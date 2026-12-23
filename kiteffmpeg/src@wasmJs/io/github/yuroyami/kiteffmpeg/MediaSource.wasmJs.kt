@@ -65,6 +65,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_mirrored
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_rotation_degrees
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_time_base
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_ch_layout_mask
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_ch_layout_text
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_chroma_location
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_color_primaries
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_color_range
@@ -1094,6 +1095,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 channels = ffkmp_codecpar_channels(m, par),
                 sampleFormat = sampleFormatOf(m, ffkmp_codecpar_format(m, par)),
                 channelLayoutMask = ffkmp_codecpar_ch_layout_mask(m, par).takeIf { it != 0L },
+                channelLayout = readLayoutText(m) { text, size -> ffkmp_codecpar_ch_layout_text(m, par, text, size) },
             )
         } else {
             null

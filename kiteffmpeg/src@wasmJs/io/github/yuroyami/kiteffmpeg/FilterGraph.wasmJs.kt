@@ -155,21 +155,23 @@ internal actual fun buildAudioBackend(
     outputSampleRate: Int,
     outputSampleFormat: SampleFormat,
     outputChannels: Int,
-    channelLayoutMask: Long?,
+    channelLayout: String,
     outputChannelLayoutMask: Long?,
 ): FilterBackend {
     val m = requireModule()
     val inFormat = sampleFormatId(m, sampleFormat)
     val outFormat = sampleFormatId(m, outputSampleFormat)
     return withCString(m, description) { text ->
-        builtGraph(m, inputs = 1, MediaType.Audio, arrays = 0) { slots ->
-            ffkmp_graph_build_audio(
-                m, slots, slots + 8, slots + 4, text,
-                sampleRate, inFormat, channels,
-                timeBase.num, timeBase.den,
-                outFormat, outputSampleRate, outputChannels,
-                channelLayoutMask ?: 0L, outputChannelLayoutMask ?: 0L,
-            )
+        withCString(m, channelLayout) { layout ->
+            builtGraph(m, inputs = 1, MediaType.Audio, arrays = 0) { slots ->
+                ffkmp_graph_build_audio(
+                    m, slots, slots + 8, slots + 4, text,
+                    sampleRate, inFormat, channels,
+                    timeBase.num, timeBase.den,
+                    outFormat, outputSampleRate, outputChannels,
+                    layout, outputChannelLayoutMask ?: 0L,
+                )
+            }
         }
     }
 }
@@ -218,15 +220,8 @@ internal actual fun buildAudioMultiBackend(
     }
     val outFormat = sampleFormatId(m, outputSampleFormat)
     val n = inputs.size
-    // The 64-bit masks have a block of their own, which malloc aligns to 8 bytes.
-    val masks = wasmAlloc(m, n * 8)
-    try {
-        inputs.forEachIndexed { i, input ->
-            val mask = input.channelLayoutMask ?: 0L
-            writeInt32(m, masks + i * 8, mask.toInt())
-            writeInt32(m, masks + i * 8 + 4, (mask ushr 32).toInt())
-        }
-        return withCString(m, description) { text ->
+    return withCString(m, description) { text ->
+        withCString(m, layoutLines(inputs)) { layouts ->
             builtGraph(m, inputs = n, MediaType.Audio, arrays = AUDIO_ARRAYS * n) { slots ->
                 fun array(index: Int): Int = slots + (2 + n + index * n) * 4
                 columns.forEachIndexed { i, values ->
@@ -236,17 +231,15 @@ internal actual fun buildAudioMultiBackend(
                     m, slots, slots + 8, slots + 4, text, n,
                     array(0), array(1), array(2), array(3), array(4),
                     outFormat, outputSampleRate, outputChannels,
-                    masks, outputChannelLayoutMask ?: 0L,
+                    layouts, outputChannelLayoutMask ?: 0L,
                 )
             }
         }
-    } finally {
-        wasmFree(m, masks)
     }
 }
 
 /** The arrays of one value for each input that ffkmp_graph_build_video_multi_color reads. */
 private const val VIDEO_ARRAYS = 11
 
-/** The 32-bit ones that ffkmp_graph_build_audio_multi reads. */
+/** The ones that ffkmp_graph_build_audio_multi reads. */
 private const val AUDIO_ARRAYS = 5

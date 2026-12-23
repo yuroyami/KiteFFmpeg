@@ -680,14 +680,15 @@ KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int ca
 typedef struct kc_swr kc_swr;
 
 /* Ownership. On success *out is a resampler the caller owns and releases with ffkmp_swr_free.
- * in_mask and out_mask name each side's channel layout as a native channel mask; 0 takes
- * FFmpeg's default layout for the channel count. A non-positive rate or channel count, an unknown
- * sample format, a negative mask or a mask whose channel count differs is refused with
- * AVERROR(EINVAL) and leaves *out NULL. */
+ * in_layout and out_layout name each side's channel layout in text, as ffkmp_frame_ch_layout_text writes
+ * it or as a mask such as 0x60f; NULL or an empty text takes FFmpeg's default layout for the channel
+ * count. A non-positive rate or channel count, an unknown sample format, or a layout that FFmpeg does not
+ * know or that has another channel count is refused with AVERROR(EINVAL) and leaves *out NULL. So does a
+ * conversion that FFmpeg has none for, such as one from ambisonics to speakers. */
 KC_API int ffkmp_swr_create(kc_swr **out,
                             int in_rate, int in_channels, int in_format,
                             int out_rate, int out_channels, int out_format,
-                            int64_t in_mask, int64_t out_mask);
+                            const char *in_layout, const char *out_layout);
 
 /* Converts in into out. out is a frame the caller allocated; it is unreferenced first, stamped
  * with the output rate, layout and format, and given buffers for the converted samples, so its
@@ -702,7 +703,7 @@ KC_API void ffkmp_swr_free(kc_swr **s);
 
 /* FFmpeg's default layout for `channels` channels as a native channel mask: the layout
  * av_channel_layout_default picks, which is the first native layout with that count and the one
- * ffkmp_swr_create takes for a mask of 0. Returns 0 when the linked FFmpeg has no native layout
+ * ffkmp_swr_create takes for no layout. Returns 0 when the linked FFmpeg has no native layout
  * with that count, and for a count that is not positive. */
 KC_API int64_t ffkmp_ch_layout_default_mask(int channels);
 
@@ -1449,10 +1450,9 @@ KC_API int ffkmp_graph_build_audio(
        Implemented by appending an `aformat` filter rather than buffersink options, because the
        option names were renamed across FFmpeg 7→8, the filter-string syntax never changes. */
     int out_sample_fmt, int out_sample_rate, int out_channels,
-    /* The input's channel layout and the exact output layout, as native masks. 0 takes the
-       default layout for the count on input and pins only the count on output. A negative mask,
-       or one whose channel count differs from its count, is refused with AVERROR(EINVAL). */
-    int64_t layout_mask, int64_t out_layout_mask
+    /* The input's channel layout in text, as ffkmp_swr_create reads one, and the exact output layout as a
+       native mask. NULL and 0 take the default. The input's has to be the layout of the frames. */
+    const char *layout, int64_t out_layout_mask
 );
 
 /* Ownership. On success the caller owns the graph through *out_graph and releases it with
@@ -1501,9 +1501,9 @@ KC_API int ffkmp_graph_build_audio_multi(
     const int *sample_rates, const int *sample_fmts, const int *channels,
     const int *tb_nums, const int *tb_dens,
     int out_sample_fmt, int out_sample_rate, int out_channels,
-    /* Each input's channel layout as a native mask, or NULL; an entry of 0 takes the default
-       layout for that input's count. out_layout_mask pins the exact output layout, 0 for none. */
-    const int64_t *layout_masks, int64_t out_layout_mask
+    /* The channel layouts of the inputs in text, one line for each, or NULL; an empty or missing line takes
+       the default layout for that input's count. out_layout_mask pins the exact output layout, 0 for none. */
+    const char *layouts, int64_t out_layout_mask
 );
 
 /* Ownership. Frees the graph together with every filter context in it, and writes NULL
@@ -1623,6 +1623,15 @@ KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
 KC_API void ffkmp_frame_sample_aspect_ratio(kc_frame *f, int *n, int *d);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);
+
+/* The channel layout of a frame or a stream as FFmpeg writes it (#412), such as 5.1(side), or
+ * 6 channels (FL+FC+FR+SL+SR+LFE) for an order that no mask describes. ffkmp_graph_build_audio and
+ * ffkmp_swr_create read it back. Returns 1 with the text in buf, 0 with an empty buf when no layout is declared
+ * or it does not fit, and AVERROR(EINVAL) for a NULL or a size that is not positive. KC_LAYOUT_TEXT_SIZE
+ * bytes take every layout in use. */
+#define KC_LAYOUT_TEXT_SIZE 2048
+KC_API int ffkmp_frame_ch_layout_text(const kc_frame *f, char *buf, int size);
+KC_API int ffkmp_codecpar_ch_layout_text(const kc_codec_par *p, char *buf, int size);
 
 /* The mastering display a stream or a frame declares, in the layout described at
  * ffkmp_codecctx_add_mastering_display: q receives KC_HDR_MASTERING_INTS ints and flags which

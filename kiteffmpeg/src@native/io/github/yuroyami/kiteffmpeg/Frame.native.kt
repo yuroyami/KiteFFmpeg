@@ -4,6 +4,7 @@ import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_frame_a53_cc
 import ffmpeg.ffkmp_frame_alloc
 import ffmpeg.ffkmp_frame_ch_layout_mask
+import ffmpeg.ffkmp_frame_ch_layout_text
 import ffmpeg.ffkmp_frame_channels
 import ffmpeg.ffkmp_frame_chroma_location
 import ffmpeg.ffkmp_frame_clone
@@ -174,6 +175,9 @@ public actual class Frame internal constructor(
             } else null,
             cropLeft      = ffkmp_frame_crop_left(nativeFrame),
             cropTop       = ffkmp_frame_crop_top(nativeFrame),
+            channelLayout = if (streamType == MediaType.Audio) {
+                readLayoutText { buffer, size -> ffkmp_frame_ch_layout_text(nativeFrame, buffer, size) }
+            } else null,
         )
 
     private fun readColorInfo(): ColorInfo = declaredColor(

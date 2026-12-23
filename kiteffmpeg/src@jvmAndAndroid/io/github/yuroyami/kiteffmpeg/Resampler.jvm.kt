@@ -13,11 +13,15 @@ public actual class Resampler actual constructor(
 
     init {
         Internals.requireCompatible()
-        token = Internals.swrCreate(
-            input.sampleRate, input.channels, sampleFormatToAv(input.sampleFormat),
-            output.sampleRate, output.channels, sampleFormatToAv(output.sampleFormat),
-            input.channelLayoutMask ?: 0L, output.channelLayoutMask ?: 0L,
-        )
+        token = try {
+            Internals.swrCreate(
+                input.sampleRate, input.channels, sampleFormatToAv(input.sampleFormat),
+                output.sampleRate, output.channels, sampleFormatToAv(output.sampleFormat),
+                input.layoutText(), output.layoutText(),
+            )
+        } catch (failure: FFmpegException) {
+            throw FFmpegException(mixFailure(failure.error, input.channelLayout), failure)
+        }
     }
 
     @Throws(FFmpegException::class)

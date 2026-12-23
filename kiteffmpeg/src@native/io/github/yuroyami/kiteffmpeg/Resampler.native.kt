@@ -41,9 +41,9 @@ public actual class Resampler actual constructor(
                 slot.ptr,
                 input.sampleRate, input.channels, inFormat,
                 output.sampleRate, output.channels, outFormat,
-                input.channelLayoutMask ?: 0L, output.channelLayoutMask ?: 0L,
+                input.layoutText(), output.layoutText(),
             )
-            if (rc < 0) throw FFmpegException(avError(rc))
+            if (rc < 0) throw FFmpegException(mixFailure(avError(rc), input.channelLayout))
             slot.value ?: throw FFmpegException(FFmpegError.Internal("swr_create returned NULL"))
         }
     }

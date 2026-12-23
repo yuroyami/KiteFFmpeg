@@ -19,6 +19,7 @@ import ffmpeg.ffkmp_fmt_bit_rate
 import ffmpeg.ffkmp_codecpar_field_order
 import ffmpeg.ffkmp_codecpar_bit_depth
 import ffmpeg.ffkmp_codecpar_ch_layout_mask
+import ffmpeg.ffkmp_codecpar_ch_layout_text
 import ffmpeg.ffkmp_codecpar_content_light
 import ffmpeg.ffkmp_codecpar_mastering_display
 import ffmpeg.ffkmp_codecpar_chroma_location
@@ -86,6 +87,7 @@ import ffmpeg.ffkmp_fmt_read_frame
 import ffmpeg.ffkmp_fmt_seek_file
 import ffmpeg.ffkmp_fmt_take_tag_changes
 import ffmpeg.ffkmp_fmt_layout_stamp
+import ffmpeg.KC_LAYOUT_TEXT_SIZE
 import ffmpeg.KC_OPTION_NOT_FOUND
 import ffmpeg.KC_TAGS_CONTAINER
 import ffmpeg.KC_TAGS_STREAM
@@ -1576,6 +1578,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             sampleFormat = sampleFormatFromAv(ffkmp_codecpar_format(par)),
             // 0 from the helper means there is no mask to report, which is what null says here.
             channelLayoutMask = ffkmp_codecpar_ch_layout_mask(par).takeIf { it != 0L },
+            channelLayout = readLayoutText { buffer, size -> ffkmp_codecpar_ch_layout_text(par, buffer, size) },
         ) else null,
         metadata = readMetadata(ffkmp_stream_metadata(s)),
         disposition = dispositionOf(ffkmp_stream_disposition(s)),
@@ -1671,4 +1674,10 @@ internal actual fun platformHardwareHost(): HardwareHost = when (kotlin.native.P
     kotlin.native.OsFamily.WINDOWS -> HardwareHost.Windows
     kotlin.native.OsFamily.LINUX -> HardwareHost.Linux
     else -> HardwareHost.Other
+}
+
+/** The channel layout that [read] writes into a buffer of the given size, or null when it answers that there is none. */
+internal inline fun readLayoutText(read: (CPointer<ByteVar>, Int) -> Int): String? = memScoped {
+    val text = allocArray<ByteVar>(KC_LAYOUT_TEXT_SIZE)
+    if (read(text, KC_LAYOUT_TEXT_SIZE) == 1) text.toKString() else null
 }

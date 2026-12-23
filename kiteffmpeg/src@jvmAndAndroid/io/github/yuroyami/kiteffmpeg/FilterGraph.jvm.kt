@@ -94,7 +94,7 @@ internal actual fun buildAudioBackend(
     outputSampleRate: Int,
     outputSampleFormat: SampleFormat,
     outputChannels: Int,
-    channelLayoutMask: Long?,
+    channelLayout: String,
     outputChannelLayoutMask: Long?,
 ): FilterBackend {
     Internals.requireCompatible()
@@ -111,7 +111,7 @@ internal actual fun buildAudioBackend(
             outFormat,
             outputSampleRate,
             outputChannels,
-            channelLayoutMask ?: 0L,
+            channelLayout,
             outputChannelLayoutMask ?: 0L,
         ),
         1,
@@ -168,7 +168,7 @@ internal actual fun buildAudioMultiBackend(
             outFormat = outFormat,
             outRate = outputSampleRate,
             outChannels = outputChannels,
-            layoutMasks = inputs.map { it.channelLayoutMask ?: 0L }.toLongArray(),
+            layouts = layoutLines(inputs),
             outLayoutMask = outputChannelLayoutMask ?: 0L,
         ),
         inputs.size,

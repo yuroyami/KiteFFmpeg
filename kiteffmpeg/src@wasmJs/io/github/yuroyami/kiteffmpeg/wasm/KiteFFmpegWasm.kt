@@ -211,6 +211,9 @@ internal external fun ffkmp_codecpar_audio_frame_samples(module: JsAny, a0: Int,
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_bit_depth(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_bit_depth(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_ch_layout_text(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_ch_layout_text(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_channels(module: JsAny, a0: Int): Int
 
@@ -403,6 +406,9 @@ internal external fun ffkmp_fmt_write_trailer(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_a53_cc(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_a53_cc(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_ch_layout_text(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_ch_layout_text(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_frame_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_channels(module: JsAny, a0: Int): Int
 
@@ -518,7 +524,7 @@ internal external fun ffkmp_frame_suits_encoder(module: JsAny, a0: Int, a1: Int)
 internal external fun ffkmp_frame_width(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => { try { return m._ffkmp_graph_build_audio(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_graph_build_audio(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Long, a13: Long): Int
+internal external fun ffkmp_graph_build_audio(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Long): Int
 
 @JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => { try { return m._ffkmp_graph_build_audio_multi(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_build_audio_multi(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Long): Int
@@ -683,7 +689,7 @@ internal external fun ffkmp_subtitle_times(module: JsAny, a0: Int, a1: Int, a2: 
 internal external fun ffkmp_swr_convert_frame(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3, a4, a5, a6, a7, a8) => { try { return m._ffkmp_swr_create(a0, a1, a2, a3, a4, a5, a6, a7, a8); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
-internal external fun ffkmp_swr_create(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Long, a8: Long): Int
+internal external fun ffkmp_swr_create(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int): Int
 
 @JsFun("(m) => { try { return m._kc_init(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun kc_init(module: JsAny): Int

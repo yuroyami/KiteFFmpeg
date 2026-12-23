@@ -402,24 +402,6 @@ jbyteArray kj_bytes_filled_in_place(JNIEnv *env, int32_t len,
     return out;
 }
 
-int kj_longs_dup(JNIEnv *env, jlongArray values, jlong **out, int32_t *out_len)
-{
-    jsize len;
-    jlong *copy;
-    if (out == NULL || out_len == NULL || values == NULL) {
-        kj_throw_handle(env, "long-array copy refused: NULL argument"); return -1;
-    }
-    *out = NULL; *out_len = 0;
-    len = (*env)->GetArrayLength(env, values);
-    copy = (jlong *)malloc(len > 0 ? (size_t)len * sizeof(jlong) : sizeof(jlong));
-    if (copy == NULL) { kj_throw_handle(env, "out of memory copying a Java long array"); return -1; }
-    if (len > 0) {
-        (*env)->GetLongArrayRegion(env, values, 0, len, copy);
-        if ((*env)->ExceptionCheck(env)) { free(copy); return -1; }
-    }
-    *out = copy; *out_len = (int32_t)len; return 0;
-}
-
 int kj_ints_dup(JNIEnv *env, jintArray values, int **out, int32_t *out_len)
 {
     jsize len;

@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_a53_cc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_mask
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_ch_layout_text
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_channels
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_chroma_location
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone
@@ -131,6 +132,7 @@ public actual class Frame internal constructor(
                         light = { maxCll, maxFall -> ffkmp_frame_content_light(m, p, maxCll, maxFall) },
                     )
                 } else null,
+                channelLayout = if (type == MediaType.Audio) readLayoutText(m) { text, size -> ffkmp_frame_ch_layout_text(m, p, text, size) } else null,
             )
         }
 

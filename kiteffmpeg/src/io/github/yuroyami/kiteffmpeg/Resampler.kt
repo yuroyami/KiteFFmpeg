@@ -76,8 +76,8 @@ public class AudioSpec(
  * }
  * ```
  *
- * A channel layout is FFmpeg's default for the channel count unless [AudioSpec.channelLayoutMask]
- * names one, so two channels are stereo and six are 5.1 with back surrounds. A layout change at the
+ * A channel layout is FFmpeg's default for the channel count unless [AudioSpec.channelLayoutMask] or
+ * [AudioSpec.channelLayout] names one, so two channels are stereo and six are 5.1 with back surrounds. A layout change at the
  * same count is converted too, such as side surrounds to back surrounds. A rate change holds some samples back to filter them, so a converted frame can be
  * shorter than the one that went in, and [flush] returns the samples still held once the input
  * ends. Output frames carry microsecond timestamps: the first one starts at the first input frame's
@@ -88,8 +88,9 @@ public class AudioSpec(
  * Not thread safe: use one resampler from one thread at a time. Available on every target but js,
  * where the constructor throws [FFmpegError.Unsupported].
  *
- * @throws FFmpegException when a rate or channel count is not positive, or a sample format is not
- *   one FFmpeg knows.
+ * @throws FFmpegException when a rate or channel count is not positive, or a sample format or a layout is
+ *   not one FFmpeg knows, and with [FFmpegError.Unsupported] for a conversion from ambisonics to speakers,
+ *   which FFmpeg cannot do.
  */
 public expect class Resampler(input: AudioSpec, output: AudioSpec) : AutoCloseable {
     /** What every frame handed to [convert] must be. */
@@ -126,10 +127,11 @@ internal fun requireAudioSpec(frame: Frame, spec: AudioSpec) {
         if (info.sampleFormat != spec.sampleFormat) {
             add("sample format ${info.sampleFormat.name}, not ${spec.sampleFormat.name}")
         }
-        // A frame that names no layout is read as the input's; one that names another is refused.
-        val frameMask = info.channelLayoutMask
-        if (frameMask != null && frameMask != spec.layoutMaskOrDefault()) {
-            add("channel layout 0x${frameMask.toString(16)}, not 0x${spec.layoutMaskOrDefault().toString(16)}")
+        // A frame that names no layout is read as the input's; one that names another is refused. FFmpeg
+        // compares a layout that the input names in text, because one layout has several texts.
+        val declared = info.channelLayout ?: info.channelLayoutMask?.let { "0x${it.toString(16)}" }
+        if (declared != null && spec.channelLayout == null && info.channelLayoutMask != spec.layoutMaskOrDefault()) {
+            add("channel layout $declared, not 0x${spec.layoutMaskOrDefault().toString(16)}")
         }
     }
     if (problems.isEmpty()) return
@@ -178,6 +180,31 @@ internal class ResampleTimeline(private val inputRate: Int, private val outputRa
 /** The microsecond timestamp of the output sample at [samplesBefore], from [startMicros]. */
 internal fun resampledPtsMicros(startMicros: Long, samplesBefore: Long, sampleRate: Int): Long =
     startMicros + samplesBefore * 1_000_000L / sampleRate
+
+/**
+ * A channel layout as the C layer reads it: [layout], or [mask] as a number, or an empty text for the
+ * default of the channel count.
+ */
+internal fun layoutText(layout: String?, mask: Long?): String =
+    layout ?: mask?.takeIf { it != 0L }?.let { "0x" + it.toULong().toString(16) }.orEmpty()
+
+internal fun AudioSpec.layoutText(): String = layoutText(channelLayout, channelLayoutMask)
+
+/** The layouts of [inputs] as `ffkmp_graph_build_audio_multi` reads them, one line for each. */
+internal fun layoutLines(inputs: List<AudioInput>): String = inputs.joinToString("\n") { input ->
+    layoutText(input.channelLayout, input.channelLayoutMask).also { require('\n' !in it) { "a channel layout has no line break" } }
+}
+
+/**
+ * The failure of a conversion from sound in [layout]: FFmpeg only says that an argument is invalid when it
+ * has no mix for ambisonics, which are no speakers (#412).
+ */
+internal fun mixFailure(error: FFmpegError, layout: String?): FFmpegError =
+    if (layout == null || !layout.startsWith("ambisonic") || error is FFmpegError.Unsupported) {
+        error
+    } else {
+        FFmpegError.Unsupported(error.code, "FFmpeg cannot mix '$layout' down to speakers: ${error.message}")
+    }
 
 /** The mask this spec names, or FFmpeg's default layout mask for its channel count. */
 internal fun AudioSpec.layoutMaskOrDefault(): Long = channelLayoutMask ?: defaultLayoutMask(channels)

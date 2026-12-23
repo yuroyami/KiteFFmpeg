@@ -52,6 +52,7 @@ class WebFrameShapeTest {
         infos.forEach { info ->
             assertEquals(MediaType.Audio, info.type)
             assertEquals(0x60FL, info.channelLayoutMask, "5.1 with side surrounds")
+            assertEquals("5.1(side)", info.channelLayout)
             assertEquals(Rational(1, 1), info.sampleAspectRatio, "an audio frame has no pixels to shape")
         }
     }
@@ -74,6 +75,7 @@ class WebFrameShapeTest {
         val infos = frameInfos(source)
         assertTrue(infos.isNotEmpty(), "the clip decoded to no frame")
         infos.forEach { assertEquals(0x60FL, it.channelLayoutMask, "what each frame says") }
+        infos.forEach { assertEquals("5.1(side)", it.channelLayout, "what each frame says") }
     }
 
     private class BytesSource(private val bytes: ByteArray) : MediaByteSource {

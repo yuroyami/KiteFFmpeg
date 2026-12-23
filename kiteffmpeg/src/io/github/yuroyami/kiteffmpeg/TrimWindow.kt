@@ -81,6 +81,7 @@ internal class TrimWindow(
             channels = info.channelCount,
             timeBase = info.timeBase,
             channelLayoutMask = info.channelLayoutMask,
+            channelLayout = info.channelLayout,
         ).use { graph ->
             var kept: Frame? = null
             val keep: (Frame) -> Unit = { output ->

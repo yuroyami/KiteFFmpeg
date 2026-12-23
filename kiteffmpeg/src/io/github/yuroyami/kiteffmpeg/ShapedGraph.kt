@@ -49,20 +49,23 @@ internal data class AudioShape(
     val sampleFormat: SampleFormat,
     val channels: Int,
     val channelLayoutMask: Long?,
+    /** The layout in text, which names an order that no mask describes (#412). */
+    val channelLayout: String? = null,
 ) : GraphShape {
     override val isComplete: Boolean
         get() = sampleRate > 0 && channels > 0 && sampleFormat != SampleFormat.None
 
     override fun fits(info: FrameInfo): Boolean =
         info.sampleRate == sampleRate && info.sampleFormat == sampleFormat && info.channelCount == channels &&
-            info.channelLayoutMask == channelLayoutMask
+            info.channelLayoutMask == channelLayoutMask && info.channelLayout == channelLayout
 
     companion object {
-        fun of(info: FrameInfo): AudioShape = AudioShape(info.sampleRate, info.sampleFormat, info.channelCount, info.channelLayoutMask)
+        fun of(info: FrameInfo): AudioShape =
+            AudioShape(info.sampleRate, info.sampleFormat, info.channelCount, info.channelLayoutMask, info.channelLayout)
 
         /** What [stream] declares, which is incomplete when it has no audio information. */
         fun declaredBy(stream: StreamInfo): AudioShape = stream.audio
-            ?.let { AudioShape(it.sampleRate, it.sampleFormat, it.channels, it.channelLayoutMask) }
+            ?.let { AudioShape(it.sampleRate, it.sampleFormat, it.channels, it.channelLayoutMask, it.channelLayout) }
             ?: AudioShape(0, SampleFormat.None, 0, null)
     }
 }
@@ -164,6 +167,7 @@ internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encod
             outputChannels = encoder.channels,
             // The frames' own layout in, the encoder's exact layout out.
             channelLayoutMask = shape.channelLayoutMask,
+            channelLayout = shape.channelLayout,
             outputChannelLayoutMask = encoder.channelLayoutMask,
         )
     }

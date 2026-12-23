@@ -288,6 +288,14 @@ JNIEXPORT jlong JNICALL kj_frame_channel_layout(JNIEnv *env, jclass cls, jlong t
     return frame ? (jlong)ffkmp_frame_ch_layout_mask(frame) : 0;
 }
 
+JNIEXPORT jstring JNICALL kj_frame_channel_layout_text(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    char text[KC_LAYOUT_TEXT_SIZE];
+    (void)cls;
+    return frame && ffkmp_frame_ch_layout_text(frame, text, sizeof(text)) == 1 ? kj_string_new(env, text) : NULL;
+}
+
 JNIEXPORT jintArray JNICALL kj_frame_hdr(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
@@ -575,13 +583,18 @@ JNIEXPORT jint JNICALL kj_frame_fill_audio(JNIEnv *env, jclass cls, jlong token,
 JNIEXPORT jlong JNICALL kj_swr_create(JNIEnv *env, jclass cls,
                                       jint in_rate, jint in_channels, jint in_format,
                                       jint out_rate, jint out_channels, jint out_format,
-                                      jlong in_mask, jlong out_mask)
+                                      jstring in_layout, jstring out_layout)
 {
     kc_swr *s = NULL;
     jlong token;
-    int rc = ffkmp_swr_create(&s, in_rate, in_channels, in_format, out_rate, out_channels, out_format,
-                              (int64_t)in_mask, (int64_t)out_mask);
+    char *in_text = kj_string_dup(env, in_layout), *out_text = NULL;
+    int rc;
     (void)cls;
+    if (!(*env)->ExceptionCheck(env)) out_text = kj_string_dup(env, out_layout);
+    if ((*env)->ExceptionCheck(env)) { free(in_text); return 0; }
+    rc = ffkmp_swr_create(&s, in_rate, in_channels, in_format, out_rate, out_channels, out_format,
+                          in_text, out_text);
+    free(in_text); free(out_text);
     if (rc < 0 || s == NULL) { kj_throw_ffmpeg(env, rc < 0 ? rc : -12, "swr_create"); return 0; }
     token = kj_handle_put_checked(env, KJ_KIND_SWR, s);
     if (token == 0) ffkmp_swr_free(&s);

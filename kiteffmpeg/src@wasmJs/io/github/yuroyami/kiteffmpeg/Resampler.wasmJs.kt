@@ -31,13 +31,17 @@ public actual class Resampler actual constructor(
     init {
         try {
             writeInt32(module, slot, 0)
-            val rc = ffkmp_swr_create(
-                module, slot,
-                input.sampleRate, input.channels, sampleFormatId(module, input.sampleFormat),
-                output.sampleRate, output.channels, sampleFormatId(module, output.sampleFormat),
-                input.channelLayoutMask ?: 0L, output.channelLayoutMask ?: 0L,
-            )
-            if (rc < 0) throw FFmpegException(webAvError(module, rc, "creating a resampler"))
+            val rc = withCString(module, input.layoutText()) { from ->
+                withCString(module, output.layoutText()) { to ->
+                    ffkmp_swr_create(
+                        module, slot,
+                        input.sampleRate, input.channels, sampleFormatId(module, input.sampleFormat),
+                        output.sampleRate, output.channels, sampleFormatId(module, output.sampleFormat),
+                        from, to,
+                    )
+                }
+            }
+            if (rc < 0) throw FFmpegException(mixFailure(webAvError(module, rc, "creating a resampler"), input.channelLayout))
         } catch (failure: Throwable) {
             wasmFree(module, slot)
             throw failure

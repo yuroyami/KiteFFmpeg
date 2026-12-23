@@ -674,10 +674,12 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             channelLayout: String? = null,
         ): FilterGraph = FilterGraph(
             withLoggedReason {
-                buildAudioBackend(
-                    description.forCArgument(), sampleRate, sampleFormat, channels, timeBase,
-                    outputSampleRate, outputSampleFormat, outputChannels, channelLayoutMask, outputChannelLayoutMask,
-                )
+                mixing(channelLayout) {
+                    buildAudioBackend(
+                        description.forCArgument(), sampleRate, sampleFormat, channels, timeBase, outputSampleRate, outputSampleFormat,
+                        outputChannels, layoutText(channelLayout, channelLayoutMask), outputChannelLayoutMask,
+                    )
+                }
             },
         )
 
@@ -733,11 +735,21 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             require(inputs.isNotEmpty()) { "Need at least one input" }
             return FilterGraph(
                 withLoggedReason {
-                    buildAudioMultiBackend(description.forCArgument(), inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
+                    mixing(inputs.firstOrNull { it.channelLayout?.startsWith("ambisonic") == true }?.channelLayout) {
+                        buildAudioMultiBackend(description.forCArgument(), inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
+                    }
                 },
             )
         }
     }
+}
+
+/** Runs [build] for a graph of sound in [layout], and says so when that is what FFmpeg cannot mix. */
+private inline fun <T> mixing(layout: String?, build: () -> T): T = try {
+    build()
+} catch (failure: FFmpegException) {
+    val error = mixFailure(failure.error, layout)
+    throw if (error === failure.error) failure else FFmpegException(error, failure)
 }
 
 private const val SPENT_MESSAGE = "This FilterGraph is spent: process() took it to the end of its stream, and " +
@@ -818,7 +830,8 @@ internal expect fun buildAudioBackend(
     outputSampleRate: Int,
     outputSampleFormat: SampleFormat,
     outputChannels: Int,
-    channelLayoutMask: Long?,
+    /** What [layoutText] made. */
+    channelLayout: String,
     outputChannelLayoutMask: Long?,
 ): FilterBackend
 

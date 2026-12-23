@@ -77,7 +77,7 @@ static void build_single(const char *description, int pinned) {
         pinned ? PIN_SAMPLE_FMT : NO_PIN_SAMPLE_FMT,
         pinned ? PIN_SAMPLE_RATE : NO_PIN_SAMPLE_RATE,
         pinned ? PIN_CHANNELS : NO_PIN_CHANNELS,
-        0, pinned ? PIN_LAYOUT_MASK : NO_PIN_LAYOUT_MASK);
+        NULL, pinned ? PIN_LAYOUT_MASK : NO_PIN_LAYOUT_MASK);
 
     if (rc == 0) {
         if (graph == NULL || src == NULL || sink == NULL) abort();

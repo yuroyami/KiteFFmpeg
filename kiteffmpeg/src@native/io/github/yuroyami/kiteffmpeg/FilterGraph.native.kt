@@ -17,7 +17,6 @@ import kotlinx.cinterop.Arena
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.IntVar
-import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.allocPointerTo
@@ -141,7 +140,7 @@ internal actual fun buildAudioBackend(
     outputSampleRate: Int,
     outputSampleFormat: SampleFormat,
     outputChannels: Int,
-    channelLayoutMask: Long?,
+    channelLayout: String,
     outputChannelLayoutMask: Long?,
 ): FilterBackend {
     // The FFmpeg identity gate. Before the first allocation.
@@ -158,7 +157,7 @@ internal actual fun buildAudioBackend(
         sampleRate, sampleFormatToAv(sampleFormat), channels,
         timeBase.num, timeBase.den,
         outFmtAv, outputSampleRate, outputChannels,
-        channelLayoutMask ?: 0L, outputChannelLayoutMask ?: 0L,
+        channelLayout, outputChannelLayoutMask ?: 0L,
     )
     if (rc < 0) { arena.clear(); throw FFmpegException(avError(rc)) }
 
@@ -225,13 +224,11 @@ internal actual fun buildAudioMultiBackend(
         val rates = allocArray<IntVar>(n); val fmts = allocArray<IntVar>(n)
         val chans = allocArray<IntVar>(n)
         val tbN = allocArray<IntVar>(n); val tbD = allocArray<IntVar>(n)
-        val masks = allocArray<LongVar>(n)
         inputs.forEachIndexed { i, inp ->
             rates[i] = inp.sampleRate
             fmts[i] = sampleFormatToAv(inp.sampleFormat)
             chans[i] = inp.channels
             tbN[i] = inp.timeBase.num; tbD[i] = inp.timeBase.den
-            masks[i] = inp.channelLayoutMask ?: 0L
         }
         val outFmtAv = if (outputSampleFormat == SampleFormat.None) -1 else sampleFormatToAv(outputSampleFormat)
 
@@ -240,7 +237,7 @@ internal actual fun buildAudioMultiBackend(
             description, n,
             rates, fmts, chans, tbN, tbD,
             outFmtAv, outputSampleRate, outputChannels,
-            masks, outputChannelLayoutMask ?: 0L,
+            layoutLines(inputs), outputChannelLayoutMask ?: 0L,
         )
         if (rc < 0) throw FFmpegException(avError(rc))
 
