@@ -240,4 +240,64 @@ public expect object Remuxer {
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((RemuxProgress) -> Unit)? = null,
     )
+
+    /**
+     * Copies streams of several inputs into one output: the picture of one file with the sound of another,
+     * or a film with the subtitles that lie beside it.
+     *
+     * Each [RemuxInput] says which of its streams go in, which part of it, and where that part lies. The start
+     * of every input falls on the same moment unless [RemuxInput.atMicros] moves it. The streams of the output
+     * come in the order of [inputs], and it is as long as the longest of them, so give a longer input an
+     * [RemuxInput.endMicros] to end it with the others.
+     *
+     * The tags of the file come from the first input, and the chapters from the first input that has any. The
+     * rest is as in the call with one input, where [RemuxInput.startMicros] of an input without a picture is
+     * exact to a packet.
+     *
+     * @param inputs what to read. All of them are open at the same time.
+     * @param onStreamLeftOut as in the path overload. [LeftOutStream.input] says which input it is about.
+     * @param onProgress as in the path overload. The fraction follows the input that has the picture.
+     * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun remux(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
+    )
+
+    /**
+     * Copies clips one behind the other into one output, without a new encode.
+     *
+     * The clips have to be of one kind: as many pictures, sounds and subtitles in each, with the same codecs,
+     * the same size, the same sample rate and the same settings of their encoder. Files that one app made with
+     * one encoder are. The call fails with [FFmpegError.InputsDiffer] when they are not, before it opens the
+     * output, and names what differs.
+     *
+     * Each clip starts where the picture and the sound of the one before it have both ended. Compressed sound
+     * comes in packets that a copy cannot cut, so a clip whose sound starts or ends inside one adds the rest of
+     * that packet, which lasts 21 ms for AAC at 48 kHz. A [Transcoder] has no such limit.
+     *
+     * The tags of the file come from the first clip, and chapters are not joined.
+     *
+     * @param inputs the clips in their order. All of them are open at the same time. [RemuxInput.streamIndices]
+     *               chooses the streams, in one order for all clips. Null takes every picture, sound and
+     *               subtitle, and leaves out covers and data. [RemuxInput.atMicros] and
+     *               the two that convert subtitles do not apply here and have to keep their defaults.
+     * @param onStreamLeftOut as in the path overload. [LeftOutStream.input] says which clip it is about.
+     * @param onProgress as in the path overload, over all clips.
+     * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun join(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
+    )
 }

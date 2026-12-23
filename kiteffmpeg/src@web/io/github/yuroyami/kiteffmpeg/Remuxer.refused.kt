@@ -96,4 +96,22 @@ public actual object Remuxer {
         dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
+
+    public actual suspend fun remux(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = placeholderBackendUnavailable("Remuxing media")
+
+    public actual suspend fun join(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = placeholderBackendUnavailable("Remuxing media")
 }

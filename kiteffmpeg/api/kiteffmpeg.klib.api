@@ -2444,13 +2444,17 @@ final class io.github.yuroyami.kiteffmpeg/ImageOptions { // io.github.yuroyami.k
 
 final class io.github.yuroyami.kiteffmpeg/LeftOutStream { // io.github.yuroyami.kiteffmpeg/LeftOutStream|null[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/String) // io.github.yuroyami.kiteffmpeg/LeftOutStream.<init>|<init>(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.String){}[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlin/String, kotlin/Int = ...) // io.github.yuroyami.kiteffmpeg/LeftOutStream.<init>|<init>(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.String;kotlin.Int){}[0]
 
+    final val input // io.github.yuroyami.kiteffmpeg/LeftOutStream.input|{}input[0]
+        final fun <get-input>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/LeftOutStream.input.<get-input>|<get-input>(){}[0]
     final val reason // io.github.yuroyami.kiteffmpeg/LeftOutStream.reason|{}reason[0]
         final fun <get-reason>(): kotlin/String // io.github.yuroyami.kiteffmpeg/LeftOutStream.reason.<get-reason>|<get-reason>(){}[0]
     final val stream // io.github.yuroyami.kiteffmpeg/LeftOutStream.stream|{}stream[0]
         final fun <get-stream>(): io.github.yuroyami.kiteffmpeg/StreamInfo // io.github.yuroyami.kiteffmpeg/LeftOutStream.stream.<get-stream>|<get-stream>(){}[0]
 
     final fun copy(io.github.yuroyami.kiteffmpeg/StreamInfo = ..., kotlin/String = ...): io.github.yuroyami.kiteffmpeg/LeftOutStream // io.github.yuroyami.kiteffmpeg/LeftOutStream.copy|copy(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.String){}[0]
+    final fun copy(io.github.yuroyami.kiteffmpeg/StreamInfo = ..., kotlin/String = ..., kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/LeftOutStream // io.github.yuroyami.kiteffmpeg/LeftOutStream.copy|copy(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlin.String;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/LeftOutStream.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/LeftOutStream.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/LeftOutStream.toString|toString(){}[0]
@@ -2938,6 +2942,31 @@ final class io.github.yuroyami.kiteffmpeg/Rational : kotlin/Comparable<io.github
 
         final fun invoke(kotlin/Int, kotlin/Int): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Rational.Companion.invoke|invoke(kotlin.Int;kotlin.Int){}[0]
     }
+}
+
+final class io.github.yuroyami.kiteffmpeg/RemuxInput { // io.github.yuroyami.kiteffmpeg/RemuxInput|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/MediaInput, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., io.github.yuroyami.kiteffmpeg/CodecId? = ..., kotlin/String? = ...) // io.github.yuroyami.kiteffmpeg/RemuxInput.<init>|<init>(io.github.yuroyami.kiteffmpeg.MediaInput;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.Long;io.github.yuroyami.kiteffmpeg.CodecId?;kotlin.String?){}[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., io.github.yuroyami.kiteffmpeg/CodecId? = ..., kotlin/String? = ...) // io.github.yuroyami.kiteffmpeg/RemuxInput.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.Long;io.github.yuroyami.kiteffmpeg.CodecId?;kotlin.String?){}[0]
+
+    final val atMicros // io.github.yuroyami.kiteffmpeg/RemuxInput.atMicros|{}atMicros[0]
+        final fun <get-atMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/RemuxInput.atMicros.<get-atMicros>|<get-atMicros>(){}[0]
+    final val endMicros // io.github.yuroyami.kiteffmpeg/RemuxInput.endMicros|{}endMicros[0]
+        final fun <get-endMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/RemuxInput.endMicros.<get-endMicros>|<get-endMicros>(){}[0]
+    final val input // io.github.yuroyami.kiteffmpeg/RemuxInput.input|{}input[0]
+        final fun <get-input>(): io.github.yuroyami.kiteffmpeg/MediaInput // io.github.yuroyami.kiteffmpeg/RemuxInput.input.<get-input>|<get-input>(){}[0]
+    final val startMicros // io.github.yuroyami.kiteffmpeg/RemuxInput.startMicros|{}startMicros[0]
+        final fun <get-startMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/RemuxInput.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
+    final val streamIndices // io.github.yuroyami.kiteffmpeg/RemuxInput.streamIndices|{}streamIndices[0]
+        final fun <get-streamIndices>(): kotlin.collections/List<kotlin/Int>? // io.github.yuroyami.kiteffmpeg/RemuxInput.streamIndices.<get-streamIndices>|<get-streamIndices>(){}[0]
+    final val subtitleCharacterSet // io.github.yuroyami.kiteffmpeg/RemuxInput.subtitleCharacterSet|{}subtitleCharacterSet[0]
+        final fun <get-subtitleCharacterSet>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/RemuxInput.subtitleCharacterSet.<get-subtitleCharacterSet>|<get-subtitleCharacterSet>(){}[0]
+    final val subtitleCodec // io.github.yuroyami.kiteffmpeg/RemuxInput.subtitleCodec|{}subtitleCodec[0]
+        final fun <get-subtitleCodec>(): io.github.yuroyami.kiteffmpeg/CodecId? // io.github.yuroyami.kiteffmpeg/RemuxInput.subtitleCodec.<get-subtitleCodec>|<get-subtitleCodec>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteffmpeg/MediaInput = ..., kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., io.github.yuroyami.kiteffmpeg/CodecId? = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/RemuxInput // io.github.yuroyami.kiteffmpeg/RemuxInput.copy|copy(io.github.yuroyami.kiteffmpeg.MediaInput;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.Long;io.github.yuroyami.kiteffmpeg.CodecId?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/RemuxInput.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/RemuxInput.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/RemuxInput.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/RemuxProgress { // io.github.yuroyami.kiteffmpeg/RemuxProgress|null[0]
@@ -3876,6 +3905,15 @@ sealed class io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.k
             final fun <get-identity>(): io.github.yuroyami.kiteffmpeg/FFmpegIdentity // io.github.yuroyami.kiteffmpeg/FFmpegError.IncompatibleFFmpegRuntime.identity.<get-identity>|<get-identity>(){}[0]
     }
 
+    final class InputsDiffer : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer|null[0]
+        constructor <init>(kotlin/String, kotlin/Int, kotlin.collections/List<kotlin/String>) // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer.<init>|<init>(kotlin.String;kotlin.Int;kotlin.collections.List<kotlin.String>){}[0]
+
+        final val differences // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer.differences|{}differences[0]
+            final fun <get-differences>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer.differences.<get-differences>|<get-differences>(){}[0]
+        final val input // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer.input|{}input[0]
+            final fun <get-input>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FFmpegError.InputsDiffer.input.<get-input>|<get-input>(){}[0]
+    }
+
     final class Internal : io.github.yuroyami.kiteffmpeg/FFmpegError { // io.github.yuroyami.kiteffmpeg/FFmpegError.Internal|null[0]
         constructor <init>(kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegError.Internal.<init>|<init>(kotlin.String){}[0]
     }
@@ -4042,7 +4080,9 @@ final object io.github.yuroyami.kiteffmpeg/FFmpeg { // io.github.yuroyami.kiteff
 }
 
 final object io.github.yuroyami.kiteffmpeg/Remuxer { // io.github.yuroyami.kiteffmpeg/Remuxer|null[0]
+    final suspend fun join(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/RemuxInput>, io.github.yuroyami.kiteffmpeg/MediaOutput, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.join|join(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.RemuxInput>;io.github.yuroyami.kiteffmpeg.MediaOutput;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]
     final suspend fun remux(io.github.yuroyami.kiteffmpeg/MediaInput, io.github.yuroyami.kiteffmpeg/MediaOutput, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(io.github.yuroyami.kiteffmpeg.MediaInput;io.github.yuroyami.kiteffmpeg.MediaOutput;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]
+    final suspend fun remux(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/RemuxInput>, io.github.yuroyami.kiteffmpeg/MediaOutput, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.RemuxInput>;io.github.yuroyami.kiteffmpeg.MediaOutput;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]
     final suspend fun remux(kotlin/Function0<io.github.yuroyami.kiteffmpeg/MediaByteSource>, io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.Function0<io.github.yuroyami.kiteffmpeg.MediaByteSource>;io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]
     final suspend fun remux(kotlin/Function0<io.github.yuroyami.kiteffmpeg/MediaByteSource>, io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<kotlin/Long, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.Function0<io.github.yuroyami.kiteffmpeg.MediaByteSource>;io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<kotlin.Long,kotlin.Unit>?){}[0]
     final suspend fun remux(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin/String, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]

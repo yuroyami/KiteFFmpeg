@@ -106,6 +106,21 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         message: String,
     ) : FFmpegError(0, message)
 
+    /**
+     * The clips of a [Remuxer.join] cannot follow each other in one stream, because a copy keeps every
+     * packet as it is and the clips are not of one kind. Encode the ones that differ with a
+     * [Transcoder] first.
+     *
+     * [code] is 0, because no FFmpeg call failed.
+     */
+    public class InputsDiffer(
+        message: String,
+        /** Which input does not fit the first one, counted from 0. */
+        public val input: Int,
+        /** What differs, such as `audio sample rate: 48000 and 44100`, the first input's value first. */
+        public val differences: List<String>,
+    ) : FFmpegError(0, message)
+
     /** Native allocation failure (`AVERROR(ENOMEM)`). */
     public class OutOfMemory(code: Int, message: String) : FFmpegError(code, message)
 
@@ -222,6 +237,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         is OptionNotFound -> OptionNotFound(code, message)
         is Unsupported -> Unsupported(code, message)
         is EncoderProfileUnsupported -> EncoderProfileUnsupported(encoder, profile, message)
+        is InputsDiffer -> InputsDiffer(message, input, differences)
         is OutOfMemory -> OutOfMemory(code, message)
         is EndOfFile -> EndOfFile(code, message)
         is Io -> Io(code, message)
