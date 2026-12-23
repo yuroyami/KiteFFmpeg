@@ -2,25 +2,34 @@
 # Compares each pinned native library with the newest release tag of its upstream repository.
 #
 # The pins come from the build recipes: FFmpeg and dav1d from their DEFAULT_SOURCE_REF, libopus,
-# LAME and libvpx from the version of their PinnedTarball, the libass chain from
-# BuildAssChainTask.SOURCES. The
+# LAME, libvpx and the header packages from the version of their PinnedTarball, the libass chain from
+# BuildAssChainTask.SOURCES. zlib and GNU libiconv come into the Windows library from the toolchain of
+# Kotlin/Native, and native-sbom.sh names their versions. The
 # script prints a Markdown table with one row per library. LAME has no git repository, so its
 # releases are the version folders of its SourceForge file list, read from the RSS feed.
 #
-# Exit code: 0 when every pin is the newest release, 2 when a pin is behind, 1 on an error (a pin
-# that the recipes do not hold, or an upstream that does not answer).
+# Below the table, scripts/upstream-news.py lists the commits on the release branch of a library after
+# its pin, and the advisories of its pinned version. scripts/upstream-read.txt holds what a person read.
 #
-# Usage: scripts/check-upstream-pins.sh [--root DIR] [--tags-from DIR]
+# Exit code: 0 when every pin is the newest release and nothing is unread, 2 when a pin is behind or
+# something is unread, 1 on an error (a pin that the recipes do not hold, or an upstream that does not
+# answer).
+#
+# Usage: scripts/check-upstream-pins.sh [--root DIR] [--tags-from DIR] [--read FILE]
 #   --root DIR       read the recipes under DIR instead of this repository (for tests)
-#   --tags-from DIR  read the tags of each library from DIR/<library> instead of git ls-remote
+#   --tags-from DIR  read the tags of each library from DIR/<library> instead of git ls-remote, and what
+#                    upstream-news.py asks from the files that it describes
+#   --read FILE      the list of what was read, instead of scripts/upstream-read.txt
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tags_from=""
+read_list="$(cd "$(dirname "$0")" && pwd)/upstream-read.txt"
 while [ $# -gt 0 ]; do
     case "$1" in
         --root) root="$2"; shift 2 ;;
         --tags-from) tags_from="$2"; shift 2 ;;
+        --read) read_list="$2"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -47,6 +56,19 @@ pins() {
     printf 'libopus\thttps://gitlab.xiph.org/xiph/opus.git\tv%s\n' "$opus"
     printf 'LAME\thttps://sourceforge.net/projects/lame/rss?path=/lame\t%s\n' "$lame"
     printf 'libvpx\thttps://chromium.googlesource.com/webm/libvpx\tv%s\n' "$vpx"
+    local nv amf va zlib iconv
+    nv=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/NvCodecHeaders.kt")
+    amf=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/AmfHeaders.kt")
+    va=$(sed -n 's/^ *version = "\([^"]*\)",$/\1/p' "$src/LibvaHeaders.kt")
+    zlib=$(sed -n 's/^WINDOWS_ZLIB="\([^"]*\)"$/\1/p' "$root/scripts/native-sbom.sh")
+    iconv=$(sed -n 's/^WINDOWS_LIBICONV="\([^"]*\)"$/\1/p' "$root/scripts/native-sbom.sh")
+    [ -n "$nv" ] && [ -n "$amf" ] && [ -n "$va" ] || error "a header package has no PinnedTarball version"
+    [ -n "$zlib" ] && [ -n "$iconv" ] || error "native-sbom.sh names no zlib or libiconv version"
+    printf 'nv-codec-headers\thttps://github.com/FFmpeg/nv-codec-headers.git\tn%s\n' "$nv"
+    printf 'AMF\thttps://github.com/GPUOpen-LibrariesAndSDKs/AMF.git\tv%s\n' "$amf"
+    printf 'libva\thttps://github.com/intel/libva.git\t%s\n' "$va"
+    printf 'zlib\thttps://github.com/madler/zlib.git\tv%s\n' "$zlib"
+    printf 'libiconv\thttps://git.savannah.gnu.org/git/libiconv.git\tv%s\n' "$iconv"
     # PinnedSource("name", "url", "tag", "commit") entries, which span several lines.
     perl -0777 -ne 'while (/PinnedSource\(\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"/g) { print "$1\t$2\t$3\n" }' \
         "$src/BuildAssChainTask.kt"
@@ -61,7 +83,11 @@ release_pattern() {
         libvpx) echo '^v([0-9]+\.[0-9]+\.[0-9]+)$' ;;
         LAME) echo '^([0-9]+\.[0-9]+(\.[0-9]+)?)$' ;;
         freetype) echo '^VER-([0-9]+-[0-9]+-[0-9]+)$' ;;
-        dav1d | harfbuzz | libass) echo '^([0-9]+\.[0-9]+\.[0-9]+)$' ;;
+        nv-codec-headers) echo '^n([0-9]+(\.[0-9]+)+)$' ;;
+        AMF) echo '^v([0-9]+\.[0-9]+\.[0-9]+)$' ;;
+        zlib) echo '^v([0-9]+\.[0-9]+(\.[0-9]+){0,2})$' ;;
+        libiconv) echo '^v([0-9]+\.[0-9]+)$' ;;
+        dav1d | harfbuzz | libass | libva) echo '^([0-9]+\.[0-9]+\.[0-9]+)$' ;;
         *) error "no release pattern for $1" ;;
     esac
 }
@@ -86,7 +112,7 @@ upstream_tags() {
     fi
 }
 
-expected="FFmpeg dav1d libopus LAME libvpx fribidi freetype harfbuzz libass"
+expected="FFmpeg dav1d libopus LAME libvpx nv-codec-headers AMF libva zlib libiconv fribidi freetype harfbuzz libass"
 all=$(pins)
 for name in $expected; do
     grep -q "^$name	" <<<"$all" || error "the recipes hold no pin for $name"
@@ -112,11 +138,24 @@ while IFS=$'\t' read -r name url tag; do
     [ -n "$latest" ] || error "$url has no release tag"
     if [ "$pinned" = "$latest" ] || [ "$(printf '%s\n%s\n' "$pinned" "$latest" | sort -V | tail -1)" = "$pinned" ]; then
         state="current"
+    elif decision=$(awk -v name="$name" -v tag="$latest_tag" \
+        '$1 == name && $2 == tag { $1 = $2 = ""; sub(/^ */, ""); print; found = 1; exit } END { exit !found }' "$read_list"); then
+        state="behind, read: $decision"
     else
         state="behind"
         behind=1
     fi
     echo "| $name | $tag | $latest_tag | $state |"
 done <<<"$(grep -E "^($(echo "$expected" | tr ' ' '|'))	" <<<"$all")"
+
+news=(python3 "$(dirname "$0")/upstream-news.py" --read "$read_list")
+[ -z "$tags_from" ] || news+=(--from "$tags_from")
+status=0
+"${news[@]}" <<<"$all" || status=$?
+case "$status" in
+    0) ;;
+    2) behind=1 ;;
+    *) error "upstream-news.py failed" ;;
+esac
 
 [ "$behind" = 0 ] || exit 2

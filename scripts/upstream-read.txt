@@ -1,0 +1,8 @@
+# What a person read of the upstreams of the pinned libraries, for scripts/check-upstream-pins.sh.
+#
+#   <library> <commit, advisory or release tag> <decision>
+#
+# A line here takes the commit or the advisory out of the weekly report. A release tag stops the report
+# from calling the pin behind until a newer release comes out. The library is the name in the report, the
+# commit has 12 to 40 digits, and the decision is free text, such as "not built" or "patch 0024".
+# Delete the lines of a library when its pin moves past them.

@@ -63,8 +63,6 @@ Three header packages are compiled into FFmpeg too. Each one is pinned by SHA-25
 | AMF headers | `1.5.3` (`AmfHeaders.kt`) | the Windows klib and the Windows library in the desktop JVM jars |
 | libva headers | `2.24.1` (`LibvaHeaders.kt`) | the Linux klibs and the Linux libraries in the desktop JVM jars, also in the loader of `native/vaapi-shim` |
 
-The weekly workflow below does not check these three header packages.
-
 **A reachable CVE in a vendored library ships before any feature work.** The maintainer reads
 each advisory and decides two things:
 
@@ -82,9 +80,16 @@ When both answers are yes, the fix ships as a patch rebake:
 Feature work waits until that release is out. When the code is not in the build or cannot be
 reached, the fix goes in with the next regular release, and the advisory says why.
 
-The weekly workflow `upstream-pins.yml` compares each pin in the table above with the newest
-release of its upstream. It opens an issue when a pin is behind, so a fix released upstream does
-not go unnoticed. `scripts/check-upstream-pins.sh` runs the same comparison on your machine.
+The weekly workflow `upstream-pins.yml` runs `scripts/check-upstream-pins.sh`, which also runs on
+your machine. For each library named above, with zlib and GNU libiconv, it reports three things:
+
+- a release that is newer than the pin
+- each commit on the release branch of FFmpeg, libvpx and the other libraries that have one, after the
+  pin. Upstream commits a fix there first and tags a release later.
+- each advisory that [OSV](https://osv.dev) lists for the pinned version
+
+It opens an issue when it finds something that nobody read yet. `scripts/upstream-read.txt` keeps what
+was read, one line each with the decision, and the next run leaves those out.
 
 ## Checking a published file
 

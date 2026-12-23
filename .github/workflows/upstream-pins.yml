@@ -1,10 +1,12 @@
 # Compares each pinned native library with the newest release of its upstream, once a week.
 #
 # The published artifacts embed FFmpeg, dav1d, libopus, LAME, libvpx and the libass chain (libass,
-# FreeType, HarfBuzz and FriBidi). A pin that falls behind can miss a security fix, and SECURITY.md
+# FreeType, HarfBuzz and FriBidi). The Windows library also holds zlib and GNU libiconv, and the build
+# reads three header packages. A pin that falls behind can miss a security fix, and SECURITY.md
 # says how such a fix ships. This job builds nothing. It reads the pins from the build recipes, lists
-# the upstream tags with git ls-remote (for LAME, the SourceForge RSS feed), and opens an issue
-# when a pin is behind. When that issue is still open, the
+# the upstream tags with git ls-remote (for LAME, the SourceForge RSS feed), the commits on the release
+# branch of a library after its pin, and the advisories of OSV for the pinned version (#387). It opens an
+# issue when a pin is behind or something is unread. When that issue is still open, the
 # job updates its body instead of opening another one (#292).
 name: Upstream pins
 
@@ -26,7 +28,8 @@ jobs:
   compare:
     name: Compare the pins with the upstream releases
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # One upstream takes more than a minute for each answer at times.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Test the comparison without the network
@@ -40,7 +43,7 @@ jobs:
           set -e
           cat "${RUNNER_TEMP}/pins.md"
           cat "${RUNNER_TEMP}/pins.md" >> "$GITHUB_STEP_SUMMARY"
-          # 2 means a pin is behind, and the next step reports it. Anything else but 0 is an error.
+          # 2 means a pin is behind or something is unread, and the next step reports it. Anything else but 0 is an error.
           if [ "$code" = 2 ]; then
             echo "behind=true" >> "$GITHUB_OUTPUT"
           elif [ "$code" != 0 ]; then
@@ -50,21 +53,28 @@ jobs:
         if: steps.compare.outputs.behind == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: A pinned native library is behind its upstream release
+          TITLE: A pinned native library has upstream changes to read
         run: |
           set -euo pipefail
           body="${RUNNER_TEMP}/body.md"
           {
-            echo "The weekly upstream pin check found a pin that is behind its upstream release."
+            echo "The weekly upstream pin check found a newer release, a commit on a release branch or an advisory that nobody read yet."
             echo
             cat "${RUNNER_TEMP}/pins.md"
             echo
-            echo "Check the upstream changes of each library that is behind for a security fix."
+            echo "Check each one for a security fix, then write the decision to scripts/upstream-read.txt."
             echo "SECURITY.md says how a fix in a vendored library ships."
-            echo "The pins are in build-plugins/native-build/src: BuildFFmpegTask.kt, BuildDav1dTask.kt, BuildOpusTask.kt, BuildLameTask.kt, BuildVpxTask.kt and BuildAssChainTask.kt."
+            echo "The pins are in build-plugins/native-build/src: BuildFFmpegTask.kt, BuildDav1dTask.kt, BuildOpusTask.kt, BuildLameTask.kt, BuildVpxTask.kt, BuildAssChainTask.kt, NvCodecHeaders.kt, AmfHeaders.kt and LibvaHeaders.kt."
             echo
             echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } > "${body}"
+          # GitHub refuses a body of more than 65536 characters. The run has the whole list.
+          if [ "$(wc -m < "${body}")" -gt 60000 ]; then
+            head -c 60000 "${body}" | sed '$d' > "${body}.short"
+            printf '\n\nThe list is longer. The summary of the run has all of it: %s\n' \
+              "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >> "${body}.short"
+            mv "${body}.short" "${body}"
+          fi
           # An empty body file would clear the issue.
           test -s "${body}"
           number=$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "in:title \"${TITLE}\"" \
