@@ -1,6 +1,8 @@
 /* A frame as one still picture (#371, #379, #417, #481): the steps from a decoded frame to the bytes
  * of a JPEG or a PNG, in one place for every backend. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_convert.h"
 #include "kc_display.h"
@@ -247,6 +249,7 @@ static int kc_image_prepare(const AVFrame *src, const AVCodec *codec, int max_wi
 
 KC_API int ffkmp_frame_encode_image(const AVFrame *src, const AVCodec *codec, int max_width, int max_height,
                                     int quality, int square, int upright, AVPacket *out) {
+    KC_C_LOCALE;
     AVCodecContext *c = NULL;
     AVFrame *picture = NULL;
     int rc;

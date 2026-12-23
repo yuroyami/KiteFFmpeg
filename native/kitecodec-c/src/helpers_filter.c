@@ -1,5 +1,7 @@
 /* The filter part of the FFmpeg helper layer: filter graphs. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_color.h"
 #include "kc_layout.h"
@@ -21,6 +23,7 @@
 /* ════════════ Filter graphs (single-input video / audio) ════════════ */
 
 KC_API int ffkmp_filter_exists(const char *name) {
+    KC_C_LOCALE;
     return (name && avfilter_get_by_name(name)) ? 1 : 0;
 }
 
@@ -162,6 +165,7 @@ KC_API int ffkmp_graph_build_video(
     int width, int height, int pix_fmt,
     int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den
 ) {
+    KC_C_LOCALE;
     return ffkmp_graph_build_video_color(out_graph, out_src, out_sink, description, width, height, pix_fmt,
                                          tb_num, tb_den, fr_num, fr_den, sar_num, sar_den,
                                          AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED, AVCHROMA_LOC_UNSPECIFIED, 0);
@@ -174,6 +178,7 @@ KC_API int ffkmp_graph_build_video_color(
     int tb_num, int tb_den, int fr_num, int fr_den, int sar_num, int sar_den,
     int color_space, int color_range, int chroma_location, int alpha_mode
 ) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_src = NULL; *out_sink = NULL;
@@ -190,6 +195,7 @@ KC_API int ffkmp_graph_build_video_hw(
     const char *description, const AVFrame *like,
     int tb_num, int tb_den, int fr_num, int fr_den
 ) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_src = NULL; *out_sink = NULL;
@@ -336,6 +342,7 @@ KC_API int ffkmp_graph_build_audio(
     int out_sample_fmt, int out_sample_rate, int out_channels,
     const char *layout, int64_t out_layout_mask
 ) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_src || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_src = NULL; *out_sink = NULL;
@@ -352,6 +359,7 @@ KC_API int ffkmp_graph_build_video_multi(
     const int *fr_nums, const int *fr_dens,
     const int *sar_nums, const int *sar_dens
 ) {
+    KC_C_LOCALE;
     return ffkmp_graph_build_video_multi_color(out_graph, out_srcs, out_sink, description, n,
                                                widths, heights, pix_fmts, tb_nums, tb_dens,
                                                fr_nums, fr_dens, sar_nums, sar_dens, NULL, NULL, NULL, NULL);
@@ -366,6 +374,7 @@ KC_API int ffkmp_graph_build_video_multi_color(
     const int *sar_nums, const int *sar_dens,
     const int *color_spaces, const int *color_ranges, const int *chroma_locations, const int *alpha_modes
 ) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_srcs || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_sink = NULL;
@@ -388,6 +397,7 @@ KC_API int ffkmp_graph_build_audio_multi(
     int out_sample_fmt, int out_sample_rate, int out_channels,
     const char *layouts, int64_t out_layout_mask
 ) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out_graph || !out_srcs || !out_sink) return AVERROR(EINVAL);
     *out_graph = NULL; *out_sink = NULL;
@@ -400,18 +410,21 @@ KC_API int ffkmp_graph_build_audio_multi(
                               tb_nums, tb_dens, out_sample_fmt, out_sample_rate, out_channels, layouts, out_layout_mask);
 }
 
-KC_API void ffkmp_graph_free(AVFilterGraph **g) { if (g && *g) avfilter_graph_free(g); }
+KC_API void ffkmp_graph_free(AVFilterGraph **g) { KC_C_LOCALE; if (g && *g) avfilter_graph_free(g); }
 KC_API int  ffkmp_graph_send(AVFilterContext *src, AVFrame *frame) {
+    KC_C_LOCALE;
     return src ? av_buffersrc_add_frame_flags(src, frame, AV_BUFFERSRC_FLAG_KEEP_REF)
                : AVERROR(EINVAL);
 }
 KC_API int  ffkmp_graph_receive(AVFilterContext *sink, AVFrame *frame) {
+    KC_C_LOCALE;
     return (sink && frame) ? av_buffersink_get_frame(sink, frame) : AVERROR(EINVAL);
 }
 /* How often the graph asked this source for a frame it did not have, since the last frame it
    was given. After a receive that produced nothing, the source with the highest count is the
    input the graph waits for, which is how FFmpeg's own command line chose its next input. */
 KC_API int ffkmp_graph_failed_requests(AVFilterContext *src) {
+    KC_C_LOCALE;
     if (!src) return 0;
     unsigned n = av_buffersrc_get_nb_failed_requests(src);
     return n > INT_MAX ? INT_MAX : (int)n;

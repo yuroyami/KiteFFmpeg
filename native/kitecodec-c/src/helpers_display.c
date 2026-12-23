@@ -16,6 +16,8 @@
  *   to 8 bits only after it: one 8-bit PQ step in the mid tones is several percent of brightness,
  *   which the EETF stretches into visible stairs (#231). */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_convert.h"
 
@@ -440,10 +442,12 @@ static AVFrame *kc_display_frame(const AVFrame *like, int fmt, int width, int he
 }
 
 KC_API AVFrame* ffkmp_frame_convert_display(const AVFrame *src, int dst_fmt) {
+    KC_C_LOCALE;
     return src ? ffkmp_frame_convert_display_size(src, dst_fmt, src->width, src->height) : NULL;
 }
 
 KC_API AVFrame* ffkmp_frame_convert_display_size(const AVFrame *src, int dst_fmt, int width, int height) {
+    KC_C_LOCALE;
     kc_rgb8 lay;
     AVFrame *dst;
     if (!src || width <= 0 || height <= 0 || !kc_rgb8_layout(dst_fmt, &lay)) return NULL;

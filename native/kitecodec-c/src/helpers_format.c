@@ -1,5 +1,7 @@
 /* The format part of the FFmpeg helper layer: AVFormatContext, input and output. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_tiles.h"
 
@@ -212,6 +214,7 @@ static void kc_install_interrupt(AVFormatContext *c, kc_interrupt *borrowed, int
 }
 
 KC_API int  ffkmp_fmt_open_input(AVFormatContext **out, const char *path) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -229,6 +232,7 @@ KC_API int  ffkmp_fmt_open_input(AVFormatContext **out, const char *path) {
 }
 
 KC_API void ffkmp_fmt_close_input(AVFormatContext **ctx) {
+    KC_C_LOCALE;
     if (!ctx || !*ctx) return;
     AVFormatContext *p = *ctx;
     /* The path opens own their interrupt cell; grab it before the context is freed. A
@@ -280,6 +284,7 @@ static int kc_open_options(const char *const *keys, const char *const *values, i
 KC_API int ffkmp_fmt_open_input2(AVFormatContext **out, const char *path,
                                  const char *const *keys, const char *const *values,
                                  int n, AVDictionary **unused, kc_interrupt *interrupt) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -440,6 +445,7 @@ static int kc_title_mov_tracks(AVFormatContext *c) {
 }
 
 KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
+    KC_C_LOCALE;
     if (!c) return AVERROR(EINVAL);
     int rc = avformat_find_stream_info(c, NULL);
     if (rc >= 0) {
@@ -969,6 +975,7 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
 }
 
 KC_API int  ffkmp_fmt_seek_micros(AVFormatContext *ctx, int stream_index, int64_t micros) {
+    KC_C_LOCALE;
     if (kc_ctx_state(ctx) == KC_READ_STATE_STOP) return AVERROR_EXIT;
     if (!ctx) return AVERROR(EINVAL);
     /* An index at or past nb_streams used to index ctx->streams[]
@@ -1043,6 +1050,7 @@ static int kc_seek_bytes(AVFormatContext *ctx, int stream_index,
    target asks for a keyframe at or before it, and gets one as kc_seek_keyframe makes sure of. */
 KC_API int ffkmp_fmt_seek_file(AVFormatContext *ctx, int stream_index,
                                      int64_t min_ts, int64_t ts, int64_t max_ts, int flags) {
+    KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
     if (kc_ctx_state(ctx) == KC_READ_STATE_STOP) return AVERROR_EXIT;
     if (stream_index < -1 || (stream_index >= 0 && (unsigned)stream_index >= ctx->nb_streams)) return AVERROR(EINVAL);
@@ -1063,6 +1071,7 @@ KC_API int ffkmp_fmt_seek_file(AVFormatContext *ctx, int stream_index,
    turned off. Some demuxers still hand those out, MPEG-TS among them for a packet it began while
    the stream was on, which a seek's look can make it do. */
 KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
+    KC_C_LOCALE;
     int state = kc_ctx_state(c);
     if (state != KC_READ_STATE_READY) return kc_cell_answer(state);
     if (!c || !p) return AVERROR(EINVAL);
@@ -1126,6 +1135,7 @@ KC_API AVDictionary* ffkmp_fmt_metadata(AVFormatContext *c)     { return c ? c->
 /* Allocates an output context with an explicit container short name ("mp4", "matroska");
    NULL/empty format falls back to extension inference from the path. */
 KC_API int  ffkmp_fmt_alloc_output2(AVFormatContext **out, const char *path, const char *format) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -1140,12 +1150,14 @@ KC_API int64_t ffkmp_fmt_bit_rate(const AVFormatContext *ctx) {
 }
 /* Muxer private options (movflags, …): AV_OPT_SEARCH_CHILDREN reaches oformat priv_data. */
 KC_API int  ffkmp_fmt_set_opt(AVFormatContext *c, const char *k, const char *v) {
+    KC_C_LOCALE;
     /* A NULL key used to reach av_opt_set's name comparison and crash,
      * reproduced as signal 11 through this exported entry point. Refused like a NULL context. */
     if (!c || !k) return AVERROR(EINVAL);
     return av_opt_set(c, k, v, AV_OPT_SEARCH_CHILDREN);
 }
 KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
+    KC_C_LOCALE;
     int rc = 0;
     if (ctx && *ctx) {
         /* The close result is the LAST thing that can fail about an output file, and it is where a
@@ -1166,6 +1178,7 @@ KC_API void ffkmp_fmt_set_output_interrupt(AVFormatContext *ctx, kc_interrupt *c
     ctx->interrupt_callback.opaque = cell;
 }
 KC_API AVStream* ffkmp_fmt_new_stream(AVFormatContext *ctx, const AVCodec *codec) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return NULL;
     return ctx ? avformat_new_stream(ctx, codec) : NULL;
 }
@@ -1202,6 +1215,7 @@ KC_API const uint8_t *ffkmp_stream_cover(const AVStream *st, int *size) {
     return held ? st->attached_pic.data : NULL;
 }
 KC_API int ffkmp_fmt_io_open(AVFormatContext *ctx, const char *path) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!ctx) return AVERROR(EINVAL);
     if (ctx->oformat && (ctx->oformat->flags & AVFMT_NOFILE)) return 0;
@@ -1279,6 +1293,7 @@ static int kc_write_header_then_open(AVFormatContext *ctx) {
 }
 
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
+    KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
     kc_mux_settle_codec_tags(ctx);
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
@@ -1315,6 +1330,7 @@ static int kc_matroska_holds_by_tag(enum AVCodecID id) {
 }
 
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
+    KC_C_LOCALE;
     const AVOutputFormat *muxer;
     const AVCodecDescriptor *known;
     int rc;
@@ -1330,11 +1346,12 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
 }
 
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
+    KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
     if (kc_tiles_is_part(p)) return AVERROR_PATCHWELCOME;
     return ctx ? av_interleaved_write_frame(ctx, p) : AVERROR(EINVAL);
 }
-KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }
+KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { KC_C_LOCALE; return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;
     return c->oformat->flags & AVFMT_TS_NONSTRICT ? 0 : 1;
@@ -2181,6 +2198,7 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
                                     const char *mime_type, const kc_io_opener *opener,
                                     const char *const *keys, const char *const *values,
                                     int n, AVDictionary **unused, kc_interrupt *interrupt) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -2302,11 +2320,13 @@ KC_API int ffkmp_fmt_open_input_io(AVFormatContext **out,
                                    int64_t size,
                                    const char *const *keys, const char *const *values,
                                    int n, AVDictionary **unused, kc_interrupt *interrupt) {
+    KC_C_LOCALE;
     return ffkmp_fmt_open_input_io2(out, opaque, read_fn, seek_fn, NULL, size, NULL, NULL, NULL,
                                     NULL, keys, values, n, unused, interrupt);
 }
 
 KC_API void ffkmp_fmt_close_input_io(AVFormatContext **ctx) {
+    KC_C_LOCALE;
     if (!ctx || !*ctx) return;
     AVFormatContext *c = *ctx;
     AVIOContext *pb = (c->flags & AVFMT_FLAG_CUSTOM_IO) ? c->pb : NULL;
@@ -2351,6 +2371,7 @@ static int64_t kc_io_write_seek(void *opaque, int64_t offset, int whence) {
 
 KC_API int ffkmp_fmt_alloc_output_io(AVFormatContext **out, const char *format,
                                      void *opaque, kc_io_write_fn write_fn, kc_io_seek_fn seek_fn) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -2384,6 +2405,7 @@ KC_API int ffkmp_fmt_alloc_output_io(AVFormatContext **out, const char *format,
 }
 
 KC_API int ffkmp_fmt_free_output_io(AVFormatContext **ctx) {
+    KC_C_LOCALE;
     if (!ctx || !*ctx) return 0;
     AVFormatContext *c = *ctx;
     AVIOContext *pb = (c->flags & AVFMT_FLAG_CUSTOM_IO) ? c->pb : NULL;

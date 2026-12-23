@@ -1,5 +1,7 @@
 /* The error part of the FFmpeg helper layer: errors. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 
 #include <libavutil/error.h>
@@ -8,6 +10,7 @@
 /* ════════════ Errors & macros ════════════ */
 
 KC_API const char* ffkmp_strerror(int errnum) {
+    KC_C_LOCALE;
     static __thread char buf[256];
     /* FFmpeg has no text for a number of this layer's own. */
     if (errnum == KC_READ_CUT) return "The read was cancelled, and the source reads again after a seek";

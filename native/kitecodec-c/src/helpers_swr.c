@@ -6,6 +6,8 @@
  * A channel layout is the native mask the caller names, or FFmpeg's default for the channel count,
  * the same layout the rest of this layer gives an audio frame it builds. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_layout.h"
 
@@ -36,6 +38,7 @@ KC_API int ffkmp_swr_create(kc_swr **out,
                             int in_rate, int in_channels, int in_format,
                             int out_rate, int out_channels, int out_format,
                             const char *in_layout, const char *out_layout) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;

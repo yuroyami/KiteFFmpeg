@@ -3,6 +3,8 @@
  * A measurement of the build rather than of its recipe: a component that failed to compile is not
  * in these registries even when configure was asked for it. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 
 #include <inttypes.h>
@@ -38,6 +40,7 @@ static void kc_append_name(char *buf, int cap, int *len, const char *name) {
 }
 
 KC_API int ffkmp_component_names(int kind, char *buf, int cap) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (cap < 0 || (cap > 0 && !buf)) return AVERROR(EINVAL);
     int len = 0;
@@ -282,6 +285,7 @@ static int kc_media_flag(enum AVMediaType type) {
 }
 
 KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int cap) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!name || cap < 0 || (cap > 0 && !buf)) return AVERROR(EINVAL);
     const AVClass *own = NULL;

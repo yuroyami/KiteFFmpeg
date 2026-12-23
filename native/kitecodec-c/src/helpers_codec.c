@@ -1,5 +1,7 @@
 /* The codec part of the FFmpeg helper layer: AVCodec and AVCodecContext. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_alpha_layer.h"
 #include "kc_color.h"
@@ -267,6 +269,7 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
     }
 }
 KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!c) return AVERROR(EINVAL);
     kc_picture_flags(c, codec);
@@ -276,6 +279,7 @@ KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
     return (c && p) ? avcodec_parameters_to_context(c, p) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet) {
+    KC_C_LOCALE;
     kc_route_ *r = route_of_(ctx);
     if (!ctx) return AVERROR(EINVAL);
     /* The wrapper of a platform decoder, such as MediaCodec, does not say which packet a frame came from,
@@ -293,6 +297,7 @@ static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
     return rc < 0 ? rc : kc_alpha_complete(ctx, frame);
 }
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
+    KC_C_LOCALE;
     return (ctx && frame) ? kc_tiles_receive(ctx, frame, receive_one_) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code) {
@@ -317,6 +322,7 @@ static void flush_decoder_(AVCodecContext *c) {
    frames reconstructed from packets belonging to the position the viewer just left. A route on
    trial also drops the packets it held, because they belong to the position left behind. */
 KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
+    KC_C_LOCALE;
     kc_route_ *r = route_of_(c);
     kc_tiles_drop(c);
     if (r) {
@@ -333,6 +339,7 @@ KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
     }
 }
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
+    KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
     if (!frame || ctx->codec_type != AVMEDIA_TYPE_VIDEO) return avcodec_send_frame(ctx, frame);
     /* A decoder writes a picture type into every frame, and an encoder reads it as a request:
@@ -348,6 +355,7 @@ KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
     return rc;
 }
 KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame) {
+    KC_C_LOCALE;
     if (!ctx || !frame || ctx->codec_type != AVMEDIA_TYPE_VIDEO) return AVERROR(EINVAL);
     AVFrame *own = (AVFrame *)frame;
     enum AVPictureType type = own->pict_type;
@@ -368,6 +376,7 @@ KC_API int ffkmp_codecctx_set_stats_in(kc_codec_ctx *ctx, const char *stats) {
     return 0;
 }
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet) {
+    KC_C_LOCALE;
     return (ctx && packet) ? avcodec_receive_packet(ctx, packet) : AVERROR(EINVAL);
 }
 KC_API void  ffkmp_codecctx_set_video(
@@ -443,6 +452,7 @@ KC_API void  ffkmp_codecctx_set_global_header(AVCodecContext *c) {
 /* Codec-private + generic option setter ("preset"=veryfast, "crf"=23, "allow_sw"=1 …).
    SEARCH_CHILDREN reaches priv_data, so both generic and per-encoder options resolve. */
 KC_API int   ffkmp_codecctx_set_opt(AVCodecContext *c, const char *key, const char *value) {
+    KC_C_LOCALE;
     kc_route_ *r = route_of_(c);
     int rc;
     if (!c || !key) return AVERROR(EINVAL);

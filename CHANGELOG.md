@@ -196,6 +196,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A JVM on a desktop follows the language of the user, and FFmpeg read numbers by it. Under German, French and
+  every other language that writes 0,5, a filter such as `volume(0.5)` failed with "Invalid chars '.5'", and
+  every other option with a decimal point and the segment lengths of an HLS playlist were at the same risk.
+  On macOS, `pan("stereo", "c0=c1")` failed under English too. Each call into FFmpeg now has neutral rules,
+  and the locale of the app stays as it is.
 - The `kiteffmpeg-android-natives` jar carries the licence texts of FFmpeg, dav1d, libopus and LAME (#320), at
   `META-INF/licenses/kiteffmpeg-android-natives/`. Only the AAR had them.
 - The bill of materials of a release names every published artifact with native code by its Maven

@@ -3,6 +3,8 @@
  * the conversion is the part every image format shares. The converter at the end encodes decoded
  * text subtitles again with another text codec, which is how a transcode changes their format. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 
 #include <libavcodec/avcodec.h>
@@ -17,10 +19,12 @@
 #include <string.h>
 
 KC_API int ffkmp_subtitle_decoder_open(AVFormatContext *ctx, int stream_index, AVCodecContext **out) {
+    KC_C_LOCALE;
     return ffkmp_subtitle_decoder_open2(ctx, stream_index, 0, out);
 }
 
 KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, int real_time, AVCodecContext **out) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -50,6 +54,7 @@ KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, 
 }
 
 KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitle **out) {
+    KC_C_LOCALE;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
     if (!c) return AVERROR(EINVAL);
@@ -90,10 +95,12 @@ KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitl
 }
 
 KC_API int ffkmp_caption_decoder_open(AVCodecContext **out, int real_time) {
+    KC_C_LOCALE;
     return ffkmp_caption_decoder_open2(out, 1, real_time);
 }
 
 KC_API int ffkmp_caption_decoder_open2(AVCodecContext **out, int channel, int real_time) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -182,6 +189,7 @@ static void kc_caption_keep_channel_(AVCodecContext *c, uint8_t *data, int size)
 }
 
 KC_API int ffkmp_caption_decode(AVCodecContext *c, const uint8_t *data, int size, int64_t pts_us, AVSubtitle **out) {
+    KC_C_LOCALE;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
     if (!c || !data || size < 1) return AVERROR(EINVAL);
@@ -303,6 +311,7 @@ KC_API void ffkmp_subtitle_converter_free(kc_subtitle_converter **c) {
 
 KC_API int ffkmp_subtitle_converter_open(AVFormatContext *ctx, int stream_index, const char *codec,
                                          AVCodecParameters *out_par, kc_subtitle_converter **out) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
@@ -352,6 +361,7 @@ fail:
 }
 
 KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const AVPacket *in, AVPacket *out) {
+    KC_C_LOCALE;
     if (!c || !out) return AVERROR(EINVAL);
     AVSubtitle sub;
     memset(&sub, 0, sizeof(sub));

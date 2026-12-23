@@ -9,6 +9,8 @@
  * FFmpeg's runtime answer rather than this file's preprocessor guess, exactly the capability
  * honesty rule the Kotlin surface already follows. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_alpha.h"
 
@@ -179,6 +181,7 @@ static enum AVPixelFormat ffkmp_pick_vaapi_format_(
    uses. A NULL or unknown type answers AVERROR(EINVAL), a build without the type AVERROR(ENOSYS),
    and a machine without the device or its driver the device error. */
 KC_API int ffkmp_codecctx_use_hw_device(AVCodecContext *c, const char *type, const char *device) {
+    KC_C_LOCALE;
     static const struct {
         enum AVHWDeviceType type;
         enum AVPixelFormat (*pick)(AVCodecContext *, const enum AVPixelFormat *);
@@ -248,11 +251,13 @@ static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, const ch
 }
 
 KC_API int ffkmp_frame_hw_videotoolbox(AVFrame *dst, int sw_pix_fmt, int width, int height) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     return ffkmp_frame_hw_pool_(dst, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, NULL, sw_pix_fmt, width, height);
 }
 
 KC_API int ffkmp_frame_hw_pool(AVFrame *dst, const char *type, const char *device, int sw_pix_fmt, int width, int height) {
+    KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!type) return AVERROR(EINVAL);
     return ffkmp_frame_hw_pool_(dst, av_hwdevice_find_type_by_name(type), device && *device ? device : NULL, sw_pix_fmt, width, height);
@@ -275,6 +280,7 @@ KC_API int ffkmp_codecctx_use_hw_frames(AVCodecContext *c, const AVFrame *like) 
 
 /* The way back for a frame that a decoder made in software in the middle of a hardware stream. */
 KC_API int ffkmp_frame_hw_upload(const AVFrame *like, const AVFrame *src, AVFrame *dst) {
+    KC_C_LOCALE;
     const AVHWFramesContext *pool;
     AVFrame *converted = NULL;
     const AVFrame *pixels = src;

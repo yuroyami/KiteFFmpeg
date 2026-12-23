@@ -1,6 +1,8 @@
 /* The frame part of the FFmpeg helper layer: AVFrame, pixel and sample format names, and
  * dictionary iteration. */
 
+#include "kc_locale.h"
+
 #include "kitecodec_helpers.h"
 #include "kc_color.h"
 #include "kc_convert.h"
@@ -93,6 +95,7 @@ KC_API int ffkmp_frame_a53_cc(AVFrame *f, uint8_t *dst, int dst_size) {
    or as an encoder's input, so the bytes matter more than the time. A picture drawn once per frame
    takes ffkmp_frame_convert_display instead. */
 KC_API AVFrame* ffkmp_frame_convert_pixfmt(const AVFrame *src, int dst_fmt) {
+    KC_C_LOCALE;
     return kc_sws_convert(src, dst_fmt, 0, 0, KC_SWS_EXACT);
 }
 
@@ -125,6 +128,7 @@ static kc_sws_target kc_encoder_target(const AVCodecContext *enc) {
 }
 
 KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCodecContext *enc) {
+    KC_C_LOCALE;
     kc_sws_target target;
     if (!enc) return NULL;
     target = kc_encoder_target(enc);
@@ -139,6 +143,7 @@ KC_API int ffkmp_frame_suits_encoder(const AVFrame *frame, const AVCodecContext 
 }
 
 KC_API int ffkmp_frame_refused_matrix(const AVFrame *src, int dst_fmt, const AVCodecContext *enc, char *buf, int size) {
+    KC_C_LOCALE;
     kc_sws_target target;
     enum AVColorSpace refused;
     const char *name;

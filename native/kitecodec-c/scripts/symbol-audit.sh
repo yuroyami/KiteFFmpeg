@@ -387,11 +387,14 @@ command -v "$READER" >/dev/null 2>&1 || {
 # _memcmp and _bcmp joined 2026-12-23 with the scaler step in src/kc_convert.h. It compares the
 # coefficients of two colour matrices, and the key of the cached scaler with the key a frame needs.
 # clang writes a memcmp that is only compared with zero as bcmp where the C library has one.
+# _newlocale and _uselocale joined 2026-12-23 with src/kc_locale.h. FFmpeg reads and writes numbers by the
+# locale, and a JVM on a desktop takes the locale of the user, so each call into FFmpeg has the "C" one.
 ALLOWED_UNDEFINED="_memcpy _snprintf _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
 _ffkmp_frame_convert_display _ffkmp_frame_dovi_compose_prepare _ffkmp_frame_dovi_compose_rows
-_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat _memcmp _bcmp"
+_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat _memcmp _bcmp
+_newlocale _uselocale"
 
 # The ELF archives draw a few more, all from libc and libm and none from a new call in the source.
 # _stderr is the glibc name of ___stderrp. ___tls_get_addr resolves the `static __thread` buffer, as

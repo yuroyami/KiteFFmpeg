@@ -273,6 +273,7 @@ cover the core contracts:
 | `test_device_frames.c` | Frames that stay on the device: a VideoToolbox upload that downloads byte for byte, a scale_vt graph over hardware frames, and the refusals of both. |
 | `test_output_io.c` | The output bridge that writes a container into application-owned bytes. |
 | `test_subtitle.c` | The subtitle decoder, on a Blu-ray file written byte by byte. |
+| `test_locale.c` | Texts and numbers read the same under every locale of the process. |
 | `test_swr.c` | The resampler's refusals and sample counts. |
 | `test_hdr.c` | The color, pixel shape and HDR metadata an encode keeps. |
 | `test_rotation.c` | The rotation read from a display matrix, including an all-zero one. |
