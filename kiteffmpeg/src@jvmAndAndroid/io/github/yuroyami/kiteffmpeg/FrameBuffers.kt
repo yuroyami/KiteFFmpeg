@@ -94,7 +94,10 @@ public fun <R> Frame.withPlaneBuffers(
  * [PixelFormat.Rgba] for a bitmap of `ARGB_8888`, after a `rewind()`.
  */
 @Throws(FFmpegException::class)
-public fun Frame.copyPictureInto(destination: ByteBuffer, format: PixelFormat = PixelFormat.Rgba): Int = TODO("declared, and not built yet")
+public fun Frame.copyPictureInto(destination: ByteBuffer, format: PixelFormat = PixelFormat.Rgba): Int {
+    if (destination.isReadOnly) throw ReadOnlyBufferException()
+    return withScreenPicture(0, 0, format, destination.remaining()) { it.copyPlanesInto(destination) }
+}
 
 /** Writes this picture into [destination], scaled to [width] by [height] pixels, as the function without a size does. */
 @Throws(FFmpegException::class)
@@ -103,7 +106,11 @@ public fun Frame.copyPictureInto(
     width: Int,
     height: Int,
     format: PixelFormat = PixelFormat.Rgba,
-): Int = TODO("declared, and not built yet")
+): Int {
+    requirePictureSize(width, height)
+    if (destination.isReadOnly) throw ReadOnlyBufferException()
+    return withScreenPicture(width, height, format, destination.remaining()) { it.copyPlanesInto(destination) }
+}
 
 /** Through [Buffer], because the method that [ByteBuffer] itself has is missing on Java 8 and old Android. */
 private fun ByteBuffer.moveBy(count: Int) {

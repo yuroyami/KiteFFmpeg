@@ -15,6 +15,8 @@ import ffmpeg.ffkmp_frame_color_range
 import ffmpeg.ffkmp_frame_color_trc
 import ffmpeg.ffkmp_frame_colorspace
 import ffmpeg.ffkmp_frame_content_light
+import ffmpeg.ffkmp_frame_convert_display_size
+import ffmpeg.ffkmp_frame_convert_pixfmt
 import ffmpeg.ffkmp_frame_copy_to_buffer
 import ffmpeg.ffkmp_frame_dovi_compose_prepare
 import ffmpeg.ffkmp_frame_dovi_compose_rows
@@ -537,4 +539,20 @@ internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = withNat
         ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
     ffkmp_frame_set_pts(cloned, pts)
     Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = timeBase)
+}
+
+internal actual fun Frame.converted(format: PixelFormat): Frame =
+    convertedBy(format) { frame, code -> ffkmp_frame_convert_pixfmt(frame, code) }
+
+internal actual fun Frame.convertedForScreen(format: PixelFormat, width: Int, height: Int): Frame =
+    convertedBy(format) { frame, code -> ffkmp_frame_convert_display_size(frame, code, width, height) }
+
+private inline fun Frame.convertedBy(
+    format: PixelFormat,
+    convert: (CPointer<kc_frame>, Int) -> CPointer<kc_frame>?,
+): Frame = withNative { frame ->
+    val code = pixelFormatToAv(format)
+    if (code < 0) throw unknownPixelFormat(format)
+    val converted = convert(frame, code) ?: throw conversionFailure(frame, code, null)
+    Frame(converted, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
 }

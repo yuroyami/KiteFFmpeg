@@ -76,3 +76,8 @@ internal actual fun rescaleQ(value: Long, source: Rational, destination: Rationa
 internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRow: Int, endRowExclusive: Int) {
     placeholderBackendUnavailable("Composing Dolby Vision")
 }
+
+internal actual fun Frame.converted(format: PixelFormat): Frame = placeholderBackendUnavailable("Converting a frame")
+
+internal actual fun Frame.convertedForScreen(format: PixelFormat, width: Int, height: Int): Frame =
+    placeholderBackendUnavailable("Converting a frame")

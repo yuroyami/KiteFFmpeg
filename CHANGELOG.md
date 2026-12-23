@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Frame.copyPictureInto` writes a picture as a screen shows it, in RGBA or BGRA and in any size, with HDR mapped to
+  SDR (#516). `Frame.convertTo` makes a frame in another pixel format with the exact colours. `AsyncFrame` has
+  both, and on the JVM and Android the first takes a `ByteBuffer`.
 - JVM and Android: `Frame.copyPlanesInto` and `Packet.copyInto` take a `ByteBuffer` (#517), and a direct one gets the
   bytes in one copy. `Frame.withPlaneBuffers` lends the planes with no copy, for low-level code.
 - `AudioStreamInfo.replayGain` holds the loudness that a file states about itself (#515), also the gain in the LAME

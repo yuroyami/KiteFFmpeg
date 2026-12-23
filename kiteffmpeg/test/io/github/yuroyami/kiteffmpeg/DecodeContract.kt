@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -204,6 +205,83 @@ abstract class DecodeContract : BackendContract() {
             source.extractFrame(570_000L, pick = FramePick.Shown).use { assertEquals(560_000L, it.ptsMicros) }
         }
     }
+
+    /** The YCgCo matrix reaches the screen (#516). */
+    @Test
+    fun aYCgCoPictureIsReadWithItsMatrix() = contract {
+        firstPicture(DisplayColorMedia.YCGCO_CLIP) { frame ->
+            assertEquals(ColorMatrix.YCgCo, frame.info.color.matrix)
+            val planes = frame.copyPlanesToByteArray().map { it.toInt() and 0xFF }
+            // A flat colour, so every pixel reads the same luma and chroma pair.
+            val (y, cg, co) = listOf(planes[0], planes[16 * 16] - 128, planes[16 * 16 + 8 * 8] - 128)
+            val expected = listOf(y - cg + co, y + cg, y - cg - co).map { it.coerceIn(0, 255) }
+            val rgba = frame.shown(PixelFormat.Rgba)
+            val bgra = frame.shown(PixelFormat.Bgra)
+            val exact = frame.convertTo(PixelFormat.Rgba).use { it.copyPlanesToByteArray() }.map { it.toInt() and 0xFF }
+            for (at in 0 until 16 * 16 * 4 step 4) {
+                for (channel in 0..2) {
+                    assertTrue(abs(rgba[at + channel] - expected[channel]) <= 1, "pixel ${at / 4} of the screen")
+                    assertTrue(abs(exact[at + channel] - expected[channel]) <= 1, "pixel ${at / 4} of the exact picture")
+                    assertEquals(rgba[at + channel], bgra[at + 2 - channel])
+                }
+                assertEquals(255, rgba[at + 3])
+            }
+        }
+    }
+
+    /** A screen gets a PQ picture tone mapped, against the same picture tagged as SDR. [convertTo] leaves it PQ. */
+    @Test
+    fun aPqPictureIsToneMappedForAScreenOnly() = contract {
+        var before = emptyList<Int>()
+        firstPicture(DisplayColorMedia.PQ_CLIP_AS_SDR) { before = it.shown(PixelFormat.Rgba) }
+        firstPicture(DisplayColorMedia.PQ_CLIP) { frame ->
+            val shown = frame.shown(PixelFormat.Rgba)
+            for (at in 0 until 16 * 16 * 4 step 4) {
+                val expected = ToneLaw.pqBt2020(before[at], before[at + 1], before[at + 2])
+                assertTrue((0..2).all { abs(shown[at + it] - expected[it]) <= 1 }, "pixel ${at / 4} is ${shown.subList(at, at + 3)}, not ${expected.toList()}")
+            }
+            assertTrue(shown.indices.count { shown[it] != before[it] } > 256, "the tone map changed the picture")
+            frame.convertTo(PixelFormat.Rgba).use { exact ->
+                assertEquals(ColorTransfer.SmpteSt2084, exact.info.color.transfer)
+                assertEquals(PixelFormat.Rgba, exact.info.pixelFormat)
+                assertEquals(frame.info.pts to frame.info.timeBase, exact.info.pts to exact.info.timeBase)
+            }
+        }
+    }
+
+    @Test
+    fun aPictureForAScreenTakesASizeAndRefusesWhatItCannotDo() = contract {
+        firstPicture(DisplayColorMedia.YCGCO_CLIP) { frame ->
+            val small = ByteArray(8 * 4 * 4 + 1) { 77 }
+            assertEquals(8 * 4 * 4, frame.copyPictureInto(small, 8, 4))
+            val whole = frame.shown(PixelFormat.Rgba)
+            assertTrue((0 until 8 * 4 * 4).all { abs((small[it].toInt() and 0xFF) - whole[it % 4]) <= 1 }, "a flat colour stays")
+            assertEquals(77, small.last(), "nothing is written after the picture")
+            assertEquals(16 * 16 * 3, frame.copyPictureInto(ByteArray(16 * 16 * 3), PixelFormat.Rgb24))
+
+            fun refused(block: () -> Unit) = assertIs<FFmpegError.InvalidArgument>(assertFailsWith<FFmpegException>(block = block).error)
+            refused { frame.copyPictureInto(ByteArray(16 * 16 * 4 - 1)) }
+            refused { frame.copyPictureInto(ByteArray(4096), PixelFormat.Yuv420p) }
+            refused { frame.convertTo(PixelFormat("nothing")) }
+            assertFailsWith<IllegalArgumentException> { frame.copyPictureInto(ByteArray(4096), 0, 16) }
+            Frame.ofAudio(ByteArray(64), 16, 48_000, 2, SampleFormat.S16).use { sound ->
+                refused { sound.copyPictureInto(ByteArray(4096)) }
+                refused { sound.convertTo(PixelFormat.Rgba) }
+            }
+            frame.close()
+            assertFailsWith<IllegalStateException> { frame.copyPictureInto(ByteArray(4096)) }
+            assertFailsWith<IllegalStateException> { frame.convertTo(PixelFormat.Rgba) }
+        }
+    }
+
+    private fun Frame.shown(format: PixelFormat): List<Int> {
+        val bytes = ByteArray(info.width * info.height * 4)
+        assertEquals(bytes.size, copyPictureInto(bytes, format))
+        return bytes.map { it.toInt() and 0xFF }
+    }
+
+    private suspend fun firstPicture(clip: ByteArray, block: (Frame) -> Unit) =
+        open(FixtureBytes(clip)).use { source -> source.extractFrame(0).use(block) }
 
     /** The loudness in the LAME header of an MP3 and in the tags of a FLAC file (#515). */
     @Test

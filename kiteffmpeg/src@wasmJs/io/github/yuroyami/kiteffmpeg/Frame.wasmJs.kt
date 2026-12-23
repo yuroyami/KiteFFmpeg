@@ -14,6 +14,8 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_range
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_color_trc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_colorspace
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_content_light
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_convert_display_size
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_convert_pixfmt
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_copy_to_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_compose_prepare
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_compose_rows
@@ -39,6 +41,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_plane_row_bytes
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_refused_matrix
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_ch_layout_default
@@ -66,9 +69,9 @@ import kotlin.js.JsAny
  */
 public actual class Frame internal constructor(
     internal var pointer: Int,
-    private val streamIndex: Int,
-    private val type: MediaType,
-    private val timeBase: Rational,
+    internal val streamIndex: Int,
+    internal val type: MediaType,
+    internal val timeBase: Rational,
 ) : AutoCloseable {
 
     /** The codec module that holds this frame, also after the page loaded another one. */
@@ -466,3 +469,35 @@ internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRo
         )
     }
 }
+
+internal actual fun Frame.converted(format: PixelFormat): Frame =
+    convertedBy(format) { m, frame, code -> ffkmp_frame_convert_pixfmt(m, frame, code) }
+
+internal actual fun Frame.convertedForScreen(format: PixelFormat, width: Int, height: Int): Frame =
+    convertedBy(format) { m, frame, code -> ffkmp_frame_convert_display_size(m, frame, code, width, height) }
+
+private inline fun Frame.convertedBy(format: PixelFormat, convert: (JsAny, Int, Int) -> Int): Frame {
+    val m = module()
+    val source = pointerIn(m)
+    val code = pixelFormatId(m, format)
+    if (code < 0) throw unknownPixelFormat(format)
+    val converted = convert(m, source, code)
+    if (converted == 0) throw conversionFailure(m, source, code)
+    return Frame(converted, streamIndex, type, timeBase)
+}
+
+/** The exception of a conversion that answered NULL: a colour matrix without a conversion by name, and any other cause without one. */
+private fun conversionFailure(m: JsAny, frame: Int, format: Int): FFmpegException {
+    val name = wasmAlloc(m, MATRIX_NAME_BYTES)
+    try {
+        if (ffkmp_frame_refused_matrix(m, frame, format, 0, name, MATRIX_NAME_BYTES) == 0) {
+            return FFmpegException(FFmpegError.Internal("frame pixel-format conversion failed"))
+        }
+        val matrix = readFixedString(m, name, MATRIX_NAME_BYTES)
+        return FFmpegException(FFmpegError.Unsupported(FFmpegError.AVERROR_PATCHWELCOME, "no pixel conversion for the colour matrix $matrix"))
+    } finally {
+        wasmFree(m, name)
+    }
+}
+
+private const val MATRIX_NAME_BYTES = 64

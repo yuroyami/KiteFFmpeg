@@ -63,6 +63,21 @@ class FrameBuffersTest {
     }
 
     @Test
+    fun aPictureForAScreenGoesIntoABuffer() = picture().use { frame ->
+        val expected = ByteArray(34 * 18 * 4).also { frame.copyPictureInto(it) }
+        val small = ByteArray(17 * 9 * 4).also { frame.copyPictureInto(it, 17, 9, PixelFormat.Bgra) }
+        val buffer = ByteBuffer.allocateDirect(expected.size + 2).also { it.position(2) }
+        assertEquals(expected.size, frame.copyPictureInto(buffer))
+        assertContentEquals(expected, buffer.written(2, expected.size))
+        buffer.position(0)
+        assertEquals(small.size, frame.copyPictureInto(buffer, 17, 9, PixelFormat.Bgra))
+        assertEquals(small.size, buffer.position())
+        assertContentEquals(small, buffer.written(0, small.size))
+        assertFailsWith<FFmpegException> { frame.copyPictureInto(buffer) }
+        Unit
+    }
+
+    @Test
     fun soundAndAClosedFrameHaveNoPlaneBuffers() {
         Frame.ofAudio(ByteArray(64), 16, 48_000, 2, SampleFormat.S16).use { sound ->
             assertFailsWith<IllegalStateException> { sound.withPlaneBuffers { _, _, _ -> } }

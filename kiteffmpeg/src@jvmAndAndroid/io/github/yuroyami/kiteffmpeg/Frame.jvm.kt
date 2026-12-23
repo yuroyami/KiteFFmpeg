@@ -328,3 +328,15 @@ internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = locked 
         streamTimeBase = timeBase,
     )
 }
+
+internal actual fun Frame.converted(format: PixelFormat): Frame =
+    convertedBy(format) { open, code -> Internals.frameConvertPixfmt(open, code) }
+
+internal actual fun Frame.convertedForScreen(format: PixelFormat, width: Int, height: Int): Frame =
+    convertedBy(format) { open, code -> Internals.frameConvertDisplay(open, code, width, height) }
+
+private inline fun Frame.convertedBy(format: PixelFormat, convert: (Long, Int) -> Long): Frame = locked { open ->
+    val code = pixelFormatToAv(format)
+    if (code < 0) throw unknownPixelFormat(format)
+    Frame(convert(open, code), ownsToken = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
+}

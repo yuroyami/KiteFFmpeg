@@ -259,6 +259,31 @@ static void kj_throw_conversion(JNIEnv *env, const kc_frame *frame, int format, 
     }
 }
 
+/* The token of a conversion's result, or 0 with an exception that says why there is none. */
+static jlong kj_frame_converted(JNIEnv *env, const kc_frame *frame, int format, kc_frame *converted)
+{
+    jlong token;
+    if (converted == NULL) { kj_throw_conversion(env, frame, format, NULL); return 0; }
+    token = kj_handle_put_checked(env, KJ_KIND_FRAME, converted);
+    if (token == 0) ffkmp_frame_free(converted);
+    return token;
+}
+
+JNIEXPORT jlong JNICALL kj_frame_convert_pixfmt(JNIEnv *env, jclass cls, jlong token, jint format)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? kj_frame_converted(env, frame, format, ffkmp_frame_convert_pixfmt(frame, format)) : 0;
+}
+
+/* The picture for a screen, scaled to width by height (#516). */
+JNIEXPORT jlong JNICALL kj_frame_convert_display(JNIEnv *env, jclass cls, jlong token, jint format, jint width, jint height)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? kj_frame_converted(env, frame, format, ffkmp_frame_convert_display_size(frame, format, width, height)) : 0;
+}
+
 JNIEXPORT jlong JNICALL kj_frame_convert_for_encoder(JNIEnv *env, jclass cls, jlong token, jlong context_token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

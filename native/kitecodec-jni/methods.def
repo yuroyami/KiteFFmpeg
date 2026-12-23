@@ -303,6 +303,8 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameCopyPlanesInto"
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameClosedCaptions", "(J)[B",               kj_frame_closed_captions)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameUnref",       "(J)V",                    kj_frame_unref)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameClone",       "(J)J",                    kj_frame_clone)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameConvertPixfmt", "(JI)J",                kj_frame_convert_pixfmt)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameConvertDisplay", "(JIII)J",             kj_frame_convert_display)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameConvertForEncoder", "(JJ)J",             kj_frame_convert_for_encoder)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSuitsEncoder",      "(JJ)Z",             kj_frame_suits_encoder)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameEncodeImage",       "(JJIIIZZ)[B",       kj_frame_encode_image)

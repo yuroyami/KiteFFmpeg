@@ -39,6 +39,55 @@ MediaSource.open("input.mp4").use { src ->
 
 `extractFrame` seeks, decodes, and returns the frame that is on the screen at that time. `FramePick.Keyframe` is quicker and answers a picture near it. `encodeImage` returns JPEG bytes, here of an upright picture that fits into 320x320. Leave the options out for the full size as the video stores it, and pass `CodecId.Png` for PNG. An HDR frame becomes an SDR JPEG. Both `MediaSource` and `Frame` are `AutoCloseable`, so wrap them in `use { }`.
 
+## Show a frame in your UI
+
+`copyPictureInto` writes a picture as a screen shows it: 8 bits for each channel, with HDR mapped to SDR. Give it a size to scale the picture in the same step. The picture is not turned, so apply `stream.rotationDegrees` in your UI. For an encoder or a tool, `convertTo` makes a frame in another pixel format with the exact colors.
+
+Android:
+
+```kotlin
+val info = frame.info
+val pixels = ByteBuffer.allocateDirect(info.width * info.height * 4)
+frame.copyPictureInto(pixels)
+pixels.rewind()
+val bitmap = Bitmap.createBitmap(info.width, info.height, Bitmap.Config.ARGB_8888)
+bitmap.copyPixelsFromBuffer(pixels)
+```
+
+JVM desktop, with AWT:
+
+```kotlin
+val info = frame.info
+val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_3BYTE_BGR)
+frame.copyPictureInto((image.raster.dataBuffer as DataBufferByte).data, PixelFormat("bgr24"))
+```
+
+Compose Multiplatform, with Skia:
+
+```kotlin
+val info = frame.info
+val pixels = ByteArray(info.width * info.height * 4)
+frame.copyPictureInto(pixels, PixelFormat.Bgra)
+val image = Image.makeRaster(ImageInfo.makeN32(info.width, info.height, ColorAlphaType.OPAQUE), pixels, info.width * 4)
+```
+
+iOS and macOS, with Core Graphics:
+
+```kotlin
+val info = frame.info
+val pixels = ByteArray(info.width * info.height * 4)
+frame.copyPictureInto(pixels)
+val image = pixels.usePinned {
+    val context = CGBitmapContextCreate(
+        it.addressOf(0), info.width.toULong(), info.height.toULong(), 8u, info.width.toULong() * 4u,
+        CGColorSpaceCreateDeviceRGB(), CGImageAlphaInfo.kCGImageAlphaNoneSkipLast.value,
+    )
+    CGBitmapContextCreateImage(context)
+}
+```
+
+In a browser, `WebRgbaConverter` writes into the `ImageData` of a canvas and keeps the pixels out of Kotlin memory.
+
 ## Cut a frame-exact clip
 
 ```kotlin
