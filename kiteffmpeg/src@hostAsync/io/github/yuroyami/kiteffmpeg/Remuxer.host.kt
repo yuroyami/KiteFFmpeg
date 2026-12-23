@@ -15,10 +15,39 @@ public actual object Remuxer {
         startMicros: Long,
         endMicros: Long,
         metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remuxEnds(inputAt(input, emptyMap()), outputAt(output), streamIndices, startMicros, endMicros, metadata, dispatcher, onProgress)
+    ): Unit = remuxEnds(inputAt(input, emptyMap()), outputAt(output), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun remux(
+        input: String,
+        output: String,
+        streamIndices: List<Int>?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((packetsWritten: Long) -> Unit)?,
+    ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
+
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun remux(
+        input: String,
+        inputOptions: Map<String, String>,
+        output: String,
+        streamIndices: List<Int>?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((packetsWritten: Long) -> Unit)?,
+    ): Unit = remuxEnds(inputAt(input, inputOptions), outputAt(output), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
+
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
@@ -30,8 +59,24 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remuxEnds(inputAt(input, inputOptions), outputAt(output), streamIndices, startMicros, endMicros, metadata, dispatcher, onProgress)
+    ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
 
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun remux(
+        input: () -> MediaByteSource,
+        output: MediaByteSink,
+        format: String,
+        outputOptions: Map<String, String>,
+        streamIndices: List<Int>?,
+        startMicros: Long,
+        endMicros: Long,
+        metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        dispatcher: CoroutineDispatcher?,
+        onProgress: ((packetsWritten: Long) -> Unit)?,
+    ): Unit = remuxEnds(inputFrom(input), outputInto(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
+
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public actual suspend fun remux(
         input: () -> MediaByteSource,
@@ -44,7 +89,7 @@ public actual object Remuxer {
         metadata: Map<String, String>,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
-    ): Unit = remuxEnds(inputFrom(input), outputInto(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, dispatcher, onProgress)
+    ): Unit = remux(input, output, format, outputOptions, streamIndices, startMicros, endMicros, metadata, null, dispatcher, onProgress)
 
     /** The three overloads, once they have said where the input and the output are. */
     private suspend fun remuxEnds(
@@ -54,6 +99,7 @@ public actual object Remuxer {
         startMicros: Long,
         endMicros: Long,
         metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = output.owning {
@@ -64,6 +110,7 @@ public actual object Remuxer {
             startMicros,
             endMicros,
             metadata,
+            onStreamLeftOut,
             dispatcher,
             onProgress,
         )
@@ -77,6 +124,7 @@ public actual object Remuxer {
         startMicros: Long,
         endMicros: Long,
         metadata: Map<String, String>,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ) {

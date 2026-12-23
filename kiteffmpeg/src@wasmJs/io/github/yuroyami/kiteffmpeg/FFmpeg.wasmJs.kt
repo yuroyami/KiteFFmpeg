@@ -61,6 +61,13 @@ public actual object FFmpeg {
         return false
     }
 
+    // No MediaSink here writes, so no container is there to hold anything.
+    public actual fun canStore(codec: CodecId, format: String): Boolean? {
+        codec.name.forCArgument()
+        format.forCArgument()
+        return false
+    }
+
     public actual fun components(kind: FFmpegComponent): List<String> {
         val m = requireModule()
         val code = componentCode(kind)

@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   their size.
 - `ColorMatrix`, `ColorPrimaries` and `ColorTransfer` name every value of FFmpeg 9.1 (#415): SMPTE 2085,
   the matrices derived from the primaries, IPT-C2, YCgCo-R, EBU 3213, V-Gamut and V-Log.
+- `FFmpeg.canStore(codec, format)` says whether a container can hold a codec, and
+  `Remuxer.remux` takes `onStreamLeftOut`, which gets a `LeftOutStream` for each stream that the
+  output cannot hold (#331).
 
 ### Changed
 

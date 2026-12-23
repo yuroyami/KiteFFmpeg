@@ -12,8 +12,18 @@ import kotlin.coroutines.cancellation.CancellationException
 public expect object Remuxer {
 
     /**
-     * Copy [streamIndices] (default: every stream the demuxer understands) from [input] into a
-     * fresh container at [output]. Format inferred from the output extension.
+     * Copy streams from [input] into a fresh container at [output]. Format inferred from the output
+     * extension.
+     *
+     * Without [streamIndices] it copies every stream that the demuxer understands and the output can
+     * hold. MP4 holds no SubRip subtitles, for example, and Matroska no time code track. Each stream
+     * that stays behind goes to [onStreamLeftOut], with the reason. A stream named in [streamIndices]
+     * is never left out: when the output cannot hold it, the call fails with
+     * [FFmpegError.MuxerNotFound], which names it, and the file at [output] stays as it was.
+     * [FFmpeg.canStore] answers for one codec before the call.
+     *
+     * The text track in which MP4 and MOV repeat their chapters is not copied and not reported,
+     * because the output gets the chapters themselves and its muxer writes what it needs of them.
      *
      * The cut is keyframe-snapped, which is the price of not re-encoding: it starts at the last
      * keyframe at or before [startMicros] and stops once the first selected stream passes
@@ -45,6 +55,10 @@ public expect object Remuxer {
      *                    [MediaSource.startTimeMicros])
      * @param endMicros trim end, on the same content-relative scale
      * @param metadata container tags written into the output header (`title`, `artist`, …)
+     * @param onStreamLeftOut invoked once for each stream that the output cannot hold, in the order
+     *                        of the input, in the caller's own coroutine context. The calls come
+     *                        after the copy, before this function returns, and none comes when the
+     *                        remux fails.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
      *                   for blocking calls.
      * @param onProgress invoked every ~100 packets with the running packet count, in the caller's
@@ -54,6 +68,20 @@ public expect object Remuxer {
      * @throws FFmpegException when the input cannot be opened, the output cannot be written, or a
      *         packet cannot be copied. Swift and Objective-C receive it as an error.
      */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun remux(
+        input: String,
+        output: String,
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
@@ -82,6 +110,21 @@ public expect object Remuxer {
         startMicros: Long = 0L,
         endMicros: Long = Long.MAX_VALUE,
         metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun remux(
+        input: String,
+        inputOptions: Map<String, String>,
+        output: String,
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((packetsWritten: Long) -> Unit)? = null,
     )
@@ -99,6 +142,22 @@ public expect object Remuxer {
      *                      `frag_keyframe+empty_moov`.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun remux(
+        input: () -> MediaByteSource,
+        output: MediaByteSink,
+        format: String,
+        outputOptions: Map<String, String> = emptyMap(),
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((packetsWritten: Long) -> Unit)? = null,
+    )
+
+    @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun remux(
         input: () -> MediaByteSource,

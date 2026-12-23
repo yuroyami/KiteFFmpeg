@@ -31,6 +31,12 @@ public actual object FFmpeg {
         return Internals.hasFilter(name)
     }
 
+    @Throws(FFmpegException::class)
+    public actual fun canStore(codec: CodecId, format: String): Boolean? {
+        Internals.requireCompatible()
+        throw UnsupportedOperationException("FFmpeg.canStore is declared and not implemented yet")
+    }
+
     public actual fun components(kind: FFmpegComponent): List<String> {
         Internals.requireCompatible()
         return componentList(Internals.componentNames(componentCode(kind)))

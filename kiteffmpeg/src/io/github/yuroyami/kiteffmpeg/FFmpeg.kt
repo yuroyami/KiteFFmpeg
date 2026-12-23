@@ -38,6 +38,21 @@ public expect object FFmpeg {
     public fun hasFilter(name: String): Boolean
 
     /**
+     * Whether a container of [format] can hold a stream of [codec], for a choice before a
+     * [Remuxer.remux] or a [MediaSink.addCopyStream]. [format] is FFmpeg's name of the container, as
+     * [MediaSink.open] takes it: `mp4`, `matroska`, `mov`, `webm`.
+     *
+     * Null when FFmpeg does not say, as for `ogg` and `flac`, or does not know [codec]. Then only the
+     * attempt tells. True is about the codec alone: a container can still refuse a stream for what
+     * is inside it, or a second stream of one kind. The web backends write no output, so there it is
+     * false.
+     *
+     * @throws FFmpegException with [FFmpegError.MuxerNotFound] when this build writes no [format].
+     */
+    @Throws(FFmpegException::class)
+    public fun canStore(codec: CodecId, format: String): Boolean?
+
+    /**
      * Every component of [kind] the bound FFmpeg links, by FFmpeg's own name, sorted.
      *
      * A measurement of the build rather than of its recipe: a component that failed to compile is

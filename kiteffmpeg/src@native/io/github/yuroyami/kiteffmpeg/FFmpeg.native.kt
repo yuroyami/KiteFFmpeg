@@ -53,6 +53,12 @@ public actual object FFmpeg {
         return ffkmp_filter_exists(name.forCArgument()) != 0
     }
 
+    @Throws(FFmpegException::class)
+    public actual fun canStore(codec: CodecId, format: String): Boolean? {
+        requireCompatibleFFmpeg()
+        throw UnsupportedOperationException("FFmpeg.canStore is declared and not implemented yet")
+    }
+
     public actual fun components(kind: FFmpegComponent): List<String> {
         requireCompatibleFFmpeg()
         val code = componentCode(kind)
