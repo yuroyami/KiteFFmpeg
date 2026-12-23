@@ -130,6 +130,9 @@ public expect class MediaSource : AutoCloseable {
      * must ask before it offers a seek bar, because on such an input every [seekMicros] and every
      * `PacketReader.seek` fails.
      *
+     * An HLS stream answers by its playlist, whatever [MediaByteSource.seekable] of the playlist's
+     * own bytes says, because a seek there opens another segment (#425).
+     *
      * It is conservative in one direction: a demuxer that implements its own seek without a
      * seekable byte stream reports false here, because since FFmpeg 7 nothing in the public
      * headers proves otherwise. It never reports true for an input that cannot seek.

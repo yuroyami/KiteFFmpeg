@@ -21,6 +21,7 @@
 
 #include <limits.h>
 #include <math.h>
+#include <string.h>
 
 /* ════════════ Playback additions ════════════
    A batch transcoder reads a file once, front to back, and needs none of what follows. A player needs to drive demuxing and decoding as separate stages, to flush a
@@ -53,16 +54,20 @@ KC_API int ffkmp_avseek_flag_any(void)      { return AVSEEK_FLAG_ANY; }
 /* Whether this input can seek at all, read from the input itself instead of assumed. A player
    that assumes yes offers a seek bar that does nothing on a pipe, a capture device or a live
    stream, and hands libavformat a request it answers with an error on every drag.
-   Two things must hold. The demuxer must not have declared the input unseekable, which is what
+   Two things must hold, except for HLS. The demuxer must not have declared the input unseekable, which is what
    AVFMTCTX_UNSEEKABLE means, and the byte stream must report AVIO_SEEKABLE_NORMAL. A
    protocol-less input (AVFMT_NOFILE, so a device or a capture) has no byte stream at all and
    answers 0. That last case is conservative: a demuxer may implement its own seek without a
    seekable byte stream, but since FFmpeg 7 the function pointer that would prove it lives in a
    private struct, so it cannot be read from the public headers. Under-promising is the safe
-   direction for a capability. */
+   direction for a capability.
+   HLS answers by the flag alone, which its reader sets or clears each time it loads a playlist. A
+   seek there opens another segment, so whether the text of the playlist can seek says nothing
+   about it (#425). */
 KC_API int ffkmp_fmt_is_seekable(AVFormatContext *c) {
     if (!c) return 0;
     if (c->ctx_flags & AVFMTCTX_UNSEEKABLE) return 0;
+    if (c->iformat && !strcmp(c->iformat->name, "hls")) return 1;
     if (!c->pb) return 0;
     return (c->pb->seekable & AVIO_SEEKABLE_NORMAL) ? 1 : 0;
 }

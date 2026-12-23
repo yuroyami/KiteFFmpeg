@@ -261,6 +261,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `MediaByteSource` that states its `size` and cannot seek now gives FFmpeg that size. An MP3 or a
   raw AAC file read that way has a duration, and a FLAC or Matroska file has a bit rate, as a
   seekable source gives (#419).
+- `MediaSource.isSeekable` is true for an HLS stream that can seek, also when the bytes of its
+  playlist cannot (#425). It was false there while every seek worked, and `cancelRead()` ended the
+  source instead of cutting one read.
 
 ## [0.8.0] - 2026-12-18
 

@@ -1268,6 +1268,107 @@ static void case_a_byte_range_initialization_section_carries_its_range(void)
     free(wav);
 }
 
+#define KC_VOD_SEGMENTS 8
+#define KC_MP3_FRAME_BYTES 417
+
+/* Segment index of a sound of silent MPEG-1 Layer III frames, 128 kbit/s at 44.1 kHz, as MPEG-TS,
+   whose times go on from the segment before it. */
+static unsigned char *make_ts(int index, int *size)
+{
+    enum { FRAMES_A_SEGMENT = 38 };
+    AVFormatContext *out = NULL;
+    AVPacket *packet = av_packet_alloc();
+    unsigned char *bytes = NULL, *copy;
+    KC_NOT_NULL(packet);
+    KC_CHECK(avformat_alloc_output_context2(&out, NULL, "mpegts", NULL) >= 0);
+    AVStream *st = avformat_new_stream(out, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    st->codecpar->codec_id = AV_CODEC_ID_MP3;
+    st->codecpar->sample_rate = 44100;
+    st->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+    KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    for (int i = index * FRAMES_A_SEGMENT; i < (index + 1) * FRAMES_A_SEGMENT; i++) {
+        KC_EQ_INT(av_new_packet(packet, KC_MP3_FRAME_BYTES), 0);
+        memset(packet->data, 0, KC_MP3_FRAME_BYTES);
+        packet->data[0] = 0xFF;
+        packet->data[1] = 0xFB;
+        packet->data[2] = 0x90;
+        packet->pts = packet->dts = av_rescale_q(i * 1152LL, (AVRational){ 1, 44100 }, st->time_base);
+        packet->flags = AV_PKT_FLAG_KEY;
+        KC_CHECK(av_write_frame(out, packet) >= 0);
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(av_write_trailer(out), 0);
+    *size = avio_close_dyn_buf(out->pb, &bytes);
+    out->pb = NULL;
+    copy = malloc((size_t)*size);
+    KC_NOT_NULL(copy);
+    memcpy(copy, bytes, (size_t)*size);
+    av_free(bytes);
+    av_packet_free(&packet);
+    avformat_free_context(out);
+    return copy;
+}
+
+/* The next packet's time in microseconds from the start, or the negative answer of the read. */
+static int64_t next_time(kc_fmt_ctx *ctx)
+{
+    AVPacket *packet = av_packet_alloc();
+    KC_NOT_NULL(packet);
+    int64_t at = ffkmp_fmt_read_frame(ctx, packet);
+    if (at >= 0) {
+        at = av_rescale_q(packet->pts, ctx->streams[packet->stream_index]->time_base, AV_TIME_BASE_Q);
+        if (ctx->start_time != AV_NOPTS_VALUE) at -= ctx->start_time;
+    }
+    av_packet_free(&packet);
+    return at;
+}
+
+/* A playlist of one second segments, where neither the playlist nor the segments can seek. The seek
+   of HLS opens another segment, so the text of the playlist says nothing about it (#425). */
+static void case_a_playlist_that_cannot_seek_still_seeks_to_a_segment(void)
+{
+    unsigned char *pieces[KC_VOD_SEGMENTS];
+    char urls[KC_VOD_SEGMENTS][64];
+    resource resources[KC_VOD_SEGMENTS];
+    char playlist[1024];
+    int at = snprintf(playlist, sizeof(playlist),
+                      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+    for (int i = 0; i < KC_VOD_SEGMENTS; i++) {
+        int size;
+        pieces[i] = make_ts(i, &size);
+        snprintf(urls[i], sizeof(urls[i]), KC_BASE "%d.ts", i);
+        resources[i] = (resource){ urls[i], pieces[i], size };
+        at += snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXTINF:0.99,\n%d.ts\n", i);
+    }
+    snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXT-X-ENDLIST\n");
+    network net = { .resources = resources, .count = KC_VOD_SEGMENTS, .forward_only = 1 };
+    kc_io_opener opener = opener_for(&net);
+    cursor top = { (const unsigned char *)playlist, (int64_t)strlen(playlist), 0 };
+    kc_fmt_ctx *ctx = NULL;
+    int64_t landed;
+
+    kc_case("a playlist and segments that cannot seek: the stream seeks to a segment, and a cut read recovers");
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, NULL, NULL, top.size, KC_BASE "index.m3u8", NULL,
+                                       NULL, &opener, NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 1);
+    KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, 5000000), 0);
+    landed = next_time(ctx);
+    kc_detail("landed at %lld", (long long)landed);
+    KC_CHECK(landed >= 4900000 && landed <= 5100000);
+    KC_EQ_INT(ffkmp_fmt_cut(ctx), 1);
+    KC_EQ_INT(next_time(ctx), KC_READ_CUT);
+    KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, 2000000), 0);
+    landed = next_time(ctx);
+    KC_CHECKF(landed >= 1900000 && landed <= 2100000, "after the cut the seek landed at %lld", (long long)landed);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    for (int i = 0; i < KC_VOD_SEGMENTS; i++) free(pieces[i]);
+}
+
 int main(void)
 
 {
@@ -1307,6 +1408,7 @@ int main(void)
     case_a_long_location_takes_a_second_call();
     case_a_failed_location_fails_that_address();
     case_a_rendition_the_reads_leave_stops_downloading();
+    case_a_playlist_that_cannot_seek_still_seeks_to_a_segment();
 
     if (!linked_tree_carries(KC_VARIABLES_PATCH)) {
         kc_note("the linked FFmpeg's tree lacks %s, so the variable cases did not run", KC_VARIABLES_PATCH);

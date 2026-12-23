@@ -226,6 +226,34 @@ class HlsByteSourceContractTest {
     }
 
     /**
+     * A playlist that comes from a source that cannot seek still seeks, because a seek opens another
+     * segment, and a cancelled read of it recovers (#425).
+     */
+    @Test
+    fun aPlaylistThatCannotSeekStillSeeksAndRecoversFromACancel() {
+        val playlist = mediaPlaylist("seg0.mkv", seconds = 4).encodeToByteArray()
+        val media = MediaSource.open(
+            object : MediaByteSource by MemorySource(playlist) { override val seekable: Boolean get() = false },
+            url = PLAYLIST_URL,
+            mimeType = HLS_TYPE,
+            nestedOpener = RecordingOpener(mapOf("$BASE_URL/seg0.mkv" to matroskaSegment)),
+        )
+        media.use {
+            assertTrue(media.isSeekable)
+            assertTrue(media.recoversFromCancel)
+            val video = media.primaryVideo ?: error("the playlist has no video stream")
+            media.openPacketReader(listOf(video)).use { reader ->
+                assertNotNull(reader.read()).close()
+                media.cancelRead()
+                assertEquals(ReadState.NeedsSeek, media.readState)
+                reader.seek(2_000_000L)
+                val landed = assertNotNull(reader.read(), "no packet after the seek").use { (it.ptsMicros ?: 0L) - media.startTimeMicros }
+                assertTrue(landed in 0L..2_000_000L, "the seek to 2 s landed at $landed us")
+            }
+        }
+    }
+
+    /**
      * A subtitle rendition turned on in the middle of a cue delivers that cue (#126). FFmpeg reads
      * a subtitle rendition only once a reader asks for it, and catches it up to the newest packet
      * read. The catch-up dropped every cue that began before that moment, the one still showing
