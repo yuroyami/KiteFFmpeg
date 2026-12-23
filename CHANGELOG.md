@@ -295,6 +295,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `KITEFFMPEG_FFMPEG_LICENSE=gpl` had no effect in a checkout that was built before, and a later build without it kept
   the GPL tree (#405). The next build now follows the variable in both directions, and `FFmpeg.identity` names the
   licence of the tree that was linked. `KITEFFMPEG_AUTO_BAKE` and `ANDROID_NDK_HOME` had the same fault.
+- `Remuxer.remux` of an MP4 with `mov_text` subtitles into a Matroska file failed. It now leaves those subtitles out and
+  reports them, as it does for every stream that the output cannot hold (#386).
 - A JVM on a desktop follows the language of the user, and FFmpeg read numbers by it. Under German, French and
   every other language that writes 0,5, a filter such as `volume(0.5)` failed with "Invalid chars '.5'", and
   every other option with a decimal point and the segment lengths of an HLS playlist were at the same risk.

@@ -127,6 +127,19 @@ internal class RemuxStreamsContractTest {
         assertEquals(listOf(MediaType.Video), typesIn(output))
     }
 
+    /** The Matroska muxer refuses the text of an MP4 with another error than the MP4 muxer has for SubRip. */
+    @Test
+    fun anMp4WithTextBecomesAMatroskaFileAndTheTextIsReported() {
+        val input = path("mp4")
+        runBlocking { Transcoder.transcode(matroskaWithSubRip(), input, videoCopy = true, subtitleCodec = CodecId.MovText) }
+        assertEquals(setOf(MediaType.Video, MediaType.Subtitle), typesIn(input).toSet())
+        val output = path("mkv")
+        val leftOut = remux(input, output).single()
+        assertEquals(CodecId.MovText, leftOut.stream.codec)
+        assertTrue("mov_text" in leftOut.reason, leftOut.reason)
+        assertEquals(listOf(MediaType.Video), typesIn(output))
+    }
+
     @Test
     fun aStreamThatWasNamedIsNeverLeftOut() {
         val input = matroskaWithSubRip()

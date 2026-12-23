@@ -137,6 +137,7 @@ These streams stay behind most often:
 | SubRip or ASS subtitles, an attached font | MP4, MOV |
 | The time code track of a camera's MOV | MP4, Matroska |
 | Anything but one sound and its cover picture | MP3, FLAC |
+| The text subtitles of an MP4 or a MOV (`mov_text`) | Matroska |
 
 The calls come after the copy, before `remux` returns. To know before the copy, ask `FFmpeg.canStore(codec, format)`, for example `FFmpeg.canStore(CodecId("subrip"), "mp4")`. It answers `null` for a container about which FFmpeg does not say, such as Ogg and FLAC. To keep text subtitles in an MP4, convert them with the `subtitleCodec` of [`Transcoder.transcode`](transcoding.md), which can copy the video and the audio beside them.
 
