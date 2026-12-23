@@ -301,6 +301,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A filter graph takes the frames that come after a filter such as `trim` ended it, and drops them (#475). It threw
+  "End of file" for the first one, so a transcode or a loop with `trim` failed when the input went on.
 - The text of a `StreamInfo` gives the size of `codecExtradata`, and two equal values print alike (#531). The text of an
   `FFmpegError` names its class in a shrunk app too.
 - `KITEFFMPEG_FFMPEG_LICENSE=gpl` had no effect in a checkout that was built before, and a later build without it kept

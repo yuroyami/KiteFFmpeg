@@ -55,4 +55,19 @@ internal class FilterGraphFeedResultContractTest {
             repeat(2) { i -> assertEquals(FeedResult.NeedsInput(1, 0), graph.feedInput(0, picture(i)) {}) }
         }
     }
+
+    /** `trim` ends its input once it has what it wants. The frames after that are dropped, not an error. */
+    @Test
+    fun aGraphDropsTheFramesAfterItsFilterEnded() {
+        FilterGraph.buildVideo("trim=end_frame=2", 64, 64, PixelFormat.Yuv420p, micros, Rational(25, 1)).use { graph ->
+            val produced = (0 until 5).sumOf { graph.feedInput(0, picture(it)) {}.produced } + graph.flushInput(0) {}.produced
+            assertEquals(2, produced)
+        }
+        FilterGraph.buildAudio("atrim=end_sample=1024", 48_000, SampleFormat.FltP, 1, micros).use { graph ->
+            var samples = 0
+            repeat(4) { index -> graph.feedInput(0, silence(index)) { samples += it.info.sampleCount } }
+            graph.flushInput(0) { samples += it.info.sampleCount }
+            assertEquals(1024, samples)
+        }
+    }
 }

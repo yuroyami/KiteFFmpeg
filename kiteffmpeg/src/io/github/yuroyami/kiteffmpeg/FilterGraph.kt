@@ -304,6 +304,9 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * graph, and the call returns without asking the graph for anything more. Either one stops a
      * filter that never stops producing, such as `tpad=stop=-1` once its input has ended.
      *
+     * A filter such as `trim` can end the input by itself, once it has all it wants. The graph then takes the
+     * frames that come later and drops them, as the `ffmpeg` command does.
+     *
      * @return how many frames came out, and whether the graph now waits for a particular input
      * @throws IllegalStateException when input [index] was flushed
      */
@@ -445,8 +448,9 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                 check(!flushed[call.index]) { flushedMessage(call.index) }
                 own
             }
-            // An input already at its end is done, not broken.
-            val rc = backend.send(call.index, next).let { rc -> if (next == null && backend.isEof(rc)) 0 else rc }
+            // An input already at its end is done, not broken. A filter such as `trim` ends it once it has all it
+            // wants, and what comes later is dropped, as FFmpeg's own command line does.
+            val rc = backend.send(call.index, next).let { rc -> if (backend.isEof(rc)) 0 else rc }
             if (rc >= 0) {
                 if (queued) queue.removeFirst()?.close() else call.frame = null
                 continue
