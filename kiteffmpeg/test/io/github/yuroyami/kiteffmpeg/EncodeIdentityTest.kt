@@ -157,11 +157,11 @@ class EncodeIdentityTest {
             bitrateBps = null,
             audio = AudioStreamInfo(48000, mask?.countOneBits() ?: 6, SampleFormat.FltP, mask),
         )
-        assertEquals(0x60FL, audio.inheriting(source(0x60F)).channelLayoutMask)
-        assertNull(audio.copy(channels = 2).inheriting(source(0x60F)).channelLayoutMask)
-        assertSame(audio, audio.inheriting(source(null)))
-        val byOption = audio.copy(options = mapOf("ch_layout" to "5.1(side)"))
-        assertSame(byOption, byOption.inheriting(source(0x3F)))
+        fun AudioEncoderSpec.maskFrom(mask: Long?) = completed(source(mask).audio, AudioEncoderTakes()).channelLayoutMask
+        assertEquals(0x60FL, audio.maskFrom(0x60F))
+        assertNull(audio.copy(channels = 2).maskFrom(0x60F))
+        assertNull(audio.maskFrom(null))
+        assertNull(audio.copy(options = mapOf("ch_layout" to "5.1(side)")).maskFrom(0x3F))
     }
 
     @Test

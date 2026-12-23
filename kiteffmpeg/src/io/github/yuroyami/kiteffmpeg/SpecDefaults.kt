@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -63,3 +64,66 @@ internal fun chained(filter: String?, stage: String): String {
     val graph = filter?.trimEnd() ?: return stage
     return if (graph.endsWith(']')) "$graph;${graph.substring(graph.lastIndexOf('['))}$stage" else "$graph,$stage"
 }
+
+/** What an audio encoder takes, in its own order. An empty list says that it names nothing, so anything may do. */
+internal class AudioEncoderTakes(
+    val sampleRates: List<Int> = emptyList(),
+    val sampleFormats: List<SampleFormat> = emptyList(),
+    val channelMasks: List<Long> = emptyList(),
+)
+
+/** The rate and the channels of sound that comes from no source (#450). */
+private const val DEFAULT_SAMPLE_RATE = 48_000
+private const val DEFAULT_CHANNELS = 2
+
+/**
+ * This spec with every field an encoder needs: what it leaves open comes from [source], as near as the
+ * encoder [takes] it, or from the defaults of a sink (#450). A field that is set stays as it is, and the
+ * encoder judges it. A raw `ch_layout` option decides the layout, so the mask stays open beside it.
+ */
+internal fun AudioEncoderSpec.completed(source: AudioStreamInfo?, takes: AudioEncoderTakes): AudioEncoderSpec {
+    val sourceChannels = source?.channels?.takeIf { it > 0 } ?: DEFAULT_CHANNELS
+    val count = channels ?: channelLayoutMask?.countOneBits() ?: nearestChannels(sourceChannels, takes.channelMasks)
+    val sourceMask = source?.channelLayoutMask?.takeIf { it.countOneBits() == count }
+    val mask = when {
+        channelLayoutMask != null || LAYOUT_OPTION_KEY in options -> channelLayoutMask
+        takes.channelMasks.isEmpty() || sourceMask in takes.channelMasks -> sourceMask
+        // The source's own layout is not among the encoder's. One with as many channels is, or the encoder says so.
+        else -> takes.channelMasks.firstOrNull { it.countOneBits() == count } ?: sourceMask
+    }
+    return copy(
+        sampleRate = sampleRate ?: nearestRate(source?.sampleRate?.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE, takes.sampleRates),
+        channels = count,
+        sampleFormat = if (sampleFormat != SampleFormat.None || source == null) sampleFormat else closestFormat(source.sampleFormat, takes.sampleFormats),
+        bitrateBps = bitrateBps ?: (128_000L + 64_000L * (count - 2).coerceAtLeast(0)),
+        channelLayoutMask = mask,
+    )
+}
+
+/** The higher one of two rates that are equally near. */
+private fun nearestRate(wanted: Int, rates: List<Int>): Int = rates.minWithOrNull(compareBy({ abs(it - wanted) }, { -it })) ?: wanted
+
+private fun nearestChannels(wanted: Int, masks: List<Long>): Int {
+    val counts = masks.map { it.countOneBits() }
+    return counts.filter { it <= wanted }.maxOrNull() ?: counts.minOrNull() ?: wanted
+}
+
+/** The one of [formats] that loses least of [source]: the smallest that holds its samples whole, or else the most precise. */
+private fun closestFormat(source: SampleFormat, formats: List<SampleFormat>): SampleFormat {
+    if (source == SampleFormat.None || source in formats) return source
+    val wanted = source.precision
+    return formats.filter { it.precision >= wanted }.minByOrNull { it.precision }
+        ?: formats.maxByOrNull { it.precision }
+        ?: SampleFormat.None
+}
+
+/** The bits of a sample that count. A 32-bit float holds 24 bits and the sign. */
+private val SampleFormat.precision: Int
+    get() = when (name.removeSuffix("p")) {
+        "u8" -> 8
+        "s16" -> 16
+        "flt" -> 25
+        "s32" -> 32
+        "dbl" -> 53
+        else -> 64
+    }

@@ -154,9 +154,9 @@ import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 val audio = sink.addAudioEncoder(
     AudioEncoderSpec(
         codec = CodecId.Aac,
-        sampleRate = 48_000,     // default 44_100
+        sampleRate = 48_000,     // default 48_000, or the nearest the encoder takes
         channels = 2,            // default 2
-        bitrateBps = 192_000,    // default 128_000
+        bitrateBps = 192_000,    // default 128_000 for one or two channels
         options = mapOf("profile" to "aac_low"),
     )
 )
@@ -168,10 +168,10 @@ audio.drive(audioFrames)         // audioFrames: Flow<Frame>
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `codec` | `CodecId` | required | The format: `Aac`, `Opus`, `Flac`, `Mp3`, `Vorbis`, `PcmS16`, and so on. Which encoder writes it is `encoder`, below. |
-| `sampleRate` | `Int` | `44_100` | Output sample rate in Hz. |
-| `channels` | `Int` | `2` | Channel count. |
-| `sampleFormat` | `SampleFormat` | `None` | `None` lets the encoder pick its preferred format (`fltp` for AAC). |
-| `bitrateBps` | `Long` | `128_000` | Target bitrate. |
+| `sampleRate` | `Int?` | `null` | Output sample rate in Hz. `null` is 48,000, or the nearest rate the encoder takes. [`Transcoder`](transcoding.md) starts from the rate of the source. |
+| `channels` | `Int?` | `null` | Channel count. `null` is 2, or the count of the source in a `Transcoder`, and never more than the encoder takes. |
+| `sampleFormat` | `SampleFormat` | `None` | `None` lets the encoder pick its preferred format (`fltp` for AAC). In a `Transcoder` it is the format that keeps the most of the source. |
+| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` is 128 kbit/s for one or two channels and 64 kbit/s more for each further one. |
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `ar`, is refused. |
 | `channelLayoutMask` | `Long?` | `null` | The exact layout as an FFmpeg channel mask, when the count is ambiguous. `null` takes FFmpeg's default for `channels`: six channels are 5.1 with back surrounds. |
 | `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.Aac`. `null` takes the one FFmpeg picks for the format. |
@@ -180,20 +180,19 @@ Six channels are 5.1 with back surrounds or 5.1 with side surrounds, and the cou
 
 The audio encoders in every native build are FFmpeg's own `aac`, `opus`, `flac`, `alac`, `ac3` and `eac3`, three PCM formats, and two encoder libraries: libopus (`libopus`) and LAME (`libmp3lame`). The web build encodes nothing.
 
-- Opus: `codec = CodecId.Opus` opens libopus, because FFmpeg prefers it to its own experimental encoder. Opus takes 48 kHz audio.
+- Opus: `codec = CodecId.Opus` opens libopus, because FFmpeg prefers it to its own experimental encoder. Opus takes 48, 24, 16, 12 and 8 kHz.
 - MP3: `codec = CodecId.Mp3` opens LAME, the only MP3 encoder.
 - FFmpeg's own Opus encoder opens only when you name it and set `strict` to `experimental`.
 
 ```kotlin
 // Each encoder goes into a sink whose container takes it: .opus or .ogg for Opus, .mp3 for MP3.
-val opus = opusSink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Opus, sampleRate = 48_000))
-val mp3 = mp3Sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Mp3, sampleRate = 44_100))
+val opus = opusSink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Opus))
+val mp3 = mp3Sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Mp3))
 
 // FFmpeg's own Opus encoder, by name.
 val nativeOpus = opusSink.addAudioEncoder(
     AudioEncoderSpec(
         codec = CodecId.Opus,
-        sampleRate = 48_000,
         encoder = EncoderId.Opus,
         options = mapOf("strict" to "experimental"),
     )
@@ -205,7 +204,7 @@ After the encoder opens, the `AudioEncoder` handle exposes the values that were 
 ```kotlin
 val audio = sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Aac))
 println(audio.sampleFormat)   // resolved from None, e.g. FltP for aac
-println(audio.sampleRate)     // 44100
+println(audio.sampleRate)     // 48000
 println(audio.channels)       // 2
 println(audio.channelLayoutMask) // 3, the stereo mask
 println(audio.frameSize)      // 1024 for aac, 0 for codecs taking any chunk size

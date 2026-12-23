@@ -155,6 +155,9 @@ internal expect class SourceStream
 /** The frame rate that FFmpeg's command line would take for this stream, or null when nothing says it. */
 internal expect val SourceStream.guessedFrameRate: Rational?
 
+/** What the audio encoder [name] takes. Anything, when this build has none of that name. */
+internal expect fun audioEncoderTakes(name: String): AudioEncoderTakes
+
 /** True for the text track in which an MP4 or a MOV file repeats its chapters. */
 internal expect val SourceStream.isChapterText: Boolean
 

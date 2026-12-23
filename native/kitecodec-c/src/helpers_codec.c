@@ -291,6 +291,36 @@ KC_API int   ffkmp_codec_first_sample_fmt(const AVCodec *codec) {
                                      (const void **)&fmts, NULL) < 0 || !fmts) return -1;
     return fmts[0] == AV_SAMPLE_FMT_NONE ? -1 : (int)fmts[0];
 }
+KC_API int ffkmp_codec_takes(const AVCodec *codec, int what, int64_t *out, int capacity) {
+    if (!codec) return AVERROR(EINVAL);
+    enum AVCodecConfig config;
+    switch (what) {
+    case KC_TAKES_SAMPLE_RATES:   config = AV_CODEC_CONFIG_SAMPLE_RATE;    break;
+    case KC_TAKES_SAMPLE_FORMATS: config = AV_CODEC_CONFIG_SAMPLE_FORMAT;  break;
+    case KC_TAKES_CHANNEL_MASKS:  config = AV_CODEC_CONFIG_CHANNEL_LAYOUT; break;
+    default: return AVERROR(EINVAL);
+    }
+    const void *list = NULL;
+    int count = 0;
+    int rc = avcodec_get_supported_config(NULL, codec, config, 0, &list, &count);
+    if (rc < 0) return rc;
+    int found = 0;
+    for (int i = 0; list && i < count; i++) {
+        int64_t value;
+        if (what == KC_TAKES_CHANNEL_MASKS) {
+            const AVChannelLayout *layout = &((const AVChannelLayout *)list)[i];
+            if (layout->order != AV_CHANNEL_ORDER_NATIVE) continue;
+            value = (int64_t)layout->u.mask;
+        } else if (what == KC_TAKES_SAMPLE_RATES) {
+            value = ((const int *)list)[i];
+        } else {
+            value = ((const enum AVSampleFormat *)list)[i];
+        }
+        if (out && found < capacity) out[found] = value;
+        found++;
+    }
+    return found;
+}
 /* Pixel-format twin of the sample-format query above. */
 static const enum AVPixelFormat* ffkmp_codec_pix_fmts_(const AVCodec *codec) {
     if (!codec) return NULL;

@@ -115,6 +115,9 @@ internal external fun ffkmp_codec_id_by_name(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codec_supports_pix_fmt(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_supports_pix_fmt(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_codec_takes(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codec_takes(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
+
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_add_content_light(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_add_content_light(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 

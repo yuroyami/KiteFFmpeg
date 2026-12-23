@@ -56,7 +56,7 @@ internal fun MuxerBackend.openVideoEncoder(
     }
 }
 
-/** Opens the encoder of [spec], in the first sample format it lists when the spec names none. */
+/** Opens the encoder of [spec], which [completed] filled in, in the first sample format it lists when the spec names none. */
 internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec): OpenedAudioEncoder {
     var format = spec.sampleFormat
     val context = openEncoder(codecLookups.encoderFor(spec.codec, spec.encoder)) { context ->
@@ -68,7 +68,7 @@ internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec): OpenedAudioE
                 ),
             )
         }
-        context.setAudio(spec.sampleRate ?: 44_100, format, spec.channels ?: 2, spec.bitrateBps ?: 128_000L)
+        context.setAudio(checkNotNull(spec.sampleRate), format, checkNotNull(spec.channels), checkNotNull(spec.bitrateBps))
         spec.channelLayoutMask?.let { mask -> check0(context.setChannelLayout(mask), "encoder channel layout") }
         context.setOptions(spec.options)
     }

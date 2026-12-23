@@ -257,6 +257,20 @@ JNIEXPORT jint JNICALL kj_codecctx_send_frame(JNIEnv *env,jclass cls,jlong ctx_t
     kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,ctx_token,KJ_KIND_CODEC_CTX);kc_frame*f=NULL;(void)cls;if(!c)return-1;
     if(frame_token){f=(kc_frame*)kj_handle_get(env,frame_token,KJ_KIND_FRAME);if(!f)return-1;}return ffkmp_codecctx_send_frame(c,f);
 }
+/* An empty array when the encoder names none. */
+JNIEXPORT jlongArray JNICALL kj_codec_takes(JNIEnv *env, jclass cls, jlong token, jint what)
+{
+    int64_t values[64];
+    const kc_codec *c = (const kc_codec *)kj_handle_get(env, token, KJ_KIND_CODEC);
+    int count = c ? ffkmp_codec_takes(c, what, values, 64) : 0;
+    jlongArray result;
+    (void)cls;
+    if (count < 0) count = 0;
+    if (count > 64) count = 64;
+    result = (*env)->NewLongArray(env, count);
+    if (result && count > 0) (*env)->SetLongArrayRegion(env, result, 0, count, (const jlong *)values);
+    return result;
+}
 JNIEXPORT jint JNICALL kj_codecctx_receive_packet(JNIEnv *env,jclass cls,jlong ctx_token,jlong packet_token)
 {kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,ctx_token,KJ_KIND_CODEC_CTX);kc_packet*p;(void)cls;if(!c)return-1;p=(kc_packet*)kj_handle_get(env,packet_token,KJ_KIND_PACKET);return p?ffkmp_codecctx_receive_packet(c,p):-1;}
 JNIEXPORT void JNICALL kj_codecctx_set_video(JNIEnv *env,jclass cls,jlong token,jint width,jint height,jint format,jint frn,jint frd,jint tbn,jint tbd,jlong bitrate,jint gop)

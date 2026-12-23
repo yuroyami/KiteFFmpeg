@@ -3,7 +3,11 @@ package io.github.yuroyami.kiteffmpeg
 import cnames.structs.kc_interrupt
 import cnames.structs.kc_packet_parser
 import cnames.structs.kc_subtitle_converter
+import ffmpeg.KC_TAKES_CHANNEL_MASKS
+import ffmpeg.KC_TAKES_SAMPLE_FORMATS
+import ffmpeg.KC_TAKES_SAMPLE_RATES
 import ffmpeg.ffkmp_codec_first_sample_fmt
+import ffmpeg.ffkmp_codec_takes
 import ffmpeg.ffkmp_codecctx_add_content_light
 import ffmpeg.ffkmp_codecctx_add_mastering_display
 import ffmpeg.ffkmp_codecctx_alloc
@@ -76,9 +80,11 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cstr
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
@@ -309,6 +315,21 @@ internal actual val SourceStream.guessedFrameRate: Rational?
         ffkmp_stream_guess_frame_rate(stream, num.ptr, den.ptr)
         if (num.value > 0) Rational(num.value, den.value) else null
     }
+
+internal actual fun audioEncoderTakes(name: String): AudioEncoderTakes {
+    val codec = ffkmp_find_encoder_by_name(name.forCArgument()) ?: return AudioEncoderTakes()
+    return AudioEncoderTakes(
+        sampleRates = codec.takes(KC_TAKES_SAMPLE_RATES).map { it.toInt() },
+        sampleFormats = codec.takes(KC_TAKES_SAMPLE_FORMATS).map { sampleFormatFromAv(it.toInt()) },
+        channelMasks = codec.takes(KC_TAKES_CHANNEL_MASKS),
+    )
+}
+
+private fun CPointer<kc_codec>.takes(what: Int): List<Long> = memScoped {
+    val capacity = 64
+    val values = allocArray<LongVar>(capacity)
+    List(ffkmp_codec_takes(this@takes, what, values, capacity).coerceIn(0, capacity)) { values[it] }
+}
 
 internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
 

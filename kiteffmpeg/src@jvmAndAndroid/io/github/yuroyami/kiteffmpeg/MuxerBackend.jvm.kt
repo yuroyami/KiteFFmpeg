@@ -198,6 +198,20 @@ internal actual val SourceStream.isChapterText: Boolean get() = Internals.stream
 
 internal actual val SourceStream.guessedFrameRate: Rational? get() = Internals.streamGuessFrameRate(stream).takeIf { it.num > 0 }
 
+internal actual fun audioEncoderTakes(name: String): AudioEncoderTakes {
+    val codec = Internals.findEncoderByName(name)
+    if (codec == 0L) return AudioEncoderTakes()
+    try {
+        return AudioEncoderTakes(
+            sampleRates = Internals.codecTakes(codec, Internals.TAKES_SAMPLE_RATES).map { it.toInt() },
+            sampleFormats = Internals.codecTakes(codec, Internals.TAKES_SAMPLE_FORMATS).map { sampleFormatFromAv(it.toInt()) },
+            channelMasks = Internals.codecTakes(codec, Internals.TAKES_CHANNEL_MASKS).asList(),
+        )
+    } finally {
+        Internals.codecRelease(codec)
+    }
+}
+
 internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
 
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int = Internals.muxerHolds(format, codec.name)

@@ -202,6 +202,8 @@ A transcode keeps what describes the picture and the sound. For each of these sp
 | `VideoEncoderSpec.color` | The first frame the encoder receives, after `videoFilter`. Only the fields the source declares, never a guess. |
 | `VideoEncoderSpec.sampleAspectRatio` | The same frame. A square pixel is not written. |
 | `VideoEncoderSpec.hdr` | The same frame, or the stream when no frame comes out. |
+| `AudioEncoderSpec.sampleRate`, `channels` | The source audio stream, or the nearest that the encoder takes. |
+| `AudioEncoderSpec.sampleFormat` | The format of the encoder that keeps the most of the source, so 24-bit sound stays 24-bit in FLAC. |
 | `AudioEncoderSpec.channelLayoutMask` | The source audio stream, when it has `channels` channels. |
 
 Because the values come from the first frame after the filter, a filter decides what the output declares. A `scale` that halves the width doubles the pixel width, and a tone mapper that drops the HDR metadata leaves the output without it.
@@ -302,12 +304,13 @@ There are three ways to treat audio, and they are mutually exclusive.
         spec   = videoSpec,
         audioSpec = AudioEncoderSpec(
             codec = CodecId.Aac,
-            sampleRate = 44_100,   // default
-            channels = 2,          // default
-            bitrateBps = 128_000L, // default
+            channels = 2,           // mix down to stereo
+            bitrateBps = 192_000L,
         ),
     )
     ```
+
+    A spec with only a codec keeps the sample rate and the channels of the source. When the encoder does not take them, it gets the nearest it takes: Opus gets 48 kHz for a 44.1 kHz source, and MP3 gets stereo for a 5.1 source. The bit rate is then 128 kbit/s for one or two channels, and 64 kbit/s more for each further one.
 
 === "Copy"
 

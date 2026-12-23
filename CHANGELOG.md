@@ -110,6 +110,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   pixel shape and the frame rate of the source, and `MediaSink.addVideoEncoder` refuses a spec without a
   size or a rate and names the field. A bit rate that is left out depends on the size and the rate, where
   it was 4 Mbit/s for every picture, and the keyframe interval follows a `copy` with another rate.
+- **Breaking:** an `AudioEncoderSpec` with only a codec keeps the sample rate, the channels and the sample depth
+  of the source in a `Transcoder` (#450). It resampled to 44.1 kHz, mixed down to stereo and cut a 24-bit
+  FLAC to 16 bits, and Opus did not open at all. What the encoder does not take becomes the nearest it takes. `sampleRate`,
+  `channels` and `bitrateBps` are nullable for it. A `MediaSink` takes 48 kHz stereo, and sound with
+  more than two channels gets a higher bit rate.
 
 ### Fixed
 

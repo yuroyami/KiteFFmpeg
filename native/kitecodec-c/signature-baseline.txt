@@ -41,6 +41,7 @@ KC_API int ffkmp_codec_first_sample_fmt(const kc_codec *codec);
 KC_API int ffkmp_codec_id(const kc_codec *codec);
 KC_API int ffkmp_codec_id_by_name(const char *name);
 KC_API int ffkmp_codec_supports_pix_fmt(const kc_codec *codec, int fmt);
+KC_API int ffkmp_codec_takes(const kc_codec *codec, int what, int64_t *out, int capacity);
 KC_API int ffkmp_codecctx_add_content_light(kc_codec_ctx *c, int max_cll, int max_fall);
 KC_API int ffkmp_codecctx_add_fallback(kc_codec_ctx *c, kc_codec_ctx *fallback);
 KC_API int ffkmp_codecctx_add_mastering_display(kc_codec_ctx *c, const int *q, int flags);

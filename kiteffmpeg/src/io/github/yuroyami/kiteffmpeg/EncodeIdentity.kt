@@ -146,16 +146,6 @@ internal val VideoEncoderSpec.inheritsAnything: Boolean
         (sampleAspectRatio == null && options.keys.none { it in SAR_OPTION_KEYS }) ||
         hdr == null
 
-/**
- * This spec with the channel layout it leaves null copied from [stream], when the stream has as
- * many channels as the spec asks for. A raw `ch_layout` option is left alone.
- */
-internal fun AudioEncoderSpec.inheriting(stream: StreamInfo?): AudioEncoderSpec {
-    if (channelLayoutMask != null || LAYOUT_OPTION_KEY in options) return this
-    val mask = stream?.audio?.channelLayoutMask ?: return this
-    return if (mask.countOneBits() == channels) copy(channelLayoutMask = mask) else this
-}
-
 /** Refuses a [AudioEncoderSpec.channelLayoutMask] that is not a layout of [AudioEncoderSpec.channels] channels. */
 internal fun requireLayoutMatchesChannels(spec: AudioEncoderSpec) {
     val mask = spec.channelLayoutMask ?: return

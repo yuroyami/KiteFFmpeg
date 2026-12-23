@@ -323,8 +323,10 @@ public actual class MediaSink internal constructor(
     @Throws(FFmpegException::class)
     public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec) }
 
-    private fun addAudioEncoderLogged(spec: AudioEncoderSpec): AudioEncoder = synchronized(muxLock) {
-        requireNoTypedAudioOptionCollision(spec)
+    private fun addAudioEncoderLogged(asked: AudioEncoderSpec): AudioEncoder = synchronized(muxLock) {
+        requireNoTypedAudioOptionCollision(asked)
+        val encoder = codecLookups.encoderFor(asked.codec, asked.encoder)
+        val spec = asked.completed(source = null, audioEncoderTakes(encoder))
         requireLayoutMatchesChannels(spec)
         checkOpenForStreams("encoders")
         val opened = muxer.openAudioEncoder(spec)
@@ -341,8 +343,8 @@ public actual class MediaSink internal constructor(
             sampleFormat = opened.sampleFormat,
             // Report what the encoder actually opened with, not what was asked for, because callers
             // (Transcoder builds its aformat pin from these) must resample to the real values.
-            sampleRate = context.sampleRate.takeIf { it > 0 } ?: spec.sampleRate ?: 44_100,
-            channels = context.channels.takeIf { it > 0 } ?: spec.channels ?: 2,
+            sampleRate = context.sampleRate.takeIf { it > 0 } ?: checkNotNull(spec.sampleRate),
+            channels = context.channels.takeIf { it > 0 } ?: checkNotNull(spec.channels),
             channelLayoutMask = context.channelLayoutMask.takeIf { it != 0L },
         ).also { adopt(SinkEncoder(it::finishAtClose, it::free)) }
     }

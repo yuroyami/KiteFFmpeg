@@ -28,7 +28,8 @@ internal suspend fun transcodeHere(
             // encoder will receive, the sound from its stream.
             val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
             val audioSpecs = request.audioSpec?.let { spec ->
-                streams.audio.filter { it.audio != null }.associate { it.index to spec.inheriting(it) }
+                val takes = audioEncoderTakes(codecLookups.encoderFor(spec.codec, spec.encoder))
+                streams.audio.filter { it.audio != null }.associate { it.index to spec.completed(it.audio, takes) }
             }.orEmpty()
 
             output.open(input.interrupt).useForRun { sink ->

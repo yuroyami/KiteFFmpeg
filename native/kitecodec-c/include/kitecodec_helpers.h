@@ -489,6 +489,16 @@ KC_API void  ffkmp_codecctx_set_audio(
     kc_codec_ctx *c, int sample_rate, int sample_fmt, int channels, int64_t bit_rate
 );
 KC_API int   ffkmp_codec_first_sample_fmt(const kc_codec *codec);
+
+/* What an audio encoder takes: sample rates, sample formats or channel masks, in its own order. Writes
+ * up to `capacity` of them to `out` and answers how many there are, which can be more. 0 means that
+ * the encoder names none, so any may do. A layout without a mask is left out. A NULL codec or an
+ * unknown `what` is refused with AVERROR(EINVAL).
+ */
+#define KC_TAKES_SAMPLE_RATES 0
+#define KC_TAKES_SAMPLE_FORMATS 1
+#define KC_TAKES_CHANNEL_MASKS 2
+KC_API int ffkmp_codec_takes(const kc_codec *codec, int what, int64_t *out, int capacity);
 KC_API int ffkmp_codec_first_pix_fmt(const kc_codec *codec);
 KC_API int ffkmp_codec_supports_pix_fmt(const kc_codec *codec, int fmt);
 KC_API int   ffkmp_codecctx_frame_size(kc_codec_ctx *c);
