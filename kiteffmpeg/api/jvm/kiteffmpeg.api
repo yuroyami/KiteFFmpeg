@@ -2315,6 +2315,19 @@ public final class io/github/yuroyami/kiteffmpeg/RemuxInput {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/RemuxOptions {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/yuroyami/kiteffmpeg/RemuxOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/RemuxOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getMetadata ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/RemuxProgress {
 	public fun <init> (JJLjava/lang/Double;)V
 	public final fun copy (JJLjava/lang/Double;)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
@@ -2329,22 +2342,24 @@ public final class io/github/yuroyami/kiteffmpeg/RemuxProgress {
 
 public final class io/github/yuroyami/kiteffmpeg/Remuxer {
 	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Remuxer;
-	public final fun join (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun join$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun remux (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun join (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun join$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun remux (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun remux (Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun remux (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun remux (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun remux (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun remux (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun remux (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun remux (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun remux (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun remux (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -2795,6 +2810,39 @@ public final class io/github/yuroyami/kiteffmpeg/TrackSelector$Companion {
 	public final fun getDefault ()Lio/github/yuroyami/kiteffmpeg/TrackSelector;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/TranscodeOptions {
+	public fun <init> ()V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-WqfU0K0 (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;
+	public static synthetic fun copy-WqfU0K0$default (Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAudioCopy ()Z
+	public final fun getAudioFilter ()Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;
+	public final fun getAudioSpec ()Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public final fun getCorruptData ()Lio/github/yuroyami/kiteffmpeg/CorruptData;
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getEndMicros ()J
+	public final fun getHardwareDevice ()Ljava/lang/String;
+	public final fun getKeepCover ()Z
+	public final fun getKeyframesAtMicros ()Ljava/util/List;
+	public final fun getMetadata ()Ljava/util/Map;
+	public final fun getOrientation ()Lio/github/yuroyami/kiteffmpeg/Orientation;
+	public final fun getPasses ()I
+	public final fun getSpec ()Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
+	public final fun getStartMicros ()J
+	public final fun getStreamIndices ()Ljava/util/List;
+	public final fun getSubtitleCharacterSet ()Ljava/lang/String;
+	public final fun getSubtitleCodec-Lchs0GM ()Ljava/lang/String;
+	public final fun getSubtitleCopy ()Z
+	public final fun getThreadCount ()I
+	public final fun getVideoCopy ()Z
+	public final fun getVideoDecoding ()Lio/github/yuroyami/kiteffmpeg/VideoDecoding;
+	public final fun getVideoFilter ()Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/TranscodeProgress {
 	public synthetic fun <init> (JJLjava/lang/Double;)V
 	public synthetic fun <init> (JJLjava/lang/Double;Lio/github/yuroyami/kiteffmpeg/VideoFramePath;)V
@@ -2823,6 +2871,8 @@ public final class io/github/yuroyami/kiteffmpeg/TranscodeProgress {
 
 public final class io/github/yuroyami/kiteffmpeg/Transcoder {
 	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Transcoder;
+	public final fun transcode (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun transcode$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun transcode-EcMRXkI (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transcode-EcMRXkI$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final synthetic fun transcode-G_cwJks (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2831,8 +2881,6 @@ public final class io/github/yuroyami/kiteffmpeg/Transcoder {
 	public static synthetic fun transcode-YufhHCw$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun transcode-_LC1n_8 (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;Ljava/util/Map;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transcode-_LC1n_8$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;Ljava/util/Map;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun transcode-f-2mISE (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun transcode-f-2mISE$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final synthetic fun transcode-hcbkZ8Y (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transcode-hcbkZ8Y$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final synthetic fun transcode-mox0MY4 (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

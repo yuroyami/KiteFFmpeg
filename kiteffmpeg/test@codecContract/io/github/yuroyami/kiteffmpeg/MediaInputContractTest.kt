@@ -94,7 +94,7 @@ class MediaInputContractTest {
         var opens = 0
         val input = MediaInput.bytes(options = mapOf("probesize" to "50000")) { opens++; MediaByteSource.of(film) }
         val outputs = List(2) { path("mkv") }
-        runBlocking { outputs.forEach { Transcoder.transcode(input, MediaOutput.path(it), spec = TranscodeFixtures.videoSpec(Rational(25, 1))) } }
+        runBlocking { outputs.forEach { Transcoder.transcode(input, MediaOutput.path(it), TranscodeOptions(TranscodeFixtures.videoSpec(Rational(25, 1)))) } }
         assertEquals(4, opens)
         assertEquals(packetsOf(outputs[0]), packetsOf(outputs[1]))
         assertEquals(10, packetsOf(outputs[0]).size)

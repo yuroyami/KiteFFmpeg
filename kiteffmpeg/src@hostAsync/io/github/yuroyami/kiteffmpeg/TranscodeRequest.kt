@@ -1,6 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** What the caller asked one transcode for: the parameters of [Transcoder.transcode] that say what is written. */
+/** What the caller asked one transcode for: [TranscodeOptions], with each filter as the text that FFmpeg reads. */
 internal class TranscodeRequest(
     val spec: VideoEncoderSpec?,
     val videoFilter: String?,
@@ -62,6 +62,31 @@ internal class TranscodeRequest(
         requireTrimWindow(startMicros, endMicros)
     }
 }
+
+/** The request in these options. A chain that says nothing, such as an empty `AudioFormat`, throws here. */
+internal fun TranscodeOptions.request(): TranscodeRequest = TranscodeRequest(
+    spec = spec,
+    videoFilter = videoFilter?.compile(),
+    videoCopy = videoCopy,
+    audioSpec = audioSpec,
+    audioFilter = audioFilter?.compile(),
+    audioCopy = audioCopy,
+    subtitleCopy = subtitleCopy,
+    subtitleCodec = subtitleCodec,
+    startMicros = startMicros,
+    endMicros = endMicros,
+    metadata = metadata,
+    videoDecoding = videoDecoding,
+    streamIndices = streamIndices,
+    corruptData = corruptData,
+    passes = passes,
+    keyframesAtMicros = keyframesAtMicros,
+    keepCover = keepCover,
+    hardwareDevice = hardwareDevice,
+    threadCount = threadCount,
+    orientation = orientation,
+    subtitleCharacterSet = subtitleCharacterSet,
+)
 
 /** The streams of the source that a [TranscodeRequest] picks. */
 internal class TranscodeStreams(

@@ -302,7 +302,7 @@ internal class SeveralInputsContractTest {
             Remuxer.remux(
                 listOf(RemuxInput(film, streamIndices = listOf(picture)), RemuxInput(music, startMicros = 1_000_000L, endMicros = 2_500_000L, atMicros = 500_000L)),
                 MediaOutput.path(output),
-                metadata = mapOf("title" to "new"),
+                RemuxOptions(metadata = mapOf("title" to "new")),
                 onProgress = { fractions += it.fraction },
             )
         }

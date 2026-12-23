@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // The older overloads call each other.
+
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,11 +38,13 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
         inputAt(input, emptyMap()), outputAt(output, format, outputOptions),
-        TranscodeRequest(
-            spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation, subtitleCharacterSet,
-        ),
+        {
+            TranscodeRequest(
+                spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
+                startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+                orientation, subtitleCharacterSet,
+            )
+        },
         dispatcher, onProgress,
     )
 
@@ -85,6 +89,7 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcode(input = input, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = VideoDecoding.Software, dispatcher = dispatcher, onProgress = onProgress)
 
+    @Deprecated("The overload with MediaInput, MediaOutput and TranscodeOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
@@ -117,11 +122,13 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
         inputAt(input, inputOptions), outputAt(output, format, outputOptions),
-        TranscodeRequest(
-            spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation, subtitleCharacterSet,
-        ),
+        {
+            TranscodeRequest(
+                spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
+                startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+                orientation, subtitleCharacterSet,
+            )
+        },
         dispatcher, onProgress,
     )
 
@@ -168,6 +175,7 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcode(input = input, inputOptions = inputOptions, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = VideoDecoding.Software, dispatcher = dispatcher, onProgress = onProgress)
 
+    @Deprecated("The overload with MediaInput, MediaOutput and TranscodeOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: () -> MediaByteSource,
@@ -199,11 +207,13 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
         inputFrom(input), outputInto(output, format, outputOptions),
-        TranscodeRequest(
-            spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation, subtitleCharacterSet,
-        ),
+        {
+            TranscodeRequest(
+                spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
+                startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+                orientation, subtitleCharacterSet,
+            )
+        },
         dispatcher, onProgress,
     )
 
@@ -256,49 +266,24 @@ public actual object Transcoder {
     public actual suspend fun transcode(
         input: MediaInput,
         output: MediaOutput,
-        spec: VideoEncoderSpec?,
-        videoFilter: String?,
-        videoCopy: Boolean,
-        audioSpec: AudioEncoderSpec?,
-        audioFilter: String?,
-        audioCopy: Boolean,
-        subtitleCopy: Boolean,
-        subtitleCodec: CodecId?,
-        startMicros: Long,
-        endMicros: Long,
-        metadata: Map<String, String>,
-        videoDecoding: VideoDecoding,
-        streamIndices: List<Int>?,
-        corruptData: CorruptData,
-        passes: Int,
-        keyframesAtMicros: List<Long>,
-        keepCover: Boolean,
-        hardwareDevice: String?,
-        threadCount: Int,
-        orientation: Orientation,
-        subtitleCharacterSet: String?,
-        dispatcher: CoroutineDispatcher?,
+        options: TranscodeOptions,
         onProgress: ((TranscodeProgress) -> Unit)?,
-    ): Unit = transcodeEnds(
-        input.end(OpenInterrupt()), output.end(),
-        TranscodeRequest(
-            spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
-            orientation, subtitleCharacterSet,
-        ),
-        dispatcher, onProgress,
-    )
+    ): Unit = transcodeEnds(input.end(OpenInterrupt()), output.end(), { options.request() }, options.dispatcher, onProgress)
 
-    /** The overloads, once they have said where the input and the output are. [output] is owned from here on (#85). */
+    /**
+     * The overloads, once they have said where the input and the output are. [output] is owned from here on (#85),
+     * so what [asked] throws closes it too.
+     */
     private suspend fun transcodeEnds(
         input: InputEnd,
         output: OutputEnd,
-        request: TranscodeRequest,
+        asked: () -> TranscodeRequest,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = output.owning {
         // The FFmpeg identity gate. First statement of the entry point.
         requireCompatibleFFmpeg()
+        val request = asked()
         request.validate()
         runTranscode(dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
             transcodeHere(input, output, request, publish)

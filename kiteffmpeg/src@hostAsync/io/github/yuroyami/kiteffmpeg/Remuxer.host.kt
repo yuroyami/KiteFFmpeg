@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // The older overloads call each other.
+
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,6 +35,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
@@ -63,6 +66,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: () -> MediaByteSource,
@@ -97,44 +101,50 @@ public actual object Remuxer {
     public actual suspend fun remux(
         input: MediaInput,
         output: MediaOutput,
-        streamIndices: List<Int>?,
-        startMicros: Long,
-        endMicros: Long,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
-    ): Unit = remuxEnds(input.end(OpenInterrupt()), output.end(), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
+    ): Unit = remuxEnds(
+        input.end(OpenInterrupt()), output.end(), null, 0L, Long.MAX_VALUE,
+        options.metadata, onStreamLeftOut, options.dispatcher, onProgress,
+    )
+
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun remux(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: RemuxOptions,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = TODO("declared, and not built yet")
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
-    ): Unit = runSeveral(inputs, output, onStreamLeftOut, dispatcher, onProgress) { ends, sources, end, interrupt, publish ->
-        remuxInputs(inputs, ends, sources, end, interrupt, metadata, publish)
+    ): Unit = runSeveral(inputs, output, onStreamLeftOut, options.dispatcher, onProgress) { ends, sources, end, interrupt, publish ->
+        remuxInputs(inputs, ends, sources, end, interrupt, options.metadata, publish)
     }
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun join(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = runSeveral(
-        inputs, output, onStreamLeftOut, dispatcher, onProgress,
+        inputs, output, onStreamLeftOut, options.dispatcher, onProgress,
         check = {
             require(inputs.all { it.atMicros == 0L }) { "A join places its clips itself, so atMicros has to be 0" }
             require(inputs.all { it.subtitleCodec == null }) { "A join copies its subtitles, so subtitleCodec has to be null" }
         },
     ) { ends, sources, end, interrupt, publish ->
         val streams = JoinedStreams.of(sources, ends.map { it.name }, inputs, end)
-        joinClips(inputs, sources, streams.clips, end, interrupt, metadata, publish)
+        joinClips(inputs, sources, streams.clips, end, interrupt, options.metadata, publish)
         streams.leftOut
     }
 

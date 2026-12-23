@@ -148,6 +148,7 @@ public expect object Remuxer {
      *
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
@@ -191,6 +192,7 @@ public expect object Remuxer {
      *                      `frag_keyframe+empty_moov`.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: () -> MediaByteSource,
@@ -223,21 +225,36 @@ public expect object Remuxer {
 
     /**
      * [remux] from and to anything: [MediaInput] and [MediaOutput] name a path or bytes for each end, and
-     * say what else belongs to that end, such as the opener that an HLS stream over https needs. Every
-     * other parameter is as in the path overload.
+     * say what else belongs to that end, such as the opener that an HLS stream over https needs. It copies the
+     * whole input. The overload with a [RemuxInput] cuts it and chooses its streams.
      *
+     * @param onStreamLeftOut as in the path overload.
+     * @param onProgress as in the path overload.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: MediaInput,
         output: MediaOutput,
-        streamIndices: List<Int>? = null,
-        startMicros: Long = 0L,
-        endMicros: Long = Long.MAX_VALUE,
-        metadata: Map<String, String> = emptyMap(),
+        options: RemuxOptions = RemuxOptions(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
-        dispatcher: CoroutineDispatcher? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
+    )
+
+    /**
+     * [remux] of the part of one input that [input] names. [RemuxInput.atMicros] changes nothing here, because
+     * the output starts where its media starts to show.
+     *
+     * @param onStreamLeftOut as in the path overload.
+     * @param onProgress as in the path overload.
+     * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun remux(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: RemuxOptions = RemuxOptions(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
         onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 
@@ -263,9 +280,8 @@ public expect object Remuxer {
     public suspend fun remux(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String> = emptyMap(),
+        options: RemuxOptions = RemuxOptions(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
-        dispatcher: CoroutineDispatcher? = null,
         onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 
@@ -295,9 +311,8 @@ public expect object Remuxer {
     public suspend fun join(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String> = emptyMap(),
+        options: RemuxOptions = RemuxOptions(),
         onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
-        dispatcher: CoroutineDispatcher? = null,
         onProgress: ((RemuxProgress) -> Unit)? = null,
     )
 }

@@ -29,6 +29,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     public actual suspend fun remux(
         input: String,
         inputOptions: Map<String, String>,
@@ -57,6 +58,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
+    @Deprecated("The overload with MediaInput, MediaOutput and RemuxOptions has every setting.")
     public actual suspend fun remux(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -88,30 +90,32 @@ public actual object Remuxer {
     public actual suspend fun remux(
         input: MediaInput,
         output: MediaOutput,
-        streamIndices: List<Int>?,
-        startMicros: Long,
-        endMicros: Long,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): Unit = placeholderBackendUnavailable("Remuxing media")
+
+    public actual suspend fun remux(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: RemuxOptions,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
     public actual suspend fun remux(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
     public actual suspend fun join(
         inputs: List<RemuxInput>,
         output: MediaOutput,
-        metadata: Map<String, String>,
+        options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
-        dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 }

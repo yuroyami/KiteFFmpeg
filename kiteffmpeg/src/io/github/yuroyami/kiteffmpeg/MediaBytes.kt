@@ -34,7 +34,7 @@ internal class ByteArraySource(private val bytes: ByteArray) : MediaByteSource {
  *
  * ```kotlin
  * val sink = MediaByteArraySink()
- * Remuxer.remux({ MediaByteSource.of(clip) }, sink, format = "mp4")
+ * Remuxer.remux(MediaInput.bytes { MediaByteSource.of(clip) }, MediaOutput.bytes(sink, "mp4"))
  * val mp4 = sink.toByteArray()
  * ```
  *
