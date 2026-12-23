@@ -508,6 +508,69 @@ JNIEXPORT jlong JNICALL kj_fmt_new_stream(JNIEnv *env, jclass cls, jlong fmt_tok
     return kj_handle_put_borrowed(env, KJ_KIND_STREAM, stream, fmt_token);
 }
 
+JNIEXPORT jint JNICALL kj_stream_set_cover(JNIEnv *env, jclass cls, jlong token, jstring codec, jint width, jint height)
+{
+    kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    char *name; int rc; (void)cls;
+    if (stream == NULL) return -22;
+    name = kj_string_dup(env, codec);
+    if ((*env)->ExceptionCheck(env)) return -22;
+    rc = ffkmp_stream_set_cover(stream, name, width, height);
+    free(name);
+    return rc;
+}
+
+/* A copy of a Java array for the caller to free; NULL with an exception pending. */
+static uint8_t *kj_bytes_dup(JNIEnv *env, jbyteArray bytes, int *size)
+{
+    uint8_t *copy;
+    if (bytes == NULL) { kj_throw_handle(env, "byte copy across the JNI boundary refused: NULL argument"); return NULL; }
+    *size = (int)(*env)->GetArrayLength(env, bytes);
+    copy = (uint8_t *)malloc(*size > 0 ? (size_t)*size : 1);
+    if (copy == NULL) { kj_throw_handle(env, "out of memory copying a Java byte array"); return NULL; }
+    (*env)->GetByteArrayRegion(env, bytes, 0, *size, (jbyte *)copy);
+    if ((*env)->ExceptionCheck(env)) { free(copy); return NULL; }
+    return copy;
+}
+
+JNIEXPORT jint JNICALL kj_stream_set_attachment(JNIEnv *env, jclass cls, jlong token, jstring name, jstring mime_type, jbyteArray bytes)
+{
+    kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    char *n = NULL, *m = NULL; uint8_t *data; int size = 0; int rc = -22; (void)cls;
+    if (stream == NULL) return rc;
+    n = kj_string_dup(env, name);
+    if (!(*env)->ExceptionCheck(env)) m = kj_string_dup(env, mime_type);
+    if (!(*env)->ExceptionCheck(env) && (data = kj_bytes_dup(env, bytes, &size)) != NULL) {
+        rc = ffkmp_stream_set_attachment(stream, n, m, data, size);
+        free(data);
+    }
+    free(n); free(m);
+    return rc;
+}
+
+JNIEXPORT jint JNICALL kj_packet_set_data(JNIEnv *env, jclass cls, jlong token, jbyteArray bytes)
+{
+    kc_packet *packet = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    uint8_t *data; int size = 0; int rc; (void)cls;
+    if (packet == NULL || (data = kj_bytes_dup(env, bytes, &size)) == NULL) return -22;
+    rc = ffkmp_packet_set_data(packet, data, size);
+    free(data);
+    return rc;
+}
+
+/* The image file of a cover picture, or NULL when the stream is none. */
+JNIEXPORT jbyteArray JNICALL kj_stream_cover(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    const uint8_t *image; int size = 0; jbyteArray out; (void)cls;
+    if (stream == NULL) return NULL;
+    image = ffkmp_stream_cover(stream, &size);
+    if (image == NULL) return NULL;
+    out = (*env)->NewByteArray(env, size);
+    if (out != NULL) (*env)->SetByteArrayRegion(env, out, 0, size, (const jbyte *)image);
+    return out;
+}
+
 JNIEXPORT void JNICALL kj_fmt_avoid_negative_ts(JNIEnv *env, jclass cls, jlong token)
 { kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX); (void)cls; if (ctx) ffkmp_fmt_avoid_negative_ts(ctx); }
 JNIEXPORT jstring JNICALL kj_fmt_muxer_name(JNIEnv *env, jclass cls, jlong token)

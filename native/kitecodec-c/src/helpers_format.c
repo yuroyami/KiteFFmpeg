@@ -1023,6 +1023,38 @@ KC_API AVStream* ffkmp_fmt_new_stream(AVFormatContext *ctx, const AVCodec *codec
     if (!KC_GATE_OPEN()) return NULL;
     return ctx ? avformat_new_stream(ctx, codec) : NULL;
 }
+KC_API int ffkmp_stream_set_cover(AVStream *st, const char *codec, int width, int height) {
+    if (!st || !codec || width <= 0 || height <= 0) return AVERROR(EINVAL);
+    const AVCodecDescriptor *descriptor = avcodec_descriptor_get_by_name(codec);
+    if (!descriptor || descriptor->type != AVMEDIA_TYPE_VIDEO) return AVERROR(EINVAL);
+    st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    st->codecpar->codec_id = descriptor->id;
+    st->codecpar->width = width;
+    st->codecpar->height = height;
+    st->disposition = AV_DISPOSITION_ATTACHED_PIC;
+    /* The ID3 and FLAC writers read the kind of a picture from this tag. */
+    return av_dict_set(&st->metadata, "comment", "Cover (front)", 0);
+}
+KC_API int ffkmp_stream_set_attachment(AVStream *st, const char *name, const char *mime_type,
+                                       const uint8_t *bytes, int size) {
+    if (!st || !name || !mime_type || !bytes || size < 0 || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) {
+        return AVERROR(EINVAL);
+    }
+    uint8_t *copy = av_mallocz((size_t)size + AV_INPUT_BUFFER_PADDING_SIZE);
+    if (!copy) return AVERROR(ENOMEM);
+    if (size > 0) memcpy(copy, bytes, (size_t)size);
+    av_freep(&st->codecpar->extradata);
+    st->codecpar->extradata = copy;
+    st->codecpar->extradata_size = size;
+    st->codecpar->codec_type = AVMEDIA_TYPE_ATTACHMENT;
+    int rc = av_dict_set(&st->metadata, "filename", name, 0);
+    return rc < 0 ? rc : av_dict_set(&st->metadata, "mimetype", mime_type, 0);
+}
+KC_API const uint8_t *ffkmp_stream_cover(const AVStream *st, int *size) {
+    const int held = st && (st->disposition & AV_DISPOSITION_ATTACHED_PIC) && st->attached_pic.data;
+    if (size) *size = held ? st->attached_pic.size : 0;
+    return held ? st->attached_pic.data : NULL;
+}
 KC_API int ffkmp_fmt_io_open(AVFormatContext *ctx, const char *path) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!ctx) return AVERROR(EINVAL);

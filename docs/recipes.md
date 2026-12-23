@@ -145,7 +145,35 @@ Transcoder.transcode(
 )
 ```
 
+The cover picture of the song comes along when the output has a place for one: MP4, M4A, MP3, FLAC, Matroska, Ogg and Opus. A song without a cover takes the same call. `keepCover = false` leaves the cover out.
+
 Passing `spec = null` runs an audio-only pipeline. The encoder cuts the sound to the blocks that AAC takes itself.
+
+## Give a song a cover
+
+`MediaSink.addCoverPicture` takes the bytes of a JPEG or a PNG file and puts them where the container keeps a cover. This copies a song and gives it one:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.MediaSink
+import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun withCover(input: String, image: ByteArray, output: String) {
+    MediaSource.open(input).use { source ->
+        MediaSink.open(output).use { sink ->
+            val sound = source.primaryAudio ?: error("no sound in $input")
+            val copy = sink.addCopyStream(source, sound)
+            sink.addCoverPicture(image)
+            source.openPacketReader(listOf(sound)).use { reader ->
+                generateSequence { reader.next() }.forEach { packet -> packet.use(copy::write) }
+            }
+        }
+    }
+}
+```
+
+`addAttachment(name, mimeType, bytes)` puts any file into a Matroska, such as the font of its styled subtitles.
 
 ## Stream-copy passthrough (audioCopy)
 

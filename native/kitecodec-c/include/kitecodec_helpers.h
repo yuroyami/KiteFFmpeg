@@ -316,6 +316,9 @@ KC_API void      ffkmp_packet_free(kc_packet *p);
  * stays allocated and stays the caller's. A NULL packet is accepted and does nothing.
  */
 KC_API void      ffkmp_packet_unref(kc_packet *p);
+/* Ownership. Gives p a payload of its own, a copy of size bytes, marks it a keyframe and drops what it
+ * held (#418). Returns 0 or a negative AVERROR; a NULL or a negative size is AVERROR(EINVAL). */
+KC_API int       ffkmp_packet_set_data(kc_packet *p, const uint8_t *bytes, int size);
 KC_API int64_t   ffkmp_packet_pts(kc_packet *p);
 KC_API int64_t   ffkmp_packet_dts(kc_packet *p);
 KC_API int       ffkmp_packet_stream_index(kc_packet *p);
@@ -1273,6 +1276,22 @@ KC_API int ffkmp_fmt_free_output(kc_fmt_ctx **ctx);
  * result, and never use it after the context is gone.
  */
 KC_API kc_stream* ffkmp_fmt_new_stream(kc_fmt_ctx *ctx, const kc_codec *codec);
+
+/* Makes st, a new stream of an output, a cover picture (#418): one still image of width by height in the
+ * codec with FFmpeg's name codec, such as mjpeg, with the attached picture flag and the tag that MP3 and
+ * FLAC read as the front cover. Its one packet holds the image file. Before the header. A NULL, an
+ * unknown codec and a size that is not positive are refused with AVERROR(EINVAL). */
+KC_API int ffkmp_stream_set_cover(kc_stream *st, const char *codec, int width, int height);
+
+/* Makes st, a new stream of an output, an attached file of size bytes with a name and a MIME type (#418).
+ * The stream keeps a copy of the bytes, and gets no packet. Before the header. A NULL and a negative
+ * size are refused with AVERROR(EINVAL). */
+KC_API int ffkmp_stream_set_attachment(kc_stream *st, const char *name, const char *mime_type,
+                                       const uint8_t *bytes, int size);
+
+/* The image file of an input stream that is a cover picture, or NULL when it is none. *size receives its
+ * length, 0 with NULL. The bytes belong to the stream and live as long as its context. */
+KC_API const uint8_t *ffkmp_stream_cover(const kc_stream *st, int *size);
 
 /* Ownership. Opens ctx->pb, which the context then holds. It is a no op, returning 0, for a
  * format carrying AVFMT_NOFILE. There is no separate close: ffkmp_fmt_free_output closes pb

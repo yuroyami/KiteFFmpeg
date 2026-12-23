@@ -77,6 +77,10 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
     override fun copyDisplayMatrix(source: SourceStream): Int =
         withParameters { Internals.codecParCopyDisplayMatrix(it, source.parameters) }
 
+    override fun describeCover(image: CoverImage): Int = Internals.streamSetCover(token, image.codec.name, image.width, image.height)
+    override fun describeAttachment(name: String, mimeType: String, bytes: ByteArray): Int =
+        Internals.streamSetAttachment(token, name, mimeType, bytes)
+
     override fun audioSamplesIn(bytes: Int): Int {
         if (parameters == 0L) parameters = Internals.streamCodecPar(token)
         return Internals.codecParAudioFrameSamples(parameters, bytes)
@@ -180,6 +184,8 @@ internal actual class SourceStream(val stream: Long, val parameters: Long)
 
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { token, parameters -> block(SourceStream(token, parameters)) }
+
+internal actual fun SourceStream.coverBytes(): ByteArray? = Internals.streamCover(stream)
 
 internal actual val SourceStream.videoDelay: Int get() = Internals.codecParVideoDelay(parameters)
 

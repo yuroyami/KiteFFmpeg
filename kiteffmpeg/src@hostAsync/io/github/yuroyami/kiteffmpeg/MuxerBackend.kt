@@ -77,6 +77,12 @@ internal interface MuxerStream {
     fun copyIdentity(source: SourceStream): Int
     fun copyDisplayMatrix(source: SourceStream): Int
 
+    /** Describes the stream as a cover picture, whose one packet holds the image file. */
+    fun describeCover(image: CoverImage): Int
+
+    /** Describes the stream as an attached file, which it keeps a copy of. It gets no packet. */
+    fun describeAttachment(name: String, mimeType: String, bytes: ByteArray): Int
+
     /** How many samples an audio packet of [bytes] bytes holds, or 0 when its codec does not say. */
     fun audioSamplesIn(bytes: Int): Int
 
@@ -181,6 +187,9 @@ internal expect val SourceStream.isChapterText: Boolean
 
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
+
+/** The image file of a cover picture, or null when this stream is none. */
+internal expect fun SourceStream.coverBytes(): ByteArray?
 
 /** How many pictures at most decode ahead of one that shows before them, as far as the stream info read. */
 internal expect val SourceStream.videoDelay: Int

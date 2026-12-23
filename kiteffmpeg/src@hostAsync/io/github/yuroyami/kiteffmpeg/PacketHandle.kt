@@ -25,6 +25,9 @@ internal expect class PacketHandle {
 
     fun setStreamIndex(index: Int)
 
+    /** Gives the packet a payload of its own, a copy of [bytes]. FFmpeg's return code. */
+    fun setData(bytes: ByteArray): Int
+
     /** Converts the times and the duration from one time base to another. */
     fun rescale(from: Rational, to: Rational)
 

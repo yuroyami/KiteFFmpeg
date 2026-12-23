@@ -82,6 +82,9 @@ internal external fun ffkmp_find_encoder_by_id(module: JsAny, a0: Int): Int
 @JsFun("(m, a0) => { try { return m._ffkmp_find_encoder_by_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_find_encoder_by_name(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_stream_cover(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_cover(module: JsAny, a0: Int, a1: Int): Int
+
 @JsFun("(m) => { try { return m._ffkmp_averror_eagain(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_averror_eagain(module: JsAny): Int
 
@@ -595,6 +598,9 @@ internal external fun ffkmp_packet_parser_open(module: JsAny, a0: Int, a1: Int):
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_parser_read(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_parser_read(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_packet_set_data(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_set_data(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_side_data(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
@@ -634,8 +640,14 @@ internal external fun ffkmp_stream_mirrored(module: JsAny, a0: Int): Int
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_rotation_degrees(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_rotation_degrees(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_stream_set_attachment(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_set_attachment(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
+
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_avg_frame_rate(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_avg_frame_rate(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_stream_set_cover(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_set_cover(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int

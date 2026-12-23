@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Disposition` has all the flags that FFmpeg knows (#460): `original`, `dub`, `cleanEffects`, `karaoke`,
   `lyrics`, `dependent`, `captions`, `metadata`, `timedThumbnails`, `stillImage`, `nonDiegetic` and
   `multilayer` are new. Before, a file that carried one of them read as an ordinary stream.
+- `MediaSink.addCoverPicture(image)` puts a JPEG or a PNG into an MP4, M4A, MP3, FLAC, Matroska, Ogg or Opus
+  as its cover, and `MediaSink.addAttachment(name, mimeType, bytes)` puts a file such as a font into a
+  Matroska (#418).
 
 ### Changed
 
@@ -140,6 +143,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `ConstantBitrate` switch the mode of NVENC, AMF, VA-API, VideoToolbox, MediaCodec, Media Foundation and
   `mpeg4`, where they were refused or did nothing. Each value is checked against the options of the
   encoder in this build. `ConstantBitrate` needs `VideoEncoderSpec.encoder` now, as the others do.
+- A transcode that writes sound and no video keeps the cover picture of the source when the container holds
+  one (#418). It was dropped. `keepCover = false` drops it.
 
 ### Fixed
 

@@ -18,6 +18,7 @@ internal class TranscodeRequest(
     val corruptData: CorruptData = CorruptData.Skip,
     val passes: Int = 1,
     val keyframesAtMicros: List<Long> = emptyList(),
+    val keepCover: Boolean = true,
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
@@ -58,6 +59,8 @@ internal class TranscodeStreams(
     val subtitles: List<StreamInfo>,
     /** Named streams that are only ever copied: a cover picture, an attached font, a data track (#459). */
     val copied: List<StreamInfo>,
+    /** The cover picture of the source, which an output with sound and no video keeps when it can (#418). */
+    val cover: StreamInfo? = null,
 ) {
     /** The video alone, for a pass that writes nothing (#442). */
     fun videoOnly(): TranscodeStreams = TranscodeStreams(video, emptyList(), emptyList(), emptyList())
@@ -84,6 +87,8 @@ internal class TranscodeStreams(
             audio = if (request.wantsAudio) listOfNotNull(source.primaryAudio) else emptyList(),
             subtitles = if (request.wantsSubtitles) source.streams.filter { it.type == MediaType.Subtitle } else emptyList(),
             copied = emptyList(),
+            cover = source.streams.firstOrNull { it.disposition.attachedPicture }
+                .takeIf { request.keepCover && request.wantsAudio && !request.wantsVideo },
         )
 
         /** The [streams] a caller named. One that no parameter says what to do with is refused, not left out. */

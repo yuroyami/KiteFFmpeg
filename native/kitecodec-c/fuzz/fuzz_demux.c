@@ -144,6 +144,10 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         if (stream == NULL) abort();
         if (ffkmp_stream_index(stream) != (int)i) abort();
         total += (size_t)ffkmp_stream_is_chapter_text(stream);
+        int cover_size = 0;
+        const uint8_t *cover = ffkmp_stream_cover(stream, &cover_size);
+        if ((cover == NULL) != (cover_size == 0) && cover_size != 0) abort();
+        for (int at = 0; at < cover_size; at++) total += cover[at];
         kc_codec_par *par = ffkmp_stream_codecpar(stream);
         if (par == NULL) abort();
 

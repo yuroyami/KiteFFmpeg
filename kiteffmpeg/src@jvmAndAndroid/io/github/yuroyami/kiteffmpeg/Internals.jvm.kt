@@ -154,6 +154,10 @@ internal object Internals {
     @JvmStatic private external fun nativeFmtDtsStep(token: Long): Int
     @JvmStatic private external fun nativeFmtClockRestarts(token: Long): Boolean
     @JvmStatic private external fun nativeFmtGeneratePts(token: Long)
+    private external fun nativeStreamSetCover(token: Long, codec: String, width: Int, height: Int): Int
+    private external fun nativeStreamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray): Int
+    private external fun nativeStreamCover(token: Long): ByteArray?
+    private external fun nativePacketSetData(token: Long, bytes: ByteArray): Int
     private external fun nativeFmtSetMetadata(token: Long, key: String, value: String?): Int
     private external fun nativeBorrowedRelease(token: Long, kind: Int)
     private external fun nativeStreamIndex(token: Long): Int
@@ -583,6 +587,11 @@ internal object Internals {
     internal fun fmtDtsStep(token: Long) = checked { nativeFmtDtsStep(token) }
     internal fun fmtClockRestarts(token: Long) = checked { nativeFmtClockRestarts(token) }
     internal fun fmtGeneratePts(token: Long) = checked { nativeFmtGeneratePts(token) }
+    internal fun streamSetCover(token: Long, codec: String, width: Int, height: Int) = checked { nativeStreamSetCover(token, codec, width, height) }
+    internal fun streamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray) =
+        checked { nativeStreamSetAttachment(token, name.forCArgument(), mimeType.forCArgument(), bytes) }
+    internal fun streamCover(token: Long): ByteArray? = checked { nativeStreamCover(token) }
+    internal fun packetSetData(token: Long, bytes: ByteArray) = checked { nativePacketSetData(token, bytes) }
     internal fun fmtSetMetadata(token: Long, key: String, value: String?) = checked { nativeFmtSetMetadata(token, key, value) }
     internal fun borrowedRelease(token: Long, kind: Int) = checked { nativeBorrowedRelease(token, kind) }
     internal fun streamIndex(token: Long) = checked { nativeStreamIndex(token) }

@@ -873,6 +873,60 @@ static void case_fmt_free_output_closes_an_open_pb(int measure)
     OWN_LIVE_EXACTLY(measure, &before, 0, "net");
 }
 
+/* The cover, the attachment and the packet each take a copy of the caller's bytes (#418). */
+static void case_cover_and_attachment_are_copies(int measure)
+{
+    static const uint8_t image[5] = { 1, 2, 3, 4, 5 };
+    kc_alloc_counts before;
+    AVFormatContext *ctx = NULL;
+    AVStream *cover, *font;
+    AVPacket *packet;
+    int size = -1;
+    kc_alloc_snapshot(&before);
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, out_path, "matroska"), 0);
+    cover = ffkmp_fmt_new_stream(ctx, NULL);
+    KC_EQ_INT(ffkmp_stream_set_cover(cover, "mjpeg", 64, 32), 0);
+    KC_EQ_INT(cover->disposition, AV_DISPOSITION_ATTACHED_PIC);
+    KC_EQ_INT(cover->codecpar->codec_id, AV_CODEC_ID_MJPEG);
+    KC_EQ_INT(cover->codecpar->width, 64);
+    KC_EQ_INT(cover->codecpar->height, 32);
+    KC_EQ_INT(ffkmp_stream_set_cover(cover, "aac", 64, 32), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_stream_set_cover(cover, "mjpeg", 0, 32), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_stream_set_cover(NULL, "mjpeg", 64, 32), AVERROR(EINVAL));
+
+    font = ffkmp_fmt_new_stream(ctx, NULL);
+    KC_EQ_INT(ffkmp_stream_set_attachment(font, "a.ttf", "font/ttf", image, 5), 0);
+    /* A second one replaces the first, and leaks nothing. */
+    KC_EQ_INT(ffkmp_stream_set_attachment(font, "b.ttf", "font/ttf", image, 4), 0);
+    KC_EQ_INT(font->codecpar->extradata_size, 4);
+    KC_CHECK(font->codecpar->extradata != image && memcmp(font->codecpar->extradata, image, 4) == 0);
+    KC_EQ_INT(ffkmp_stream_set_attachment(font, "a.ttf", "font/ttf", image, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_stream_set_attachment(font, NULL, "font/ttf", image, 5), AVERROR(EINVAL));
+
+    /* A stream of an output holds no picture of its own, and only a flagged stream is a cover. */
+    KC_NULL(ffkmp_stream_cover(cover, &size));
+    KC_EQ_INT(size, 0);
+    KC_EQ_INT(ffkmp_packet_set_data(&cover->attached_pic, image, 5), 0);
+    KC_EQ_PTR(ffkmp_stream_cover(cover, &size), cover->attached_pic.data);
+    KC_EQ_INT(size, 5);
+    cover->disposition = 0;
+    KC_NULL(ffkmp_stream_cover(cover, &size));
+    KC_NULL(ffkmp_stream_cover(NULL, NULL));
+    ffkmp_packet_unref(&cover->attached_pic);
+
+    packet = ffkmp_packet_alloc();
+    KC_EQ_INT(ffkmp_packet_set_data(packet, image, 5), 0);
+    KC_EQ_INT(ffkmp_packet_set_data(packet, image + 1, 3), 0);
+    KC_EQ_INT(packet->size, 3);
+    KC_EQ_INT(packet->data[0], 2);
+    KC_EQ_INT(ffkmp_packet_is_keyframe(packet), 1);
+    KC_EQ_INT(ffkmp_packet_set_data(packet, NULL, 3), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_set_data(NULL, image, 3), AVERROR(EINVAL));
+    ffkmp_packet_free(packet);
+    ffkmp_fmt_free_output(&ctx);
+    OWN_LIVE_EXACTLY(measure, &before, 0, "net");
+}
+
 static void case_fmt_io_open_refuses_a_bad_path(int measure)
 {
     kc_alloc_counts before;
@@ -1211,6 +1265,7 @@ static const own_case cases[] = {
     { "fmt_set_opt refuses a NULL key",                   case_fmt_set_opt_refuses_a_null_key },
     { "fmt_seek_micros refuses an out of range stream",   case_fmt_seek_micros_refuses_an_out_of_range_stream },
     { "fmt_set_metadata is context owned",                case_fmt_set_metadata_is_context_owned },
+    { "a cover, an attachment and a packet keep copies",  case_cover_and_attachment_are_copies },
     { "fmt_new_stream result is parent owned",            case_fmt_new_stream_is_parent_owned },
     { "fmt_write_header, write_frame and write_trailer",  case_fmt_write_session },
     { "fmt_write_header refuses a streamless context",    case_fmt_write_header_refuses_a_streamless_context },

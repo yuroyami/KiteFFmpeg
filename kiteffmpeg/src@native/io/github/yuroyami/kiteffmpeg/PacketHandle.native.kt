@@ -9,6 +9,7 @@ import ffmpeg.ffkmp_packet_is_discard
 import ffmpeg.ffkmp_packet_is_keyframe
 import ffmpeg.ffkmp_packet_pts
 import ffmpeg.ffkmp_packet_rescale_ts
+import ffmpeg.ffkmp_packet_set_data
 import ffmpeg.ffkmp_packet_set_dts
 import ffmpeg.ffkmp_packet_set_duration
 import ffmpeg.ffkmp_packet_set_pts
@@ -18,6 +19,9 @@ import ffmpeg.ffkmp_packet_skip_start
 import ffmpeg.ffkmp_packet_unref
 import ffmpeg.kc_packet
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
 
 internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual var pts: Long
@@ -35,6 +39,9 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual val skippedAtStart: Long get() = ffkmp_packet_skip_start(pointer)
 
     actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
+    actual fun setData(bytes: ByteArray): Int = (if (bytes.isEmpty()) ByteArray(1) else bytes).usePinned { pinned ->
+        ffkmp_packet_set_data(pointer, pinned.addressOf(0).reinterpret(), bytes.size)
+    }
     actual fun rescale(from: Rational, to: Rational): Unit =
         ffkmp_packet_rescale_ts(pointer, from.num, from.den, to.num, to.den)
 

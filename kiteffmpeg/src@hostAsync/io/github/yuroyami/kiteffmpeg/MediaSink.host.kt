@@ -23,6 +23,8 @@ public actual class MediaSink internal constructor(
     /** Where the output goes; null when [byteSink] takes the bytes instead. */
     private val outputPath: String?,
     private val byteSink: ByteSinkBridge? = null,
+    /** The muxer options that the output opened with. */
+    private val options: Map<String, String> = emptyMap(),
 ) : AutoCloseable {
 
     private enum class HeaderState { NotWritten, Written, Failed }
@@ -42,7 +44,7 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val codec: CodecId) {
+    private class DeclaredStream(val name: String, val codec: CodecId?) {
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec) :
             this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", codec)
@@ -50,7 +52,7 @@ public actual class MediaSink internal constructor(
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
     private fun refusedStreams(): String? = declared
-        .filter { muxerHolds(muxer.name, it.codec) == false }
+        .filter { it.codec != null && muxerHolds(muxer.name, it.codec) == false }
         .takeIf { it.isNotEmpty() }
         ?.joinToString(" and ") { it.name }
     private var headerState = HeaderState.NotWritten
@@ -502,12 +504,70 @@ public actual class MediaSink internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
-    public actual fun addCoverPicture(image: ByteArray): Unit = throw FFmpegException(FFmpegError.Unsupported(0, "not written yet"))
+    /** The packet of an attached picture, which is written as soon as the header is. */
+    private var cover: PacketHandle? = null
+    private var hasCover = false
 
     @Throws(FFmpegException::class)
-    public actual fun addAttachment(name: String, mimeType: String, bytes: ByteArray): Unit =
-        throw FFmpegException(FFmpegError.Unsupported(0, "not written yet"))
+    public actual fun addCoverPicture(image: ByteArray): Unit = synchronized(muxLock) {
+        checkOpenForStreams("a cover picture")
+        check(!hasCover) { "This MediaSink has a cover picture already" }
+        val described = CoverImage.of(image)
+            ?: throw FFmpegException(FFmpegError.InvalidArgument(0, "The cover picture is neither a JPEG nor a PNG file"))
+        when (coverFormOf(muxer.name, options)) {
+            CoverForm.AttachedPicture -> configureNewStream(DeclaredStream("the cover picture", described.codec)) { stream ->
+                check0(stream.describeCover(described), "cover picture")
+                val packet = allocatePacket().also { cover = it }
+                check0(packet.setData(image), "cover picture")
+                packet.setStreamIndex(stream.index)
+                packet.pts = 0L
+                packet.dts = 0L
+                stream.release()
+            }
+            CoverForm.Attachment -> attach(described.fileName, described.mimeType, image)
+            CoverForm.PictureTag -> check0(muxer.setMetadata(PICTURE_TAG, flacPictureBlock(described, image)), "cover picture")
+            null -> throw FFmpegException(
+                FFmpegError.Unsupported(0, "The container '${muxer.name}' holds no cover picture with these options. MP4, M4A, MP3, FLAC, Matroska, Ogg and Opus do."),
+            )
+        }
+        hasCover = true
+    }
+
+    /** Whether [addCoverPicture] would take [image]. */
+    internal fun takesCover(image: ByteArray): Boolean = coverFormOf(muxer.name, options) != null && CoverImage.of(image) != null
+
+    @Throws(FFmpegException::class)
+    public actual fun addAttachment(name: String, mimeType: String, bytes: ByteArray): Unit = synchronized(muxLock) {
+        checkOpenForStreams("an attachment")
+        require(name.isNotBlank()) { "An attachment needs a file name" }
+        require(mimeType.isNotBlank()) { "An attachment needs a MIME type" }
+        if (muxer.name != "matroska") {
+            throw FFmpegException(FFmpegError.Unsupported(0, "The container '${muxer.name}' holds no files. Matroska does."))
+        }
+        attach(name, mimeType, bytes)
+    }
+
+    private fun attach(name: String, mimeType: String, bytes: ByteArray): Unit =
+        configureNewStream(DeclaredStream("the attachment '$name'", codec = null)) { stream ->
+            check0(stream.describeAttachment(name, mimeType, bytes), "attachment '$name'")
+            stream.release()
+        }
+
+    /** Writes the cover, which the writers of MP3 and FLAC wait for before the sound. */
+    private fun writeCover() {
+        val packet = cover ?: return
+        cover = null
+        try {
+            writePacket(packet)
+        } finally {
+            packet.free()
+        }
+    }
+
+    private fun dropCover() {
+        cover?.free()
+        cover = null
+    }
 
     internal fun ensureHeaderWritten(): Unit = synchronized(muxLock) {
         check(!closed) { "MediaSink is closed" }
@@ -545,6 +605,7 @@ public actual class MediaSink internal constructor(
             throw headerFailure(failure, byteSink?.seekable, ::refusedStreams)
         }
         headerState = HeaderState.Written
+        writeCover()
         releaseHeld()
     }
 
@@ -624,6 +685,7 @@ public actual class MediaSink internal constructor(
                 origin.discard()
                 runAfterRelease()
                 copies.forEach(CopyStream::release)
+                dropCover()
                 // The output file's own close. A trailer that wrote fine can still be lost
                 // when the final flush hits a full disk, and discarding this reported that
                 // file as written. The trailer's own error wins when both fail:
@@ -662,6 +724,7 @@ public actual class MediaSink internal constructor(
             origin.discard()
             runAfterRelease()
             copies.forEach(CopyStream::release)
+            dropCover()
             closed = true
             muxer.free()
         }
@@ -705,7 +768,7 @@ public actual class MediaSink internal constructor(
                 throw outputAllocFailure(failure, format, null)
             }
             muxer.configure(options) { refuseReopenedByteSink(muxer.name, muxer.opensItsFiles, options) }
-            return MediaSink(muxer, outputPath = null, byteSink = bridge)
+            return MediaSink(muxer, outputPath = null, byteSink = bridge, options = options)
         }
 
         @Throws(FFmpegException::class)
@@ -729,7 +792,7 @@ public actual class MediaSink internal constructor(
                 throw outputAllocFailure(failure, format, path)
             }
             muxer.configure(options) { interrupt?.let(muxer::stopOn) }
-            return MediaSink(muxer, path)
+            return MediaSink(muxer, path, options = options)
         }
 
         /**

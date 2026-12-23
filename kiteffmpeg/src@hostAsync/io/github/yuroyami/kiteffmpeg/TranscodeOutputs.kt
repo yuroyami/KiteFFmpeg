@@ -61,11 +61,18 @@ internal class TranscodeOutputs private constructor(
             val conversions = openConversions(sink, source, streams, request.subtitleCodec)
             try {
                 streams.copied.forEach(::copy)
+                streams.cover?.let { keepCover(sink, source, it) }
             } catch (failure: Throwable) {
                 conversions.values.forEach(SubtitleConversion::close)
                 throw failure
             }
             return TranscodeOutputs(video, opened?.device, opened?.id, audio, videoCopy, copies, conversions)
+        }
+
+        /** Gives [sink] the [cover] of [source], unless the container or the picture does not allow it. */
+        private fun keepCover(sink: MediaSink, source: MediaSource, cover: StreamInfo) {
+            val image = source.withStream(cover) { it.coverBytes() } ?: return
+            if (sink.takesCover(image)) sink.addCoverPicture(image)
         }
 
         /** Every conversion made is closed, even when a later one fails to open. */

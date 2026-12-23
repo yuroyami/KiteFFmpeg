@@ -397,6 +397,8 @@ Transcoder.transcode(
 )
 ```
 
+An output with sound and no video keeps the cover picture of the source when its container has a place for one: MP4, M4A, MP3, FLAC, Matroska, Ogg and Opus. Other containers, such as WAV, give a file without it, and no error. `keepCover = false` leaves it out everywhere.
+
 When `spec` is null, `onProgress` reports `framesEncoded = 0` and counts the audio timeline instead.
 
 ## Choosing the tracks

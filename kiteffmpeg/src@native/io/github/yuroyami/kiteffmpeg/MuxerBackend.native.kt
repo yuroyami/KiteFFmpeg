@@ -38,6 +38,7 @@ import ffmpeg.ffkmp_codecpar_audio_frame_samples
 import ffmpeg.ffkmp_codecpar_copy_display_matrix
 import ffmpeg.ffkmp_codecpar_copy_for_mux
 import ffmpeg.ffkmp_codecpar_from_context
+import ffmpeg.ffkmp_codecpar_video_delay
 import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_fmt_add_chapter
 import ffmpeg.ffkmp_fmt_alloc_output2
@@ -60,16 +61,18 @@ import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_dts_step
 import ffmpeg.ffkmp_oformat_global_header
-import ffmpeg.ffkmp_stream_codecpar
-import ffmpeg.ffkmp_codecpar_video_delay
 import ffmpeg.ffkmp_packet_parser_free
 import ffmpeg.ffkmp_packet_parser_open
 import ffmpeg.ffkmp_packet_parser_read
+import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_stream_copy_identity
+import ffmpeg.ffkmp_stream_cover
 import ffmpeg.ffkmp_stream_guess_frame_rate
 import ffmpeg.ffkmp_stream_index
 import ffmpeg.ffkmp_stream_is_chapter_text
+import ffmpeg.ffkmp_stream_set_attachment
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
+import ffmpeg.ffkmp_stream_set_cover
 import ffmpeg.ffkmp_stream_set_sample_aspect_ratio
 import ffmpeg.ffkmp_stream_set_time_base
 import ffmpeg.ffkmp_stream_time_base
@@ -85,14 +88,17 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 
 /** The native half of a [MediaSink]: the muxer's own calls over its pointers. */
@@ -178,6 +184,15 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
     override fun copyParameters(source: SourceStream): Int = ffkmp_codecpar_copy_for_mux(parameters, source.parameters)
     override fun copyIdentity(source: SourceStream): Int = ffkmp_stream_copy_identity(stream, source.stream)
     override fun copyDisplayMatrix(source: SourceStream): Int = ffkmp_codecpar_copy_display_matrix(parameters, source.parameters)
+    override fun describeCover(image: CoverImage): Int = ffkmp_stream_set_cover(stream, image.codec.name, image.width, image.height)
+    override fun describeAttachment(name: String, mimeType: String, bytes: ByteArray): Int =
+        // An empty array has no address to give.
+        (if (bytes.isEmpty()) ByteArray(1) else bytes).usePinned { pinned ->
+            ffkmp_stream_set_attachment(
+                stream, name.forCArgument(), mimeType.forCArgument(), pinned.addressOf(0).reinterpret(), bytes.size,
+            )
+        }
+
     override fun audioSamplesIn(bytes: Int): Int = ffkmp_codecpar_audio_frame_samples(parameters, bytes)
 
     override fun openSubtitleConverter(source: MediaSource, stream: StreamInfo, codec: CodecId): SubtitleConverter =
@@ -288,6 +303,11 @@ internal actual class SourceStream(val stream: CPointer<kc_stream>, val paramete
 
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
+
+internal actual fun SourceStream.coverBytes(): ByteArray? = memScoped {
+    val size = alloc<IntVar>()
+    ffkmp_stream_cover(stream, size.ptr)?.toByteArray(size.value)
+}
 
 internal actual val SourceStream.videoDelay: Int get() = ffkmp_codecpar_video_delay(parameters)
 
