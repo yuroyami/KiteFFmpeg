@@ -25,6 +25,12 @@ internal interface CodecLookups {
 
     /** Every decoder name this build links. */
     fun decoderNames(): List<String>
+
+    /** Whether decoder [name] of this build takes a device of [type]. */
+    fun attaches(name: String, type: String): Boolean
+
+    /** The driver's answer for codec id [id], a KC_HW_DECODE_* value, or a negative AVERROR. */
+    fun decodeSupport(id: Int, type: String, width: Int, height: Int, profile: String?): Int
 }
 
 /** This backend's lookups. */
@@ -46,6 +52,35 @@ internal fun CodecLookups.decodersFor(codec: CodecId): List<DecoderId> {
     val id = formatId(codec.name).takeIf { it != 0 } ?: return emptyList()
     val preferred = defaultDecoder(id) ?: return emptyList()
     return (listOf(preferred) + decoderNames().filter { it != preferred && decoderFormat(it) == id }).map(::DecoderId)
+}
+
+/** Every device type that KiteFFmpeg attaches. */
+internal val ATTACHABLE_HARDWARE: List<HardwareAccel> =
+    listOf(HardwareAccel.VideoToolbox, HardwareAccel.D3d11va, HardwareAccel.Cuda, HardwareAccel.Vaapi)
+
+internal fun CodecLookups.accelsFor(decoder: DecoderId): List<HardwareAccel> =
+    ATTACHABLE_HARDWARE.filter { attaches(decoder.name, it.name) }
+
+internal fun CodecLookups.decodeSupport(
+    codec: CodecId,
+    accel: HardwareAccel,
+    width: Int,
+    height: Int,
+    profile: String?,
+): HardwareSupport {
+    if (width <= 0 || height <= 0) {
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "The size of a picture must be positive, and is ${width}x$height."))
+    }
+    val id = formatId(codec.name)
+    if (id == 0) return HardwareSupport.No
+    val answer = decodeSupport(id, accel.name, width, height, profile)
+    return when {
+        answer < 0 -> throw FFmpegException(FFmpegError.fromCode(answer, "asking ${accel.name} about ${codec.name}"))
+        // KC_HW_DECODE_NO and KC_HW_DECODE_YES.
+        answer == 0 -> HardwareSupport.No
+        answer == 1 -> HardwareSupport.Yes
+        else -> HardwareSupport.Unknown
+    }
 }
 
 /**

@@ -119,7 +119,10 @@ public actual object FFmpeg {
         return codecLookups.decodersFor(codec)
     }
 
-    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> = TODO("declared, and not built yet")
+    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> {
+        requireModule()
+        return codecLookups.accelsFor(decoder)
+    }
 
     public actual fun hardwareDecodeSupport(
         codec: CodecId,
@@ -127,7 +130,10 @@ public actual object FFmpeg {
         width: Int,
         height: Int,
         profile: String?,
-    ): HardwareSupport = TODO("declared, and not built yet")
+    ): HardwareSupport {
+        requireModule()
+        return codecLookups.decodeSupport(codec, accel, width, height, profile)
+    }
 
     // Stored when no module is loaded yet, and applied to the module when it attaches.
     public actual fun setLogSink(level: FFmpegLogLevel, sink: FFmpegLogSink?) {

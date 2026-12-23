@@ -115,7 +115,7 @@ internal fun unattachableHardware(hardware: HardwareAccel): FFmpegException = FF
 
 /** Refuses [hardware] when no backend of KiteFFmpeg can attach its device type (#287). */
 internal fun requireAttachable(hardware: HardwareAccel) {
-    if (hardware !in listOf(HardwareAccel.VideoToolbox, HardwareAccel.D3d11va, HardwareAccel.Cuda, HardwareAccel.Vaapi)) {
+    if (hardware !in ATTACHABLE_HARDWARE) {
         throw unattachableHardware(hardware)
     }
 }

@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.9
+# abi-version 8.10
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -40,6 +40,7 @@ KC_API int ffkmp_caption_decode(kc_codec_ctx *c, const uint8_t *data, int size, 
 KC_API int ffkmp_caption_decoder_open(kc_codec_ctx **out, int real_time);
 KC_API int ffkmp_caption_decoder_open2(kc_codec_ctx **out, int channel, int real_time);
 KC_API int ffkmp_codec_first_sample_fmt(const kc_codec *codec);
+KC_API int ffkmp_codec_has_hwaccel(const kc_codec *codec, const char *type);
 KC_API int ffkmp_codec_id(const kc_codec *codec);
 KC_API int ffkmp_codec_id_by_name(const char *name);
 KC_API int ffkmp_codec_takes(const kc_codec *codec, int what, int64_t *out, int capacity);
@@ -193,6 +194,7 @@ KC_API int ffkmp_graph_build_video_multi_color( kc_filter_graph **out_graph, kc_
 KC_API int ffkmp_graph_failed_requests(kc_filter_ctx *src);
 KC_API int ffkmp_graph_receive(kc_filter_ctx *sink, kc_frame *frame);
 KC_API int ffkmp_graph_send(kc_filter_ctx *src, kc_frame *frame);
+KC_API int ffkmp_hw_decode_support(int codec_id, const char *type, int width, int height, const char *profile);
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align);
 KC_API int ffkmp_io_tag(kc_io_tags *tags, const char *key, const char *value);
 KC_API int ffkmp_log_capture_begin(void);

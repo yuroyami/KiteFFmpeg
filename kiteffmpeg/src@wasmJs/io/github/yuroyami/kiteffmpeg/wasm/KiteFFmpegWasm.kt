@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 9
+internal const val C_ABI_MINOR: Int = 10
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -111,6 +111,9 @@ internal external fun ffkmp_caption_decoder_open2(module: JsAny, a0: Int, a1: In
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codec_first_sample_fmt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_first_sample_fmt(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codec_has_hwaccel(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codec_has_hwaccel(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codec_id(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_id(module: JsAny, a0: Int): Int
@@ -567,6 +570,9 @@ internal external fun ffkmp_graph_receive(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_graph_send(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_graph_send(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_hw_decode_support(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_hw_decode_support(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_image_get_buffer_size(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_image_get_buffer_size(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int

@@ -30,7 +30,7 @@ public actual object FFmpeg {
 
     public actual fun decodersFor(codec: CodecId): List<DecoderId> = emptyList()
 
-    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> = TODO("declared, and not built yet")
+    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> = emptyList()
 
     public actual fun hardwareDecodeSupport(
         codec: CodecId,
@@ -38,7 +38,7 @@ public actual object FFmpeg {
         width: Int,
         height: Int,
         profile: String?,
-    ): HardwareSupport = TODO("declared, and not built yet")
+    ): HardwareSupport = codecLookups.decodeSupport(codec, accel, width, height, profile)
 
     // No FFmpeg, so there is never a line to deliver.
     public actual fun setLogSink(level: FFmpegLogLevel, sink: FFmpegLogSink?) {

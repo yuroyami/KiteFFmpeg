@@ -41,6 +41,40 @@ JNIEXPORT jint JNICALL kj_codec_id(JNIEnv *env, jclass cls, jlong token)
     return codec ? (jint)ffkmp_codec_id(codec) : 0;
 }
 
+/* Whether the decoder takes a device of this type (#523). */
+JNIEXPORT jint JNICALL kj_codec_has_hwaccel(JNIEnv *env, jclass cls, jlong token, jstring type)
+{
+    const kc_codec *codec = (const kc_codec *)kj_handle_get(env, token, KJ_KIND_CODEC);
+    char *type_name;
+    int has;
+    (void)cls;
+    if (codec == NULL) return 0;
+    type_name = kj_string_dup(env, type);
+    if (type_name == NULL) return 0;
+    has = ffkmp_codec_has_hwaccel(codec, type_name);
+    free(type_name);
+    return (jint)has;
+}
+
+/* What the driver of the default device answers about a codec, a size and a profile, which may be null (#523). */
+JNIEXPORT jint JNICALL kj_hw_decode_support(JNIEnv *env, jclass cls, jint id, jstring type, jint width, jint height, jstring profile)
+{
+    char *type_name = kj_string_dup(env, type);
+    char *profile_name;
+    int answer;
+    (void)cls;
+    if (type_name == NULL) return KC_HW_DECODE_UNKNOWN;
+    profile_name = kj_string_dup(env, profile);
+    if (profile != NULL && profile_name == NULL) {
+        free(type_name);
+        return KC_HW_DECODE_UNKNOWN;
+    }
+    answer = ffkmp_hw_decode_support(id, type_name, width, height, profile_name);
+    free(type_name);
+    free(profile_name);
+    return (jint)answer;
+}
+
 JNIEXPORT jstring JNICALL kj_codec_id_name(JNIEnv *env, jclass cls, jint id)
 {
     (void)cls;

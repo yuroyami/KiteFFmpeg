@@ -976,6 +976,18 @@ The low-level decoder API also takes an exact FFmpeg decoder name. On Android,
 decoder for H.264. It checks that the named decoder matches the stream before it opens.
 KiteFFmpeg does not call Android's codec API directly.
 
+To choose between two downloads before you open one, ask the machine:
+
+```kotlin
+val hevc = FFmpeg.hardwareAccelsFor(DecoderId("hevc"))
+    .any { FFmpeg.hardwareDecodeSupport(CodecId.Hevc, it, 3840, 2160, "Main 10") == HardwareSupport.Yes }
+```
+
+A `Yes` comes from the driver and is no promise, because another program can hold the decoder. `Unknown`
+says that the platform cannot tell: VideoToolbox answers for the codec, and not for a size or for more
+than 8 bits. In every case, look at `isHardware` of the frames. The MediaCodec decoders of Android have
+names of their own, and `MediaCodecList` of Android answers for them.
+
 The low-level decoder API also attaches a hardware device: `source.openDecoder(stream, hardware =
 HardwareAccel.Vaapi)`. On Linux, `HardwareAccel.Cuda` attaches NVIDIA's decoder (NVDEC) and
 `HardwareAccel.Vaapi` attaches VA-API, the decoder of Intel and AMD graphics. Both are built, not

@@ -10,4 +10,6 @@ internal actual val codecLookups: CodecLookups = object : CodecLookups {
     override fun defaultDecoder(id: Int): String? = null
     override fun encoderNames(): List<String> = emptyList()
     override fun decoderNames(): List<String> = emptyList()
+    override fun attaches(name: String, type: String): Boolean = false
+    override fun decodeSupport(id: Int, type: String, width: Int, height: Int, profile: String?): Int = 0
 }

@@ -227,6 +227,8 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFindDecoderById",  "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFindDecoderByName","(Ljava/lang/String;)J",  kj_find_decoder_by_name)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFindEncoderByName","(Ljava/lang/String;)J",  kj_find_encoder_by_name)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecId",           "(J)I",                   kj_codec_id)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecHasHwaccel",   "(JLjava/lang/String;)I", kj_codec_has_hwaccel)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeHwDecodeSupport",   "(ILjava/lang/String;IILjava/lang/String;)I", kj_hw_decode_support)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecIdName",       "(I)Ljava/lang/String;",  kj_codec_id_name)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeCodecIdByName",    "(Ljava/lang/String;)I",  kj_codec_id_by_name)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFindEncoderById",  "(I)J",                    kj_find_encoder_by_id)

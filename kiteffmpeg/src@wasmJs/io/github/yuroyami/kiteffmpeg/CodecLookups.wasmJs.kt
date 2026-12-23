@@ -22,4 +22,7 @@ internal actual val codecLookups: CodecLookups = object : CodecLookups {
         ffkmp_find_decoder_by_id(requireModule(), id).takeIf { it != 0 }?.let { utf8OrNull(requireModule(), ffkmp_codec_name(requireModule(), it)) }
     override fun encoderNames(): List<String> = FFmpeg.components(FFmpegComponent.Encoders)
     override fun decoderNames(): List<String> = FFmpeg.components(FFmpegComponent.Decoders)
+    // A codec module has no device types.
+    override fun attaches(name: String, type: String): Boolean = false
+    override fun decodeSupport(id: Int, type: String, width: Int, height: Int, profile: String?): Int = 0
 }

@@ -50,6 +50,39 @@ internal class CodecMappingContractTest {
         assertNull(FFmpeg.codecOf(DecoderId("no_such_decoder")))
     }
 
+    /** The device types that this build carries are asked of FFmpeg by an open, so the two answers must agree (#523). */
+    @Test
+    fun aDecoderTellsWhichAccelerationsItTakes() {
+        val h264 = FFmpeg.hardwareAccelsFor(DecoderId("h264"))
+        assertTrue(ATTACHABLE_HARDWARE.containsAll(h264))
+        assertEquals(h264, FFmpeg.hardwareAccelsFor(DecoderId("hevc")))
+        assertEquals(h264, FFmpeg.hardwareAccelsFor(DecoderId("av1")), "the native decoder of the AV1 route")
+        assertTrue(h264.isNotEmpty(), "every desktop build decodes H.264 in hardware")
+        assertEquals(emptyList(), FFmpeg.hardwareAccelsFor(DecoderId.LibDav1d))
+        assertEquals(emptyList(), FFmpeg.hardwareAccelsFor(DecoderId("aac")))
+        assertEquals(emptyList(), FFmpeg.hardwareAccelsFor(DecoderId("no_such_decoder")))
+    }
+
+    @Test
+    fun theMachineAnswersWhetherItDecodesInHardware() {
+        for (accel in ATTACHABLE_HARDWARE) {
+            for (codec in listOf(CodecId.H264, CodecId.Hevc, CodecId.Av1)) {
+                val lines = mutableListOf<String>()
+                val answer = FFmpeg.addLogListener(FFmpegLogLevel.Error) { _, _, message -> lines += message }
+                    .use { FFmpeg.hardwareDecodeSupport(codec, accel, 1920, 1080) }
+                assertEquals(emptyList<String>(), lines, "asking ${accel.name} about ${codec.name}")
+                if (accel !in FFmpeg.hardwareAccelsFor(DecoderId("h264"))) assertEquals(HardwareSupport.No, answer)
+            }
+            assertEquals(HardwareSupport.No, FFmpeg.hardwareDecodeSupport(CodecId.Aac, accel, 1920, 1080))
+            assertEquals(HardwareSupport.No, FFmpeg.hardwareDecodeSupport(CodecId("not_a_format"), accel, 1920, 1080))
+            // No driver takes a picture this large.
+            assertTrue(FFmpeg.hardwareDecodeSupport(CodecId.H264, accel, 1_000_000, 1_000_000) != HardwareSupport.Yes || accel == HardwareAccel.VideoToolbox)
+            val empty = assertFailsWith<FFmpegException> { FFmpeg.hardwareDecodeSupport(CodecId.H264, accel, 0, 1080) }
+            assertIs<FFmpegError.InvalidArgument>(empty.error)
+        }
+        assertEquals(HardwareSupport.No, FFmpeg.hardwareDecodeSupport(CodecId.H264, HardwareAccel("vulkan"), 1920, 1080))
+    }
+
     private fun spec(codec: CodecId, encoder: EncoderId? = null) =
         VideoEncoderSpec(codec = codec, encoder = encoder, width = 64, height = 48, frameRate = Rational(25, 1))
 

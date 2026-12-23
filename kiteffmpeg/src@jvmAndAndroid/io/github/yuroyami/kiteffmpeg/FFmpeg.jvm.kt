@@ -73,7 +73,10 @@ public actual object FFmpeg {
         return codecLookups.decodersFor(codec)
     }
 
-    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> = TODO("declared, and not built yet")
+    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> {
+        Internals.requireCompatible()
+        return codecLookups.accelsFor(decoder)
+    }
 
     @Throws(FFmpegException::class)
     public actual fun hardwareDecodeSupport(
@@ -82,7 +85,10 @@ public actual object FFmpeg {
         width: Int,
         height: Int,
         profile: String?,
-    ): HardwareSupport = TODO("declared, and not built yet")
+    ): HardwareSupport {
+        Internals.requireCompatible()
+        return codecLookups.decodeSupport(codec, accel, width, height, profile)
+    }
 
     public actual fun setLogSink(level: FFmpegLogLevel, sink: FFmpegLogSink?) {
         Internals.requireCompatible()

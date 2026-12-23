@@ -13,6 +13,7 @@
 
 #include "kitecodec_helpers.h"
 #include "kc_alpha.h"
+#include "kc_hw.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
@@ -131,7 +132,7 @@ static int ffkmp_has_adapter_(AVBufferRef *device, unsigned number) {
    without the type answers AVERROR(ENOSYS). That check is ours: av_hwdevice_ctx_create answers
    AVERROR(ENOMEM) for a type the build does not carry, because its allocator returns NULL for that
    and for a failed allocation alike. */
-static int ffkmp_open_device_(AVBufferRef **device, enum AVHWDeviceType type, const char *name) {
+int kc_hw_open_device(AVBufferRef **device, enum AVHWDeviceType type, const char *name) {
     int numbered = type == AV_HWDEVICE_TYPE_CUDA || type == AV_HWDEVICE_TYPE_D3D11VA;
     int rc;
     if (!ffkmp_device_type_built_(type)) return AVERROR(ENOSYS);
@@ -156,7 +157,7 @@ static int ffkmp_attach_device_(
         AVCodecContext *c, enum AVHWDeviceType type, const char *name,
         enum AVPixelFormat (*pick)(AVCodecContext *, const enum AVPixelFormat *)) {
     AVBufferRef *device = NULL;
-    int rc = ffkmp_open_device_(&device, type, name);
+    int rc = kc_hw_open_device(&device, type, name);
     if (rc < 0) return rc;
     av_buffer_unref(&c->hw_device_ctx);
     c->hw_device_ctx = device;
@@ -212,7 +213,7 @@ KC_API int ffkmp_codecctx_use_videotoolbox_frames(AVCodecContext *c, int sw_pix_
 }
 
 /* The hardware frame format of each device type that this file attaches, or NONE for another. */
-static enum AVPixelFormat ffkmp_hw_format_(enum AVHWDeviceType type) {
+enum AVPixelFormat kc_hw_format(enum AVHWDeviceType type) {
     switch (type) {
     case AV_HWDEVICE_TYPE_CUDA: return AV_PIX_FMT_CUDA;
     case AV_HWDEVICE_TYPE_VAAPI: return AV_PIX_FMT_VAAPI;
@@ -227,13 +228,13 @@ static int ffkmp_frame_hw_pool_(AVFrame *dst, enum AVHWDeviceType type, const ch
     AVBufferRef *device = NULL;
     AVBufferRef *frames;
     AVHWFramesContext *pool;
-    enum AVPixelFormat format = ffkmp_hw_format_(type);
+    enum AVPixelFormat format = kc_hw_format(type);
     int rc;
     if (!dst || width <= 0 || height <= 0 || format == AV_PIX_FMT_NONE ||
         !av_pix_fmt_desc_get((enum AVPixelFormat)sw_pix_fmt)) {
         return AVERROR(EINVAL);
     }
-    rc = ffkmp_open_device_(&device, type, name);
+    rc = kc_hw_open_device(&device, type, name);
     if (rc < 0) return rc;
     frames = av_hwframe_ctx_alloc(device);
     av_buffer_unref(&device);

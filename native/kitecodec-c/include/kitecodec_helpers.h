@@ -1778,6 +1778,22 @@ KC_API int ffkmp_frame_is_hardware(kc_frame *f);
  * software src is refused, because reaching the download on one means the caller's bookkeeping
  * is wrong. */
 KC_API int ffkmp_codecctx_use_hw_device(kc_codec_ctx *c, const char *type, const char *device);
+
+/* 1 when this build can attach a device of type to the decoder codec, else 0, which is also the answer for
+ * a NULL and for a type that ffkmp_codecctx_use_hw_device does not take. Opens no device. */
+KC_API int ffkmp_codec_has_hwaccel(const kc_codec *codec, const char *type);
+
+/* What ffkmp_hw_decode_support answers. */
+#define KC_HW_DECODE_NO 0
+#define KC_HW_DECODE_YES 1
+#define KC_HW_DECODE_UNKNOWN 2
+
+/* Asks the driver of the default device of type whether it decodes codec_id at this size, with the profile
+ * that FFmpeg gives this name, or the usual 8-bit profile of the codec for NULL. Answers a KC_HW_DECODE_*
+ * value: NO without a decoder, a device or a driver for it, and UNKNOWN where the platform has no such
+ * question, the question fails, or the profile stands for several kinds of picture. A NULL type and a size
+ * that is not positive answer AVERROR(EINVAL). No line of FFmpeg about the question reaches the log. */
+KC_API int ffkmp_hw_decode_support(int codec_id, const char *type, int width, int height, const char *profile);
 KC_API int ffkmp_frame_hw_download(kc_frame *src, kc_frame *dst);
 
 /* Frames that stay on the device, VideoToolbox only (#273).

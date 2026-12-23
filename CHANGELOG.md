@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `FFmpeg.hardwareDecodeSupport` asks the driver whether this machine decodes a codec in hardware at a size, before
+  any file is open (#523), and `FFmpeg.hardwareAccelsFor` tells what the build can attach to a decoder.
 - `Subtitle.plainText` gives the words of a text subtitle with real line breaks and no style codes, and
   `SubtitleDecoder.header` the ASS header with the styles that belong to `Subtitle.texts` (#522).
 - `StreamInfo.containerId` tells the number that the container gives a stream: the PID in MPEG-TS, the track id in

@@ -10,6 +10,7 @@
  * thread's own and need no lock: only the thread that began a capture ever reaches it. */
 
 #include "kitecodec_helpers.h"
+#include "kc_hw.h"
 
 #include <libavutil/error.h>
 #include <libavutil/log.h>
@@ -33,6 +34,14 @@ struct kc_log_capture {
 
 /* The innermost capture open on this thread, each one linking to the capture it is nested in. */
 static __thread kc_log_capture *kc_log_captures = NULL;
+
+/* On while this thread asks a question whose failure is an answer (#523). */
+static __thread int kc_log_muted = 0;
+
+void kc_log_mute(int on)
+{
+    kc_log_muted = on;
+}
 
 /* Keeps one line in c, unless c is full. A line that cannot be copied is dropped rather than kept
  * in part, and nothing here logs, so FFmpeg's logger is never entered again from inside it. */
@@ -62,6 +71,7 @@ static void kc_log_forward(void *avcl, int level, const char *fmt, va_list vl)
     kc_log_capture *capture;
     size_t length;
 
+    if (kc_log_muted) return;
     /* The high byte carries a colour hint, not a level. */
     level &= 0xff;
     /* An error line is formatted for this thread's captures even when no sink takes it. */

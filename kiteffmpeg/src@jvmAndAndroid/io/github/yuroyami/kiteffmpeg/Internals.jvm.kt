@@ -224,6 +224,8 @@ internal object Internals {
     private external fun nativeFindDecoderByName(name: String): Long
     private external fun nativeFindEncoderByName(name: String): Long
     private external fun nativeCodecId(token: Long): Int
+    private external fun nativeCodecHasHwaccel(token: Long, type: String): Int
+    private external fun nativeHwDecodeSupport(id: Int, type: String, width: Int, height: Int, profile: String?): Int
     private external fun nativeCodecIdName(id: Int): String
     private external fun nativeCodecIdByName(name: String): Int
     private external fun nativeFindEncoderById(id: Int): Long
@@ -688,6 +690,9 @@ internal object Internals {
     internal fun findDecoderByName(name: String) = checked { nativeFindDecoderByName(name.forCArgument()) }
     internal fun findEncoderByName(name: String) = checked { nativeFindEncoderByName(name.forCArgument()) }
     internal fun codecId(token: Long) = checked { nativeCodecId(token) }
+    internal fun codecHasHwaccel(token: Long, type: String): Boolean = checked { nativeCodecHasHwaccel(token, type.forCArgument()) } != 0
+    internal fun hwDecodeSupport(id: Int, type: String, width: Int, height: Int, profile: String?): Int =
+        checked { nativeHwDecodeSupport(id, type.forCArgument(), width, height, profile?.forCArgument()) }
     internal fun codecRelease(token: Long) = checked { nativeCodecRelease(token) }
     internal fun codecCtxAlloc(codec: Long) = token("codec context allocation") { nativeCodecCtxAlloc(codec) }
     internal fun codecCtxFree(token: Long) = checked { nativeCodecCtxFree(token) }
