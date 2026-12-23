@@ -41,6 +41,7 @@ import ffmpeg.ffkmp_codecpar_sample_aspect_ratio
 import ffmpeg.ffkmp_codecpar_sample_rate
 import ffmpeg.ffkmp_codecpar_width
 import ffmpeg.ffkmp_find_decoder_by_id
+import ffmpeg.ffkmp_frame_is_damaged
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_use_best_effort_ts
 import ffmpeg.ffkmp_media_type_attachment
@@ -358,8 +359,8 @@ public actual class MediaSource internal constructor(
 
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
-    internal fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
+    internal fun noteCorruptData(failure: () -> FFmpegException) {
+        if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
     }
 
@@ -485,7 +486,9 @@ public actual class MediaSource internal constructor(
                 when {
                     decoder != null -> {
                         onDecoding(index)
-                        sendAndDrain(decoder, packet, frame, onFrame)
+                        val damaged = handle.isDamaged
+                        if (damaged) noteCorruptData { damagedPacket(index) }
+                        sendAndDrain(decoder, packet, damaged, frame, onFrame)
                         decoder.reportRoute()
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
@@ -500,7 +503,7 @@ public actual class MediaSource internal constructor(
         // EOF on the container, or a stop that wants them. Flush each decoder's buffered frames.
         for (decoder in decoders) {
             try {
-                sendAndDrain(decoder, null, frame, onFrame)
+                sendAndDrain(decoder, null, false, frame, onFrame)
             } catch (stop: StopDemux) {
                 if (stopped == null) throw stop
             }
@@ -512,10 +515,14 @@ public actual class MediaSource internal constructor(
      * Correct send/receive interleaving: `avcodec_send_packet` returning EAGAIN means the
      * decoder's output queue is full. Drain the queue, then retry the same packet. The previous
      * implementation dropped the packet on EAGAIN, silently losing frames.
+     *
+     * [counted] is true when the damage of this packet is in the count already, so a packet that its
+     * reader marked and its decoder refused counts once.
      */
     private suspend fun sendAndDrain(
         decoder: DecoderState,
         packet: CPointer<kc_packet>?,
+        counted: Boolean,
         frame: Frame,
         onFrame: suspend (Frame) -> Unit,
     ) {
@@ -534,7 +541,7 @@ public actual class MediaSource internal constructor(
                 // CLI does. If the stream is genuinely broken, no frames arrive and the callers
                 // that need output report it.
                 ffkmp_codecctx_is_damage(decoder.codecCtx, sendRc) != 0 -> {
-                    noteCorruptData(sendRc)
+                    if (!counted) noteCorruptData { damagedData(avError(sendRc)) }
                     drain(decoder, frame, onFrame)
                     return
                 }
@@ -553,9 +560,10 @@ public actual class MediaSource internal constructor(
             // packets seen so far is skipped, not fatal. More pictures can wait behind it (#376).
             if (rc < 0) {
                 if (ffkmp_codecctx_is_damage(decoder.codecCtx, rc) == 0) throw FFmpegException(avError(rc))
-                noteCorruptData(rc)
+                noteCorruptData { damagedData(avError(rc)) }
                 continue
             }
+            if (ffkmp_frame_is_damaged(frame.nativeFrame) != 0) noteCorruptData { damagedFrame(decoder.stream.index) }
             // Decoders fill best_effort_timestamp even for files with missing pts. Promote it
             // so everything downstream (filters, encoders) sees a usable timestamp.
             ffkmp_frame_use_best_effort_ts(frame.nativeFrame)

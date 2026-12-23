@@ -42,6 +42,7 @@ internal object Internals {
     private external fun nativePacketSize(token: Long): Int
     private external fun nativePacketIsKeyframe(token: Long): Boolean
     private external fun nativePacketIsDiscard(token: Long): Boolean
+    private external fun nativePacketIsDamaged(token: Long): Boolean
     private external fun nativePacketSkipStart(token: Long): Long
     private external fun nativePacketPosition(token: Long): Long
     private external fun nativePacketUnref(token: Long)
@@ -284,6 +285,7 @@ internal object Internals {
     private external fun nativeFrameHeight(token: Long): Int
     private external fun nativeFrameFormat(token: Long): Int
     private external fun nativeFrameIsKeyframe(token: Long): Boolean
+    private external fun nativeFrameIsDamaged(token: Long): Boolean
     private external fun nativeFrameCopyPlanes(token: Long): ByteArray
     private external fun nativeFramePlanesSize(token: Long): Int
     private external fun nativeFrameCopyPlanesInto(token: Long, destination: ByteArray): Int
@@ -470,6 +472,7 @@ internal object Internals {
     internal fun packetSize(token: Long) = checked { nativePacketSize(token) }
     internal fun packetIsKeyframe(token: Long) = checked { nativePacketIsKeyframe(token) }
     internal fun packetIsDiscard(token: Long) = checked { nativePacketIsDiscard(token) }
+    internal fun packetIsDamaged(token: Long) = checked { nativePacketIsDamaged(token) }
     internal fun packetSkipStart(token: Long) = checked { nativePacketSkipStart(token) }
     internal fun packetPosition(token: Long) = checked { nativePacketPosition(token) }
     internal fun packetUnref(token: Long) = checked { nativePacketUnref(token) }
@@ -735,6 +738,7 @@ internal object Internals {
     internal fun frameHeight(token: Long) = checked { nativeFrameHeight(token) }
     internal fun frameFormat(token: Long) = checked { nativeFrameFormat(token) }
     internal fun frameIsKeyframe(token: Long) = checked { nativeFrameIsKeyframe(token) }
+    internal fun frameIsDamaged(token: Long) = checked { nativeFrameIsDamaged(token) }
     internal fun frameCopyPlanes(token: Long) = checked { nativeFrameCopyPlanes(token) }
     internal fun framePlanesSize(token: Long) = checked { nativeFramePlanesSize(token) }
     internal fun frameCopyPlanesInto(token: Long, destination: ByteArray) = checked { nativeFrameCopyPlanesInto(token, destination) }

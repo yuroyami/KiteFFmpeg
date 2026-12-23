@@ -25,6 +25,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_hardware
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_keyframe
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_linesize
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_mastering_display
@@ -111,6 +112,7 @@ public actual class Frame internal constructor(
                 } else null,
                 duration = ffkmp_frame_duration(m, p),
                 isKeyframe = ffkmp_frame_is_keyframe(m, p) != 0,
+                isDamaged = ffkmp_frame_is_damaged(m, p) != 0,
                 color = declaredColor(
                     matrix = ffkmp_frame_colorspace(m, p),
                     primaries = ffkmp_frame_color_primaries(m, p),

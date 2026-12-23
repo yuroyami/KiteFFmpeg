@@ -57,6 +57,13 @@ JNIEXPORT jboolean JNICALL kj_frame_is_keyframe(JNIEnv *env, jclass cls, jlong t
     return (f && ffkmp_frame_is_keyframe(f)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL kj_frame_is_damaged(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *f = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return (f && ffkmp_frame_is_damaged(f)) ? JNI_TRUE : JNI_FALSE;
+}
+
 /* The safe copied-plane surface a JVM software converter is built on: one exact copy of
  * the frame's tightly packed planes as a byte array. Video frames size through
  * ffkmp_image_get_buffer_size at align 1 (tightly packed is the documented Frame.kt layout);

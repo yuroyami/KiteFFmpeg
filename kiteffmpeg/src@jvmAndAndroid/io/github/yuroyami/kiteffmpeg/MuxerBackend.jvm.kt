@@ -227,7 +227,7 @@ internal actual fun audioEncoderTakes(name: String): AudioEncoderTakes {
     }
 }
 
-internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData { damagedData(avError(FFmpegError.AVERROR_INVALIDDATA)) }
 
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int = Internals.muxerHolds(format, codec.name)
 

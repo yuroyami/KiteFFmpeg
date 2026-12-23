@@ -367,7 +367,7 @@ private fun CPointer<kc_codec>.takes(what: Int): List<Long> = memScoped {
     List(ffkmp_codec_takes(this@takes, what, values, capacity).coerceIn(0, capacity)) { values[it] }
 }
 
-internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData { damagedData(avError(FFmpegError.AVERROR_INVALIDDATA)) }
 
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int =
     ffkmp_muxer_holds(format.forCArgument(), codec.name.forCArgument())

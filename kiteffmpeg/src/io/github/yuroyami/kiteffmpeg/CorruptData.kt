@@ -15,8 +15,14 @@ package io.github.yuroyami.kiteffmpeg
  */
 public enum class CorruptData {
     /**
-     * Skip the damaged packet or frame, keep decoding, and count it. A damaged stretch of the
+     * Keep decoding, and count the damage. What the decoder cannot use is left out, and what it can
+     * repair comes out as a frame whose [FrameInfo.isDamaged] is true. A damaged stretch of the
      * container that the reader passes over, as in Ogg, counts too.
+     *
+     * The count mixes the frames that are missing with the frames that were shown damaged, and one
+     * loss can count twice: for a packet whose [Packet.isDamaged] is true, and for its frame. Zero
+     * does not prove that a file is whole, because not every decoder reports damage. HEVC and VP8
+     * say nothing of wrong bytes inside a picture.
      *
      * The default, and what a player wants. Read the count afterwards to find out whether anything
      * was lost: `MediaSource.corruptDataSkipped` and `StreamDecoder.corruptDataSkipped`.
@@ -25,7 +31,7 @@ public enum class CorruptData {
 
     /**
      * Refuse at the first damaged packet or frame, as [FFmpegException] carrying
-     * [FFmpegError.InvalidData].
+     * [FFmpegError.InvalidData]. A frame that the decoder repaired is refused too.
      *
      * For a caller that would rather fail than produce a quietly incomplete result: verifying a
      * recording, or a transcode whose output must either be whole or not exist.
@@ -44,6 +50,14 @@ internal fun damagedData(error: FFmpegError): FFmpegException = FFmpegException(
         FFmpegError.InvalidData(FFmpegError.AVERROR_INVALIDDATA, "damaged data: ${error.message} (FFmpeg's code ${error.code})")
     },
 )
+
+/** What [CorruptData.Fail] throws for a packet that its reader marked as damaged (#330). */
+internal fun damagedPacket(streamIndex: Int): FFmpegException =
+    FFmpegException(FFmpegError.InvalidData(FFmpegError.AVERROR_INVALIDDATA, "damaged data: part of a packet of stream $streamIndex is missing"))
+
+/** What [CorruptData.Fail] throws for a frame in which its decoder concealed damage (#330). */
+internal fun damagedFrame(streamIndex: Int): FFmpegException =
+    FFmpegException(FFmpegError.InvalidData(FFmpegError.AVERROR_INVALIDDATA, "damaged data: the decoder repaired a frame of stream $streamIndex"))
 
 /**
  * Decides whether a read that met a damaged stretch of the container is made again (#328). The next

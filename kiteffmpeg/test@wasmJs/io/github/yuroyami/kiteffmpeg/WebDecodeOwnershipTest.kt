@@ -8,6 +8,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -63,6 +64,29 @@ class WebDecodeOwnershipTest {
             assertEquals(0, fakeFrameBalance(module), "every frame allocated or cloned must be freed")
         } finally {
             source.close()
+        }
+    }
+
+    /** A packet that its reader marked, and a frame that the decoder repaired (#330). */
+    @Test
+    fun damageThatFFmpegConcealsIsCountedOrFails() = runTest {
+        for (script in listOf("gdg", "grg")) {
+            val module = fakeDecodeCodecModule()
+            val source = openSource(module, script)
+            try {
+                val stream = source.streams[0]
+                val frames = source.decodeStreams(listOf(stream)).toList().onEach { it.close() }.size
+                assertEquals(3, frames, "$script: a damaged frame is delivered")
+                assertEquals(1L, source.corruptDataSkipped, script)
+                setFakeDecodeScript(module, script)
+                source.corruptData = CorruptData.Fail
+                val failure = assertFailsWith<FFmpegException>(script) { source.decodeStreams(listOf(stream)).collect { it.close() } }
+                assertIs<FFmpegError.InvalidData>(failure.error, script)
+                assertEquals(0, fakeLiveDecoders(module), script)
+                assertEquals(0, fakeFrameBalance(module), script)
+            } finally {
+                source.close()
+            }
         }
     }
 

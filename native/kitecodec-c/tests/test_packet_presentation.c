@@ -81,6 +81,19 @@ static void case_the_discard_flag_is_read(void)
     ffkmp_packet_free(p);
 }
 
+static void case_the_damage_flag_is_read(void)
+{
+    AVPacket *p = ffkmp_packet_alloc();
+    kc_case("the damage flag reads 1 only while it is set, and a NULL packet reads 0");
+    KC_NOT_NULL(p);
+    p->flags = AV_PKT_FLAG_KEY | AV_PKT_FLAG_DISCARD;
+    KC_EQ_INT(ffkmp_packet_is_damaged(p), 0);
+    p->flags |= AV_PKT_FLAG_CORRUPT;
+    KC_EQ_INT(ffkmp_packet_is_damaged(p), 1);
+    KC_EQ_INT(ffkmp_packet_is_damaged(NULL), 0);
+    ffkmp_packet_free(p);
+}
+
 static AVCodecParameters *audio(enum AVCodecID id, int channels, int frame_size)
 {
     AVCodecParameters *par = avcodec_parameters_alloc();
@@ -145,6 +158,7 @@ int main(void)
     case_a_count_past_a_signed_int_stays_positive();
     case_no_side_data_and_no_packet_skip_nothing();
     case_the_discard_flag_is_read();
+    case_the_damage_flag_is_read();
     case_the_samples_a_packet_holds_are_counted();
     case_what_ffmpeg_cannot_count_is_zero();
     case_the_duration_is_set();

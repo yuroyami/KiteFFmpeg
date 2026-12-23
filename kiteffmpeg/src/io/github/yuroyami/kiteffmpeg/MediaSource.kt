@@ -164,11 +164,11 @@ public expect class MediaSource : AutoCloseable {
     public var corruptData: CorruptData
 
     /**
-     * Packets and frames this source skipped as damaged since it was opened, and damaged stretches
-     * of the container that a read passed over.
+     * How many damaged packets and frames this source met since it was opened, and how many damaged
+     * stretches of the container a read passed over. A frame that the decoder repaired counts too.
      *
-     * Zero for a healthy file. Non-zero means the decoded result is INCOMPLETE, which is the fact
-     * that used to be unobservable: a caller could not tell a clean decode from a damaged one.
+     * Zero for a healthy file. Non-zero means that frames are missing or were shown damaged. See
+     * [CorruptData.Skip] for what one count stands for.
      * Meaningless under [CorruptData.Fail], which throws instead of skipping.
      */
     public var corruptDataSkipped: Long

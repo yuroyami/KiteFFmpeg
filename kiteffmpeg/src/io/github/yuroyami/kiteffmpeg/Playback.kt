@@ -373,12 +373,11 @@ public expect class StreamDecoder : AutoCloseable {
         private set
 
     /**
-     * Packets and frames this decoder skipped as damaged since it was opened, or since [flush].
+     * How many damaged packets and frames this decoder met since it was opened, or since [flush].
      *
-     * Zero for healthy input. Non-zero means the decoded result is INCOMPLETE: under
-     * [CorruptData.Skip], which is the default, damaged data is dropped and decoding continues,
-     * and this counter is the only way to find out that it happened. Under
-     * [CorruptData.Fail] the first damage throws instead, so this stays zero.
+     * Zero for healthy input. Non-zero means that frames are missing, or that the decoder repaired
+     * them and [FrameInfo.isDamaged] says so. [CorruptData.Skip], which is the default, goes on past
+     * both. Under [CorruptData.Fail] the first damage throws instead, so this stays zero.
      */
     public var corruptDataSkipped: Long
         private set

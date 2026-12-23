@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.1
+# abi-version 8.2
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -161,6 +161,7 @@ KC_API int ffkmp_frame_hw_download(kc_frame *src, kc_frame *dst);
 KC_API int ffkmp_frame_hw_pool(kc_frame *dst, const char *type, const char *device, int sw_pix_fmt, int width, int height);
 KC_API int ffkmp_frame_hw_upload(const kc_frame *like, const kc_frame *src, kc_frame *dst);
 KC_API int ffkmp_frame_hw_videotoolbox(kc_frame *dst, int sw_pix_fmt, int width, int height);
+KC_API int ffkmp_frame_is_damaged(const kc_frame *f);
 KC_API int ffkmp_frame_is_hardware(kc_frame *f);
 KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
 KC_API int ffkmp_frame_linesize(kc_frame *f, int p);
@@ -198,6 +199,7 @@ KC_API int ffkmp_media_type_video(void);
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 KC_API int ffkmp_oformat_dts_step(const kc_fmt_ctx *c);
 KC_API int ffkmp_oformat_global_header(kc_fmt_ctx *c);
+KC_API int ffkmp_packet_is_damaged(const kc_packet *p);
 KC_API int ffkmp_packet_is_discard(const kc_packet *p);
 KC_API int ffkmp_packet_is_keyframe(kc_packet *p);
 KC_API int ffkmp_packet_parser_open(const kc_codec_par *par, kc_packet_parser **out);

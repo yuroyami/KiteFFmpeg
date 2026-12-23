@@ -71,6 +71,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   node such as `/dev/dri/renderD129` for VA-API, or a number such as `1` for NVDEC, NVENC, Direct3D 11
   and AMF. `openDecoder`, `Transcoder.transcode` and `VideoEncoderSpec` take it. A name that opens no
   device fails with `FFmpegError.Unsupported`, and no other device is used instead (#506).
+- `FrameInfo.isDamaged` and `Packet.isDamaged` say that a picture or a packet is not whole (#330). A decoder
+  that repairs a damaged picture reports success, so before nothing told it from a good one.
 
 ### Changed
 
@@ -421,6 +423,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a code of its own, no longer ends a decode or a transcode (#327). `CorruptData` now covers every such
   code once the decoder gave its first frame, and `CorruptData.Fail` answers `FFmpegError.InvalidData`
   with FFmpeg's code in the message.
+- Damage that a decoder repairs is counted, and `CorruptData.Fail` refuses it (#330). H.264, MPEG-2 and
+  MPEG-4 fill a damaged part of a picture and report success, so a recording with lost network packets
+  counted no damage and passed `CorruptData.Fail`. The repaired picture still comes out under
+  `CorruptData.Skip`.
 
 ## [0.8.0] - 2026-12-18
 

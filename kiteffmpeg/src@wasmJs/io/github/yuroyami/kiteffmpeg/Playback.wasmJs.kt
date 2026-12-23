@@ -14,12 +14,14 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_frame
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_seek_file
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_clone
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_dts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_free
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_is_damaged
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_is_keyframe
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pos
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pts
@@ -66,7 +68,7 @@ public actual class Packet internal constructor(
     public actual val dts: Long get() = ffkmp_packet_dts(module(), alive())
     public actual val duration: Long get() = ffkmp_packet_duration(module(), alive())
     public actual val isKeyframe: Boolean get() = ffkmp_packet_is_keyframe(module(), alive()) != 0
-    public actual val isDamaged: Boolean get() = false
+    public actual val isDamaged: Boolean get() = ffkmp_packet_is_damaged(module(), alive()) != 0
     public actual val sizeBytes: Int get() = ffkmp_packet_size(module(), alive())
     public actual val bytePosition: Long get() = ffkmp_packet_pos(module(), alive())
     public actual val hasPts: Boolean get() = pts != NOPTS
@@ -331,10 +333,8 @@ public actual class StreamDecoder internal constructor(
      * This backend used to map damage to `Internal` in some paths and swallow it in others, which
      * was a third behaviour on top of the two the other backends had. All three now agree.
      */
-    private fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) {
-            throw damagedData(webAvError(module(), rc, "decoding"))
-        }
+    private inline fun noteCorruptData(failure: () -> FFmpegException) {
+        if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
     }
 
@@ -360,9 +360,14 @@ public actual class StreamDecoder internal constructor(
         // After the liveness check, because reading the index of a closed packet is the worse
         // failure of the two and deserves its own message.
         requireOwnStream(packet, stream)
+        val damaged = packet?.isDamaged == true
+        if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         val rc = ffkmp_codecctx_send_packet(m, context, pointer)
         return when {
-            rc == 0 -> true
+            rc == 0 -> {
+                if (damaged) corruptDataSkipped++
+                true
+            }
             // Not consumed. The caller must drain and offer this SAME input again, which is why
             // nothing here may record progress: marking the decoder drained on an EAGAIN drain
             // signal ended the stream while the decoder still held frames.
@@ -376,7 +381,7 @@ public actual class StreamDecoder internal constructor(
             // Same tolerance the JVM and Native backends apply: a packet the decoder cannot use is
             // not a reason to abandon the file, and refusing it here would strand the caller.
             ffkmp_codecctx_is_damage(m, context, rc) != 0 -> {
-                noteCorruptData(rc)
+                noteCorruptData { damagedData(webAvError(m, rc, "decoding")) }
                 true
             }
             // Typed from FFmpeg's code, as on the JVM and native backends (#244).
@@ -399,8 +404,9 @@ public actual class StreamDecoder internal constructor(
             // More pictures can wait behind a damaged one, and null would say there are none (#376).
             if (rc >= 0) break
             if (ffkmp_codecctx_is_damage(m, context, rc) == 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
-            noteCorruptData(rc)
+            noteCorruptData { damagedData(webAvError(m, rc, "decoding")) }
         }
+        if (ffkmp_frame_is_damaged(m, frame) != 0) noteCorruptData { damagedFrame(stream.index) }
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.
         val owned = allocated(io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame), "a decoded frame")

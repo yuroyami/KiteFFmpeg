@@ -432,12 +432,12 @@ This is also how you leave out one track. An image subtitle cannot become `mov_t
 
 ## Damaged input
 
-A download that stopped or a card with bad sectors gives packets that do not decode. By default the transcode leaves them out and goes on, as FFmpeg's command line does. `TranscodeProgress.corruptDataSkipped` counts them, and the last report holds the number of the whole transcode:
+A download that stopped or a card with bad sectors gives packets that do not decode, and pictures that the decoder can only repair. By default the transcode leaves the first out, encodes the second as they are and goes on, as FFmpeg's command line does. `TranscodeProgress.corruptDataSkipped` counts both, and the last report holds the number of the whole transcode:
 
 ```kotlin
 var skipped = 0L
 Transcoder.transcode(input, output, spec = videoSpec, onProgress = { skipped = it.corruptDataSkipped })
-if (skipped > 0) println("$skipped damaged pieces of $input are missing from the copy")
+if (skipped > 0) println("$input is damaged in $skipped places, so the copy is not whole")
 ```
 
 Pass `corruptData = CorruptData.Fail` to stop at the first damage with `FFmpegError.InvalidData`. With either value, a transcode fails with that error when nothing at all decodes from a stream it encodes. A stream that is copied is not decoded, so damage inside it is copied too.

@@ -30,6 +30,7 @@ import ffmpeg.ffkmp_frame_crop_top
 import ffmpeg.ffkmp_frame_height
 import ffmpeg.ffkmp_frame_hw_download
 import ffmpeg.ffkmp_frame_is_hardware
+import ffmpeg.ffkmp_frame_is_damaged
 import ffmpeg.ffkmp_frame_is_keyframe
 import ffmpeg.ffkmp_frame_mastering_display
 import ffmpeg.ffkmp_frame_nb_samples
@@ -175,6 +176,7 @@ public actual class Frame internal constructor(
             } else null,
             cropLeft      = ffkmp_frame_crop_left(nativeFrame),
             cropTop       = ffkmp_frame_crop_top(nativeFrame),
+            isDamaged     = ffkmp_frame_is_damaged(nativeFrame) != 0,
             channelLayout = if (streamType == MediaType.Audio) {
                 readLayoutText { buffer, size -> ffkmp_frame_ch_layout_text(nativeFrame, buffer, size) }
             } else null,

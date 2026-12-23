@@ -333,6 +333,9 @@ KC_API void      ffkmp_copy_bytes(void *dst, const void *src, int n);
 
 KC_API int64_t   ffkmp_packet_duration(kc_packet *p);
 KC_API int       ffkmp_packet_is_keyframe(kc_packet *p);
+/* 1 when the reader marked the packet as damaged (AV_PKT_FLAG_CORRUPT), as after lost transport packets or
+ * at the end of a file that is cut short, and 0 for any other packet and for NULL (#330). Added in 8.2. */
+KC_API int       ffkmp_packet_is_damaged(const kc_packet *p);
 
 /* 1 when the packet carries AV_PKT_FLAG_DISCARD, 0 otherwise or for a NULL packet. A decoder needs
  * such a packet, but nothing it decodes to is shown: a demuxer flags the samples it reads before an
@@ -1641,6 +1644,9 @@ KC_API int ffkmp_frame_color_primaries(kc_frame *f);
 KC_API int ffkmp_frame_color_trc(kc_frame *f);
 KC_API int ffkmp_frame_chroma_location(kc_frame *f);
 KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
+/* 1 when the decoder reported damage in the frame and filled the gap, and 0 for any other frame and for
+ * NULL (#330). A decoder that conceals damage answers success, so this is the only sign. Added in 8.2. */
+KC_API int ffkmp_frame_is_damaged(const kc_frame *f);
 KC_API void ffkmp_frame_sample_aspect_ratio(kc_frame *f, int *n, int *d);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);

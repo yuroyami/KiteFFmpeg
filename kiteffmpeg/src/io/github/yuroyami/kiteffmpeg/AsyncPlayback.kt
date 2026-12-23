@@ -271,7 +271,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
             return drained
         }
 
-    /** How many damaged packets and frames this decoder skipped. */
+    /** How many damaged packets and frames this decoder met. See [StreamDecoder.corruptDataSkipped]. */
     public val corruptDataSkipped: Long
         get() {
             handle.requireOpen()

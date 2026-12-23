@@ -12,6 +12,7 @@ internal actual class PacketHandle(val token: Long) {
         set(value) = Internals.packetSetDuration(token, value)
     actual val size: Int get() = Internals.packetSize(token)
     actual val isKeyframe: Boolean get() = Internals.packetIsKeyframe(token)
+    actual val isDamaged: Boolean get() = Internals.packetIsDamaged(token)
     actual val isDiscard: Boolean get() = Internals.packetIsDiscard(token)
     actual val skippedAtStart: Long get() = Internals.packetSkipStart(token)
 

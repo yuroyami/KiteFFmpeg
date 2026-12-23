@@ -34,7 +34,7 @@ public actual class Packet internal constructor(
     public actual val dts: Long get() = locked { Internals.packetDts(it) }
     public actual val duration: Long get() = locked { Internals.packetDuration(it) }
     public actual val isKeyframe: Boolean get() = locked { Internals.packetIsKeyframe(it) }
-    public actual val isDamaged: Boolean get() = false
+    public actual val isDamaged: Boolean get() = locked { Internals.packetIsDamaged(it) }
     public actual val sizeBytes: Int get() = locked { Internals.packetSize(it) }
     public actual val bytePosition: Long get() = locked { Internals.packetPosition(it) }
     public actual val hasPts: Boolean get() = pts != FrameInfo.NOPTS
@@ -229,8 +229,8 @@ public actual class StreamDecoder internal constructor(
      * on. What it must never do again is return quietly having recorded nothing, which is what
      * every backend did.
      */
-    private fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
+    private inline fun noteCorruptData(failure: () -> FFmpegException) {
+        if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
     }
 
@@ -238,13 +238,18 @@ public actual class StreamDecoder internal constructor(
     public actual fun send(packet: Packet?): Boolean = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
         requireOwnStream(packet, stream)
+        val damaged = packet?.isDamaged == true
+        if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         val rc = if (packet == null) {
             Internals.codecCtxSendPacket(codecContext, 0L)
         } else {
             packet.locked { Internals.codecCtxSendPacket(codecContext, it) }
         }
         when (rc) {
-            0 -> true
+            0 -> {
+                if (damaged) corruptDataSkipped++
+                true
+            }
             // A second drain signal asks for nothing; a real packet after the drain would vanish (#259).
             Internals.errorEof -> {
                 check(packet == null) { DRAINED_DECODER_SEND }
@@ -253,7 +258,7 @@ public actual class StreamDecoder internal constructor(
             Internals.errorEagain -> false
             else -> {
                 if (rc < 0 && !Internals.codecCtxIsDamage(codecContext, rc)) throw FFmpegException(avError(rc))
-                if (rc < 0) noteCorruptData(rc)
+                if (rc < 0) noteCorruptData { damagedData(avError(rc)) }
                 true
             }
         }
@@ -274,8 +279,9 @@ public actual class StreamDecoder internal constructor(
             if (rc >= 0) break
             if (!Internals.codecCtxIsDamage(codecContext, rc)) throw FFmpegException(avError(rc))
             // More pictures can wait behind a damaged one, and null would say there are none (#376).
-            noteCorruptData(rc)
+            noteCorruptData { damagedData(avError(rc)) }
         }
+        if (Internals.frameIsDamaged(landing)) noteCorruptData { damagedFrame(stream.index) }
         Internals.frameUseBestEffort(landing)
         return Frame(
             token = Internals.frameClone(landing),

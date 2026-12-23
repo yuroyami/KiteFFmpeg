@@ -236,6 +236,7 @@ internal fun fakePacketReaderCodecModule(): JsAny = installFakePacketReaderSurfa
             return 0;
         };
         m._ffkmp_packet_stream_index = (packet) => packetStreams.get(packet) ?? -1;
+        m._ffkmp_packet_is_damaged = () => 0;
         m._ffkmp_packet_unref = (packet) => { packetStreams.delete(packet); };
         m._ffkmp_packet_free = (packet) => { packetStreams.delete(packet); };
         m._ffkmp_averror_eof = () => EOF;
@@ -275,7 +276,8 @@ internal external fun fakePacketReaderSelectionMask(module: JsAny): Int
  *
  * The packet run is a string set by [setFakeDecodeScript]: `g` is a good packet the decoder turns
  * into one frame, `x` is one it calls damaged. Both go to stream 0 unless the letter is upper
- * case, which sends it to stream 1.
+ * case, which sends it to stream 1. `d` is a good packet that its reader marked as damaged, and `r`
+ * is one whose frame the decoder repaired.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacketReaderCodecModule())
@@ -322,6 +324,10 @@ internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacke
         m._ffkmp_packet_unref = (packet) => { packetKind.delete(packet); packetStream.delete(packet); };
         m._ffkmp_packet_free = (packet) => { packetKind.delete(packet); packetStream.delete(packet); };
         m._ffkmp_packet_pts = () => 0n;
+        m._ffkmp_packet_is_damaged = (packet) => packetKind.get(packet) === "d" ? 1 : 0;
+        const repaired = new Set();
+        let lastRepaired = false;
+        m._ffkmp_frame_is_damaged = () => lastRepaired ? 1 : 0;
 
         m._ffkmp_averror_eagain = () => EAGAIN;
         m._ffkmp_avseek_flag_backward = () => 1;
@@ -362,12 +368,13 @@ internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacke
             if (packetKind.get(p) === "x") return INVALIDDATA;
             if (pending.has(c)) return EAGAIN;
             pending.add(c);
+            if (packetKind.get(p) === "r") repaired.add(c);
             return 0;
         };
         m._ffkmp_codecctx_receive_frame = (c, f) => {
             if (m.__receiveOnce !== undefined) { const rc = m.__receiveOnce; delete m.__receiveOnce; return rc; }
             if (m.__receiveRc !== undefined) return m.__receiveRc;
-            if (pending.delete(c)) { gave.add(c); return 0; }
+            if (pending.delete(c)) { gave.add(c); lastRepaired = repaired.delete(c); return 0; }
             if (draining.has(c)) return EOF;
             return EAGAIN;
         };
@@ -687,6 +694,7 @@ internal fun fakeVideoDecodeCodecModule(): JsAny = installFakeVideoDecodeSurface
         m._ffkmp_frame_sample_rate = () => 0;
         m._ffkmp_frame_channels = () => 0;
         m._ffkmp_frame_is_keyframe = () => 1;
+        m._ffkmp_frame_is_damaged = () => 0;
         m._ffkmp_frame_is_hardware = () => 0;
         m._ffkmp_frame_colorspace = () => 1;
         m._ffkmp_frame_color_primaries = () => 1;
@@ -763,6 +771,7 @@ internal fun fakeAudioDecodeCodecModule(): JsAny = installFakeAudioDecodeSurface
         m._ffkmp_frame_ch_layout_mask = () => SIDE_51;
         m._ffkmp_frame_ch_layout_text = m._ffkmp_codecpar_ch_layout_text;
         m._ffkmp_frame_is_keyframe = () => 1;
+        m._ffkmp_frame_is_damaged = () => 0;
         m._ffkmp_frame_is_hardware = () => 0;
         m._ffkmp_frame_colorspace = () => 2;
         m._ffkmp_frame_color_primaries = () => 2;

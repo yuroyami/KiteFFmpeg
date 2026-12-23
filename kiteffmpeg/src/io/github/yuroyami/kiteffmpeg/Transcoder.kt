@@ -27,7 +27,7 @@ public class TranscodeProgress(
      */
     public val videoEncoder: EncoderId? = null,
     /**
-     * How many damaged packets and frames of the input were skipped so far, under
+     * How many damaged packets and frames of the input were skipped or repaired so far, under
      * [CorruptData.Skip]. The last report always arrives, so it holds the number of the whole
      * transcode. Zero says that every picture and sample that FFmpeg read is in the output.
      */
@@ -220,8 +220,9 @@ public expect object Transcoder {
      *                      the first stream of the output, and the others follow by kind. A stream
      *                      that no other parameter says how to write, or a second video, is refused
      *                      with [FFmpegError.InvalidArgument].
-     * @param corruptData what happens to input that does not decode. [CorruptData.Skip] leaves it
-     *                    out and counts it in [TranscodeProgress.corruptDataSkipped]. With
+     * @param corruptData what happens to damaged input. [CorruptData.Skip] leaves out what does not
+     *                    decode, encodes what the decoder repaired, and counts both in
+     *                    [TranscodeProgress.corruptDataSkipped]. With
      *                    [CorruptData.Fail] the first damage ends the transcode with
      *                    [FFmpegError.InvalidData]. Under either, an encoded stream of which nothing
      *                    decodes ends it with that error.

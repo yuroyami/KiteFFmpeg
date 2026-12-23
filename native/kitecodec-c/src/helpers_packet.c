@@ -39,6 +39,7 @@ KC_API void ffkmp_copy_bytes(void *dst, const void *src, int n) { if (dst && src
 
 KC_API int64_t   ffkmp_packet_duration(AVPacket *p)      { return p ? p->duration : 0; }
 KC_API int       ffkmp_packet_is_keyframe(AVPacket *p)   { return (p && (p->flags & AV_PKT_FLAG_KEY)) ? 1 : 0; }
+KC_API int       ffkmp_packet_is_damaged(const AVPacket *p) { return (p && (p->flags & AV_PKT_FLAG_CORRUPT)) ? 1 : 0; }
 KC_API int       ffkmp_packet_is_discard(const AVPacket *p) { return (p && (p->flags & AV_PKT_FLAG_DISCARD)) ? 1 : 0; }
 KC_API int64_t   ffkmp_packet_skip_start(const AVPacket *p) {
     size_t size = 0;

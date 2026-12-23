@@ -158,7 +158,7 @@ public class AsyncMediaSource internal constructor(
     public val corruptData: CorruptData get() = policy
 
     /**
-     * How many damaged packets and frames the decode flows of this source skipped, and how many
+     * How many damaged packets and frames the decode flows of this source met, and how many
      * damaged stretches of the container its reads passed over.
      */
     public val corruptDataSkipped: Long get() = skipped + source.corruptDataSkipped - forgotten

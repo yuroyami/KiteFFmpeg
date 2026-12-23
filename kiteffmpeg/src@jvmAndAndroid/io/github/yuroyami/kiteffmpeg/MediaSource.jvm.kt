@@ -192,8 +192,8 @@ public actual class MediaSource internal constructor(
      * Under [CorruptData.Fail] it throws; otherwise it counts the loss so a caller can tell a
      * clean decode from an incomplete one, which used to be impossible.
      */
-    internal fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
+    internal fun noteCorruptData(failure: () -> FFmpegException) {
+        if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
     }
 
@@ -311,7 +311,9 @@ public actual class MediaSource internal constructor(
                 when {
                     decoder != null -> {
                         onDecoding(index)
-                        sendAndDrain(decoder, packet, frame, onFrame)
+                        val damaged = handle.isDamaged
+                        if (damaged) noteCorruptData { damagedPacket(index) }
+                        sendAndDrain(decoder, packet, damaged, frame, onFrame)
                         decoder.reportRoute()
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
@@ -325,7 +327,7 @@ public actual class MediaSource internal constructor(
         }
         decoders.forEach {
             try {
-                sendAndDrain(it, 0L, frame, onFrame)
+                sendAndDrain(it, 0L, false, frame, onFrame)
             } catch (stop: StopDemux) {
                 if (stopped == null) throw stop
             }
@@ -333,9 +335,14 @@ public actual class MediaSource internal constructor(
         }
     }
 
+    /**
+     * [counted] is true when the damage of this packet is in the count already, so a packet that its
+     * reader marked and its decoder refused counts once.
+     */
     private suspend fun sendAndDrain(
         decoder: DecoderState,
         packet: Long,
+        counted: Boolean,
         frame: Frame,
         onFrame: suspend (Frame) -> Unit,
     ) {
@@ -349,7 +356,7 @@ public actual class MediaSource internal constructor(
                 Internals.errorEagain -> drain(decoder, frame, onFrame)
                 else -> {
                     if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
-                    noteCorruptData(rc)
+                    if (!counted) noteCorruptData { damagedData(avError(rc)) }
                     drain(decoder, frame, onFrame)
                     return
                 }
@@ -368,9 +375,10 @@ public actual class MediaSource internal constructor(
             if (rc < 0) {
                 if (!Internals.codecCtxIsDamage(decoder.context, rc)) throw FFmpegException(avError(rc))
                 // More pictures can wait behind a damaged one (#376).
-                noteCorruptData(rc)
+                noteCorruptData { damagedData(avError(rc)) }
                 continue
             }
+            if (Internals.frameIsDamaged(frame.checkOpen())) noteCorruptData { damagedFrame(decoder.stream.index) }
             Internals.frameUseBestEffort(frame.checkOpen())
             fun wrapped(): Frame =
                 FrameOps.wrap(frame.checkOpen(), decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)

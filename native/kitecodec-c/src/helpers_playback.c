@@ -275,6 +275,9 @@ KC_API int ffkmp_frame_colorspace(AVFrame *f)      { return f ? (int)f->colorspa
 KC_API int ffkmp_frame_color_primaries(AVFrame *f) { return f ? (int)f->color_primaries : 2; }
 KC_API int ffkmp_frame_color_trc(AVFrame *f)       { return f ? (int)f->color_trc : 2; }
 KC_API int ffkmp_frame_chroma_location(AVFrame *f) { return f ? (int)f->chroma_location : 0; }
+KC_API int ffkmp_frame_is_damaged(const AVFrame *f) {
+    return (f && (f->decode_error_flags || (f->flags & AV_FRAME_FLAG_CORRUPT))) ? 1 : 0;
+}
 KC_API int ffkmp_frame_is_keyframe(AVFrame *f) {
     return (f && (f->flags & AV_FRAME_FLAG_KEY)) ? 1 : 0;
 }

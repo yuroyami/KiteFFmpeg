@@ -71,6 +71,7 @@ public actual class Frame internal constructor(
         hdr = if (streamType == MediaType.Video) Internals.frameHdr(open) else null,
         cropLeft = Internals.frameCropLeft(open),
         cropTop = Internals.frameCropTop(open),
+        isDamaged = Internals.frameIsDamaged(open),
         channelLayout = if (streamType == MediaType.Audio) Internals.frameChannelLayoutText(open) else null,
     )
 

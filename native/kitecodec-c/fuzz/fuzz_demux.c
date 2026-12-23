@@ -310,7 +310,7 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
 
         total += (size_t)ffkmp_packet_pts(packet) + (size_t)ffkmp_packet_dts(packet);
         total += (size_t)ffkmp_packet_duration(packet) + (size_t)ffkmp_packet_pos(packet);
-        total += (size_t)ffkmp_packet_is_keyframe(packet);
+        total += (size_t)ffkmp_packet_is_keyframe(packet) + (size_t)ffkmp_packet_is_damaged(packet);
         if (ffkmp_packet_skip_start(packet) < 0) abort();
         int discard = ffkmp_packet_is_discard(packet);
         if (discard != 0 && discard != 1) abort();

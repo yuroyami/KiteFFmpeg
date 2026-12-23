@@ -95,6 +95,24 @@ static void case_which_codes_of_a_decode_mean_damage(void)
     ffkmp_codecctx_free(c);
 }
 
+/* ---- ffkmp_frame_is_damaged ---- */
+
+static void case_a_frame_says_that_it_is_damaged(void)
+{
+    AVFrame *f = av_frame_alloc();
+    kc_case("a frame is damaged with any decode error or the corrupt flag, and a NULL frame is not");
+    KC_NOT_NULL(f);
+    f->flags = AV_FRAME_FLAG_KEY | AV_FRAME_FLAG_DISCARD;
+    KC_EQ_INT(ffkmp_frame_is_damaged(f), 0);
+    f->decode_error_flags = FF_DECODE_ERROR_CONCEALMENT_ACTIVE;
+    KC_EQ_INT(ffkmp_frame_is_damaged(f), 1);
+    f->decode_error_flags = 0;
+    f->flags = AV_FRAME_FLAG_CORRUPT;
+    KC_EQ_INT(ffkmp_frame_is_damaged(f), 1);
+    KC_EQ_INT(ffkmp_frame_is_damaged(NULL), 0);
+    av_frame_free(&f);
+}
+
 /* ---- ffkmp_frame_hw_surface ---- */
 
 static void case_the_surface_of_every_kind_of_hardware_frame(void)
@@ -132,6 +150,7 @@ int main(void)
 
     case_every_video_decoder_uses_the_threads_it_can();
     case_which_codes_of_a_decode_mean_damage();
+    case_a_frame_says_that_it_is_damaged();
     case_the_surface_of_every_kind_of_hardware_frame();
 
     return kc_suite_end();

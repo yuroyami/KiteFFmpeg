@@ -29,6 +29,7 @@ import ffmpeg.ffkmp_fmt_stream
 import ffmpeg.ffkmp_frame_alloc
 import ffmpeg.ffkmp_frame_clone
 import ffmpeg.ffkmp_frame_free
+import ffmpeg.ffkmp_frame_is_damaged
 import ffmpeg.ffkmp_frame_linesize
 import ffmpeg.ffkmp_frame_plane
 import ffmpeg.ffkmp_frame_plane_count
@@ -39,6 +40,7 @@ import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_duration
 import ffmpeg.ffkmp_packet_dts
 import ffmpeg.ffkmp_packet_free
+import ffmpeg.ffkmp_packet_is_damaged
 import ffmpeg.ffkmp_packet_is_keyframe
 import ffmpeg.ffkmp_packet_clone
 import ffmpeg.ffkmp_packet_move_ref
@@ -140,7 +142,7 @@ public actual class Packet internal constructor(
     public actual val duration: Long get() = locked { ffkmp_packet_duration(it) }
 
     public actual val isKeyframe: Boolean get() = locked { ffkmp_packet_is_keyframe(it) != 0 }
-    public actual val isDamaged: Boolean get() = false
+    public actual val isDamaged: Boolean get() = locked { ffkmp_packet_is_damaged(it) != 0 }
 
     public actual val sizeBytes: Int get() = locked { ffkmp_packet_size(it) }
 
@@ -476,8 +478,8 @@ public actual class StreamDecoder internal constructor(
      * to nothing. What was wrong was doing it in silence, with nothing anywhere recording that the
      * output is short.
      */
-    private fun noteCorruptData(rc: Int) {
-        if (corruptData == CorruptData.Fail) throw damagedData(avError(rc))
+    private inline fun noteCorruptData(failure: () -> FFmpegException) {
+        if (corruptData == CorruptData.Fail) throw failure()
         corruptDataSkipped++
     }
 
@@ -495,11 +497,16 @@ public actual class StreamDecoder internal constructor(
     public actual fun send(packet: Packet?): Boolean = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
         requireOwnStream(packet, stream)
+        val damaged = packet?.isDamaged == true
+        if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         // The packet's own lease spans the native call, so ITS close waits too.
         val rc = packet?.locked { live -> ffkmp_codecctx_send_packet(codecCtx, live) }
             ?: ffkmp_codecctx_send_packet(codecCtx, null)
         return when {
-            rc == 0 -> true
+            rc == 0 -> {
+                if (damaged) corruptDataSkipped++
+                true
+            }
             // A second drain signal asks for nothing; a real packet after the drain would vanish (#259).
             rc == FFErrors.EOF -> {
                 check(packet == null) { DRAINED_DECODER_SEND }
@@ -511,7 +518,7 @@ public actual class StreamDecoder internal constructor(
             // next parameter set, so the first packets after it decode to nothing. Treating that as
             // fatal would make seeking a broadcast capture impossible.
             ffkmp_codecctx_is_damage(codecCtx, rc) != 0 -> {
-                noteCorruptData(rc)
+                noteCorruptData { damagedData(avError(rc)) }
                 true
             }
             else -> throw FFmpegException(avError(rc))
@@ -540,8 +547,9 @@ public actual class StreamDecoder internal constructor(
             // would say there are none (#376).
             if (rc >= 0) break
             if (ffkmp_codecctx_is_damage(codecCtx, rc) == 0) throw FFmpegException(avError(rc))
-            noteCorruptData(rc)
+            noteCorruptData { damagedData(avError(rc)) }
         }
+        if (ffkmp_frame_is_damaged(landing) != 0) noteCorruptData { damagedFrame(stream.index) }
 
         // Decoders fill best_effort_timestamp even for files with missing presentation timestamps.
         // Promoting it here means everything downstream sees one usable timestamp field.

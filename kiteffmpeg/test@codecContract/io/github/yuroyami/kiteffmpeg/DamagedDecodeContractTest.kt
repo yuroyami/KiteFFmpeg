@@ -110,4 +110,98 @@ class DamagedDecodeContractTest {
         }
         assertTrue(samples > 19 * 48_000L, "only $samples samples came out")
     }
+
+    /** [media] with the middle third of video packet 40 flipped. */
+    private fun flipped(media: ByteArray): ByteArray {
+        val (at, size) = packetPlaces(media, MediaType.Video)[40]
+        return media.copyOf().also { for (i in at + size / 3 until at + size * 2 / 3) it[i] = (it[i].toInt() xor 0x5A).toByte() }
+    }
+
+    /** The clips whose damage FFmpeg conceals: name, whole and damaged (#330). */
+    private fun concealed(): List<Triple<String, ByteArray, ByteArray>> = buildList {
+        for (encoder in listOf("libx264", "mpeg2video")) video("mp4", encoder)?.let { add(Triple(encoder, it, flipped(it))) }
+        video("ts", "libx264")?.let { whole ->
+            val places = inside(whole, 0x100)
+            add(Triple("libx264 in MPEG-TS", whole, without(whole, places.subList(places.size / 2, places.size / 2 + 3))))
+        }
+    }
+
+    @Test
+    fun damageThatTheDecoderConcealsIsCountedOrFails() {
+        for ((clip, whole, damaged) in concealed()) {
+            for ((name, decode) in everyDecode) {
+                assertEquals(Decoded(100, 0), decode(whole, CorruptData.Skip), "$clip, untouched, $name")
+                assertEquals(Decoded(100, 0), decode(whole, CorruptData.Fail), "$clip, untouched, $name")
+                val got = decode(damaged, CorruptData.Skip)
+                assertTrue(got.damaged >= 1, "$clip, $name: $got")
+                assertTrue(got.frames >= 98, "$clip, $name: $got")
+                val failure = assertFailsWith<FFmpegException>("$clip, $name") { decode(damaged, CorruptData.Fail) }
+                assertIs<FFmpegError.InvalidData>(failure.error, "$clip, $name")
+            }
+        }
+    }
+
+    @Test
+    fun theFrameAndThePacketSayThatTheyAreDamaged() {
+        for ((clip, whole, damaged) in concealed()) {
+            fun marks(media: ByteArray): Pair<Int, Int> = MediaSource.open(SyncBytes(media)).use { source ->
+                val video = checkNotNull(source.primaryVideo)
+                var frames = 0
+                runBlocking { source.decodedFrames(video).collect { frame -> frame.use { if (it.info.isDamaged) frames++ } } }
+                source.seekOrStart()
+                val packets = source.openPacketReader(listOf(video)).use { reader ->
+                    generateSequence { reader.read() }.count { packet -> packet.use { it.isDamaged && it.copy().use(Packet::isDamaged) } }
+                }
+                frames to packets
+            }
+            assertEquals(0 to 0, marks(whole), "$clip, untouched")
+            val (frames, packets) = marks(damaged)
+            println("damage marks: $clip: $frames frames, $packets packets")
+            assertTrue(frames + packets > 0, clip)
+            assertEquals("MPEG-TS" in clip, packets > 0, "$clip: only the reader of MPEG-TS knows of a lost packet")
+        }
+    }
+
+    private fun MediaSource.seekOrStart() = runBlocking { seekMicros(0) }
+
+    /** After a seek the first pictures of an open group predict from pictures that are not there. */
+    @Test
+    fun aHealthyFileCountsNothingAfterASeekIntoAnOpenGroup() {
+        val clips = listOf(
+            Triple("libx264", "ts", listOf("-bf", "3", "-x264-params", "open-gop=1:keyint=25:min-keyint=25:scenecut=0")),
+            Triple("libx265", "mkv", listOf("-x265-params", "open-gop=1:keyint=25:min-keyint=25:scenecut=0:log-level=error")),
+            Triple("mpeg2video", "mpg", listOf("-bf", "2", "-g", "12")),
+            Triple("mpeg4", "mp4", listOf("-bf", "2", "-g", "12")),
+        )
+        for ((encoder, extension, options) in clips) {
+            val media = clip(
+                extension, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=4", "-pix_fmt", "yuv420p",
+                "-c:v", encoder, *options.toTypedArray(),
+            ) ?: continue
+            for (policy in CorruptData.entries) for (threads in listOf(1, 0)) MediaSource.open(SyncBytes(media)).use { source ->
+                val video = checkNotNull(source.primaryVideo)
+                source.openDecoder(video, threadCount = threads, corruptData = policy).use { decoder ->
+                    source.openPacketReader(listOf(video)).use { reader ->
+                        for (target in 0L..3_600_000L step 450_000L) {
+                            reader.seek(target)
+                            decoder.flush()
+                            var frames = 0
+                            while (frames < 20) {
+                                val packet = reader.read() ?: break
+                                packet.use {
+                                    assertEquals(false, it.isDamaged, "$encoder at $target")
+                                    while (!decoder.send(it)) decoder.receive()?.close()
+                                }
+                                while (true) (decoder.receive() ?: break).use {
+                                    frames++
+                                    assertEquals(false, it.info.isDamaged, "$encoder at $target")
+                                }
+                            }
+                            assertEquals(0L, decoder.corruptDataSkipped, "$encoder on $threads threads at $target")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

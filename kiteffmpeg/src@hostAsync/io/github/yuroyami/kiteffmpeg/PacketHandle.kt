@@ -17,6 +17,9 @@ internal expect class PacketHandle {
 
     val isKeyframe: Boolean
 
+    /** True for a packet of which the reader says that a part is missing. */
+    val isDamaged: Boolean
+
     /** True for a packet that FFmpeg marks as decoded and not shown. */
     val isDiscard: Boolean
 

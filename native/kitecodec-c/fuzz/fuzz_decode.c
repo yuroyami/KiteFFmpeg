@@ -133,7 +133,7 @@ static size_t read_colour(kc_frame *frame) {
     ffkmp_frame_sample_aspect_ratio(frame, &num, &den);
     return (size_t)ffkmp_frame_color_range(frame) + (size_t)ffkmp_frame_colorspace(frame)
         + (size_t)ffkmp_frame_color_primaries(frame) + (size_t)ffkmp_frame_color_trc(frame)
-        + (size_t)ffkmp_frame_chroma_location(frame) + (size_t)ffkmp_frame_is_keyframe(frame)
+        + (size_t)ffkmp_frame_chroma_location(frame) + (size_t)ffkmp_frame_is_keyframe(frame) + (size_t)ffkmp_frame_is_damaged(frame)
         + (size_t)num + (size_t)den;
 }
 
