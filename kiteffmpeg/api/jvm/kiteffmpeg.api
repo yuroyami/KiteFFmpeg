@@ -628,6 +628,10 @@ public final class io/github/yuroyami/kiteffmpeg/DisplayPrimaries {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/DisplaySizeKt {
+	public static final fun displaySize (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/VideoSize;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/Disposition {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Disposition$Companion;
 	public fun <init> ()V
@@ -2327,6 +2331,10 @@ public final class io/github/yuroyami/kiteffmpeg/Resampler : java/lang/AutoClose
 	public final fun flush ()Lio/github/yuroyami/kiteffmpeg/Frame;
 	public final fun getInput ()Lio/github/yuroyami/kiteffmpeg/AudioSpec;
 	public final fun getOutput ()Lio/github/yuroyami/kiteffmpeg/AudioSpec;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/RescaleKt {
+	public static final fun rescale (JLio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;)J
 }
 
 public final class io/github/yuroyami/kiteffmpeg/SampleFormat {
