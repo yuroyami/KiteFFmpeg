@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 17
+internal const val C_ABI_MINOR: Int = 18
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -331,6 +331,9 @@ internal external fun ffkmp_fmt_chapter_count(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_chapter_get(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_chapter_get(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_clock_restarts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_clock_restarts(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_cut(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_cut(module: JsAny, a0: Int): Int
 
@@ -594,6 +597,9 @@ internal external fun ffkmp_media_type_video(module: JsAny): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_muxer_holds(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_muxer_holds(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0) => { try { return m._ffkmp_oformat_dts_step(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_oformat_dts_step(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_oformat_global_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_oformat_global_header(module: JsAny, a0: Int): Int
@@ -879,6 +885,9 @@ internal external fun ffkmp_fmt_close_input(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_close_input_io(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_close_input_io(module: JsAny, a0: Int): Unit
+
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_generate_pts(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_generate_pts(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_interrupt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_interrupt(module: JsAny, a0: Int): Unit

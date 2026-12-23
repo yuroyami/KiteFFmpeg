@@ -13,12 +13,16 @@ public actual class CopyStream internal constructor(
     private val untimed: UntimedPictures? = null,
     /** True for a cover picture, which shows for the whole output and states no time. */
     private val isCover: Boolean = false,
+    /** What the muxer asks of decode times: see [MuxerBackend.dtsStep]. */
+    dtsStep: Int,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
 
     /** True once an audio stream's first timed packet has said where it starts to show. */
     private var audioStarted = false
+
+    private val growing = GrowingDts(dtsStep)
 
     /** Copied audio from a clock that cannot state every sample is placed by counting them (#154). */
     private val timeline = if (AudioCopyTimeline.counts(sourceTimeBase, sampleRate)) {
@@ -29,7 +33,7 @@ public actual class CopyStream internal constructor(
 
     private val writer = HeldPacketWriter(::writeRebased)
 
-    public actual val adjustedTimestamps: Long get() = TODO("the next commit moves such packets")
+    public actual val adjustedTimestamps: Long get() = growing.moved
 
     /**
      * Write one demuxed packet through to the muxer: rebase timestamps so the output starts
@@ -143,6 +147,10 @@ public actual class CopyStream internal constructor(
             val length = checkNotNull(timeline).lastSamples
             packet.duration = if (length > 0L) rescaleQ(length, samples, outputTimeBase)
                 else rescaleQ(packet.duration, sourceTimeBase, outputTimeBase)
+        }
+        growing.place(packet.pts, packet.dts) { shown, decoded ->
+            packet.pts = shown
+            packet.dts = decoded
         }
         sink.writePacket(packet)
     }

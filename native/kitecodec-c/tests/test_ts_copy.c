@@ -16,6 +16,7 @@
  */
 
 #include "harness.h"
+#include "kitecodec_helpers.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -261,6 +262,33 @@ static int decoded_pictures(const char *path, int *width, int *height)
     return pictures;
 }
 
+/* An MPEG-TS can start its clock again and an MP4 cannot, and both want decode times that grow (#361). */
+static void case_formats_say_how_they_keep_time(void)
+{
+    static const char *const MUXERS[] = { "mp4", "mpegts" };
+    kc_fmt_ctx *input = NULL;
+
+    kc_case("a format says whether its clock restarts, and a muxer how decode times grow");
+    KC_EQ_INT(write_mp4(0), 0);
+    KC_EQ_INT(copy_into_ts(mp4_path, ts_path), 0);
+    KC_EQ_INT(ffkmp_fmt_open_input(&input, mp4_path), 0);
+    KC_EQ_INT(ffkmp_fmt_clock_restarts(input), 0);
+    ffkmp_fmt_close_input(&input);
+    KC_EQ_INT(ffkmp_fmt_open_input(&input, ts_path), 0);
+    KC_EQ_INT(ffkmp_fmt_clock_restarts(input), 1);
+    KC_EQ_INT(ffkmp_oformat_dts_step(input), -1);
+    KC_CHECK(input == NULL || (input->flags & AVFMT_FLAG_GENPTS) == 0);
+    ffkmp_fmt_generate_pts(input);
+    KC_CHECK(input == NULL || (input->flags & AVFMT_FLAG_GENPTS) != 0);
+    ffkmp_fmt_close_input(&input);
+    for (int i = 0; i < 2; i++) {
+        AVFormatContext *output = NULL;
+        KC_CHECK(avformat_alloc_output_context2(&output, NULL, MUXERS[i], NULL) >= 0);
+        KC_EQ_INT(ffkmp_oformat_dts_step(output), 1);
+        avformat_free_context(output);
+    }
+}
+
 static void case_headers_already_in_the_stream_are_not_doubled(void)
 {
     packet_list source, copy, second;
@@ -327,6 +355,7 @@ int main(void)
     snprintf(second_ts_path, sizeof(second_ts_path), "%s-2.ts", base);
     atexit(remove_fixtures);
 
+    case_formats_say_how_they_keep_time();
     case_headers_already_in_the_stream_are_not_doubled();
 
     if (!linked_tree_carries(PATCH)) {

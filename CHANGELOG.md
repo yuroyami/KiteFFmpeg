@@ -124,6 +124,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A remux and a transcode go on where an input starts its clock again part way, as two joined TS files, a
+  recording across a programme change or HLS with an advertising break do (#361). Before, a remux
+  stopped there with `Invalid argument`, and a transcode went on without the picture. A copied packet
+  whose time the output format would refuse, for example where the clips of a list join, is moved by the
+  smallest step that it takes, as the `ffmpeg` command does. `PacketReader` still gives the times of the
+  file.
 - A transcode, and a sink with two encoders, start the output at the earliest picture or sound, whichever
   reaches its encoder first (#363). Before, the first frame encoded was the zero, and MP4 hid what came
   earlier in the other stream: a phone clip could lose its first picture, and some files up to a second

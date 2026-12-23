@@ -1217,6 +1217,13 @@ KC_API int64_t       ffkmp_fmt_duration(kc_fmt_ctx *c);
  * is a guess. Meaningful once stream info was found. -1 for a NULL context. */
 KC_API int           ffkmp_fmt_duration_origin(kc_fmt_ctx *c);
 KC_API int64_t       ffkmp_fmt_start_time(kc_fmt_ctx *c);
+/* 1 for an input whose format can start its clock again part way (AVFMT_TS_DISCONT), such as MPEG-TS
+ * or HLS, and 0 for any other, for an output and for NULL (#361). */
+KC_API int           ffkmp_fmt_clock_restarts(const kc_fmt_ctx *c);
+/* Makes the input's reader work out the presentation times that its container leaves out, such as
+ * those of AVI and MPEG-PS with B-frames (AVFMT_FLAG_GENPTS). The reader then holds such packets until
+ * the next reference picture (#396). Nothing for NULL. */
+KC_API void          ffkmp_fmt_generate_pts(kc_fmt_ctx *c);
 KC_API unsigned      ffkmp_fmt_nb_streams(kc_fmt_ctx *c);
 KC_API kc_stream*     ffkmp_fmt_stream(kc_fmt_ctx *c, unsigned i);
 KC_API const char*   ffkmp_fmt_iformat_name(kc_fmt_ctx *c);
@@ -1318,6 +1325,10 @@ KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);
  */
 KC_API int ffkmp_fmt_write_trailer(kc_fmt_ctx *ctx);
 KC_API int ffkmp_oformat_global_header(kc_fmt_ctx *c);
+/* How much a stream's decode time has to grow from one packet to the next in this output: 1 unit of
+ * its time base, 0 for a muxer that takes equal times (AVFMT_TS_NONSTRICT), and -1 for one that
+ * keeps no times, for an input and for NULL (#361). */
+KC_API int ffkmp_oformat_dts_step(const kc_fmt_ctx *c);
 
 /* Ownership. Copies key and value into the context's metadata dictionary, which the context
  * owns and its free releases. Neither string is retained.

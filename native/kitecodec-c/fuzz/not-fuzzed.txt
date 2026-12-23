@@ -36,6 +36,7 @@ ffkmp_frame_set_sample_aspect_ratio sets a value that the caller gives
 ffkmp_frame_set_sample_rate sets a value that the caller gives
 ffkmp_frame_set_width sets a value that the caller gives
 ffkmp_frame_suits_encoder needs an encoder context; it compares the tags of the frame and reads no payload
+ffkmp_oformat_dts_step only the muxer side uses it
 ffkmp_oformat_global_header only the muxer side uses it
 ffkmp_packet_clone takes or moves a reference and reads no payload
 ffkmp_packet_move_ref takes or moves a reference and reads no payload

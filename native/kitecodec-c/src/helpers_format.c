@@ -945,6 +945,10 @@ KC_API unsigned      ffkmp_fmt_nb_streams(AVFormatContext *c) { return c ? c->nb
 KC_API AVStream*     ffkmp_fmt_stream(AVFormatContext *c, unsigned i) {
     return (c && i < c->nb_streams) ? c->streams[i] : NULL;
 }
+KC_API int           ffkmp_fmt_clock_restarts(const AVFormatContext *c) {
+    return c && c->iformat && (c->iformat->flags & AVFMT_TS_DISCONT) ? 1 : 0;
+}
+KC_API void          ffkmp_fmt_generate_pts(AVFormatContext *c) { if (c) c->flags |= AVFMT_FLAG_GENPTS; }
 KC_API const char*   ffkmp_fmt_iformat_name(AVFormatContext *c) { return (c && c->iformat) ? c->iformat->name : NULL; }
 KC_API AVDictionary* ffkmp_fmt_metadata(AVFormatContext *c)     { return c ? c->metadata : NULL; }
 
@@ -1127,6 +1131,10 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     return ctx ? av_interleaved_write_frame(ctx, p) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }
+KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
+    if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;
+    return c->oformat->flags & AVFMT_TS_NONSTRICT ? 0 : 1;
+}
 KC_API int ffkmp_oformat_global_header(AVFormatContext *c) {
     return (c && c->oformat && (c->oformat->flags & AVFMT_GLOBALHEADER)) ? 1 : 0;
 }

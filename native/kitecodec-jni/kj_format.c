@@ -427,6 +427,25 @@ JNIEXPORT jlong JNICALL kj_fmt_start_time(JNIEnv *env, jclass cls, jlong token)
     (void)cls; return ctx ? (jlong)ffkmp_fmt_start_time(ctx) : 0;
 }
 
+JNIEXPORT jboolean JNICALL kj_fmt_clock_restarts(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls; return ctx && ffkmp_fmt_clock_restarts(ctx) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL kj_fmt_generate_pts(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls;
+    if (ctx) ffkmp_fmt_generate_pts(ctx);
+}
+
+JNIEXPORT jint JNICALL kj_fmt_dts_step(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls; return ctx ? (jint)ffkmp_oformat_dts_step(ctx) : -1;
+}
+
 JNIEXPORT jstring JNICALL kj_fmt_input_name(JNIEnv *env, jclass cls, jlong token)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);

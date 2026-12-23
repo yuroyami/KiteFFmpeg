@@ -58,6 +58,7 @@ import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
+import ffmpeg.ffkmp_oformat_dts_step
 import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_codecpar_video_delay
@@ -102,6 +103,7 @@ private class NativeMuxer(
 ) : MuxerBackend {
 
     override val wantsGlobalHeader: Boolean get() = ffkmp_oformat_global_header(ctx) == 1
+    override val dtsStep: Int get() = ffkmp_oformat_dts_step(ctx)
 
     override fun setOption(key: String, value: String): Int =
         ffkmp_fmt_set_opt(ctx, key.forCArgument(), value.forCArgument())

@@ -387,10 +387,7 @@ internal class EncoderCore(
         val outputTimeBase = stream.timeBase
         packet.rescale(codecTimeBase, outputTimeBase)
         val shift = baseMicros?.let { rescaleQ(it - sink.originMicros, Rational.Tb_us, outputTimeBase) } ?: 0L
-        if (shift != 0L) {
-            if (packet.pts != FrameInfo.NOPTS) packet.pts += shift
-            if (packet.dts != FrameInfo.NOPTS) packet.dts += shift
-        }
+        packet.shift(shift)
         sink.writePacket(packet)
     }
 

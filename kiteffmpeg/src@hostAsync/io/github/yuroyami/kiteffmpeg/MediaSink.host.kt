@@ -357,6 +357,7 @@ public actual class MediaSink internal constructor(
                         UntimedPictures(source.pictureClock(stream), from.openPacketParser(), from.videoDelay)
                     },
                     isCover = isCover,
+                    dtsStep = muxer.dtsStep,
                 ).also { copies += it }
             }
         }
@@ -380,7 +381,7 @@ public actual class MediaSink internal constructor(
                         converter.close()
                         throw failure
                     }
-                    val copy = CopyStream(this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0)
+                    val copy = CopyStream(this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0, dtsStep = muxer.dtsStep)
                     SubtitleConversion(source, copy, converter)
                 }
             }

@@ -157,6 +157,9 @@ internal object Internals {
     private external fun nativeFmtWriteFrame(token: Long, packet: Long): Int
     private external fun nativeFmtWriteTrailer(token: Long): Int
     private external fun nativeFmtGlobalHeader(token: Long): Boolean
+    @JvmStatic private external fun nativeFmtDtsStep(token: Long): Int
+    @JvmStatic private external fun nativeFmtClockRestarts(token: Long): Boolean
+    @JvmStatic private external fun nativeFmtGeneratePts(token: Long)
     private external fun nativeFmtSetMetadata(token: Long, key: String, value: String?): Int
     private external fun nativeBorrowedRelease(token: Long, kind: Int)
     private external fun nativeStreamIndex(token: Long): Int
@@ -589,6 +592,9 @@ internal object Internals {
     internal fun fmtWriteFrame(token: Long, packet: Long) = checked { nativeFmtWriteFrame(token, packet) }
     internal fun fmtWriteTrailer(token: Long) = checked { nativeFmtWriteTrailer(token) }
     internal fun fmtGlobalHeader(token: Long) = checked { nativeFmtGlobalHeader(token) }
+    internal fun fmtDtsStep(token: Long) = checked { nativeFmtDtsStep(token) }
+    internal fun fmtClockRestarts(token: Long) = checked { nativeFmtClockRestarts(token) }
+    internal fun fmtGeneratePts(token: Long) = checked { nativeFmtGeneratePts(token) }
     internal fun fmtSetMetadata(token: Long, key: String, value: String?) = checked { nativeFmtSetMetadata(token, key, value) }
     internal fun borrowedRelease(token: Long, kind: Int) = checked { nativeBorrowedRelease(token, kind) }
     internal fun streamIndex(token: Long) = checked { nativeStreamIndex(token) }

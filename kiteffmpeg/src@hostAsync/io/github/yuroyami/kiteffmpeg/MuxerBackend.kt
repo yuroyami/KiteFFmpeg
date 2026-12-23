@@ -20,6 +20,12 @@ internal interface MuxerBackend {
     /** True for a container that wants its encoders' parameter sets in the header. */
     val wantsGlobalHeader: Boolean
 
+    /**
+     * How much a stream's decode time has to grow from one packet to the next: 1 unit of its time
+     * base, 0 when equal times are taken, and -1 for a container that keeps no times.
+     */
+    val dtsStep: Int
+
     fun setOption(key: String, value: String): Int
 
     /** Takes a tag that [ffmpegTagPairs] repaired. */

@@ -217,6 +217,8 @@ public actual class MediaSource internal constructor(
         hardwareVideo: Boolean = false,
         /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
         timesFrames: Boolean = true,
+        /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
+        mendsClock: Boolean = false,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -235,10 +237,11 @@ public actual class MediaSource internal constructor(
                 }
             }
             val frame = FrameOps.acquire()
+            val clock = if (mendsClock && Internals.fmtClockRestarts(context)) ContinuousClock() else null
             try {
                 withPacket { packet ->
                     try {
-                        pump(context, decoders, copyByIndex, packet, frame, onDecoding, onFrame, onPacket)
+                        pump(context, decoders, copyByIndex, packet, frame, clock, onDecoding, onFrame, onPacket)
                     } catch (_: StopDemux) {
                         // The consumer reached a trim bound or found its requested frame.
                     }
@@ -261,6 +264,7 @@ public actual class MediaSource internal constructor(
         copyByIndex: Map<Int, StreamInfo>,
         handle: PacketHandle,
         frame: Frame,
+        clock: ContinuousClock?,
         onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
@@ -286,6 +290,7 @@ public actual class MediaSource internal constructor(
             val decoder = decoderByIndex[index]
             val copyInfo = if (decoder == null) copyByIndex[index] else null
             try {
+                if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 when {
                     decoder != null -> {
                         onDecoding(index)

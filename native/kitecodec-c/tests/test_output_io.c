@@ -234,6 +234,12 @@ static void case_what_a_muxer_holds(void)
     KC_CHECK(strcmp(ffkmp_fmt_muxer_name(ctx), "matroska") == 0);
     KC_EQ_INT(ffkmp_fmt_is_nofile(ctx), 0);
     KC_EQ_INT(ffkmp_fmt_is_nofile(NULL), 0);
+    /* Matroska takes two packets at one decode time (#361). */
+    KC_EQ_INT(ffkmp_oformat_dts_step(ctx), 0);
+    KC_EQ_INT(ffkmp_oformat_dts_step(NULL), -1);
+    KC_EQ_INT(ffkmp_fmt_clock_restarts(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_clock_restarts(NULL), 0);
+    ffkmp_fmt_generate_pts(NULL);
     ffkmp_fmt_free_output(&ctx);
 }
 

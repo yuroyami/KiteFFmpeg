@@ -1,0 +1,110 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlin.math.abs
+
+/**
+ * Carries the time on where an input starts its clock again part way: two joined TS files, a
+ * programme change in a recording, or an advertising break in HLS (#361). It answers how far to move
+ * each packet, so that a stream goes on where it ended.
+ *
+ * A jump back, or one of more than ten seconds ahead, is a restart. That is the rule of the `ffmpeg`
+ * command line. FFmpeg hands the last packets of one stream out after the first ones of another, so
+ * packets of the old clock can follow the restart. The command moves its one offset for each of them,
+ * and here each stream keeps the old offset until its own clock starts again.
+ *
+ * Only for a format that can do this, and not thread safe.
+ */
+internal class ContinuousClock {
+    /** One stream: the offset it uses, the latest decode time and where the next one is due, all in microseconds. */
+    private class Lane(var offset: Long) {
+        var latest = 0L
+        var due = 0L
+
+        /** Whether a packet at [micros] of the input's clock goes on from the latest one under [offset]. */
+        fun goesOn(micros: Long, offset: Long): Boolean =
+            micros + offset >= latest - MOST_BACK_MICROS && abs(micros + offset - due) <= MOST_APART_MICROS
+
+        fun distance(micros: Long, offset: Long): Long = abs(micros + offset - due)
+    }
+
+    private val lanes = HashMap<Int, Lane>()
+
+    /** The offset of the latest clock, for streams that say too little to find their own. */
+    private var offset = 0L
+    private var latest: Long? = null
+
+    /** How far to move the times of a packet of [stream] that decodes at [dts] and lasts [duration], in the stream's time base. */
+    fun shiftFor(stream: StreamInfo, dts: Long, duration: Long): Long {
+        val micros = when {
+            dts == FrameInfo.NOPTS || !stream.type.isAv || stream.disposition.attachedPicture -> null
+            else -> rescaleQ(dts, stream.timeBase, Rational.Tb_us)
+        }
+        val used = if (micros == null) lanes[stream.index]?.offset ?: offset else place(stream, micros, duration)
+        return rescaleQ(used, Rational.Tb_us, stream.timeBase)
+    }
+
+    private fun place(stream: StreamInfo, micros: Long, duration: Long): Long {
+        val lane = lanes[stream.index]
+        if (lane == null) {
+            val before = latest
+            if (before != null && abs(micros + offset - before) > MOST_APART_MICROS) offset = before - micros
+            return note(Lane(offset).also { lanes[stream.index] = it }, stream, micros, duration)
+        }
+        val fits = listOf(lane.offset, offset).filter { lane.goesOn(micros, it) }.minByOrNull { lane.distance(micros, it) }
+        if (fits == null) offset = lane.due - micros
+        lane.offset = fits ?: offset
+        return note(lane, stream, micros, duration)
+    }
+
+    private fun note(lane: Lane, stream: StreamInfo, micros: Long, duration: Long): Long {
+        lane.latest = micros + lane.offset
+        lane.due = lane.latest + lengthMicros(stream, duration)
+        latest = lane.latest
+        return lane.offset
+    }
+
+    private fun lengthMicros(stream: StreamInfo, duration: Long): Long {
+        if (duration > 0L) return rescaleQ(duration, stream.timeBase, Rational.Tb_us)
+        val rate = stream.video?.frameRate ?: return 0L
+        return if (rate.num > 0 && rate.den > 0) 1_000_000L * rate.den / rate.num else 0L
+    }
+
+    private companion object {
+        const val MOST_BACK_MICROS = 100_000L
+        const val MOST_APART_MICROS = 10_000_000L
+    }
+}
+
+/**
+ * The decode times of one output stream, made to grow the way its muxer wants (#361). A clip whose
+ * sound ends after its picture makes the clock step back a few milliseconds where the next clip
+ * starts, and a damaged file can say that a picture shows before it decodes. The muxer refuses both,
+ * so both are moved, as the `ffmpeg` command line does, and counted.
+ */
+internal class GrowingDts(private val step: Int) {
+    private var last = FrameInfo.NOPTS
+
+    /** How many packets had a time that the muxer would have refused. */
+    var moved = 0L
+        private set
+
+    /** The times for a packet at [pts] and [dts] in the output's time base, handed to [write]. */
+    fun place(pts: Long, dts: Long, write: (pts: Long, dts: Long) -> Unit) {
+        if (step < 0) return write(pts, dts)
+        var shown = pts
+        var decoded = dts
+        if (dts != FrameInfo.NOPTS && pts != FrameInfo.NOPTS && dts > pts) {
+            // The middle one of the two times and the next free one.
+            decoded = if (last == FrameInfo.NOPTS) pts else (last + 1).coerceIn(pts, dts)
+            shown = decoded
+        }
+        if (decoded != FrameInfo.NOPTS && last != FrameInfo.NOPTS && decoded < last + step) {
+            val next = last + step
+            if (shown != FrameInfo.NOPTS && shown >= decoded) shown = maxOf(shown, next)
+            decoded = next
+        }
+        if (shown != pts || decoded != dts) moved++
+        if (decoded != FrameInfo.NOPTS) last = decoded
+        write(shown, decoded)
+    }
+}

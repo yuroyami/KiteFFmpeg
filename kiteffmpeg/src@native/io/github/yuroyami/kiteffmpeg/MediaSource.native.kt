@@ -92,6 +92,7 @@ import ffmpeg.KC_TAGS_STREAM
 import ffmpeg.ffkmp_fmt_read_pause
 import ffmpeg.ffkmp_fmt_read_play
 import ffmpeg.ffkmp_fmt_seek_micros
+import ffmpeg.ffkmp_fmt_clock_restarts
 import ffmpeg.ffkmp_fmt_start_time
 import ffmpeg.ffkmp_fmt_stream
 import ffmpeg.ffkmp_stream_avg_frame_rate
@@ -387,6 +388,8 @@ public actual class MediaSource internal constructor(
         hardwareVideo: Boolean = false,
         /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
         timesFrames: Boolean = true,
+        /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
+        mendsClock: Boolean = false,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -407,10 +410,11 @@ public actual class MediaSource internal constructor(
             // Frame first, packet second: if the second alloc throws, the frame remains visible
             // to this try/finally and is released.
             val frame = FrameOps.acquire()
+            val clock = if (mendsClock && ffkmp_fmt_clock_restarts(ctx) == 1) ContinuousClock() else null
             try {
                 withPacket { packet ->
                     try {
-                        pump(decoders, copyByIndex, packet, frame, onDecoding, onFrame, onPacket)
+                        pump(decoders, copyByIndex, packet, frame, clock, onDecoding, onFrame, onPacket)
                     } catch (_: StopDemux) {
                         // A callback decided it has everything it needs (trim end bound,
                         // frame found). Buffered decoder frames sit after the stop point,
@@ -433,6 +437,7 @@ public actual class MediaSource internal constructor(
         copyByIndex: Map<Int, StreamInfo>,
         handle: PacketHandle,
         frame: Frame,
+        clock: ContinuousClock?,
         onDecoding: (Int) -> Unit,
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
@@ -461,6 +466,7 @@ public actual class MediaSource internal constructor(
             val decoder = decoderByIndex[index]
             val copyInfo = if (decoder == null) copyByIndex[index] else null
             try {
+                if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 when {
                     decoder != null -> {
                         onDecoding(index)

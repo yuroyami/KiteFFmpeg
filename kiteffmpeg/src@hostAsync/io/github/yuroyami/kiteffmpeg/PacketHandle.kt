@@ -37,6 +37,13 @@ internal expect class PacketHandle {
     fun free()
 }
 
+/** Moves both times by [by], in the packet's own time base. */
+internal fun PacketHandle.shift(by: Long) {
+    if (by == 0L) return
+    if (pts != FrameInfo.NOPTS) pts += by
+    if (dts != FrameInfo.NOPTS) dts += by
+}
+
 /** A new empty packet, which the caller frees. */
 internal expect fun allocatePacket(): PacketHandle
 

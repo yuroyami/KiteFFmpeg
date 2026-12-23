@@ -234,6 +234,8 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     total += (size_t)ffkmp_fmt_bit_rate(ctx) + (size_t)ffkmp_fmt_is_seekable(ctx);
     /* An open input always has the demuxer that opened it. */
     if (ffkmp_fmt_iformat_name(ctx) == NULL) abort();
+    total += (size_t)ffkmp_fmt_clock_restarts(ctx);
+    if (total & 1) ffkmp_fmt_generate_pts(ctx);
     total += read_dictionary(ffkmp_fmt_metadata(ctx));
 
     int chapters = ffkmp_fmt_chapter_count(ctx);
