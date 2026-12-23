@@ -35,7 +35,7 @@ public actual object Transcoder {
         inputAt(input, emptyMap()), outputAt(output, format, outputOptions),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData,
+            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, keyframesAtMicros,
         ),
         dispatcher, onProgress,
     )
@@ -110,7 +110,7 @@ public actual object Transcoder {
         inputAt(input, inputOptions), outputAt(output, format, outputOptions),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData,
+            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, keyframesAtMicros,
         ),
         dispatcher, onProgress,
     )
@@ -186,7 +186,7 @@ public actual object Transcoder {
         inputFrom(input), outputInto(output, format, outputOptions),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
-            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData,
+            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, keyframesAtMicros,
         ),
         dispatcher, onProgress,
     )

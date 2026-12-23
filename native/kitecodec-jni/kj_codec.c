@@ -257,6 +257,13 @@ JNIEXPORT jint JNICALL kj_codecctx_send_frame(JNIEnv *env,jclass cls,jlong ctx_t
     kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,ctx_token,KJ_KIND_CODEC_CTX);kc_frame*f=NULL;(void)cls;if(!c)return-1;
     if(frame_token){f=(kc_frame*)kj_handle_get(env,frame_token,KJ_KIND_FRAME);if(!f)return-1;}return ffkmp_codecctx_send_frame(c,f);
 }
+JNIEXPORT jint JNICALL kj_codecctx_send_keyframe(JNIEnv *env, jclass cls, jlong ctx_token, jlong frame_token)
+{
+    kc_codec_ctx *c = (kc_codec_ctx *)kj_handle_get(env, ctx_token, KJ_KIND_CODEC_CTX);
+    kc_frame *f = c ? (kc_frame *)kj_handle_get(env, frame_token, KJ_KIND_FRAME) : NULL;
+    (void)cls;
+    return f ? ffkmp_codecctx_send_keyframe(c, f) : -1;
+}
 /* An empty array when the encoder names none. */
 JNIEXPORT jlongArray JNICALL kj_codec_takes(JNIEnv *env, jclass cls, jlong token, jint what)
 {

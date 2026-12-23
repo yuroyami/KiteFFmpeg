@@ -6,7 +6,7 @@ package io.github.yuroyami.kiteffmpeg
  */
 
 /** An open video encoder, with the frame pool it takes its pictures from when it needs one. */
-internal class OpenedVideoEncoder(val context: EncoderContext, val frames: DeviceFrames?)
+internal class OpenedVideoEncoder(val context: EncoderContext, val frames: DeviceFrames?, val name: String)
 
 /** An open audio encoder, with the sample format it was opened for. */
 internal class OpenedAudioEncoder(val context: EncoderContext, val sampleFormat: SampleFormat)
@@ -40,6 +40,7 @@ internal fun MuxerBackend.openVideoEncoder(
             spec.hdr?.contentLight?.let { light -> check0(context.addContentLight(light), "content light side data") }
             // A 10-bit HEVC spec asks for Main10 (#274).
             impliedProfileOption(spec)?.let { (key, value) -> check0(context.setOption(key, value), "encoder profile") }
+            keyframeOption(name)?.let { (key, value) -> check0(context.setOption(key, value), "encoder keyframes") }
             context.setOptions(spec.options)
             deviceFormat?.let { format -> check0(context.useVideoToolboxFrames(format), "encoder hardware frames") }
             hardwareFramesType(name)?.let { type ->
@@ -49,7 +50,7 @@ internal fun MuxerBackend.openVideoEncoder(
                 context.useFrames(pool)
             }
         }
-        return OpenedVideoEncoder(context, frames)
+        return OpenedVideoEncoder(context, frames, name)
     } catch (failure: Throwable) {
         frames?.close()
         throw failure

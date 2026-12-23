@@ -258,6 +258,15 @@ KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
     own->pict_type = type;
     return rc;
 }
+KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame) {
+    if (!ctx || !frame || ctx->codec_type != AVMEDIA_TYPE_VIDEO) return AVERROR(EINVAL);
+    AVFrame *own = (AVFrame *)frame;
+    enum AVPictureType type = own->pict_type;
+    own->pict_type = AV_PICTURE_TYPE_I;
+    int rc = avcodec_send_frame(ctx, own);
+    own->pict_type = type;
+    return rc;
+}
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet) {
     return (ctx && packet) ? avcodec_receive_packet(ctx, packet) : AVERROR(EINVAL);
 }

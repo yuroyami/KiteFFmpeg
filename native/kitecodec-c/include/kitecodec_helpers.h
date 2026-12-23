@@ -474,6 +474,13 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
  */
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
 
+/* ffkmp_codecctx_send_frame for a video frame that the encoder is to write as a keyframe (#441). The
+ * frame's picture type is the request, and the caller's frame gets its own type back. Encoders that
+ * wrap Android's MediaCodec ignore it. A NULL context, a NULL frame or a context that is not video
+ * is refused with AVERROR(EINVAL).
+ */
+KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame);
+
 /* FFmpeg's own answer as it is. A NULL context or output packet is refused.
  */
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet);

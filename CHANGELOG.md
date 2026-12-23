@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   out, such as an image subtitle that an MP4 cannot hold.
 - `VideoEncoderSpec.maxSize` scales the picture of a transcode down to fit (#454). It keeps the shape, makes
   both sides even and never enlarges.
+- `VideoEncoder.encode(frame, keyframe = true)` writes that frame as a keyframe, and `Transcoder.transcode`
+  takes `keyframesAtMicros` for the times in the output that need one, such as the starts of its chapters
+  (#441).
 
 ### Changed
 

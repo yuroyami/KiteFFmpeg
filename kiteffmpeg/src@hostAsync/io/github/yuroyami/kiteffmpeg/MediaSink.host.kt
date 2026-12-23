@@ -216,7 +216,7 @@ public actual class MediaSink internal constructor(
             opened.frames?.close()
             throw failure
         }
-        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.frames)).also {
+        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.name, opened.frames)).also {
             adopt(SinkEncoder(it::finishAtClose, it::free))
         }
     }
@@ -338,7 +338,7 @@ public actual class MediaSink internal constructor(
             throw failure
         }
         AudioEncoder(
-            core = EncoderCore(this, context, stream, isAudio = true),
+            core = EncoderCore(this, context, stream, isAudio = true, encoder),
             frameSize = context.frameSize,
             sampleFormat = opened.sampleFormat,
             // Report what the encoder actually opened with, not what was asked for, because callers

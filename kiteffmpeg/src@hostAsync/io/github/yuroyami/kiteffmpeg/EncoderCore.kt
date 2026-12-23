@@ -13,6 +13,8 @@ internal class EncoderCore(
     /** The output stream this encoder writes. Internal for a setting that must reach it before the header. */
     internal val stream: MuxerStream,
     private val isAudio: Boolean,
+    /** The FFmpeg name of the encoder. */
+    private val encoder: String,
     /** The pool that a VA-API encoder takes its pictures from. The encoder uploads each software frame to it (#218). */
     private val device: DeviceFrames? = null,
 ) {
@@ -117,12 +119,37 @@ internal class EncoderCore(
         get() = if (lastPts == Long.MIN_VALUE) 0
         else rescaleQ(lastPts + stepPastLastPts(), codecTimeBase, Rational.Tb_us)
 
+    /** The output times that a keyframe is still to be put at, in microseconds, first to last (#441). */
+    private val keyframesDue = ArrayDeque<Long>()
+
+    /** Puts a keyframe on the first frame at or after each of [atMicros] on the output timeline. */
+    fun placeKeyframes(atMicros: List<Long>): Unit = synchronized(lock) {
+        keyframesDue += atMicros.sorted()
+    }
+
+    /** Whether the frame that was just stamped is the first one at or after a time that a keyframe is due. */
+    private fun keyframeDue(): Boolean {
+        if (keyframesDue.isEmpty()) return false
+        val at = rescaleQ(lastPts, codecTimeBase, Rational.Tb_us)
+        var due = false
+        while (keyframesDue.isNotEmpty() && keyframesDue.first() <= at) {
+            keyframesDue.removeFirst()
+            due = true
+        }
+        return due
+    }
+
+    /** Refuses a keyframe that this encoder would not write (#441). */
+    fun requireKeyframes() {
+        if (!placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)
+    }
+
     /**
      * Encode one frame, converting its pixel format to the encoder's if needed. Closes [frame].
      * [accepted] marks a frame made of samples that a converter took before the sink's close began,
-     * which that close still writes.
+     * which that close still writes. [keyframe] asks for a keyframe (#441).
      */
-    fun encode(packet: PacketHandle, frame: Frame, accepted: Boolean = false): Unit = synchronized(lock) {
+    fun encode(packet: PacketHandle, frame: Frame, accepted: Boolean = false, keyframe: Boolean = false): Unit = synchronized(lock) {
         try {
             // Every check is inside the ownership scope. This function consumes the frame on every
             // path, and a refusal before the `finally` left open a frame that no caller still
@@ -145,7 +172,7 @@ internal class EncoderCore(
                 restampPts(frame)
                 val prepared = prepared(frame)
                 try {
-                    sendAndDrain(packet, prepared ?: frame)
+                    sendAndDrain(packet, prepared ?: frame, keyframeDue() || keyframe)
                 } finally {
                     prepared?.close()
                 }
@@ -286,9 +313,9 @@ internal class EncoderCore(
         if (isAudio) lastSampleCount.toLong().coerceAtLeast(1) else 1L
 
     /** [pump], which marks this encoder as failed when the codec or the muxer fails. */
-    private fun sendAndDrain(packet: PacketHandle, frame: Frame?) {
+    private fun sendAndDrain(packet: PacketHandle, frame: Frame?, keyframe: Boolean = false) {
         try {
-            pump(packet, frame)
+            pump(packet, frame, keyframe)
         } catch (failure: Throwable) {
             failed = true
             throw failure
@@ -299,9 +326,9 @@ internal class EncoderCore(
      * `avcodec_send_frame` returning EAGAIN means the output queue is full; drain packets and
      * retry the SAME frame. The previous implementation dropped the frame on EAGAIN.
      */
-    private fun pump(packet: PacketHandle, frame: Frame?) {
+    private fun pump(packet: PacketHandle, frame: Frame?, keyframe: Boolean) {
         while (true) {
-            val sendRc = context.send(frame)
+            val sendRc = context.send(frame, keyframe)
             when {
                 sendRc == 0 || sendRc == FFErrors.EOF -> { drain(packet); return }
                 sendRc == FFErrors.EAGAIN -> drain(packet)  // output full → drain, then resend

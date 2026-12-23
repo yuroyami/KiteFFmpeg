@@ -160,6 +160,9 @@ internal external fun ffkmp_codecctx_sample_rate(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_send_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_send_frame(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_send_keyframe(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_send_keyframe(module: JsAny, a0: Int, a1: Int): Int
+
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_send_packet(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_send_packet(module: JsAny, a0: Int, a1: Int): Int
 

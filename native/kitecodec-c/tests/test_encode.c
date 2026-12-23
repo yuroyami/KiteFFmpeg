@@ -1,5 +1,5 @@
-/* Which audio an encoder takes (#450), and the frame rate that a stream is taken to have when a caller
- * names none (#454). */
+/* What an encoder is asked for beside its options: which audio it takes (#450) and a keyframe at a chosen
+ * frame (#441). Also the frame rate that a stream is taken to have when a caller names none (#454). */
 
 #include "harness.h"
 
@@ -8,7 +8,14 @@
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/error.h>
-#include <libavutil/samplefmt.h>
+#include <libavutil/frame.h>
+#include <libavutil/opt.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+#define SIDE 64
+#define FRAMES 60
 
 static int takes(const char *encoder, int what, int64_t *out, int capacity)
 {
@@ -41,6 +48,86 @@ static void case_takes(void)
     kc_case("a NULL codec and an unknown question are refused");
     KC_EQ_INT(ffkmp_codec_takes(NULL, KC_TAKES_SAMPLE_RATES, out, 64), AVERROR(EINVAL));
     KC_EQ_INT(takes("aac", 9, out, 64), AVERROR(EINVAL));
+}
+
+/* An mpeg4 encoder of SIDE x SIDE at 25 frames per second with one keyframe per FRAMES. */
+static kc_codec_ctx *encoder_of(void)
+{
+    const kc_codec *codec = ffkmp_find_encoder_by_name("mpeg4");
+    kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
+    KC_NOT_NULL(c);
+    ffkmp_codecctx_set_video(c, SIDE, SIDE, AV_PIX_FMT_YUV420P, 25, 1, 1, 25, 200000, FRAMES);
+    KC_EQ_INT(ffkmp_codecctx_open(c, codec), 0);
+    return c;
+}
+
+/* A picture that moves a little from frame to frame, so an encoder has no reason for a keyframe. */
+static void paint(AVFrame *frame, int index)
+{
+    KC_EQ_INT(av_frame_make_writable(frame), 0);
+    for (int y = 0; y < SIDE; y++)
+        for (int x = 0; x < SIDE; x++)
+            frame->data[0][y * frame->linesize[0] + x] = (uint8_t)(64 + ((x + y + index) & 63));
+    for (int plane = 1; plane < 3; plane++)
+        for (int y = 0; y < SIDE / 2; y++)
+            memset(frame->data[plane] + y * frame->linesize[plane], 128, SIDE / 2);
+    frame->pts = index;
+}
+
+/* Encodes FRAMES frames, with a keyframe asked for at `forced`. Writes the keyframes found to `keys`. */
+static int encode(kc_codec_ctx *c, int forced, int *keys)
+{
+    AVFrame *frame = av_frame_alloc();
+    kc_packet *packet = ffkmp_packet_alloc();
+    int found = 0;
+
+    KC_NOT_NULL(frame);
+    KC_NOT_NULL(packet);
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->width = frame->height = SIDE;
+    KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+    for (int i = 0; i <= FRAMES; i++) {
+        int rc;
+        if (i < FRAMES) {
+            paint(frame, i);
+            frame->pict_type = AV_PICTURE_TYPE_B;
+        }
+        rc = i == FRAMES ? ffkmp_codecctx_send_frame(c, NULL)
+           : i == forced ? ffkmp_codecctx_send_keyframe(c, frame) : ffkmp_codecctx_send_frame(c, frame);
+        KC_EQ_INT(rc, 0);
+        KC_EQ_INT(frame->pict_type, AV_PICTURE_TYPE_B);
+        for (;;) {
+            rc = ffkmp_codecctx_receive_packet(c, packet);
+            if (rc < 0) break;
+            if (((AVPacket *)packet)->flags & AV_PKT_FLAG_KEY) keys[found++] = (int)((AVPacket *)packet)->pts;
+            av_packet_unref((AVPacket *)packet);
+        }
+    }
+    av_frame_free(&frame);
+    ffkmp_packet_free(packet);
+    return found;
+}
+
+static void case_keyframe(void)
+{
+    int keys[FRAMES];
+    kc_codec_ctx *c;
+
+    kc_case("a keyframe asked for at frame 25 is one, and the frame keeps its own picture type");
+    c = encoder_of();
+    KC_EQ_INT(encode(c, 25, keys), 2);
+    KC_EQ_INT(keys[0], 0);
+    KC_EQ_INT(keys[1], 25);
+    ffkmp_codecctx_free(c);
+
+    kc_case("without the request there is one keyframe");
+    c = encoder_of();
+    KC_EQ_INT(encode(c, -1, keys), 1);
+
+    kc_case("a keyframe without a context or a frame is refused");
+    KC_EQ_INT(ffkmp_codecctx_send_keyframe(NULL, NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_send_keyframe(c, NULL), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
 }
 
 static void case_guess_frame_rate(void)
@@ -76,6 +163,7 @@ int main(void)
     kc_suite_begin("test_encode");
 
     case_takes();
+    case_keyframe();
     case_guess_frame_rate();
 
     return kc_suite_end();

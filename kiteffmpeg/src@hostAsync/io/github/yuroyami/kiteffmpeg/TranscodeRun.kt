@@ -12,6 +12,8 @@ internal suspend fun transcodeHere(
     publish: ((TranscodeProgress) -> Unit)?,
 ) {
     if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
+    // Before the input is opened, so a request that an encoder cannot fill costs nothing.
+    request.spec?.let { requireEncoderAbilities(it, request.keyframesAtMicros.isNotEmpty(), platformHardwareHost()) }
     input.open().use { source ->
         source.corruptData = request.corruptData
         val streams = TranscodeStreams.of(source, request, input.name)
@@ -37,6 +39,7 @@ internal suspend fun transcodeHere(
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
                 TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device).use { outputs ->
+                    outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
                         outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath,

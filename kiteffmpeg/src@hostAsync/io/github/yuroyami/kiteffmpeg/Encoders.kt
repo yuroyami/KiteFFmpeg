@@ -40,17 +40,18 @@ public actual class VideoEncoder internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun encode(frame: Frame, keyframe: Boolean): Unit = encode(frame)
+    public actual fun encode(frame: Frame): Unit = encode(frame, keyframe = false)
 
     @Throws(FFmpegException::class)
-    public actual fun encode(frame: Frame) {
+    public actual fun encode(frame: Frame, keyframe: Boolean) {
         var handed = false
         try {
+            if (keyframe) core.requireKeyframes()
             core.beginPush()
             core.ensureHeaderWritten()
             withPacket { packet ->
                 handed = true
-                core.encode(packet, frame)
+                core.encode(packet, frame, keyframe = keyframe)
             }
         } finally {
             if (!handed) frame.close()

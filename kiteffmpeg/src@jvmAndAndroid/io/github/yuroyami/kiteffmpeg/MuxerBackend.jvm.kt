@@ -145,9 +145,11 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
     override val channels: Int get() = Internals.codecCtxChannels(token)
     override val channelLayoutMask: Long get() = Internals.codecCtxChannelLayout(token)
 
-    override fun send(frame: Frame?): Int =
-        if (frame == null) Internals.codecCtxSendFrame(token, 0L)
-        else frame.locked { Internals.codecCtxSendFrame(token, it) }
+    override fun send(frame: Frame?, keyframe: Boolean): Int = when {
+        frame == null -> Internals.codecCtxSendFrame(token, 0L)
+        keyframe -> frame.locked { Internals.codecCtxSendKeyframe(token, it) }
+        else -> frame.locked { Internals.codecCtxSendFrame(token, it) }
+    }
 
 
     override fun receive(packet: PacketHandle): Int = Internals.codecCtxReceivePacket(token, packet.token)

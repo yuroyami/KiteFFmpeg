@@ -64,6 +64,7 @@ suspend fun transcode(
     corruptData: CorruptData = CorruptData.Skip,
     format: String? = null,
     outputOptions: Map<String, String> = emptyMap(),
+    keyframesAtMicros: List<Long> = emptyList(),
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((TranscodeProgress) -> Unit)? = null,
 )
@@ -89,6 +90,7 @@ suspend fun transcode(
 | `corruptData` | `Skip` | What happens to input that does not decode. See [Damaged input](#damaged-input). |
 | `format` | `null` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
 | `outputOptions` | `emptyMap()` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
+| `keyframesAtMicros` | `emptyList()` | Times in the output that get a keyframe. See [Keyframes where you need them](#keyframes-where-you-need-them). |
 | `dispatcher` | `null` | Where the blocking work runs. `null` means `Dispatchers.IO`. |
 | `onProgress` | `null` | Progress callback, fired periodically during the run, in the caller's own coroutine context. |
 
@@ -136,6 +138,17 @@ Rational(30000, 1001)  // 29.97 fps, exact
 The output video has a constant rate: exactly `frameRate` frames per second. When the input has another rate, or no constant rate at all, frames are dropped or repeated against the input timeline, the way FFmpeg's `fps` filter does. Each output frame shows the latest input frame that starts at or before it, so the duration stays the same. A 60 fps clip encoded at 25 fps keeps its length and loses frames. A 24 fps clip encoded at 60 fps shows each frame two or three times.
 
 The `options` map passes settings that have no typed field to the encoder (`preset`, `crf`, `allow_sw`, and so on). KiteFFmpeg does not check those keys, and they reach the encoder unchanged. A key that sets the same thing as a typed field is refused with an `FFmpegException` that names both, for example `b` beside `bitrateBps` or `pix_fmt` beside `pixelFormat`, because the option would silently win over the field.
+
+### Keyframes where you need them
+
+A player starts a segment, a chapter or a cut without a new encode only at a keyframe. `keyframeIntervalFrames` places them at a steady distance, and `keyframesAtMicros` adds one at each time you name:
+
+```kotlin
+val chapters = MediaSource.open(input).use { it.chapters }
+Transcoder.transcode(input, output, spec = spec, keyframesAtMicros = chapters.map { it.startMicros })
+```
+
+The times count from the start of the output, so a trim does not move them. The keyframe is the first output frame at or after the time. Android's MediaCodec encoders do not take such a request, so the transcode throws `FFmpegError.Unsupported` for them before it writes anything.
 
 ### Decode the input video in hardware
 

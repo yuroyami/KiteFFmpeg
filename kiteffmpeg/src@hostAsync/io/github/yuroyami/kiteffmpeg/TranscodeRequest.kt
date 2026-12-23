@@ -16,6 +16,7 @@ internal class TranscodeRequest(
     val videoDecoding: VideoDecoding,
     val streamIndices: List<Int>? = null,
     val corruptData: CorruptData = CorruptData.Skip,
+    val keyframesAtMicros: List<Long> = emptyList(),
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
@@ -36,6 +37,8 @@ internal class TranscodeRequest(
         require(wantsVideo || wantsAudio || wantsSubtitles) {
             "Nothing to output: no video spec or copy, no audio, no subtitle copy or conversion"
         }
+        require(keyframesAtMicros.isEmpty() || spec != null) { "keyframesAtMicros requires a video encoder spec" }
+        require(keyframesAtMicros.none { it < 0 }) { "keyframesAtMicros are times from the start of the output, so none is negative" }
         if (spec?.maxSize != null && (spec.width != null || spec.height != null)) {
             throw FFmpegException(
                 FFmpegError.InvalidArgument(0, "VideoEncoderSpec.maxSize limits a picture that keeps the size of the source, so width and height must be null."),

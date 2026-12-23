@@ -119,8 +119,8 @@ internal interface EncoderContext {
     /** The channel layout's mask, or 0 when it has none. */
     val channelLayoutMask: Long
 
-    /** Sends [frame], or the end of the input when it is null. [frame] stays the caller's. */
-    fun send(frame: Frame?): Int
+    /** Sends [frame], to be written as a keyframe when [keyframe] says so, or the end of the input when it is null. [frame] stays the caller's. */
+    fun send(frame: Frame?, keyframe: Boolean): Int
 
     /** Fills [packet] with the next packet the encoder has. */
     fun receive(packet: PacketHandle): Int

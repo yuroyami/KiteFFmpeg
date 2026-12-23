@@ -56,6 +56,7 @@ KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet);
 KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_sample_rate(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
+KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame);
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet);
 KC_API int ffkmp_codecctx_set_ch_layout_mask(kc_codec_ctx *c, int64_t mask);
 KC_API int ffkmp_codecctx_set_color(kc_codec_ctx *c, int primaries, int transfer, int matrix, int range, int chroma_location);

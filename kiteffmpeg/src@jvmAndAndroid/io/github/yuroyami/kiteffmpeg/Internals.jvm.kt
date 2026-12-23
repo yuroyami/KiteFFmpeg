@@ -234,6 +234,7 @@ internal object Internals {
     private external fun nativeCodecCtxSetThreads(context: Long, count: Int, frameLevel: Boolean)
     private external fun nativeCodecCtxSetLowDelay(context: Long, enabled: Boolean)
     private external fun nativeCodecCtxSendFrame(context: Long, frame: Long): Int
+    private external fun nativeCodecCtxSendKeyframe(context: Long, frame: Long): Int
     private external fun nativeCodecTakes(codec: Long, what: Int): LongArray
     private external fun nativeStreamGuessFrameRate(stream: Long): Long
     private external fun nativeCodecCtxReceivePacket(context: Long, packet: Long): Int
@@ -662,6 +663,7 @@ internal object Internals {
     internal fun codecCtxSetThreads(context: Long, count: Int, frameLevel: Boolean) = checked { nativeCodecCtxSetThreads(context, count, frameLevel) }
     internal fun codecCtxSetLowDelay(context: Long, enabled: Boolean) = checked { nativeCodecCtxSetLowDelay(context, enabled) }
     internal fun codecCtxSendFrame(context: Long, frame: Long) = checked { nativeCodecCtxSendFrame(context, frame) }
+    internal fun codecCtxSendKeyframe(context: Long, frame: Long) = checked { nativeCodecCtxSendKeyframe(context, frame) }
 
     /** `KC_TAKES_SAMPLE_RATES`, `KC_TAKES_SAMPLE_FORMATS` and `KC_TAKES_CHANNEL_MASKS` of `kitecodec_helpers.h`. */
     internal const val TAKES_SAMPLE_RATES: Int = 0

@@ -21,6 +21,7 @@ import ffmpeg.ffkmp_codecctx_pix_fmt
 import ffmpeg.ffkmp_codecctx_receive_packet
 import ffmpeg.ffkmp_codecctx_sample_rate
 import ffmpeg.ffkmp_codecctx_send_frame
+import ffmpeg.ffkmp_codecctx_send_keyframe
 import ffmpeg.ffkmp_codecctx_set_audio
 import ffmpeg.ffkmp_codecctx_set_ch_layout_mask
 import ffmpeg.ffkmp_codecctx_set_color
@@ -256,9 +257,11 @@ private class NativeEncoderContext(
     override val channels: Int get() = ffkmp_codecctx_channels(context)
     override val channelLayoutMask: Long get() = ffkmp_codecctx_ch_layout_mask(context)
 
-    override fun send(frame: Frame?): Int =
-        if (frame == null) ffkmp_codecctx_send_frame(context, null)
-        else frame.withNative { ffkmp_codecctx_send_frame(context, it) }
+    override fun send(frame: Frame?, keyframe: Boolean): Int = when {
+        frame == null -> ffkmp_codecctx_send_frame(context, null)
+        keyframe -> frame.withNative { ffkmp_codecctx_send_keyframe(context, it) }
+        else -> frame.withNative { ffkmp_codecctx_send_frame(context, it) }
+    }
 
 
     override fun receive(packet: PacketHandle): Int = ffkmp_codecctx_receive_packet(context, packet.pointer)

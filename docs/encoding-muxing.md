@@ -138,6 +138,16 @@ suspend fun encode(sink: MediaSink, frames: Flow<Frame>) {
 
 The encode core is **EAGAIN-correct**: it respects the codec's "I need more input before I can give you output" signal instead of busy-looping or dropping frames. You never see `EAGAIN`; the loop handles it.
 
+### Ask for a keyframe
+
+`encode(frame, keyframe = true)` makes that frame a keyframe, wherever `keyframeIntervalFrames` puts the others. Use it to start a segment, or when a viewer joins a live stream:
+
+```kotlin
+encoder.encode(frame, keyframe = segmentStartsHere)
+```
+
+Android's MediaCodec encoders do not take the request and refuse it with `FFmpegError.Unsupported`. NVENC and AMF get the option that makes such a frame a place to start from (`forced-idr`, `forced_idr`), unless your `options` set it.
+
 ### Timestamps are handled for you
 
 You do not compute output timestamps. The encoder takes each incoming frame's pts (in the frame's own time-base) and rescales it onto the codec time-base. Frames that arrive with no pts at all fall back to a frame counter. Either way the output is **monotonic and zero-based**: the first written frame lands at pts 0 and timestamps only ever increase.
