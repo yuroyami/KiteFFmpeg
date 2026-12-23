@@ -2,13 +2,17 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -101,6 +105,44 @@ class RtspPauseContractTest {
         }
     }
 
+    /**
+     * The server sends nothing while paused, so the seek must not wait for a packet (#411). The next
+     * play then asks for the place.
+     */
+    @Test
+    fun aSeekWhilePausedReturnsAndResumePlaysFromThere() {
+        val server = listenOnLoopback()?.let { RtspTestServer(it, timeoutSeconds = 30, recording = recording) }
+            ?: return println("rtsp pause degraded: cannot listen on the loopback")
+        server.use {
+            withWatchdog { interrupt ->
+                MediaSource.open(server.url, OPEN_OPTIONS, interrupt).use { source ->
+                    val video = source.primaryVideo ?: error("the stream has no video, only ${source.streams.map { it.type }}")
+                    assertEquals(10_000_000, source.durationMicros)
+                    source.openPacketReader(listOf(video)).use { reader ->
+                        assertNotNull(reader.read()).close()
+                        assertTrue(source.pause())
+                        val start = TimeSource.Monotonic.markNow()
+                        reader.seek(5_000_000)
+                        assertTrue(start.elapsedNow() < 3.seconds, "the seek returned after ${start.elapsedNow()}:\n${server.transcript}")
+                        assertTrue(source.resume(), "the pause was in effect")
+                        assertNotNull(reader.read()).use { packet ->
+                            assertTrue(packet.isKeyframe, "the first packet after the seek is no keyframe")
+                            // By its bytes: FFmpeg's MPEG-4 parser gives the first picture after a flush no time.
+                            assertContentEquals(recording.pictures[50], packet.copyBytes(), server.transcript)
+                        }
+                        // A seek while it plays still looks for its keyframe, which the mark must not stop.
+                        reader.seek(7_500_000)
+                        assertNotNull(reader.read()).use { packet ->
+                            assertTrue(packet.isKeyframe)
+                            assertContentEquals(recording.pictures[70], packet.copyBytes(), server.transcript)
+                        }
+                    }
+                    server.silence()
+                }
+            }
+        }
+    }
+
     @Test
     fun aFileAndAByteSourceHaveNoNotionOfPausing() {
         val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)
@@ -169,6 +211,34 @@ class RtspPauseContractTest {
     }
 
     private companion object {
+        /** Ten seconds at ten pictures a second, with a keyframe every second. */
+        val recording: RtspRecording by lazy {
+            val path = contractOutputPath("ts")
+            try {
+                MediaSink.open(path).use { sink ->
+                    val encoder = sink.addVideoEncoder(
+                        VideoEncoderSpec(codec = CodecId("mpeg4"), width = 64, height = 48, frameRate = Rational(10, 1), keyframeIntervalFrames = 10),
+                    )
+                    runBlocking {
+                        encoder.drive(
+                            (0 until 100).asFlow().map { index ->
+                                val pixels = ByteArray(64 * 48 * 3 / 2) { ((it * 31 + index * 17) % 251).toByte() }
+                                Frame.ofVideo(pixels, 64, 48, PixelFormat.Yuv420p, index * 100_000L)
+                            },
+                        )
+                    }
+                }
+                MediaSource.open(path).use { source ->
+                    source.openPacketReader(source.streams).use { reader ->
+                        val pictures = generateSequence { reader.read() }.map { packet -> packet.use { it.copyBytes() } }.toList()
+                        RtspRecording(pictures, framesPerSecond = 10, keyframeInterval = 10)
+                    }
+                }
+            } finally {
+                deleteContractPath(path)
+            }
+        }
+
         /** Half a second of the server's stream. */
         const val PACKETS = 25
 

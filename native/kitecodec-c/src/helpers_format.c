@@ -751,8 +751,10 @@ static int kc_key_shows(AVFormatContext *ctx, const AVStream *st, kc_run *run, i
    without onward the first one ends the look as KC_LOOK_GOOD, and with onward the look goes on for
    a later one, dropping what came before each. The first keyframe that shows after the target ends
    the look as KC_LOOK_LATE, kept in run after *best's pictures, with its place in *late and when it
-   shows in *late_shows. Otherwise the look answers KC_LOOK_ENDED at the end of the input,
-   KC_LOOK_TOO_FAR past KC_SEEK_LOOK_BYTES, or a read's negative AVERROR. */
+   shows in *late_shows. A picture shows no earlier than it decodes, so one that decodes after the
+   target ends the look too: as KC_LOOK_GOOD when there is a *best, else as KC_LOOK_ENDED. Otherwise
+   the look answers KC_LOOK_ENDED at the end of the input, KC_LOOK_TOO_FAR past KC_SEEK_LOOK_BYTES, or
+   a read's negative AVERROR. */
 static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVRational tb, int onward,
                    kc_run *run, int *best, int *late, int64_t *late_shows) {
     *best = -1;
@@ -764,7 +766,12 @@ static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVR
             if (rc < 0) return rc == AVERROR_EOF ? KC_LOOK_ENDED : rc;
         }
         const AVPacket *p = run->packets[i];
-        if (p->stream_index != st->index || !(p->flags & AV_PKT_FLAG_KEY)) continue;
+        if (p->stream_index != st->index) continue;
+        if (!(p->flags & AV_PKT_FLAG_KEY)) {
+            if (p->dts != AV_NOPTS_VALUE && av_compare_ts(p->dts, st->time_base, target, tb) > 0)
+                return *best >= 0 ? KC_LOOK_GOOD : KC_LOOK_ENDED;
+            continue;
+        }
         int64_t shows;
         int rc = kc_key_shows(ctx, st, run, i, &shows);
         if (rc < 0) return rc;
@@ -828,14 +835,59 @@ static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floo
                     : av_seek_frame(ctx, si, aim, AVSEEK_FLAG_BACKWARD);
 }
 
+/* Marks the context of a paused input, in its opaque, which nothing else uses on the contexts of the
+   path opens. The bridge's contexts hold the bridge there, and none of their inputs can pause. */
+static const char kc_paused_mark;
+
+static int kc_is_paused(const AVFormatContext *ctx) {
+    return ctx->opaque == &kc_paused_mark;
+}
+
+static void kc_mark_paused(AVFormatContext *ctx, int paused) {
+    if (ctx->flags & AVFMT_FLAG_CUSTOM_IO) return;
+    ctx->opaque = paused ? (void *)&kc_paused_mark : NULL;
+}
+
+/* What tells one packet of an input from another. */
+typedef struct kc_packet_id {
+    int stream, size;
+    int64_t pts, dts, pos;
+} kc_packet_id;
+
+/* Whether a seek to aim, in time base tb, landed at the start of what ctx can reach: on the packet
+   that the seek before it, aimed later, landed on too, and which comes after aim. *last is the packet
+   before and becomes this one. The place alone says too little: two aims in one HLS segment land on
+   the same packet, and an earlier segment can still hold the keyframe (#382). */
+static int kc_at_the_start(const AVFormatContext *ctx, const kc_run *run, int64_t aim, AVRational tb,
+                           kc_packet_id *last) {
+    if (!run->count) { last->stream = -1; return 0; }
+    const AVPacket *p = run->packets[0];
+    const kc_packet_id now = { p->stream_index, p->size, p->pts, p->dts, p->pos };
+    int same = now.stream == last->stream && now.size == last->size && now.pts == last->pts &&
+               now.dts == last->dts && now.pos == last->pos;
+    *last = now;
+    return same && p->dts != AV_NOPTS_VALUE &&
+           av_compare_ts(p->dts, ctx->streams[p->stream_index]->time_base, aim, tb) > 0;
+}
+
 /* The backward keyframe seek both entry points share. target and floor are in stream si's time
    base, or AV_TIME_BASE when si is -1.
 
    The first look takes the first keyframe it meets when that one shows in time: FFmpeg chose it as
-   the last one that decodes before the target, so no later keyframe shows in time either. A look
-   after the seek aimed earlier reads on to the first keyframe that shows late and keeps the last
-   one before it, so a byte-position seek, which cannot aim at a keyframe, still lands on the right
-   one. */
+   the last one that decodes before the target, so no later keyframe shows in time either. FFmpeg's
+   HLS reader chooses a segment instead, which can hold several keyframes, so there the first look
+   reads on as the later ones do (#366). A look after the seek aimed earlier reads on to the first
+   keyframe that shows late and keeps the last one before it, so a byte-position seek, which cannot
+   aim at a keyframe, still lands on the right one.
+
+   When no keyframe shows in time, a try that met the first keyframe of all has the answer, and what
+   it read stays for the reader (#382). That is a keyframe that shows where the stream starts, a
+   segment of HLS chosen for a time at or before the start, or a landing that kc_at_the_start knows.
+   A time at the start is not enough elsewhere, because the first keyframe can decode before it.
+
+   A paused input sends nothing, so a look would wait for ever. The seek is FFmpeg's own there: its
+   RTSP reader asks the server for the place at the next play, and the server picks the keyframe
+   (#411). */
 static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
     kc_tiles_follow(ctx);
     kc_held_drop(ctx);
@@ -843,6 +895,7 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
     if (rc < 0) return rc;
     int ref = si >= 0 ? si : av_find_default_stream_index(ctx);
     if (ref < 0 || (unsigned)ref >= ctx->nb_streams) return rc;
+    if (kc_is_paused(ctx)) return rc;
     AVStream *st = ctx->streams[ref];
     /* Only pictures reorder, a cover picture is not a stream of them, and a stream the reader has
        turned off delivers nothing to look at. */
@@ -852,11 +905,14 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
     const kc_seek_args seek = { si, windowed, flags, floor, target };
     int64_t aim = target;
     int64_t step = 0;
+    const int64_t starts = st->start_time;
+    const int by_segment = !strcmp(ctx->iformat->name, "hls");
+    kc_packet_id landed = { .stream = -1 };
     for (int tries = 1;; tries++) {
         kc_run run = { 0 };
         int best = -1, late = -1;
         int64_t shows = AV_NOPTS_VALUE;
-        int looked = kc_look(ctx, st, target, tb, tries > 1, &run, &best, &late, &shows);
+        int looked = kc_look(ctx, st, target, tb, tries > 1 || by_segment, &run, &best, &late, &shows);
         if (looked == AVERROR_INVALIDDATA) {
             /* A damaged stretch before the next keyframe. The seek stands where it last landed, and
                the reads after it meet the damage, which their caller decides about (#328). */
@@ -873,7 +929,13 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
             kc_run_free(&run);
             return kc_seek_once(ctx, si, windowed, floor, aim, flags);
         }
-        if (tries == KC_SEEK_TRIES || aim <= floor) return kc_held_put(ctx, &run, &seek);
+        int at_the_start = kc_at_the_start(ctx, &run, aim, tb, &landed);
+        if (starts != AV_NOPTS_VALUE) {
+            at_the_start |= looked == KC_LOOK_LATE && shows <= starts;
+            at_the_start |= by_segment && av_compare_ts(aim, tb, starts, st->time_base) <= 0;
+        }
+        if (tries == KC_SEEK_TRIES || aim <= floor || at_the_start)
+            return kc_held_put(ctx, &run, &seek);
         /* Nothing in time: aim before the keyframe that showed late, by its reorder delay or by how
            late it showed, whichever is more, and four times as far as the last try after that. With
            no keyframe before the end of the input, the first step is half a second. */
@@ -929,11 +991,17 @@ static int kc_pause_answer(int rc) {
 }
 
 KC_API int ffkmp_fmt_read_pause(AVFormatContext *ctx) {
-    return ctx ? kc_pause_answer(av_read_pause(ctx)) : AVERROR(EINVAL);
+    if (!ctx) return AVERROR(EINVAL);
+    int rc = kc_pause_answer(av_read_pause(ctx));
+    if (rc == 1) kc_mark_paused(ctx, 1);
+    return rc;
 }
 
 KC_API int ffkmp_fmt_read_play(AVFormatContext *ctx) {
-    return ctx ? kc_pause_answer(av_read_play(ctx)) : AVERROR(EINVAL);
+    if (!ctx) return AVERROR(EINVAL);
+    int rc = kc_pause_answer(av_read_play(ctx));
+    if (rc == 1) kc_mark_paused(ctx, 0);
+    return rc;
 }
 
 /* FFmpeg keeps other event bits beside the metadata one, a stream's "new packets" among them, so

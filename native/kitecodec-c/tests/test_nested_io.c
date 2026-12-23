@@ -28,9 +28,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/aes.h>
 #include <libavutil/base64.h>
+#include <libavutil/frame.h>
 #include <libavutil/log.h>
 #include <stdarg.h>
 
@@ -89,6 +91,7 @@ typedef struct {
     const unsigned char *bytes;
     int64_t size;
     int64_t position;
+    int moves;                  /* how often FFmpeg moved it */
 } cursor;
 
 static int cursor_read(void *opaque, unsigned char *buf, int len)
@@ -110,6 +113,7 @@ static int64_t cursor_seek(void *opaque, int64_t offset, int whence)
     int64_t target = whence == SEEK_SET ? offset : whence == SEEK_CUR ? c->position + offset : c->size + offset;
     if (target < 0 || target > c->size) return KC_IO_ERR;
     c->position = target;
+    c->moves++;
     return target;
 }
 
@@ -313,7 +317,7 @@ static int open_playlist(kc_fmt_ctx **ctx, cursor *top, const char *playlist, co
 static void case_the_plain_open_still_works(void)
 {
     unsigned char *wav = make_wav();
-    cursor top = { wav, KC_WAV_BYTES, 0 };
+    cursor top = { wav, KC_WAV_BYTES, 0, 0 };
     kc_fmt_ctx *ctx = NULL;
 
     kc_case("with no url, MIME type or opener, the open reads a WAV as before");
@@ -328,7 +332,7 @@ static void case_the_plain_open_still_works(void)
 static void case_the_url_names_the_input(void)
 {
     unsigned char *wav = make_wav();
-    cursor top = { wav, KC_WAV_BYTES, 0 };
+    cursor top = { wav, KC_WAV_BYTES, 0, 0 };
     kc_fmt_ctx *ctx = NULL;
 
     kc_case("the url becomes the input's name, and nothing opens it");
@@ -346,7 +350,7 @@ static void case_callers_cannot_set_trust_io_open(void)
     static const char *const keys[] = { "trust_io_open" };
     static const char *const values[] = { "1" };
     unsigned char *wav = make_wav();
-    cursor top = { wav, KC_WAV_BYTES, 0 };
+    cursor top = { wav, KC_WAV_BYTES, 0, 0 };
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)0x1;
 
     kc_case("a caller's trust_io_open option is refused on the byte-source and the path open");
@@ -1346,7 +1350,7 @@ static void case_a_playlist_that_cannot_seek_still_seeks_to_a_segment(void)
     snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXT-X-ENDLIST\n");
     network net = { .resources = resources, .count = KC_VOD_SEGMENTS, .forward_only = 1 };
     kc_io_opener opener = opener_for(&net);
-    cursor top = { (const unsigned char *)playlist, (int64_t)strlen(playlist), 0 };
+    cursor top = { (const unsigned char *)playlist, (int64_t)strlen(playlist), 0, 0 };
     kc_fmt_ctx *ctx = NULL;
     int64_t landed;
 
@@ -1369,6 +1373,234 @@ static void case_a_playlist_that_cannot_seek_still_seeks_to_a_segment(void)
     for (int i = 0; i < KC_VOD_SEGMENTS; i++) free(pieces[i]);
 }
 
+/* ---- A film: a picture and a sound, in segments that hold several keyframes ---- */
+
+#define KC_FILM_RATE 10
+#define KC_FILM_SECONDS 8
+#define KC_FILM_FRAMES (KC_FILM_RATE * KC_FILM_SECONDS)
+#define KC_FILM_SEGMENTS 2
+/* The sound starts this much before the first picture, as most encoders write it. */
+#define KC_FILM_LEAD_US 23000
+
+typedef struct {
+    unsigned char *pieces[KC_FILM_SEGMENTS];
+    int sizes[KC_FILM_SEGMENTS];
+} film;
+
+/* Eight seconds of MPEG-4 part 2 pictures with a keyframe every second, as packets. */
+static void encode_pictures(AVPacket **pictures, AVCodecParameters *into)
+{
+    const AVCodec *codec = avcodec_find_encoder(AV_CODEC_ID_MPEG4);
+    KC_NOT_NULL(codec);
+    AVCodecContext *enc = avcodec_alloc_context3(codec);
+    AVFrame *frame = av_frame_alloc();
+    KC_NOT_NULL(enc);
+    KC_NOT_NULL(frame);
+    enc->width = 480;
+    enc->height = 360;
+    enc->pix_fmt = AV_PIX_FMT_YUV420P;
+    enc->time_base = (AVRational){ 1, KC_FILM_RATE };
+    enc->framerate = (AVRational){ KC_FILM_RATE, 1 };
+    enc->gop_size = KC_FILM_RATE;
+    /* Large pictures, so that one alone is more than FFmpeg's buffer holds. */
+    enc->flags |= AV_CODEC_FLAG_QSCALE;
+    enc->global_quality = 2 * FF_QP2LAMBDA;
+    KC_EQ_INT(avcodec_open2(enc, codec, NULL), 0);
+    KC_CHECK(avcodec_parameters_from_context(into, enc) >= 0);
+    frame->format = enc->pix_fmt;
+    frame->width = enc->width;
+    frame->height = enc->height;
+    KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+    for (int i = 0, got = 0; got < KC_FILM_FRAMES; i++) {
+        if (i < KC_FILM_FRAMES) {
+            KC_EQ_INT(av_frame_make_writable(frame), 0);
+            for (int y = 0; y < frame->height; y++)
+                for (int x = 0; x < frame->width; x++)
+                    frame->data[0][y * frame->linesize[0] + x] = (uint8_t)((x * 7919 + y * 104729 + i * 31) >> 3);
+            for (int p = 1; p < 3; p++)
+                for (int y = 0; y < frame->height / 2; y++)
+                    memset(frame->data[p] + y * frame->linesize[p], 128, (size_t)frame->width / 2);
+            frame->pts = i;
+        }
+        KC_EQ_INT(avcodec_send_frame(enc, i < KC_FILM_FRAMES ? frame : NULL), 0);
+        while (got < KC_FILM_FRAMES) {
+            pictures[got] = av_packet_alloc();
+            KC_NOT_NULL(pictures[got]);
+            if (avcodec_receive_packet(enc, pictures[got]) < 0) { av_packet_free(&pictures[got]); break; }
+            got++;
+        }
+        if (i >= KC_FILM_FRAMES) break;
+    }
+    av_frame_free(&frame);
+    avcodec_free_context(&enc);
+}
+
+/* The pictures [from, to) with the sound that plays beside them, as one MPEG-TS file. */
+static unsigned char *mux_film(AVPacket **pictures, const AVCodecParameters *video, int from, int to, int *size)
+{
+    AVFormatContext *out = NULL;
+    unsigned char *bytes = NULL, *copy;
+    AVPacket *packet = av_packet_alloc();
+    KC_NOT_NULL(packet);
+    KC_CHECK(avformat_alloc_output_context2(&out, NULL, "mpegts", NULL) >= 0);
+    AVStream *picture = avformat_new_stream(out, NULL);
+    AVStream *sound = avformat_new_stream(out, NULL);
+    KC_NOT_NULL(picture);
+    KC_NOT_NULL(sound);
+    KC_CHECK(avcodec_parameters_copy(picture->codecpar, video) >= 0);
+    picture->codecpar->codec_tag = 0;
+    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    sound->codecpar->codec_id = AV_CODEC_ID_MP3;
+    sound->codecpar->sample_rate = 44100;
+    sound->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+    KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
+    KC_CHECK(avformat_write_header(out, NULL) >= 0);
+    int audio = (int)av_rescale_rnd(from, 44100, 1152 * KC_FILM_RATE, AV_ROUND_UP);
+    for (int i = from; i < to; i++) {
+        int64_t shows = KC_FILM_LEAD_US + i * 1000000LL / KC_FILM_RATE;
+        for (; audio * 1152LL * 1000000 / 44100 < shows; audio++) {
+            KC_EQ_INT(av_new_packet(packet, KC_MP3_FRAME_BYTES), 0);
+            memset(packet->data, 0, KC_MP3_FRAME_BYTES);
+            packet->data[0] = 0xFF;
+            packet->data[1] = 0xFB;
+            packet->data[2] = 0x90;
+            packet->pts = packet->dts = av_rescale_q(audio * 1152LL, (AVRational){ 1, 44100 }, sound->time_base);
+            packet->flags = AV_PKT_FLAG_KEY;
+            packet->stream_index = sound->index;
+            KC_CHECK(av_write_frame(out, packet) >= 0);
+            av_packet_unref(packet);
+        }
+        KC_EQ_INT(av_packet_ref(packet, pictures[i]), 0);
+        packet->pts = packet->dts = av_rescale_q(shows, AV_TIME_BASE_Q, picture->time_base);
+        packet->stream_index = picture->index;
+        KC_CHECK(av_write_frame(out, packet) >= 0);
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(av_write_trailer(out), 0);
+    *size = avio_close_dyn_buf(out->pb, &bytes);
+    out->pb = NULL;
+    copy = malloc((size_t)*size);
+    KC_NOT_NULL(copy);
+    memcpy(copy, bytes, (size_t)*size);
+    av_free(bytes);
+    av_packet_free(&packet);
+    avformat_free_context(out);
+    return copy;
+}
+
+/* The film in as many files of the same length as count says. */
+static void make_film(unsigned char **pieces, int *sizes, int count)
+{
+    AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
+    AVCodecParameters *video = avcodec_parameters_alloc();
+    KC_NOT_NULL(video);
+    encode_pictures(pictures, video);
+    for (int i = 0; i < count; i++) {
+        pieces[i] = mux_film(pictures, video, i * KC_FILM_FRAMES / count, (i + 1) * KC_FILM_FRAMES / count, &sizes[i]);
+    }
+    for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
+    avcodec_parameters_free(&video);
+}
+
+/* Where the next picture of ctx shows, in microseconds from the start, or a negative answer. */
+static int64_t next_picture_time(kc_fmt_ctx *ctx, int *is_key)
+{
+    AVPacket *packet = av_packet_alloc();
+    int64_t at;
+    KC_NOT_NULL(packet);
+    for (;;) {
+        at = ffkmp_fmt_read_frame(ctx, packet);
+        if (at < 0) break;
+        AVStream *st = ctx->streams[packet->stream_index];
+        if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            at = av_rescale_q(packet->pts, st->time_base, AV_TIME_BASE_Q) - ctx->start_time;
+            *is_key = (packet->flags & AV_PKT_FLAG_KEY) != 0;
+            break;
+        }
+        av_packet_unref(packet);
+    }
+    av_packet_free(&packet);
+    return at;
+}
+
+/* FFmpeg's HLS reader starts a seek at the segment that holds the target, whatever keyframes it holds
+   (#366), and a seek to the start of a film whose sound comes first has no keyframe in time (#382).
+   Each has to answer from one request. */
+static void case_a_seek_lands_on_the_last_keyframe_of_its_segment_with_one_request(void)
+{
+    film film;
+    char urls[KC_FILM_SEGMENTS][64];
+    resource resources[KC_FILM_SEGMENTS];
+    char playlist[512];
+    int at = snprintf(playlist, sizeof(playlist),
+                      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+    make_film(film.pieces, film.sizes, KC_FILM_SEGMENTS);
+    for (int i = 0; i < KC_FILM_SEGMENTS; i++) {
+        snprintf(urls[i], sizeof(urls[i]), KC_BASE "%d.ts", i);
+        resources[i] = (resource){ urls[i], film.pieces[i], film.sizes[i] };
+        at += snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXTINF:4.0,\n%d.ts\n", i);
+    }
+    snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXT-X-ENDLIST\n");
+    network net = { .resources = resources, .count = KC_FILM_SEGMENTS };
+    kc_io_opener opener = opener_for(&net);
+    cursor top = { (const unsigned char *)playlist, (int64_t)strlen(playlist), 0, 0 };
+    kc_fmt_ctx *ctx = NULL;
+
+    kc_case("a seek in HLS lands on the last keyframe that shows in time, and asks for one segment");
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, KC_BASE "index.m3u8", NULL,
+                                       NULL, &opener, NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    /* The middle of each second, from the last one down, and then the start. */
+    for (int second = KC_FILM_SECONDS - 1; second >= -1; second--) {
+        int64_t target = second < 0 ? 0 : second * 1000000LL + KC_FILM_LEAD_US + 550000;
+        int64_t wanted = KC_FILM_LEAD_US + FFMAX(second, 0) * 1000000LL;
+        int is_key = 0;
+        net.asked_count = 0;
+        KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, ctx->start_time + target), 0);
+        int requests = net.asked_count;
+        int64_t landed = next_picture_time(ctx, &is_key);
+        KC_CHECKF(is_key && llabs(landed - wanted) < 2000, "a seek to %lld us landed at %lld us, not on the keyframe at %lld us",
+                  (long long)target, (long long)landed, (long long)wanted);
+        KC_CHECKF(requests == 1, "a seek to %lld us asked %d times", (long long)target, requests);
+    }
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    for (int i = 0; i < KC_FILM_SEGMENTS; i++) free(film.pieces[i]);
+}
+
+/* The same film in one MPEG-TS file: the checked seek to its start moves the source as often as
+   FFmpeg's own seek does, and lands on the first keyframe (#382). */
+static void case_a_seek_to_the_start_of_mpegts_moves_the_source_as_one_seek_does(void)
+{
+    unsigned char *piece;
+    int size, is_key = 0, plain;
+    kc_fmt_ctx *ctx = NULL;
+    make_film(&piece, &size, 1);
+    cursor top = { piece, size, 0, 0 };
+
+    kc_case("a seek to the start of an MPEG-TS byte source whose sound comes first is one seek");
+    KC_EQ_INT(ffkmp_fmt_open_input_io2(&ctx, &top, cursor_read, cursor_seek, NULL, top.size, NULL, NULL, NULL, NULL,
+                                       NULL, NULL, 0, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    /* Each one starts from the middle, where the first bytes are out of FFmpeg's buffer. */
+    KC_CHECK(av_seek_frame(ctx, -1, ctx->start_time + 5000000, AVSEEK_FLAG_BACKWARD) >= 0);
+    KC_CHECK(next_picture_time(ctx, &is_key) >= 0);
+    top.moves = 0;
+    KC_CHECK(av_seek_frame(ctx, -1, ctx->start_time, AVSEEK_FLAG_BACKWARD) >= 0);
+    KC_CHECK(next_picture_time(ctx, &is_key) >= 0);
+    plain = top.moves;
+    KC_CHECK(av_seek_frame(ctx, -1, ctx->start_time + 5000000, AVSEEK_FLAG_BACKWARD) >= 0);
+    KC_CHECK(next_picture_time(ctx, &is_key) >= 0);
+    top.moves = 0;
+    KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, ctx->start_time), 0);
+    kc_detail("%d bytes; FFmpeg's seek moved the source %d times, the checked one %d times", size, plain, top.moves);
+    KC_CHECKF(top.moves <= plain, "the seek moved the source %d times, FFmpeg's own %d times", top.moves, plain);
+    KC_CHECK(llabs(next_picture_time(ctx, &is_key) - KC_FILM_LEAD_US) < 2000);
+    KC_EQ_INT(is_key, 1);
+    ffkmp_fmt_close_input_io(&ctx);
+    free(piece);
+}
+
 int main(void)
 
 {
@@ -1379,6 +1611,7 @@ int main(void)
     case_callers_cannot_set_trust_io_open();
     case_an_incomplete_opener_is_refused();
     case_the_aes128_reader_checks_the_final_padding();
+    case_a_seek_to_the_start_of_mpegts_moves_the_source_as_one_seek_does();
 
     if (!ffkmp_fmt_nested_io_available()) {
         kc_note("the linked FFmpeg lacks the trust_io_open patch, so the HLS cases did not run");
@@ -1409,6 +1642,7 @@ int main(void)
     case_a_failed_location_fails_that_address();
     case_a_rendition_the_reads_leave_stops_downloading();
     case_a_playlist_that_cannot_seek_still_seeks_to_a_segment();
+    case_a_seek_lands_on_the_last_keyframe_of_its_segment_with_one_request();
 
     if (!linked_tree_carries(KC_VARIABLES_PATCH)) {
         kc_note("the linked FFmpeg's tree lacks %s, so the variable cases did not run", KC_VARIABLES_PATCH);

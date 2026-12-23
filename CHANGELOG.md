@@ -212,6 +212,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again keeps its language, title, disposition and field order.
 - `StreamInfo.title` answers the title of an MP4 or MOV track, and a copy into Matroska keeps it for every
   other program (#430). FFmpeg reads it back under the key `name`, which `metadata` still holds.
+- A seek in HLS lands on the last keyframe that shows at or before the target (#366). It landed on the
+  first keyframe of the segment, so `extractFrame` and every exact seek decoded up to a whole segment
+  too much.
+- A seek to the start of an input whose sound begins before its picture reads once (#382). It tried 12
+  times, which for HLS were 12 requests for the first segment.
+- A seek on a paused RTSP recording returns at once, and `resume()` plays from the new place (#411). It
+  waited for packets that a paused server does not send.
 - A stop reaches a byte source that waits (#380, #381). `MediaSource.interrupt`, an `OpenInterrupt` and a
   cancelled `Transcoder.transcode` now call `MediaByteSource.cancelRead`, which only
   `MediaSource.cancelRead` did, and each of them calls the new `MediaByteOpener.cancelOpen` when FFmpeg

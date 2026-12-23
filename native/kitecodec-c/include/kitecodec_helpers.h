@@ -1189,8 +1189,10 @@ KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
  * Landing. A backward seek to the last keyframe that shows at or before micros, in
  * stream_index or, for -1, FFmpeg's default stream, when that is a video stream that is on.
  * FFmpeg finds the keyframe by when it decodes, so the seek reads on to it and aims earlier
- * when it shows too late; ffkmp_fmt_read_frame hands out what it read first (#155). A seek the
- * format cannot make answers KC_SEEK_REFUSED.
+ * when it shows too late; ffkmp_fmt_read_frame hands out what it read first (#155). In HLS, where
+ * FFmpeg finds only the segment, it reads on to the last keyframe in time (#366). While the input is
+ * paused it reads nothing, and FFmpeg asks for the place at the next play (#411). A seek the format
+ * cannot make answers KC_SEEK_REFUSED.
  */
 KC_API int  ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 

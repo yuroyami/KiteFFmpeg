@@ -127,6 +127,31 @@ class HlsByteSourceContractTest {
         assertEquals(opener.opened, opener.closed, "every nested source must be closed once")
     }
 
+    /**
+     * FFmpeg starts a seek at the segment that holds the target, and the promise is the last keyframe in
+     * it that shows in time, from one request (#366, #382).
+     */
+    @Test
+    fun aSeekLandsOnTheLastKeyframeOfItsSegmentWithOneRequest() {
+        val opener = RecordingOpener(mapOf(SEGMENT_URL to offsetSegment("0", 120), "$BASE_URL/seg1.ts" to offsetSegment("4", 120)))
+        val media = openPlaylist(opener, playlist = TWO_FILM_SEGMENTS) ?: return
+        media.use {
+            media.openPacketReader(media.streams).use { reader ->
+                for (micros in listOf(7_500_000L, 6_200_000L, 4_000_000L, 3_500_000L, 2_500_000L, 1_000_000L, 0L)) {
+                    opener.asked.clear()
+                    reader.seek(micros)
+                    val requests = opener.asked.toList()
+                    val landed = assertNotNull(reader.read()).use { packet ->
+                        assertTrue(packet.isKeyframe, "a seek to $micros landed on no keyframe")
+                        packet.ptsMicros!! - media.startTimeMicros
+                    }
+                    assertEquals(micros / 1_000_000 * 1_000_000, landed, "a seek to $micros")
+                    assertEquals(1, requests.size, "a seek to $micros asked for $requests")
+                }
+            }
+        }
+    }
+
     /** FFmpeg goes on with the next segment, so what the opener threw explains no later error (#392). */
     @Test
     fun aSkippedSegmentIsNotTheCauseOfALaterError() {
@@ -634,6 +659,20 @@ class HlsByteSourceContractTest {
             s0.vtt
             #EXTINF:2.0,
             s1.vtt
+            #EXT-X-ENDLIST
+        """.trimIndent() + "\n"
+
+        /** Two segments of four seconds, `seg0.ts` and `seg1.ts`. */
+        val TWO_FILM_SEGMENTS = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:0
+            #EXT-X-PLAYLIST-TYPE:VOD
+            #EXTINF:4.0,
+            seg0.ts
+            #EXTINF:4.0,
+            seg1.ts
             #EXT-X-ENDLIST
         """.trimIndent() + "\n"
 

@@ -38,16 +38,25 @@ internal interface LoopbackConnection : AutoCloseable {
 internal expect fun listenOnLoopback(): LoopbackListener?
 
 /**
+ * An MPEG-4 part 2 recording that [RtspTestServer] serves: one packet for each picture, in the order
+ * they show, at [framesPerSecond], with a keyframe first and every [keyframeInterval] pictures.
+ */
+internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond: Int, val keyframeInterval: Int)
+
+/**
  * A small RTSP server on the loopback that holds one session the way a camera does (#136). It
  * describes one PCMU audio stream, delivers it interleaved over the RTSP connection once played,
  * and announces a session timeout of [timeoutSeconds]. A session that hears no request for longer
  * than that really ends: the server stops its media and answers 454 Session Not Found to anything
  * that names it afterwards, which is what a client that paused and then fell silent meets.
  *
+ * With a [recording] it describes that instead, with its length, and a PLAY that names a time starts
+ * at the last keyframe at or before it (#411).
+ *
  * The server runs on a thread of its own and serves the first connection only.
  */
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-internal class RtspTestServer(private val listener: LoopbackListener, private val timeoutSeconds: Int) : AutoCloseable {
+internal class RtspTestServer(private val listener: LoopbackListener, private val timeoutSeconds: Int, private val recording: RtspRecording? = null) : AutoCloseable {
     /** The address a client opens. */
     val url: String = "rtsp://127.0.0.1:${listener.port}/live"
 
@@ -108,6 +117,7 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
         private var nextPacket = TimeSource.Monotonic.markNow()
         private var sequence = 0
         private var timestamp = 0
+        private var picture = 0
 
         fun run() {
             val buffer = ByteArray(4096)
@@ -122,7 +132,7 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
                     }
                 }
                 expireWhenSilent()
-                if (playing && nextPacket.hasPassedNow() && !send(packet())) return
+                if (playing && nextPacket.hasPassedNow() && !send(if (recording == null) packet() else picture(recording))) return
             }
         }
 
@@ -150,8 +160,12 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
                     reply(cseq, "200 OK", listOf("Public: OPTIONS, DESCRIBE, SETUP, PLAY, PAUSE, GET_PARAMETER, TEARDOWN"))
                 }
                 "DESCRIBE" -> {
-                    val sdp = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=KiteFFmpeg\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n" +
+                    val sdp = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=KiteFFmpeg\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n" + if (recording == null) {
                         "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:track0\r\n"
+                    } else {
+                        "a=range:npt=0-${recording.pictures.size / recording.framesPerSecond}\r\n" +
+                            "m=video 0 RTP/AVP 96\r\na=rtpmap:96 MP4V-ES/90000\r\na=control:track0\r\n"
+                    }
                     reply(cseq, "200 OK", listOf("Content-Base: $url/", "Content-Type: application/sdp"), sdp)
                 }
                 "SETUP" -> {
@@ -163,7 +177,12 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
                     plays.incrementAndGet()
                     playing = true
                     nextPacket = TimeSource.Monotonic.markNow()
-                    reply(cseq, "200 OK", listOf(session))
+                    val from = request.headers["range"]?.substringAfter("npt=")?.substringBefore('-')?.toDoubleOrNull()
+                    if (recording == null || from == null) return reply(cseq, "200 OK", listOf(session))
+                    note("the play starts at $from")
+                    picture = (from * recording.framesPerSecond).toInt() / recording.keyframeInterval * recording.keyframeInterval
+                    val seconds = picture / recording.framesPerSecond
+                    reply(cseq, "200 OK", listOf(session, "Range: npt=$seconds.000-"))
                 }
                 "PAUSE" -> {
                     pauses.incrementAndGet()
@@ -210,6 +229,32 @@ internal class RtspTestServer(private val listener: LoopbackListener, private va
             timestamp += payload
             nextPacket += 20.milliseconds
             return rtp
+        }
+
+        /** The next picture of [recording] as RTP packets framed for channel 0, or nothing after the last. */
+        private fun picture(recording: RtspRecording): ByteArray {
+            val bytes = recording.pictures.getOrNull(picture) ?: return ByteArray(0).also { playing = false }
+            val time = 90_000 + picture * (90_000 / recording.framesPerSecond)
+            picture++
+            nextPacket += 20.milliseconds
+            val out = ArrayList<Byte>()
+            for (at in bytes.indices step 1000) {
+                val part = bytes.copyOfRange(at, minOf(at + 1000, bytes.size))
+                val length = 12 + part.size
+                val head = ByteArray(16)
+                head[0] = '$'.code.toByte()
+                head[2] = (length shr 8).toByte(); head[3] = length.toByte()
+                head[4] = 0x80.toByte()
+                // The marker bit says that the picture is complete.
+                head[5] = (if (at + part.size == bytes.size) 0x80 or 96 else 96).toByte()
+                head[6] = (sequence shr 8).toByte(); head[7] = sequence.toByte()
+                for (index in 0 until 4) head[8 + index] = (time shr (24 - 8 * index)).toByte()
+                for (index in 0 until 4) head[12 + index] = (0x4B495445 shr (24 - 8 * index)).toByte()
+                sequence = (sequence + 1) and 0xFFFF
+                head.forEach(out::add)
+                part.forEach(out::add)
+            }
+            return out.toByteArray()
         }
 
         private fun send(bytes: ByteArray): Boolean {

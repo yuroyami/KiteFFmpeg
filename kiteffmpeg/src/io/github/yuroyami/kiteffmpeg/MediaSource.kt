@@ -239,7 +239,8 @@ public expect class MediaSource : AutoCloseable {
      * is not a cover picture, or the first keyframe when [micros] comes before it. FFmpeg finds a
      * keyframe by when it decodes, which with B-frames is earlier than when it shows, and MPEG-TS
      * finds one by searching byte positions, so the seek reads on to the keyframe it landed on and
-     * aims earlier when that one shows too late. What it read is handed to the reads after it, so a
+     * aims earlier when that one shows too late. In HLS, FFmpeg finds the segment and no keyframe, so
+     * the seek reads that segment up to [micros]. What it read is handed to the reads after it, so a
      * seek FFmpeg landed right costs no more than before. Keyframes more than 32 MB of input apart
      * are not checked, and the seek then stays where FFmpeg put it. The other streams start where
      * the container puts them beside that keyframe, which can be a little before it.
@@ -359,7 +360,8 @@ public expect class MediaSource : AutoCloseable {
      * then. An rtmp:// input sends its pause command again on each call. [resume] lifts the pause.
      *
      * A read while paused waits for packets the server is no longer sending, so stop reading
-     * first. Like a read or a seek, this must not run concurrently with another call on the
+     * first. A seek while paused returns at once: it only notes the place, and the server starts
+     * from there after [resume]. The server then picks the keyframe. Like a read or a seek, this must not run concurrently with another call on the
      * source or on its [PacketReader].
      *
      * @return true when the source is paused, false when it has no notion of pausing
