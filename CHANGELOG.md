@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: `FilterGraph` and `Resampler` work on `wasmJs`, and `Frame.ofVideo` and `Frame.ofAudio` make a
   frame from bytes there (#349). `FFmpeg.hasFilter` answers what the module carries, such as `bwdif`,
   which deinterlaces. Before, each of them refused. The js target still refuses.
+- Web: `openSubtitleDecoder` decodes text subtitles: SubRip, ASS, SSA, WebVTT and MP4 text (#353).
 
 ### Changed
 
@@ -70,6 +71,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   about 17 ms of CPU time instead of 30, AV1 in 30 ms instead of 47, VP9 in 22 ms instead of 26, and H.264
   in 17 ms instead of 17.5. The decoded pictures are the same to the byte. `kite.wasm` grows from 1.96 MB
   to 2.22 MB gzipped. Every browser that runs Kotlin/Wasm has SIMD.
+- **Breaking, web only:** the fixed-point decoders `aac_fixed`, `mp3` and `mp3adu` are gone from the codec
+  modules (#353), which makes `kite.wasm` 70 KB smaller gzipped. FFmpeg never picked them by itself. A
+  caller that names `DecoderId("mp3")` on the web now gets `DecoderNotFound`: name `mp3float`, or name
+  no decoder.
 
 ### Fixed
 

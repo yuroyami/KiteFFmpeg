@@ -85,7 +85,7 @@ class BuildFFmpegWasmTaskTest {
     private val knownAbsent: Map<String, String> = emptyMap()
 
     /** The decoder that serves a codec of a MustPlay row when its name is not the codec's. */
-    private val decoderFor: Map<String, String> = mapOf("av1" to "libdav1d")
+    private val decoderFor: Map<String, String> = mapOf("av1" to "libdav1d", "mp3" to "mp3float")
 
     /**
      * The web build must serve the format matrix rows it claims, and this pins the REASON rather than
@@ -168,5 +168,14 @@ class BuildFFmpegWasmTaskTest {
     fun theBuildDecodesVp8AndMpeg4() {
         val decoders = args.single { it.startsWith("--enable-decoder=") }.substringAfter("=").split(",").toSet()
         assertTrue("vp8" in decoders && "mpeg4" in decoders, "the web lacks vp8 or mpeg4")
+    }
+
+    /** The text subtitles of Matroska, WebM, HLS and MP4 (#353). */
+    @Test
+    fun theBuildDecodesTextSubtitles() {
+        val decoders = args.single { it.startsWith("--enable-decoder=") }.substringAfter("=").split(",").toSet()
+        listOf("subrip", "srt", "webvtt", "movtext", "ass", "ssa").forEach {
+            assertTrue(it in decoders, "$it missing: its subtitle tracks open and never decode")
+        }
     }
 }

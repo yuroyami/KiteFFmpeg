@@ -240,13 +240,18 @@ open class BuildFFmpegWasmTask : BuildStep() {
          * audio codec and a file using it would fail the same inaudible way.
          *
          * vp8 and mpeg4 (MPEG-4 Part 2) cover older WebM and AVI files, and libdav1d decodes AV1 (#211).
+         *
+         * The fixed-point decoders `aac_fixed`, `mp3` and `mp3adu` stay out (#353). FFmpeg picks the
+         * float ones first, so only a caller who named one would ever get it.
          */
-        const val DECODERS = "h264,hevc,vp9,vp8,mpeg4,aac,aac_latm,aac_fixed,mp3,mp3float,mp3adu,mp3adufloat,flac," +
+        const val DECODERS = "h264,hevc,vp9,vp8,mpeg4,aac,aac_latm,mp3float,mp3adufloat,flac," +
             "opus,vorbis,ac3,eac3," +
             "pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_u8,pcm_s8," +
             "pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw," +
             // Picture subtitles and broadcast captions (#211): Blu-ray, DVB, DVD, DivX and CEA-608.
             "pgssub,dvbsub,dvdsub,xsub,ccaption," +
+            // Text subtitles (#353).
+            "subrip,srt,webvtt,movtext,ass,ssa," +
             "libdav1d"
 
         /**
