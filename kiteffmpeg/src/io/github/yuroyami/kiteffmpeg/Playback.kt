@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.jvm.JvmInline
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 
 /**
@@ -194,19 +195,29 @@ public expect class Packet : AutoCloseable {
 
 /**
  * A kind of side data that a [Packet] can carry beside its payload, as [Packet.sideData] reads it
- * (#260). Each entry is one of FFmpeg's `AV_PKT_DATA_*` types. Further types are added when a
- * caller needs them.
+ * (#260). A value is the number of one of FFmpeg's `AV_PKT_DATA_*` types, so a type without a name here can be
+ * read too. The bytes are FFmpeg's own. For many types they are a C structure and not a format of
+ * a file, and a later FFmpeg can lay it out in another way or give the type another number.
  */
-public enum class PacketSideDataType {
-    /**
-     * The settings of a WebVTT cue, as the text after its times, such as
-     * `align:start position:10% line:10%` (`AV_PKT_DATA_WEBVTT_SETTINGS`). FFmpeg's WebVTT and
-     * Matroska readers put them here rather than in the cue text.
-     */
-    WebVttSettings,
+@JvmInline
+public value class PacketSideDataType(public val avValue: Int) {
+    override fun toString(): String = when (this) {
+        WebVttSettings -> "WebVttSettings"
+        WebVttIdentifier -> "WebVttIdentifier"
+        else -> "PacketSideDataType($avValue)"
+    }
 
-    /** The identifier of a WebVTT cue, the line before its times (`AV_PKT_DATA_WEBVTT_IDENTIFIER`). */
-    WebVttIdentifier,
+    public companion object {
+        /** The identifier of a WebVTT cue, the line before its times (`AV_PKT_DATA_WEBVTT_IDENTIFIER`). */
+        public val WebVttIdentifier: PacketSideDataType = PacketSideDataType(16)
+
+        /**
+         * The settings of a WebVTT cue, as the text after its times, such as
+         * `align:start position:10% line:10%` (`AV_PKT_DATA_WEBVTT_SETTINGS`). FFmpeg's WebVTT and
+         * Matroska readers put them here rather than in the cue text.
+         */
+        public val WebVttSettings: PacketSideDataType = PacketSideDataType(17)
+    }
 }
 
 /**
@@ -235,6 +246,7 @@ internal const val NO_SIDE_DATA: Int = -1
 internal fun sideDataCode(type: PacketSideDataType): Int = when (type) {
     PacketSideDataType.WebVttSettings -> 0
     PacketSideDataType.WebVttIdentifier -> 1
+    else -> TODO("declared, and not built yet")
 }
 
 /** Which way a seek may land relative to the target. */

@@ -24,7 +24,8 @@ package io.github.yuroyami.kiteffmpeg
  * To know before the call which encoders open, ask [FFmpeg.usableEncoders].
  *
  * Every subclass keeps the raw code in [code] (0 for [Internal]), so nothing is lost by the
- * classification; unmapped codes surface as [AvError].
+ * classification; unmapped codes surface as [AvError]. New classes come in minor releases, so a `when` over the
+ * classes needs an `else`, and a code that has no class yet arrives as an [AvError].
  */
 public sealed class FFmpegError(public val code: Int, public val message: String) {
 

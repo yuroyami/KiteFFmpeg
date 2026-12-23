@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.jvm.JvmInline
+
 /**
  * The colour metadata a renderer must honour to draw a frame correctly.
  *
@@ -15,8 +17,7 @@ package io.github.yuroyami.kiteffmpeg
  * What a stream or a frame declares is kept, and what it does not declare is guessed: many containers
  * declare nothing, and [guessFor] gives the conventional interpretation. [matrixSpecified],
  * [primariesSpecified], [transferSpecified] and [rangeSpecified] tell the two apart. A declared number
- * that these types have no name for is not replaced by a guess: its field is `Unspecified` and its flag
- * is true, so a renderer can say that it does not know the colour.
+ * that these types have no name for is kept as it is, so an output can carry it too.
  */
 public class ColorInfo(
     public val matrix: ColorMatrix = ColorMatrix.Unspecified,
@@ -47,23 +48,6 @@ public class ColorInfo(
      */
     public val alphaMode: AlphaMode = AlphaMode.Unspecified,
 ) {
-    /** The constructor before [alphaMode] existed, kept for binary compatibility. */
-    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        matrix: ColorMatrix = ColorMatrix.Unspecified,
-        primaries: ColorPrimaries = ColorPrimaries.Unspecified,
-        transfer: ColorTransfer = ColorTransfer.Unspecified,
-        fullRange: Boolean = false,
-        chromaLocation: ChromaLocation = ChromaLocation.Unspecified,
-        rangeSpecified: Boolean = false,
-        matrixSpecified: Boolean = false,
-        primariesSpecified: Boolean = false,
-        transferSpecified: Boolean = false,
-    ) : this(
-        matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified,
-        transferSpecified, AlphaMode.Unspecified,
-    )
-
     /** True when the transfer function means high dynamic range. */
     public val isHdr: Boolean
         get() = transfer == ColorTransfer.SmpteSt2084 || transfer == ColorTransfer.AribStdB67
@@ -188,20 +172,6 @@ public class ColorInfo(
         transferSpecified: Boolean = this.transferSpecified,
         alphaMode: AlphaMode = this.alphaMode,
     ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified, alphaMode)
-
-    /** The copy before [alphaMode] existed, kept for binary compatibility. It keeps [alphaMode]. */
-    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        matrix: ColorMatrix = this.matrix,
-        primaries: ColorPrimaries = this.primaries,
-        transfer: ColorTransfer = this.transfer,
-        fullRange: Boolean = this.fullRange,
-        chromaLocation: ChromaLocation = this.chromaLocation,
-        rangeSpecified: Boolean = this.rangeSpecified,
-        matrixSpecified: Boolean = this.matrixSpecified,
-        primariesSpecified: Boolean = this.primariesSpecified,
-        transferSpecified: Boolean = this.transferSpecified,
-    ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified, alphaMode)
 }
 
 /** How the alpha plane of a picture relates to its colours. Values match FFmpeg's `AVAlphaMode`. */
@@ -219,92 +189,164 @@ public enum class AlphaMode(public val avValue: Int) {
     }
 }
 
-/** The YCbCr to RGB matrix. Values match FFmpeg's `AVColorSpace`. */
-public enum class ColorMatrix(public val avValue: Int) {
-    Rgb(0),
-    Bt709(1),
-    Unspecified(2),
-    Fcc(4),
-    /** BT.601 625 line, and what standard definition PAL content uses. */
-    Bt470bg(5),
-    /** BT.601 525 line, and what standard definition NTSC content uses. */
-    Smpte170m(6),
-    Smpte240m(7),
-    YCgCo(8),
-    /** BT.2020 non-constant luminance, which is what real BT.2020 content uses. */
-    Bt2020Ncl(9),
-    Bt2020Cl(10),
-    /** SMPTE ST 2085, Y'D'zD'x. */
-    Smpte2085(11),
-    /** Non-constant luminance with coefficients that the primaries give. */
-    ChromaDerivedNcl(12),
-    /** Constant luminance with coefficients that the primaries give. */
-    ChromaDerivedCl(13),
-    ICtCp(14),
-    /** SMPTE ST 2128, the IPT-C2 of Dolby Vision profile 5. */
-    IptC2(15),
-    /** The lossless YCgCo-R with two extra bits of depth, for screen content. */
-    YCgCoRe(16),
-    /** The lossless YCgCo-R with one extra bit of depth, for screen content. */
-    YCgCoRo(17),
-    ;
+/**
+ * The YCbCr to RGB matrix. A value is FFmpeg's `AVColorSpace`, which has the numbers of ITU-T H.273. FFmpeg and
+ * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ */
+@JvmInline
+public value class ColorMatrix(public val avValue: Int) {
+    override fun toString(): String = when (this) {
+        Rgb -> "Rgb"
+        Bt709 -> "Bt709"
+        Unspecified -> "Unspecified"
+        Fcc -> "Fcc"
+        Bt470bg -> "Bt470bg"
+        Smpte170m -> "Smpte170m"
+        Smpte240m -> "Smpte240m"
+        YCgCo -> "YCgCo"
+        Bt2020Ncl -> "Bt2020Ncl"
+        Bt2020Cl -> "Bt2020Cl"
+        Smpte2085 -> "Smpte2085"
+        ChromaDerivedNcl -> "ChromaDerivedNcl"
+        ChromaDerivedCl -> "ChromaDerivedCl"
+        ICtCp -> "ICtCp"
+        IptC2 -> "IptC2"
+        YCgCoRe -> "YCgCoRe"
+        YCgCoRo -> "YCgCoRo"
+        else -> "ColorMatrix($avValue)"
+    }
 
     public companion object {
-        public fun fromAv(value: Int): ColorMatrix = entries.firstOrNull { it.avValue == value } ?: Unspecified
+        public val Rgb: ColorMatrix = ColorMatrix(0)
+        public val Bt709: ColorMatrix = ColorMatrix(1)
+        public val Unspecified: ColorMatrix = ColorMatrix(2)
+        public val Fcc: ColorMatrix = ColorMatrix(4)
+        /** BT.601 625 line, and what standard definition PAL content uses. */
+        public val Bt470bg: ColorMatrix = ColorMatrix(5)
+        /** BT.601 525 line, and what standard definition NTSC content uses. */
+        public val Smpte170m: ColorMatrix = ColorMatrix(6)
+        public val Smpte240m: ColorMatrix = ColorMatrix(7)
+        public val YCgCo: ColorMatrix = ColorMatrix(8)
+        /** BT.2020 non-constant luminance, which is what real BT.2020 content uses. */
+        public val Bt2020Ncl: ColorMatrix = ColorMatrix(9)
+        public val Bt2020Cl: ColorMatrix = ColorMatrix(10)
+        /** SMPTE ST 2085, Y'D'zD'x. */
+        public val Smpte2085: ColorMatrix = ColorMatrix(11)
+        /** Non-constant luminance with coefficients that the primaries give. */
+        public val ChromaDerivedNcl: ColorMatrix = ColorMatrix(12)
+        /** Constant luminance with coefficients that the primaries give. */
+        public val ChromaDerivedCl: ColorMatrix = ColorMatrix(13)
+        public val ICtCp: ColorMatrix = ColorMatrix(14)
+        /** SMPTE ST 2128, the IPT-C2 of Dolby Vision profile 5. */
+        public val IptC2: ColorMatrix = ColorMatrix(15)
+        /** The lossless YCgCo-R with two extra bits of depth, for screen content. */
+        public val YCgCoRe: ColorMatrix = ColorMatrix(16)
+        /** The lossless YCgCo-R with one extra bit of depth, for screen content. */
+        public val YCgCoRo: ColorMatrix = ColorMatrix(17)
+
+        @Deprecated("The constructor takes the number.", ReplaceWith("ColorMatrix(value)", "io.github.yuroyami.kiteffmpeg.ColorMatrix"))
+        public fun fromAv(value: Int): ColorMatrix = ColorMatrix(value)
     }
 }
 
-/** The colour primaries. Values match FFmpeg's `AVColorPrimaries`. */
-public enum class ColorPrimaries(public val avValue: Int) {
-    Bt709(1),
-    Unspecified(2),
-    Bt470m(4),
-    Bt470bg(5),
-    Smpte170m(6),
-    Smpte240m(7),
-    Film(8),
-    Bt2020(9),
-    SmpteSt428(10),
-    SmpteSt431(11),
-    SmpteSt432(12),
-    /** EBU Tech. 3213-E, which is also JEDEC P22 phosphors. */
-    Ebu3213(22),
-    /** Panasonic V-Gamut. FFmpeg's own number, which no file format carries. */
-    VGamut(256),
-    ;
+/**
+ * The colour primaries. A value is FFmpeg's `AVColorPrimaries`, which has the numbers of ITU-T H.273. FFmpeg and
+ * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ */
+@JvmInline
+public value class ColorPrimaries(public val avValue: Int) {
+    override fun toString(): String = when (this) {
+        Bt709 -> "Bt709"
+        Unspecified -> "Unspecified"
+        Bt470m -> "Bt470m"
+        Bt470bg -> "Bt470bg"
+        Smpte170m -> "Smpte170m"
+        Smpte240m -> "Smpte240m"
+        Film -> "Film"
+        Bt2020 -> "Bt2020"
+        SmpteSt428 -> "SmpteSt428"
+        SmpteSt431 -> "SmpteSt431"
+        SmpteSt432 -> "SmpteSt432"
+        Ebu3213 -> "Ebu3213"
+        VGamut -> "VGamut"
+        else -> "ColorPrimaries($avValue)"
+    }
 
     public companion object {
-        public fun fromAv(value: Int): ColorPrimaries = entries.firstOrNull { it.avValue == value } ?: Unspecified
+        public val Bt709: ColorPrimaries = ColorPrimaries(1)
+        public val Unspecified: ColorPrimaries = ColorPrimaries(2)
+        public val Bt470m: ColorPrimaries = ColorPrimaries(4)
+        public val Bt470bg: ColorPrimaries = ColorPrimaries(5)
+        public val Smpte170m: ColorPrimaries = ColorPrimaries(6)
+        public val Smpte240m: ColorPrimaries = ColorPrimaries(7)
+        public val Film: ColorPrimaries = ColorPrimaries(8)
+        public val Bt2020: ColorPrimaries = ColorPrimaries(9)
+        public val SmpteSt428: ColorPrimaries = ColorPrimaries(10)
+        public val SmpteSt431: ColorPrimaries = ColorPrimaries(11)
+        public val SmpteSt432: ColorPrimaries = ColorPrimaries(12)
+        /** EBU Tech. 3213-E, which is also JEDEC P22 phosphors. */
+        public val Ebu3213: ColorPrimaries = ColorPrimaries(22)
+        /** Panasonic V-Gamut. FFmpeg's own number, which no file format carries. */
+        public val VGamut: ColorPrimaries = ColorPrimaries(256)
+
+        @Deprecated("The constructor takes the number.", ReplaceWith("ColorPrimaries(value)", "io.github.yuroyami.kiteffmpeg.ColorPrimaries"))
+        public fun fromAv(value: Int): ColorPrimaries = ColorPrimaries(value)
     }
 }
 
-/** The transfer function, meaning the gamma curve. Values match FFmpeg's `AVColorTransferCharacteristic`. */
-public enum class ColorTransfer(public val avValue: Int) {
-    Bt709(1),
-    Unspecified(2),
-    Gamma22(4),
-    Gamma28(5),
-    Smpte170m(6),
-    Smpte240m(7),
-    Linear(8),
-    Log(9),
-    LogSqrt(10),
-    Iec6196624(11),
-    Bt1361Ecg(12),
-    Iec6196621(13),
-    Bt2020Ten(14),
-    Bt2020Twelve(15),
-    /** Perceptual quantiser, which is HDR10 and Dolby Vision. */
-    SmpteSt2084(16),
-    SmpteSt428(17),
-    /** Hybrid log gamma, which is broadcast HDR. */
-    AribStdB67(18),
-    /** Panasonic V-Log. FFmpeg's own number, which no file format carries. */
-    VLog(256),
-    ;
+/**
+ * The transfer function, meaning the gamma curve. A value is FFmpeg's `AVColorTransferCharacteristic`, which has the numbers of ITU-T H.273. FFmpeg and
+ * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ */
+@JvmInline
+public value class ColorTransfer(public val avValue: Int) {
+    override fun toString(): String = when (this) {
+        Bt709 -> "Bt709"
+        Unspecified -> "Unspecified"
+        Gamma22 -> "Gamma22"
+        Gamma28 -> "Gamma28"
+        Smpte170m -> "Smpte170m"
+        Smpte240m -> "Smpte240m"
+        Linear -> "Linear"
+        Log -> "Log"
+        LogSqrt -> "LogSqrt"
+        Iec6196624 -> "Iec6196624"
+        Bt1361Ecg -> "Bt1361Ecg"
+        Iec6196621 -> "Iec6196621"
+        Bt2020Ten -> "Bt2020Ten"
+        Bt2020Twelve -> "Bt2020Twelve"
+        SmpteSt2084 -> "SmpteSt2084"
+        SmpteSt428 -> "SmpteSt428"
+        AribStdB67 -> "AribStdB67"
+        VLog -> "VLog"
+        else -> "ColorTransfer($avValue)"
+    }
 
     public companion object {
-        public fun fromAv(value: Int): ColorTransfer = entries.firstOrNull { it.avValue == value } ?: Unspecified
+        public val Bt709: ColorTransfer = ColorTransfer(1)
+        public val Unspecified: ColorTransfer = ColorTransfer(2)
+        public val Gamma22: ColorTransfer = ColorTransfer(4)
+        public val Gamma28: ColorTransfer = ColorTransfer(5)
+        public val Smpte170m: ColorTransfer = ColorTransfer(6)
+        public val Smpte240m: ColorTransfer = ColorTransfer(7)
+        public val Linear: ColorTransfer = ColorTransfer(8)
+        public val Log: ColorTransfer = ColorTransfer(9)
+        public val LogSqrt: ColorTransfer = ColorTransfer(10)
+        public val Iec6196624: ColorTransfer = ColorTransfer(11)
+        public val Bt1361Ecg: ColorTransfer = ColorTransfer(12)
+        public val Iec6196621: ColorTransfer = ColorTransfer(13)
+        public val Bt2020Ten: ColorTransfer = ColorTransfer(14)
+        public val Bt2020Twelve: ColorTransfer = ColorTransfer(15)
+        /** Perceptual quantiser, which is HDR10 and Dolby Vision. */
+        public val SmpteSt2084: ColorTransfer = ColorTransfer(16)
+        public val SmpteSt428: ColorTransfer = ColorTransfer(17)
+        /** Hybrid log gamma, which is broadcast HDR. */
+        public val AribStdB67: ColorTransfer = ColorTransfer(18)
+        /** Panasonic V-Log. FFmpeg's own number, which no file format carries. */
+        public val VLog: ColorTransfer = ColorTransfer(256)
+
+        @Deprecated("The constructor takes the number.", ReplaceWith("ColorTransfer(value)", "io.github.yuroyami.kiteffmpeg.ColorTransfer"))
+        public fun fromAv(value: Int): ColorTransfer = ColorTransfer(value)
     }
 }
 
@@ -497,7 +539,7 @@ internal fun resolveDeclaredColor(declared: ColorInfo, width: Int, height: Int):
     } else {
         ColorInfo.guessFor(width, height)
     }
-    // The flag of a caller counts too: a declared number without a name here arrives as Unspecified.
+    // The flag of a caller counts too: it can state that a field is unspecified on purpose.
     val matrixSpecified = declared.matrixSpecified || declared.matrix != ColorMatrix.Unspecified
     val primariesSpecified = declared.primariesSpecified || declared.primaries != ColorPrimaries.Unspecified
     val transferSpecified = declared.transferSpecified || declared.transfer != ColorTransfer.Unspecified
@@ -514,7 +556,7 @@ internal fun resolveDeclaredColor(declared: ColorInfo, width: Int, height: Int):
 /**
  * The colour of a stream or a frame from FFmpeg's own numbers, which every backend reads. It decides on
  * the numbers whether a field was declared, so one that has no name here is not taken for a silence
- * (#415). 2 is H.273's "unspecified" in all three fields. 0 is reserved for primaries and transfer,
+ * (#415), and is kept (#527). 2 is H.273's "unspecified" in all three fields. 0 is reserved for primaries and transfer,
  * and files write it for "unknown"; as a matrix it is RGB.
  */
 internal fun declaredColor(
@@ -528,9 +570,9 @@ internal fun declaredColor(
     height: Int,
 ): ColorInfo = resolveDeclaredColor(
     ColorInfo(
-        matrix = ColorMatrix.fromAv(matrix),
-        primaries = ColorPrimaries.fromAv(primaries),
-        transfer = ColorTransfer.fromAv(transfer),
+        matrix = ColorMatrix(matrix),
+        primaries = if (primaries == 0) ColorPrimaries.Unspecified else ColorPrimaries(primaries),
+        transfer = if (transfer == 0) ColorTransfer.Unspecified else ColorTransfer(transfer),
         // AVCOL_RANGE_JPEG is 2. Anything else means the studio range, which almost all video uses.
         fullRange = range == 2,
         chromaLocation = ChromaLocation.fromAv(chromaLocation),

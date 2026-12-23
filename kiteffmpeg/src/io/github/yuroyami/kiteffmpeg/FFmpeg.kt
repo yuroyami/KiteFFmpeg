@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.jvm.JvmInline
+
 /**
  * Static facade for global FFmpeg state: version info, build flags and capability probing.
  *
@@ -232,54 +234,67 @@ public expect object FFmpeg {
 /** The version that this source publishes as. A JVM test holds it to `library.module-template.yaml`. */
 internal const val KITEFFMPEG_VERSION: String = "0.8.0"
 
-/** The C layer's code for [kind], a KC_COMPONENT_* value. */
-internal fun componentCode(kind: FFmpegComponent): Int = when (kind) {
-    FFmpegComponent.Decoders -> 0
-    FFmpegComponent.Encoders -> 1
-    FFmpegComponent.Demuxers -> 2
-    FFmpegComponent.Muxers -> 3
-    FFmpegComponent.Filters -> 4
-    FFmpegComponent.InputProtocols -> 5
-    FFmpegComponent.BitstreamFilters -> 6
-    FFmpegComponent.OutputProtocols -> 7
-    FFmpegComponent.HardwareDevices -> 8
-}
-
 /** The newline-separated list the C layer writes, as a sorted list of names. */
 internal fun componentList(joined: String): List<String> = joined.split('\n').filter { it.isNotEmpty() }.sorted()
 
-/** A family of FFmpeg components that [FFmpeg.components] lists. */
-public enum class FFmpegComponent {
-    /** Decoders, such as `h264` and `libdav1d`. */
-    Decoders,
+/**
+ * A family of FFmpeg components that [FFmpeg.components] lists. New families come in minor releases, so a `when`
+ * over them needs an `else`.
+ */
+@JvmInline
+public value class FFmpegComponent internal constructor(internal val code: Int) {
+    override fun toString(): String = when (this) {
+        Decoders -> "Decoders"
+        Encoders -> "Encoders"
+        Demuxers -> "Demuxers"
+        Muxers -> "Muxers"
+        Filters -> "Filters"
+        InputProtocols -> "InputProtocols"
+        BitstreamFilters -> "BitstreamFilters"
+        OutputProtocols -> "OutputProtocols"
+        HardwareDevices -> "HardwareDevices"
+        else -> "FFmpegComponent($code)"
+    }
 
-    /** Encoders, such as `aac` and `h264_videotoolbox`. */
-    Encoders,
+    public companion object {
+        /** Decoders, such as `h264` and `libdav1d`. */
+        public val Decoders: FFmpegComponent = FFmpegComponent(0)
 
-    /** Demuxers, the input formats, such as `matroska,webm` and `mov,mp4,m4a,3gp,3g2,mj2`. */
-    Demuxers,
+        /** Encoders, such as `aac` and `h264_videotoolbox`. */
+        public val Encoders: FFmpegComponent = FFmpegComponent(1)
 
-    /** Muxers, the output formats, such as `mp4` and `matroska`. */
-    Muxers,
+        /** Demuxers, the input formats, such as `matroska,webm` and `mov,mp4,m4a,3gp,3g2,mj2`. */
+        public val Demuxers: FFmpegComponent = FFmpegComponent(2)
 
-    /** Filters, such as `scale` and `aresample`. */
-    Filters,
+        /** Muxers, the output formats, such as `mp4` and `matroska`. */
+        public val Muxers: FFmpegComponent = FFmpegComponent(3)
 
-    /** Protocols FFmpeg can read from, such as `file` and `http`. */
-    InputProtocols,
+        /** Filters, such as `scale` and `aresample`. */
+        public val Filters: FFmpegComponent = FFmpegComponent(4)
 
-    /** Bitstream filters, such as `h264_mp4toannexb`. */
-    BitstreamFilters,
+        /** Protocols FFmpeg can read from, such as `file` and `http`. */
+        public val InputProtocols: FFmpegComponent = FFmpegComponent(5)
 
-    /** Protocols FFmpeg can write to, such as `file` and `http`. */
-    OutputProtocols,
+        /** Bitstream filters, such as `h264_mp4toannexb`. */
+        public val BitstreamFilters: FFmpegComponent = FFmpegComponent(6)
 
-    /**
-     * The kinds of hardware device that the build can create, such as `videotoolbox` and `cuda`. A
-     * [HardwareAccel] has one of these names. The build says so and not the machine, so opening one can still
-     * fail. They have no options of their own.
-     */
-    HardwareDevices,
+        /** Protocols FFmpeg can write to, such as `file` and `http`. */
+        public val OutputProtocols: FFmpegComponent = FFmpegComponent(7)
+
+        /**
+         * The kinds of hardware device that the build can create, such as `videotoolbox` and `cuda`. A
+         * [HardwareAccel] has one of these names. The build says so and not the machine, so opening one can still
+         * fail. They have no options of their own.
+         */
+        public val HardwareDevices: FFmpegComponent = FFmpegComponent(8)
+
+        /** Every family that has a name here. */
+        public val entries: List<FFmpegComponent>
+            get() = listOf(
+                Decoders, Encoders, Demuxers, Muxers, Filters, InputProtocols, BitstreamFilters, OutputProtocols,
+                HardwareDevices,
+            )
+    }
 }
 
 /**

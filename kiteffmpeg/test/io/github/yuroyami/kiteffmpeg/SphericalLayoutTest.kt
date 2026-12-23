@@ -15,7 +15,7 @@ class SphericalLayoutTest {
         intArrayOf(projection, *rest).copyOf(SPHERICAL_INTS)
 
     @Test
-    fun everyProjectionReadsAsItsOwnAndAnUnknownOneAsNone() {
+    fun everyProjectionReadsAsItsOwnAndAnUnknownOneAsItsNumber() {
         assertEquals(SphericalProjection.Equirectangular, sphericalMappingOf(spherical(0))?.projection)
         assertEquals(SphericalProjection.Cubemap(padding = 0), sphericalMappingOf(spherical(1))?.projection)
         assertEquals(SphericalProjection.EquirectangularTile(0.0, 0.0, 0.0, 0.0), sphericalMappingOf(spherical(2))?.projection)
@@ -23,8 +23,10 @@ class SphericalLayoutTest {
         assertEquals(SphericalProjection.Rectilinear, sphericalMappingOf(spherical(4))?.projection)
         assertEquals(SphericalProjection.Fisheye, sphericalMappingOf(spherical(5))?.projection)
         assertEquals(SphericalProjection.ParametricImmersive, sphericalMappingOf(spherical(6))?.projection)
-        assertNull(sphericalMappingOf(spherical(7)))
-        assertNull(sphericalMappingOf(spherical(-1)))
+        assertEquals(
+            SphericalMapping(SphericalProjection.Other(7), yaw = 1.0, pitch = 0.0, roll = 0.0),
+            sphericalMappingOf(spherical(7, 65_536)),
+        )
         assertNull(sphericalMappingOf(IntArray(SPHERICAL_INTS - 1)))
     }
 
@@ -63,22 +65,25 @@ class SphericalLayoutTest {
     ): Stereo3D? = stereo3dOf(intArrayOf(type, inverted, view, eye, baseline, disparityNum, disparityDen, fieldNum, fieldDen))
 
     @Test
-    fun everyPackingReadsAsItsOwnAndAnUnknownOneAsNone() {
-        Stereo3DType.entries.forEachIndexed { code, type -> assertEquals(type, stereo(type = code)?.type) }
-        assertEquals(9, Stereo3DType.entries.size)
-        assertNull(stereo(type = 9))
-        assertNull(stereo(type = -1))
+    fun everyPackingReadsAsItsOwnAndAnUnknownOneAsItsNumber() {
+        val named = listOf(
+            Stereo3DType.Monoscopic, Stereo3DType.SideBySide, Stereo3DType.TopBottom, Stereo3DType.FrameSequence,
+            Stereo3DType.Checkerboard, Stereo3DType.SideBySideQuincunx, Stereo3DType.Lines, Stereo3DType.Columns,
+            Stereo3DType.Unspecified,
+        )
+        named.forEachIndexed { code, type -> assertEquals(type, stereo(type = code)?.type) }
+        assertEquals(Stereo3DType.Other(9), stereo(type = 9)?.type)
     }
 
     @Test
-    fun everyViewAndEyeReadsAsItsOwnAndAnUnknownOneAsNone() {
-        Stereo3DView.entries.forEachIndexed { code, view -> assertEquals(view, stereo(view = code)?.view) }
-        assertEquals(4, Stereo3DView.entries.size)
-        assertNull(stereo(view = 4))
+    fun everyViewAndEyeReadsAsItsOwnAndAnUnknownViewAsItsNumber() {
+        val named = listOf(Stereo3DView.Packed, Stereo3DView.Left, Stereo3DView.Right, Stereo3DView.Unspecified)
+        named.forEachIndexed { code, view -> assertEquals(view, stereo(view = code)?.view) }
+        assertEquals(Stereo3DView.Other(4), stereo(view = 4)?.view)
         assertNull(stereo(eye = 0)?.primaryEye)
         assertEquals(StereoEye.Left, stereo(eye = 1)?.primaryEye)
         assertEquals(StereoEye.Right, stereo(eye = 2)?.primaryEye)
-        assertNull(stereo(eye = 3))
+        assertEquals(stereo(eye = 0), stereo(eye = 3), "an eye without a name is unstated")
     }
 
     @Test

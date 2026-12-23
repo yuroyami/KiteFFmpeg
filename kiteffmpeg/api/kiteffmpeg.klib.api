@@ -163,99 +163,6 @@ final enum class io.github.yuroyami.kiteffmpeg/ChromaLocation : kotlin/Enum<io.g
     }
 }
 
-final enum class io.github.yuroyami.kiteffmpeg/ColorMatrix : kotlin/Enum<io.github.yuroyami.kiteffmpeg/ColorMatrix> { // io.github.yuroyami.kiteffmpeg/ColorMatrix|null[0]
-    enum entry Bt2020Cl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Bt2020Cl|null[0]
-    enum entry Bt2020Ncl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Bt2020Ncl|null[0]
-    enum entry Bt470bg // io.github.yuroyami.kiteffmpeg/ColorMatrix.Bt470bg|null[0]
-    enum entry Bt709 // io.github.yuroyami.kiteffmpeg/ColorMatrix.Bt709|null[0]
-    enum entry ChromaDerivedCl // io.github.yuroyami.kiteffmpeg/ColorMatrix.ChromaDerivedCl|null[0]
-    enum entry ChromaDerivedNcl // io.github.yuroyami.kiteffmpeg/ColorMatrix.ChromaDerivedNcl|null[0]
-    enum entry Fcc // io.github.yuroyami.kiteffmpeg/ColorMatrix.Fcc|null[0]
-    enum entry ICtCp // io.github.yuroyami.kiteffmpeg/ColorMatrix.ICtCp|null[0]
-    enum entry IptC2 // io.github.yuroyami.kiteffmpeg/ColorMatrix.IptC2|null[0]
-    enum entry Rgb // io.github.yuroyami.kiteffmpeg/ColorMatrix.Rgb|null[0]
-    enum entry Smpte170m // io.github.yuroyami.kiteffmpeg/ColorMatrix.Smpte170m|null[0]
-    enum entry Smpte2085 // io.github.yuroyami.kiteffmpeg/ColorMatrix.Smpte2085|null[0]
-    enum entry Smpte240m // io.github.yuroyami.kiteffmpeg/ColorMatrix.Smpte240m|null[0]
-    enum entry Unspecified // io.github.yuroyami.kiteffmpeg/ColorMatrix.Unspecified|null[0]
-    enum entry YCgCo // io.github.yuroyami.kiteffmpeg/ColorMatrix.YCgCo|null[0]
-    enum entry YCgCoRe // io.github.yuroyami.kiteffmpeg/ColorMatrix.YCgCoRe|null[0]
-    enum entry YCgCoRo // io.github.yuroyami.kiteffmpeg/ColorMatrix.YCgCoRo|null[0]
-
-    final val avValue // io.github.yuroyami.kiteffmpeg/ColorMatrix.avValue|{}avValue[0]
-        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorMatrix.avValue.<get-avValue>|<get-avValue>(){}[0]
-    final val entries // io.github.yuroyami.kiteffmpeg/ColorMatrix.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/ColorMatrix> // io.github.yuroyami.kiteffmpeg/ColorMatrix.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/ColorMatrix> // io.github.yuroyami.kiteffmpeg/ColorMatrix.values|values#static(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion|null[0]
-        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.fromAv|fromAv(kotlin.Int){}[0]
-    }
-}
-
-final enum class io.github.yuroyami.kiteffmpeg/ColorPrimaries : kotlin/Enum<io.github.yuroyami.kiteffmpeg/ColorPrimaries> { // io.github.yuroyami.kiteffmpeg/ColorPrimaries|null[0]
-    enum entry Bt2020 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Bt2020|null[0]
-    enum entry Bt470bg // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Bt470bg|null[0]
-    enum entry Bt470m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Bt470m|null[0]
-    enum entry Bt709 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Bt709|null[0]
-    enum entry Ebu3213 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Ebu3213|null[0]
-    enum entry Film // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Film|null[0]
-    enum entry Smpte170m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Smpte170m|null[0]
-    enum entry Smpte240m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Smpte240m|null[0]
-    enum entry SmpteSt428 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.SmpteSt428|null[0]
-    enum entry SmpteSt431 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.SmpteSt431|null[0]
-    enum entry SmpteSt432 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.SmpteSt432|null[0]
-    enum entry Unspecified // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Unspecified|null[0]
-    enum entry VGamut // io.github.yuroyami.kiteffmpeg/ColorPrimaries.VGamut|null[0]
-
-    final val avValue // io.github.yuroyami.kiteffmpeg/ColorPrimaries.avValue|{}avValue[0]
-        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorPrimaries.avValue.<get-avValue>|<get-avValue>(){}[0]
-    final val entries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/ColorPrimaries> // io.github.yuroyami.kiteffmpeg/ColorPrimaries.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/ColorPrimaries> // io.github.yuroyami.kiteffmpeg/ColorPrimaries.values|values#static(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion|null[0]
-        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.fromAv|fromAv(kotlin.Int){}[0]
-    }
-}
-
-final enum class io.github.yuroyami.kiteffmpeg/ColorTransfer : kotlin/Enum<io.github.yuroyami.kiteffmpeg/ColorTransfer> { // io.github.yuroyami.kiteffmpeg/ColorTransfer|null[0]
-    enum entry AribStdB67 // io.github.yuroyami.kiteffmpeg/ColorTransfer.AribStdB67|null[0]
-    enum entry Bt1361Ecg // io.github.yuroyami.kiteffmpeg/ColorTransfer.Bt1361Ecg|null[0]
-    enum entry Bt2020Ten // io.github.yuroyami.kiteffmpeg/ColorTransfer.Bt2020Ten|null[0]
-    enum entry Bt2020Twelve // io.github.yuroyami.kiteffmpeg/ColorTransfer.Bt2020Twelve|null[0]
-    enum entry Bt709 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Bt709|null[0]
-    enum entry Gamma22 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Gamma22|null[0]
-    enum entry Gamma28 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Gamma28|null[0]
-    enum entry Iec6196621 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Iec6196621|null[0]
-    enum entry Iec6196624 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Iec6196624|null[0]
-    enum entry Linear // io.github.yuroyami.kiteffmpeg/ColorTransfer.Linear|null[0]
-    enum entry Log // io.github.yuroyami.kiteffmpeg/ColorTransfer.Log|null[0]
-    enum entry LogSqrt // io.github.yuroyami.kiteffmpeg/ColorTransfer.LogSqrt|null[0]
-    enum entry Smpte170m // io.github.yuroyami.kiteffmpeg/ColorTransfer.Smpte170m|null[0]
-    enum entry Smpte240m // io.github.yuroyami.kiteffmpeg/ColorTransfer.Smpte240m|null[0]
-    enum entry SmpteSt2084 // io.github.yuroyami.kiteffmpeg/ColorTransfer.SmpteSt2084|null[0]
-    enum entry SmpteSt428 // io.github.yuroyami.kiteffmpeg/ColorTransfer.SmpteSt428|null[0]
-    enum entry Unspecified // io.github.yuroyami.kiteffmpeg/ColorTransfer.Unspecified|null[0]
-    enum entry VLog // io.github.yuroyami.kiteffmpeg/ColorTransfer.VLog|null[0]
-
-    final val avValue // io.github.yuroyami.kiteffmpeg/ColorTransfer.avValue|{}avValue[0]
-        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorTransfer.avValue.<get-avValue>|<get-avValue>(){}[0]
-    final val entries // io.github.yuroyami.kiteffmpeg/ColorTransfer.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/ColorTransfer> // io.github.yuroyami.kiteffmpeg/ColorTransfer.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/ColorTransfer> // io.github.yuroyami.kiteffmpeg/ColorTransfer.values|values#static(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion|null[0]
-        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.fromAv|fromAv(kotlin.Int){}[0]
-    }
-}
-
 final enum class io.github.yuroyami.kiteffmpeg/CorruptData : kotlin/Enum<io.github.yuroyami.kiteffmpeg/CorruptData> { // io.github.yuroyami.kiteffmpeg/CorruptData|null[0]
     enum entry Fail // io.github.yuroyami.kiteffmpeg/CorruptData.Fail|null[0]
     enum entry Skip // io.github.yuroyami.kiteffmpeg/CorruptData.Skip|null[0]
@@ -292,24 +199,6 @@ final enum class io.github.yuroyami.kiteffmpeg/DurationOrigin : kotlin/Enum<io.g
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/DurationOrigin // io.github.yuroyami.kiteffmpeg/DurationOrigin.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/DurationOrigin> // io.github.yuroyami.kiteffmpeg/DurationOrigin.values|values#static(){}[0]
-}
-
-final enum class io.github.yuroyami.kiteffmpeg/FFmpegComponent : kotlin/Enum<io.github.yuroyami.kiteffmpeg/FFmpegComponent> { // io.github.yuroyami.kiteffmpeg/FFmpegComponent|null[0]
-    enum entry BitstreamFilters // io.github.yuroyami.kiteffmpeg/FFmpegComponent.BitstreamFilters|null[0]
-    enum entry Decoders // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Decoders|null[0]
-    enum entry Demuxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Demuxers|null[0]
-    enum entry Encoders // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Encoders|null[0]
-    enum entry Filters // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Filters|null[0]
-    enum entry HardwareDevices // io.github.yuroyami.kiteffmpeg/FFmpegComponent.HardwareDevices|null[0]
-    enum entry InputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.InputProtocols|null[0]
-    enum entry Muxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Muxers|null[0]
-    enum entry OutputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.OutputProtocols|null[0]
-
-    final val entries // io.github.yuroyami.kiteffmpeg/FFmpegComponent.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/FFmpegComponent> // io.github.yuroyami.kiteffmpeg/FFmpegComponent.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/FFmpegComponent> // io.github.yuroyami.kiteffmpeg/FFmpegComponent.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteffmpeg/FFmpegLogLevel : kotlin/Enum<io.github.yuroyami.kiteffmpeg/FFmpegLogLevel> { // io.github.yuroyami.kiteffmpeg/FFmpegLogLevel|null[0]
@@ -430,17 +319,6 @@ final enum class io.github.yuroyami.kiteffmpeg/Orientation : kotlin/Enum<io.gith
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/Orientation> // io.github.yuroyami.kiteffmpeg/Orientation.values|values#static(){}[0]
 }
 
-final enum class io.github.yuroyami.kiteffmpeg/PacketSideDataType : kotlin/Enum<io.github.yuroyami.kiteffmpeg/PacketSideDataType> { // io.github.yuroyami.kiteffmpeg/PacketSideDataType|null[0]
-    enum entry WebVttIdentifier // io.github.yuroyami.kiteffmpeg/PacketSideDataType.WebVttIdentifier|null[0]
-    enum entry WebVttSettings // io.github.yuroyami.kiteffmpeg/PacketSideDataType.WebVttSettings|null[0]
-
-    final val entries // io.github.yuroyami.kiteffmpeg/PacketSideDataType.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/PacketSideDataType> // io.github.yuroyami.kiteffmpeg/PacketSideDataType.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/PacketSideDataType // io.github.yuroyami.kiteffmpeg/PacketSideDataType.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/PacketSideDataType> // io.github.yuroyami.kiteffmpeg/PacketSideDataType.values|values#static(){}[0]
-}
-
 final enum class io.github.yuroyami.kiteffmpeg/ReadState : kotlin/Enum<io.github.yuroyami.kiteffmpeg/ReadState> { // io.github.yuroyami.kiteffmpeg/ReadState|null[0]
     enum entry NeedsSeek // io.github.yuroyami.kiteffmpeg/ReadState.NeedsSeek|null[0]
     enum entry Ready // io.github.yuroyami.kiteffmpeg/ReadState.Ready|null[0]
@@ -463,37 +341,6 @@ final enum class io.github.yuroyami.kiteffmpeg/SeekDirection : kotlin/Enum<io.gi
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/SeekDirection // io.github.yuroyami.kiteffmpeg/SeekDirection.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/SeekDirection> // io.github.yuroyami.kiteffmpeg/SeekDirection.values|values#static(){}[0]
-}
-
-final enum class io.github.yuroyami.kiteffmpeg/Stereo3DType : kotlin/Enum<io.github.yuroyami.kiteffmpeg/Stereo3DType> { // io.github.yuroyami.kiteffmpeg/Stereo3DType|null[0]
-    enum entry Checkerboard // io.github.yuroyami.kiteffmpeg/Stereo3DType.Checkerboard|null[0]
-    enum entry Columns // io.github.yuroyami.kiteffmpeg/Stereo3DType.Columns|null[0]
-    enum entry FrameSequence // io.github.yuroyami.kiteffmpeg/Stereo3DType.FrameSequence|null[0]
-    enum entry Lines // io.github.yuroyami.kiteffmpeg/Stereo3DType.Lines|null[0]
-    enum entry Monoscopic // io.github.yuroyami.kiteffmpeg/Stereo3DType.Monoscopic|null[0]
-    enum entry SideBySide // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySide|null[0]
-    enum entry SideBySideQuincunx // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySideQuincunx|null[0]
-    enum entry TopBottom // io.github.yuroyami.kiteffmpeg/Stereo3DType.TopBottom|null[0]
-    enum entry Unspecified // io.github.yuroyami.kiteffmpeg/Stereo3DType.Unspecified|null[0]
-
-    final val entries // io.github.yuroyami.kiteffmpeg/Stereo3DType.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/Stereo3DType> // io.github.yuroyami.kiteffmpeg/Stereo3DType.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/Stereo3DType // io.github.yuroyami.kiteffmpeg/Stereo3DType.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/Stereo3DType> // io.github.yuroyami.kiteffmpeg/Stereo3DType.values|values#static(){}[0]
-}
-
-final enum class io.github.yuroyami.kiteffmpeg/Stereo3DView : kotlin/Enum<io.github.yuroyami.kiteffmpeg/Stereo3DView> { // io.github.yuroyami.kiteffmpeg/Stereo3DView|null[0]
-    enum entry Left // io.github.yuroyami.kiteffmpeg/Stereo3DView.Left|null[0]
-    enum entry Packed // io.github.yuroyami.kiteffmpeg/Stereo3DView.Packed|null[0]
-    enum entry Right // io.github.yuroyami.kiteffmpeg/Stereo3DView.Right|null[0]
-    enum entry Unspecified // io.github.yuroyami.kiteffmpeg/Stereo3DView.Unspecified|null[0]
-
-    final val entries // io.github.yuroyami.kiteffmpeg/Stereo3DView.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/Stereo3DView> // io.github.yuroyami.kiteffmpeg/Stereo3DView.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/Stereo3DView // io.github.yuroyami.kiteffmpeg/Stereo3DView.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/Stereo3DView> // io.github.yuroyami.kiteffmpeg/Stereo3DView.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteffmpeg/StereoEye : kotlin/Enum<io.github.yuroyami.kiteffmpeg/StereoEye> { // io.github.yuroyami.kiteffmpeg/StereoEye|null[0]
@@ -1551,7 +1398,6 @@ final class io.github.yuroyami.kiteffmpeg/ClosedCaptionDecoder : kotlin/AutoClos
 }
 
 final class io.github.yuroyami.kiteffmpeg/ColorInfo { // io.github.yuroyami.kiteffmpeg/ColorInfo|null[0]
-    constructor <init>(io.github.yuroyami.kiteffmpeg/ColorMatrix = ..., io.github.yuroyami.kiteffmpeg/ColorPrimaries = ..., io.github.yuroyami.kiteffmpeg/ColorTransfer = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/ChromaLocation = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg/ColorInfo.<init>|<init>(io.github.yuroyami.kiteffmpeg.ColorMatrix;io.github.yuroyami.kiteffmpeg.ColorPrimaries;io.github.yuroyami.kiteffmpeg.ColorTransfer;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.ChromaLocation;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/ColorMatrix = ..., io.github.yuroyami.kiteffmpeg/ColorPrimaries = ..., io.github.yuroyami.kiteffmpeg/ColorTransfer = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/ChromaLocation = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/AlphaMode = ...) // io.github.yuroyami.kiteffmpeg/ColorInfo.<init>|<init>(io.github.yuroyami.kiteffmpeg.ColorMatrix;io.github.yuroyami.kiteffmpeg.ColorPrimaries;io.github.yuroyami.kiteffmpeg.ColorTransfer;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.ChromaLocation;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.AlphaMode){}[0]
 
     final val alphaMode // io.github.yuroyami.kiteffmpeg/ColorInfo.alphaMode|{}alphaMode[0]
@@ -1579,7 +1425,6 @@ final class io.github.yuroyami.kiteffmpeg/ColorInfo { // io.github.yuroyami.kite
     final val transferSpecified // io.github.yuroyami.kiteffmpeg/ColorInfo.transferSpecified|{}transferSpecified[0]
         final fun <get-transferSpecified>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ColorInfo.transferSpecified.<get-transferSpecified>|<get-transferSpecified>(){}[0]
 
-    final fun copy(io.github.yuroyami.kiteffmpeg/ColorMatrix = ..., io.github.yuroyami.kiteffmpeg/ColorPrimaries = ..., io.github.yuroyami.kiteffmpeg/ColorTransfer = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/ChromaLocation = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/ColorInfo // io.github.yuroyami.kiteffmpeg/ColorInfo.copy|copy(io.github.yuroyami.kiteffmpeg.ColorMatrix;io.github.yuroyami.kiteffmpeg.ColorPrimaries;io.github.yuroyami.kiteffmpeg.ColorTransfer;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.ChromaLocation;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg/ColorMatrix = ..., io.github.yuroyami.kiteffmpeg/ColorPrimaries = ..., io.github.yuroyami.kiteffmpeg/ColorTransfer = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/ChromaLocation = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/AlphaMode = ...): io.github.yuroyami.kiteffmpeg/ColorInfo // io.github.yuroyami.kiteffmpeg/ColorInfo.copy|copy(io.github.yuroyami.kiteffmpeg.ColorMatrix;io.github.yuroyami.kiteffmpeg.ColorPrimaries;io.github.yuroyami.kiteffmpeg.ColorTransfer;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.ChromaLocation;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.AlphaMode){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ColorInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorInfo.hashCode|hashCode(){}[0]
@@ -3547,6 +3392,150 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
     }
 }
 
+final value class io.github.yuroyami.kiteffmpeg/ColorMatrix { // io.github.yuroyami.kiteffmpeg/ColorMatrix|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/ColorMatrix.<init>|<init>(kotlin.Int){}[0]
+
+    final val avValue // io.github.yuroyami.kiteffmpeg/ColorMatrix.avValue|{}avValue[0]
+        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorMatrix.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ColorMatrix.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorMatrix.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ColorMatrix.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion|null[0]
+        final val Bt2020Cl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt2020Cl|{}Bt2020Cl[0]
+            final fun <get-Bt2020Cl>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt2020Cl.<get-Bt2020Cl>|<get-Bt2020Cl>(){}[0]
+        final val Bt2020Ncl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt2020Ncl|{}Bt2020Ncl[0]
+            final fun <get-Bt2020Ncl>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt2020Ncl.<get-Bt2020Ncl>|<get-Bt2020Ncl>(){}[0]
+        final val Bt470bg // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt470bg|{}Bt470bg[0]
+            final fun <get-Bt470bg>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt470bg.<get-Bt470bg>|<get-Bt470bg>(){}[0]
+        final val Bt709 // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt709|{}Bt709[0]
+            final fun <get-Bt709>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Bt709.<get-Bt709>|<get-Bt709>(){}[0]
+        final val ChromaDerivedCl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ChromaDerivedCl|{}ChromaDerivedCl[0]
+            final fun <get-ChromaDerivedCl>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ChromaDerivedCl.<get-ChromaDerivedCl>|<get-ChromaDerivedCl>(){}[0]
+        final val ChromaDerivedNcl // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ChromaDerivedNcl|{}ChromaDerivedNcl[0]
+            final fun <get-ChromaDerivedNcl>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ChromaDerivedNcl.<get-ChromaDerivedNcl>|<get-ChromaDerivedNcl>(){}[0]
+        final val Fcc // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Fcc|{}Fcc[0]
+            final fun <get-Fcc>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Fcc.<get-Fcc>|<get-Fcc>(){}[0]
+        final val ICtCp // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ICtCp|{}ICtCp[0]
+            final fun <get-ICtCp>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.ICtCp.<get-ICtCp>|<get-ICtCp>(){}[0]
+        final val IptC2 // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.IptC2|{}IptC2[0]
+            final fun <get-IptC2>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.IptC2.<get-IptC2>|<get-IptC2>(){}[0]
+        final val Rgb // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Rgb|{}Rgb[0]
+            final fun <get-Rgb>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Rgb.<get-Rgb>|<get-Rgb>(){}[0]
+        final val Smpte170m // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte170m|{}Smpte170m[0]
+            final fun <get-Smpte170m>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte170m.<get-Smpte170m>|<get-Smpte170m>(){}[0]
+        final val Smpte2085 // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte2085|{}Smpte2085[0]
+            final fun <get-Smpte2085>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte2085.<get-Smpte2085>|<get-Smpte2085>(){}[0]
+        final val Smpte240m // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte240m|{}Smpte240m[0]
+            final fun <get-Smpte240m>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Smpte240m.<get-Smpte240m>|<get-Smpte240m>(){}[0]
+        final val Unspecified // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Unspecified|{}Unspecified[0]
+            final fun <get-Unspecified>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.Unspecified.<get-Unspecified>|<get-Unspecified>(){}[0]
+        final val YCgCo // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCo|{}YCgCo[0]
+            final fun <get-YCgCo>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCo.<get-YCgCo>|<get-YCgCo>(){}[0]
+        final val YCgCoRe // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCoRe|{}YCgCoRe[0]
+            final fun <get-YCgCoRe>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCoRe.<get-YCgCoRe>|<get-YCgCoRe>(){}[0]
+        final val YCgCoRo // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCoRo|{}YCgCoRo[0]
+            final fun <get-YCgCoRo>(): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.YCgCoRo.<get-YCgCoRo>|<get-YCgCoRo>(){}[0]
+
+        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorMatrix // io.github.yuroyami.kiteffmpeg/ColorMatrix.Companion.fromAv|fromAv(kotlin.Int){}[0]
+    }
+}
+
+final value class io.github.yuroyami.kiteffmpeg/ColorPrimaries { // io.github.yuroyami.kiteffmpeg/ColorPrimaries|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/ColorPrimaries.<init>|<init>(kotlin.Int){}[0]
+
+    final val avValue // io.github.yuroyami.kiteffmpeg/ColorPrimaries.avValue|{}avValue[0]
+        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorPrimaries.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ColorPrimaries.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorPrimaries.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ColorPrimaries.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion|null[0]
+        final val Bt2020 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt2020|{}Bt2020[0]
+            final fun <get-Bt2020>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt2020.<get-Bt2020>|<get-Bt2020>(){}[0]
+        final val Bt470bg // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt470bg|{}Bt470bg[0]
+            final fun <get-Bt470bg>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt470bg.<get-Bt470bg>|<get-Bt470bg>(){}[0]
+        final val Bt470m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt470m|{}Bt470m[0]
+            final fun <get-Bt470m>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt470m.<get-Bt470m>|<get-Bt470m>(){}[0]
+        final val Bt709 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt709|{}Bt709[0]
+            final fun <get-Bt709>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Bt709.<get-Bt709>|<get-Bt709>(){}[0]
+        final val Ebu3213 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Ebu3213|{}Ebu3213[0]
+            final fun <get-Ebu3213>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Ebu3213.<get-Ebu3213>|<get-Ebu3213>(){}[0]
+        final val Film // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Film|{}Film[0]
+            final fun <get-Film>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Film.<get-Film>|<get-Film>(){}[0]
+        final val Smpte170m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Smpte170m|{}Smpte170m[0]
+            final fun <get-Smpte170m>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Smpte170m.<get-Smpte170m>|<get-Smpte170m>(){}[0]
+        final val Smpte240m // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Smpte240m|{}Smpte240m[0]
+            final fun <get-Smpte240m>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Smpte240m.<get-Smpte240m>|<get-Smpte240m>(){}[0]
+        final val SmpteSt428 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt428|{}SmpteSt428[0]
+            final fun <get-SmpteSt428>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt428.<get-SmpteSt428>|<get-SmpteSt428>(){}[0]
+        final val SmpteSt431 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt431|{}SmpteSt431[0]
+            final fun <get-SmpteSt431>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt431.<get-SmpteSt431>|<get-SmpteSt431>(){}[0]
+        final val SmpteSt432 // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt432|{}SmpteSt432[0]
+            final fun <get-SmpteSt432>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.SmpteSt432.<get-SmpteSt432>|<get-SmpteSt432>(){}[0]
+        final val Unspecified // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Unspecified|{}Unspecified[0]
+            final fun <get-Unspecified>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.Unspecified.<get-Unspecified>|<get-Unspecified>(){}[0]
+        final val VGamut // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.VGamut|{}VGamut[0]
+            final fun <get-VGamut>(): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.VGamut.<get-VGamut>|<get-VGamut>(){}[0]
+
+        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorPrimaries // io.github.yuroyami.kiteffmpeg/ColorPrimaries.Companion.fromAv|fromAv(kotlin.Int){}[0]
+    }
+}
+
+final value class io.github.yuroyami.kiteffmpeg/ColorTransfer { // io.github.yuroyami.kiteffmpeg/ColorTransfer|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/ColorTransfer.<init>|<init>(kotlin.Int){}[0]
+
+    final val avValue // io.github.yuroyami.kiteffmpeg/ColorTransfer.avValue|{}avValue[0]
+        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorTransfer.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ColorTransfer.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ColorTransfer.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ColorTransfer.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion|null[0]
+        final val AribStdB67 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.AribStdB67|{}AribStdB67[0]
+            final fun <get-AribStdB67>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.AribStdB67.<get-AribStdB67>|<get-AribStdB67>(){}[0]
+        final val Bt1361Ecg // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt1361Ecg|{}Bt1361Ecg[0]
+            final fun <get-Bt1361Ecg>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt1361Ecg.<get-Bt1361Ecg>|<get-Bt1361Ecg>(){}[0]
+        final val Bt2020Ten // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt2020Ten|{}Bt2020Ten[0]
+            final fun <get-Bt2020Ten>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt2020Ten.<get-Bt2020Ten>|<get-Bt2020Ten>(){}[0]
+        final val Bt2020Twelve // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt2020Twelve|{}Bt2020Twelve[0]
+            final fun <get-Bt2020Twelve>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt2020Twelve.<get-Bt2020Twelve>|<get-Bt2020Twelve>(){}[0]
+        final val Bt709 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt709|{}Bt709[0]
+            final fun <get-Bt709>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Bt709.<get-Bt709>|<get-Bt709>(){}[0]
+        final val Gamma22 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Gamma22|{}Gamma22[0]
+            final fun <get-Gamma22>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Gamma22.<get-Gamma22>|<get-Gamma22>(){}[0]
+        final val Gamma28 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Gamma28|{}Gamma28[0]
+            final fun <get-Gamma28>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Gamma28.<get-Gamma28>|<get-Gamma28>(){}[0]
+        final val Iec6196621 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Iec6196621|{}Iec6196621[0]
+            final fun <get-Iec6196621>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Iec6196621.<get-Iec6196621>|<get-Iec6196621>(){}[0]
+        final val Iec6196624 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Iec6196624|{}Iec6196624[0]
+            final fun <get-Iec6196624>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Iec6196624.<get-Iec6196624>|<get-Iec6196624>(){}[0]
+        final val Linear // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Linear|{}Linear[0]
+            final fun <get-Linear>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Linear.<get-Linear>|<get-Linear>(){}[0]
+        final val Log // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Log|{}Log[0]
+            final fun <get-Log>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Log.<get-Log>|<get-Log>(){}[0]
+        final val LogSqrt // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.LogSqrt|{}LogSqrt[0]
+            final fun <get-LogSqrt>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.LogSqrt.<get-LogSqrt>|<get-LogSqrt>(){}[0]
+        final val Smpte170m // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Smpte170m|{}Smpte170m[0]
+            final fun <get-Smpte170m>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Smpte170m.<get-Smpte170m>|<get-Smpte170m>(){}[0]
+        final val Smpte240m // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Smpte240m|{}Smpte240m[0]
+            final fun <get-Smpte240m>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Smpte240m.<get-Smpte240m>|<get-Smpte240m>(){}[0]
+        final val SmpteSt2084 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.SmpteSt2084|{}SmpteSt2084[0]
+            final fun <get-SmpteSt2084>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.SmpteSt2084.<get-SmpteSt2084>|<get-SmpteSt2084>(){}[0]
+        final val SmpteSt428 // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.SmpteSt428|{}SmpteSt428[0]
+            final fun <get-SmpteSt428>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.SmpteSt428.<get-SmpteSt428>|<get-SmpteSt428>(){}[0]
+        final val Unspecified // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Unspecified|{}Unspecified[0]
+            final fun <get-Unspecified>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.Unspecified.<get-Unspecified>|<get-Unspecified>(){}[0]
+        final val VLog // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.VLog|{}VLog[0]
+            final fun <get-VLog>(): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.VLog.<get-VLog>|<get-VLog>(){}[0]
+
+        final fun fromAv(kotlin/Int): io.github.yuroyami.kiteffmpeg/ColorTransfer // io.github.yuroyami.kiteffmpeg/ColorTransfer.Companion.fromAv|fromAv(kotlin.Int){}[0]
+    }
+}
+
 final value class io.github.yuroyami.kiteffmpeg/DecoderId { // io.github.yuroyami.kiteffmpeg/DecoderId|null[0]
     constructor <init>(kotlin/String) // io.github.yuroyami.kiteffmpeg/DecoderId.<init>|<init>(kotlin.String){}[0]
 
@@ -3653,6 +3642,35 @@ final value class io.github.yuroyami.kiteffmpeg/EncoderId { // io.github.yuroyam
     }
 }
 
+final value class io.github.yuroyami.kiteffmpeg/FFmpegComponent { // io.github.yuroyami.kiteffmpeg/FFmpegComponent|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FFmpegComponent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FFmpegComponent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/FFmpegComponent.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion|null[0]
+        final val BitstreamFilters // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.BitstreamFilters|{}BitstreamFilters[0]
+            final fun <get-BitstreamFilters>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.BitstreamFilters.<get-BitstreamFilters>|<get-BitstreamFilters>(){}[0]
+        final val Decoders // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Decoders|{}Decoders[0]
+            final fun <get-Decoders>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Decoders.<get-Decoders>|<get-Decoders>(){}[0]
+        final val Demuxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Demuxers|{}Demuxers[0]
+            final fun <get-Demuxers>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Demuxers.<get-Demuxers>|<get-Demuxers>(){}[0]
+        final val Encoders // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Encoders|{}Encoders[0]
+            final fun <get-Encoders>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Encoders.<get-Encoders>|<get-Encoders>(){}[0]
+        final val Filters // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Filters|{}Filters[0]
+            final fun <get-Filters>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Filters.<get-Filters>|<get-Filters>(){}[0]
+        final val HardwareDevices // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.HardwareDevices|{}HardwareDevices[0]
+            final fun <get-HardwareDevices>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.HardwareDevices.<get-HardwareDevices>|<get-HardwareDevices>(){}[0]
+        final val InputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.InputProtocols|{}InputProtocols[0]
+            final fun <get-InputProtocols>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.InputProtocols.<get-InputProtocols>|<get-InputProtocols>(){}[0]
+        final val Muxers // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Muxers|{}Muxers[0]
+            final fun <get-Muxers>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.Muxers.<get-Muxers>|<get-Muxers>(){}[0]
+        final val OutputProtocols // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.OutputProtocols|{}OutputProtocols[0]
+            final fun <get-OutputProtocols>(): io.github.yuroyami.kiteffmpeg/FFmpegComponent // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.OutputProtocols.<get-OutputProtocols>|<get-OutputProtocols>(){}[0]
+        final val entries // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.entries|{}entries[0]
+            final fun <get-entries>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/FFmpegComponent> // io.github.yuroyami.kiteffmpeg/FFmpegComponent.Companion.entries.<get-entries>|<get-entries>(){}[0]
+    }
+}
+
 final value class io.github.yuroyami.kiteffmpeg/FFmpegOptionType { // io.github.yuroyami.kiteffmpeg/FFmpegOptionType|null[0]
     constructor <init>(kotlin/String) // io.github.yuroyami.kiteffmpeg/FFmpegOptionType.<init>|<init>(kotlin.String){}[0]
 
@@ -3726,6 +3744,24 @@ final value class io.github.yuroyami.kiteffmpeg/HardwareAccel { // io.github.yur
             final fun <get-Vaapi>(): io.github.yuroyami.kiteffmpeg/HardwareAccel // io.github.yuroyami.kiteffmpeg/HardwareAccel.Companion.Vaapi.<get-Vaapi>|<get-Vaapi>(){}[0]
         final val VideoToolbox // io.github.yuroyami.kiteffmpeg/HardwareAccel.Companion.VideoToolbox|{}VideoToolbox[0]
             final fun <get-VideoToolbox>(): io.github.yuroyami.kiteffmpeg/HardwareAccel // io.github.yuroyami.kiteffmpeg/HardwareAccel.Companion.VideoToolbox.<get-VideoToolbox>|<get-VideoToolbox>(){}[0]
+    }
+}
+
+final value class io.github.yuroyami.kiteffmpeg/PacketSideDataType { // io.github.yuroyami.kiteffmpeg/PacketSideDataType|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/PacketSideDataType.<init>|<init>(kotlin.Int){}[0]
+
+    final val avValue // io.github.yuroyami.kiteffmpeg/PacketSideDataType.avValue|{}avValue[0]
+        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PacketSideDataType.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PacketSideDataType.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PacketSideDataType.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/PacketSideDataType.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/PacketSideDataType.Companion|null[0]
+        final val WebVttIdentifier // io.github.yuroyami.kiteffmpeg/PacketSideDataType.Companion.WebVttIdentifier|{}WebVttIdentifier[0]
+            final fun <get-WebVttIdentifier>(): io.github.yuroyami.kiteffmpeg/PacketSideDataType // io.github.yuroyami.kiteffmpeg/PacketSideDataType.Companion.WebVttIdentifier.<get-WebVttIdentifier>|<get-WebVttIdentifier>(){}[0]
+        final val WebVttSettings // io.github.yuroyami.kiteffmpeg/PacketSideDataType.Companion.WebVttSettings|{}WebVttSettings[0]
+            final fun <get-WebVttSettings>(): io.github.yuroyami.kiteffmpeg/PacketSideDataType // io.github.yuroyami.kiteffmpeg/PacketSideDataType.Companion.WebVttSettings.<get-WebVttSettings>|<get-WebVttSettings>(){}[0]
     }
 }
 
@@ -4034,6 +4070,19 @@ sealed class io.github.yuroyami.kiteffmpeg/SphericalProjection { // io.github.yu
         final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SphericalProjection.EquirectangularTile.toString|toString(){}[0]
     }
 
+    final class Other : io.github.yuroyami.kiteffmpeg/SphericalProjection { // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other|null[0]
+        constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.<init>|<init>(kotlin.Int){}[0]
+
+        final val avValue // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.avValue|{}avValue[0]
+            final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+        final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/SphericalProjection.Other // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SphericalProjection.Other.toString|toString(){}[0]
+    }
+
     final object Equirectangular : io.github.yuroyami.kiteffmpeg/SphericalProjection { // io.github.yuroyami.kiteffmpeg/SphericalProjection.Equirectangular|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/SphericalProjection.Equirectangular.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SphericalProjection.Equirectangular.hashCode|hashCode(){}[0]
@@ -4062,6 +4111,114 @@ sealed class io.github.yuroyami.kiteffmpeg/SphericalProjection { // io.github.yu
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/SphericalProjection.Rectilinear.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SphericalProjection.Rectilinear.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SphericalProjection.Rectilinear.toString|toString(){}[0]
+    }
+}
+
+sealed class io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType|null[0]
+    final class Other : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other|null[0]
+        constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.<init>|<init>(kotlin.Int){}[0]
+
+        final val avValue // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.avValue|{}avValue[0]
+            final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+        final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/Stereo3DType.Other // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Other.toString|toString(){}[0]
+    }
+
+    final object Checkerboard : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Checkerboard|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Checkerboard.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Checkerboard.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Checkerboard.toString|toString(){}[0]
+    }
+
+    final object Columns : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Columns|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Columns.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Columns.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Columns.toString|toString(){}[0]
+    }
+
+    final object FrameSequence : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.FrameSequence|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.FrameSequence.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.FrameSequence.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.FrameSequence.toString|toString(){}[0]
+    }
+
+    final object Lines : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Lines|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Lines.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Lines.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Lines.toString|toString(){}[0]
+    }
+
+    final object Monoscopic : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Monoscopic|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Monoscopic.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Monoscopic.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Monoscopic.toString|toString(){}[0]
+    }
+
+    final object SideBySide : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySide|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySide.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySide.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySide.toString|toString(){}[0]
+    }
+
+    final object SideBySideQuincunx : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySideQuincunx|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySideQuincunx.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySideQuincunx.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.SideBySideQuincunx.toString|toString(){}[0]
+    }
+
+    final object TopBottom : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.TopBottom|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.TopBottom.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.TopBottom.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.TopBottom.toString|toString(){}[0]
+    }
+
+    final object Unspecified : io.github.yuroyami.kiteffmpeg/Stereo3DType { // io.github.yuroyami.kiteffmpeg/Stereo3DType.Unspecified|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DType.Unspecified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DType.Unspecified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DType.Unspecified.toString|toString(){}[0]
+    }
+}
+
+sealed class io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView|null[0]
+    final class Other : io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other|null[0]
+        constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.<init>|<init>(kotlin.Int){}[0]
+
+        final val avValue // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.avValue|{}avValue[0]
+            final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+        final fun component1(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): io.github.yuroyami.kiteffmpeg/Stereo3DView.Other // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DView.Other.toString|toString(){}[0]
+    }
+
+    final object Left : io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView.Left|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DView.Left.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Left.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DView.Left.toString|toString(){}[0]
+    }
+
+    final object Packed : io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView.Packed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DView.Packed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Packed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DView.Packed.toString|toString(){}[0]
+    }
+
+    final object Right : io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView.Right|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DView.Right.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Right.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DView.Right.toString|toString(){}[0]
+    }
+
+    final object Unspecified : io.github.yuroyami.kiteffmpeg/Stereo3DView { // io.github.yuroyami.kiteffmpeg/Stereo3DView.Unspecified|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Stereo3DView.Unspecified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Stereo3DView.Unspecified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Stereo3DView.Unspecified.toString|toString(){}[0]
     }
 }
 

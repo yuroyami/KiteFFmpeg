@@ -267,6 +267,27 @@ the HDR mastering records, `SphericalMapping`, `VideoCrop`, `Vp9CodecInfo`, the
 `FilterChain` and the `Raw` step of the filter DSL, and the small result types such as `FFmpegLogLine`. A new public type follows the same
 split.
 
+### Lists that grow
+
+A new enum entry or a new subclass of a sealed type stops an exhaustive `when` in an app from compiling, and an
+app compiled before throws `NoWhenBranchMatchedException` when it meets the value. `./kotlin check abi klibAbi`
+accepts both, so choose the kind of type when you add it:
+
+- A list that FFmpeg or a specification keeps extending is a value class over FFmpeg's own number or name, with
+  constants. A value without a constant reads back as it is, and a caller can pass it. These are `PixelFormat`,
+  `SampleFormat`, `CodecId`, `HardwareAccel`, `ColorMatrix`, `ColorPrimaries`, `ColorTransfer` and `PacketSideDataType`.
+  `FFmpegComponent` has the same shape over a number of the C layer.
+- A list whose cases carry their own fields, or that only describes what a file says, is a sealed class with a case
+  `Other` for another value, which carries FFmpeg's number: `Stereo3DType`, `Stereo3DView` and `SphericalProjection`.
+- `FFmpegError` gains classes in minor releases. Its KDoc says that a `when` needs an `else`, and a code without a
+  class is an `AvError`.
+- A list that is the library's own answer, or that a specification has closed, stays an enum: `FieldOrder`,
+  `ReadState`, `CorruptData`, `VideoDecoding`, `VideoFramePath`, `DurationOrigin`, `LibraryCompatibility`,
+  `HardwareSupport`, `FramePick`, `Orientation`, `StereoEye`, `ChromaLocation`, `AlphaMode`, `CaptionChannel`, the four `Vp9`
+  enums, `MatroskaSkipType`, `DivergentField`, `SeekDirection`, `MediaType` and `FFmpegLogLevel`. So do the choices that a caller
+  makes in a typed option, such as `EncoderPreset` and `DemuxFlag`. A new entry in one of these is a
+  breaking change, so name it in `CHANGELOG.md`.
+
 ## Reporting issues
 
 GitHub Issues is the only tracker for this repository: open work, plans and findings all live there, and

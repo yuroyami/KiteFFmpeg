@@ -64,48 +64,54 @@ public class Stereo3D(
 }
 
 /** How two views are packed into each picture, FFmpeg's `AVStereo3DType`. */
-public enum class Stereo3DType {
+public sealed class Stereo3DType {
     /** One view, as the container states outright. */
-    Monoscopic,
+    public data object Monoscopic : Stereo3DType()
 
     /** The left eye's view in the left half and the right eye's in the right half. */
-    SideBySide,
+    public data object SideBySide : Stereo3DType()
 
     /** The left eye's view in the top half and the right eye's in the bottom half. */
-    TopBottom,
+    public data object TopBottom : Stereo3DType()
 
     /** Whole pictures for each eye in turn. */
-    FrameSequence,
+    public data object FrameSequence : Stereo3DType()
 
     /** The two views in alternate pixels, as a checkerboard. */
-    Checkerboard,
+    public data object Checkerboard : Stereo3DType()
 
     /** Side by side, to be scaled up in a checkerboard pattern. */
-    SideBySideQuincunx,
+    public data object SideBySideQuincunx : Stereo3DType()
 
     /** The two views in alternate rows. */
-    Lines,
+    public data object Lines : Stereo3DType()
 
     /** The two views in alternate columns. */
-    Columns,
+    public data object Columns : Stereo3DType()
 
     /** Two views, packed in a way the container does not say. */
-    Unspecified,
+    public data object Unspecified : Stereo3DType()
+
+    /** A packing that has no name here, as FFmpeg's number in [avValue]. */
+    public data class Other(val avValue: Int) : Stereo3DType()
 }
 
 /** Which views a stream's pictures hold, FFmpeg's `AVStereo3DView`. */
-public enum class Stereo3DView {
+public sealed class Stereo3DView {
     /** Both, packed as [Stereo3D.type] says. */
-    Packed,
+    public data object Packed : Stereo3DView()
 
     /** Only the left eye's. */
-    Left,
+    public data object Left : Stereo3DView()
 
     /** Only the right eye's. */
-    Right,
+    public data object Right : Stereo3DView()
 
     /** The container does not say. */
-    Unspecified,
+    public data object Unspecified : Stereo3DView()
+
+    /** A view that has no name here, as FFmpeg's number in [avValue]. */
+    public data class Other(val avValue: Int) : Stereo3DView()
 }
 
 /** One eye. */
@@ -120,8 +126,8 @@ internal const val STEREO3D_INTS: Int = 9
 /**
  * The layout the C helper wrote, every backend's one reading of it: FFmpeg's packing, 1 when the
  * views are inverted, the view, the primary eye, the bits of the unsigned baseline, and the
- * numerator and denominator of the disparity adjustment and of the field of view. Null for a value
- * it does not know. FFmpeg's one reader of the two fractions gives each a fixed positive
+ * numerator and denominator of the disparity adjustment and of the field of view. A packing or
+ * a view without a name keeps its number, and an eye without one reads as unstated. FFmpeg's one reader of the two fractions gives each a fixed positive
  * denominator, so one that is not positive reads as unstated rather than as a [Rational] that may
  * not exist.
  */
@@ -137,20 +143,19 @@ internal fun stereo3dOf(ints: IntArray): Stereo3D? {
         6 -> Stereo3DType.Lines
         7 -> Stereo3DType.Columns
         8 -> Stereo3DType.Unspecified
-        else -> return null
+        else -> TODO("declared, and not built yet")
     }
     val view = when (ints[2]) {
         0 -> Stereo3DView.Packed
         1 -> Stereo3DView.Left
         2 -> Stereo3DView.Right
         3 -> Stereo3DView.Unspecified
-        else -> return null
+        else -> TODO("declared, and not built yet")
     }
     val primaryEye = when (ints[3]) {
-        0 -> null
         1 -> StereoEye.Left
         2 -> StereoEye.Right
-        else -> return null
+        else -> null
     }
     val baseline = ints[4].toLong() and 0xFFFFFFFFL
     return Stereo3D(

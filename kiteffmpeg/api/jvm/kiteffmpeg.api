@@ -173,7 +173,7 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncPacket : io/github/yuroyam
 	public final fun getTimeBase ()Lio/github/yuroyami/kiteffmpeg/Rational;
 	public final fun isDamaged ()Z
 	public final fun isKeyframe ()Z
-	public final fun sideData (Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sideData-1SE0N2I (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncPacketReader : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
@@ -414,24 +414,20 @@ public final class io/github/yuroyami/kiteffmpeg/CodecId$Companion {
 public final class io/github/yuroyami/kiteffmpeg/ColorInfo {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/ColorInfo$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZ)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final synthetic fun copy (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZ)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
-	public final fun copy (Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/ColorMatrix;Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;Lio/github/yuroyami/kiteffmpeg/ColorTransfer;ZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
+	public synthetic fun <init> (IIIZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IIIZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-ePParhg (IIIZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
+	public static synthetic fun copy-ePParhg$default (Lio/github/yuroyami/kiteffmpeg/ColorInfo;IIIZLio/github/yuroyami/kiteffmpeg/ChromaLocation;ZZZZLio/github/yuroyami/kiteffmpeg/AlphaMode;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlphaMode ()Lio/github/yuroyami/kiteffmpeg/AlphaMode;
 	public final fun getChromaLocation ()Lio/github/yuroyami/kiteffmpeg/ChromaLocation;
 	public final fun getFullRange ()Z
-	public final fun getMatrix ()Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+	public final fun getMatrix-WkRnWf4 ()I
 	public final fun getMatrixSpecified ()Z
-	public final fun getPrimaries ()Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+	public final fun getPrimaries-JGxCotE ()I
 	public final fun getPrimariesSpecified ()Z
 	public final fun getRangeSpecified ()Z
-	public final fun getTransfer ()Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+	public final fun getTransfer-s6Sbs4M ()I
 	public final fun getTransferSpecified ()Z
 	public fun hashCode ()I
 	public final fun isHdr ()Z
@@ -446,88 +442,109 @@ public final class io/github/yuroyami/kiteffmpeg/ColorInfo$Companion {
 	public final fun guessFor (II)Lio/github/yuroyami/kiteffmpeg/ColorInfo;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/ColorMatrix : java/lang/Enum {
-	public static final field Bt2020Cl Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Bt2020Ncl Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Bt470bg Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Bt709 Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field ChromaDerivedCl Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field ChromaDerivedNcl Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+public final class io/github/yuroyami/kiteffmpeg/ColorMatrix {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/ColorMatrix$Companion;
-	public static final field Fcc Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field ICtCp Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field IptC2 Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Rgb Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Smpte170m Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Smpte2085 Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Smpte240m Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field Unspecified Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field YCgCo Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field YCgCoRe Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static final field YCgCoRo Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
 	public final fun getAvValue ()I
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/ColorMatrix$Companion {
-	public final fun fromAv (I)Lio/github/yuroyami/kiteffmpeg/ColorMatrix;
+	public final fun fromAv-A8nN5b0 (I)I
+	public final fun getBt2020Cl-WkRnWf4 ()I
+	public final fun getBt2020Ncl-WkRnWf4 ()I
+	public final fun getBt470bg-WkRnWf4 ()I
+	public final fun getBt709-WkRnWf4 ()I
+	public final fun getChromaDerivedCl-WkRnWf4 ()I
+	public final fun getChromaDerivedNcl-WkRnWf4 ()I
+	public final fun getFcc-WkRnWf4 ()I
+	public final fun getICtCp-WkRnWf4 ()I
+	public final fun getIptC2-WkRnWf4 ()I
+	public final fun getRgb-WkRnWf4 ()I
+	public final fun getSmpte170m-WkRnWf4 ()I
+	public final fun getSmpte2085-WkRnWf4 ()I
+	public final fun getSmpte240m-WkRnWf4 ()I
+	public final fun getUnspecified-WkRnWf4 ()I
+	public final fun getYCgCo-WkRnWf4 ()I
+	public final fun getYCgCoRe-WkRnWf4 ()I
+	public final fun getYCgCoRo-WkRnWf4 ()I
 }
 
-public final class io/github/yuroyami/kiteffmpeg/ColorPrimaries : java/lang/Enum {
-	public static final field Bt2020 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Bt470bg Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Bt470m Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Bt709 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+public final class io/github/yuroyami/kiteffmpeg/ColorPrimaries {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/ColorPrimaries$Companion;
-	public static final field Ebu3213 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Film Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Smpte170m Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Smpte240m Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field SmpteSt428 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field SmpteSt431 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field SmpteSt432 Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field Unspecified Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static final field VGamut Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
 	public final fun getAvValue ()I
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/ColorPrimaries$Companion {
-	public final fun fromAv (I)Lio/github/yuroyami/kiteffmpeg/ColorPrimaries;
+	public final fun fromAv-8LDmf5c (I)I
+	public final fun getBt2020-JGxCotE ()I
+	public final fun getBt470bg-JGxCotE ()I
+	public final fun getBt470m-JGxCotE ()I
+	public final fun getBt709-JGxCotE ()I
+	public final fun getEbu3213-JGxCotE ()I
+	public final fun getFilm-JGxCotE ()I
+	public final fun getSmpte170m-JGxCotE ()I
+	public final fun getSmpte240m-JGxCotE ()I
+	public final fun getSmpteSt428-JGxCotE ()I
+	public final fun getSmpteSt431-JGxCotE ()I
+	public final fun getSmpteSt432-JGxCotE ()I
+	public final fun getUnspecified-JGxCotE ()I
+	public final fun getVGamut-JGxCotE ()I
 }
 
-public final class io/github/yuroyami/kiteffmpeg/ColorTransfer : java/lang/Enum {
-	public static final field AribStdB67 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Bt1361Ecg Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Bt2020Ten Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Bt2020Twelve Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Bt709 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+public final class io/github/yuroyami/kiteffmpeg/ColorTransfer {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/ColorTransfer$Companion;
-	public static final field Gamma22 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Gamma28 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Iec6196621 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Iec6196624 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Linear Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Log Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field LogSqrt Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Smpte170m Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Smpte240m Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field SmpteSt2084 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field SmpteSt428 Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field Unspecified Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static final field VLog Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
 	public final fun getAvValue ()I
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/ColorTransfer$Companion {
-	public final fun fromAv (I)Lio/github/yuroyami/kiteffmpeg/ColorTransfer;
+	public final fun fromAv-huwx1pc (I)I
+	public final fun getAribStdB67-s6Sbs4M ()I
+	public final fun getBt1361Ecg-s6Sbs4M ()I
+	public final fun getBt2020Ten-s6Sbs4M ()I
+	public final fun getBt2020Twelve-s6Sbs4M ()I
+	public final fun getBt709-s6Sbs4M ()I
+	public final fun getGamma22-s6Sbs4M ()I
+	public final fun getGamma28-s6Sbs4M ()I
+	public final fun getIec6196621-s6Sbs4M ()I
+	public final fun getIec6196624-s6Sbs4M ()I
+	public final fun getLinear-s6Sbs4M ()I
+	public final fun getLog-s6Sbs4M ()I
+	public final fun getLogSqrt-s6Sbs4M ()I
+	public final fun getSmpte170m-s6Sbs4M ()I
+	public final fun getSmpte240m-s6Sbs4M ()I
+	public final fun getSmpteSt2084-s6Sbs4M ()I
+	public final fun getSmpteSt428-s6Sbs4M ()I
+	public final fun getUnspecified-s6Sbs4M ()I
+	public final fun getVLog-s6Sbs4M ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/ContentLightLevel {
@@ -1011,7 +1028,7 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpeg {
 	public final fun canStore-TIAxMfo (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Boolean;
 	public final fun codecOf--6UJowQ (Ljava/lang/String;)Ljava/lang/String;
 	public final fun codecOf-9nzc0N0 (Ljava/lang/String;)Ljava/lang/String;
-	public final fun components (Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;)Ljava/util/List;
+	public final fun components-QaEyEd0 (I)Ljava/util/List;
 	public final fun createAsyncRuntime (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun decodersFor-vVKjmHM (Ljava/lang/String;)Ljava/util/List;
 	public final fun encodersFor-vVKjmHM (Ljava/lang/String;)Ljava/util/List;
@@ -1027,7 +1044,7 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpeg {
 	public final fun hasEncoder (Ljava/lang/String;)Z
 	public final fun hasFilter (Ljava/lang/String;)Z
 	public final fun nativeObjectCounts ()Lio/github/yuroyami/kiteffmpeg/NativeObjectCounts;
-	public final fun options (Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;Ljava/lang/String;)Ljava/util/List;
+	public final fun options--R6VziY (ILjava/lang/String;)Ljava/util/List;
 	public final fun setLogSink (Lio/github/yuroyami/kiteffmpeg/FFmpegLogLevel;Lio/github/yuroyami/kiteffmpeg/FFmpegLogSink;)V
 	public static synthetic fun setLogSink$default (Lio/github/yuroyami/kiteffmpeg/FFmpeg;Lio/github/yuroyami/kiteffmpeg/FFmpegLogLevel;Lio/github/yuroyami/kiteffmpeg/FFmpegLogSink;ILjava/lang/Object;)V
 	public final fun setRecordAllocationSites (Z)V
@@ -1035,19 +1052,30 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpeg {
 	public static synthetic fun usableEncoders-UU-E3sk$default (Lio/github/yuroyami/kiteffmpeg/FFmpeg;Ljava/lang/String;IILjava/lang/String;ILjava/lang/Object;)Ljava/util/List;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/FFmpegComponent : java/lang/Enum {
-	public static final field BitstreamFilters Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field Decoders Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field Demuxers Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field Encoders Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field Filters Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field HardwareDevices Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field InputProtocols Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field Muxers Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static final field OutputProtocols Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
+public final class io/github/yuroyami/kiteffmpeg/FFmpegComponent {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/FFmpegComponent$Companion;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/FFmpegComponent;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FFmpegComponent$Companion {
+	public final fun getBitstreamFilters-214_F7c ()I
+	public final fun getDecoders-214_F7c ()I
+	public final fun getDemuxers-214_F7c ()I
+	public final fun getEncoders-214_F7c ()I
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getFilters-214_F7c ()I
+	public final fun getHardwareDevices-214_F7c ()I
+	public final fun getInputProtocols-214_F7c ()I
+	public final fun getMuxers-214_F7c ()I
+	public final fun getOutputProtocols-214_F7c ()I
 }
 
 public abstract class io/github/yuroyami/kiteffmpeg/FFmpegError {
@@ -2140,7 +2168,7 @@ public final class io/github/yuroyami/kiteffmpeg/Packet : java/lang/AutoCloseabl
 	public final fun getTimeBase ()Lio/github/yuroyami/kiteffmpeg/Rational;
 	public final fun isDamaged ()Z
 	public final fun isKeyframe ()Z
-	public final fun sideData (Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;)[B
+	public final fun sideData-KR4-bng (I)[B
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Packet$Companion {
@@ -2156,12 +2184,24 @@ public final class io/github/yuroyami/kiteffmpeg/PacketReader : java/lang/AutoCl
 	public static synthetic fun seek$default (Lio/github/yuroyami/kiteffmpeg/PacketReader;JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;ILjava/lang/Object;)V
 }
 
-public final class io/github/yuroyami/kiteffmpeg/PacketSideDataType : java/lang/Enum {
-	public static final field WebVttIdentifier Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;
-	public static final field WebVttSettings Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;
+public final class io/github/yuroyami/kiteffmpeg/PacketSideDataType {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/PacketSideDataType$Companion;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/PacketSideDataType;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getAvValue ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/PacketSideDataType$Companion {
+	public final fun getWebVttIdentifier-vrMdeUE ()I
+	public final fun getWebVttSettings-vrMdeUE ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/PixelFormat {
@@ -2447,6 +2487,17 @@ public final class io/github/yuroyami/kiteffmpeg/SphericalProjection$HalfEquirec
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/SphericalProjection$Other : io/github/yuroyami/kiteffmpeg/SphericalProjection {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lio/github/yuroyami/kiteffmpeg/SphericalProjection$Other;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/SphericalProjection$Other;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/SphericalProjection$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAvValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/SphericalProjection$ParametricImmersive : io/github/yuroyami/kiteffmpeg/SphericalProjection {
 	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/SphericalProjection$ParametricImmersive;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2477,29 +2528,123 @@ public final class io/github/yuroyami/kiteffmpeg/Stereo3D {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/Stereo3DType : java/lang/Enum {
-	public static final field Checkerboard Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field Columns Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field FrameSequence Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field Lines Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field Monoscopic Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field SideBySide Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field SideBySideQuincunx Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field TopBottom Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static final field Unspecified Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/Stereo3DType;
+public abstract class io/github/yuroyami/kiteffmpeg/Stereo3DType {
 }
 
-public final class io/github/yuroyami/kiteffmpeg/Stereo3DView : java/lang/Enum {
-	public static final field Left Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
-	public static final field Packed Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
-	public static final field Right Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
-	public static final field Unspecified Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
-	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/Stereo3DView;
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Checkerboard : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Checkerboard;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Columns : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Columns;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$FrameSequence : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$FrameSequence;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Lines : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Lines;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Monoscopic : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Monoscopic;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Other : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Other;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Other;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAvValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$SideBySide : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$SideBySide;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$SideBySideQuincunx : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$SideBySideQuincunx;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$TopBottom : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$TopBottom;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DType$Unspecified : io/github/yuroyami/kiteffmpeg/Stereo3DType {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DType$Unspecified;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/github/yuroyami/kiteffmpeg/Stereo3DView {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DView$Left : io/github/yuroyami/kiteffmpeg/Stereo3DView {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Left;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DView$Other : io/github/yuroyami/kiteffmpeg/Stereo3DView {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Other;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Other;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAvValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DView$Packed : io/github/yuroyami/kiteffmpeg/Stereo3DView {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Packed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DView$Right : io/github/yuroyami/kiteffmpeg/Stereo3DView {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Right;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Stereo3DView$Unspecified : io/github/yuroyami/kiteffmpeg/Stereo3DView {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Stereo3DView$Unspecified;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/StereoEye : java/lang/Enum {

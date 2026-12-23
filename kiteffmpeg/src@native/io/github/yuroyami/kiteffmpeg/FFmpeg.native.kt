@@ -65,7 +65,7 @@ public actual object FFmpeg {
 
     public actual fun components(kind: FFmpegComponent): List<String> {
         requireCompatibleFFmpeg()
-        val code = componentCode(kind)
+        val code = kind.code
         val needed = ffkmp_component_names(code, null, 0)
         if (needed < 0) throw FFmpegException(avError(needed))
         val bytes = ByteArray(needed + 1)
@@ -76,7 +76,7 @@ public actual object FFmpeg {
 
     public actual fun options(kind: FFmpegComponent, name: String): List<FFmpegOption>? {
         requireCompatibleFFmpeg()
-        val code = componentCode(kind)
+        val code = kind.code
         val cName = name.forCArgument()
         val needed = ffkmp_component_options(code, cName, null, 0)
         if (needed == KC_NO_SUCH_COMPONENT) return null

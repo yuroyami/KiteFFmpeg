@@ -15,7 +15,7 @@ class DeclaredColorTest {
         for (number in numbers) {
             val color = read(matrix = number)
             assertEquals(number != 2, color.matrixSpecified, "matrix $number")
-            if (number != 2) assertEquals(ColorMatrix.fromAv(number), color.matrix, "matrix $number")
+            if (number != 2) assertEquals(ColorMatrix(number), color.matrix, "matrix $number")
             assertEquals(false, color.primariesSpecified || color.transferSpecified, "matrix $number")
         }
         assertEquals(ColorMatrix.Bt709, read().matrix)
@@ -30,29 +30,38 @@ class DeclaredColorTest {
             assertEquals(declared, color.primariesSpecified, "primaries $number")
             assertEquals(declared, color.transferSpecified, "transfer $number")
             if (declared) {
-                assertEquals(ColorPrimaries.fromAv(number), color.primaries, "primaries $number")
-                assertEquals(ColorTransfer.fromAv(number), color.transfer, "transfer $number")
+                assertEquals(ColorPrimaries(number), color.primaries, "primaries $number")
+                assertEquals(ColorTransfer(number), color.transfer, "transfer $number")
             }
         }
     }
 
     @Test
     fun theNumbersOfFFmpegHaveAName() {
-        val matrices = numbers.filter { ColorMatrix.fromAv(it) == ColorMatrix.Unspecified }
-        val primaries = numbers.filter { ColorPrimaries.fromAv(it) == ColorPrimaries.Unspecified }
-        val transfers = numbers.filter { ColorTransfer.fromAv(it) == ColorTransfer.Unspecified }
-        assertEquals(listOf(2, 3, 18, 22, 256), matrices)
-        assertEquals(listOf(0, 2, 3) + (13..18), primaries)
-        assertEquals(listOf(0, 2, 3, 22), transfers)
+        fun unnamed(name: (Int) -> String) = numbers.filter { '(' in name(it) }
+        assertEquals(listOf(3, 18, 22, 256), unnamed { ColorMatrix(it).toString() })
+        assertEquals(listOf(0, 3) + (13..18), unnamed { ColorPrimaries(it).toString() })
+        assertEquals(listOf(0, 3, 22), unnamed { ColorTransfer(it).toString() })
+        assertEquals("Bt709", ColorMatrix(1).toString())
+        assertEquals("ColorTransfer(22)", ColorTransfer(22).toString())
     }
 
+    /** The number itself reads back, so an output can carry it (#527). */
     @Test
-    fun aNumberWithoutANameIsNotReplaced() {
-        val color = read(matrix = 200, primaries = 200, transfer = 200)
-        assertEquals(ColorMatrix.Unspecified to true, color.matrix to color.matrixSpecified)
-        assertEquals(ColorPrimaries.Unspecified to true, color.primaries to color.primariesSpecified)
-        assertEquals(ColorTransfer.Unspecified to true, color.transfer to color.transferSpecified)
+    fun aNumberWithoutANameIsKept() {
+        val color = read(matrix = 200, primaries = 201, transfer = 202)
+        assertEquals(listOf(200, 201, 202), listOf(color.matrix.avValue, color.primaries.avValue, color.transfer.avValue))
+        assertEquals(listOf(true, true, true), listOf(color.matrixSpecified, color.primariesSpecified, color.transferSpecified))
         assertEquals(color, color.withoutGuesses())
+        assertEquals(listOf(201, 202, 200, 0, 0), color.encoderValues().toList())
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun theFormerLookupStillAnswers() {
+        assertEquals(ColorMatrix.Bt709, ColorMatrix.fromAv(1))
+        assertEquals(ColorPrimaries.Bt2020, ColorPrimaries.fromAv(9))
+        assertEquals(ColorTransfer.AribStdB67, ColorTransfer.fromAv(18))
     }
 
     @Test

@@ -43,12 +43,12 @@ public actual object FFmpeg {
 
     public actual fun components(kind: FFmpegComponent): List<String> {
         Internals.requireCompatible()
-        return componentList(Internals.componentNames(componentCode(kind)))
+        return componentList(Internals.componentNames(kind.code))
     }
 
     public actual fun options(kind: FFmpegComponent, name: String): List<FFmpegOption>? {
         Internals.requireCompatible()
-        return Internals.componentOptions(componentCode(kind), name)?.let(::componentOptionList)
+        return Internals.componentOptions(kind.code, name)?.let(::componentOptionList)
     }
 
     public actual fun codecOf(encoder: EncoderId): CodecId? {

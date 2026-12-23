@@ -69,7 +69,7 @@ public actual object FFmpeg {
 
     public actual fun components(kind: FFmpegComponent): List<String> {
         val m = requireModule()
-        val code = componentCode(kind)
+        val code = kind.code
         val needed = ffkmp_component_names(m, code, 0, 0)
         if (needed < 0) throw FFmpegException(webAvError(m, needed, "listing components"))
         val buffer = wasmAlloc(m, needed + 1)
@@ -84,7 +84,7 @@ public actual object FFmpeg {
 
     public actual fun options(kind: FFmpegComponent, name: String): List<FFmpegOption>? {
         val m = requireModule()
-        val code = componentCode(kind)
+        val code = kind.code
         return withCString(m, name) { cName ->
             val needed = ffkmp_component_options(m, code, cName, 0, 0)
             if (needed == NO_SUCH_COMPONENT) return@withCString null
