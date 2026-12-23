@@ -21,6 +21,8 @@ internal fun runIn(
 ) {
     BuildLog.lifecycle("[KiteFFmpeg $label] " + command.joinToString(" "))
     val builder = ProcessBuilder(command).directory(workDir).redirectErrorStream(true)
+    // Apple's ar and ranlib write the time of the build into each archive without it (#315).
+    builder.environment()["ZERO_AR_DATE"] = "1"
     builder.environment().putAll(env)
     val process = builder.start()
     process.inputStream.bufferedReader().useLines { lines ->

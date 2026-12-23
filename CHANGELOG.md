@@ -667,6 +667,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   for a tree that the repository baked.
 - The Android helper code and JNI adapter are compiled with a stack protector and checked memory and string
   calls, as on Linux (#314). The NDK's compiler adds neither by itself.
+- Two builds of one FFmpeg recipe give the same libraries (#315). FFmpeg and libvpx held the random name of
+  the folder they were built in, and `FFmpeg.buildConfiguration` showed it.
 
 ## [0.8.0] - 2026-12-18
 

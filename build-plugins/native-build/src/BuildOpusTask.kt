@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.nio.file.Files
 
 /**
  * Cross-compiles libopus as a static library for one [target] and installs it into
@@ -31,8 +30,8 @@ open class BuildOpusTask : BuildStep() {
         val meson = which("meson") ?: throw BuildFailure("meson not found. brew install meson ninja")
         val ninja = which("ninja") ?: throw BuildFailure("ninja not found. brew install ninja")
 
-        val scratch = Files.createTempDirectory("kiteffmpeg-opus").toFile()
-        try {
+        BakeScratch.use("${target.dirName}-opus") { folder ->
+            val scratch = folder.toFile()
             val source = scratch.resolve("source")
             VendoredTarball.extract(tarball, source)
             val build = scratch.resolve("build")
@@ -55,6 +54,7 @@ open class BuildOpusTask : BuildStep() {
             runIn("opus", build, listOf(ninja, "install"), env)
 
             check(install.resolve("lib/libopus.a").isFile) { "meson install produced no lib/libopus.a under $install" }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -65,8 +65,6 @@ open class BuildOpusTask : BuildStep() {
             check(pc.isFile) { "meson install produced no opus.pc under $output" }
             pc.writeText(pc.readText().replace(Regex("^prefix=.*$", RegexOption.MULTILINE)) { "prefix=\${pcfiledir}/../.." })
             logger.lifecycle("[KiteFFmpeg] libopus ${SOURCE.version} (${target.dirName}) installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 

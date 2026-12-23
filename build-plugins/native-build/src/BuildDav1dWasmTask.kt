@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.nio.file.Files
 
 /**
  * Builds dav1d for wasm32 with emscripten, on one thread, and installs it into
@@ -42,8 +41,8 @@ open class BuildDav1dWasmTask : BuildStep() {
         val emranlib = which("emranlib") ?: throw BuildFailure("emranlib not found beside emcc")
         val meson = which("meson") ?: throw BuildFailure("meson not found. brew install meson ninja")
         val ninja = which("ninja") ?: throw BuildFailure("ninja not found. brew install ninja")
-        val scratch = Files.createTempDirectory("kiteffmpeg-dav1d-wasm").toFile()
-        try {
+        BakeScratch.use("wasm32-dav1d") { folder ->
+            val scratch = folder.toFile()
             val copy = scratch.resolve("src")
             source.copyRecursively(copy, overwrite = true)
             copy.resolve(".git").deleteRecursively()
@@ -70,6 +69,7 @@ open class BuildDav1dWasmTask : BuildStep() {
             BuildFFmpegTask.writePatchEvidence(patches, install.toPath(), PATCH_EVIDENCE, "dav1d")
 
             check(install.resolve("lib/libdav1d.a").isFile) { "meson install produced no lib/libdav1d.a under $install" }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -79,8 +79,6 @@ open class BuildDav1dWasmTask : BuildStep() {
             check(pc.isFile) { "meson install produced no dav1d.pc under $output" }
             pc.writeText(pc.readText().replace(Regex("^prefix=.*$", RegexOption.MULTILINE)) { "prefix=\${pcfiledir}/../.." })
             logger.lifecycle("[KiteFFmpeg] dav1d ${sourceRef.get()} for wasm32 installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 

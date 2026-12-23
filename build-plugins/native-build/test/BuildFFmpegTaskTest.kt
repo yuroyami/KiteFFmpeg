@@ -618,10 +618,9 @@ class BuildFFmpegTaskTest {
                 createFile()
             }
 
-            val scratch = BuildFFmpegTask.createScratchWorkspace(root.resolve("tmp").createDirectories())
+            val scratch = root.resolve("scratch").createDirectories()
             BuildFFmpegTask.copySourceTree(source, scratch.resolve("source"))
 
-            assertFalse('#' in scratch.toAbsolutePath().toString())
             assertTrue(scratch.resolve("source/configure").isExecutable())
             assertTrue(Files.isRegularFile(scratch.resolve("source/libavcodec/codec.c")))
             assertFalse(Files.exists(scratch.resolve("source/build")))
@@ -649,7 +648,7 @@ class BuildFFmpegTaskTest {
             val link = root.resolve("vendor").createDirectories().resolve("ffmpeg")
             Files.createSymbolicLink(link, clone)
 
-            val scratch = BuildFFmpegTask.createScratchWorkspace(root.resolve("tmp").createDirectories())
+            val scratch = root.resolve("scratch").createDirectories()
             val copied = scratch.resolve("source")
             BuildFFmpegTask.copySourceTree(link, copied)
 

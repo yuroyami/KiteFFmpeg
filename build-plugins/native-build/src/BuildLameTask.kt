@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.io.File
-import java.nio.file.Files
 
 /**
  * Cross-compiles libmp3lame, LAME's encoder library, as a static library for one [target] and
@@ -29,8 +28,8 @@ open class BuildLameTask : BuildStep() {
         val output = outputDir.get().asFile
         VendoredTarball.requirePinned(tarball, SOURCE)
 
-        val scratch = Files.createTempDirectory("kiteffmpeg-lame").toFile()
-        try {
+        BakeScratch.use("${target.dirName}-lame") { folder ->
+            val scratch = folder.toFile()
             val source = scratch.resolve("source")
             VendoredTarball.extract(tarball, source)
             val install = scratch.resolve("install")
@@ -42,6 +41,7 @@ open class BuildLameTask : BuildStep() {
 
             val archive = checkNotNull(installedArchive(install)) { "make install produced no lib/libmp3lame.a under $install" }
             check(install.resolve("include/lame/lame.h").isFile) { "make install produced no include/lame/lame.h under $install" }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -49,8 +49,6 @@ open class BuildLameTask : BuildStep() {
             archive.copyTo(output.resolve("lib/libmp3lame.a"), overwrite = true)
             source.resolve("COPYING").copyTo(output.resolve(LICENSE_FILE), overwrite = true)
             logger.lifecycle("[KiteFFmpeg] LAME ${SOURCE.version} (${target.dirName}) installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 

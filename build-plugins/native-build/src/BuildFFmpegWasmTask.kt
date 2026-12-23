@@ -72,11 +72,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
         // The system temp dir, NOT a folder inside the project: this repository lives under a
         // '#Kite' directory. FFmpeg's configure cannot handle a '#'
         // anywhere in its path, so the build has to happen outside the tree entirely.
-        val workspace = BuildFFmpegTask.createScratchWorkspace(
-            Path.of(System.getProperty("java.io.tmpdir")),
-        )
-        var succeeded = false
-        try {
+        BakeScratch.use("wasm32-ffmpeg") { workspace ->
             val build = workspace.resolve("ffmpeg")
             val prefix = workspace.resolve("install")
             BuildFFmpegTask.copySourceTree(source.toPath(), build)
@@ -98,6 +94,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             val configureArgs = configureArgs(prefix)
             runIn("wasm", build.toFile(), listOf("./configure") + configureArgs, env, quiet = true)
             BuildFFmpegTask.requireNamedComponents("wasm32", build.resolve("config_components.h"), configureArgs)
+            BakeScratch.removeMachinePaths(build.resolve("config.h"), workspace)
             runIn("wasm", build.toFile(), listOf("make", "-j", Runtime.getRuntime().availableProcessors().toString()), env, quiet = true)
             runIn("wasm", build.toFile(), listOf("make", "install"), env, quiet = true)
 
@@ -106,17 +103,11 @@ open class BuildFFmpegWasmTask : BuildStep() {
             writeWebBuildInfo(emcc, prefix)
             bundleDav1d(dav1d, prefix)
             verifyWasmInstall(prefix)
+            BakeScratch.requireNoScratchPath(prefix.toFile())
 
             install.deleteRecursively()
             install.parentFile.mkdirs()
             BuildFFmpegTask.copySourceTree(prefix, install.toPath())
-            succeeded = true
-        } catch (failure: Throwable) {
-            // config.log says why configure dropped a component, so a failed build keeps its scratch.
-            logger.error("[KiteFFmpeg wasm] FFmpeg scratch retained after failure: $workspace")
-            throw failure
-        } finally {
-            if (succeeded) BuildFFmpegTask.deleteScratch(workspace)
         }
         logger.lifecycle("[KiteFFmpeg wasm] installed to $install")
     }

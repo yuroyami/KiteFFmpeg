@@ -31,8 +31,8 @@ open class BuildVpxTask : BuildStep() {
         VendoredTarball.requirePinned(tarball, SOURCE)
         val nasm = if (targetUsesNasm(target)) which("nasm") ?: throw BuildFailure("nasm not found. brew install nasm") else null
 
-        val scratch = Files.createTempDirectory("kiteffmpeg-vpx").toFile()
-        try {
+        BakeScratch.use("${target.dirName}-vpx") { folder ->
+            val scratch = folder.toFile()
             val source = scratch.resolve("source")
             VendoredTarball.extract(tarball, source)
             // libvpx builds where configure runs, so the build folder is a sibling of the source.
@@ -49,7 +49,9 @@ open class BuildVpxTask : BuildStep() {
             }
             val env = BuildFFmpegTask.macosDeploymentEnv(target) + toolchainEnv(target) +
                 listOfNotNull(assembler?.let { "AS" to it.absolutePath })
-            runIn("vpx", build, configureArguments(source, install, target), env)
+            // A relative path to configure gives relative paths to nasm, which writes them into its objects.
+            runIn("vpx", build, configureArguments(source.relativeTo(build), install, target), env)
+            BakeScratch.removeMachinePaths(build.resolve("vpx_config.c").toPath(), folder)
             runIn("vpx", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
             runIn("vpx", build, listOf("make", "install"), env)
 
@@ -59,6 +61,7 @@ open class BuildVpxTask : BuildStep() {
             ArchiveMembers.refuse(archive, "vp8", "libvpx carries VP8 code")
             ArchiveMembers.refuse(archive, "_dx_iface", "libvpx carries a decoder")
             check(install.resolve("include/vpx/vp8cx.h").isFile) { "make install produced no include/vpx/vp8cx.h under $install" }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -70,8 +73,6 @@ open class BuildVpxTask : BuildStep() {
             check(pc.isFile) { "make install produced no vpx.pc under $output" }
             pc.writeText(VendoredTarball.staticPkgConfig(pc.readText()))
             logger.lifecycle("[KiteFFmpeg] libvpx ${SOURCE.version} (${target.dirName}) installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 
@@ -147,7 +148,7 @@ open class BuildVpxTask : BuildStep() {
 
         /** libvpx's configure line for [target]. nasm comes through the `AS` variable, see [run]. */
         fun configureArguments(source: File, install: File, target: TargetTriple): List<String> = listOf(
-            source.resolve("configure").absolutePath,
+            source.resolve("configure").path,
             "--prefix=${install.absolutePath}",
             "--target=${configureTarget(target)}",
         ) + CONFIGURE_OPTIONS

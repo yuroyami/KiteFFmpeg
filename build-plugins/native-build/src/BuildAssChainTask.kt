@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.io.File
-import java.nio.file.Files
 
 /**
  * Cross-compiles the libass rendering chain (fribidi, freetype, harfbuzz, libass) as static
@@ -47,8 +46,8 @@ open class BuildAssChainTask : BuildStep() {
         val meson = which("meson") ?: throw BuildFailure("meson not found. brew install meson ninja")
         val ninja = which("ninja") ?: throw BuildFailure("ninja not found. brew install ninja")
 
-        val scratch = Files.createTempDirectory("kiteffmpeg-asschain").toFile()
-        try {
+        BakeScratch.use("${target.dirName}-ass-chain") { folder ->
+            val scratch = folder.toFile()
             val install = scratch.resolve("install")
             val pkgconfig = install.resolve("lib/pkgconfig")
             val cross = crossFileFor(target, scratch)
@@ -100,6 +99,7 @@ open class BuildAssChainTask : BuildStep() {
             listOf("libfribidi.a", "libfreetype.a", "libharfbuzz.a", "libass.a").forEach { archive ->
                 check(install.resolve("lib/$archive").isFile) { "the chain build produced no lib/$archive" }
             }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -112,8 +112,6 @@ open class BuildAssChainTask : BuildStep() {
                 )
             }
             logger.lifecycle("[KiteFFmpeg] ass chain (${releases()}) for ${target.dirName} installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 
@@ -133,11 +131,12 @@ open class BuildAssChainTask : BuildStep() {
         // published Android adapter (#191). The meson members build with --buildtype release.
         val fullEnv = env + toolchainEnv(target, scratch) + ("CFLAGS" to LIBASS_CFLAGS)
         runIn("ass-chain", source, listOf("autoreconf", "-ivf"), fullEnv)
+        val build = scratch.resolve("build-libass").also(File::mkdirs)
         val configure = listOf(
-            source.resolve("configure").absolutePath,
+            // Relative, because nasm writes the path of each source into its object (#315).
+            source.resolve("configure").relativeTo(build).path,
             "--prefix=${install.absolutePath}",
         ) + libassOptions(target) + listOfNotNull(hostTripleFor(target)?.let { "--host=$it" })
-        val build = scratch.resolve("build-libass").also(File::mkdirs)
         runIn("ass-chain", build, configure, fullEnv)
         runIn("ass-chain", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), fullEnv)
         runIn("ass-chain", build, listOf("make", "install"), fullEnv)

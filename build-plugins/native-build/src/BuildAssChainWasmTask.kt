@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.io.File
-import java.nio.file.Files
 
 /**
  * Builds the libass chain (fribidi, freetype, harfbuzz, libass) for wasm32 with emscripten and
@@ -36,8 +35,8 @@ open class BuildAssChainWasmTask : BuildStep() {
         val emranlib = which("emranlib") ?: throw BuildFailure("emranlib not found beside emcc")
         val meson = which("meson") ?: throw BuildFailure("meson not found. brew install meson ninja")
         val ninja = which("ninja") ?: throw BuildFailure("ninja not found. brew install ninja")
-        val scratch = Files.createTempDirectory("kiteffmpeg-asschain-wasm").toFile()
-        try {
+        BakeScratch.use("wasm32-ass-chain") { folder ->
+            val scratch = folder.toFile()
             val install = scratch.resolve("install")
             val pkgconfig = install.resolve("lib/pkgconfig")
             val cross = scratch.resolve("emscripten.cross").apply {
@@ -96,6 +95,7 @@ open class BuildAssChainWasmTask : BuildStep() {
             listOf("libfribidi.a", "libfreetype.a", "libharfbuzz.a", "libass.a").forEach { archive ->
                 check(install.resolve("lib/$archive").isFile) { "the wasm chain build produced no lib/$archive" }
             }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -106,8 +106,6 @@ open class BuildAssChainWasmTask : BuildStep() {
                 )
             }
             logger.lifecycle("[KiteFFmpeg] ass chain (${BuildAssChainTask.releases()}) for wasm32 installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 

@@ -112,9 +112,7 @@ open class BuildFFmpegTask : BuildStep() {
             PinnedSource("FFmpeg", SOURCE_URL, sourceRef.get(), sourceCommit.get()),
             PATCH_ADVICE,
         )
-        val scratch = createScratchWorkspace(Path.of(System.getProperty("java.io.tmpdir")))
-        var succeeded = false
-        try {
+        BakeScratch.use("${target.dirName}-ffmpeg") { scratch ->
             val scratchSource = scratch.resolve("source")
             val scratchBuild = scratch.resolve("build").also(Files::createDirectories)
             val scratchInstall = scratch.resolve("install")
@@ -165,6 +163,10 @@ open class BuildFFmpegTask : BuildStep() {
                 )
             }
             requireNamedComponents(target.dirName, scratchBuild.resolve("config_components.h"), configureArgs)
+            BakeScratch.removeMachinePaths(
+                scratchBuild.resolve("config.h"), scratch,
+                if (target.isAndroid) mapOf(ndkToolchainBin() to "/ndk/bin") else emptyMap(),
+            )
             runIn("build", scratchBuild.toFile(), listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
             runIn("build", scratchBuild.toFile(), listOf("make", "install"), env)
 
@@ -176,16 +178,11 @@ open class BuildFFmpegTask : BuildStep() {
             bundleThirdPartyArchives(deps, scratchInstall.resolve("lib").toFile())
             bundleLicenses(deps, scratchInstall)
             verifyInstall(scratchInstall, target)
+            BakeScratch.requireNoScratchPath(scratchInstall.toFile())
             replaceOutputTree(scratchInstall, outputDir.toPath(), target)
-            succeeded = true
             logger.lifecycle(
                 "[KiteFFmpeg] FFmpeg ${sourceRef.get()} (${license.get().dirName}) installed into $outputDir",
             )
-        } catch (failure: Throwable) {
-            logger.error("[KiteFFmpeg] FFmpeg scratch retained after failure: $scratch")
-            throw failure
-        } finally {
-            if (succeeded) deleteScratch(scratch)
         }
     }
 
@@ -1308,16 +1305,6 @@ open class BuildFFmpegTask : BuildStep() {
                     append(dropped.joinToString("\n                                          "))
                 }
             }
-        }
-
-        /** Creates the unique hash-free workspace that is the only path configure and make see. */
-        internal fun createScratchWorkspace(temporaryRoot: Path): Path {
-            Files.createDirectories(temporaryRoot)
-            val workspace = Files.createTempDirectory(temporaryRoot, "kiteffmpeg-ffmpeg-")
-            require('#' !in workspace.toAbsolutePath().toString()) {
-                "java.io.tmpdir must resolve to a path without '#': $workspace"
-            }
-            return workspace
         }
 
         /** Copies FFmpeg source while excluding repository metadata and every stale build subtree. */

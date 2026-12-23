@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
-import java.nio.file.Files
 
 /**
  * Cross-compiles dav1d (VideoLAN's SIMD AV1 software decoder) as a static library for one
@@ -41,12 +40,16 @@ open class BuildDav1dTask : BuildStep() {
         val meson = which("meson") ?: throw BuildFailure("meson not found. brew install meson ninja nasm")
         val ninja = which("ninja") ?: throw BuildFailure("ninja not found. brew install ninja")
 
-        val scratch = Files.createTempDirectory("kiteffmpeg-dav1d").toFile()
-        try {
+        BakeScratch.use("${target.dirName}-dav1d") { folder ->
+            val scratch = folder.toFile()
+            // Built from a copy, because nasm writes the path of each source into its object. meson passes
+            // paths relative to the build folder, so with the copy they are the same on every machine.
+            val copy = scratch.resolve("source")
+            BuildFFmpegTask.copySourceTree(source.toPath(), copy.toPath())
             val build = scratch.resolve("build")
             val install = scratch.resolve("install")
             val setup = listOf(
-                meson, "setup", build.absolutePath, source.absolutePath,
+                meson, "setup", build.absolutePath, copy.absolutePath,
                 "--prefix", install.absolutePath,
                 "--libdir", "lib",
                 "--buildtype", "release",
@@ -59,13 +62,14 @@ open class BuildDav1dTask : BuildStep() {
             // The macOS floor rides the environment rather than c_args, because a -Dc_args on the
             // command line would replace the Intel cross file's own c_args and drop its -arch.
             val env = BuildFFmpegTask.macosDeploymentEnv(target)
-            runIn("dav1d", source, withCross, env)
+            runIn("dav1d", copy, withCross, env)
             runIn("dav1d", build, listOf(ninja), env)
             runIn("dav1d", build, listOf(ninja, "install"), env)
 
             check(install.resolve("lib/libdav1d.a").isFile) {
                 "meson install produced no lib/libdav1d.a under $install"
             }
+            BakeScratch.requireNoScratchPath(install)
             output.deleteRecursively()
             output.mkdirs()
             install.resolve("include").copyRecursively(output.resolve("include"), overwrite = true)
@@ -82,8 +86,6 @@ open class BuildDav1dTask : BuildStep() {
                 pc.readText().replace(Regex("^prefix=.*$", RegexOption.MULTILINE)) { "prefix=\${pcfiledir}/../.." },
             )
             logger.lifecycle("[KiteFFmpeg] dav1d ${sourceRef.get()} (${target.dirName}) installed into $output")
-        } finally {
-            BuildFFmpegTask.deleteScratch(scratch.toPath())
         }
     }
 
