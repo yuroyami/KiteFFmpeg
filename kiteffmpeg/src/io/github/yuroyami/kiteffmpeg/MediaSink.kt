@@ -127,10 +127,11 @@ public expect class MediaSink : AutoCloseable {
          *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). There is no path
          *               to infer it from, so it is required.
-         * @param options muxer private options, as for the path variant, except `faststart` in
-         *                `movflags`: it moves the index to the front in a second pass that opens the
-         *                output again to read it back, which a byte sink cannot be, so the MP4 lost its
-         *                index at close. It is refused here with [FFmpegError.InvalidArgument] (#234).
+         * @param options muxer private options, as for the path variant, except those that open the
+         *                finished output again to move data inside it: `faststart` and `global_sidx` in
+         *                `movflags`, and `cues_to_front` of Matroska and WebM. A byte sink cannot be
+         *                opened again, so they are refused here with [FFmpegError.InvalidArgument] (#234,
+         *                #436). So is a [format] that opens its files itself, such as `image2` or `hls`.
          */
         @Throws(FFmpegException::class)
         public fun open(sink: MediaByteSink, format: String, options: Map<String, String> = emptyMap()): MediaSink
@@ -471,20 +472,35 @@ public expect class AudioEncoder : AutoCloseable {
 }
 
 /**
- * Refuses muxer [options] that need a second pass over the output, which a byte sink cannot give
- * because the muxer would have to open it again to read it back (#234). `faststart` is the one:
- * a `movflags` value that turns it on, as `+faststart` or `faststart` among other flags.
+ * Refuses a byte sink for a muxer that opens its output by an address, which a byte sink does not have:
+ * [muxer] itself when it [opensItsFiles], and [options] that move data inside a finished file, because
+ * the muxer opens that file again to read it back (#234, #436).
  */
-internal fun refuseSecondPassOnByteSink(options: Map<String, String>) {
-    val flags = options["movflags"] ?: return
-    val asked = Regex("([+-]?)([A-Za-z0-9_]+)").findAll(flags).any { it.groupValues[1] != "-" && it.groupValues[2] == "faststart" }
-    if (asked) {
-        throw FFmpegException(
-            FFmpegError.InvalidArgument(
-                0,
-                "movflags=faststart needs the muxer to read its output back in a second pass, which a byte sink " +
-                    "cannot do, so the file would lose its index. Write to a path, or leave faststart out.",
-            ),
-        )
+internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, options: Map<String, String>) {
+    val reason = when {
+        opensItsFiles -> "the $muxer muxer opens its files itself by name, and a byte sink has none, so nothing would reach it. " +
+            "Write to a path."
+        else -> {
+            val asked = secondPassOption(options) ?: return
+            "$asked needs the muxer to read its output back in a second pass, which a byte sink cannot do, so the " +
+                "file would lose its index. Write to a path, or leave $asked out."
+        }
     }
+    throw FFmpegException(FFmpegError.InvalidArgument(0, reason))
 }
+
+/** The option of [options] that moves data inside the finished file, as a refusal names it, or null. */
+private fun secondPassOption(options: Map<String, String>): String? {
+    val asked = MOVFLAG.findAll(options["movflags"].orEmpty())
+        .firstOrNull { it.groupValues[1] != "-" && it.groupValues[2] in SECOND_PASS_MOVFLAGS }
+    if (asked != null) return "movflags=${asked.groupValues[2]}"
+    val cues = options[CUES_TO_FRONT] ?: return null
+    return CUES_TO_FRONT.takeUnless { cues.lowercase() in FFMPEG_FALSE }
+}
+
+private val MOVFLAG = Regex("([+-]?)([A-Za-z0-9_]+)")
+private val SECOND_PASS_MOVFLAGS = setOf("faststart", "global_sidx")
+private const val CUES_TO_FRONT = "cues_to_front"
+
+/** Every spelling of false that FFmpeg's boolean options take. */
+private val FFMPEG_FALSE = setOf("0", "false", "n", "no", "disable", "disabled", "off")

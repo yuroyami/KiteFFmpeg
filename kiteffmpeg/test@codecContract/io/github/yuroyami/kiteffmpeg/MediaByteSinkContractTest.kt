@@ -194,6 +194,27 @@ internal class MediaByteSinkContractTest {
         MediaSink.open(MemorySink(seekable = true), "mp4", mapOf("movflags" to "-faststart")).close()
     }
 
+    /** What else needs the output opened again by an address that a byte sink does not have (#436). */
+    @Test
+    fun anOutputThatIsOpenedByNameIsRefusedAtTheOpen() {
+        val refused = listOf(
+            Triple("matroska", mapOf("cues_to_front" to "1"), "cues_to_front"),
+            Triple("webm", mapOf("cues_to_front" to "true"), "cues_to_front"),
+            Triple("mp4", mapOf("movflags" to "+dash+frag_keyframe+global_sidx"), "global_sidx"),
+            Triple("image2", emptyMap(), "image2"),
+        )
+        for ((format, options, named) in refused) {
+            val memory = MemorySink(seekable = true)
+            val failure = assertFailsWith<FFmpegException>("$format $options") { MediaSink.open(memory, format, options).close() }
+            assertIs<FFmpegError.InvalidArgument>(failure.error, "$format was ${failure.error}")
+            assertTrue(named in failure.message.orEmpty(), "the refusal names $named: ${failure.message}")
+            assertEquals(0, memory.written, "$format wrote ${memory.written} bytes")
+        }
+        for ((format, options) in listOf("matroska" to mapOf("cues_to_front" to "0"), "mp4" to mapOf("movflags" to "+frag_keyframe-global_sidx"))) {
+            MediaSink.open(MemorySink(seekable = true), format, options).close()
+        }
+    }
+
     /** The open owns the byte sink from the call on, as MediaSource.open owns a byte source (#479). */
     @Test
     fun aFailedOpenClosesTheSinkOnceWithoutAFlush() {

@@ -215,6 +215,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ab`, `sar` and `pixel_format` in the raw encoder `options` are refused like the other names of a typed
   field (#435). FFmpeg took them, so they replaced `bitrateBps`, `sampleAspectRatio` or `pixelFormat`
   without a word.
+- `MediaSink.open` with a `MediaByteSink` refuses `cues_to_front`, `movflags=global_sidx` and a muxer that
+  opens its files itself, such as `image2` or `hls` (#436). The first two lost the index at close, and the
+  third wrote nothing into the byte sink.
 
 ## [0.8.0] - 2026-12-18
 

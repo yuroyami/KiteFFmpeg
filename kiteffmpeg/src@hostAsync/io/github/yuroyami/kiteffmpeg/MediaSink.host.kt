@@ -583,7 +583,7 @@ public actual class MediaSink internal constructor(
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, format, null)
             }
-            muxer.configure(options) { refuseSecondPassOnByteSink(options) }
+            muxer.configure(options) { refuseReopenedByteSink(muxer.name, muxer.opensItsFiles, options) }
             return MediaSink(muxer, outputPath = null, byteSink = bridge)
         }
 
