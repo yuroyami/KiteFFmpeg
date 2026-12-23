@@ -35,7 +35,7 @@ internal suspend fun transcodeHere(
             }
             val audioSpec = request.audioSpec?.inheriting(streams.audio)
 
-            output.open().useForRun { sink ->
+            output.open(input.interrupt).useForRun { sink ->
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))

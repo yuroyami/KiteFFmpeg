@@ -1213,6 +1213,12 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
  */
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 
+/* Makes the output of ctx poll cell while it opens, writes and closes, so another thread can end a
+ * write that waits for a receiver. Call it before ffkmp_fmt_write_header. A plain file is not
+ * polled. The cell stays the caller's and must live until ffkmp_fmt_free_output. A NULL cell takes
+ * the poll away, and a NULL ctx is a no-op. */
+KC_API void ffkmp_fmt_set_output_interrupt(kc_fmt_ctx *ctx, kc_interrupt *cell);
+
 /* The name of the muxer that ctx writes with, such as "matroska", or NULL without one. FFmpeg owns
  * the string, which lives as long as the process.
  */

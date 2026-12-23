@@ -99,9 +99,8 @@ public expect object Transcoder {
      * written. Cancelling the caller stops the work before the next input packet or encoded
      * frame, and this function throws [kotlinx.coroutines.CancellationException] only after every
      * decoder, encoder, filter graph and file the work opened is closed. An exception from
-     * [onProgress] stops the work the same way, and this function then throws it. A read that
-     * blocks inside FFmpeg, such as a stalled network input, is not interrupted; it ends when the
-     * read returns.
+     * [onProgress] stops the work the same way, and this function then throws it. Both also end a
+     * read or a write that waits inside FFmpeg for the other side of a network connection.
      *
      * The constant frame rate fills every gap in the input's timestamps, so a file with two frames
      * a day apart makes a day of video, and a [videoFilter] that never stops producing, such as

@@ -292,6 +292,7 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
 KC_API void ffkmp_fmt_close_input(kc_fmt_ctx **ctx);
 KC_API void ffkmp_fmt_close_input_io(kc_fmt_ctx **ctx);
 KC_API void ffkmp_fmt_interrupt(kc_fmt_ctx *ctx);
+KC_API void ffkmp_fmt_set_output_interrupt(kc_fmt_ctx *ctx, kc_interrupt *cell);
 KC_API void ffkmp_frame_free(kc_frame *f);
 KC_API void ffkmp_frame_sample_aspect_ratio(kc_frame *f, int *n, int *d);
 KC_API void ffkmp_frame_set_ch_layout_default(kc_frame *f, int ch);

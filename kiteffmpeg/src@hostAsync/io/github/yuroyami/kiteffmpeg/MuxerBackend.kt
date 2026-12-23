@@ -34,6 +34,12 @@ internal interface MuxerBackend {
     /** A new stream in the container. FFmpeg cannot take one back out. */
     fun newStream(): MuxerStream
 
+    /**
+     * Makes [interrupt] end an open, a write or a close of the output that waits for its receiver. Before
+     * the header, and at most once.
+     */
+    fun stopOn(interrupt: OpenInterrupt)
+
     /** Writes the header. It opens the output file first when there is one, and keeps the old file when it fails. */
     fun writeHeader(): Int
 
@@ -138,16 +144,16 @@ internal interface SubtitleConverter : AutoCloseable {
     fun convert(packet: PacketHandle?, output: PacketHandle): Int
 }
 
+internal const val SUBTITLE_CONVERTED = 1
+
+/** `KC_SUBTITLE_DAMAGED` of `kitecodec_helpers.h`. */
+internal const val SUBTITLE_DAMAGED = 2
+
 /** One stream of an input, as a [MuxerStream] copies from it. It lives as long as [withStream]'s block. */
 internal expect class SourceStream
 
 /** True for the text track in which an MP4 or a MOV file repeats its chapters. */
 internal expect val SourceStream.isChapterText: Boolean
-
-internal const val SUBTITLE_CONVERTED = 1
-
-/** `KC_SUBTITLE_DAMAGED` of `kitecodec_helpers.h`. */
-internal const val SUBTITLE_DAMAGED = 2
 
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
@@ -155,15 +161,15 @@ internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (Sourc
 /** The path this source reads, or null for a byte source. */
 internal expect val MediaSource.path: String?
 
+/** Treats damaged data that this source gave as [MediaSource.corruptData] says: counts it, or throws. */
+internal expect fun MediaSource.noteDamage()
+
 /** What FFmpeg's helper `ffkmp_muxer_holds` answers, which [muxerHolds] reads. */
 internal expect fun muxerAnswer(format: String, codec: CodecId): Int
 
 /**
  * Whether the container that FFmpeg names [format] can hold a stream of [codec], or null when FFmpeg
  * does not say. Fails with [FFmpegError.MuxerNotFound] when this build has no such muxer.
-/** Treats damaged data that this source gave as [MediaSource.corruptData] says: counts it, or throws. */
-internal expect fun MediaSource.noteDamage()
-
  */
 internal fun muxerHolds(format: String, codec: CodecId): Boolean? = when (val answer = muxerAnswer(format, codec)) {
     0 -> false

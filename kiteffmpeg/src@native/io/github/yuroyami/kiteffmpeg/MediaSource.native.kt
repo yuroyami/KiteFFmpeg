@@ -953,10 +953,10 @@ private class DecoderState(
 }
 
 /** A new interrupt cell; the caller frees it with [freeInterruptCell]. */
-private fun newInterruptCell(): CPointer<kc_interrupt> =
+internal fun newInterruptCell(): CPointer<kc_interrupt> =
     ffkmp_interrupt_new() ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "interrupt cell allocation failed"))
 
-private fun freeInterruptCell(cell: CPointer<kc_interrupt>) = memScoped {
+internal fun freeInterruptCell(cell: CPointer<kc_interrupt>) = memScoped {
     val slot = alloc<CPointerVar<kc_interrupt>>()
     slot.value = cell
     ffkmp_interrupt_free(slot.ptr)

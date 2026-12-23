@@ -956,6 +956,11 @@ KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
     }
     return rc;
 }
+KC_API void ffkmp_fmt_set_output_interrupt(AVFormatContext *ctx, kc_interrupt *cell) {
+    if (!ctx) return;
+    ctx->interrupt_callback.callback = cell ? kc_interrupt_check_borrowed : NULL;
+    ctx->interrupt_callback.opaque = cell;
+}
 KC_API AVStream* ffkmp_fmt_new_stream(AVFormatContext *ctx, const AVCodec *codec) {
     if (!KC_GATE_OPEN()) return NULL;
     return ctx ? avformat_new_stream(ctx, codec) : NULL;
@@ -1043,7 +1048,8 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         int rc;
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
-        if ((rc = avio_open(&ctx->pb, ctx->url, AVIO_FLAG_WRITE)) < 0) return rc;
+        /* A receiver that stops reading blocks a write for ever, so the write polls the cell (#440). */
+        if ((rc = avio_open2(&ctx->pb, ctx->url, AVIO_FLAG_WRITE, &ctx->interrupt_callback, NULL)) < 0) return rc;
     }
     return avformat_write_header(ctx, NULL);
 }

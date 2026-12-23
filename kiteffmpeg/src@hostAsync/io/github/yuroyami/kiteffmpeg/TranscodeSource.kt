@@ -10,6 +10,10 @@ internal expect fun requireCompatibleFFmpeg()
 /** Refuses an [output] path that names the file at [input], which opening the output would empty. */
 internal expect fun refuseSameFile(input: String, output: String)
 
+/** The output of a run at [path]. A cancel of the run ends a write that waits for its receiver. */
+internal fun outputAt(path: String): OutputEnd =
+    OutputEnd(path, opener = { interrupt -> MediaSink.open(path, null, emptyMap(), interrupt) })
+
 /**
  * The one demuxer pass everything builds on. Packets for [decode] streams go through a decoder and
  * surface as [onFrame] callbacks. Packets for [copy] streams surface raw through [onPacket], and

@@ -13,14 +13,18 @@
 
 #include "kitecodec_helpers.h"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <libavformat/avformat.h>
 #include <libavutil/error.h>
+#include <libavutil/time.h>
 
 static char wav_path[1024];
 
@@ -207,6 +211,75 @@ static void case_a_raise_from_another_thread_stops_the_open(void)
     ffkmp_interrupt_free(&cell);
 }
 
+/* A listener on the loopback that never reads, with the port it got, or -1. The kernel takes the
+ * connection, so the write fills the socket buffers and then blocks. */
+static int listen_and_never_read(int *port)
+{
+    struct sockaddr_in address;
+    socklen_t length = sizeof address;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (fd < 0) return -1;
+    if (bind(fd, (struct sockaddr *)&address, sizeof address) != 0 || listen(fd, 1) != 0 ||
+        getsockname(fd, (struct sockaddr *)&address, &length) != 0) {
+        close(fd);
+        return -1;
+    }
+    *port = ntohs(address.sin_port);
+    return fd;
+}
+
+static void case_a_raise_ends_a_write_to_a_receiver_that_never_reads(void)
+{
+    kc_interrupt *cell = ffkmp_interrupt_new();
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *st;
+    pthread_t raiser;
+    char url[64];
+    int port = 0, rc = 0, i;
+    int64_t started;
+    int listener = listen_and_never_read(&port);
+
+    kc_case("a raised cell ends a write that waits for a receiver, and the trailer does not wait (#440)");
+    KC_CHECK(listener >= 0);
+    snprintf(url, sizeof url, "tcp://127.0.0.1:%d/live.ts", port);
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, url, "mpegts"), 0);
+    KC_NOT_NULL(ctx);
+    if (ctx == NULL || cell == NULL) return;
+    ffkmp_fmt_set_output_interrupt(NULL, cell);
+    ffkmp_fmt_set_output_interrupt(ctx, cell);
+    st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+    st->codecpar->width = st->codecpar->height = 64;
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    KC_EQ_INT(pthread_create(&raiser, NULL, raise_later, cell), 0);
+    started = av_gettime_relative();
+    /* 64 MiB at most, which no pair of loopback buffers holds. */
+    for (i = 0; i < 256 && rc >= 0; i++) {
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        KC_EQ_INT(av_new_packet(p, 1 << 18), 0);
+        memset(p->data, 0x55, (size_t)p->size);
+        p->pts = p->dts = (int64_t)i * 3000;
+        p->flags |= AV_PKT_FLAG_KEY;
+        rc = ffkmp_fmt_write_frame(ctx, p);
+        if (rc >= 0) rc = ctx->pb->error;
+        av_packet_free(&p);
+    }
+    KC_EQ_INT(rc, AVERROR_EXIT);
+    ffkmp_fmt_write_trailer(ctx);
+    ffkmp_fmt_free_output(&ctx);
+    KC_CHECKF(av_gettime_relative() - started < 5000000, "the write and the close took %lld us",
+              (long long)(av_gettime_relative() - started));
+    KC_EQ_INT(pthread_join(raiser, NULL), 0);
+    ffkmp_interrupt_free(&cell);
+    close(listener);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -222,6 +295,7 @@ int main(void)
     case_interrupting_the_context_raises_the_borrowed_cell();
     case_the_custom_io_open_polls_the_borrowed_cell();
     case_a_raise_from_another_thread_stops_the_open();
+    case_a_raise_ends_a_write_to_a_receiver_that_never_reads();
 
     return kc_suite_end();
 }

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import cnames.structs.kc_interrupt
 import cnames.structs.kc_subtitle_converter
 import ffmpeg.ffkmp_codec_first_sample_fmt
 import ffmpeg.ffkmp_codecctx_add_content_light
@@ -40,12 +41,14 @@ import ffmpeg.ffkmp_fmt_muxer_name
 import ffmpeg.ffkmp_fmt_new_stream
 import ffmpeg.ffkmp_fmt_set_metadata
 import ffmpeg.ffkmp_fmt_set_opt
+import ffmpeg.ffkmp_fmt_set_output_interrupt
 import ffmpeg.ffkmp_fmt_write_frame
 import ffmpeg.ffkmp_fmt_write_header
 import ffmpeg.ffkmp_fmt_write_trailer
 import ffmpeg.ffkmp_frame_convert_for_encoder
 import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_frame_set_pts
+import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
@@ -118,9 +121,17 @@ private class NativeMuxer(
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
 
+    private var interruptCell: BoundInterruptCell<CPointer<kc_interrupt>>? = null
+
+    override fun stopOn(interrupt: OpenInterrupt) {
+        val cell = BoundInterruptCell(interrupt, newInterruptCell(), { ffkmp_interrupt_raise(it) }, ::freeInterruptCell)
+        interruptCell = cell
+        ffkmp_fmt_set_output_interrupt(ctx, cell.cell)
+    }
+
     override fun free(): Int = memScoped {
         val slot = alloc<CPointerVar<kc_fmt_ctx>>().also { it.value = ctx }
-        if (byteSink == null) return ffkmp_fmt_free_output(slot.ptr)
+        if (byteSink == null) return ffkmp_fmt_free_output(slot.ptr).also { interruptCell?.close() }
         ffkmp_fmt_free_output_io(slot.ptr).also { byteSink.ref.dispose() }
     }
 }
@@ -260,6 +271,8 @@ internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual val SourceStream.isChapterText: Boolean get() = ffkmp_stream_is_chapter_text(stream) == 1
 
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int =
     ffkmp_muxer_holds(format.forCArgument(), codec.name.forCArgument())
 
@@ -271,8 +284,6 @@ internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
 }
 
 internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend {
-internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
-
     val state = ByteSinkState(sink)
     val ctx = try {
         allocOutputIo(state, format)

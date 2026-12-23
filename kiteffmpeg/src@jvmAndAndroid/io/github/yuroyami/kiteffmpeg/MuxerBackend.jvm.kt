@@ -38,7 +38,20 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
-    override fun free(): Int = freeOutput(format)
+
+    private var interruptCell: BoundInterruptCell<Long>? = null
+
+    override fun stopOn(interrupt: OpenInterrupt) {
+        val cell = BoundInterruptCell(interrupt, Internals.interruptNew(), Internals::interruptRaise, Internals::interruptFree)
+        interruptCell = cell
+        Internals.fmtSetOutputInterrupt(format, cell.cell)
+    }
+
+    override fun free(): Int = try {
+        freeOutput(format)
+    } finally {
+        interruptCell?.close()
+    }
 }
 
 private class JvmMuxerStream(private val token: Long) : MuxerStream {
@@ -166,6 +179,8 @@ internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual val SourceStream.isChapterText: Boolean get() = Internals.streamIsChapterText(stream)
 
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+
 internal actual fun muxerAnswer(format: String, codec: CodecId): Int = Internals.muxerHolds(format, codec.name)
 
 internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
@@ -179,8 +194,6 @@ private fun muxerOver(format: Long, freeOutput: (Long) -> Int): MuxerBackend {
     Internals.fmtAvoidNegativeTs(format)
     return JvmMuxer(format, freeOutput)
 }
-internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
-
 
 internal actual fun stampFrame(frame: Frame, pts: Long): Unit = frame.locked { Internals.frameSetPts(it, pts) }
 

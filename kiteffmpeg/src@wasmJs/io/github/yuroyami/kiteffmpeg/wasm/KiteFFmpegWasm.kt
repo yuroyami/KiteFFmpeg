@@ -862,6 +862,9 @@ internal external fun ffkmp_fmt_close_input_io(module: JsAny, a0: Int): Unit
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_interrupt(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_interrupt(module: JsAny, a0: Int): Unit
 
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_set_output_interrupt(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_set_output_interrupt(module: JsAny, a0: Int, a1: Int): Unit
+
 @JsFun("(m, a0) => { try { return m._ffkmp_frame_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_free(module: JsAny, a0: Int): Unit
 

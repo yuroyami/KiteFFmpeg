@@ -496,6 +496,16 @@ JNIEXPORT jint JNICALL kj_fmt_is_nofile(JNIEnv *env, jclass cls, jlong token)
     (void)cls; return ctx ? (jint)ffkmp_fmt_is_nofile(ctx) : 0;
 }
 
+JNIEXPORT void JNICALL kj_fmt_set_output_interrupt(JNIEnv *env, jclass cls, jlong token, jlong cell_token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    kc_interrupt *cell;
+    (void)cls;
+    if (ctx == NULL) return;
+    cell = (kc_interrupt *)kj_handle_get(env, cell_token, KJ_KIND_INTERRUPT);
+    if (cell != NULL) ffkmp_fmt_set_output_interrupt(ctx, cell);
+}
+
 JNIEXPORT jint JNICALL kj_stream_is_chapter_text(JNIEnv *env, jclass cls, jlong token)
 {
     kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);

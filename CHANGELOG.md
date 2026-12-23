@@ -223,6 +223,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A transcode with `subtitleCodec` writes the last closed caption of its input (#443). The decoder holds a
   caption until the next one, and nothing asked it for the last. A caption that nothing ends lasts until
   the end of the input.
+- A cancel ends a transcode or a remux to a network output whose receiver stopped reading (#440). The
+  write went on until FFmpeg's own timeout, of which there is none by default.
 
 ## [0.8.0] - 2026-12-18
 

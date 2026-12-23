@@ -589,9 +589,17 @@ public actual class MediaSink internal constructor(
 
         @Throws(FFmpegException::class)
         public actual fun open(path: String, format: String?, options: Map<String, String>): MediaSink =
-            withLoggedReason { openPath(path, format, options) }
+            open(path, format, options, interrupt = null)
 
-        private fun openPath(path: String, format: String?, options: Map<String, String>): MediaSink {
+        /**
+         * [open] for a run that a cancel must end. An output that is not a local file stops waiting for
+         * its receiver once [interrupt] is raised. A local file does not wait for anyone, and a cancelled
+         * run still finishes it (#440).
+         */
+        internal fun open(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink =
+            withLoggedReason { openPath(path, format, options, interrupt.takeIf { localFileOf(path) == null }) }
+
+        private fun openPath(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
             val muxer = try {
@@ -599,7 +607,7 @@ public actual class MediaSink internal constructor(
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, format, path)
             }
-            muxer.configure(options)
+            muxer.configure(options) { interrupt?.let(muxer::stopOn) }
             return MediaSink(muxer, path)
         }
 

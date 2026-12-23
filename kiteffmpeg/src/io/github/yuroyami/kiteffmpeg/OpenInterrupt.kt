@@ -103,6 +103,28 @@ internal inline fun <Cell : Any> openUnder(
 }
 
 /**
+ * A native interrupt cell that [interrupt] raises, for an output that polls it. [close] it once the
+ * output that polls it is freed.
+ */
+internal class BoundInterruptCell<Cell : Any>(
+    private val interrupt: OpenInterrupt,
+    val cell: Cell,
+    raise: (Cell) -> Unit,
+    private val freeCell: (Cell) -> Unit,
+) : AutoCloseable {
+    private val target: () -> Unit = { raise(cell) }
+
+    init {
+        interrupt.bind(target)
+    }
+
+    override fun close() {
+        interrupt.unbind(target)
+        freeCell(cell)
+    }
+}
+
+/**
  * The web's form of [openUnder]. Nothing can run while an open runs there, so the request is
  * checked before the open and bound to the returned source after it.
  */

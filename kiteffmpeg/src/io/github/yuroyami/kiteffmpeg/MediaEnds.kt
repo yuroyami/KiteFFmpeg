@@ -33,7 +33,7 @@ internal class InputEnd(val name: String, val path: String?, private val opener:
  */
 internal class OutputEnd(
     val path: String?,
-    private val opener: () -> MediaSink,
+    private val opener: (OpenInterrupt) -> MediaSink,
     val sink: MediaByteSink? = null,
     val format: String? = null,
     val options: Map<String, String> = emptyMap(),
@@ -41,11 +41,14 @@ internal class OutputEnd(
     /** Set once [open] was called or [sink] was closed; either way, never again. */
     private var settled = false
 
-    /** Opens the output. From here a [MediaSink] owns it, or, when the open fails, that open closed it (#479). */
-    fun open(): MediaSink {
+    /**
+     * Opens the output. From here a [MediaSink] owns it, or, when the open fails, that open closed it (#479).
+     * [interrupt] ends its wait for a receiver that stopped reading (#440).
+     */
+    fun open(interrupt: OpenInterrupt): MediaSink {
         check(!settled) { "the output was already opened or released" }
         settled = true
-        return opener()
+        return opener(interrupt)
     }
 
     /**
@@ -83,8 +86,6 @@ internal fun inputAt(path: String, options: Map<String, String>): InputEnd =
 
 internal fun inputFrom(source: () -> MediaByteSource): InputEnd =
     InputEnd("the caller's byte source", null) { interrupt -> MediaSource.open(source(), interrupt = interrupt) }
-
-internal fun outputAt(path: String): OutputEnd = OutputEnd(path, opener = { MediaSink.open(path) })
 
 internal fun outputInto(sink: MediaByteSink, format: String, options: Map<String, String>): OutputEnd =
     OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, sink, format, options)
