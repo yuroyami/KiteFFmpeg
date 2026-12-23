@@ -157,7 +157,7 @@ class WebDisplayColorTest {
     }
 
     /**
-     * KitePlayer's HdrToneMap for PQ with BT.2020 primaries, lookup tables included, because the
+     * The tone map of a PQ picture with BT.2020 primaries, lookup tables included, because the
      * tables round and a direct formula would not give the same bytes.
      */
     private object ToneLaw {

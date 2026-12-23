@@ -323,9 +323,8 @@ private external fun releaseFactory()
 /**
  * Runs [block] and fails unless it completed synchronously.
  *
- * There is no `runBlocking` on wasmJs and no coroutines-test dependency in this repository, so a
- * suspend function that must NOT suspend is driven by hand. Anything that really suspends is
- * reported as such instead of hanging or passing vacuously.
+ * `runTest` waits for a block that suspends, so it cannot tell that one did. A suspend function that
+ * must NOT suspend is therefore driven by hand, and one that does suspend fails here.
  */
 private fun runWithoutSuspending(block: suspend () -> Unit) {
     var outcome: Result<Unit>? = null

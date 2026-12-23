@@ -16,11 +16,9 @@ import kotlin.js.JsAny
  *
  * ### Why this exists at all, when `copyPlanesToByteArray` is right there
  *
- * Because that one is twenty times slower on the web, and the difference is not the conversion, it
- * is the crossing. Kotlin/Wasm has no bulk typed-array bridge, so a `ByteArray` of pixels is filled
- * one byte at a time through a JS call each: the web probe measured that path at 160 to 240 ms per
- * 1080p frame against a 33.3 ms budget, which is not playback. Doing the same work with the
- * conversion in C and the result handed straight to a JS array measured 8.5 to 9.7 ms.
+ * Because a canvas does not want a `ByteArray`. Kotlin/Wasm has no bulk typed-array bridge, so the
+ * pixels would cross into Kotlin memory in packed chunks, be converted there, and cross back into a
+ * JS array. Here the conversion runs in C, and its result goes straight into the JS array.
  *
  * That was an SDR frame. An HDR one costs more, because each pixel is tone mapped. In one run of the
  * module alone, a 1080p PQ frame in 10-bit 4:2:0, the format of most HDR video, took 25 to 29 ms of CPU

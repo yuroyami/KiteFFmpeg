@@ -5,7 +5,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
  * Holds the COMPILED wasm binding equal to the one the generator would write.
  *
  * [GenerateWasmBindingTask] writes `KiteFFmpegWasm.kt` into `native-libs/`, which is gitignored, so
- * the file that actually COMPILES is a committed copy under `wasmJsMain`. Two copies with nothing
+ * the file that actually COMPILES is a committed copy under `src@wasmJs`. Two copies with nothing
  * comparing them is a drift that surfaces at runtime in a browser, which is the most expensive place
  * this project has to find anything.
  *

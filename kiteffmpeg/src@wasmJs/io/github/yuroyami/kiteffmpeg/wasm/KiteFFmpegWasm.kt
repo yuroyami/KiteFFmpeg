@@ -14,7 +14,7 @@ import kotlin.js.JsAny
  * Pointers are Int, which is what a wasm32 address is, and stay opaque on this side.
  *
  * INTERNAL. This is the module's own wiring, not its API: a consumer calls MediaSource
- * and Frame, never these. Publishing 196 generated externals would commit the library
+ * and Frame, never these. Publishing the generated externals would commit the library
  * to a surface that exists only because the codec lives in another wasm module.
  */
 

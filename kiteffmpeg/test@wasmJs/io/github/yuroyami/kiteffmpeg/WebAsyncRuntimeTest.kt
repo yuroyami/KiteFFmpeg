@@ -394,7 +394,7 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
 
 /**
  * A URL for [name] among the linked asynchronous modules, or null when it is not there: a file URL
- * in Node, and in a browser the address karma.config.d/modules.js serves it at.
+ * in Node, and in a browser the address scripts/web-tests/browser.mjs serves it at.
  */
 @JsFun(
     """(name) => {

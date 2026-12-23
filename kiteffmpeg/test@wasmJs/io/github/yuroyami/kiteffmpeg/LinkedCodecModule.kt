@@ -34,7 +34,7 @@ internal suspend fun useLinkedCodecModule(): Boolean {
 
 /**
  * A URL for the linked module the build named, or null when there is none: a file URL in Node, and
- * in a browser the address karma.config.d/modules.js serves it at.
+ * in a browser the address scripts/web-tests/browser.mjs serves it at.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun(

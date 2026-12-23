@@ -97,15 +97,16 @@ native/kitecodec-c/                  the C helper layer, with its tests and fuzz
 └── tests/ fuzz/ scripts/            the C suites, the fuzz targets and the audits
 native/kitecodec-jni/                the JNI library, with no libav headers
 native/kitecodec-web/                the web module around the WebAssembly FFmpeg
-kiteffmpeg/src/
-├── nativeInterop/cinterop/ffmpeg.def   the opaque cinterop, which names the helper archive
-├── commonMain/                      the public API: FFmpeg, MediaSource, Frame, FilterGraph,
+kiteffmpeg/
+├── interop/ffmpeg.def               the opaque cinterop, which names the helper archive
+├── src/                             the public API: FFmpeg, MediaSource, Frame, FilterGraph,
 │                                    MediaSink, Transcoder, Remuxer and the value types
-├── nativeMain/                      the Kotlin/Native implementation
-├── jvmAndAndroidMain/               the JVM and Android implementation over JNI
-├── wasmJsMain/                      the web implementation over the generated binding
-├── webRefusedMain/                  what the web build refuses: transcode, remux, mux, filter
-└── unsupportedMain/                 the js placeholder
+├── src@native/                      the Kotlin/Native implementation
+├── src@jvmAndAndroid/               the JVM and Android implementation over JNI
+├── src@hostAsync/                   what those two share, such as the encoders and Transcoder
+├── src@wasmJs/                      the web implementation over the generated binding
+├── src@web/                         what the web build refuses: encode, mux, remux, transcode
+└── src@js/                          the js placeholder
 ```
 
 Most public types live in `io.github.yuroyami.kiteffmpeg`. The option and filter builders, such as

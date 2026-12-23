@@ -69,7 +69,7 @@ class AsyncRuntimeInWorkerTest {
 }
 
 /**
- * The address that scripts/web-tests/browser.py serves [key] at, or null when the page has no such file.
+ * The address that scripts/web-tests/browser.mjs serves [key] at, or null when the page has no such file.
  * The script passes the addresses in `__karma__.config.kiteWorker`, the object that karma used to fill.
  */
 @JsFun(

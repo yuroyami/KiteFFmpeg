@@ -28,8 +28,9 @@ The host creates the module with a `kiteAsync` object:
 | `read(source, buf, len)` | a Promise | Bytes written at `buf`: their count, -1 at the end, -2 for a failure. |
 | `seek(source, offset, whence, result)` | a Promise | The 64-bit position read at `offset` and the answer written at `result`. Returns 0, or a negative value to fail. |
 | `open(url, source, size, seekable)` | a Promise | A nested source for `url`: 0 when it is served, -3 to decline it. The id written at `source` must not be 0, which the bridge reads as no source, so number sources from 1. |
+| `openRange(url, range, source, size, seekable)` | a Promise | The same for a byte range of `url`, which an HLS stream with byte ranges asks for. Two 64-bit values are at `range`: the offset, then the length, which is negative when it is unknown. The source still counts its positions from byte 0 of `url`. |
 | `close(source)` | a Promise | Releases a nested source, once. |
-| `sleep(usec)` | a Promise | Resolves after the wait FFmpeg asked for. |
+| `sleep(usec)` | a Promise | Resolves with 0 after the wait FFmpeg asked for, with 1 when a cancelled read ended it early, and with 2 when a stop did. |
 | `tags(source, tags)` | at once | Hands over the tags the last read brought. |
 | `location(source, buf, cap)` | at once | The address the bytes came from, or 0 for the address asked for. |
 

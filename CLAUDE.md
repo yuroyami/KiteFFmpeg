@@ -170,14 +170,13 @@ Each line is something that bit someone. Delete a line when it stops being true.
 - A 64-bit integer across a JavaScript function boundary needs `WASM_BIGINT` and arrives as a
   JavaScript BigInt, and the convenience call helper has no type spelling for it, so call the
   export directly; a silent truncation there corrupts every timestamp.
-- Exporting all 196 binding entry points defeats dead-code elimination: the raw module is 4x
+- Exporting all the binding entry points defeats dead-code elimination: the raw module is 4x
   bigger and the gzipped one only about 6% bigger, so judge web size gzipped.
 - A bundler can rewrite a dynamic import at build time, and the loader then fails with "Cannot find
   module" even though the file serves. The `webpackIgnore` comment in `loadModule` stops webpack, and
   it must stay. Nobody checked Vite and Rollup, so applications under those two use the attach path.
-- Without cross-origin isolation headers, importing the threaded artifact hangs rather than
-  erroring, which is why the default artifact stays single-threaded and why a feature detect
-  must run before the import.
+- Without cross-origin isolation headers, importing a threaded module hangs rather than erroring,
+  which is why every web module is single-threaded. The threaded bake is gone (#351).
 - C struct fields are read from JavaScript by byte offset, and those offsets come only from the
   committed generated layout file; a wrong offset reads the neighbouring field and answers
   something plausible.

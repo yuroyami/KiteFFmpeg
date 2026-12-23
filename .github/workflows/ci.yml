@@ -369,8 +369,9 @@ jobs:
       # both modules, and the page checks what it posts.
       - name: Asynchronous runtime in a Web Worker (headless browser)
         run: python3 scripts/web-tests/run.py --platform worker --require-modules
-      # The same tests in Safari, which has no JavaScript Promise Integration, so the Asyncify
-      # module carries the asynchronous runtime there. safaridriver must be enabled once.
+      # The same tests in Safari. The loader avoids JavaScript Promise Integration there also when
+      # Safari has it (#312), so the Asyncify module carries the asynchronous runtime.
+      # safaridriver must be enabled once.
       # Safari throttles the timers of a hidden page, and a screen saver hides the page. The runner
       # image turns off display sleep but not the screen saver, so the step stops it and keeps the
       # user active until the tests end. App Nap can also delay the timers of a page that stays

@@ -24,9 +24,8 @@ public actual object FFmpeg {
      * Cached per loaded module, not per call.
      *
      * Reading it copies the whole 2,176-byte `kc_ffmpeg_report` out of codec memory and decodes
-     * seven strings, and `KitePlayerPlatform.availability` touches it more than once per player.
-     * Keyed on the module so a reload after `KiteFFmpegWeb.load` cannot serve a stale answer, which
-     * is the same reason the web platform defaults refuse to cache availability.
+     * seven strings, and a caller may read it often. Keyed on the module, so a reload after
+     * `KiteFFmpegWeb.load` cannot serve a stale answer.
      */
     private var cachedFor: kotlin.js.JsAny? = null
     private var cached: FFmpegIdentity? = null

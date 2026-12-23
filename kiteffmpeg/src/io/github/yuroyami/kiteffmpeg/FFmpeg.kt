@@ -109,8 +109,9 @@ public expect object FFmpeg {
      * FFmpeg logs on whichever thread it runs, including its own decoder threads, so [sink] must be
      * safe to call from any thread. It must not call KiteFFmpeg, and it should return quickly,
      * because the thread that logged waits for it. An exception it throws is dropped. On the web
-     * the setting also reaches a codec module that loads later. The placeholder backend has no
-     * FFmpeg and never calls [sink].
+     * the setting also reaches a module that `KiteFFmpegWeb.load` loads later, and it never reaches
+     * the module of an asynchronous runtime. The placeholder backend has no FFmpeg and never calls
+     * [sink].
      */
     public fun setLogSink(level: FFmpegLogLevel = FFmpegLogLevel.Warning, sink: FFmpegLogSink?)
 
@@ -125,8 +126,9 @@ public expect object FFmpeg {
      * A second close does nothing, and the listener may close its own registration from inside
      * its callback. An exception from one receiver is dropped, and the other receivers still get
      * the line. [listener] runs on the thread that logged, under the same rules as the sink of
-     * [setLogSink]. On the web the level also reaches a codec module that loads later. The
-     * placeholder backend has no FFmpeg and never calls [listener].
+     * [setLogSink]. On the web the level also reaches a module that `KiteFFmpegWeb.load` loads
+     * later, and never the module of an asynchronous runtime. The placeholder backend has no
+     * FFmpeg and never calls [listener].
      */
     public fun addLogListener(level: FFmpegLogLevel = FFmpegLogLevel.Warning, listener: FFmpegLogSink): AutoCloseable
 

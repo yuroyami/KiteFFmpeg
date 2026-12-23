@@ -7,7 +7,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
  * GENERATED, not hand-written, and the reason is the input: that file is already gated, so the
  * build fails when the C surface drifts from it. A generator makes the binding review rather than
  * authorship, and keeps it honest against future ABI changes the way the baselines already keep
- * the C side honest. Hand-writing 198 wrappers is how a binding silently falls behind its ABI.
+ * the C side honest. Hand-writing the wrappers is how a binding silently falls behind its ABI.
  *
  * What is NOT generated, and must stay hand-written: anything taking a function pointer (the AVIO
  * bridge above all), because a callback crossing into JS is a lifetime problem and not a signature
@@ -123,7 +123,7 @@ open class GenerateWasmBindingTask : BuildStep() {
             appendLine(" * Pointers are Int, which is what a wasm32 address is, and stay opaque on this side.")
             appendLine(" *")
             appendLine(" * INTERNAL. This is the module's own wiring, not its API: a consumer calls MediaSource")
-            appendLine(" * and Frame, never these. Publishing 196 generated externals would commit the library")
+            appendLine(" * and Frame, never these. Publishing the generated externals would commit the library")
             appendLine(" * to a surface that exists only because the codec lives in another wasm module.")
             appendLine(" */")
             appendLine()
