@@ -1223,6 +1223,7 @@ final class io.github.yuroyami.kiteffmpeg/AsyncFrame : io.github.yuroyami.kiteff
     final suspend fun downloadFromHardware(): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncFrame.downloadFromHardware|downloadFromHardware(){}[0]
     final suspend fun hdr10Plus(): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata? // io.github.yuroyami.kiteffmpeg/AsyncFrame.hdr10Plus|hdr10Plus(){}[0]
     final suspend fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AsyncFrame.planesByteCount|planesByteCount(){}[0]
+    final suspend fun toFrame(): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/AsyncFrame.toFrame|toFrame(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncFrameExtractor : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncFrameExtractor|null[0]

@@ -450,6 +450,18 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun copy(): AsyncFrame = derive { it.copy() }
 
+    /**
+     * A second reference to the same picture or sound as an ordinary [Frame], which the caller owns and closes. It
+     * lives on after this frame and after the runtime, so everything that takes a [Frame] works on it:
+     * [Frame.encodeImage], [Frame.composeDolbyVision], a [FilterGraph], a [Resampler] and the encoders. No
+     * data is copied.
+     *
+     * @throws FFmpegException with [FFmpegError.Unsupported] on the web, where the frame lies in the memory of the
+     *         runtime's own codec module
+     */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun toFrame(): Frame = TODO("declared, and not built yet")
+
     /** How many bytes [copyPlanesInto] writes. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun planesByteCount(): Int {
