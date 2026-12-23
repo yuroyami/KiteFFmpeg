@@ -31,7 +31,7 @@ suspend fun remux(
 ): Unit
 ```
 
-Two more overloads exist. One adds `inputOptions`, the pre-open options for the input, and takes the same parameters otherwise. The other replaces `input` and `output` with `input: () -> MediaByteSource` and `output: MediaByteSink`, names the container with `format`, and takes muxer options as `outputOptions`.
+Three more overloads exist. One adds `inputOptions`, the pre-open options for the input, and takes the same parameters otherwise. One replaces `input` and `output` with `input: () -> MediaByteSource` and `output: MediaByteSink`, names the container with `format`, and takes muxer options as `outputOptions`. The last one takes a `MediaInput` and a `MediaOutput`, which name any kind of input and output, as [below](#save-an-https-stream-as-a-file) shows.
 
 | Parameter | Purpose |
 |---|---|
@@ -249,6 +249,29 @@ try {
 ```
 
 A common cause is a codec the target container does not accept. If `remux` rejects a stream that you named, either drop it from [`streamIndices`](#selecting-streams), choose a container that accepts it, or [transcode](transcoding.md) the stream to a compatible codec.
+
+## Save an https stream as a file
+
+FFmpeg has no TLS in any of the builds, so your own HTTP client reads an `https` address.
+`MediaInput.bytes` takes what `MediaSource.open` takes for such a stream: the address, the MIME type,
+the pre-open options, and the opener that serves the segments of an HLS playlist. `MediaOutput` names
+a path or a `MediaByteSink`, and the two ends mix freely:
+
+```kotlin
+val playlist = "https://cdn.example/lecture/index.m3u8"
+val input = MediaInput.bytes(
+    url = playlist,
+    nestedOpener = { address -> if (address.startsWith("https://cdn.example/")) fetch(address) else null },
+) { fetch(playlist) }
+
+Remuxer.remux(input, MediaOutput.path("lecture.mp4"))
+```
+
+Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`, as in
+[Decoding frames](decoding.md#hls-through-your-own-http-client). The lambda at the end opens the first
+address, and it has to open it anew each time that it is called. `Transcoder.transcode` takes the same
+two types and can open its input twice. Cancelling the call ends a wait in `fetch` when its source
+overrides `cancelRead`, and one in the opener when that overrides `cancelOpen`.
 
 ## See also
 

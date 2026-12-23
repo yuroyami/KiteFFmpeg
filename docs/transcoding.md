@@ -76,6 +76,10 @@ suspend fun transcode(
 )
 ```
 
+Another overload takes a `MediaInput` and a `MediaOutput` in place of the first two, with the options of
+each end inside them. An HLS stream over https, bytes in memory and a file that the user picked all work
+that way, as [Remuxing](remuxing.md#save-an-https-stream-as-a-file) shows.
+
 | Parameter | Default | What it does |
 |---|---|---|
 | `input` | required | Input file path. |

@@ -104,7 +104,7 @@ public actual object Remuxer {
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((RemuxProgress) -> Unit)?,
-    ): Unit = TODO("#493")
+    ): Unit = remuxEnds(input.end(), output.end(), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     /** What a caller compiled before [RemuxProgress] existed gets: the packet count alone. */
     private fun ((Long) -> Unit)?.asReports(): ((RemuxProgress) -> Unit)? = this?.let { count -> { count(it.packetsWritten) } }

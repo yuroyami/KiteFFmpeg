@@ -51,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the JVM and Android `MediaByteSource.of(channel)` and `MediaByteSink.of(channel)` read and write a
   `FileChannel`, which gives an Android app one line for a file that the user picked. Each of them seeks,
   so a plain MP4 goes into it.
+- `Remuxer.remux` and `Transcoder.transcode` take a `MediaInput` and a `MediaOutput`, so they read whatever
+  `MediaSource.open` opens (#493). `MediaInput.bytes` has the address, the MIME type, the pre-open options and
+  the nested opener, so an HLS stream over https becomes an MP4 in one call. Bytes at one end and a path at the
+  other need no class of your own.
 - `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
   languages (#370). `Transcoder` copies them from the source when they are null.
 - `MediaSource.openIn { }` and `MediaSource.probeIn { }` open and probe from a coroutine (#390). The work

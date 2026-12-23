@@ -279,7 +279,15 @@ public actual object Transcoder {
         subtitleCharacterSet: String?,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
-    ): Unit = TODO("#493")
+    ): Unit = transcodeEnds(
+        input.end(), output.end(),
+        TranscodeRequest(
+            spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
+            startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+            orientation, subtitleCharacterSet,
+        ),
+        dispatcher, onProgress,
+    )
 
     /** The overloads, once they have said where the input and the output are. [output] is owned from here on (#85). */
     private suspend fun transcodeEnds(

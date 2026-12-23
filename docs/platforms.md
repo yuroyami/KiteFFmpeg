@@ -413,7 +413,8 @@ the option `allow_sw` to let it fall back to software, as
 The builds carry no TLS, so FFmpeg cannot open an `https` address. Fetch the bytes with your own
 HTTP client and open them through a `MediaByteSource`. An HLS playlist also needs a
 `MediaByteOpener` for its segments, as
-[Decoding frames](decoding.md#hls-through-your-own-http-client) shows.
+[Decoding frames](decoding.md#hls-through-your-own-http-client) shows. `MediaInput.bytes` hands both to a
+remux or a transcode, as in [Remuxing](remuxing.md#save-an-https-stream-as-a-file).
 
 ## A file that the user picked on Android
 
