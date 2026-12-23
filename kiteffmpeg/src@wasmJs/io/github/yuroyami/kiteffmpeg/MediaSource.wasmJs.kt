@@ -62,7 +62,9 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_none
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_disposition
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_duration_micros
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_index
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_id
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_mirrored
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_nb_frames
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_rotation_degrees
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_time_base
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_ch_layout_mask
@@ -1082,6 +1084,8 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
         },
         rotationDegrees = ffkmp_stream_rotation_degrees(m, native),
         mirrored = ffkmp_stream_mirrored(m, native) != 0,
+        containerId = ffkmp_stream_id(m, native).takeIf { it != 0 },
+        declaredFrameCount = ffkmp_stream_nb_frames(m, native).takeIf { it > 0L },
         disposition = dispositionOf(ffkmp_stream_disposition(m, native)),
         metadata = readMetadata(m, ffkmp_stream_metadata(m, native)),
         startTimeMicros = ffkmp_stream_start_time(m, native)

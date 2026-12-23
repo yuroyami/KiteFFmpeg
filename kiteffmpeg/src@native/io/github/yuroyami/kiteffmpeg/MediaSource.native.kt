@@ -115,7 +115,9 @@ import ffmpeg.ffkmp_stream_metadata
 import ffmpeg.ffkmp_stream_discard_all
 import ffmpeg.ffkmp_stream_discard_none
 import ffmpeg.ffkmp_stream_disposition
+import ffmpeg.ffkmp_stream_id
 import ffmpeg.ffkmp_stream_mirrored
+import ffmpeg.ffkmp_stream_nb_frames
 import ffmpeg.ffkmp_stream_rotation_degrees
 import ffmpeg.ffkmp_stream_start_time
 import ffmpeg.ffkmp_stream_sample_aspect_ratio
@@ -1617,6 +1619,8 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
         codecExtradata = readCodecExtradata(par),
         codecProfile = knownProfile(ffkmp_codecpar_profile(par)),
         mirrored = ffkmp_stream_mirrored(s) != 0,
+        containerId = ffkmp_stream_id(s).takeIf { it != 0 },
+        declaredFrameCount = ffkmp_stream_nb_frames(s).takeIf { it > 0L },
     )
 }
 

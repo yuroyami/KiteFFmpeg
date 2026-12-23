@@ -74,6 +74,7 @@ import ffmpeg.ffkmp_stream_set_attachment
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
 import ffmpeg.ffkmp_stream_set_cover
 import ffmpeg.ffkmp_stream_set_disposition
+import ffmpeg.ffkmp_stream_set_id
 import ffmpeg.ffkmp_stream_set_field_order
 import ffmpeg.ffkmp_stream_set_metadata
 import ffmpeg.ffkmp_stream_set_sample_aspect_ratio
@@ -182,6 +183,7 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
     override fun setFrameRate(rate: Rational): Int = ffkmp_stream_set_avg_frame_rate(stream, rate.num, rate.den)
     override fun setTag(key: String, value: String): Int = ffkmp_stream_set_metadata(stream, key, value)
     override fun setDisposition(bits: Int): Int = ffkmp_stream_set_disposition(stream, bits)
+    override fun setContainerId(id: Int): Unit = ffkmp_stream_set_id(stream, id)
     override fun setFieldOrder(picture: Frame): Int = picture.withNative { ffkmp_stream_set_field_order(stream, it) }
 
     override fun takeParameters(encoder: EncoderContext): Int =

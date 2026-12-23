@@ -186,7 +186,8 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         ffkmp_stream_sample_aspect_ratio(stream, &num, &den);
         if (num < 0 || den <= 0) abort();
         total += (size_t)ffkmp_stream_duration_micros(stream) + (size_t)ffkmp_stream_start_time(stream);
-        total += (size_t)ffkmp_stream_disposition(stream);
+        total += (size_t)ffkmp_stream_disposition(stream) + (size_t)ffkmp_stream_id(stream);
+        if (ffkmp_stream_nb_frames(stream) < 0) abort();
         int rotation = ffkmp_stream_rotation_degrees(stream);
         if (rotation < 0 || rotation >= 360) abort();
         int mirrored = ffkmp_stream_mirrored(stream);

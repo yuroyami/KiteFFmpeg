@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.7
+# abi-version 8.8
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -221,6 +221,7 @@ KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);
 KC_API int ffkmp_stream_copy_identity(kc_stream *dst, const kc_stream *src);
 KC_API int ffkmp_stream_disposition(kc_stream *s);
 KC_API int ffkmp_stream_has_alpha(kc_stream *s);
+KC_API int ffkmp_stream_id(const kc_stream *s);
 KC_API int ffkmp_stream_index(kc_stream *s);
 KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 KC_API int ffkmp_stream_mirrored(kc_stream *s);
@@ -265,6 +266,7 @@ KC_API int64_t ffkmp_packet_pts(kc_packet *p);
 KC_API int64_t ffkmp_packet_skip_start(const kc_packet *p);
 KC_API int64_t ffkmp_rescale_q(int64_t v, int sn, int sd, int dn, int dd);
 KC_API int64_t ffkmp_stream_duration_micros(kc_stream *s);
+KC_API int64_t ffkmp_stream_nb_frames(const kc_stream *s);
 KC_API int64_t ffkmp_stream_start_time(kc_stream *s);
 KC_API kc_codec_ctx* ffkmp_codecctx_alloc(const kc_codec *c);
 KC_API kc_codec_par* ffkmp_stream_codecpar(kc_stream *s);
@@ -342,6 +344,7 @@ KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);
 KC_API void ffkmp_stream_guess_frame_rate(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_sample_aspect_ratio(kc_stream *s, int *num, int *den);
+KC_API void ffkmp_stream_set_id(kc_stream *s, int id);
 KC_API void ffkmp_stream_set_time_base(kc_stream *s, int n, int d);
 KC_API void ffkmp_stream_time_base(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_subtitle_converter_free(kc_subtitle_converter **c);

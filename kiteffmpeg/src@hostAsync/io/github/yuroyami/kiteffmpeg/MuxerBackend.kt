@@ -73,6 +73,9 @@ internal interface MuxerStream {
     /** Sets what the stream is for, as [Disposition.bits]. */
     fun setDisposition(bits: Int): Int
 
+    /** Sets the number that the container gives the stream, as [StreamInfo.containerId]. */
+    fun setContainerId(id: Int)
+
     /** Declares the field order of [picture], the first one of the stream. */
     fun setFieldOrder(picture: Frame): Int
 

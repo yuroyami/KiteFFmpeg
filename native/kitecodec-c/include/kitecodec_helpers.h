@@ -1633,6 +1633,13 @@ KC_API void ffkmp_stream_discard_none(kc_stream *s);
 #define KC_DISPOSITION_NON_DIEGETIC      (1 << 17)
 #define KC_DISPOSITION_MULTILAYER        (1 << 18)
 KC_API int ffkmp_stream_disposition(kc_stream *s);
+/* The container's own number for a stream: the PID in MPEG-TS, the track id in MP4. 0 for a NULL, and for a
+ * reader that states none (#521). */
+KC_API int ffkmp_stream_id(const kc_stream *s);
+/* The number that the muxer of an output stream reads, before the header. A NULL does nothing. */
+KC_API void ffkmp_stream_set_id(kc_stream *s, int id);
+/* The packets that the container says the stream has, and 0 for a NULL and when it does not say. */
+KC_API int64_t ffkmp_stream_nb_frames(const kc_stream *s);
 /* The display matrix as a mirror and a turn: a renderer mirrors the picture left to right first,
  * when ffkmp_stream_mirrored answers 1, and then turns it clockwise by
  * ffkmp_stream_rotation_degrees, 0 to 359. A stream without a usable matrix answers 0 to both. */

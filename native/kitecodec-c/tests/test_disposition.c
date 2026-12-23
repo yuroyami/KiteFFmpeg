@@ -57,6 +57,19 @@ static void case_each_flag_has_its_bit(void)
     st->disposition = all;
     KC_EQ_INT(ffkmp_stream_disposition(st), bits);
     KC_EQ_INT(ffkmp_stream_disposition(NULL), 0);
+    kc_case("the number of a stream and its count of frames, which a NULL and a silent container leave 0");
+    KC_EQ_INT(ffkmp_stream_id(st), 0);
+    ffkmp_stream_set_id(st, 0x321);
+    KC_EQ_INT(ffkmp_stream_id(st), 0x321);
+    KC_EQ_INT(st->id, 0x321);
+    ffkmp_stream_set_id(NULL, 5);
+    KC_EQ_INT(ffkmp_stream_id(NULL), 0);
+    KC_EQ_INT(ffkmp_stream_nb_frames(st), 0);
+    st->nb_frames = 15;
+    KC_EQ_INT(ffkmp_stream_nb_frames(st), 15);
+    st->nb_frames = -3;
+    KC_EQ_INT(ffkmp_stream_nb_frames(st), 0);
+    KC_EQ_INT(ffkmp_stream_nb_frames(NULL), 0);
     avformat_free_context(ctx);
 }
 

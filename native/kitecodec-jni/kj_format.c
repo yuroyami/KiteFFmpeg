@@ -673,6 +673,24 @@ JNIEXPORT void JNICALL kj_stream_set_time_base(JNIEnv *env,jclass cls,jlong toke
 { kc_stream*s=(kc_stream*)kj_handle_get(env,token,KJ_KIND_STREAM);(void)cls;if(s)ffkmp_stream_set_time_base(s,n,d); }
 JNIEXPORT void JNICALL kj_stream_discard(JNIEnv *env,jclass cls,jlong token,jboolean discard)
 { kc_stream*s=(kc_stream*)kj_handle_get(env,token,KJ_KIND_STREAM);(void)cls;if(s){if(discard)ffkmp_stream_discard_all(s);else ffkmp_stream_discard_none(s);} }
+JNIEXPORT jint JNICALL kj_stream_id(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    (void)cls;
+    return s ? ffkmp_stream_id(s) : 0;
+}
+JNIEXPORT void JNICALL kj_stream_set_id(JNIEnv *env, jclass cls, jlong token, jint id)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    (void)cls;
+    if (s) ffkmp_stream_set_id(s, id);
+}
+JNIEXPORT jlong JNICALL kj_stream_nb_frames(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    (void)cls;
+    return s ? ffkmp_stream_nb_frames(s) : 0;
+}
 JNIEXPORT jint JNICALL kj_stream_disposition(JNIEnv *env,jclass cls,jlong token)
 { kc_stream*s=(kc_stream*)kj_handle_get(env,token,KJ_KIND_STREAM);(void)cls;return s?ffkmp_stream_disposition(s):0; }
 JNIEXPORT jint JNICALL kj_stream_rotation(JNIEnv *env,jclass cls,jlong token)

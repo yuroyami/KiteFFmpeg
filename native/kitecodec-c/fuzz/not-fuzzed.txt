@@ -54,6 +54,7 @@ ffkmp_stream_set_attachment only the muxer side uses it
 ffkmp_stream_set_avg_frame_rate sets a value that the caller gives
 ffkmp_stream_set_cover only the muxer side uses it
 ffkmp_stream_set_disposition only the muxer side uses it
+ffkmp_stream_set_id only the muxer side uses it
 ffkmp_stream_set_field_order only the muxer side uses it
 ffkmp_stream_set_metadata only the muxer side uses it
 ffkmp_stream_set_sample_aspect_ratio sets a value that the caller gives

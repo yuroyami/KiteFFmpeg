@@ -206,6 +206,22 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The PIDs and the track ids that ffprobe prints as `id`, and null where the reader leaves 0 (#521). */
+    @Test
+    fun aStreamTellsTheNumberThatItsContainerUses() = contract {
+        open(FixtureBytes(TwoChannelsTs.bytes)).use { source ->
+            assertEquals(listOf<Int?>(0x100, 0x101, 0x102, 0x103), source.streams.map { it.containerId })
+        }
+        open().use { source ->
+            assertEquals(listOf<Int?>(1, 2), source.streams.map { it.containerId })
+            assertEquals(listOf<Long?>(15, AUDIO_PACKETS.toLong()), source.streams.map { it.declaredFrameCount })
+        }
+        open(FixtureBytes(ReplayGainContractMedia.flac)).use { source ->
+            assertEquals(listOf(null), source.streams.map { it.containerId })
+            assertEquals(listOf(null), source.streams.map { it.declaredFrameCount })
+        }
+    }
+
     /** One ramp in each sample format, read back as floats: all channels, and one of them (#520). */
     @Test
     fun soundOfEveryFormatComesOutAsFloats() = contract {

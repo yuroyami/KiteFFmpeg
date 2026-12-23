@@ -71,6 +71,7 @@ val encoder = sink.addVideoEncoder(spec)
 | `hardwareDevice` | `String?` | `null` | The device a VA-API, NVENC or AMF encoder runs on, on a [computer with several graphics chips](platforms.md#a-computer-with-several-graphics-chips). |
 | `language` / `title` | `String?` | `null` | The language and the name of the track, such as `"jpn"` and `"Commentary"`. A `Transcoder` copies them from the source when they are `null`, and writes none when they are empty. |
 | `disposition` | `Disposition?` | `null` | What the track is for, such as `Disposition(default = true)`. A `Transcoder` copies it from the source when it is `null`. |
+| `containerId` | `Int?` | `null` | The number of the track in the container: the PID of an MPEG-TS, or the track id of an MP4 that is opened with the option `use_stream_ids_as_track_ids`. `null` lets the container count. |
 
 A `ColorInfo` read from a stream or a frame fills what the source did not declare with a guess, such as BT.709 for high definition. Pass its `withoutGuesses()` to write only what the source declared:
 
@@ -300,6 +301,8 @@ fun copyAudio(input: String, output: String) {
     }
 }
 ```
+
+`StreamInfo.containerId` is the number that the input gives a stream, and the output counts its own tracks. To keep the PIDs of a transport stream, pass each one on: `sink.addCopyStream(source, stream, containerId = stream.containerId)`.
 
 `addCopyStream` returns a `CopyStream`, which only declares the output stream and where its packets come from. Nothing writes those packets until you do: read them with a `PacketReader` and write each one, as above. Driving an encoder on the same sink does not write them. The output starts at zero where its media starts to show, so the sink keeps the first packets until every copied audio and video stream has shown where it starts, at most a second of the input, and then writes them in the order they came. [Transcoder](transcoding.md) with `audioCopy = true` and [Remuxer](remuxing.md) run this loop for you. To re-encode the video and copy the audio from one file, use `Transcoder`: it reads the file once and interleaves both.
 

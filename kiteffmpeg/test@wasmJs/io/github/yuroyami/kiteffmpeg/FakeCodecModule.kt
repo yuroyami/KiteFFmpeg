@@ -221,6 +221,8 @@ internal fun fakePacketReaderCodecModule(): JsAny = installFakePacketReaderSurfa
         // KC_DISPOSITION_* bits: stream 0 is default and forced (1|2), stream 1 is hearing-impaired,
         // descriptions and commentary (4|32|64).
         m._ffkmp_stream_disposition = (stream) => stream === STREAM ? 3 : 100;
+        m._ffkmp_stream_id = () => 0;
+        m._ffkmp_stream_nb_frames = () => 0n;
 
         // The container MODEL: this base fake declares a container that carries none of it, which
         // is a legitimate answer and keeps these entries honest. A fake that simply omitted them

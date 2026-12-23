@@ -175,6 +175,9 @@ internal object Internals {
     private external fun nativeStreamFrameRate(token: Long): Long
     private external fun nativeStreamSetTimeBase(token: Long, n: Int, d: Int)
     private external fun nativeStreamDiscard(token: Long, discard: Boolean)
+    private external fun nativeStreamId(token: Long): Int
+    private external fun nativeStreamSetId(token: Long, id: Int)
+    private external fun nativeStreamNbFrames(token: Long): Long
     private external fun nativeStreamDisposition(token: Long): Int
     private external fun nativeStreamRotation(token: Long): Int
     private external fun nativeStreamMirrored(token: Long): Int
@@ -632,6 +635,9 @@ internal object Internals {
     internal fun streamFrameRate(token: Long) = unpackRational(checked { nativeStreamFrameRate(token) })
     internal fun streamSetTimeBase(token: Long, value: Rational) = checked { nativeStreamSetTimeBase(token, value.num, value.den) }
     internal fun streamDiscard(token: Long, discard: Boolean) = checked { nativeStreamDiscard(token, discard) }
+    internal fun streamId(token: Long) = checked { nativeStreamId(token) }
+    internal fun streamSetId(token: Long, id: Int): Unit = checked { nativeStreamSetId(token, id) }
+    internal fun streamNbFrames(token: Long) = checked { nativeStreamNbFrames(token) }
     internal fun streamDisposition(token: Long) = checked { nativeStreamDisposition(token) }
     internal fun streamRotation(token: Long) = checked { nativeStreamRotation(token) }
     internal fun streamMirrored(token: Long) = checked { nativeStreamMirrored(token) } != 0

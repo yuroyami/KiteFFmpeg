@@ -1032,6 +1032,8 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
             codecExtradata = Internals.codecParExtradata(parameters),
             codecProfile = knownProfile(Internals.codecParProfile(parameters)),
             mirrored = Internals.streamMirrored(stream),
+            containerId = Internals.streamId(stream).takeIf { it != 0 },
+            declaredFrameCount = Internals.streamNbFrames(stream).takeIf { it > 0L },
         )
     } finally {
         if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)

@@ -47,10 +47,10 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val codec: CodecId?) {
+    private class DeclaredStream(val name: String, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false) {
         /** A copy or a conversion of [source], written as [codec]. */
-        constructor(source: StreamInfo, codec: CodecId = source.codec) :
-            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", codec)
+        constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
+            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", codec, containerId, source.disposition.attachedPicture)
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -285,6 +285,7 @@ public actual class MediaSink internal constructor(
         requireNoTypedVideoOptionCollision(spec)
         val settings = spec.settings()
         checkOpenForStreams("encoders")
+        requireContainerId(spec.containerId)
         // The same encoders in the same order as a transcode with no encoder named (#477).
         val candidates = if (spec.encoder == null) encoderCandidates(platformHardwareHost(), spec.codec) else emptyList()
         val opened = if (candidates.isEmpty()) {
@@ -294,7 +295,7 @@ public actual class MediaSink internal constructor(
         }
         val stream = try {
             newStreamFor(
-                opened.context, encoded(MediaType.Video, spec.codec),
+                opened.context, encoded(MediaType.Video, spec.codec, spec.containerId),
                 TrackNames.of(source, spec.language, spec.title, spec.disposition), spec.sampleAspectRatio, settings.frameRate,
             )
         } catch (failure: Throwable) {
@@ -350,8 +351,9 @@ public actual class MediaSink internal constructor(
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
+        requireContainerId(containerId)
         source.withStream(stream) { from ->
-            configureNewStream(DeclaredStream(stream)) { output ->
+            configureNewStream(DeclaredStream(stream, containerId = containerId)) { output ->
                 // The only way to reach the poison from a test. Inert unless a test armed it, and
                 // self-disarming, so production always takes the false branch.
                 MuxFaults.failIfArmed("addCopyStream")
@@ -429,10 +431,11 @@ public actual class MediaSink internal constructor(
         val spec = asked.completed(source = null, audioEncoderTakes(encoder))
         requireLayoutMatchesChannels(spec)
         checkOpenForStreams("encoders")
+        requireContainerId(spec.containerId)
         val opened = muxer.openAudioEncoder(spec, threadCount)
         val context = opened.context
         val stream = try {
-            newStreamFor(context, encoded(MediaType.Audio, spec.codec), TrackNames.of(source, spec.language, spec.title, spec.disposition))
+            newStreamFor(context, encoded(MediaType.Audio, spec.codec, spec.containerId), TrackNames.of(source, spec.language, spec.title, spec.disposition))
         } catch (failure: Throwable) {
             context.free()
             throw failure
@@ -457,7 +460,10 @@ public actual class MediaSink internal constructor(
     private inline fun <T> configureNewStream(description: DeclaredStream, configure: (MuxerStream) -> T): T {
         val stream = muxer.newStream()
         try {
-            return configure(stream).also { declared += description }
+            return configure(stream).also {
+                description.containerId?.let(stream::setContainerId)
+                declared += description
+            }
         } catch (failure: Throwable) {
             stream.release()
             poison(failure)
@@ -465,8 +471,32 @@ public actual class MediaSink internal constructor(
     }
 
     /** The next stream of the container, which an encoder of [codec] writes. */
-    private fun encoded(type: MediaType, codec: CodecId): DeclaredStream =
-        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", codec)
+    private fun encoded(type: MediaType, codec: CodecId, containerId: Int?): DeclaredStream =
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", codec, containerId)
+
+    /** Refuses a number that the container cannot give a track. MPEG-TS replaces one below 16 without a word (#521). */
+    private fun requireContainerId(id: Int?) {
+        val allowed = if (muxer.name == "mpegts") 16..8190 else 1..Int.MAX_VALUE
+        if (id == null || id in allowed) return
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(0, "The container '${muxer.name}' numbers its tracks from ${allowed.first} to ${allowed.last}, so containerId cannot be $id"),
+        )
+    }
+
+    /** `use_stream_ids_as_track_ids` writes the number of each track as it is, and a track without one gets 0, which no reader takes (#521). */
+    private fun requireTrackIds() {
+        val option = options["use_stream_ids_as_track_ids"]?.lowercase() ?: return
+        if (option in setOf("0", "false", "n", "no", "disable", "disabled", "off")) return
+        val tracks = declared.filterNot { it.isCover }
+        val nameless = tracks.filter { it.containerId == null }
+        val twice = tracks.groupBy { it.containerId }.values.firstOrNull { it.size > 1 }
+        val refusal = when {
+            nameless.isNotEmpty() -> "needs a containerId for each track, and ${nameless.joinToString(" and ") { it.name }} has none"
+            twice != null -> "needs another containerId for each track, and ${twice.joinToString(" and ") { it.name }} share ${twice[0].containerId}"
+            else -> return
+        }
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "The muxer option use_stream_ids_as_track_ids $refusal"))
+    }
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
@@ -622,6 +652,7 @@ public actual class MediaSink internal constructor(
         // NOT call av_write_trailer on a context whose header never landed (undefined
         // behavior in FFmpeg). Only a successful write_header reaches Written.
         headerState = HeaderState.Failed
+        requireTrackIds()
         sourceChapters?.let { pending ->
             sourceChapters = null
             addChapters(pending.placedAt(origin.micros))

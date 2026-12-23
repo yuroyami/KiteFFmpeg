@@ -15,6 +15,9 @@
 /* ════════════ AVStream ════════════ */
 
 KC_API int                  ffkmp_stream_index(AVStream *s)    { return s ? s->index : -1; }
+KC_API int                  ffkmp_stream_id(const AVStream *s)       { return s ? s->id : 0; }
+KC_API void                 ffkmp_stream_set_id(AVStream *s, int id) { if (s) s->id = id; }
+KC_API int64_t              ffkmp_stream_nb_frames(const AVStream *s){ return s && s->nb_frames > 0 ? s->nb_frames : 0; }
 KC_API AVCodecParameters*   ffkmp_stream_codecpar(AVStream *s) { return s ? s->codecpar : NULL; }
 /* Stream duration converted from the stream's own time-base into microseconds.
    Returns -1 when the container doesn't declare it (AV_NOPTS_VALUE / non-positive). */

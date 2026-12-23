@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `StreamInfo.containerId` tells the number that the container gives a stream: the PID in MPEG-TS, the track id in
+  MP4 (#521). `VideoEncoderSpec`, `AudioEncoderSpec` and `MediaSink.addCopyStream` take one for the output.
+  `StreamInfo.declaredFrameCount` tells how many frames the container says that a stream has.
 - `Frame.copySamplesInto` and `Frame.copyChannelInto` give decoded sound as floats from -1 to 1, whatever the sample
   format is (#520). `AsyncFrame` has both.
 - `AsyncFrame.toFrame()` answers an ordinary `Frame` with the same picture (#518), so a frame of an asynchronous
@@ -255,6 +258,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   container states, such as `pasp` in MP4 or the display size in Matroska, and a transcode keeps it (#364).
   Both said 1:1. On the web a stream that states no shape says 1:1 now, not 0:1.
 - An HLS open with a nested opener no longer logs that `http_persistent` and `http_multiple` are off (#496).
+- The muxer option `use_stream_ids_as_track_ids` wrote an MP4 whose tracks all had the id 0. It now needs a
+  `containerId` for each track and refuses an output without them (#521).
 - `Remuxer.remux` and `Transcoder.transcode` keep the tags of the file, such as its title and artist (#370).
   `metadata` now adds or replaces single tags, and an empty value removes one. A track that is encoded
   again keeps its language, title, disposition and field order.
