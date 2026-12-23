@@ -188,3 +188,8 @@ internal fun byteSourceOverCount(returned: Int, asked: Int): IllegalStateExcepti
     "the byte source answered a read of $asked bytes with $returned, and MediaByteSource.read " +
         "may return at most the length it was given",
 )
+
+/** What a bridge records when [MediaByteSource.read] answered 0, which says neither bytes nor the end (#355). */
+internal fun byteSourceZeroCount(): IllegalStateException = IllegalStateException(
+    "the byte source answered a read with 0, and MediaByteSource.read must wait for a byte or answer -1",
+)

@@ -197,13 +197,15 @@ internal class WebIoBridge private constructor(
                 val want = minOf(CHUNK, total - written)
                 val got = callSource { io.read(chunk, 0, want) }
                 // Checked before the write: the staging block ends at total, and this chunk at want.
-                if (got > want) {
-                    throw FFmpegException(
-                        FFmpegError.Io(0, "the byte source failed while its bytes were staged"),
-                        byteSourceOverCount(got, want),
-                    )
+                val broken = when {
+                    got > want -> byteSourceOverCount(got, want)
+                    got == 0 -> byteSourceZeroCount()
+                    else -> null
                 }
-                if (got <= 0) {
+                if (broken != null) {
+                    throw FFmpegException(FFmpegError.Io(0, "the byte source failed while its bytes were staged"), broken)
+                }
+                if (got < 0) {
                     throw FFmpegException(
                         FFmpegError.InvalidData(0, "the byte source ended at $written of $total bytes"),
                     )
@@ -286,8 +288,10 @@ private class OnDemandReader(private val module: JsAny, val io: MediaByteSource)
                     got
                 }
                 got < 0 -> KC_IO_EOF
-                // 0 breaks the block-or-end contract of MediaByteSource.read.
-                else -> KC_IO_ERR
+                else -> {
+                    failure = byteSourceZeroCount()
+                    KC_IO_ERR
+                }
             }
         }
     } catch (thrown: Throwable) {

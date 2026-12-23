@@ -212,13 +212,14 @@ class WebNestedDemandReadTest {
     }
 
     @Test fun zeroAndOverCountReadsAreErrorsInsteadOfEofOrHeapCopies() {
-        for (answer in listOf(0, 2)) {
+        for ((answer, text) in listOf(0 to "answered a read with 0", 2 to "answered a read of 1 bytes with 2")) {
             val source = Source().also { it.badRead = answer }
             Bridge { source }.use { bridge ->
                 val handle = nestedProbeHandle(bridge.open())
                 writeBytes(bridge.module, bridge.destination, byteArrayOf(99, 98), 2)
                 assertEquals(-2, bridge.read(handle, 1))
-                assertIs<IllegalStateException>(bridge.nested.takeFailure())
+                val named = assertIs<IllegalStateException>(bridge.nested.takeFailure())
+                assertTrue(text in named.message.orEmpty(), named.message)
                 assertContentEquals(byteArrayOf(99, 98), readBytes(bridge.module, bridge.destination, 2))
             }
         }

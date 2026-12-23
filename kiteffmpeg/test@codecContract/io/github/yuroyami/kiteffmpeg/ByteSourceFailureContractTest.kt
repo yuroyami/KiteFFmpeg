@@ -6,7 +6,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -17,7 +16,8 @@ import kotlin.test.assertTrue
  * FFmpeg only receives an error code from the bridge, so without the cause the caller catches a
  * bare I/O error and the exception that actually happened is lost. Each test fails one path: the
  * open, a packet read, a decode flow and a seek. The last test checks the opposite direction: an
- * exception FFmpeg recovered from must not become the cause of a later, unrelated error.
+ * exception FFmpeg recovered from must not become the cause of a later, unrelated error. That error
+ * is a read that answers 0, which carries a cause of its own (#355).
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 class ByteSourceFailureContractTest {
@@ -96,7 +96,7 @@ class ByteSourceFailureContractTest {
 
     /**
      * FFmpeg ignores a failed seek while the open estimates the duration of an MPEG-TS file, then
-     * keeps reading. A later read error that the source did not throw must carry no cause.
+     * keeps reading. A later read that answers 0 fails for that reason, not for the old exception.
      */
     @Test
     fun anExceptionTheOpenRecoveredFromDoesNotExplainALaterError() {
@@ -118,7 +118,9 @@ class ByteSourceFailureContractTest {
             }.exceptionOrNull()
 
             assertIs<FFmpegException>(error)
-            assertNull(error.cause, "an exception FFmpeg recovered from must not explain a later error")
+            assertIs<FFmpegError.Io>(error.error)
+            val cause = assertIs<IllegalStateException>(error.cause, "an exception FFmpeg recovered from must not explain a later error")
+            assertTrue("answered a read with 0" in cause.message.orEmpty(), cause.message)
         }
     }
 

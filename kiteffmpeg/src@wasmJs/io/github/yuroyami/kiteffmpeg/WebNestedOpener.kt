@@ -120,7 +120,7 @@ internal class WebNestedOpener(private val module: JsAny, private val opener: Me
             val got = reader.io.read(reader.scratch, 0, want)
             if (got > want) throw byteSourceOverCount(got, want)
             if (got < 0) return KC_IO_EOF
-            check(got > 0) { "the byte source answered a read with no bytes and no end" }
+            if (got == 0) throw byteSourceZeroCount()
             check(reader.position <= Long.MAX_VALUE - got) { "the byte source position exceeds a signed 64-bit offset" }
             writeBytes(module, destination, reader.scratch, got)
             reader.position += got
@@ -185,7 +185,7 @@ internal class WebNestedOpener(private val module: JsAny, private val opener: Me
             val got = io.read(chunk, 0, want)
             if (got > want) throw byteSourceOverCount(got, want)
             if (got < 0) break
-            check(got > 0) { "the byte source answered a read with no bytes and no end" }
+            if (got == 0) throw byteSourceZeroCount()
             chunks += chunk.copyOf(got)
             total += got
             if (total > MAX_BYTES) throw tooLarge(total)

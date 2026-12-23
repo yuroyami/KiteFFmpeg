@@ -943,7 +943,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             }
             got < 0 -> ASYNC_IO_EOF
             else -> {
-                operation.fail(IllegalStateException("the byte source answered a read with 0, and it must wait for a byte or answer -1"))
+                operation.fail(byteSourceZeroCount())
                 ASYNC_IO_ERR
             }
         }

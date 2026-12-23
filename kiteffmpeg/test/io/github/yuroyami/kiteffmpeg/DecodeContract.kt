@@ -250,11 +250,21 @@ abstract class DecodeContract : BackendContract() {
     fun aByteSourceThatAnswersWithMoreThanItWasAskedFailsTheOpen() = contract {
         // Every bridge refuses the count before it copies anything.
         for (answer in listOf<(Int, Int) -> Int>({ _, asked -> asked + 1 }, { _, _ -> Int.MAX_VALUE })) {
-            val error = runCatching { open(FixtureBytes().apply { answerFor = answer }) }.exceptionOrNull()
-            assertIs<FFmpegException>(error)
-            val cause = assertIs<IllegalStateException>(error.cause, "the refusal must name the count")
-            assertTrue("answered a read of" in cause.message.orEmpty(), cause.message)
+            openWithAnswer(answer, "answered a read of")
         }
+    }
+
+    @Test
+    fun aByteSourceThatAnswersAReadWithZeroFailsTheOpenAndSaysSo() = contract {
+        openWithAnswer({ _, _ -> 0 }, "answered a read with 0, and MediaByteSource.read must wait for a byte or answer -1")
+    }
+
+    private fun openWithAnswer(answer: (Int, Int) -> Int, cause: String) {
+        val error = runCatching { open(FixtureBytes().apply { answerFor = answer }) }.exceptionOrNull()
+        assertIs<FFmpegException>(error)
+        assertIs<FFmpegError.Io>(error.error)
+        val named = assertIs<IllegalStateException>(error.cause, "the refusal must name the count")
+        assertTrue(cause in named.message.orEmpty(), named.message)
     }
 
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */

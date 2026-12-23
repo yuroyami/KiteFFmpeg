@@ -40,6 +40,7 @@ class WebOnDemandReadTest {
         override val seekable: Boolean = true,
         var failReads: Boolean = false,
         private val overCount: Boolean = false,
+        private val answerZero: Boolean = false,
         private val failSize: Boolean = false,
         private val onClose: () -> Unit = {},
     ) : MediaByteSource {
@@ -57,6 +58,7 @@ class WebOnDemandReadTest {
 
         override fun read(into: ByteArray, offset: Int, length: Int): Int {
             if (failReads) throw readFailure
+            if (answerZero) return 0
             if (position >= end) return -1
             val n = minOf(length.toLong(), end - position).toInt()
             for (i in 0 until n) {
@@ -230,6 +232,19 @@ class WebOnDemandReadTest {
         val failure = assertFailsWith<FFmpegException> { MediaSource.open(source, emptyMap()) }
         val cause = assertIs<IllegalStateException>(failure.cause)
         assertTrue("answered a read of 16 bytes with 17" in cause.message.orEmpty(), cause.message)
+        assertEquals(1, source.closeCount)
+    }
+
+    @Test
+    fun aReadThatAnswersZeroIsRefusedAndNamed() {
+        val module = fakePacketReaderCodecModule()
+        fakeOpenReads(module)
+        useCodecModule(module)
+        val source = RangeSource(ByteArray(1000), answerZero = true)
+        val failure = assertFailsWith<FFmpegException> { MediaSource.open(source, emptyMap()) }
+        assertIs<FFmpegError.Io>(failure.error)
+        val cause = assertIs<IllegalStateException>(failure.cause)
+        assertTrue("answered a read with 0" in cause.message.orEmpty(), cause.message)
         assertEquals(1, source.closeCount)
     }
 

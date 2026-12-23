@@ -245,6 +245,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A transcode of input that does not decode no longer returns as if it had worked (#372). When nothing decodes
   from a stream it encodes, it fails with `FFmpegError.InvalidData`. `corruptData` chooses between skipping
   damage and failing at the first one, and `TranscodeProgress.corruptDataSkipped` counts what was skipped.
+- A `MediaByteSource.read` that answers 0 fails with a cause that says so, on every backend (#355). The
+  synchronous open and read gave an I/O error with no cause, and on a page's main thread the web said
+  that the source had ended.
 
 ## [0.8.0] - 2026-12-18
 

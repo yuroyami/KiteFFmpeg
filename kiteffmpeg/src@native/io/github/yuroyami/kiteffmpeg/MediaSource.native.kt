@@ -1199,7 +1199,10 @@ private val byteSourceRead = staticCFunction { opaque: COpaquePointer?, buf: CPo
                 r
             }
             r < 0 -> -1
-            else -> -2  // 0 breaks the documented block-or-end contract
+            else -> {
+                state.failure = byteSourceZeroCount()
+                -2
+            }
         }
     } catch (failure: Throwable) {
         state.failure = failure

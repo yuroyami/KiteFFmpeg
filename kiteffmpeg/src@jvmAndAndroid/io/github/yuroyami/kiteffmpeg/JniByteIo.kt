@@ -49,7 +49,10 @@ internal class JniByteIo(
                 r
             }
             r < 0 -> -1
-            else -> -2 // 0 breaks the documented block-or-end contract
+            else -> {
+                failure = byteSourceZeroCount()
+                -2
+            }
         }
     } catch (t: Throwable) {
         failure = t

@@ -44,6 +44,8 @@ class WebIoBridgeTest {
         private val failAfterBytes: Int = -1,
         /** From this many bytes on, each read reports one byte more than it read. */
         private val overCountAfterBytes: Int = -1,
+        /** From this many bytes on, each read answers 0. */
+        private val zeroAfterBytes: Int = -1,
         private val givenLocation: String? = null,
         private val locationFailure: Throwable? = null,
     ) : MediaByteSource {
@@ -60,6 +62,7 @@ class WebIoBridgeTest {
             if (failAfterBytes >= 0 && served >= failAfterBytes) {
                 throw IllegalStateException("scripted read failure at $served bytes")
             }
+            if (zeroAfterBytes >= 0 && served >= zeroAfterBytes) return 0
             if (position >= content.size) return -1
             val n = minOf(length, content.size - position)
             content.copyInto(into, offset, position, position + n)
@@ -353,6 +356,18 @@ class WebIoBridgeTest {
         assertTrue(failure.error is FFmpegError.Io, "a miscounting source is an I/O error, as on the other backends")
         val cause = assertIs<IllegalStateException>(failure.cause, "the refusal names the count")
         assertTrue("answered a read of 4464 bytes with 4465" in cause.message.orEmpty(), cause.message)
+        assertEquals(1, source.closeCount, "a refused source is still the bridge's to close")
+    }
+
+    /** Zero is a broken source, not a short one, so it must not read as "ended at N of M bytes" (#355). */
+    @Test
+    fun aReadThatAnswersZeroIsRefusedAndNamed() {
+        attachFake()
+        val source = FakeByteSource(ByteArray(70_000) { it.toByte() }, zeroAfterBytes = 65_536)
+        val failure = assertFailsWith<FFmpegException> { WebIoBridge.install(source) }
+        assertTrue(failure.error is FFmpegError.Io, "a broken source is an I/O error, as on the other backends")
+        val cause = assertIs<IllegalStateException>(failure.cause, "the refusal names the mistake")
+        assertTrue("answered a read with 0" in cause.message.orEmpty(), cause.message)
         assertEquals(1, source.closeCount, "a refused source is still the bridge's to close")
     }
 
