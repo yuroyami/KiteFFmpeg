@@ -213,6 +213,28 @@ static void case_a_header_that_fails_keeps_the_old_file(void)
     KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
 }
 
+static void case_what_a_muxer_holds(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+
+    kc_case("a muxer says which codecs it holds, and a silence is not a no");
+    KC_EQ_INT(ffkmp_muxer_holds("mp4", "aac"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mp4", "subrip"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("webm", "h264"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("matroska", "none"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("matroska", "h263"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("ogg", "h264"), KC_MUXER_DOES_NOT_SAY);
+    KC_EQ_INT(ffkmp_muxer_holds("mp4", "no_such_codec"), KC_MUXER_DOES_NOT_SAY);
+    KC_EQ_INT(ffkmp_muxer_holds("no_such_muxer", "aac"), AVERROR_MUXER_NOT_FOUND);
+    KC_EQ_INT(ffkmp_muxer_holds(NULL, "aac"), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_muxer_holds("mp4", NULL), AVERROR(EINVAL));
+
+    KC_NULL(ffkmp_fmt_muxer_name(NULL));
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kc.mkv", NULL), 0);
+    KC_CHECK(strcmp(ffkmp_fmt_muxer_name(ctx), "matroska") == 0);
+    ffkmp_fmt_free_output(&ctx);
+}
+
 int main(void)
 {
     kc_suite_begin("test_output_io");
@@ -222,6 +244,7 @@ int main(void)
     case_a_muxer_that_seeks_refuses_an_unseekable_sink();
     case_a_refused_write_fails_the_operation();
     case_a_header_that_fails_keeps_the_old_file();
+    case_what_a_muxer_holds();
 
     return kc_suite_end();
 }

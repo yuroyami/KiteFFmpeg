@@ -11,6 +11,9 @@ package io.github.yuroyami.kiteffmpeg
 
 /** One output container. The sink makes every call under its mux lock. */
 internal interface MuxerBackend {
+    /** FFmpeg's name of the container format, such as `matroska`. */
+    val name: String
+
     /** True for a container that wants its encoders' parameter sets in the header. */
     val wantsGlobalHeader: Boolean
 
@@ -136,6 +139,23 @@ internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (Sourc
 
 /** The path this source reads, or null for a byte source. */
 internal expect val MediaSource.path: String?
+
+/** What FFmpeg's helper `ffkmp_muxer_holds` answers, which [muxerHolds] reads. */
+internal expect fun muxerAnswer(format: String, codec: CodecId): Int
+
+/**
+ * Whether the container that FFmpeg names [format] can hold a stream of [codec], or null when FFmpeg
+ * does not say. Fails with [FFmpegError.MuxerNotFound] when this build has no such muxer.
+ */
+internal fun muxerHolds(format: String, codec: CodecId): Boolean? = when (val answer = muxerAnswer(format, codec)) {
+    0 -> false
+    1 -> true
+    MUXER_DOES_NOT_SAY -> null
+    else -> throw FFmpegException(avError(answer))
+}
+
+/** `KC_MUXER_DOES_NOT_SAY` of `kitecodec_helpers.h`. */
+private const val MUXER_DOES_NOT_SAY = 2
 
 /** A container of [format], or of the extension of [path], that writes a file. Nothing is opened yet. */
 internal expect fun allocateMuxer(path: String, format: String?): MuxerBackend

@@ -33,6 +33,7 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
 
     override fun newStream(): MuxerStream = JvmMuxerStream(Internals.fmtNewStream(format))
 
+    override val name: String get() = Internals.fmtMuxerName(format).orEmpty()
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
@@ -160,6 +161,8 @@ internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (Sourc
     withCodecParameters(stream) { token, parameters -> block(SourceStream(token, parameters)) }
 
 internal actual val MediaSource.path: String? get() = inputPath
+
+internal actual fun muxerAnswer(format: String, codec: CodecId): Int = Internals.muxerHolds(format, codec.name)
 
 internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
     muxerOver(Internals.fmtAllocOutput(path, format), Internals::fmtFreeOutput)

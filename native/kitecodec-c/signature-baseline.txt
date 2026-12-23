@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 6.10
+# abi-version 6.11
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -10,6 +10,7 @@
 # declaration deliberately, raise the ABI version in kitecodec_abi.h, run
 # ./scripts/symbol-audit.sh --write-signature-baseline in the same commit, and name
 # every changed record in that commit message.
+KC_API const char *ffkmp_fmt_muxer_name(kc_fmt_ctx *ctx);
 KC_API const char *ffkmp_log_capture_component(const kc_log_capture *c, int i);
 KC_API const char *ffkmp_log_capture_message(const kc_log_capture *c, int i);
 KC_API const char *ffkmp_subtitle_rect_text(const kc_subtitle *s, int i);
@@ -189,6 +190,7 @@ KC_API int ffkmp_media_type_audio(void);
 KC_API int ffkmp_media_type_data(void);
 KC_API int ffkmp_media_type_subtitle(void);
 KC_API int ffkmp_media_type_video(void);
+KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 KC_API int ffkmp_oformat_global_header(kc_fmt_ctx *c);
 KC_API int ffkmp_packet_is_discard(const kc_packet *p);
 KC_API int ffkmp_packet_is_keyframe(kc_packet *p);

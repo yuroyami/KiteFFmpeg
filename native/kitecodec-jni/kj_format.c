@@ -484,6 +484,20 @@ JNIEXPORT jlong JNICALL kj_fmt_new_stream(JNIEnv *env, jclass cls, jlong fmt_tok
 
 JNIEXPORT void JNICALL kj_fmt_avoid_negative_ts(JNIEnv *env, jclass cls, jlong token)
 { kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX); (void)cls; if (ctx) ffkmp_fmt_avoid_negative_ts(ctx); }
+JNIEXPORT jstring JNICALL kj_fmt_muxer_name(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls; return ctx ? kj_string_new(env, ffkmp_fmt_muxer_name(ctx)) : NULL;
+}
+
+JNIEXPORT jint JNICALL kj_muxer_holds(JNIEnv *env, jclass cls, jstring format, jstring codec)
+{
+    char *f; char *c; int rc; (void)cls;
+    f = kj_string_dup(env, format); if (f == NULL) return -1;
+    c = kj_string_dup(env, codec); if (c == NULL) { free(f); return -1; }
+    rc = ffkmp_muxer_holds(f, c); free(f); free(c); return (jint)rc;
+}
+
 JNIEXPORT jint JNICALL kj_fmt_write_header(JNIEnv *env, jclass cls, jlong token)
 { kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX); (void)cls; return ctx ? ffkmp_fmt_write_header(ctx) : -1; }
 JNIEXPORT jint JNICALL kj_fmt_write_frame(JNIEnv *env, jclass cls, jlong token, jlong packet_token)

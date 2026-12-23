@@ -35,6 +35,7 @@ import ffmpeg.ffkmp_fmt_alloc_output2
 import ffmpeg.ffkmp_fmt_avoid_negative_ts
 import ffmpeg.ffkmp_fmt_free_output
 import ffmpeg.ffkmp_fmt_free_output_io
+import ffmpeg.ffkmp_fmt_muxer_name
 import ffmpeg.ffkmp_fmt_new_stream
 import ffmpeg.ffkmp_fmt_set_metadata
 import ffmpeg.ffkmp_fmt_set_opt
@@ -44,6 +45,7 @@ import ffmpeg.ffkmp_fmt_write_trailer
 import ffmpeg.ffkmp_frame_convert_for_encoder
 import ffmpeg.ffkmp_frame_suits_encoder
 import ffmpeg.ffkmp_frame_set_pts
+import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_stream_copy_identity
@@ -69,6 +71,7 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 
 /** The native half of a [MediaSink]: the muxer's own calls over its pointers. */
@@ -107,6 +110,7 @@ private class NativeMuxer(
         ffkmp_fmt_new_stream(ctx, null) ?: throw FFmpegException(FFmpegError.Internal("avformat_new_stream returned NULL")),
     )
 
+    override val name: String get() = ffkmp_fmt_muxer_name(ctx)?.toKString().orEmpty()
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
@@ -250,6 +254,9 @@ internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (Sourc
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
 
 internal actual val MediaSource.path: String? get() = inputPath
+
+internal actual fun muxerAnswer(format: String, codec: CodecId): Int =
+    ffkmp_muxer_holds(format.forCArgument(), codec.name.forCArgument())
 
 internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend = memScoped {
     val slot = alloc<CPointerVar<kc_fmt_ctx>>()

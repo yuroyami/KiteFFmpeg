@@ -149,6 +149,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web: a long `decodedFrames`, `decodeStreams`, `extractFrame` or `FrameExtractor.extract` lets the page
   work about every 50 ms, so the page answers and a `withTimeout` or a cancel stops the decode (#339).
   Before, the page froze until the decode ended.
+- A stream that WebM, Matroska, MP3, FLAC, WAV or SRT cannot hold fails with
+  `FFmpegError.MuxerNotFound`, as for MP4 and Ogg (#446). It was `InvalidArgument`. The message names
+  the stream and its codec wherever FFmpeg can tell which one it is.
 
 ## [0.8.0] - 2026-12-18
 

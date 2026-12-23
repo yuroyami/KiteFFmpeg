@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #endif
 
+#include <libavcodec/codec_desc.h>
 #include <libavformat/avformat.h>
 #include <libavutil/aes.h>
 #include <libavutil/common.h>
@@ -1046,6 +1047,34 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     }
     return avformat_write_header(ctx, NULL);
 }
+KC_API const char *ffkmp_fmt_muxer_name(AVFormatContext *ctx) {
+    return ctx && ctx->oformat ? ctx->oformat->name : NULL;
+}
+
+/* Whether the Matroska muxer writes id as a VFW, an ACM or a QuickTime track. It falls back to them
+   for a codec without a Matroska name of its own. */
+static int kc_matroska_holds_by_tag(enum AVCodecID id) {
+    const struct AVCodecTag *const tags[] = {
+        avformat_get_riff_video_tags(), avformat_get_mov_video_tags(), avformat_get_riff_audio_tags(), NULL,
+    };
+    return av_codec_get_tag(tags, id) != 0;
+}
+
+KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
+    const AVOutputFormat *muxer;
+    const AVCodecDescriptor *known;
+    int rc;
+    if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
+    if (!format || !codec) return AVERROR(EINVAL);
+    if (!(muxer = av_guess_format(format, NULL, NULL))) return AVERROR_MUXER_NOT_FOUND;
+    if (!strcmp(codec, "none")) return 0;
+    if (!(known = avcodec_descriptor_get_by_name(codec))) return KC_MUXER_DOES_NOT_SAY;
+    rc = avformat_query_codec(muxer, known->id, FF_COMPLIANCE_NORMAL);
+    if (rc < 0) return KC_MUXER_DOES_NOT_SAY;
+    if (rc == 0 && !strcmp(muxer->name, "matroska")) return kc_matroska_holds_by_tag(known->id);
+    return rc > 0;
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     return ctx ? av_interleaved_write_frame(ctx, p) : AVERROR(EINVAL);
 }

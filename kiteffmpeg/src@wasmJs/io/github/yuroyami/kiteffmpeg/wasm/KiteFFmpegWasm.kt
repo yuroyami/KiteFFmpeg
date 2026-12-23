@@ -20,7 +20,10 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 6
-internal const val C_ABI_MINOR: Int = 10
+internal const val C_ABI_MINOR: Int = 11
+
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_component(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_component(module: JsAny, a0: Int, a1: Int): Int
@@ -555,6 +558,9 @@ internal external fun ffkmp_media_type_subtitle(module: JsAny): Int
 
 @JsFun("(m) => { try { return m._ffkmp_media_type_video(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_media_type_video(module: JsAny): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_muxer_holds(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_muxer_holds(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_oformat_global_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_oformat_global_header(module: JsAny, a0: Int): Int

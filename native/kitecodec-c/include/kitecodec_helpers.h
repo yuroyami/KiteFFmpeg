@@ -1162,6 +1162,22 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
  */
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 
+/* The name of the muxer that ctx writes with, such as "matroska", or NULL without one. FFmpeg owns
+ * the string, which lives as long as the process.
+ */
+KC_API const char *ffkmp_fmt_muxer_name(kc_fmt_ctx *ctx);
+
+/* Whether the muxer named format can hold a stream of codec, both by their FFmpeg names: 1, 0 or
+ * KC_MUXER_DOES_NOT_SAY. FFmpeg cannot say for some muxers, such as flac and ogg, nor for a codec it
+ * does not know. The codec "none", which FFmpeg gives a stream it cannot name, is held by none.
+ * Negative for a failure: AVERROR_MUXER_NOT_FOUND without such a muxer, AVERROR(EINVAL) for a NULL.
+ *
+ * avformat_query_codec says no to a codec that Matroska holds under the tag of an AVI or a QuickTime
+ * file, such as H.263. This function says yes to it.
+ */
+#define KC_MUXER_DOES_NOT_SAY 2
+KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
+
 /* Ownership. Takes over the packet's reference. On success and on failure alike the packet
  * is blank afterwards and must not be unreferenced again. A NULL packet flushes the
  * interleaving queue. A NULL context is refused with AVERROR(EINVAL).

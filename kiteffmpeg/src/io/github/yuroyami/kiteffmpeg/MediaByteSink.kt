@@ -77,14 +77,18 @@ internal fun outputAllocFailure(failure: FFmpegException, format: String?, path:
 
 /**
  * The error for a header that failed, [failure], with FFmpeg's log lines attached. FFmpeg answers
- * EINVAL for several causes and says which only in its log, so this reads the lines (#200). A
- * container that cannot hold one of the streams' codecs is [FFmpegError.MuxerNotFound]. A
- * container that has to seek back to finish its header, on a byte sink that cannot seek, gets a
+ * EINVAL for several causes, so [refused] first names the streams that the container cannot hold, or
+ * answers null (#446). FFmpeg does not know that for every container, and then only its log says
+ * it, so this reads the lines too (#200). Both are [FFmpegError.MuxerNotFound]. A container that has to seek back to finish its header, on a byte sink that cannot seek, gets a
  * message naming the cause and the way out. Every other failure is [failure].
  */
-internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?): FFmpegException {
+internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, refused: () -> String? = { null }): FFmpegException {
     if (failure.code != AVERROR_EINVAL) return failure
     val lines = failure.logged.map { it.message.trim() }
+    refused()?.let { streams ->
+        val reason = lines.lastOrNull()?.let { ": $it" }.orEmpty()
+        return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "The container cannot hold $streams$reason"))
+    }
     lines.firstOrNull(::refusesCodec)?.let { line ->
         return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "The container cannot hold one of the streams: $line"))
     }
@@ -104,11 +108,13 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?): FF
 
 /**
  * Whether [line] is a muxer refusing a stream's codec: the generic "codec not currently supported
- * in container" of FFmpeg's muxer setup, or a muxer's own "codec not supported" kind of line.
+ * in container" of FFmpeg's muxer setup, a muxer's own "codec not supported" kind of line, or the
+ * line of a muxer for one kind of sound, "Exactly one FLAC audio stream is required".
  */
 private fun refusesCodec(line: String): Boolean {
     val lower = line.lowercase()
-    return "not currently supported in container" in lower || "codec" in lower && "supported" in lower
+    return "not currently supported in container" in lower || "codec" in lower && "supported" in lower ||
+        "exactly one" in lower && "stream is required" in lower
 }
 
 /** [failure] as [error], with its cause and its log lines kept. */

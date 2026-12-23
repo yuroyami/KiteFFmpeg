@@ -61,7 +61,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
     /**
      * No muxer for the requested output (`AVERROR_MUXER_NOT_FOUND`). [MediaSink.open] also reports
      * it for a format or an extension the build has no muxer for, and the header write for a
-     * container that cannot hold one of the streams' codecs, both of which FFmpeg answers with
+     * container that cannot hold one of the streams' codecs, whose message names the stream where
+     * FFmpeg can tell which one it is. Both are failures that FFmpeg answers with
      * `AVERROR(EINVAL)` (#200).
      */
     public class MuxerNotFound(code: Int, message: String) : FFmpegError(code, message)

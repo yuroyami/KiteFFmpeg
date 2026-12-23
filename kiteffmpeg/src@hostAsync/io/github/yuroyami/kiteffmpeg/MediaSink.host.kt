@@ -29,8 +29,21 @@ public actual class MediaSink internal constructor(
 
     private val encoders = mutableListOf<SinkEncoder>()
 
-    /** Streams declared on this sink; close() owes a real container once this is nonzero. */
-    private var declaredStreams = 0
+    /** The streams declared on this sink; close() owes a real container once there is one. */
+    private val declared = mutableListOf<DeclaredStream>()
+
+    /** One stream of the container, with the [name] that a refusal gives it. */
+    private class DeclaredStream(val name: String, val codec: CodecId) {
+        /** A copy or a conversion of [source], written as [codec]. */
+        constructor(source: StreamInfo, codec: CodecId = source.codec) :
+            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", codec)
+    }
+
+    /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
+    private fun refusedStreams(): String? = declared
+        .filter { muxerHolds(muxer.name, it.codec) == false }
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" and ") { it.name }
     private var headerState = HeaderState.NotWritten
 
     /**
@@ -183,7 +196,7 @@ public actual class MediaSink internal constructor(
         checkOpenForStreams("encoders")
         val opened = muxer.openVideoEncoder(spec, deviceFormat)
         val stream = try {
-            newStreamFor(opened.context, spec.sampleAspectRatio, spec.frameRate)
+            newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, spec.frameRate)
         } catch (failure: Throwable) {
             opened.context.free()
             opened.frames?.close()
@@ -239,7 +252,7 @@ public actual class MediaSink internal constructor(
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
         source.withStream(stream) { from ->
-            configureNewStream { output ->
+            configureNewStream(DeclaredStream(stream)) { output ->
                 // The only way to reach the poison from a test. Inert unless a test armed it, and
                 // self-disarming, so production always takes the false branch.
                 MuxFaults.failIfArmed("addCopyStream")
@@ -273,7 +286,7 @@ public actual class MediaSink internal constructor(
         synchronized(muxLock) {
             checkOpenForStreams("streams")
             source.withStream(stream) { from ->
-                configureNewStream { output ->
+                configureNewStream(DeclaredStream(stream, codec)) { output ->
                     val converter = output.openSubtitleConverter(source, stream, codec)
                     try {
                         check0(output.copyIdentity(from), "stream identity copy")
@@ -298,7 +311,7 @@ public actual class MediaSink internal constructor(
         val opened = muxer.openAudioEncoder(spec)
         val context = opened.context
         val stream = try {
-            newStreamFor(context)
+            newStreamFor(context, encoded(MediaType.Audio, spec.codec))
         } catch (failure: Throwable) {
             context.free()
             throw failure
@@ -318,17 +331,21 @@ public actual class MediaSink internal constructor(
     /**
      * Adds a stream to the container and runs [configure] on it. The container HAS the stream from
      * then on and FFmpeg cannot take one back, so a failure of [configure] leaves a half-configured
-     * stream in the muxer, and poisons the sink.
+     * stream in the muxer, and poisons the sink. [description] is what a refused header says of it.
      */
-    private inline fun <T> configureNewStream(configure: (MuxerStream) -> T): T {
+    private inline fun <T> configureNewStream(description: DeclaredStream, configure: (MuxerStream) -> T): T {
         val stream = muxer.newStream()
         try {
-            return configure(stream).also { declaredStreams += 1 }
+            return configure(stream).also { declared += description }
         } catch (failure: Throwable) {
             stream.release()
             poison(failure)
         }
     }
+
+    /** The next stream of the container, which an encoder of [codec] writes. */
+    private fun encoded(type: MediaType, codec: CodecId): DeclaredStream =
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", codec)
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
@@ -339,9 +356,10 @@ public actual class MediaSink internal constructor(
      */
     private fun newStreamFor(
         encoder: EncoderContext,
+        description: DeclaredStream,
         sampleAspectRatio: Rational? = null,
         frameRate: Rational? = null,
-    ): MuxerStream = configureNewStream { stream ->
+    ): MuxerStream = configureNewStream(description) { stream ->
         check0(stream.takeParameters(encoder), "avcodec_parameters_from_context")
         sampleAspectRatio?.let { ratio -> check0(stream.setSampleAspectRatio(ratio), "stream sample aspect ratio") }
         frameRate?.let { rate -> check0(stream.setFrameRate(rate), "stream frame rate") }
@@ -422,7 +440,7 @@ public actual class MediaSink internal constructor(
                 if (rc < 0) throw explained(avError(rc))
             }
         } catch (failure: FFmpegException) {
-            throw headerFailure(failure, byteSink?.seekable)
+            throw headerFailure(failure, byteSink?.seekable, ::refusedStreams)
         }
         headerState = HeaderState.Written
         releaseHeld()
@@ -477,7 +495,7 @@ public actual class MediaSink internal constructor(
                 // The sink still owes a real container: header now, trailer below, or an explicit
                 // failure. Copied packets still waiting for the origin go out before the trailer,
                 // deciding it if nothing has.
-                val owesHeader = headerState == HeaderState.NotWritten && declaredStreams > 0
+                val owesHeader = headerState == HeaderState.NotWritten && declared.isNotEmpty()
                 // A poisoned sink owes no container: its output is left as it was (#216).
                 if (failure == null && headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) {
                     failures.run { settleOrigin() }
