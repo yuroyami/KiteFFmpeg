@@ -46,7 +46,8 @@ portions remain LGPL-2.1-or-later (dav1d: BSD-2-Clause); the artifact POMs
 declare all three licences, the JVM jar carries the licence texts under
 META-INF/licenses/kiteffmpeg-ffmpeg/, each desktop JVM jar of a platform
 (kiteffmpeg-natives-<platform>, since #290) carries them under
-META-INF/licenses/kiteffmpeg-natives-<platform>/, and the complete corresponding FFmpeg
+META-INF/licenses/kiteffmpeg-natives-<platform>/, the kiteffmpeg-android-natives jar
+carries them under META-INF/licenses/kiteffmpeg-android-natives/ (after 0.8.0), and the complete corresponding FFmpeg
 source is attached to the GitHub release that FFMPEG_ASSET_TAG names in
 .github/workflows/publish.yml, beside the prebuilt binaries (ffmpeg-n9.0.2-r3 from
 KiteFFmpeg 0.5.0 and 0.5.1, ffmpeg-n9.0.2-r2 for 0.4.0, ffmpeg-n9.0.2 for 0.3.0). Those

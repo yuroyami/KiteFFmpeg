@@ -196,6 +196,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The `kiteffmpeg-android-natives` jar carries the licence texts of FFmpeg, dav1d, libopus and LAME (#320), at
+  `META-INF/licenses/kiteffmpeg-android-natives/`. Only the AAR had them.
 - The bill of materials of a release names every published artifact with native code by its Maven
   coordinate, and the libraries that each one holds (#317). It left out dav1d in the web jars, zlib 1.2.11 and
   GNU libiconv 1.16 in the Windows JNI library, and the compiler-rt helpers in the `androidNativeArm64` klib.

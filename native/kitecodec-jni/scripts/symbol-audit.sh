@@ -3,8 +3,8 @@
 #   symbol-audit.sh <shared-library> [nm-binary]
 # Asserts the dynamic defined-symbol set is exactly JNI_OnLoad (after platform decoration) and
 # never Java_*, kc_*, ffkmp_* or av_*. The JVM finds JNI_OnLoad by name, and JNI_OnLoad registers
-# every native method, so nothing else needs an export. The ELF PT_LOAD 16 KiB check lives in the
-# Android link task instead, because it needs llvm-readelf, which is NDK-supplied and target-specific.
+# every native method, so nothing else needs an export. CI runs this on the Windows DLL. The build
+# checks the Linux and Android libraries itself, with their segment alignment (ElfHardening.kt).
 #
 # nm cannot read the export table of a Windows DLL, so a PE file is read with `llvm-objdump -p`
 # (#301). Set OBJDUMP to choose the tool; Apple's /usr/bin/objdump is an llvm-objdump.

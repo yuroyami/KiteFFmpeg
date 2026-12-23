@@ -168,7 +168,8 @@ Android codec API.
 The JNI libraries of the Android library live in a separate module, `kiteffmpeg-android-natives`. It
 links `libkitecodec_jni.so` for each ABI whose tree exists and puts it at `lib/<abi>/` in its jar.
 The Android variant of `kiteffmpeg` depends on that jar, and the Android Gradle plugin packages the
-libraries into the app. `./kotlin check androidJni` fails while an ABI has no library:
+libraries into the app. `./kotlin check androidJni` fails while an ABI has no
+library, while a 64-bit library does not support 16 KiB pages, and while the jar lacks the licence texts:
 
 ```bash
 ./kotlin build -m kiteffmpeg -p android

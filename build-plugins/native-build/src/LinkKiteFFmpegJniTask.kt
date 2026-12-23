@@ -124,9 +124,10 @@ fun konanJniLinkTools(konanTarget: String): KonanJniLinkTools {
  * the macOS arm uses the system clang with an `-exported_symbols_list`, because a Mach-O link does
  * not read an ELF version script. Both recipes were proved by hand before being encoded here.
  *
- * Every output must export exactly `JNI_OnLoad`: `scripts/symbol-audit.sh` asserts it per arm, and
- * an ELF PT_LOAD 0x4000 check runs beside it for the 64-bit Android arms. The audit reads the export
- * table of the Windows DLL with `llvm-objdump -p` (#301).
+ * Every output must export exactly `JNI_OnLoad`. [ElfHardening] reads that from the Linux and Android
+ * libraries, with their hardening and the 16 KiB segments of the 64-bit Android ones (#319):
+ * `./kotlin do checkDesktopJni` and `./kotlin check androidJni`, which run before a release.
+ * `scripts/symbol-audit.sh` reads the export table of the Windows DLL in CI (#301).
  */
 open class LinkKiteFFmpegJniTask(
     private val execOperations: ExecOperations,

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.androidjni
 
+import io.github.yuroyami.kiteffmpeg.buildtools.AndroidJni
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildFailure
 import io.github.yuroyami.kiteffmpeg.buildtools.BuildLog
 import io.github.yuroyami.kiteffmpeg.buildtools.CompileKiteFFmpegCTask
@@ -79,18 +80,17 @@ fun linkAndroidJni(
     BuildLog.lifecycle("[KiteFFmpeg] linked $output (${output.length()} bytes)")
 }
 
-/** Fails unless the jar carries the library of every Android ABI. Run it before a release. */
+/** Copies the licence texts of the bundled libraries from [licenseDir] into the jar (#320). */
+@TaskAction
+fun copyAndroidLicenses(@Input licenseDir: Path, @Output resourcesDir: Path) {
+    AndroidJni.copyLicenses(licenseDir.toFile(), resourcesDir.toFile())
+}
+
+/** Fails unless [resources] hold a right library for every ABI and the licence texts. Run it before a release. */
 @TaskAction
 fun checkAndroidJni(
     abis: List<String>,
-    @Input libraries: List<Path>,
+    @Input resources: List<Path>,
 ) {
-    val missing = abis.zip(libraries).filter { (_, dir) -> !dir.resolve("lib").toFile().walkTopDown().any { it.name == "libkitecodec_jni.so" } }
-    if (missing.isNotEmpty()) {
-        throw BuildFailure(
-            "kiteffmpeg-android-natives carries no JNI library for ${missing.joinToString { it.first }}. " +
-                "Build the FFmpeg trees of those ABIs first.",
-        )
-    }
-    println("kiteffmpeg-android-natives carries the JNI library of ${abis.joinToString()}.")
+    AndroidJni.check(abis, resources.map { it.toFile() })
 }

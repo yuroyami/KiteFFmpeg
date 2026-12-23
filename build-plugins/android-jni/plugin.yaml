@@ -37,19 +37,26 @@ tasks:
       linkDir: ${taskOutputDir}/link
       resourcesDir: ${taskOutputDir}/resources
 
+  licenses:
+    action: !io.github.yuroyami.kiteffmpeg.androidjni.copyAndroidLicenses
+      licenseDir: ${project.rootDir}/kiteffmpeg/resources@android/META-INF/licenses/kiteffmpeg-ffmpeg
+      resourcesDir: ${taskOutputDir}/resources
+
   checkJni:
     action: !io.github.yuroyami.kiteffmpeg.androidjni.checkAndroidJni
       abis: [ arm64-v8a, armeabi-v7a, x86_64 ]
-      libraries:
+      resources:
         - ${tasks.jniArm64.action.resourcesDir}
         - ${tasks.jniArm32.action.resourcesDir}
         - ${tasks.jniX64.action.resourcesDir}
+        - ${tasks.licenses.action.resourcesDir}
 
 generated:
   resources:
     - directory: ${tasks.jniArm64.action.resourcesDir}
     - directory: ${tasks.jniArm32.action.resourcesDir}
     - directory: ${tasks.jniX64.action.resourcesDir}
+    - directory: ${tasks.licenses.action.resourcesDir}
 
 checks:
   - name: androidJni

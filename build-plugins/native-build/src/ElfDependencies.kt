@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * What a 64-bit little-endian ELF shared object needs from the system: the [libraries] of its
+ * What a little-endian ELF shared object needs from the system: the [libraries] of its
  * `DT_NEEDED` entries, and the symbol [versions] it asks them for, such as `GLIBC_2.17`.
  */
 data class ElfDependencies(val libraries: List<String>, val versions: Set<String>) {
@@ -15,49 +15,24 @@ data class ElfDependencies(val libraries: List<String>, val versions: Set<String
 
     companion object {
         private const val GLIBC = "GLIBC_"
-        private const val PT_LOAD = 1
-        private const val PT_DYNAMIC = 2
-        private const val DT_NULL = 0L
         private const val DT_NEEDED = 1L
-        private const val DT_STRTAB = 5L
         private const val DT_VERNEED = 0x6ffffffeL
         private const val DT_VERNEEDNUM = 0x6fffffffL
 
-        /** Reads [bytes], or throws [BuildFailure] when they are not a 64-bit little-endian ELF. */
+        /** Reads [bytes], or throws [BuildFailure] when they are not a little-endian ELF. */
         fun read(bytes: ByteArray): ElfDependencies {
-            val elf = ElfHardening.open(bytes)
-            val headers = ElfHardening.programHeaders(elf)
-
-            /** The place in the file of the byte that is loaded at [address]. */
-            fun offsetOf(address: Long): Int {
-                val segment = headers.firstOrNull { header ->
-                    elf.getInt(header) == PT_LOAD && address - elf.getLong(header + 0x10) in 0 until elf.getLong(header + 0x20)
-                } ?: throw BuildFailure("the ELF file loads nothing at address $address")
-                return (address - elf.getLong(segment + 0x10) + elf.getLong(segment + 0x08)).toInt()
-            }
-
-            val dynamic = headers.firstOrNull { elf.getInt(it) == PT_DYNAMIC } ?: return ElfDependencies(emptyList(), emptySet())
-            val start = elf.getLong(dynamic + 0x08).toInt()
-            val entries = (start until start + elf.getLong(dynamic + 0x20).toInt() step 16)
-                .map { elf.getLong(it) to elf.getLong(it + 8) }.takeWhile { it.first != DT_NULL }
-            val values = entries.toMap()
-            val strings = values[DT_STRTAB]?.let(::offsetOf) ?: return ElfDependencies(emptyList(), emptySet())
-            fun string(at: Long): String {
-                val from = strings + at.toInt()
-                return String(bytes, from, (from until bytes.size).first { bytes[it] == 0.toByte() } - from, Charsets.US_ASCII)
-            }
-
+            val elf = ElfFile(bytes)
             val versions = mutableSetOf<String>()
-            var need = values[DT_VERNEED]?.let(::offsetOf) ?: 0
-            repeat(values[DT_VERNEEDNUM]?.toInt() ?: 0) {
-                var symbol = need + elf.getInt(need + 8)
-                repeat(elf.getShort(need + 2).toInt() and 0xffff) {
-                    versions += string(elf.getInt(symbol + 8).toLong())
-                    symbol += elf.getInt(symbol + 12)
+            var need = elf.dynamicValue(DT_VERNEED)?.let(elf::offsetOf) ?: 0
+            repeat(elf.dynamicValue(DT_VERNEEDNUM)?.toInt() ?: 0) {
+                var symbol = need + elf.int(need + 8)
+                repeat(elf.short(need + 2)) {
+                    versions += elf.string(elf.int(symbol + 8).toLong())
+                    symbol += elf.int(symbol + 12)
                 }
-                need += elf.getInt(need + 12)
+                need += elf.int(need + 12)
             }
-            return ElfDependencies(entries.filter { it.first == DT_NEEDED }.map { string(it.second) }, versions)
+            return ElfDependencies(elf.dynamic.filter { it.first == DT_NEEDED }.map { elf.string(it.second) }, versions)
         }
 
         private fun compareVersions(a: String, b: String): Int {

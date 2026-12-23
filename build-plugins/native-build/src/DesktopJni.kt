@@ -136,7 +136,8 @@ object DesktopJni {
 
     /**
      * Fails unless [resourcesDir] holds the library of [platform] and nothing for another platform.
-     * A Linux library must also keep the hardening its link asks for, which no test can see (#224), and
+     * A Linux library must also keep the hardening its link asks for, which no test can see (#224), and export
+     * JNI_OnLoad alone, and
      * every library must run on the oldest system that `docs/platforms.md` names for it (#463).
      */
     fun check(platform: String, resourcesDir: File) {
@@ -167,8 +168,8 @@ object DesktopJni {
         }
         if (platform.startsWith("linux-")) {
             val bytes = bundle.resolve(library).readBytes()
-            val missing = ElfHardening.read(bytes).missing
-            if (missing.isNotEmpty()) throw BuildFailure("$module carries an unhardened JNI library: it lacks ${missing.joinToString()}.")
+            val problems = ElfHardening.read(bytes).problems(ElfHardening.SMALL_PAGE)
+            if (problems.isNotEmpty()) throw BuildFailure("$module carries a wrong JNI library: ${problems.joinToString()}.")
             val newer = ElfDependencies.read(bytes).glibcAbove(GLIBC_FLOOR)
             if (newer.isNotEmpty()) throw BuildFailure("$module needs ${newer.joinToString()}, and it must run on glibc $GLIBC_FLOOR.")
         }

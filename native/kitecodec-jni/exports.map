@@ -1,6 +1,7 @@
 /* The version script of libkitecodec_jni. Exactly one exported symbol: the whole
  * Kotlin-to-C wiring is dynamic registration from methods.def, so no Java_*, kc_*, ffkmp_* or
- * av_* name may be visible. scripts/symbol-audit.sh asserts this on every built arm. */
+ * av_* name may be visible. `./kotlin check androidJni` and `./kotlin do checkDesktopJni` read it
+ * back from the linked Android and Linux libraries. */
 {
     global:
         JNI_OnLoad;

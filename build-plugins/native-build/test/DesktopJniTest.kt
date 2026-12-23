@@ -77,6 +77,13 @@ class DesktopJniTest {
     }
 
     @Test
+    fun theCheckRefusesALinuxLibraryThatExportsMoreThanItsEntryPoint() {
+        val library = fakeElf(exports = listOf("JNI_OnLoad", "av_malloc"))
+        val failure = assertFailsWith<BuildFailure> { DesktopJni.check("linux-x64", bundle("linux-x64", library = library)) }
+        assertTrue("it exports [JNI_OnLoad, av_malloc]" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
     fun theProjectHasOneModulePerPlatformAndTheAggregate() {
         val project = repoRoot.resolve("project.yaml").readText()
         val modules = DesktopJni.PLATFORMS.map { DesktopJni.moduleName(it) }
@@ -200,33 +207,6 @@ class DesktopJniTest {
         }
     }
 
-    /** A hardened ELF64 whose dynamic section needs [needed] and asks the first of them for [versions]. */
-    private fun fakeElf(needed: List<String> = listOf("libc.so.6"), versions: List<String> = emptyList()): ByteArray {
-        val names = needed + versions + "__stack_chk_fail"
-        val at = names.runningFold(1) { offset, name -> offset + name.length + 1 }
-        val strings = byteArrayOf(0) + names.joinToString("") { "$it\u0000" }.toByteArray()
-        val dynamic = 64 + 3 * 56
-        val entries = needed.indices.map { 1L to at[it].toLong() }.toMutableList()
-        val need = dynamic + (needed.size + 5) * 16
-        val table = need + 16 + versions.size * 16
-        entries += listOf(5L to ADDRESS + table, 0x6ffffffeL to ADDRESS + need, 0x6fffffffL to if (versions.isEmpty()) 0L else 1L, 30L to 0x8L, 0L to 0L)
-        val bytes = ByteArray(table + strings.size)
-        val b = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1).copyInto(bytes)
-        b.putLong(0x20, 64L); b.putShort(0x36, 56); b.putShort(0x38, 3)
-        fun header(index: Int, type: Int, offset: Int, size: Int) {
-            val place = 64 + index * 56
-            b.putInt(place, type); b.putLong(place + 0x08, offset.toLong())
-            b.putLong(place + 0x10, ADDRESS + offset); b.putLong(place + 0x20, size.toLong())
-        }
-        header(0, 1, 0, bytes.size); header(1, 2, dynamic, entries.size * 16); header(2, 0x6474e552, dynamic, 16)
-        entries.forEachIndexed { i, (tag, value) -> b.putLong(dynamic + i * 16, tag); b.putLong(dynamic + i * 16 + 8, value) }
-        b.putShort(need, 1); b.putShort(need + 2, versions.size.toShort()); b.putInt(need + 4, at[0]); b.putInt(need + 8, 16)
-        versions.indices.forEach { b.putInt(need + 16 + it * 16 + 8, at[needed.size + it]); b.putInt(need + 16 + it * 16 + 12, 16) }
-        strings.copyInto(bytes, table)
-        return bytes
-    }
-
     /** A Mach-O header with a UUID command, then the build version that names macOS [major].[minor]. */
     private fun fakeMachO(major: Int, minor: Int): ByteArray {
         val b = java.nio.ByteBuffer.allocate(32 + 24 + 24).order(java.nio.ByteOrder.LITTLE_ENDIAN)
@@ -250,10 +230,5 @@ class DesktopJniTest {
         resources.resolve("META-INF/licenses/${DesktopJni.moduleName(platform)}").apply { mkdirs() }
             .resolve("COPYING.LGPLv2.1").writeText("licence")
         return resources
-    }
-
-    private companion object {
-        /** Where the fake ELF is loaded, so an address is never an offset in the file. */
-        const val ADDRESS = 0x1000L
     }
 }
