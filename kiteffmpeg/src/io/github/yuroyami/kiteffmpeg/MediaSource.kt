@@ -36,7 +36,15 @@ public expect class MediaSource : AutoCloseable {
      * reader hands out after it changed carries the new list as [Packet.newStreams].
      */
     public val streams: List<StreamInfo>
-    /** The container's duration in microseconds, or null when it declares none, as for a live stream. */
+    /**
+     * The container's duration in microseconds, or null when it declares none, as for a live stream.
+     *
+     * A growing HLS event playlist (`EXT-X-PLAYLIST-TYPE:EVENT`) has a duration, the sum of the segments
+     * it lists, and it grows as the playlist does. The reads and the seeks keep this current, with the
+     * length at FFmpeg's last load of the playlist. For a stream with several variants that is the
+     * first variant's playlist, whichever one is read, and FFmpeg loads that one again only while it is
+     * read. FFmpeg does not count the segments that arrive together with the `EXT-X-ENDLIST` tag.
+     */
     public val durationMicros: Long?
 
     /**

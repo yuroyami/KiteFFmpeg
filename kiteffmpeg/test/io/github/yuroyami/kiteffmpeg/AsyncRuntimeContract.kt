@@ -769,6 +769,30 @@ abstract class AsyncRuntimeContract {
         }
     }
 
+    /** A growing event playlist publishes a new snapshot, though no packet reports a change (#471). */
+    @Test
+    fun theDurationFollowsAnEventPlaylistThatGrows() = eachRuntime { name, runtime ->
+        liveSkipReason(name)?.let { return@eachRuntime println("$name: skipped, $it") }
+        fun playlist(segments: Int) = buildString {
+            append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n")
+            repeat(segments) { append("#EXTINF:1.0,\nseg$it.ts\n") }
+        }.encodeToByteArray()
+        val opener = object : AsyncMediaByteOpener {
+            override suspend fun open(url: String): AsyncMediaByteSource? {
+                if (url == LiveHlsServer.URL) return AsyncBytes(playlist(5))
+                val segment = url.removePrefix(LiveHlsServer.BASE + "seg").removeSuffix(".ts").toIntOrNull() ?: return null
+                return LiveHlsFixtures.segments.getOrNull(segment)?.let { AsyncBytes(it) }
+            }
+        }
+        runtime.open(AsyncBytes(playlist(3)), url = LiveHlsServer.URL, mimeType = LiveHlsServer.TYPE, nestedOpener = opener).useAsync { source ->
+            assertEquals(3_000_000, source.info.durationMicros, name)
+            source.openPacketReader(source.info.streams).useAsync { reader ->
+                assertEquals(50, reader.facts(50).size, "$name: packets")
+            }
+            assertEquals(5_000_000, source.info.durationMicros, name)
+        }
+    }
+
     /** What a library list reads about a file, which is what an open of it says (#452). */
     @Test
     fun aProbeSaysWhatAnOpenSaysAndClosesTheByteSource() = eachRuntime { name, runtime ->

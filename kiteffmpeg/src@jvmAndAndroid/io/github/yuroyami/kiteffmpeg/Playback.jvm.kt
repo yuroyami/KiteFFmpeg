@@ -91,6 +91,7 @@ public actual class PacketReader internal constructor(
             while (true) {
                 source.beginDemuxOperation()
                 val rc = Internals.fmtReadFrame(formatToken, scratch)
+                source.duration.refresh()
                 if (rc == Internals.errorEof) return null
                 if (source.readsOnAfter(rc)) continue
                 if (rc < 0) throw source.demuxFailure(rc)
@@ -163,6 +164,7 @@ public actual class PacketReader internal constructor(
         }
         source.beginDemuxOperation()
         val rc = Internals.fmtSeekFile(formatToken, -1, min, target, max, flags)
+        source.duration.refresh()
         if (rc < 0) throw source.demuxFailure(rc)
     }
 

@@ -10,7 +10,6 @@ import kotlin.coroutines.cancellation.CancellationException
 public actual class MediaSource internal constructor(
     private var formatToken: Long,
     openStreams: List<StreamInfo>,
-    public actual val durationMicros: Long?,
     public actual val formatName: String,
     metadata: Map<String, String>,
     public actual val startTimeMicros: Long,
@@ -35,6 +34,11 @@ public actual class MediaSource internal constructor(
         readPrograms = { streams -> readPrograms(formatToken, streams) },
     )
 
+    /** The length as reads change it (#471). Read only while the source is open. */
+    internal val duration = LiveDuration({ Internals.fmtDuration(formatToken) }, { Internals.fmtDurationOrigin(formatToken) })
+
+    public actual val durationMicros: Long? get() = duration.micros
+    public actual val durationOrigin: DurationOrigin? get() = duration.origin
     public actual val streams: List<StreamInfo> get() = table.streams
     public actual val programs: List<Program> get() = table.programs
     private var demuxing = false
@@ -168,9 +172,6 @@ public actual class MediaSource internal constructor(
 
     public actual val bitrateBps: Long? = Internals.fmtBitrate(formatToken).takeIf { it > 0L }
 
-    // Read once: FFmpeg settles it while it finds the stream info, before this source exists (#134).
-    public actual val durationOrigin: DurationOrigin? =
-        if (durationMicros == null) null else DurationOrigin.ofCode(Internals.fmtDurationOrigin(formatToken))
     public actual val isSeekable: Boolean = Internals.fmtIsSeekable(formatToken)
     public actual val primaryVideo: StreamInfo? get() = TrackSelector.Default.selectVideo(streams)
     public actual val primaryAudio: StreamInfo? get() = TrackSelector.Default.selectAudio(streams, programs, primaryVideo)
@@ -300,6 +301,7 @@ public actual class MediaSource internal constructor(
             currentCoroutineContext().ensureActive()
             beginDemuxOperation()
             val rc = Internals.fmtReadFrame(context, packet)
+            duration.refresh()
             if (rc == Internals.errorEof) break
             if (readsOnAfter(rc)) continue
             if (rc < 0) throw demuxFailure(rc)
@@ -446,7 +448,10 @@ public actual class MediaSource internal constructor(
                     "demuxer cursor. Use PacketReader.seek instead."
             }
             beginDemuxOperation()
-            return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
+            return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros)).also {
+                cursor.sought(micros)
+                duration.refresh()
+            }
         }
     }
 
@@ -877,7 +882,6 @@ private fun assembleMediaSource(
     return MediaSource(
         formatToken = context,
         openStreams = streams,
-        durationMicros = Internals.fmtDuration(context).takeIf { it > 0L },
         formatName = Internals.fmtInputName(context).ifEmpty { "unknown" },
         metadata = readMetadata(Internals.fmtMetadata(context)),
         startTimeMicros = Internals.fmtStartTime(context),

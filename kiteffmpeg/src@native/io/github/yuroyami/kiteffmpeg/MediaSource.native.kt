@@ -165,7 +165,6 @@ import kotlin.coroutines.cancellation.CancellationException
 public actual class MediaSource internal constructor(
     private val ctx: CPointer<kc_fmt_ctx>,
     openStreams: List<StreamInfo>,
-    public actual val durationMicros: Long?,
     public actual val formatName: String,
     metadata: Map<String, String>,
     /**
@@ -201,6 +200,11 @@ public actual class MediaSource internal constructor(
         readPrograms = { streams -> readPrograms(ctx, streams) },
     )
 
+    /** The length as reads change it (#471). Read only while the source is open. */
+    internal val duration = LiveDuration({ ffkmp_fmt_duration(ctx) }, { ffkmp_fmt_duration_origin(ctx) })
+
+    public actual val durationMicros: Long? get() = duration.micros
+    public actual val durationOrigin: DurationOrigin? get() = duration.origin
     public actual val streams: List<StreamInfo> get() = table.streams
     public actual val programs: List<Program> get() = table.programs
 
@@ -344,9 +348,6 @@ public actual class MediaSource internal constructor(
      */
     public actual val bitrateBps: Long? = ffkmp_fmt_bit_rate(ctx).takeIf { it > 0L }
 
-    // Read once: FFmpeg settles it while it finds the stream info, before this source exists (#134).
-    public actual val durationOrigin: DurationOrigin? =
-        if (durationMicros == null) null else DurationOrigin.ofCode(ffkmp_fmt_duration_origin(ctx))
     public actual val isSeekable: Boolean = ffkmp_fmt_is_seekable(ctx) != 0
 
     public actual val primaryVideo: StreamInfo? get() = TrackSelector.Default.selectVideo(streams)
@@ -477,6 +478,7 @@ public actual class MediaSource internal constructor(
             currentCoroutineContext().ensureActive()
             beginDemuxOperation()
             val readRc = ffkmp_fmt_read_frame(ctx, packet)
+            duration.refresh()
             if (readRc == eof) break
             if (readsOnAfter(readRc)) continue
             if (readRc < 0) throw demuxFailure(readRc)
@@ -650,7 +652,10 @@ public actual class MediaSource internal constructor(
             // AV_TIME_BASE timestamp. On a container that starts at a nonzero time (MPEG-TS) the
             // two differ by exactly startTimeMicros.
             beginDemuxOperation()
-            return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
+            return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros)).also {
+                cursor.sought(micros)
+                duration.refresh()
+            }
         }
     }
 
@@ -1175,7 +1180,6 @@ private fun assembleMediaSource(
     // ALREADY succeeded left the format context and the caller's byte source stranded when reading
     // the streams, the metadata or the chapters failed.
     val streams: List<StreamInfo>
-    val durationFromHeader: Long?
     val formatName: String
     val metadata: Map<String, String>
     val startTime: Long
@@ -1187,7 +1191,6 @@ private fun assembleMediaSource(
         // so only a change after the open reaches a packet (#135).
         ffkmp_fmt_take_tag_changes(ctx, -1)
         streams = buildStreams(ctx)
-        durationFromHeader = ffkmp_fmt_duration(ctx).takeIf { it > 0L }
         formatName = ffkmp_fmt_iformat_name(ctx)?.toKString() ?: "unknown"
         metadata = readMetadata(ffkmp_fmt_metadata(ctx))
         startTime = ffkmp_fmt_start_time(ctx)
@@ -1199,7 +1202,7 @@ private fun assembleMediaSource(
     }
 
     return MediaSource(
-        ctx, streams, durationFromHeader, formatName, metadata, startTime,
+        ctx, streams, formatName, metadata, startTime,
         chapters = chapters,
         matroska = matroska,
         openPrograms = programs,

@@ -283,6 +283,7 @@ public actual class PacketReader internal constructor(
         while (true) {
             source.beginDemuxOperation()
             val rc = ffkmp_fmt_read_frame(ctx, scratch)
+            source.duration.refresh()
             if (rc == FFErrors.EOF) return null
             if (source.readsOnAfter(rc)) continue
             if (rc < 0) throw source.demuxFailure(rc)
@@ -378,6 +379,7 @@ public actual class PacketReader internal constructor(
         }
         source.beginDemuxOperation()
         val rc = ffkmp_fmt_seek_file(ctx, -1, min, target, max, flags)
+        source.duration.refresh()
         if (rc < 0) throw source.demuxFailure(rc)
     }
 

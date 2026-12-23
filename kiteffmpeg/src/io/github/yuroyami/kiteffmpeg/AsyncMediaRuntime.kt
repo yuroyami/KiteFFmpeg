@@ -199,8 +199,9 @@ public class AsyncMediaSource internal constructor(
     internal fun capturePacket(packet: Packet): AsyncPacket {
         try {
             val captured = AsyncPacket(lane, packet)
-            // The packet reports a change once, and the snapshot follows the same change.
-            if (captured.changesContainer) refresh()
+            // The packet reports a change once, and the snapshot follows the same change. No packet
+            // reports that a playlist grew (#471).
+            if (captured.changesContainer || source.durationMicros != snapshot.durationMicros) refresh()
             return captured
         } catch (failure: Throwable) {
             packet.close()

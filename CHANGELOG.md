@@ -212,6 +212,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again keeps its language, title, disposition and field order.
 - `StreamInfo.title` answers the title of an MP4 or MOV track, and a copy into Matroska keeps it for every
   other program (#430). FFmpeg reads it back under the key `name`, which `metadata` still holds.
+- `MediaSource.durationMicros` follows an HLS event playlist that grows, on every target (#471), and so does
+  `AsyncMediaSource.info`. On the JVM, Android and the native targets it kept the length of the open.
 - A seek in HLS lands on the last keyframe that shows at or before the target (#366). It landed on the
   first keyframe of the segment, so `extractFrame` and every exact seek decoded up to a whole segment
   too much.

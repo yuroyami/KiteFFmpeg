@@ -152,6 +152,30 @@ class HlsByteSourceContractTest {
         }
     }
 
+    /** An event playlist grows while it is read, and the duration with it (#471). */
+    @Test
+    fun theDurationFollowsAnEventPlaylistThatGrows() {
+        fun playlist(segments: Int) = buildString {
+            append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n")
+            repeat(segments) { append("#EXTINF:2.0,\nseg$it.ts\n") }
+        }
+        val opener = RecordingOpener(
+            (0 until 5).associate { "$BASE_URL/seg$it.ts" to offsetSegment("${it * 2}", 60) } + (PLAYLIST_URL to playlist(5).encodeToByteArray()),
+        )
+        val media = openPlaylist(opener, playlist = playlist(3)) ?: return
+        media.use {
+            val recovers = media.recoversFromCancel
+            val origin = media.durationOrigin
+            assertEquals(6_000_000, media.durationMicros)
+            media.openPacketReader(media.streams).use { reader ->
+                repeat(60 * 5) { assertNotNull(reader.read()).close() }
+            }
+            assertEquals(10_000_000, media.durationMicros, "the playlist lists ten seconds now: ${opener.asked}")
+            assertEquals(origin, assertNotNull(media.durationOrigin))
+            assertEquals(recovers, media.recoversFromCancel, "what a cancel does is fixed at the open")
+        }
+    }
+
     /** FFmpeg goes on with the next segment, so what the opener threw explains no later error (#392). */
     @Test
     fun aSkippedSegmentIsNotTheCauseOfALaterError() {
