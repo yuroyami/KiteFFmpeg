@@ -544,8 +544,8 @@ open class BuildFFmpegTask : BuildStep() {
      * Structurally [mobileAppleArgs] plus VideoToolbox ENCODE, which the simulator lacks. No
      * Homebrew stack at all: the old fat profile (vpx/aom/opus/lame/webp encoders, the
      * freetype/harfbuzz/fribidi/libass text stack, drawtext) could never produce a
-     * self-contained Release asset because Homebrew ships graphite2 shared-only, and KitePlayer
-     * renders subtitles through its own libass chain anyway. Decoding is untouched: the read
+     * self-contained Release asset because Homebrew ships graphite2 shared-only. No filter that draws
+     * text needs it here: `drawtext`, `ass` and `subtitles` are not built. Decoding is untouched: the read
      * side is wide by class in [sharedCoreArgs], and software AV1 is the job of dav1d.
      * aac is no longer named here: it moved to the shared encoder list on 2026-08-24, because
      * being dependency-free is a reason EVERY profile should carry it, not just this one.
