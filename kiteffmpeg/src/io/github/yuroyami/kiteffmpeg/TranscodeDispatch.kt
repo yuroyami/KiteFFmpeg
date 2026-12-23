@@ -49,14 +49,21 @@ internal suspend fun <P> runTranscode(
         } else {
             coroutineScope {
                 val reports = Channel<P>(Channel.CONFLATED)
-                launch(dispatcher) {
+                val worker = launch(dispatcher) {
                     try {
                         call.cancelWins { work { report -> reports.trySend(report) } }
                     } finally {
                         reports.close()
                     }
                 }
-                for (report in reports) onProgress(report)
+                try {
+                    for (report in reports) onProgress(report)
+                } catch (refusal: Throwable) {
+                    // Cancelled first, so that the FFmpeg error of the interrupt ends as a cancel.
+                    worker.cancel(CancellationException("onProgress stopped the work", refusal))
+                    interrupt?.interrupt()
+                    throw refusal
+                }
             }
         }
     } finally {

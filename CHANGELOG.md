@@ -210,6 +210,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (#415). Its field is `Unspecified` with its `...Specified` flag true.
 - Web: in a Web Worker, an asynchronous runtime no longer waits for a timer at each call of a byte source
   (#354). With `KiteFFmpegWeb.dispatcher`, a packet that is in memory costs about 0.1 ms there instead of 5.
+- An exception that `onProgress` of a transcode or a remux throws also ends a read that waits inside
+  FFmpeg. The call waited for FFmpeg's own timeout before, which a silent server may not have.
 
 ## [0.8.0] - 2026-12-18
 

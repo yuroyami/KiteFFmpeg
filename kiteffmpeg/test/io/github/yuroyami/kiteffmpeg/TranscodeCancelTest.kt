@@ -87,6 +87,28 @@ class TranscodeCancelTest {
     @Test
     fun anErrorThatOvertakesTheCancelEndsAsACancelWithProgressReports() = anErrorThatOvertakesTheCancelEndsAsACancel(onProgress = {})
 
+    /** An exception of the progress callback stops the work as a cancel does, so it interrupts FFmpeg too. */
+    @Test
+    fun anExceptionOfTheProgressCallbackInterruptsFFmpeg() = runTest {
+        val interrupt = OpenInterrupt()
+        val limit = IllegalStateException("enough frames")
+        val seen = assertFailsWith<IllegalStateException> {
+            withContext(Dispatchers.Default) {
+                runTranscode<Long>(Dispatchers.Default, onProgress = { throw limit }, interrupt) { publish ->
+                    publish!!(1L)
+                    val since = TimeSource.Monotonic.markNow()
+                    withContext(NonCancellable) {
+                        while (!interrupt.isInterrupted && since.elapsedNow() < 5_000.milliseconds) delay(1)
+                    }
+                    check(interrupt.isInterrupted) { "FFmpeg was not interrupted" }
+                    throw FFmpegException(FFmpegError.Internal("Immediate exit requested"))
+                }
+            }
+        }
+        assertTrue(seen.message == limit.message, "the caller got $seen")
+        assertTrue(interrupt.isInterrupted, "the exception did not raise the interrupt")
+    }
+
     @Test
     fun aFailureWithoutACancelStaysAFailure() = runTest {
         val failure = assertFailsWith<FFmpegException> {
