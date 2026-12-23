@@ -142,11 +142,12 @@ static kc_subtitle_converter *open_converter(kc_fmt_ctx *ctx, int stream, const 
     return converter;
 }
 
-/* Converts one packet and reads every byte of the packet that came out. */
+/* Converts one packet, or drains the converter for a NULL one, and reads every byte of the packet that
+ * came out. */
 static size_t convert_packet(kc_subtitle_converter *converter, const kc_packet *packet, kc_packet *out) {
     size_t total = 0;
     int rc = ffkmp_subtitle_converter_convert(converter, packet, out);
-    if (rc > 1) abort();
+    if (rc > 1 && rc != KC_SUBTITLE_DAMAGED) abort();
     if (rc == 1) {
         int size = ffkmp_packet_size(out);
         const uint8_t *data = ffkmp_packet_data(out);
@@ -212,6 +213,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         /* The end of the input: an empty packet flushes a decoder that holds a subtitle back. */
         for (unsigned i = 0; i < streams && subtitles_left > 0; i++) {
             if (decoders[i] != NULL) subtitles_left -= decode(decoders[i], packet, &total);
+        }
+        for (unsigned i = 0; i < streams; i++) {
+            for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) {
+                if (converters[i][k] != NULL) total += convert_packet(converters[i][k], NULL, converted);
+            }
         }
     }
 
