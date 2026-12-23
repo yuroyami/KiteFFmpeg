@@ -440,6 +440,17 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** A message that is padded with zero bytes past the limit of 907 is read as a short one is (#358). */
+    @Test
+    fun aPaddedHdr10PlusMessageDoesNotStopTheDecoder() = contract {
+        suspend fun read(length: Int, last: Int = 0) = open(FixtureBytes(PaddedHdr10PlusMedia.file(length, last))).use { source ->
+            source.decodedFrames(assertNotNull(source.primaryVideo)).toList().map { frame -> frame.use { it.hdr10Plus() } }
+        }
+        val expected = List(25) { Hdr10PlusContractMedia.expected.first() }
+        for (length in listOf(80, 900, 1024)) assertEquals(expected, read(length), "messages of $length bytes")
+        assertEquals(List(25) { null }, read(1024, last = 1), "a message with something else in its padding")
+    }
+
     /** FFmpeg opens each tile as a stream of its own, and the first one stands for the photo (#423). */
     @Test
     fun aPhotoOfTwoTilesIsOnePicture() = contract {

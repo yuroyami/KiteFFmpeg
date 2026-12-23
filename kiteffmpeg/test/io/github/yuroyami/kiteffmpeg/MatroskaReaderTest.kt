@@ -14,38 +14,6 @@ import kotlin.test.assertTrue
  */
 class MatroskaReaderTest {
 
-    /** A minimal EBML writer: each element is its ID, its size in the fewest bytes, and its payload. */
-    private class Ebml {
-        private val out = mutableListOf<Byte>()
-
-        fun bytes(): ByteArray = out.toByteArray()
-
-        fun raw(vararg values: Int) {
-            values.forEach { out += it.toByte() }
-        }
-
-        fun element(id: Int, payload: ByteArray) {
-            var idLength = 1
-            while (idLength < 4 && id ushr (8 * idLength) != 0) idLength++
-            for (i in idLength - 1 downTo 0) out += (id ushr (8 * i)).toByte()
-            var sizeLength = 1
-            while (payload.size.toLong() >= (1L shl (7 * sizeLength)) - 1) sizeLength++
-            val size = payload.size.toLong() or (1L shl (7 * sizeLength))
-            for (i in sizeLength - 1 downTo 0) out += (size ushr (8 * i)).toByte()
-            payload.forEach { out += it }
-        }
-
-        fun uint(id: Int, value: Long) {
-            var length = 1
-            while (length < 8 && value ushr (8 * length) != 0L) length++
-            element(id, ByteArray(length) { (value ushr (8 * (length - 1 - it))).toByte() })
-        }
-
-        fun string(id: Int, value: String) = element(id, value.encodeToByteArray())
-
-        fun master(id: Int, body: Ebml.() -> Unit) = element(id, Ebml().apply(body).bytes())
-    }
-
     private fun payload(body: Ebml.() -> Unit): ByteArray = Ebml().apply(body).bytes()
 
     private fun uid(first: Int): ByteArray = ByteArray(16) { (first + it).toByte() }

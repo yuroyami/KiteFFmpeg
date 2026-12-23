@@ -691,6 +691,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - VA-API decoding and encoding work with a libva before 2.21, as Ubuntu 22.04 and 24.04 and Debian 12 have it (#329).
   FFmpeg maps each picture with a call that libva has since 2.21, so the decoder or encoder opened and then failed at
   its first picture.
+- An HEVC recording with a padded HDR10+ message in front of each picture decodes (#358). Some phones write a
+  message of 1024 bytes, FFmpeg refused more than 907, and `send` threw at the first packet.
 
 ## [0.8.0] - 2026-12-18
 
