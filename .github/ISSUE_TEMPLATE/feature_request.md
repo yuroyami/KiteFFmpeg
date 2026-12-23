@@ -2,7 +2,7 @@
 name: Feature request
 about: Suggest an API, codec, filter, or platform addition
 title: ""
-labels: enhancement
+labels: "kind:feature"
 assignees: ""
 ---
 
@@ -19,4 +19,4 @@ The equivalent ffmpeg CLI command, if there is one, is a great way to describe i
 
 - **Platform(s) this matters on**: <!-- e.g. macOS, Android, all -->
 - **Workaround you're using today, if any**:
-- Have you checked the [roadmap](https://yuroyami.github.io/KiteFFmpeg/about/#whats-next)? <!-- yes/no -->
+- Have you searched the [open issues](https://github.com/yuroyami/KiteFFmpeg/issues) for it? <!-- yes/no -->

@@ -13,4 +13,4 @@
 
 - [ ] New/changed public API has KDoc
 - [ ] Docs under `docs/` updated if behavior they describe changed
-- [ ] No `kotlinx.cinterop` / `ffmpeg.*` types leaked into `commonMain`
+- [ ] No `kotlinx.cinterop` / `ffmpeg.*` types in `kiteffmpeg/src`, which every target shares

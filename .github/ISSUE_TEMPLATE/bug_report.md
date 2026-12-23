@@ -1,8 +1,8 @@
 ---
 name: Bug report
-about: Something crashed, failed, or produced wrong output
+about: Something failed or produced wrong output
 title: ""
-labels: bug
+labels: "kind:bug"
 assignees: ""
 ---
 
@@ -13,7 +13,10 @@ assignees: ""
 ## Reproduction
 
 <!-- Minimal Kotlin snippet or sample-CLI command. If it depends on a specific
-media file, attach it or give the ffmpeg command that generates one. -->
+media file, attach it or give the ffmpeg command that generates one.
+
+If a media file crashes the library, do not attach it here. Report it in private, as the policy says:
+https://github.com/yuroyami/KiteFFmpeg/security/policy -->
 
 ```kotlin
 
@@ -22,7 +25,7 @@ media file, attach it or give the ffmpeg command that generates one. -->
 ## Environment
 
 - **Platform / target**: <!-- e.g. macOS arm64, linuxX64, mingwX64, androidNativeArm64 -->
-- **FFmpeg source**: <!-- published artifact / system (brew/apt) / vendored LGPL / vendored GPL (KITEFFMPEG_FFMPEG_LICENSE=gpl) -->
+- **FFmpeg source**: <!-- published artifact / system (brew/apt) / vendored LGPL / a GPL tree that you built yourself (KITEFFMPEG_FFMPEG_LICENSE=gpl) -->
 - **FFmpeg version**: <!-- output of `FFmpeg.versions`, or `ffmpeg -version` for a system install -->
 - **KiteFFmpeg version / commit**:
 - **Kotlin version**:
