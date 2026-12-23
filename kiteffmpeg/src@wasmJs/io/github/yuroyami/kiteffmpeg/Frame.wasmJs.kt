@@ -350,9 +350,7 @@ public actual class Frame internal constructor(
             ptsMicros: Long,
         ): Frame {
             require(width > 0 && height > 0) { "Invalid dimensions ${width}x$height" }
-            require(bytes.isNotEmpty()) {
-                "bytes is empty; a ${width}x$height ${pixelFormat.name} frame needs its packed planes"
-            }
+            if (bytes.isEmpty()) throw emptyPicture(width, height, pixelFormat)
             val m = requireModule()
             val format = pixelFormatId(m, pixelFormat)
             if (format < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown pixel format '${pixelFormat.name}'"))
@@ -384,9 +382,7 @@ public actual class Frame internal constructor(
             require(sampleCount > 0) { "sampleCount must be positive" }
             require(sampleRate > 0) { "sampleRate must be positive" }
             require(channels in 1..8) { "channels must be 1..8 (got $channels)" }
-            require(bytes.isNotEmpty()) {
-                "bytes is empty; $sampleCount ${sampleFormat.name} samples x $channels channels were promised"
-            }
+            if (bytes.isEmpty()) throw emptySound(sampleCount, channels, sampleFormat)
             val m = requireModule()
             val format = sampleFormatId(m, sampleFormat)
             if (format < 0) throw FFmpegException(FFmpegError.InvalidArgument(0, "Unknown sample format '${sampleFormat.name}'"))

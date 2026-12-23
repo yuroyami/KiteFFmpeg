@@ -438,6 +438,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An `AsyncFrame` or `AsyncPacket` that is lost without `close()` is freed, logged and counted while its
   runtime stays open (#397). The runtime kept each one in memory until its own close, so the safety net
   never found it.
+- `Frame.ofVideo` and `Frame.ofAudio` throw `FFmpegException` for an empty array on native and on the web,
+  as they do on the JVM and as their KDoc says (#482). They threw `IllegalArgumentException`.
 
 ## [0.8.0] - 2026-12-18
 

@@ -199,7 +199,8 @@ public expect class Frame : AutoCloseable {
          * the size, [ColorInfo.guessFor], in limited range. Use the function that takes a [ColorInfo]
          * for pixels in another colour, such as those of a camera.
          *
-         * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]
+         * @throws FFmpegException on unknown pixel format, allocation failure, or short or empty [bytes]
+         * @throws IllegalArgumentException when [width] or [height] is not positive
          */
         @Throws(FFmpegException::class)
         public fun ofVideo(
@@ -227,7 +228,8 @@ public expect class Frame : AutoCloseable {
          *
          * @param sampleAspectRatio the shape of one pixel; 1:1 for square pixels
          * @param ptsMicros the timestamp on a 1/1_000_000 time-base, or [FrameInfo.NOPTS] for none
-         * @throws FFmpegException on unknown pixel format, allocation failure, or short [bytes]
+         * @throws FFmpegException on unknown pixel format, allocation failure, or short or empty [bytes]
+         * @throws IllegalArgumentException when [width] or [height] is not positive
          */
         @Throws(FFmpegException::class)
         public fun ofVideo(
@@ -246,7 +248,9 @@ public expect class Frame : AutoCloseable {
          * interleaved. Both match what [copyPlanesToByteArray] produces. Channels beyond 8
          * are unsupported.
          *
-         * @throws FFmpegException on unknown sample format, allocation failure, or short [bytes]
+         * @throws FFmpegException on unknown sample format, allocation failure, or short or empty [bytes]
+         * @throws IllegalArgumentException when [sampleCount] or [sampleRate] is not positive, or
+         *   [channels] is not in 1..8
          */
         @Throws(FFmpegException::class)
         public fun ofAudio(
@@ -259,6 +263,14 @@ public expect class Frame : AutoCloseable {
         ): Frame
     }
 }
+
+/** What [Frame.ofVideo] throws for an empty array, which no backend can hand to C (#482). */
+internal fun emptyPicture(width: Int, height: Int, format: PixelFormat): FFmpegException =
+    FFmpegException(FFmpegError.InvalidArgument(0, "bytes is empty; a ${width}x$height ${format.name} frame needs its packed planes"))
+
+/** What [Frame.ofAudio] throws for an empty array. */
+internal fun emptySound(sampleCount: Int, channels: Int, format: SampleFormat): FFmpegException =
+    FFmpegException(FFmpegError.InvalidArgument(0, "bytes is empty; $sampleCount ${format.name} samples x $channels channels were promised"))
 
 /**
  * [FrameInfo.pts] converted to microseconds on the stream's own timeline. Null when the frame

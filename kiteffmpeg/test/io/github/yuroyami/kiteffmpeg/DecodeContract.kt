@@ -409,6 +409,23 @@ abstract class DecodeContract : BackendContract() {
     }
 
     /** The message names the codec of the stream, not the number of its id (#466). */
+    /** An empty array is the shortest one, and native threw another type for it (#482). */
+    @Test
+    fun aFrameOfTooFewBytesIsRefusedAsAnArgument() = contract {
+        for (size in listOf(0, 1, 16 * 16 * 4 - 1)) {
+            val failure = assertFailsWith<FFmpegException>("$size bytes") { Frame.ofVideo(ByteArray(size), 16, 16, PixelFormat.Rgba).close() }
+            assertIs<FFmpegError.InvalidArgument>(failure.error, "$size bytes")
+        }
+        for (size in listOf(0, 1, 31)) {
+            val failure = assertFailsWith<FFmpegException>("$size bytes") {
+                Frame.ofAudio(ByteArray(size), 16, 48_000, 1, SampleFormat.S16).close()
+            }
+            assertIs<FFmpegError.InvalidArgument>(failure.error, "$size bytes")
+        }
+        assertFailsWith<IllegalArgumentException> { Frame.ofVideo(ByteArray(4), 0, 1, PixelFormat.Rgba) }
+        assertFailsWith<IllegalArgumentException> { Frame.ofAudio(ByteArray(4), 0, 48_000, 1, SampleFormat.S16) }
+    }
+
     @Test
     fun aDecoderOfAnotherCodecIsRefusedAsAnArgument() = contract {
         open().use { source ->
