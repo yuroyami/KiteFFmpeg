@@ -1009,9 +1009,9 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
 static int kc_url_is_plain_file(const char *url) {
     const char *protocol = avio_find_protocol_name(url);
     if (!protocol || strcmp(protocol, "file")) return 0;
-    if (!strncmp(url, "file:", 5)) url += 5;
+    av_strstart(url, "file:", &url);
 #if defined(_WIN32)
-    return strncmp(url, "\\\\.\\", 4) && strncmp(url, "//./", 4);
+    return !av_strstart(url, "\\\\.\\", NULL) && !av_strstart(url, "//./", NULL);
 #else
     struct stat st;
     return stat(url, &st) != 0 || S_ISREG(st.st_mode);

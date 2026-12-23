@@ -383,10 +383,14 @@ command -v "$READER" >/dev/null 2>&1 || {
 # than one page. kc_ratio_fill in src/helpers_display.c holds an 8 KB table on its stack, and
 # kc_io_nested_skip_to in src/helpers_format.c a skip buffer. It is compiler output, not a source
 # call, and an ELF build has no such symbol.
+# _stat joined 2026-12-23 with the output header in src/helpers_format.c (#402). A header is made in
+# memory before its file is opened, so a refused header keeps the file, but a FIFO or a device has
+# to be opened first. FFmpeg's own file calls either open the path, which waits on a FIFO, or do not
+# say what kind of file it is. The Windows build does not call it.
 ALLOWED_UNDEFINED="_memcpy _snprintf _strstr _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
-_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin"
+_memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat"
 
 # The ELF archives draw a few more, all from libc and libm and none from a new call in the source.
 # _stderr is the glibc name of ___stderrp. ___tls_get_addr resolves the `static __thread` buffer, as
