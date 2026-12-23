@@ -29,6 +29,7 @@ public actual class CopyStream internal constructor(
      * rescale from the source stream's time-base onto whatever the output muxer chose.
      * `av_interleaved_write_frame` takes ownership of the payload; the packet comes back blank.
      */
+    @Throws(FFmpegException::class)
     @KiteFFmpegLowLevelApi
     public actual fun write(packet: Packet) {
         requireCopiedStream(packet, sourceIndex)
