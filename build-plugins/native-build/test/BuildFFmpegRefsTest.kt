@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -164,5 +165,41 @@ class BuildFFmpegRefsTest {
             emptyList(),
             BuildFFmpegTask.readWorkflowFFmpegCloneRefs("jobs:\n  a:\n    steps:\n      - run: echo hi"),
         )
+    }
+
+    /** A copy of the files that name the release, with [edit] applied to one of them. */
+    private fun refsAfter(path: String, edit: (String) -> String): String {
+        val copy = Files.createTempDirectory("ffmpeg-refs-test").toFile()
+        try {
+            listOf(".github/workflows", ".github/prebuilt-ffmpeg.sha256").forEach { repoRoot.resolve(it).copyRecursively(copy.resolve(it)) }
+            assertTrue(FFmpegRefs.check(copy) > 0)
+            val file = copy.resolve(path)
+            val changed = edit(file.readText())
+            assertTrue(changed != file.readText(), "the edit changed nothing in $path")
+            file.writeText(changed)
+            return assertFailsWith<BuildFailure> { FFmpegRefs.check(copy) }.message.orEmpty()
+        } finally {
+            copy.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun everyWorkflowMustNameTheSameReleaseOfPrebuiltTrees() {
+        val old = { text: String -> text.replace(Regex("FFMPEG_ASSET_TAG: \\S+"), "FFMPEG_ASSET_TAG: ffmpeg-n1.0") }
+        listOf("ci", "publish", "fuzz", "docs").forEach { name ->
+            assertContains(refsAfter(".github/workflows/$name.yml", old), "$name.yml FFMPEG_ASSET_TAG: ffmpeg-n1.0")
+        }
+        assertContains(
+            refsAfter(".github/prebuilt-ffmpeg.sha256") { it.replace(Regex("(?m)^release: \\S+"), "release: ffmpeg-n1.0") },
+            "prebuilt-ffmpeg.sha256: ffmpeg-n1.0",
+        )
+    }
+
+    @Test
+    fun everyWorkflowMustNameTheSameFFmpeg() {
+        listOf("ci", "publish", "fuzz", "docs").forEach { name ->
+            val message = refsAfter(".github/workflows/$name.yml") { it.replace(Regex("FFMPEG_VERSION: \\S+"), "FFMPEG_VERSION: n1.0") }
+            assertContains(message, "$name.yml FFMPEG_VERSION: n1.0")
+        }
     }
 }

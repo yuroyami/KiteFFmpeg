@@ -19,10 +19,9 @@ on:
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
+# The deploy job alone gets the permissions that publish the site.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Allow only one concurrent deployment; don't cancel an in-progress run.
 concurrency:
@@ -31,7 +30,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -63,19 +63,19 @@ jobs:
       - name: Fetch the prebuilt static FFmpeg (linux-x64)
         env:
           FFMPEG_VERSION: n9.1
-          # The release with the prebuilt zips, the same one as in ci.yml.
+          # The release with the prebuilt zips. `./kotlin check ffmpegRefs` holds both pins to ci.yml's.
           FFMPEG_ASSET_TAG: ffmpeg-n9.1-r3
         run: |
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
           asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
           curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
-          curl -fL --retry 3 --retry-all-errors -o "${asset}.sha256" "${base}/${asset}.sha256"
-          shasum -a 256 -c "${asset}.sha256"
+          .github/scripts/check-prebuilt.sh "${asset}"
           mkdir -p native-libs/lgpl/linux-x64
           unzip -q "${asset}" -d native-libs/lgpl/linux-x64
           test -f native-libs/lgpl/linux-x64/lib/libavformat.a
-          rm -f "${asset}" "${asset}.sha256"
+          ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
+          rm -f "${asset}"
 
       # Dokka reads the standard libraries of the documented platform folders (src@native and
       # src@wasmJs) from the toolchain cache, so one build of each kind comes first.
@@ -108,7 +108,11 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

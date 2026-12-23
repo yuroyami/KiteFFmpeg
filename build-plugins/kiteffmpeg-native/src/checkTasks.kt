@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteffmpeg.buildtools.CheckFFmpegRecipesTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckReleaseTargetMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CheckWasmBindingMirrorTask
 import io.github.yuroyami.kiteffmpeg.buildtools.CompareCodecContractTask
+import io.github.yuroyami.kiteffmpeg.buildtools.FFmpegRefs
 import io.github.yuroyami.kiteffmpeg.buildtools.JniKeepRules
 import io.github.yuroyami.kiteffmpeg.buildtools.checkJniBridge
 import java.io.File
@@ -46,55 +47,11 @@ fun checkJniRegistrationTable(moduleDir: String, repoRoot: String) {
     JniKeepRules.check(File(repoRoot))
 }
 
-/**
- * Fails when the places that name the FFmpeg release disagree: the bake recipe, the publish workflow,
- * every FFmpeg clone in the CI workflow and `vendor/ffmpeg/RELEASE`.
- */
+/** Fails when the places that name the FFmpeg release, or the release of its prebuilt trees, disagree. */
 @TaskAction(ExecutionAvoidance.Disabled)
 fun checkFFmpegRefs(repoRoot: String) {
-    val root = File(repoRoot)
-    val publish = root.resolve(".github/workflows/publish.yml")
-    if (!publish.isFile) throw BuildFailure("Cannot check the FFmpeg release pins: no $publish.")
-    val publishRef = BuildFFmpegTask.readWorkflowFFmpegVersion(publish.readText()) ?: throw BuildFailure(
-        "Cannot check the FFmpeg release pins: .github/workflows/publish.yml has no `FFMPEG_VERSION:` line in its " +
-            "env block. It is one of the places that must name the release.",
-    )
-    val ci = root.resolve(".github/workflows/ci.yml")
-    if (!ci.isFile) throw BuildFailure("Cannot check the FFmpeg release pins: no $ci.")
-    val cloneRefs = BuildFFmpegTask.readWorkflowFFmpegCloneRefs(ci.readText())
-    if (cloneRefs.isEmpty()) {
-        throw BuildFailure(
-            "Cannot check the FFmpeg release pins: .github/workflows/ci.yml clones FFmpeg nowhere. Either a job " +
-                "stopped building from source, or the clone line changed shape and this check cannot see it.",
-        )
-    }
-    // The fuzz job fuzzes the prebuilt tree that CI tests, so its two pins follow CI's (#205).
-    val fuzz = root.resolve(".github/workflows/fuzz.yml")
-    if (!fuzz.isFile) throw BuildFailure("Cannot check the FFmpeg release pins: no $fuzz.")
-    val fuzzText = fuzz.readText()
-    val fuzzRef = BuildFFmpegTask.readWorkflowFFmpegVersion(fuzzText) ?: throw BuildFailure(
-        "Cannot check the FFmpeg release pins: .github/workflows/fuzz.yml has no `FFMPEG_VERSION:` line in its " +
-            "env block. It names the prebuilt tree the fuzz job fuzzes.",
-    )
-    val assetTag = { text: String -> Regex("(?m)^\\s*FFMPEG_ASSET_TAG:\\s*\"?([^\"\\s#]+)").find(text)?.groupValues?.get(1) }
-    val ciTag = assetTag(ci.readText())
-    if (ciTag == null || ciTag != assetTag(fuzzText)) {
-        throw BuildFailure(
-            "The fuzz job fetches the prebuilt FFmpeg trees from FFMPEG_ASSET_TAG ${assetTag(fuzzText)}, and CI from " +
-                "$ciTag. Both must name the release CI tests, so .github/workflows/fuzz.yml follows ci.yml.",
-        )
-    }
-    val vendorRelease = root.resolve("vendor/ffmpeg/RELEASE").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
-    val sites = listOf(
-        BuildFFmpegTask.FFmpegRefSite(
-            "build-plugins/native-build/src/BuildFFmpegTask.kt DEFAULT_SOURCE_REF",
-            BuildFFmpegTask.DEFAULT_SOURCE_REF,
-        ),
-        BuildFFmpegTask.FFmpegRefSite(".github/workflows/publish.yml FFMPEG_VERSION", publishRef),
-        BuildFFmpegTask.FFmpegRefSite(".github/workflows/fuzz.yml FFMPEG_VERSION", fuzzRef),
-    ) + cloneRefs.mapIndexed { index, ref -> BuildFFmpegTask.FFmpegRefSite("ci.yml FFmpeg clone ${index + 1}", ref) }
-    BuildFFmpegTask.assertFFmpegRefsAgree(sites, vendorRelease)
-    BuildLog.lifecycle("[KiteFFmpeg] ${sites.size} FFmpeg release pins agree on ${BuildFFmpegTask.DEFAULT_SOURCE_REF}")
+    val sites = FFmpegRefs.check(File(repoRoot))
+    BuildLog.lifecycle("[KiteFFmpeg] $sites FFmpeg release pins agree on ${BuildFFmpegTask.DEFAULT_SOURCE_REF}")
 }
 
 /**

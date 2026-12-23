@@ -7,12 +7,11 @@
 #         lib/kiteffmpeg/ffmpeg-patches.txt the build task wrote.
 #
 # WHY. A prebuilt tree is fetched from the release FFMPEG_ASSET_TAG names, and that release does
-# not move when a patch is added. Nothing else compares a fetched tree's patches with the
-# repository's for one platform: checkFFmpegRecipes compares the trees of a whole checkout, and native-sbom.sh refuses a
-# patch the archives carry that the repository lacks, not the other way round. The ffmpeg-n9.0.2-r2
+# not move when a patch is added. This names what differs right after the fetch, for one tree.
+# `./kotlin do checkAllFFmpegRecipes` compares the whole recipe of every tree. native-sbom.sh refuses
+# a patch the archives carry that the repository lacks, not the other way round. The ffmpeg-n9.0.2-r2
 # trees carried 2 of 15 patches, so every job linked FFmpeg without the other 13, and a publish
-# stopped only after its longest build, at the web zip's bill of materials. This runs right after
-# the fetch and names what differs.
+# stopped only after its longest build, at the web zip's bill of materials.
 #
 # A patch counts by its file name and its SHA-256, in both directions: one the repository holds
 # that the tree lacks, one the tree carries that the repository does not, and one whose digest
