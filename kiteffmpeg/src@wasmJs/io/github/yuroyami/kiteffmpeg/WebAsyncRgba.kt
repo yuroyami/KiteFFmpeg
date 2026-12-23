@@ -61,6 +61,21 @@ public class WebAsyncRgbaConverter(private val runtime: AsyncMediaRuntime) : Asy
         }
     }
 
+    /**
+     * Converts [frame] to an RGBA picture of [width] by [height] pixels inside the runtime's codec module
+     * and copies it into [destination], as [WebRgbaConverter.copyInto] does with a size.
+     *
+     * @param frame a frame of the runtime this converter was made from, as in [copyInto] without a size.
+     * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly [width]
+     *        times [height] times four.
+     * @return false when this frame cannot be drawn.
+     * @throws IllegalArgumentException when [width] or [height] is not positive.
+     * @throws IllegalStateException when this converter or the runtime is closed.
+     */
+    public suspend fun copyInto(frame: AsyncFrame, destination: JsAny, width: Int, height: Int): Boolean {
+        TODO("the next commit scales")
+    }
+
     /** Frees the scratch memory. A second call does nothing. */
     override suspend fun close() {
         if (closed) return

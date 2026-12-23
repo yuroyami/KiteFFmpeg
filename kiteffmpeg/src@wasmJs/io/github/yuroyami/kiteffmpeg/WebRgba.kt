@@ -99,6 +99,25 @@ public class WebRgbaConverter : AutoCloseable {
         }
     }
 
+    /**
+     * Converts [frame] to an RGBA picture of [width] by [height] pixels and copies it into [destination].
+     * For a canvas smaller than the video, give the canvas's size in device pixels: the picture is scaled
+     * while it is converted, so nothing is spent on pixels that the canvas does not show. That counts
+     * most for HDR, where the tone map runs on the smaller picture.
+     *
+     * The picture fills [width] by [height] whatever the frame's shape is, so choose a size of that shape
+     * (with [FrameInfo.sampleAspectRatio]) when the picture must not be stretched. The scale is
+     * bilinear.
+     *
+     * @param destination a JS `Uint8ClampedArray` or `Uint8Array` whose length is exactly [width]
+     *        times [height] times four.
+     * @return false when this frame cannot be drawn, as with [copyInto] without a size.
+     * @throws IllegalArgumentException when [width] or [height] is not positive.
+     */
+    public fun copyInto(frame: Frame, destination: JsAny, width: Int, height: Int): Boolean {
+        TODO("the next commit scales")
+    }
+
     /** Gives the scratch buffer back and forgets the format when the frames come from another module. */
     private fun moveTo(module: JsAny) {
         val previous = home

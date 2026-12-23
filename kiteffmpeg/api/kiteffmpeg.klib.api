@@ -3620,6 +3620,7 @@ final class io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter : io.github.yuro
 
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.close|close(){}[0]
     final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin.js/JsAny): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.js.JsAny){}[0]
+    final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin.js/JsAny, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.js.JsAny;kotlin.Int;kotlin.Int){}[0]
 }
 
 // Targets: [wasmJs]
@@ -3628,6 +3629,7 @@ final class io.github.yuroyami.kiteffmpeg/WebRgbaConverter : kotlin/AutoCloseabl
 
     final fun close() // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.close|close(){}[0]
     final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin.js/JsAny): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.js.JsAny){}[0]
+    final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin.js/JsAny, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.js.JsAny;kotlin.Int;kotlin.Int){}[0]
 }
 
 // Targets: [wasmJs]
