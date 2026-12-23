@@ -116,8 +116,21 @@ canceled. Every handle of the runtime is `AsyncCloseable`, because its close wai
 
 An `AsyncMediaSource` also has `decodeStreams`, `extractFrame`, `openFrameExtractor`, `seekMicros`, `pause`, `resume` and
 `interrupt`. An `AsyncFrame` copies its pixels with the suspending `copyPlanesToByteArray()` and
-`copyPlanesInto(...)`. The packet reader and the decoders (`openPacketReader`, `openDecoder` and
+`copyPlanesInto(...)`, and the picture for a screen with `copyPictureInto(...)`. The packet reader and the decoders (`openPacketReader`, `openDecoder` and
 `openSubtitleDecoder`) need `@OptIn(KiteFFmpegLowLevelApi::class)`, as in the synchronous API.
+
+An `AsyncFrame` has no function that encodes an image, composes Dolby Vision or enters a filter. `toFrame()` answers
+an ordinary `Frame` with the same picture, and that has them all. You own it, and it outlives the runtime:
+
+```kotlin
+val jpeg = source.extractFrame(atMicros = 5_000_000).useAsync { it.toFrame() }.use { it.encodeImage(CodecId.Mjpeg) }
+```
+
+| Call on an `AsyncFrame` | JVM, Android, native | Web |
+| --- | --- | --- |
+| `copyPlanesInto`, `copyPictureInto`, `convertTo`, `copy` | yes | yes |
+| `hdr10Plus`, `dolbyVision`, `dolbyVisionRpu`, `closedCaptions` | yes | yes |
+| `toFrame` | yes | `FFmpegError.Unsupported`, because the picture lies in the memory of the runtime's own codec module |
 
 On the web, those copies bring the pixels into Kotlin memory, which costs more than a frame's time
 for video. To paint a frame to a canvas, use a `WebAsyncRgbaConverter` made from the runtime. It

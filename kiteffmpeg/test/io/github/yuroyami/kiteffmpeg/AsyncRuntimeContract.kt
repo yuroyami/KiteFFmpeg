@@ -438,6 +438,24 @@ abstract class AsyncRuntimeContract {
         return media.copyOf().also { for (i in mdat + 4 until it.size) it[i] = (it[i].toInt() xor 0x5A).toByte() }
     }
 
+    /** Where the runtime shares its memory, a frame leaves it and outlives it. The web says that it cannot (#518). */
+    @Test
+    fun aFrameLeavesTheRuntimeWhereItCan() = eachRuntime { name, runtime ->
+        val (bytes, left) = runtime.open(AsyncBytes(clip)).useAsync { source ->
+            source.extractFrame(0).useAsync { frame ->
+                frame.copyPlanesToByteArray() to try {
+                    frame.toFrame()
+                } catch (refusal: FFmpegException) {
+                    assertIs<FFmpegError.Unsupported>(refusal.error)
+                    null
+                }
+            }
+        }
+        runtime.close()
+        assertEquals(name == "host", left != null)
+        left?.use { assertContentEquals(bytes, it.copyPlanesToByteArray(), "the frame after the runtime closed") }
+    }
+
     @Test
     fun anAsyncPacketHandsOutItsSideData() = eachRuntime { name, runtime ->
         val settings = runtime.open(AsyncBytes(PacketSideDataFixtures.WEBVTT_MKV)).useAsync { source ->

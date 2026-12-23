@@ -460,7 +460,13 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
      *         runtime's own codec module
      */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun toFrame(): Frame = TODO("declared, and not built yet")
+    public suspend fun toFrame(): Frame {
+        handle.requireOpen()
+        if (!lane.engine.framesOffLane) {
+            throw FFmpegException(FFmpegError.Unsupported(0, "this frame lies in the memory of the runtime's own codec module, where a Frame cannot reach it"))
+        }
+        return read { it.copy() }
+    }
 
     /** How many bytes [copyPlanesInto] writes. */
     @Throws(FFmpegException::class, CancellationException::class)
