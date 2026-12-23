@@ -280,6 +280,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   JVM, Android and native, as on the web, and the message names the codec; it was `Internal`.
   `ClosedCaptionDecoder.open` on native reports an FFmpeg that does not match as
   `IncompatibleFFmpegRuntime`, as the JVM does.
+- A nested byte source that `AsyncMediaByteOpener` returns in the moment of a cancel is closed at
+  once (#504). It stayed open until the whole media closed, with its connection.
 
 ## [0.8.0] - 2026-12-18
 

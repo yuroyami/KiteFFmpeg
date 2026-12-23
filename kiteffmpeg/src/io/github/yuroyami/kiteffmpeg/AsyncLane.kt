@@ -975,14 +975,17 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
 
     /**
      * Opens [url] through the input's opener. Answers an [AsyncChild], [ASYNC_IO_REFUSED] when
-     * the opener declined, or [ASYNC_IO_ERR]. A source that arrives after the input stopped is
-     * closed, not kept. A [ranged] open tells the opener the byte range FFmpeg reads, from
+     * the opener declined, or [ASYNC_IO_ERR]. A source that arrives after the input stopped or
+     * was cut is closed, not kept (#504). A [ranged] open tells the opener the byte range FFmpeg reads, from
      * [offset] for [length] bytes or to the end when [length] is null (#282).
      */
     suspend fun providerOpen(url: String, ranged: Boolean = false, offset: Long = 0, length: Long? = null): Any {
         val operation = current ?: return ASYNC_IO_ERR
         val input = operation.input
         val opener = input.opener ?: return ASYNC_IO_REFUSED
+        // Under [lock]: the source the call kept, and whether nobody waits for it any more.
+        var held: ProviderLease? = null
+        var late = false
         val answer = call<Any>(operation) {
             val source = (if (ranged) opener.open(url, offset, length) else opener.open(url))
                 ?: return@call ASYNC_IO_REFUSED
@@ -997,8 +1000,12 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
                     lease.lastSize = size
                 }
                 currentCoroutineContext().ensureActive()
+                kept = synchronized(lock) {
+                    if (!late) held = lease
+                    !late
+                }
+                if (!kept) return@call ASYNC_IO_ERR
                 input.addChild(lease)
-                kept = true
                 AsyncChild(lease, size ?: -1L, source.seekable)
             } finally {
                 if (!kept) {
@@ -1013,7 +1020,15 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
                 }
             }
         }
-        return answer?.getOrNull() ?: ASYNC_IO_ERR
+        answer?.getOrNull()?.let { return it }
+        // FFmpeg never learns of a source whose open a cut met at its end, so it is closed here. The
+        // call can also still run, and then it closes the source itself.
+        val unheard = synchronized(lock) {
+            late = true
+            held
+        }
+        if (unheard != null) withContext(NonCancellable) { providerClose(unheard) }
+        return ASYNC_IO_ERR
     }
 
     /**

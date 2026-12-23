@@ -774,6 +774,61 @@ abstract class AsyncRuntimeContract {
         return facts
     }
 
+    /** The nested sources that are open, for a playlist with an end. [atSize] runs in the size call of the source [of] names. */
+    private class CountingOpener : AsyncMediaByteOpener {
+        val open = ArrayList<String>()
+        var atSize: (suspend (of: String) -> Unit)? = null
+
+        override suspend fun open(url: String): AsyncMediaByteSource? {
+            val name = url.removePrefix(LiveHlsServer.BASE)
+            val segment = name.removePrefix("seg").removeSuffix(".ts").toIntOrNull() ?: return null
+            val bytes = AsyncBytes(LiveHlsFixtures.segments.getOrNull(segment) ?: return null)
+            open += name
+            return object : AsyncMediaByteSource by bytes {
+                override suspend fun size(): Long? {
+                    atSize?.invoke(name)
+                    return bytes.size()
+                }
+
+                override suspend fun close() {
+                    open -= name
+                    bytes.close()
+                }
+            }
+        }
+    }
+
+    /** The cancel is there before the open of the segment is over, so FFmpeg never learns of the source (#504). */
+    @Test
+    fun aNestedSourceThatACutMakesLateIsClosed() = eachRuntime { name, runtime ->
+        val opener = CountingOpener()
+        val playlist = buildString {
+            append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n")
+            for (n in 0 until LiveHlsFixtures.COUNT) append("#EXTINF:1.0,\nseg$n.ts\n")
+            append("#EXT-X-ENDLIST\n")
+        }.encodeToByteArray()
+        val root = AsyncBytes(playlist)
+        runtime.open(root, url = LiveHlsServer.URL, mimeType = LiveHlsServer.TYPE, nestedOpener = opener).useAsync { source ->
+            source.openPacketReader(source.info.streams).useAsync { reader ->
+                var late: String? = null
+                opener.atSize = { of ->
+                    if (late == null) {
+                        late = of
+                        source.cancelRead()
+                    }
+                }
+                val failure = assertFailsWith<FFmpegException>(name) { while (true) (reader.read() ?: break).close() }
+                assertIs<FFmpegError.ReadCancelled>(failure.error, name)
+                assertNotNull(late, "$name: no segment was opened after the open")
+                assertTrue(late !in opener.open, "$name: $late stays open, beside ${opener.open - late}")
+                reader.seek(0)
+                assertTrue(reader.facts(LiveHlsServer.AFTER).size == LiveHlsServer.AFTER, "$name: the reads after the seek")
+                assertTrue(opener.open.size <= 2, "$name: ${opener.open} are open")
+            }
+        }
+        assertEquals(emptyList<String>(), opener.open, "$name: open after the close")
+    }
+
     /** What a cut run of a live playlist saw: the packets before the cut, the cut's error, the state after it and the packets after the seek. */
     private class LiveCutRun(val before: Int, val error: FFmpegError?, val state: ReadState, val after: List<String>)
 
