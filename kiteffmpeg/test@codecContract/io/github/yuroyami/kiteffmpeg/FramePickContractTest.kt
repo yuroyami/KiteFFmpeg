@@ -115,7 +115,7 @@ class FramePickContractTest {
 
     @Test
     fun aKeyframeOfInterlacedMpeg2IsTheOneBeforeTheTime() =
-        answersTheKeyframeBefore("ts", "-c:v", "mpeg2video", "-g", "25", "-bf", "2", "-flags", "+ildct+ilme", "-top", "1", "-b:v", "1M")
+        answersTheKeyframeBefore("ts", "-c:v", "mpeg2video", "-g", "25", "-bf", "2", "-flags", "+ildct+ilme", "-vf", "setfield=tff", "-b:v", "1M")
 
     @Test
     fun aStreamThatCannotSeekAnswersItsPicturesToo() = runBlocking {
@@ -265,14 +265,15 @@ class FramePickContractTest {
     fun anExtractionLeavesTheThreadOfItsCallerFree() = runBlocking {
         val input = clip("mkv", *source("testsrc2=size=640x480:rate=25:duration=12"), "-c:v", "libx264", "-preset", "ultrafast", "-g", "300", "-bf", "0")
         MediaSource.open(input).use { source ->
-            // This test runs on one thread, so nothing ticks while that thread decodes.
+            // This test runs on one thread, so nothing ticks while that thread decodes. A yield and not a delay:
+            // the shortest delay is about 15 ms on Windows, and the decode is over after a few of them.
             var ticks = 0
-            val ticker = launch { while (true) { ticks++; kotlinx.coroutines.delay(1) } }
+            val ticker = launch { while (true) { ticks++; kotlinx.coroutines.yield() } }
             source.extractFrame(11_000_000L).close()
-            assertTrue(ticks > 5, "extractFrame let the thread run $ticks times")
+            assertTrue(ticks > 100, "extractFrame let the thread run $ticks times")
             ticks = 0
             source.openFrameExtractor().use { it.extract(11_000_000L).close() }
-            assertTrue(ticks > 5, "extract let the thread run $ticks times")
+            assertTrue(ticks > 100, "extract let the thread run $ticks times")
             ticker.cancel()
         }
     }

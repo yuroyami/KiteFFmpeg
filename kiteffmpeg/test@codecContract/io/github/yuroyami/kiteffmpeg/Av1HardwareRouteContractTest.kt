@@ -170,7 +170,7 @@ class Av1HardwareRouteContractTest {
             val refused = lines.filter { "did not open" in it }
             assertEquals(1, refused.size, "refusal lines of the transcode: $lines")
             assertTrue("${accel.name} device attach" in refused.single(), refused.single())
-            assertTrue("decodes it in software" in refused.single(), refused.single())
+            assertTrue("decodes in software" in refused.single(), refused.single())
             assertTrue(lines.none { "libdav1d" in it }, "the route opened without a device: $lines")
         }
         val pictures = MediaSource.open(output).use { source ->
