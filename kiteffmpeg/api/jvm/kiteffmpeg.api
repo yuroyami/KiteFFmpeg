@@ -456,6 +456,7 @@ public final class io/github/yuroyami/kiteffmpeg/ContentLightLevel {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/CopyStream {
+	public final fun getAdjustedTimestamps ()J
 	public final fun write (Lio/github/yuroyami/kiteffmpeg/Packet;)V
 }
 
@@ -1655,7 +1656,9 @@ public final class io/github/yuroyami/kiteffmpeg/MediaProbeKt {
 public final class io/github/yuroyami/kiteffmpeg/MediaSink : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;
 	public final fun addAudioEncoder (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/AudioEncoder;
-	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public final synthetic fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;J)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public static synthetic fun addCopyStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final fun addVideoEncoder (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/VideoEncoder;
 	public fun close ()V
 	public final fun discard ()V

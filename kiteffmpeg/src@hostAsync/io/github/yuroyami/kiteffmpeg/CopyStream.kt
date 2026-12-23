@@ -29,6 +29,8 @@ public actual class CopyStream internal constructor(
 
     private val writer = HeldPacketWriter(::writeRebased)
 
+    public actual val adjustedTimestamps: Long get() = TODO("the next commit moves such packets")
+
     /**
      * Write one demuxed packet through to the muxer: rebase timestamps so the output starts
      * at ~0 (matters for trimmed copies, since players choke on a stream starting at 95s), then

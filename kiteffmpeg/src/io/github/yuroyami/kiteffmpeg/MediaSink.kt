@@ -32,13 +32,26 @@ public expect class MediaSink : AutoCloseable {
      * automatically when the packets are written.
      *
      * Must be called before any frame/packet is written. Packets are pulled by [Remuxer] or
-     * [Transcoder]; this only declares the mapping.
+     * [Transcoder], or come from [CopyStream.write]; this only declares the mapping.
+     *
+     * Streams of several sources can go into one output. Each source then counts from its own start,
+     * [MediaSource.startTimeMicros], as each `-i` of `ffmpeg` does, so the picture of an MPEG-TS and
+     * the sound of an MP4 start together (#356).
+     *
+     * @param atMicros where the start of [source] lies in the output, in microseconds, counted from the
+     *        start of the other sources: 2,000,000 lets it start two seconds later. Give the same value
+     *        for each stream of one source, or its picture and its sound come apart. The output still
+     *        begins at the first thing that any stream shows, so with one source the value changes nothing.
      *
      * @throws FFmpegException with [FFmpegError.InvalidArgument] when this sink writes the file
      *         [source] was opened from, through any link or spelling of its path, because writing
      *         the header would truncate the media being copied. Nothing is added and the file is
      *         not touched, so the sink stays usable.
      */
+    @Throws(FFmpegException::class)
+    public fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long = 0L): CopyStream
+
+    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class)
     public fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream
 
@@ -140,6 +153,13 @@ public expect class MediaSink : AutoCloseable {
 
 /** An output stream fed by stream-copy. Opaque handle; packets flow through [Remuxer]/[Transcoder]. */
 public expect class CopyStream {
+    /**
+     * How many packets had a time that the output format does not take, and were moved by the smallest
+     * step that it takes (#361). That happens where the clips of a list join, because the sound of a clip
+     * ends after its picture, and in a damaged file. 0 for a file in order.
+     */
+    public val adjustedTimestamps: Long
+
     /**
      * Writes one demuxed packet through to the muxer, rebasing and rescaling its timestamps the
      * way [Remuxer] does. For a caller driving its own read loop: a tee, a recording taken while

@@ -318,8 +318,14 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream =
-        withLoggedReason { addCopyStreamLogged(source, stream) }
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream {
+        if (atMicros != 0L) TODO("the next commits place each source")
+        return withLoggedReason { addCopyStreamLogged(source, stream) }
+    }
+
+    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class)
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L)
 
     private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")

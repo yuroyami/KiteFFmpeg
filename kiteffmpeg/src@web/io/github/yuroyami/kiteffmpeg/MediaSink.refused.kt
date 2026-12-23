@@ -12,6 +12,11 @@ public actual class MediaSink private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Adding an audio encoder")
 
     @Throws(FFmpegException::class)
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream =
+        placeholderBackendUnavailable("Adding a copy stream")
+
+    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream =
         placeholderBackendUnavailable("Adding a copy stream")
 
@@ -40,6 +45,8 @@ public actual class MediaSink private constructor() : AutoCloseable {
 }
 
 public actual class CopyStream private constructor() {
+    public actual val adjustedTimestamps: Long get() = placeholderBackendUnavailable("Reading a copy stream")
+
     @KiteFFmpegLowLevelApi
     public actual fun write(packet: Packet): Unit = placeholderBackendUnavailable("Writing a packet")
 }
