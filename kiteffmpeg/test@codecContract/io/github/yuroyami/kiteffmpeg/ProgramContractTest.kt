@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
  * sine. The radio's sound comes first, so a selection that ignores programmes pairs the
  * television's picture with it (#165).
  */
-class ProgramContractTest {
+class ProgramContractTest : ContractFiles() {
 
     private fun channel(id: Int, number: Int?, streamIndexes: List<Int>, name: String): Program = Program(
         id = id,
@@ -43,7 +43,7 @@ class ProgramContractTest {
 
     @Test
     fun eachChannelOfAMultiplexReportsItsStreamsNumberAndName() {
-        MediaSource.open(materializeContractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)).use { source ->
+        MediaSource.open(contractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)).use { source ->
             assertEquals(
                 listOf(channel(1, 1, listOf(0, 1), "ChannelA"), channel(2, 2, listOf(2, 3), "ChannelB")),
                 source.programs,
@@ -56,7 +56,7 @@ class ProgramContractTest {
 
     @Test
     fun aChannelOnlyTheServiceTableNamesHasNoNumberAndNoStreams() {
-        MediaSource.open(materializeContractMedia(ServiceTableOnlyTs.bytes, ServiceTableOnlyTs.sha256)).use { source ->
+        MediaSource.open(contractMedia(ServiceTableOnlyTs.bytes, ServiceTableOnlyTs.sha256)).use { source ->
             assertEquals(
                 listOf(channel(1, 1, listOf(0, 1), "ChannelA"), channel(2, null, emptyList(), "ChannelB")),
                 source.programs,
@@ -67,7 +67,7 @@ class ProgramContractTest {
 
     @Test
     fun aContainerWithNoProgrammeTablesReportsNone() {
-        MediaSource.open(materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)).use { source ->
+        MediaSource.open(contractMedia(ContractMedia.bytes, ContractMedia.sha256)).use { source ->
             assertTrue(source.streams.isNotEmpty())
             assertEquals(emptyList(), source.programs)
         }
@@ -75,7 +75,7 @@ class ProgramContractTest {
 
     @Test
     fun thePrimarySoundIsThePrimaryPicturesOwn() {
-        MediaSource.open(materializeContractMedia(RadioAndTelevisionTs.bytes, RadioAndTelevisionTs.sha256)).use { source ->
+        MediaSource.open(contractMedia(RadioAndTelevisionTs.bytes, RadioAndTelevisionTs.sha256)).use { source ->
             assertEquals(listOf(listOf(0), listOf(1, 2)), source.programs.map { it.streamIndexes })
             assertEquals(1, source.primaryVideo?.index)
             assertEquals(2, source.primaryAudio?.index)
@@ -84,7 +84,7 @@ class ProgramContractTest {
 
     @Test
     fun aLanguagePreferenceChoosesOnlyAmongThePicturesChannelSound() {
-        MediaSource.open(materializeContractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)).use { source ->
+        MediaSource.open(contractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)).use { source ->
             val english = TrackSelector(listOf("eng"))
             val video = english.selectVideo(source.streams)
             assertEquals(0, video?.index)
@@ -96,7 +96,7 @@ class ProgramContractTest {
 
     @Test
     fun aProbeReportsTheSameProgrammesAsAnOpenSource() {
-        val path = materializeContractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)
+        val path = contractMedia(TwoChannelsTs.bytes, TwoChannelsTs.sha256)
         val opened = MediaSource.open(path).use { it.programs }
         assertEquals(opened, MediaSource.probe(path).programs)
         assertEquals(2, opened.size)

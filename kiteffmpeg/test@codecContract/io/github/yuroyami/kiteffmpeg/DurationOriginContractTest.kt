@@ -9,11 +9,11 @@ import kotlin.test.assertTrue
  * A source says where its length came from (#134): a length FFmpeg guessed from the bit rate reads
  * as [DurationOrigin.Bitrate], and one the container states does not.
  */
-class DurationOriginContractTest {
+class DurationOriginContractTest : ContractFiles() {
 
     @Test
     fun anMp3WithoutItsXingHeaderHasAGuessedLength() {
-        val path = materializeContractMedia(Mp3WithoutXing.bytes, Mp3WithoutXing.sha256)
+        val path = contractMedia(Mp3WithoutXing.bytes, Mp3WithoutXing.sha256)
         MediaSource.open(path).use { source ->
             assertNotNull(source.durationMicros, "FFmpeg estimates a length for it")
             assertEquals(DurationOrigin.Bitrate, source.durationOrigin)
@@ -22,7 +22,7 @@ class DurationOriginContractTest {
 
     @Test
     fun anMp4StatesItsLength() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             assertTrue((source.durationMicros ?: 0L) > 0L)
             assertEquals(DurationOrigin.Header, source.durationOrigin)

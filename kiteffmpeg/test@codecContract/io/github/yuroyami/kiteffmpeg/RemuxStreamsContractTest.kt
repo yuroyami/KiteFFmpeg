@@ -147,7 +147,7 @@ internal class RemuxStreamsContractTest {
     /** A song format has room for one sound, whatever comes first in the input. */
     @Test
     fun aFormatWithRoomForOneStreamKeepsThatOne() {
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)
         val types = typesIn(input)
         assertTrue(MediaType.Video in types && MediaType.Audio in types)
         val output = path("wav")

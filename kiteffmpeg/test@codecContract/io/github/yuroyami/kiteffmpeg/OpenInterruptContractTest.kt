@@ -11,9 +11,9 @@ import kotlin.test.assertNotNull
  * called on.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-class OpenInterruptContractTest {
+class OpenInterruptContractTest : ContractFiles() {
 
-    private fun mediaPath(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+    private fun mediaPath(): String = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
 
     @Test
     fun aRequestRaisedBeforeTheOpenFailsItAtOnce() {

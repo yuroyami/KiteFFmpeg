@@ -12,9 +12,9 @@ import kotlin.test.assertNotNull
  * which is what makes the fail-fast half testable without arranging a real wedge.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-class InterruptContractTest {
+class InterruptContractTest : ContractFiles() {
 
-    private fun mediaPath(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+    private fun mediaPath(): String = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
 
     @Test
     fun interruptPoisonsBlockingCallsAndLeavesCloseLegal() {

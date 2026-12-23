@@ -15,11 +15,11 @@ import kotlin.test.assertTrue
  * constant. A constant would pass just as happily if the binding read the wrong field or returned
  * bytes, and those are the two ways this actually breaks.
  */
-class ContainerBitRateContractTest {
+class ContainerBitRateContractTest : ContractFiles() {
 
     @Test
     fun theContainerBitRateMatchesTheFilesRealSizeAndLength() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             val reported = source.bitrateBps
             if (reported == null) return // this demuxer records no rate; nothing is being claimed
@@ -41,7 +41,7 @@ class ContainerBitRateContractTest {
 
     @Test
     fun theProbeReportsTheSameBitRateTheSourceDoes() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val probe = MediaSource.probe(path)
         MediaSource.open(path).use { source ->
             assertEquals(source.bitrateBps, probe.bitrateBps)
@@ -50,7 +50,7 @@ class ContainerBitRateContractTest {
 
     @Test
     fun everyVideoStreamCarriesAFieldOrderThatAgreesWithItself() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             val video = source.streams.mapNotNull { it.video }
             assertTrue(video.isNotEmpty(), "the fixture carries a video stream")
@@ -90,7 +90,7 @@ class ContainerBitRateContractTest {
     fun theFixtureIsProgressiveOrSaysItDoesNotKnow() {
         // The fixture is encoded frame by frame from progressive input, so an interlaced answer
         // here means the code read a neighbouring field of the struct, not that the file changed.
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             val video = source.primaryVideo?.video ?: error("no video stream")
             assertTrue(

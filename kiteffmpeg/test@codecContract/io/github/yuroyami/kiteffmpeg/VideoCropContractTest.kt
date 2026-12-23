@@ -9,10 +9,10 @@ import kotlin.test.assertNull
  * MP4 clean aperture both read as the rows and columns to leave out, and a stream without either
  * reports none.
  */
-class VideoCropContractTest {
+class VideoCropContractTest : ContractFiles() {
 
     private fun cropOf(bytes: ByteArray, sha256: String): VideoCrop? =
-        MediaSource.open(materializeContractMedia(bytes, sha256)).use { source ->
+        MediaSource.open(contractMedia(bytes, sha256)).use { source ->
             source.streams.first { it.type == MediaType.Video }.video?.crop
         }
 

@@ -11,7 +11,7 @@ import kotlin.test.assertNotNull
  * releasing everything once (#216).
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-class PoisonedSinkCloseContractTest {
+class PoisonedSinkCloseContractTest : ContractFiles() {
 
     private class CountingSink : MediaByteSink {
         var written = 0L
@@ -28,7 +28,7 @@ class PoisonedSinkCloseContractTest {
 
     @Test
     fun aPoisonedSinkWritesNothingAndClosesItsOutputOnce() {
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val output = CountingSink()
         MediaSource.open(input).use { source ->
             val audio = assertNotNull(source.primaryAudio)

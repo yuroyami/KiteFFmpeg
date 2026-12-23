@@ -13,11 +13,11 @@ import kotlin.test.assertTrue
  * to the same answers the source gives, so the convenience cannot quietly become a second, wronger
  * way to read a container.
  */
-class MediaProbeContractTest {
+class MediaProbeContractTest : ContractFiles() {
 
     @Test
     fun aProbeAnswersWhatAnOpenSourceAnswers() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val probe = MediaSource.probe(path)
         MediaSource.open(path).use { source ->
             assertEquals(source.formatName, probe.formatName)
@@ -36,7 +36,7 @@ class MediaProbeContractTest {
 
     @Test
     fun aProbeFindsBothStreamsOfATwoStreamFile() {
-        val probe = MediaSource.probe(materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256))
+        val probe = MediaSource.probe(contractMedia(ContractMedia.bytes, ContractMedia.sha256))
         assertEquals(2, probe.streams.size, "the fixture carries a video and an audio stream")
         assertTrue(probe.primaryVideo != null, "no video stream found")
         assertTrue(probe.primaryAudio != null, "no audio stream found")
@@ -47,7 +47,7 @@ class MediaProbeContractTest {
         // The whole reason the type exists. The handle count is the owner table's own answer, and
         // it is what would catch a probe that read its fields and forgot to close the source.
         val baseline = contractLiveHandleCount()
-        repeat(3) { MediaSource.probe(materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)) }
+        repeat(3) { MediaSource.probe(contractMedia(ContractMedia.bytes, ContractMedia.sha256)) }
         assertEquals(baseline, contractLiveHandleCount(), "a probe left a source open")
     }
 

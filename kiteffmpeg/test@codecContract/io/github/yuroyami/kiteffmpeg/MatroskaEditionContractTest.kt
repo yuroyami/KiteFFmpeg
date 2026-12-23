@@ -15,10 +15,10 @@ import kotlin.test.assertEquals
  * another file, at that file's times. The fix is the FFmpeg patch `0013`, so this test fails on a
  * tree built before it.
  */
-class MatroskaEditionContractTest {
+class MatroskaEditionContractTest : ContractFiles() {
 
     private fun chapters(): List<Chapter> =
-        MediaSource.open(materializeContractMedia(EditionsMatroska.bytes, EditionsMatroska.sha256)).use { it.chapters }
+        MediaSource.open(contractMedia(EditionsMatroska.bytes, EditionsMatroska.sha256)).use { it.chapters }
 
     @Test
     fun theDefaultEditionIsReadWithoutItsHiddenDisabledOrLinkedChapters() {

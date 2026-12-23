@@ -11,9 +11,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** [DemuxOptions] reach the demuxer, and the two seek-breaking keys never do. */
-class DemuxOptionsContractTest {
+class DemuxOptionsContractTest : ContractFiles() {
 
-    private fun mediaPath(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+    private fun mediaPath(): String = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
 
     @Test
     fun aProtocolWhitelistWithoutFileRefusesAFile() {

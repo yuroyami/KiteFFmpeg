@@ -17,10 +17,10 @@ import kotlin.test.assertNull
  * and FFmpeg 9.0.2 read every angle of it as 0 (#161). The fix is the FFmpeg patch `0010`, so that
  * test fails on a tree built before it.
  */
-class SphericalContractTest {
+class SphericalContractTest : ContractFiles() {
 
     private fun videoOf(bytes: ByteArray, sha256: String): VideoStreamInfo =
-        MediaSource.open(materializeContractMedia(bytes, sha256)).use { source ->
+        MediaSource.open(contractMedia(bytes, sha256)).use { source ->
             source.streams.first { it.type == MediaType.Video }.video!!
         }
 

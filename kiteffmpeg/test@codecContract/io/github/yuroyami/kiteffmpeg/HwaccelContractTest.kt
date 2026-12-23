@@ -122,7 +122,7 @@ class HwaccelContractTest {
             println("d3d11va contract arm degraded: this build carries D3D11VA")
             return
         }
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(cleanup::add)
         MediaSource.open(path).use { src ->
             val stream = src.primaryVideo ?: error("the contract clip has no video stream")
             val refusal = assertFailsWith<FFmpegException> {
@@ -137,7 +137,7 @@ class HwaccelContractTest {
     /** A device type that KiteFFmpeg cannot attach fails typed at open, never decodes in software (#287). */
     @Test
     fun aDeviceTypeThatKiteFFmpegCannotAttachIsRefusedTypedAtOpen() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(cleanup::add)
         MediaSource.open(path).use { src ->
             val stream = src.primaryVideo ?: error("the contract clip has no video stream")
             val refusal = assertFailsWith<FFmpegException> {

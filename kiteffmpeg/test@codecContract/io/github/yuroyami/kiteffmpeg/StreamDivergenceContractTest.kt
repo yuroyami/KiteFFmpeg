@@ -19,11 +19,11 @@ import kotlin.test.assertTrue
  * report: it trains its reader to ignore it. So an honest file staying silent through a real decode
  * is the case that keeps the feature worth having.
  */
-class StreamDivergenceContractTest {
+class StreamDivergenceContractTest : ContractFiles() {
 
     @Test
     fun anOrdinaryFileReportsNoDisagreementAtAll() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             assertTrue(
                 source.streamDivergences.isEmpty(),
@@ -47,7 +47,7 @@ class StreamDivergenceContractTest {
         // Not a performance assertion, a correctness one: a recorder that compared every frame
         // would append the same disagreement once per frame and a caller reading the list would
         // see one mislabelled stream as thousands of entries.
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             val frames = runBlocking { source.decodeStreams(source.streams).take(20).toList() }
             frames.forEach { it.close() }
@@ -60,7 +60,7 @@ class StreamDivergenceContractTest {
 
     @Test
     fun aSourceThatNeverDecodedReportsNothing() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             source.streams
             assertEquals(emptyList(), source.streamDivergences)

@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  * GPU, so there both refusals are required. Elsewhere a machine with a device may open one.
  * The decoder refusal check runs on every JVM. The two transcode checks run on Linux only.
  */
-class LinuxHardwareFallbackTest {
+class LinuxHardwareFallbackTest : ContractFiles() {
 
     private val noGpu = System.getenv("KITEFFMPEG_EXPECT_NO_GPU") == "1"
     private val os = System.getProperty("os.name").orEmpty().lowercase()
@@ -39,7 +39,7 @@ class LinuxHardwareFallbackTest {
      */
     @Test
     fun cudaAndVaapiAreRefusedAsUnsupportedWhereTheyCannotOpen() {
-        val path = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val path = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         MediaSource.open(path).use { source ->
             val stream = source.primaryVideo ?: error("the contract clip has no video stream")
             listOf(HardwareAccel.Cuda, HardwareAccel.Vaapi).forEach { accel ->
@@ -58,7 +58,7 @@ class LinuxHardwareFallbackTest {
     @Test
     fun aHardwareTranscodeWithoutADeviceDecodesEveryFrameInSoftware() {
         if (!linux) return println("Linux hardware fallback check degraded: this JVM runs on ${System.getProperty("os.name")}")
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val counts = listOf(VideoDecoding.Software, VideoDecoding.Hardware).map { decoding ->
             val output = contractOutputPath("mkv")
             try {
@@ -87,7 +87,7 @@ class LinuxHardwareFallbackTest {
     @Test
     fun theHardwareEncodersRefuseTypedWhereTheyCannotOpen() {
         if (!linux) return println("Linux hardware encode check degraded: this JVM runs on ${System.getProperty("os.name")}")
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val spec = VideoEncoderSpec(CodecId.H264, width = 160, height = 120, frameRate = Rational(25, 1))
         listOf(null, EncoderId.H264Nvenc, EncoderId.H264Vaapi).forEach { named ->
             val output = contractOutputPath("mkv")

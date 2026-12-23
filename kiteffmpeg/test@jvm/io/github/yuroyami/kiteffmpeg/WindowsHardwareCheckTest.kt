@@ -18,7 +18,7 @@ import kotlin.test.fail
  * - A transcode that names no encoder walks the Windows list and reports the encoder that opened.
  * - With `-Dkiteffmpeg.av1.clip` set to an AV1 file, an AV1 decode through Direct3D 11 runs to the end.
  */
-class WindowsHardwareCheckTest {
+class WindowsHardwareCheckTest : ContractFiles() {
 
     private val windows = "win" in System.getProperty("os.name").orEmpty().lowercase()
 
@@ -26,7 +26,7 @@ class WindowsHardwareCheckTest {
 
     /** Encodes the contract clip with [spec] and answers the frame count of the output. */
     private fun encode(spec: VideoEncoderSpec, progress: MutableList<TranscodeProgress>? = null): Int {
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val output = contractOutputPath("mkv")
         try {
             runBlocking {

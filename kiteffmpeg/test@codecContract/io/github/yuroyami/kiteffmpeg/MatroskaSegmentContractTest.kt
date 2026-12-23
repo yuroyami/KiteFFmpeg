@@ -16,10 +16,10 @@ import kotlin.test.assertTrue
  * tree built before that patch exports nothing and reads `matroska` as null, so this test fails on
  * it.
  */
-class MatroskaSegmentContractTest {
+class MatroskaSegmentContractTest : ContractFiles() {
 
     private fun segmentOfFile(bytes: ByteArray, sha256: String): MatroskaSegment? =
-        MediaSource.open(materializeContractMedia(bytes, sha256)).use { it.matroska }
+        MediaSource.open(contractMedia(bytes, sha256)).use { it.matroska }
 
     /** Sixteen bytes counting up from [first], as the fixtures' UIDs are written. */
     private fun run(first: Int): String = (first until first + 16).joinToString("") { it.toString(16).padStart(2, '0') }
@@ -84,7 +84,7 @@ class MatroskaSegmentContractTest {
 
     @Test
     fun thePlainChapterListStaysTheDefaultEditionsOwnTopLevelChapters() {
-        MediaSource.open(materializeContractMedia(EpisodeMatroska.bytes, EpisodeMatroska.sha256)).use { source ->
+        MediaSource.open(contractMedia(EpisodeMatroska.bytes, EpisodeMatroska.sha256)).use { source ->
             assertEquals(listOf(32L to "Part A", 34L to "Next time"), source.chapters.map { it.id to it.title })
         }
     }
@@ -119,7 +119,7 @@ class MatroskaSegmentContractTest {
 
     @Test
     fun aSourceThatIsNotMatroskaHasNoSegment() {
-        MediaSource.open(materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)).use {
+        MediaSource.open(contractMedia(ContractMedia.bytes, ContractMedia.sha256)).use {
             assertNull(it.matroska)
         }
     }

@@ -72,7 +72,7 @@ internal class AbandonedOutputContractTest {
         override fun close() = Unit
     }
 
-    private fun input(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+    private fun input(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)
 
     /** A file from an earlier run, with the bytes it holds. */
     private fun earlierOutput(extension: String): Pair<String, ByteArray> {

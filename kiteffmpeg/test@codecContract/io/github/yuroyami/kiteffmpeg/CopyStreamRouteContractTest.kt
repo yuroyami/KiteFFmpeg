@@ -8,11 +8,11 @@ import kotlin.test.assertTrue
 
 /** A copied stream takes the packets of its own stream only (#427). */
 @OptIn(KiteFFmpegLowLevelApi::class)
-internal class CopyStreamRouteContractTest {
+internal class CopyStreamRouteContractTest : ContractFiles() {
 
     @Test
     fun aPacketOfAnotherStreamIsRefusedAndTheSinkStillWritesACorrectFile() {
-        val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+        val input = contractMedia(ContractMedia.bytes, ContractMedia.sha256)
         val output = contractOutputPath("mkv")
         try {
             val read = MediaSource.open(input).use { source ->

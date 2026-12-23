@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 internal class CodecContractTest {
     private val paths = mutableListOf<String>()
 
-    private fun mediaPath(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256)
+    private fun mediaPath(): String = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)
         .also(paths::add)
 
     private fun outputPath(extension: String): String = contractOutputPath(extension).also(paths::add)
