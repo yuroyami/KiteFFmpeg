@@ -11,7 +11,7 @@ internal class TranscodeProgressReport(
 ) {
     private val every = if (outputs.video != null) 30L else 100L
     private var sinceReport = 0L
-    private val primary = outputs.video?.core ?: outputs.audio?.core
+    private val primary = outputs.video?.core ?: outputs.audio.values.firstOrNull()?.core
 
     /**
      * How far a COPY-only output has got, in microseconds. Copied packets carry the timeline as

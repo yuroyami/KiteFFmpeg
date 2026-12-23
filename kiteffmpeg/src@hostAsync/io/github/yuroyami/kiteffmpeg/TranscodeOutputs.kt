@@ -11,10 +11,12 @@ internal class TranscodeOutputs private constructor(
     val device: DeviceFrames?,
     /** The video encoder that opened, which the progress reports (#218). */
     val videoEncoderId: EncoderId?,
-    val audio: AudioEncoder?,
+    /** The encoder of each sound track that is encoded, by the index of its input stream. */
+    val audio: Map<Int, AudioEncoder>,
+    /** The copy of the video stream. It is among [copies] too. */
     val videoCopy: CopyStream?,
-    val audioCopy: CopyStream?,
-    val subtitleCopies: Map<Int, CopyStream>,
+    /** Every copied stream, by the index of its input stream. */
+    val copies: Map<Int, CopyStream>,
     val subtitleConversions: Map<Int, SubtitleConversion>,
 ) : AutoCloseable {
 
@@ -23,7 +25,8 @@ internal class TranscodeOutputs private constructor(
     internal companion object {
         /**
          * Adds to [sink] everything that [request] writes, which must all exist before the header.
-         * [videoSpec] and [audioSpec] are the request's, with what they inherit from the source.
+         * [videoSpec] and [audioSpecs], by input stream, are the request's with what they inherit from the
+         * source.
          * With [device] the video encoder takes hardware frames, unless it refuses them. Then
          * [device] is closed, and [TranscodeOutputs.device] is null.
          */
@@ -33,7 +36,7 @@ internal class TranscodeOutputs private constructor(
             streams: TranscodeStreams,
             request: TranscodeRequest,
             videoSpec: VideoEncoderSpec?,
-            audioSpec: AudioEncoderSpec?,
+            audioSpecs: Map<Int, AudioEncoderSpec>,
             device: DeviceFrames?,
         ): TranscodeOutputs {
             val opened = videoSpec?.let { spec ->
@@ -47,18 +50,21 @@ internal class TranscodeOutputs private constructor(
             if (video != null && streams.video != null && keepsSourceOrientation(request.videoFilter)) {
                 sink.inheritOrientation(video, source, streams.video)
             }
-            val audio = if (audioSpec != null && streams.audio?.audio != null) sink.addAudioEncoder(audioSpec) else null
-            val videoCopy = if (request.videoCopy && streams.video != null) sink.addCopyStream(source, streams.video) else null
-            val audioCopy = if (request.audioCopy && streams.audio != null) sink.addCopyStream(source, streams.audio) else null
-            val subtitleCopies = if (request.subtitleCodec == null) {
-                streams.subtitles.associate { it.index to sink.addCopyStream(source, it) }
-            } else {
-                emptyMap()
+            val copies = mutableMapOf<Int, CopyStream>()
+            fun copy(stream: StreamInfo): CopyStream = sink.addCopyStream(source, stream).also { copies[stream.index] = it }
+            // The picture is the first stream of the output, copied or encoded (#459).
+            val videoCopy = if (request.videoCopy && streams.video != null) copy(streams.video) else null
+            val audio = audioSpecs.mapValues { (_, spec) -> sink.addAudioEncoder(spec) }
+            if (request.audioCopy) streams.audio.forEach(::copy)
+            if (request.subtitleCodec == null) streams.subtitles.forEach(::copy)
+            val conversions = openConversions(sink, source, streams, request.subtitleCodec)
+            try {
+                streams.copied.forEach(::copy)
+            } catch (failure: Throwable) {
+                conversions.values.forEach(SubtitleConversion::close)
+                throw failure
             }
-            return TranscodeOutputs(
-                video, opened?.device, opened?.id, audio, videoCopy, audioCopy, subtitleCopies,
-                openConversions(sink, source, streams, request.subtitleCodec),
-            )
+            return TranscodeOutputs(video, opened?.device, opened?.id, audio, videoCopy, copies, conversions)
         }
 
         /** Every conversion made is closed, even when a later one fails to open. */

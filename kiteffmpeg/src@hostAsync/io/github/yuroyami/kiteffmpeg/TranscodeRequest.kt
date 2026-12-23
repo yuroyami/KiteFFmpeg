@@ -14,6 +14,8 @@ internal class TranscodeRequest(
     val endMicros: Long,
     val metadata: Map<String, String>,
     val videoDecoding: VideoDecoding,
+    val streamIndices: List<Int>? = null,
+    val corruptData: CorruptData = CorruptData.Skip,
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
@@ -39,21 +41,58 @@ internal class TranscodeRequest(
 }
 
 /** The streams of the source that a [TranscodeRequest] picks. */
-internal class TranscodeStreams(val video: StreamInfo?, val audio: StreamInfo?, val subtitles: List<StreamInfo>) {
+internal class TranscodeStreams(
+    val video: StreamInfo?,
+    val audio: List<StreamInfo>,
+    val subtitles: List<StreamInfo>,
+    /** Named streams that are only ever copied: a cover picture, an attached font, a data track (#459). */
+    val copied: List<StreamInfo>,
+) {
     internal companion object {
         fun of(source: MediaSource, request: TranscodeRequest, inputName: String): TranscodeStreams {
-            val video = if (request.wantsVideo) {
-                source.primaryVideo
-                    ?: throw FFmpegException(FFmpegError.Internal("No video stream in $inputName (use spec = null for audio-only)"))
-            } else null
-            val audio = if (request.wantsAudio) source.primaryAudio else null
-            val subtitles = if (request.wantsSubtitles) source.streams.filter { it.type == MediaType.Subtitle } else emptyList()
+            val indices = request.streamIndices
+            val picked = if (indices == null) chosen(source, request) else named(namedStreams(source, indices, inputName), request)
+            if (request.wantsVideo && picked.video == null) {
+                val missing = if (indices == null) "No video stream in $inputName" else "streamIndices names no video stream of $inputName"
+                throw FFmpegException(FFmpegError.Internal("$missing (use spec = null for audio-only)"))
+            }
             // Subtitles count: subtitleCopy on its own, which extracts the subtitles from a film, is
             // a perfectly good output.
-            if (video == null && audio == null && subtitles.isEmpty()) {
+            if (picked.video == null && picked.audio.isEmpty() && picked.subtitles.isEmpty() && picked.copied.isEmpty()) {
                 throw FFmpegException(FFmpegError.Internal("Input has none of the requested streams"))
             }
-            return TranscodeStreams(video, audio, subtitles)
+            return picked
         }
+
+        /** The choice of a caller that names no stream: the best picture, the best sound, and every subtitle. */
+        private fun chosen(source: MediaSource, request: TranscodeRequest) = TranscodeStreams(
+            video = if (request.wantsVideo) source.primaryVideo else null,
+            audio = if (request.wantsAudio) listOfNotNull(source.primaryAudio) else emptyList(),
+            subtitles = if (request.wantsSubtitles) source.streams.filter { it.type == MediaType.Subtitle } else emptyList(),
+            copied = emptyList(),
+        )
+
+        /** The [streams] a caller named. One that no parameter says what to do with is refused, not left out. */
+        private fun named(streams: List<StreamInfo>, request: TranscodeRequest): TranscodeStreams {
+            val (covers, films) = streams.filter { it.type == MediaType.Video }.partition { it.disposition.attachedPicture }
+            val video = if (request.wantsVideo) films.firstOrNull() ?: covers.firstOrNull() else null
+            films.firstOrNull { it != video }?.let {
+                refuse(it, if (video == null) "pass spec or videoCopy" else "a transcode writes one video stream, and it is stream ${video.index}")
+            }
+            val audio = streams.filter { it.type == MediaType.Audio }
+            if (!request.wantsAudio) audio.firstOrNull()?.let { refuse(it, "pass audioSpec or audioCopy") }
+            val subtitles = streams.filter { it.type == MediaType.Subtitle }
+            if (!request.wantsSubtitles) subtitles.firstOrNull()?.let { refuse(it, "pass subtitleCopy or subtitleCodec") }
+            val handled = setOf(MediaType.Video, MediaType.Audio, MediaType.Subtitle)
+            return TranscodeStreams(video, audio, subtitles, covers.filter { it != video } + streams.filter { it.type !in handled })
+        }
+
+        private fun refuse(stream: StreamInfo, reason: String): Nothing = throw FFmpegException(
+            FFmpegError.InvalidArgument(
+                0,
+                "streamIndices names stream ${stream.index} (${stream.type.name.lowercase()}, ${stream.codec.name}), " +
+                    "but the call does not say how to write it: $reason",
+            ),
+        )
     }
 }

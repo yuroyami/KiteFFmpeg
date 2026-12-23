@@ -41,6 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `loadAsyncRuntime` and `attachAsyncRuntime` take the context that the byte sources are called in (#354).
 - `Transcoder.transcode` and `Remuxer.remux` to a path take `format` and `outputOptions` (#398). A web-ready
   MP4 is `"movflags" to "+faststart"`, and a name such as `movie.mp4.part` needs `format = "mp4"`.
+- `Transcoder.transcode` takes `streamIndices`, as `Remuxer.remux` does (#459). Each named sound track gets
+  its own encoder or copy, a named cover, font or data track is copied, and a track that is not named is left
+  out, such as an image subtitle that an MP4 cannot hold.
 
 ### Changed
 
@@ -81,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   modules (#353), which makes `kite.wasm` 70 KB smaller gzipped. FFmpeg never picked them by itself. A
   caller that names `DecoderId("mp3")` on the web now gets `DecoderNotFound`: name `mp3float`, or name
   no decoder.
+- The picture is the first stream of a transcode's output when it is copied too (#459). With `videoCopy` and an
+  `audioSpec` the sound came first.
 
 ### Fixed
 

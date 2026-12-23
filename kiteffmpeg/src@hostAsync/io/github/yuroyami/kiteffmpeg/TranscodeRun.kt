@@ -33,13 +33,15 @@ internal suspend fun transcodeHere(
                     streams.video,
                 )
             }
-            val audioSpec = request.audioSpec?.inheriting(streams.audio)
+            val audioSpecs = request.audioSpec?.let { spec ->
+                streams.audio.filter { it.audio != null }.associate { it.index to spec.inheriting(it) }
+            }.orEmpty()
 
             output.open(input.interrupt).useForRun { sink ->
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
-                TranscodeOutputs.open(sink, source, streams, request, videoSpec, audioSpec, device).use { outputs ->
+                TranscodeOutputs.open(sink, source, streams, request, videoSpec, audioSpecs, device).use { outputs ->
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
                         outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath, publish,
@@ -116,12 +118,15 @@ private class TranscodeRun(
     private val startMicros = request.startMicros
     private val endMicros = request.endMicros
     private val videoIndex = streams.video?.index
-    private val audioIndex = streams.audio?.index
 
     // Built from what each stream declares and rebuilt whenever a frame's shape differs (see ShapedGraph).
     private var videoGraph: ShapedGraph<VideoShape>? = null
     private var deviceGraph: DeviceVideoGraph? = null
-    private var audioGraph: ShapedGraph<AudioShape>? = null
+    private val audioGraphs = mutableMapOf<Int, ShapedGraph<AudioShape>>()
+
+    /** The encoded streams that gave a packet, and those of them that also gave a frame (#372). */
+    private val sent = mutableSetOf<Int>()
+    private val decoded = mutableSetOf<Int>()
 
     /**
      * The video is written at the spec's constant rate: frames are dropped or repeated against the
@@ -134,7 +139,7 @@ private class TranscodeRun(
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
 
     /** Each stream stops at its own end (#233). */
-    private val cut = CutEnd(listOfNotNull(videoIndex, audioIndex), endMicros)
+    private val cut = CutEnd(listOfNotNull(videoIndex) + streams.audio.map { it.index }, endMicros)
     private val leading = if (startMicros > 0L && outputs.videoCopy != null) LeadingPictures() else null
     private var videoFramesIn = 0
     private val copyTimes = CopyTimes(source)
@@ -150,24 +155,19 @@ private class TranscodeRun(
                 videoGraph = transcodeVideoGraph(request.videoFilter, streams.video)
             }
         }
-        if (outputs.audio != null && streams.audio != null) {
-            // Re-encoded audio always runs through a graph, which converts to what the encoder
-            // negotiated. The encoder cuts the blocks itself.
-            audioGraph = transcodeAudioGraph(request.audioFilter, streams.audio, outputs.audio)
+        // Re-encoded audio always runs through a graph, which converts to what the encoder
+        // negotiated. The encoder cuts the blocks itself.
+        streams.audio.forEach { stream ->
+            outputs.audio[stream.index]?.let { audioGraphs[stream.index] = transcodeAudioGraph(request.audioFilter, stream, it) }
         }
     }
 
     /** Reads the source once, to its end or to the end of the trim window. */
     suspend fun pump() {
         source.demux(
-            decode = listOfNotNull(
-                streams.video?.takeIf { outputs.video != null },
-                streams.audio?.takeIf { outputs.audio != null },
-            ),
-            copy = listOfNotNull(
-                streams.video?.takeIf { outputs.videoCopy != null },
-                streams.audio?.takeIf { outputs.audioCopy != null },
-            ) + streams.subtitles,
+            decode = listOfNotNull(streams.video?.takeIf { outputs.video != null }) + streams.audio.filter { it.index in outputs.audio },
+            copy = (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
+                .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
             hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
             onFrame = { received ->
                 if (device != null && streams.video != null) {
@@ -194,11 +194,11 @@ private class TranscodeRun(
         outputs.subtitleConversions.values.forEach { it.finish(contentEndMicros()) }
         deviceGraph?.flush(::encodeVideo)
         videoGraph?.flush(::encodeVideo)
-        audioGraph?.flush(::encodeAudio)
+        audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
         videoRate?.finish(::encodeVideoTick)
         if (videoRate?.placedNone == true) throw unplacedPictures()
         outputs.video?.core?.finish(videoPacket)
-        outputs.audio?.finishAtClose(audioPacket)
+        outputs.audio.values.forEach { it.finishAtClose(audioPacket) }
     }
 
     /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
@@ -210,7 +210,7 @@ private class TranscodeRun(
     override fun close() {
         deviceGraph?.close()
         videoGraph?.close()
-        audioGraph?.close()
+        audioGraphs.values.forEach { it.close() }
         videoRate?.close()
         fromFirstByte?.close()
     }
@@ -237,13 +237,14 @@ private class TranscodeRun(
                     ?: videoGraph?.feed(frame, ::encodeVideo)
                     ?: encodeVideo(frame)
             }
-            frame.info.streamIndex == audioIndex -> {
+            frame.info.streamIndex in audioGraphs -> {
                 // Cut to the sample: a block that straddles a bound keeps the part inside it. The
                 // decoded block picks the graph (see ShapedGraph.feed).
                 val decoded = frame.info
+                val index = decoded.streamIndex
                 val kept = trim.keptAudio(frame)
                 if (kept !== frame) frame.close()
-                if (kept != null) audioGraph!!.feed(kept, ::encodeAudio, shapeFrom = decoded)
+                if (kept != null) audioGraphs.getValue(index).feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
             }
             else -> frame.close()
         }
@@ -269,9 +270,9 @@ private class TranscodeRun(
         progress.tick()
     }
 
-    private fun encodeAudio(frame: Frame) {
+    private fun encodeAudio(index: Int, frame: Frame) {
         context.ensureActive()
-        outputs.audio!!.encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
+        outputs.audio.getValue(index).encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
     }
 
     /**
@@ -297,11 +298,7 @@ private class TranscodeRun(
 
     /** Hands [packet] to what copies or converts its stream, and says whether anything does. */
     private fun write(packet: PacketHandle, info: StreamInfo): Boolean {
-        val copy = when (info.index) {
-            outputs.videoCopy?.sourceIndex -> outputs.videoCopy
-            outputs.audioCopy?.sourceIndex -> outputs.audioCopy
-            else -> outputs.subtitleCopies[info.index]
-        }
+        val copy = outputs.copies[info.index]
         val conversion = outputs.subtitleConversions[info.index]
         copy?.writeCopyPacket(packet)
         conversion?.convert(packet)

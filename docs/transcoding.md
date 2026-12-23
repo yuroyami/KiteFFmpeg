@@ -59,6 +59,11 @@ suspend fun transcode(
     startMicros: Long = 0L,
     endMicros: Long = Long.MAX_VALUE,
     metadata: Map<String, String> = emptyMap(),
+    videoDecoding: VideoDecoding = VideoDecoding.Software,
+    streamIndices: List<Int>? = null,
+    corruptData: CorruptData = CorruptData.Skip,
+    format: String? = null,
+    outputOptions: Map<String, String> = emptyMap(),
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((TranscodeProgress) -> Unit)? = null,
 )
@@ -79,6 +84,11 @@ suspend fun transcode(
 | `startMicros` | `0L` | Trim start, in microseconds. |
 | `endMicros` | `Long.MAX_VALUE` | Trim end, in microseconds. The default means no upper bound. |
 | `metadata` | `emptyMap()` | Container tags written into the output header. |
+| `videoDecoding` | `Software` | `VideoDecoding.Hardware` decodes the input video on the platform's hardware decoder. See [Decode the input video in hardware](#decode-the-input-video-in-hardware). |
+| `streamIndices` | `null` | Which input streams to write. `null` writes the best video, the best sound track and every subtitle. See [Choosing the tracks](#choosing-the-tracks). |
+| `corruptData` | `Skip` | What happens to input that does not decode. See [Damaged input](#damaged-input). |
+| `format` | `null` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
+| `outputOptions` | `emptyMap()` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
 | `dispatcher` | `null` | Where the blocking work runs. `null` means `Dispatchers.IO`. |
 | `onProgress` | `null` | Progress callback, fired periodically during the run, in the caller's own coroutine context. |
 
@@ -342,6 +352,43 @@ Transcoder.transcode(
 ```
 
 When `spec` is null, `onProgress` reports `framesEncoded = 0` and counts the audio timeline instead.
+
+## Choosing the tracks
+
+Without `streamIndices` a transcode writes one video, one sound track and every subtitle. The rest is left out: a second language, a second camera, a cover picture, and the fonts attached to a Matroska file. To choose, pass the index of each input stream that you want:
+
+```kotlin
+val tracks = MediaSource.probe("film.mkv").streams
+val picture = tracks.first { it.type == MediaType.Video }
+val sound = tracks.filter { it.type == MediaType.Audio && it.language in setOf("eng", "fre") }
+
+Transcoder.transcode(
+    input = "film.mkv",
+    output = "film.mp4",
+    spec = videoSpec,
+    audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
+    streamIndices = (listOf(picture) + sound).map { it.index },
+)
+```
+
+- Each named sound track gets its own encoder with the same `audioSpec`, or its own copy with `audioCopy`.
+- A cover picture, an attachment or a data track that you name is copied.
+- The video is the first stream of the output, whatever the order of the list.
+- A list that names a subtitle needs `subtitleCopy` or `subtitleCodec`, and a list that names sound needs `audioSpec` or `audioCopy`. A stream that nothing says how to write, a second video, or an index the input does not have fails with an `FFmpegException` before any output exists.
+
+This is also how you leave out one track. An image subtitle cannot become `mov_text`, so name the other streams. And an `.srt` holds one language, so name that one.
+
+## Damaged input
+
+A download that stopped or a card with bad sectors gives packets that do not decode. By default the transcode leaves them out and goes on, as FFmpeg's command line does. `TranscodeProgress.corruptDataSkipped` counts them, and the last report holds the number of the whole transcode:
+
+```kotlin
+var skipped = 0L
+Transcoder.transcode(input, output, spec = videoSpec, onProgress = { skipped = it.corruptDataSkipped })
+if (skipped > 0) println("$skipped damaged pieces of $input are missing from the copy")
+```
+
+Pass `corruptData = CorruptData.Fail` to stop at the first damage with `FFmpegError.InvalidData`. With either value, a transcode fails with that error when nothing at all decodes from a stream it encodes. A stream that is copied is not decoded, so damage inside it is copied too.
 
 ## Filters
 

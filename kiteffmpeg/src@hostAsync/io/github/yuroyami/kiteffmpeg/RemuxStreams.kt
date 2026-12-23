@@ -5,7 +5,7 @@ internal class RemuxStreams(val copied: List<StreamInfo>, val leftOut: List<Left
     internal companion object {
         /** The streams that [indices] name, or every stream that [output] can hold when it is null (#331). */
         fun of(source: MediaSource, indices: List<Int>?, output: OutputEnd, inputName: String): RemuxStreams {
-            val wanted = if (indices == null) everyStream(source) else named(source, indices, inputName)
+            val wanted = if (indices == null) everyStream(source) else namedStreams(source, indices, inputName)
             if (wanted.isEmpty()) throw FFmpegException(FFmpegError.Internal("Nothing to remux from $inputName"))
             val trial = HeaderTrial.of(source, output) ?: return RemuxStreams(wanted, emptyList())
             val refusal = trial.refusal(wanted) ?: return RemuxStreams(wanted, emptyList())
@@ -21,25 +21,6 @@ internal class RemuxStreams(val copied: List<StreamInfo>, val leftOut: List<Left
         private fun everyStream(source: MediaSource): List<StreamInfo> = source.streams.filter { stream ->
             stream.type != MediaType.Unknown &&
                 !(source.chapters.isNotEmpty() && source.withStream(stream) { it.isChapterText })
-        }
-
-        private fun named(source: MediaSource, indices: List<Int>, inputName: String): List<StreamInfo> {
-            val streams = indices.map { wanted ->
-                source.streams.firstOrNull { it.index == wanted }
-                    ?: throw FFmpegException(FFmpegError.Internal("No stream with index $wanted in $inputName"))
-            }
-            // Validated BEFORE the sink exists: the demuxer refuses a duplicated index too, but only
-            // after the output has a stream for every entry, so a caller who asked for the same
-            // stream twice got a half built container and then the refusal.
-            if (indices.distinct().size != indices.size) {
-                throw FFmpegException(
-                    FFmpegError.InvalidArgument(
-                        0,
-                        "the same stream index was asked for more than once: " + indices.sorted().joinToString(),
-                    ),
-                )
-            }
-            return streams
         }
 
         /**
@@ -75,6 +56,26 @@ internal class RemuxStreams(val copied: List<StreamInfo>, val leftOut: List<Left
 
         private val ORDER = listOf(MediaType.Audio, MediaType.Video, MediaType.Subtitle)
     }
+}
+
+/** The streams of [source] that [indices] name, in that order. An index that is not there, or is there twice, is refused. */
+internal fun namedStreams(source: MediaSource, indices: List<Int>, inputName: String): List<StreamInfo> {
+    val streams = indices.map { wanted ->
+        source.streams.firstOrNull { it.index == wanted }
+            ?: throw FFmpegException(FFmpegError.Internal("No stream with index $wanted in $inputName"))
+    }
+    // Validated BEFORE the sink exists: the demuxer refuses a duplicated index too, but only
+    // after the output has a stream for every entry, so a caller who asked for the same
+    // stream twice got a half built container and then the refusal.
+    if (indices.distinct().size != indices.size) {
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(
+                0,
+                "the same stream index was asked for more than once: " + indices.sorted().joinToString(),
+            ),
+        )
+    }
+    return streams
 }
 
 /**
