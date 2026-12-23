@@ -270,6 +270,9 @@ public actual class MediaSource internal constructor(
      */
     private var readerActive = false
 
+    /** Whether a decode flow is collecting, which refuses [close] as on the other backends (#448). */
+    private var demuxing = false
+
     internal fun beginPacketReader() {
         check(!readerActive) {
             "This MediaSource already has an open packet reader. A container has one demux cursor, " +
@@ -406,6 +409,7 @@ public actual class MediaSource internal constructor(
             // their cleanup, so a throw there leaked every codec context just built.
             streams.forEach { decoders[it.index] = openDecoder(it, corruptData = corruptData) }
             val live = openPacketReader(streams).also { reader = it }
+            demuxing = true
             while (true) {
                 busySince = letEventsRun(busySince)
                 val packet = live.read()
@@ -442,6 +446,8 @@ public actual class MediaSource internal constructor(
                 countSkipped()
             }
         } finally {
+            // Only the flow that got the reader, so a second flow that was refused changes nothing.
+            if (reader != null) demuxing = false
             // Read the decoders' counts BEFORE closing them: closed decoders answer nothing, and
             // this total is the only record that the decode was short.
             countSkipped()
@@ -733,7 +739,12 @@ public actual class MediaSource internal constructor(
         releases = releases + release
     }
 
-    actual override fun close(): Unit = closeUsing { m, slot -> ffkmp_fmt_close_input_io(m, slot) }
+    actual override fun close() {
+        check(!demuxing) {
+            "Cannot close MediaSource while a decode flow is collecting. Cancel or finish collection first."
+        }
+        closeUsing { m, slot -> ffkmp_fmt_close_input_io(m, slot) }
+    }
 
     /** [close] with FFmpeg's close call given by the caller, which an asynchronous runtime waits for. */
     internal inline fun closeUsing(closeInput: (JsAny, Int) -> Unit) {

@@ -309,13 +309,15 @@ abstract class DecodeContract : BackendContract() {
     fun aCollectingDecodeFlowStillRefusesTheClose() = contract {
         val bytes = FixtureBytes()
         val source = open(bytes)
+        // Not always 0: a page's main thread reads the whole source in the open and closes it there.
+        val before = bytes.closes
         var refused: Throwable? = null
         source.decodedFrames(assertNotNull(source.primaryVideo)).collect { frame ->
             frame.close()
             if (refused == null) refused = runCatching { source.close() }.exceptionOrNull()
         }
         assertIs<IllegalStateException>(refused)
-        assertEquals(0, bytes.closes, "a refused close frees nothing")
+        assertEquals(before, bytes.closes, "a refused close frees nothing")
         source.close()
         assertEquals(1, bytes.closes)
     }
