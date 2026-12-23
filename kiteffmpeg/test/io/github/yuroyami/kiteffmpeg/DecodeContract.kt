@@ -116,6 +116,24 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** AVI stores no presentation time, so each time here is one that the decoder worked out (#335). */
+    @Test
+    fun picturesOfAnAviFileHaveTheirTimes() = contract {
+        open(FixtureBytes(AviContractMedia.bytes)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            val times = source.openDecoder(video, threadCount = 1).use { decoder ->
+                source.openPacketReader(listOf(video)).use { reader -> decoder.decodePictures(reader).map { it.first } }
+            }
+            assertEquals(AVI_PTS_MICROS, times)
+            for (target in listOf(400_000L, 800_000L)) {
+                source.extractFrame(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
+                source.openFrameExtractor().use { extractor ->
+                    extractor.extract(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
+                }
+            }
+        }
+    }
+
     @Test
     fun aSeekLandsOnTheSameKeyframe() = contract {
         open().use { source ->
@@ -581,6 +599,8 @@ abstract class DecodeContract : BackendContract() {
         const val AUDIO_EXTRADATA_SHA256 = "b3108813350006ef07740046fab14af9c374938867d16db02fe1a8baa5e72f10"
         const val PACKETS_SHA256 = "c4ba757270c2a785578e709ef5813a2de23485411ddd7e243b493fc4bf907133"
         const val VIDEO_PLANES_SHA256 = "65d95e3095654c561603a29702e1f8845f8c1c12dd89ccd49d707995c7882621"
+        /** The last two pictures leave after the end, and nothing gives them a time. ffprobe says the same. */
+        val AVI_PTS_MICROS: List<Long?> = List(22) { (it + 2) * 40_000L } + listOf(null, null)
         val VIDEO_PTS_MICROS: List<Long?> = listOf(
             0L, 33_333L, 66_667L, 100_000L, 133_333L, 166_667L, 200_000L, 233_333L,
             266_667L, 300_000L, 333_333L, 366_667L, 400_000L, 433_333L, 466_667L,

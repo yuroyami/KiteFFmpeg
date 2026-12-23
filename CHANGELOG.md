@@ -431,6 +431,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `AsyncMediaSource`, and `openFrameExtractor` on every platform, skipped damage under `CorruptData.Fail` and
   counted none of it. `AsyncMediaSource.resetCorruptDataSkipped` during a flow also stays in effect: the flow
   used to write the old count back at its next packet.
+- Decoded AVI pictures have their times on the web, as on the other platforms (#335). AVI stores no
+  presentation time, and the web did not take the one that FFmpeg works out. So `extractFrame` on an AVI file
+  with B-frames answered the keyframe before its target. MPEG-4 Part 2 pictures with B-frames need a parser that
+  the web build does not have yet.
 
 ## [0.8.0] - 2026-12-18
 

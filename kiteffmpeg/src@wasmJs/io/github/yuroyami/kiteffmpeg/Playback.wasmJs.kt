@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_seek_file
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_use_best_effort_ts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_clone
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_data
@@ -407,6 +408,8 @@ public actual class StreamDecoder internal constructor(
             noteCorruptData { damagedData(webAvError(m, rc, "decoding")) }
         }
         if (ffkmp_frame_is_damaged(m, frame) != 0) noteCorruptData { damagedFrame(stream.index) }
+        // A file with no presentation times, such as AVI, has the time of a frame only here (#335).
+        ffkmp_frame_use_best_effort_ts(m, frame)
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.
         val owned = allocated(io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame), "a decoded frame")

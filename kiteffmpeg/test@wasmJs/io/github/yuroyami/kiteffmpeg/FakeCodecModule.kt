@@ -328,6 +328,7 @@ internal fun fakeDecodeCodecModule(): JsAny = installFakeDecodeSurface(fakePacke
         const repaired = new Set();
         let lastRepaired = false;
         m._ffkmp_frame_is_damaged = () => lastRepaired ? 1 : 0;
+        m._ffkmp_frame_use_best_effort_ts = () => {};
 
         m._ffkmp_averror_eagain = () => EAGAIN;
         m._ffkmp_avseek_flag_backward = () => 1;
