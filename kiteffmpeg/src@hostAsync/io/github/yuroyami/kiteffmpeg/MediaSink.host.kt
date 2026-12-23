@@ -725,10 +725,20 @@ public actual class MediaSink internal constructor(
             return MediaSink(muxer, path)
         }
 
+        /**
+         * The time between the clock of an MPEG-TS and its decode times, which a receiver needs to get a
+         * picture before it shows it (#413). FFmpeg's command line sets the same 0.7 s for its outputs, and
+         * without it the muxer takes none and gives every sound frame a TS packet of its own.
+         */
+        private const val TS_DELAY_MICROS = "700000"
+
         /** Sets [options] once [check] accepted them. A refusal frees the container. */
         private inline fun MuxerBackend.configure(options: Map<String, String>, check: () -> Unit = {}) {
             try {
                 check()
+                if (name == "mpegts" && "max_delay" !in options) {
+                    check0(setOption("max_delay", TS_DELAY_MICROS), "av_opt_set (muxer option 'max_delay')")
+                }
                 options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set (muxer option '$key')") }
             } catch (failure: Throwable) {
                 free()

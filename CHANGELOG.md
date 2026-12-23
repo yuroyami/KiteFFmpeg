@@ -133,6 +133,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An MPEG-TS output leaves 0.7 s between its clock and its decode times, as the `ffmpeg` command does (#413).
+  A receiver that plays by the clock was late for every picture, and sound alone took twice the
+  bytes. The first time in such a file is 1.4 s in place of 0; `MediaSource.startTimeMicros` states it.
 - FLAC and Vorbis sound that is copied from Matroska or WebM keeps each packet where the one before it ended
   (#433). The packets overlapped or left gaps of up to 80 samples in an MP4.
 - Sound that is encoded again from Matroska, WebM, FLV or MPEG-TS keeps every packet at its full length

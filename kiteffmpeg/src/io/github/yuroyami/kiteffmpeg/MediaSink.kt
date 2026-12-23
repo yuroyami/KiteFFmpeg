@@ -122,6 +122,9 @@ public expect class MediaSink : AutoCloseable {
         /**
          * Open a sink writing to [path].
          *
+         * An MPEG-TS leaves 0.7 s between its clock and its decode times, so a receiver has each picture in
+         * time. The option `max_delay` sets another delay, in microseconds.
+         *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). Null infers the
          *               format from the [path] extension.
          * @param options muxer private options applied before the header is written, such as
