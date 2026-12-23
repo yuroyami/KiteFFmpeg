@@ -490,6 +490,14 @@ internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, optio
     throw FFmpegException(FFmpegError.InvalidArgument(0, reason))
 }
 
+/** [options] without what moves data inside the finished file, for a trial that ends with the header. */
+internal fun withoutSecondPass(options: Map<String, String>): Map<String, String> {
+    val flags = MOVFLAG.replace(options["movflags"] ?: return options - CUES_TO_FRONT) { flag ->
+        if (flag.groupValues[2] in SECOND_PASS_MOVFLAGS) "" else flag.value
+    }
+    return options - CUES_TO_FRONT - "movflags" + if (flags.isEmpty()) emptyMap() else mapOf("movflags" to flags)
+}
+
 /** The option of [options] that moves data inside the finished file, as a refusal names it, or null. */
 private fun secondPassOption(options: Map<String, String>): String? {
     val asked = MOVFLAG.findAll(options["movflags"].orEmpty())

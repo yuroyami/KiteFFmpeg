@@ -126,7 +126,7 @@ private class HeaderTrial(
             }
             try {
                 if (muxer.opensItsFiles) return null
-                return HeaderTrial(source, muxer.name, output.options, output.sink?.seekable ?: true)
+                return HeaderTrial(source, muxer.name, withoutSecondPass(output.options), output.sink?.seekable ?: true)
             } finally {
                 muxer.free()
             }

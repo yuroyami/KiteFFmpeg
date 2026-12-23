@@ -209,6 +209,20 @@ Transcoder.transcode(
 !!! tip "Progress for a lossless remux"
     `Remuxer.remux(...)` takes its own `onProgress: ((packetsWritten: Long) -> Unit)?` callback that reports the running packet count instead of a `TranscodeProgress`.
 
+## Make an MP4 that plays while it downloads
+
+An MP4 has its index at the end, so a browser waits for the whole file. `faststart` moves the index to the front once the file is complete:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.Remuxer
+
+Remuxer.remux("camera.mov", "web.mp4", outputOptions = mapOf("movflags" to "+faststart"))
+```
+
+`Transcoder.transcode` takes the same `outputOptions`. The move reads the finished file again, so it needs an output path. For a `MediaByteSink`, write a fragmented MP4 with `"movflags" to "frag_keyframe+empty_moov"` instead.
+
+To write to a temporary name and rename the file when it is ready, name the container: `Remuxer.remux(input, "web.mp4.part", format = "mp4")`.
+
 ## See also
 
 - [Transcoding](transcoding.md): the full `Transcoder.transcode(...)` surface, hardware encoders, trim, progress.

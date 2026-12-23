@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the event loop, and it ends early when the next packet would wait for the byte source.
 - Web: `KiteFFmpegWeb.dispatcher` is the dispatcher for coroutines in a Web Worker, and
   `loadAsyncRuntime` and `attachAsyncRuntime` take the context that the byte sources are called in (#354).
+- `Transcoder.transcode` and `Remuxer.remux` to a path take `format` and `outputOptions` (#398). A web-ready
+  MP4 is `"movflags" to "+faststart"`, and a name such as `movie.mp4.part` needs `format = "mp4"`.
 
 ### Changed
 

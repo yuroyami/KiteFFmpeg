@@ -30,7 +30,7 @@ public actual object Transcoder {
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
-        inputAt(input, emptyMap()), outputAt(output),
+        inputAt(input, emptyMap()), outputAt(output, format, outputOptions),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding,
@@ -103,7 +103,7 @@ public actual object Transcoder {
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
-        inputAt(input, inputOptions), outputAt(output),
+        inputAt(input, inputOptions), outputAt(output, format, outputOptions),
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding,

@@ -24,6 +24,8 @@ suspend fun remux(
     endMicros: Long = Long.MAX_VALUE,
     metadata: Map<String, String> = emptyMap(),
     onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+    format: String? = null,
+    outputOptions: Map<String, String> = emptyMap(),
     dispatcher: CoroutineDispatcher? = null,
     onProgress: ((packetsWritten: Long) -> Unit)? = null,
 ): Unit
@@ -34,19 +36,21 @@ Two more overloads exist. One adds `inputOptions`, the pre-open options for the 
 | Parameter | Purpose |
 |---|---|
 | `input` | Path to the source media file. |
-| `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`). |
+| `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`), unless `format` names it. |
 | `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
 | `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. |
 | `endMicros` | End of the copied range, in microseconds. Defaults to no upper bound. |
 | `metadata` | Container-level metadata to set on the output, for example `mapOf("title" to "Episode 1")`. |
 | `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |
+| `format` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
+| `outputOptions` | Muxer options, such as `"movflags" to "+faststart"` for an MP4 that plays while it downloads. |
 | `dispatcher` | Where the copy loop runs. `null` runs it on `Dispatchers.IO`, so a call from the main thread does not block it. |
 | `onProgress` | Optional callback invoked with the running count of packets written. |
 
 `remux` is a `suspend` function, so call it from a coroutine. It uses constant memory regardless of how long the input runs, because it streams packets one at a time rather than buffering the file.
 
 !!! note
-    The output container is chosen entirely from the output path's extension. To rewrite an mp4 as a Matroska file, write to `output.mkv`. To repackage into a QuickTime movie, write to `output.mov`.
+    The output container is chosen from the output path's extension, unless you pass `format`. To rewrite an mp4 as a Matroska file, write to `output.mkv`. To repackage into a QuickTime movie, write to `output.mov`.
 
 ## When to remux versus transcode
 
