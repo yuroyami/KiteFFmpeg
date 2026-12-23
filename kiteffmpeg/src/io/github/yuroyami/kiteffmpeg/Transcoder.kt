@@ -210,6 +210,10 @@ public expect object Transcoder {
      *                       open fails the call with [FFmpegError.Unsupported], and no other decoder
      *                       is tried. Null tries the devices of the system. The encoder has
      *                       [VideoEncoderSpec.hardwareDevice].
+     * @param orientation which picture [videoFilter] sees when the source is turned, as a portrait clip
+     *                    of a phone is. [Orientation.Upright] turns the picture first, as the `ffmpeg`
+     *                    command does, also when there is no filter. The default filters the picture as
+     *                    it is stored. A copied video always keeps the turn of its source.
      * @param streamIndices the input streams to write, by [StreamInfo.index], as in
      *                      [Remuxer.remux]. Null writes the video that [MediaSource.primaryVideo]
      *                      picks, the one sound track that [MediaSource.primaryAudio] picks, and
@@ -293,6 +297,7 @@ public expect object Transcoder {
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
         threadCount: Int = 0,
+        orientation: Orientation = Orientation.Stored,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -374,6 +379,7 @@ public expect object Transcoder {
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
         threadCount: Int = 0,
+        orientation: Orientation = Orientation.Stored,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -461,6 +467,7 @@ public expect object Transcoder {
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
         threadCount: Int = 0,
+        orientation: Orientation = Orientation.Stored,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )

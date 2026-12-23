@@ -21,6 +21,7 @@ internal class TranscodeRequest(
     val keepCover: Boolean = true,
     val hardwareDevice: String? = null,
     val threadCount: Int = 0,
+    val orientation: Orientation = Orientation.Stored,
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy

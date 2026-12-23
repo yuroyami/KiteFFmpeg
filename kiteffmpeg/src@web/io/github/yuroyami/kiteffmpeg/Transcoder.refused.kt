@@ -27,6 +27,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
@@ -95,6 +96,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
@@ -164,6 +166,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")

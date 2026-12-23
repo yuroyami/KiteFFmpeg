@@ -32,6 +32,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -39,6 +40,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+            orientation,
         ),
         dispatcher, onProgress,
     )
@@ -110,6 +112,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -117,6 +120,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+            orientation,
         ),
         dispatcher, onProgress,
     )
@@ -189,6 +193,7 @@ public actual object Transcoder {
         keepCover: Boolean,
         hardwareDevice: String?,
         threadCount: Int,
+        orientation: Orientation,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -196,6 +201,7 @@ public actual object Transcoder {
         TranscodeRequest(
             spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
             startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount,
+            orientation,
         ),
         dispatcher, onProgress,
     )
