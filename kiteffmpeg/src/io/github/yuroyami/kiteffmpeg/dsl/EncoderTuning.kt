@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg.dsl
 
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.EncoderId
+import io.github.yuroyami.kiteffmpeg.FFmpegOption
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 
 /**
@@ -53,8 +54,12 @@ public class VideoEncoderTuning(
      * @throws IllegalArgumentException when [compile] refuses a setting, or when the spec's options hold
      *   the same key.
      */
-    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec {
-        val compiled = compile(spec.encoder)
+    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec =
+        applyTo(spec, spec.encoder?.let(::optionsInThisBuild))
+
+    /** [applyTo] against the encoder options [known], or against no FFmpeg when they are null. */
+    internal fun applyTo(spec: VideoEncoderSpec, known: List<FFmpegOption>?): VideoEncoderSpec {
+        val compiled = compileTuning(this, spec.encoder, known)
         val collision = compiled.keys.firstOrNull { spec.options.containsKey(it) }
         require(collision == null) {
             "the typed knob '$collision' collides with the same key in the spec's options map; " +

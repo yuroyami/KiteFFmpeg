@@ -87,6 +87,8 @@ macos() { run env KITECODEC_CONTRACT_TRANSCRIPT="$GATE_ROOT/build/contract-trans
     KOTLIN_CLI_NO_WELCOME_BANNER=1 ./kotlin test -m kiteffmpeg -p macosArm64; }
 # The JVM tests include the JNI boundary harness.
 jvm() { kotlin test -m kiteffmpeg -p jvm; }
+# The Android unit tests, which need no phone (#323).
+android() { kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android; }
 jni() {
     # The JVM and macOS codec-contract transcripts must agree byte for byte. The macos and jvm steps write them.
     kotlin do compareCodecContract
@@ -99,7 +101,7 @@ linux() { run ./scripts/linux-tests.sh; }
 
 STEPS=(base)
 if [ "$TIER" = tier2 ]; then
-    STEPS=(base ratchets cinterop_boundary build_logic c_sanitizers macos jvm jni e2e linux)
+    STEPS=(base ratchets cinterop_boundary build_logic c_sanitizers macos jvm android jni e2e linux)
 fi
 FROM="${FROM:-${STEPS[0]}}"
 case " ${STEPS[*]} " in

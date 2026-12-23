@@ -16,7 +16,8 @@ import kotlin.test.assertTrue
 /**
  * Every compilation golden of the typed DSLs in one host suite. These pin EXACT strings,
  * including escaping and ordering, because compilation is a pure function and its output is the
- * thing a bug report carries.
+ * thing a bug report carries. No test here asks an FFmpeg, so the suite also runs where none loads,
+ * such as the unit tests of Android. EncoderTuningContractTest asks the FFmpeg of each backend.
  */
 class KdGoldensTest {
 
@@ -195,7 +196,7 @@ class KdGoldensTest {
         val tuned = VideoEncoderTuning(
             preset = EncoderPreset.VeryFast,
             rateControl = RateControl.ConstantQuality(23),
-        ).applyTo(videoSpec())
+        ).applyTo(videoSpec(), known = null)
         assertEquals("23", tuned.options["crf"])
         assertEquals("veryfast", tuned.options["preset"])
         assertEquals(0L, tuned.bitrateBps)
@@ -205,7 +206,7 @@ class KdGoldensTest {
     fun constantBitrateShapesTheCappedPipeAndAsksX264ToHoldIt() {
         val tuned = VideoEncoderTuning(
             rateControl = RateControl.ConstantBitrate(4_000_000),
-        ).applyTo(videoSpec())
+        ).applyTo(videoSpec(), known = null)
         assertEquals("4000000", tuned.options["maxrate"])
         assertEquals("4000000", tuned.options["minrate"])
         assertEquals("2000000", tuned.options["bufsize"])
@@ -225,7 +226,7 @@ class KdGoldensTest {
             EncoderId.Png to VideoEncoderTuning(rateControl = RateControl.ConstantQuality(23)),
             EncoderId.H264Nvenc to VideoEncoderTuning(rateControl = RateControl.ConstantQuality(0)),
         )) {
-            val refused = assertFailsWith<IllegalArgumentException>("$encoder") { tuning.applyTo(videoSpec(encoder = encoder)) }
+            val refused = assertFailsWith<IllegalArgumentException>("$encoder") { tuning.applyTo(videoSpec(encoder = encoder), known = null) }
             assertTrue(encoder.name in refused.message.orEmpty(), refused.message)
         }
     }
@@ -264,7 +265,7 @@ class KdGoldensTest {
     fun profileIsGenericAndPassesForAnyEncoder() {
         // The one knob here that is an AVCodecContext field rather than an x264 option.
         val tuned = VideoEncoderTuning(profile = "main")
-            .applyTo(videoSpec(encoder = EncoderId.H264VideoToolbox))
+            .applyTo(videoSpec(encoder = EncoderId.H264VideoToolbox), known = null)
         assertEquals("main", tuned.options["profile"])
     }
 
@@ -282,7 +283,7 @@ class KdGoldensTest {
     fun aTypedKnobCollidingWithTheEscapeHatchRefuses() {
         assertFailsWith<IllegalArgumentException> {
             VideoEncoderTuning(rateControl = RateControl.ConstantQuality(20))
-                .applyTo(videoSpec(options = mapOf("crf" to "18")))
+                .applyTo(videoSpec(options = mapOf("crf" to "18")), known = null)
         }
         assertFailsWith<IllegalArgumentException> {
             AudioEncoderTuning(profile = "aac_low")

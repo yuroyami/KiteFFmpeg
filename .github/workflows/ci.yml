@@ -860,6 +860,13 @@ jobs:
           bash .github/scripts/retry-on-429.sh ./kotlin do buildFFmpegFor${{ matrix.task }}
       - name: Compile kiteffmpeg klib (${{ matrix.platform }})
         run: bash .github/scripts/retry-on-429.sh ./kotlin build -m kiteffmpeg -p ${{ matrix.platform }}
+      # The choice of a phone's encoder, the common tests on the Android variant and the pass and fail
+      # rules of the device check app, which this also compiles. They run on the JVM and need no phone.
+      - name: Android unit tests
+        if: matrix.abi == 'arm64'
+        run: |
+          ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
+          bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
