@@ -97,6 +97,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_has_alpha
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_start_time
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.js.JsAny
 import kotlin.time.TimeSource
@@ -367,6 +368,11 @@ public actual class MediaSource internal constructor(
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
 
+    public actual fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame> = decodeStreams(listOf(stream), decode)
+
+    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> =
+        decodeStreams(streams, decode.threadCount)
+
     public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
         requireThreadCount(threadCount)
         // Refused before any decoder exists. A duplicate index opened a second decoder over the
@@ -465,7 +471,10 @@ public actual class MediaSource internal constructor(
         }
     }
 
-    public actual suspend fun seekMicros(micros: Long) {
+    @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
+
+    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?) {
         if (streams.isEmpty()) throw FFmpegException(FFmpegError.InvalidArgument(0, "cannot seek media with no streams"))
         // Every stream selected, as the other platforms seek the source: the seek checks that it
         // landed on a video keyframe in time, which it cannot with the video turned off, and the
@@ -474,8 +483,18 @@ public actual class MediaSource internal constructor(
         cursor.sought(micros)
     }
 
+    @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame =
+        extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions(), null)
+
     @OptIn(KiteFFmpegLowLevelApi::class)
-    public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame {
+    public actual suspend fun extractFrame(
+        atMicros: Long,
+        stream: StreamInfo?,
+        pick: FramePick,
+        decode: DecodeOptions,
+        dispatcher: CoroutineDispatcher?,
+    ): Frame {
         val target = stream ?: primaryVideo
             ?: throw noPictureStream()
         // Back off to a safe earlier point and decode forward. A seek lands on a keyframe at or

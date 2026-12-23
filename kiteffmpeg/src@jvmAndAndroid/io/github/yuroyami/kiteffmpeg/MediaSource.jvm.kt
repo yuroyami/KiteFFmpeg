@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -215,6 +216,11 @@ public actual class MediaSource internal constructor(
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
 
+    public actual fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame> = decodeStreams(listOf(stream), decode)
+
+    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> =
+        decodeStreams(streams, decode.threadCount)
+
     public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
         requireThreadCount(threadCount)
         // A clone a cancelled collector cannot receive is closed by handOver (#199).
@@ -414,8 +420,12 @@ public actual class MediaSource internal constructor(
         }
     }
 
+    @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
-    public actual suspend fun seekMicros(micros: Long) {
+    public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
+
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?) {
         val rc = seekResult(micros)
         if (rc < 0) throw demuxFailure(rc)
     }
@@ -482,8 +492,19 @@ public actual class MediaSource internal constructor(
     internal var extractWalk: Int = 0
         private set
 
+    @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
-    public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame {
+    public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame =
+        extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions(), null)
+
+    @Throws(FFmpegException::class, CancellationException::class)
+    public actual suspend fun extractFrame(
+        atMicros: Long,
+        stream: StreamInfo?,
+        pick: FramePick,
+        decode: DecodeOptions,
+        dispatcher: CoroutineDispatcher?,
+    ): Frame {
         val target = stream ?: primaryVideo
             ?: throw noPictureStream()
         val seek = seekResult((atMicros - decodeSeekBackoffMicros(streams, target)).coerceAtLeast(0L))

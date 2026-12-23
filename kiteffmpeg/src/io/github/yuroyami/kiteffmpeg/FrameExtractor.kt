@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -72,28 +73,37 @@ public class FrameExtractor internal constructor(
     private val skips = stream.type == MediaType.Video
 
     /**
-     * The first frame of [stream] whose time reaches [atMicros], as [MediaSource.extractFrame]
-     * answers it.
+     * The frame of [stream] that [pick] says for the time [atMicros], as [MediaSource.extractFrame]
+     * answers it. A strip of thumbnails wants [FramePick.Shown], and a preview that follows a finger on
+     * a seek bar wants [FramePick.Keyframe].
      *
      * A target up to two seconds ahead of the last frame this extractor answered is reached by
-     * decoding on, without a seek. Any other target seeks to the keyframe before it. On the way to
-     * a target, the decoder skips the video frames that no other frame predicts from and that show
-     * before the target, so it decodes fewer frames than [MediaSource.extractFrame] does.
+     * decoding on, without a seek. Any other target seeks to the keyframe before it, and so does every
+     * [FramePick.Keyframe]. On the way to a target, the decoder skips the video frames that no other
+     * frame predicts from and that cannot be the answer.
      *
-     * One call at a time: a second call waits for the first.
+     * One call at a time: a second call waits for the first. The blocking work runs on [dispatcher],
+     * and a cancel reaches it, as in [MediaSource.extractFrame]. The extractor stays usable after a cancel.
      *
      * Damaged data on the way is skipped and counted in [MediaSource.corruptDataSkipped], or refused, as
      * [MediaSource.corruptData] said when this extractor was opened.
      *
      * @param atMicros where to read, relative to the start of the content
+     * @param pick which picture answers the time
+     * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, and on the web on
+     *   the dispatcher of the caller
      * @return an owned frame: hold it as long as you like, then close it
      * @throws FFmpegException when the seek or the decode fails, or with [FFmpegError.EndOfFile]
-     *   when [atMicros] is after the last picture. A stream that cannot seek by time goes back to its first byte, as
+     *   when [pick] is [FramePick.AtOrAfter] and [atMicros] is after the last picture. A stream that cannot seek by time goes back to its first byte, as
      *   [MediaSource.extractFrame] does, and one that cannot go back either fails with
      *   [FFmpegError.Unsupported].
      */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun extract(atMicros: Long): Frame {
+    public suspend fun extract(
+        atMicros: Long,
+        pick: FramePick = FramePick.AtOrAfter,
+        dispatcher: CoroutineDispatcher? = null,
+    ): Frame {
         val context = currentCoroutineContext()
         return turn.withLock {
             var busySince = TimeSource.Monotonic.markNow()
@@ -117,6 +127,10 @@ public class FrameExtractor internal constructor(
             found
         }
     }
+
+    @Deprecated("Kept for callers compiled before pick and dispatcher existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun extract(atMicros: Long): Frame = extract(atMicros, FramePick.AtOrAfter, null)
 
     /** Runs one step of the walk, and adds the damage that it met to the count of [source]. */
     private inline fun counted(step: () -> Frame?): Frame? = try {
@@ -232,7 +246,8 @@ public class FrameExtractor internal constructor(
 }
 
 /**
- * Opens a [FrameExtractor] for [stream], by default the primary video stream.
+ * Opens a [FrameExtractor] for [stream], by default the primary video stream, that decodes as [decode]
+ * says, for example in hardware.
  *
  * @throws FFmpegException with [FFmpegError.StreamNotFound] when the source has no video stream, and
  *   when the decoder cannot open
@@ -240,7 +255,7 @@ public class FrameExtractor internal constructor(
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 @Throws(FFmpegException::class)
-public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtractor {
+public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): FrameExtractor {
     val target = stream ?: primaryVideo
         ?: throw noPictureStream()
     val reader = openPacketReader(listOf(target))
@@ -251,3 +266,7 @@ public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtr
         throw failure
     }
 }
+
+@Deprecated("Kept for callers compiled before decode existed.", level = DeprecationLevel.HIDDEN)
+@Throws(FFmpegException::class)
+public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtractor = openFrameExtractor(stream, DecodeOptions())

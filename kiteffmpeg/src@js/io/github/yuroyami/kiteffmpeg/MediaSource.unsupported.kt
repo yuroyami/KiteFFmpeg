@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 
 public actual class MediaSource private constructor() : AutoCloseable {
@@ -50,10 +51,28 @@ public actual class MediaSource private constructor() : AutoCloseable {
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
 
-    public actual suspend fun seekMicros(micros: Long): Unit =
+    public actual fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame> = decodeStreams(listOf(stream), decode)
+
+    public actual fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame> =
+        placeholderBackendUnavailable("Decoding media streams")
+
+    @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
+    public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
+
+    public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?): Unit =
         placeholderBackendUnavailable("Seeking media")
 
+    @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame =
+        extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions(), null)
+
+    public actual suspend fun extractFrame(
+        atMicros: Long,
+        stream: StreamInfo?,
+        pick: FramePick,
+        decode: DecodeOptions,
+        dispatcher: CoroutineDispatcher?,
+    ): Frame =
         placeholderBackendUnavailable("Extracting a media frame")
 
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader =

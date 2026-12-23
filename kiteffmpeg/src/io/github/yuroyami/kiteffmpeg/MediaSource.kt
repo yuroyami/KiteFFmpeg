@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -219,6 +220,9 @@ public expect class MediaSource : AutoCloseable {
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodedFrames(stream: StreamInfo): Flow<Frame>
 
+    /** The frames of [stream] as the other [decodedFrames] gives them, decoded as [decode] says, for example in hardware. */
+    public fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<Frame>
+
     /**
      * Decode several streams in one demuxer pass, emitting frames interleaved in container order
      * and tagged by [FrameInfo.streamIndex]. This is the only correct way to transcode video and
@@ -238,6 +242,9 @@ public expect class MediaSource : AutoCloseable {
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodeStreams(streams: List<StreamInfo>): Flow<Frame>
 
+    /** The frames of [streams] as the other [decodeStreams] gives them, decoded as [decode] says, for example in hardware. */
+    public fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<Frame>
+
     /**
      * Seek the demuxer to [micros], measured from the start of the content. Lands on the keyframe
      * at or before that point, so the next decode flow resumes from there. Not allowed while a
@@ -256,29 +263,61 @@ public expect class MediaSource : AutoCloseable {
      * A keyframe is as close as a seek gets. Decode forward and check [FrameInfo.pts] to reach an
      * exact point; [extractFrame] and [Transcoder.transcode]'s trim already do this for you.
      *
+     * The blocking work runs on [dispatcher], and a cancel reaches it, as in [extractFrame].
+     *
      * @param micros where to seek to, relative to the start of the content (see [startTimeMicros])
+     * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, and on the web on
+     *   the dispatcher of the caller
      * @throws FFmpegException when the seek fails, with [FFmpegError.SeekRefused] when the input
      *   cannot seek by time, as raw H.264 cannot, or not there
      */
     @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher? = null)
+
+    @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun seekMicros(micros: Long)
 
     /**
-     * Decode and return the frame at (or first after) [atMicros]. Use this to extract a
-     * thumbnail. It seeks to the preceding keyframe and decodes forward to the exact target.
-     * Pair with [Frame.encodeImage] for jpg/png bytes.
+     * Decode and return one frame for the time [atMicros], as [pick] says. It seeks to the keyframe
+     * before that time and decodes forward from there.
+     *
+     * A thumbnail wants [FramePick.Shown], the picture that is on the screen at that time, or
+     * [FramePick.Keyframe], a picture near that time for little work. The default, [FramePick.AtOrAfter],
+     * answers the first frame that starts at or after the time. That is a later picture when the time falls inside
+     * a long frame, and none after the start of the last one. Pair with [Frame.encodeImage] for
+     * jpg/png bytes, and open a [FrameExtractor] for many frames.
+     *
+     * The blocking work runs on [dispatcher], so this is safe to call from the main thread. A cancel stops
+     * the decode, and it interrupts a read that waits for the network when the source can read again after
+     * [cancelRead]. With another source it takes effect when the read returns. A cancelled call hands no
+     * frame out and leaves none open. Seek before the next read of the source after a cancel.
      *
      * @param atMicros where to read, relative to the start of the content (see [startTimeMicros])
      * @param stream which stream to read; default = primary video
+     * @param pick which picture answers the time
+     * @param decode how to decode, for example in hardware
+     * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`. The web has no
+     *   threads, so there null stays on the dispatcher of the caller
      * @return an owned frame: hold it as long as you like, then close it
      * @throws FFmpegException when the seek or decode fails. A stream that cannot seek by time, such
      *   as raw H.264, goes back to its first byte and decodes forward to [atMicros], dating a frame
      *   that carries no time by its place and the stream's frame rate; one that cannot go back
      *   either, such as a pipe, fails with [FFmpegError.Unsupported] (#253). After a seek by
      *   time, the first frame that carries no time is the answer. Every backend follows this rule.
-     *   Media with no video stream fails with [FFmpegError.StreamNotFound], and a time after the
-     *   last picture with [FFmpegError.EndOfFile].
+     *   Media with no video stream fails with [FFmpegError.StreamNotFound], and with
+     *   [FramePick.AtOrAfter] a time after the last picture fails with [FFmpegError.EndOfFile].
      */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun extractFrame(
+        atMicros: Long,
+        stream: StreamInfo? = null,
+        pick: FramePick = FramePick.AtOrAfter,
+        decode: DecodeOptions = DecodeOptions(),
+        dispatcher: CoroutineDispatcher? = null,
+    ): Frame
+
+    @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): Frame
 

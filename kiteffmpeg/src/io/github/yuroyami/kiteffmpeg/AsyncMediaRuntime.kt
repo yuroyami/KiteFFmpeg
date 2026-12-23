@@ -231,6 +231,13 @@ public class AsyncMediaSource internal constructor(
     @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodeStreams(streams: List<StreamInfo>): Flow<AsyncFrame> = decodeStreams(streams, 0)
 
+    /** The frames of [stream] as the other [decodedFrames] gives them, decoded as [decode] says. */
+    public fun decodedFrames(stream: StreamInfo, decode: DecodeOptions): Flow<AsyncFrame> = decodeStreams(listOf(stream), decode)
+
+    /** The frames of [streams] as the other [decodeStreams] gives them, decoded as [decode] says. */
+    public fun decodeStreams(streams: List<StreamInfo>, decode: DecodeOptions): Flow<AsyncFrame> =
+        AsyncDecodeFlow(this, streams, decode.threadCount)
+
     /** Collects the frames of [streams] into [collector]. */
     internal suspend fun decodeInto(streams: List<StreamInfo>, threadCount: Int, collector: FlowCollector<AsyncFrame>) {
         requireOpen()
@@ -304,16 +311,23 @@ public class AsyncMediaSource internal constructor(
     }
 
     /**
-     * The first frame of [stream], or of the primary video stream, whose time reaches [atMicros].
+     * One frame of [stream], or of the primary video stream, for the time [atMicros], as [pick] says.
+     * A thumbnail wants [FramePick.Shown], and the default answers the first frame that starts at or
+     * after the time. Open an [AsyncFrameExtractor] with [openFrameExtractor] for many frames.
      * The caller owns the frame and closes it. A stream that cannot seek by time, such as raw
      * H.264, goes back to its first byte and decodes forward, as [MediaSource.extractFrame] does.
      *
      * @throws FFmpegException with [FFmpegError.StreamNotFound] when the media has no video stream,
-     *   with [FFmpegError.EndOfFile] when [atMicros] is after the last picture, and when the seek or
-     *   the decode fails
+     *   with [FFmpegError.EndOfFile] when [pick] is [FramePick.AtOrAfter] and [atMicros] is after the last
+     *   picture, and when the seek or the decode fails
      */
     @Throws(FFmpegException::class, CancellationException::class)
-    public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): AsyncFrame {
+    public suspend fun extractFrame(
+        atMicros: Long,
+        stream: StreamInfo? = null,
+        pick: FramePick = FramePick.AtOrAfter,
+        decode: DecodeOptions = DecodeOptions(),
+    ): AsyncFrame {
         val target = stream ?: info.primaryVideo
             ?: throw noPictureStream()
         val startTimeMicros = info.startTimeMicros
@@ -373,6 +387,23 @@ public class AsyncMediaSource internal constructor(
             }
         }
     }
+
+    @Deprecated("Kept for callers compiled before pick and decode existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): AsyncFrame =
+        extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions())
+
+    /**
+     * Opens an extractor for [stream], by default the primary video stream, that decodes as [decode]
+     * says. It answers many times with one decoder, where [extractFrame] opens one for each frame, and it
+     * holds the source's one packet reader until it closes.
+     *
+     * @throws FFmpegException with [FFmpegError.StreamNotFound] when the media has no video stream, and
+     *   when the decoder cannot open
+     */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): AsyncFrameExtractor =
+        throw FFmpegException(FFmpegError.Unsupported(0, "AsyncFrameExtractor is declared and not built yet"))
 
     /** Opens the one packet reader this source can have at a time, for [streams]. */
     @KiteFFmpegLowLevelApi

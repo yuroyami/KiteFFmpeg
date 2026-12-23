@@ -32,6 +32,13 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncFrame : io/github/yuroyami
 	public final fun planesByteCount (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/AsyncFrameExtractor : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun extract (JLio/github/yuroyami/kiteffmpeg/FramePick;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun extract$default (Lio/github/yuroyami/kiteffmpeg/AsyncFrameExtractor;JLio/github/yuroyami/kiteffmpeg/FramePick;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getStream ()Lio/github/yuroyami/kiteffmpeg/StreamInfo;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/AsyncFrameFlowKt {
 	public static final fun bufferAsyncFrames (Lkotlinx/coroutines/flow/Flow;ILkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun bufferAsyncFrames$default (Lkotlinx/coroutines/flow/Flow;ILkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
@@ -95,11 +102,15 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncMediaSource : io/github/yu
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun decodeStreams (Ljava/util/List;)Lkotlinx/coroutines/flow/Flow;
 	public final fun decodeStreams (Ljava/util/List;I)Lkotlinx/coroutines/flow/Flow;
+	public final fun decodeStreams (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun decodeStreams$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Ljava/util/List;IILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final synthetic fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lkotlinx/coroutines/flow/Flow;
 	public final fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;I)Lkotlinx/coroutines/flow/Flow;
+	public final fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun decodedFrames$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;IILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/FramePick;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun extractFrame$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/FramePick;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun extractFrame$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getCorruptData ()Lio/github/yuroyami/kiteffmpeg/CorruptData;
 	public final fun getCorruptDataSkipped ()J
@@ -110,6 +121,8 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncMediaSource : io/github/yu
 	public final fun interrupt ()V
 	public final fun openDecoder-V76jeM4 (Lio/github/yuroyami/kiteffmpeg/StreamInfo;IZLjava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openDecoder-V76jeM4$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;IZLjava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun openFrameExtractor (Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openFrameExtractor$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun openPacketReader (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun openSubtitleDecoder (Lio/github/yuroyami/kiteffmpeg/StreamInfo;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun openSubtitleDecoder (Lio/github/yuroyami/kiteffmpeg/StreamInfo;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -513,6 +526,22 @@ public final class io/github/yuroyami/kiteffmpeg/CorruptData : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/CorruptData;
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/CorruptData;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/DecodeOptions {
+	public fun <init> ()V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/lang/String;ILio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/lang/String;ILio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-7r7Zogo (Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/lang/String;ILio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/DecodeOptions;
+	public static synthetic fun copy-7r7Zogo$default (Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/lang/String;ILio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/DecodeOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecoder-aytW5gE ()Ljava/lang/String;
+	public final fun getHardwareDevice ()Ljava/lang/String;
+	public final fun getOptions ()Lio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;
+	public final fun getThreadCount ()I
+	public final fun getVideo ()Lio/github/yuroyami/kiteffmpeg/VideoDecoding;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/DecoderId {
@@ -1372,13 +1401,17 @@ public final class io/github/yuroyami/kiteffmpeg/Frame$Companion {
 
 public final class io/github/yuroyami/kiteffmpeg/FrameExtractor : java/lang/AutoCloseable {
 	public fun close ()V
-	public final fun extract (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun extract (JLio/github/yuroyami/kiteffmpeg/FramePick;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun extract (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun extract$default (Lio/github/yuroyami/kiteffmpeg/FrameExtractor;JLio/github/yuroyami/kiteffmpeg/FramePick;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getStream ()Lio/github/yuroyami/kiteffmpeg/StreamInfo;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/FrameExtractorKt {
-	public static final fun openFrameExtractor (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/FrameExtractor;
+	public static final synthetic fun openFrameExtractor (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/FrameExtractor;
+	public static final fun openFrameExtractor (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;)Lio/github/yuroyami/kiteffmpeg/FrameExtractor;
 	public static synthetic fun openFrameExtractor$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameExtractor;
+	public static synthetic fun openFrameExtractor$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameExtractor;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/FrameFlowKt {
@@ -1432,6 +1465,15 @@ public final class io/github/yuroyami/kiteffmpeg/FrameInfo$Companion {
 public final class io/github/yuroyami/kiteffmpeg/FrameKt {
 	public static final fun getDurationMicros (Lio/github/yuroyami/kiteffmpeg/Frame;)Ljava/lang/Long;
 	public static final fun getPtsMicros (Lio/github/yuroyami/kiteffmpeg/Frame;)Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FramePick : java/lang/Enum {
+	public static final field AtOrAfter Lio/github/yuroyami/kiteffmpeg/FramePick;
+	public static final field Keyframe Lio/github/yuroyami/kiteffmpeg/FramePick;
+	public static final field Shown Lio/github/yuroyami/kiteffmpeg/FramePick;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/FramePick;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/FramePick;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/HardwareAccel {
@@ -1751,11 +1793,15 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSource : java/lang/AutoClo
 	public fun close ()V
 	public final synthetic fun decodeStreams (Ljava/util/List;)Lkotlinx/coroutines/flow/Flow;
 	public final fun decodeStreams (Ljava/util/List;I)Lkotlinx/coroutines/flow/Flow;
+	public final fun decodeStreams (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun decodeStreams$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Ljava/util/List;IILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final synthetic fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lkotlinx/coroutines/flow/Flow;
 	public final fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;I)Lkotlinx/coroutines/flow/Flow;
+	public final fun decodedFrames (Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun decodedFrames$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;IILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/FramePick;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun extractFrame (JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun extractFrame$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lio/github/yuroyami/kiteffmpeg/FramePick;Lio/github/yuroyami/kiteffmpeg/DecodeOptions;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun extractFrame$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;JLio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getBitrateBps ()Ljava/lang/Long;
 	public final fun getChapters ()Ljava/util/List;
@@ -1786,7 +1832,9 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSource : java/lang/AutoClo
 	public static synthetic fun openSubtitleDecoder$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;ZLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/SubtitleDecoder;
 	public final fun pause ()Z
 	public final fun resume ()Z
-	public final fun seekMicros (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun seekMicros (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun seekMicros (JLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun seekMicros$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;JLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun setCorruptData (Lio/github/yuroyami/kiteffmpeg/CorruptData;)V
 }
 
