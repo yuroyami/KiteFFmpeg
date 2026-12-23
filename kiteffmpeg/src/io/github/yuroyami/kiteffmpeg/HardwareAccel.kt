@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import kotlin.jvm.JvmInline
 
 /**
@@ -51,6 +52,10 @@ public value class HardwareAccel(public val name: String) {
          * ([FrameInfo.isHardware]) until [Frame.downloadFromHardware] copies them into main memory.
          * A named device is the number of an adapter, from 0, such as `1`. Without a name it is the
          * default adapter.
+         *
+         * The decoder has a fixed number of surfaces, and a frame that you hold keeps its surface. The
+         * library opens it with a few to spare. Set [DecoderOptions.heldHardwareFrames] when you keep more than
+         * four frames, or the decode fails with an error of lacking memory (#497).
          */
         public val D3d11va: HardwareAccel = HardwareAccel("d3d11va")
 

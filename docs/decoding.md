@@ -937,6 +937,17 @@ decoded frames stay in GPU memory until `downloadFromHardware()` copies them. On
 several graphics chips, `hardwareDevice = "/dev/dri/renderD129"` names the one to use, as
 [Platform support](platforms.md#a-computer-with-several-graphics-chips) describes.
 
+Tell the decoder how many hardware frames you keep. On Windows, `HardwareAccel.D3d11va` gets a fixed
+number of surfaces when it opens, and a frame that you hold keeps its surface. The library adds four, so a
+short queue works. When you keep more, pass the number, or the decode ends with an error that reads like
+a lack of memory:
+
+```kotlin
+source.openDecoder(video, hardware = HardwareAccel.D3d11va, options = DecoderOptions(heldHardwareFrames = 12))
+```
+
+One surface of 4K video in 10 bits takes about 25 MB. The other device types allocate surfaces as they go.
+
 ## Next
 
 - [Filtering](filtering.md): run any FFmpeg filter chain over the frames you decode.

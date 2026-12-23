@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteffmpeg.SampleFormat
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.EncoderId
+import io.github.yuroyami.kiteffmpeg.HardwareAccel
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
@@ -174,6 +175,20 @@ class KdGoldensTest {
     @Test
     fun emptyDecoderOptionsCompileToNothing() {
         assertEquals(emptyList(), DecoderOptions().compile())
+    }
+
+    @Test
+    fun heldHardwareFramesAskForThatManySurfaces() {
+        val twelve = DecoderOptions(heldHardwareFrames = 12)
+        assertEquals(listOf("extra_hw_frames" to "12"), twelve.compile())
+        assertEquals(listOf("extra_hw_frames" to "12"), twelve.pairsFor(HardwareAccel.D3d11va))
+        assertFailsWith<IllegalArgumentException> { DecoderOptions(heldHardwareFrames = -1) }
+        // Only Direct3D 11 opens with a fixed number of surfaces, so only it gets spare ones unasked.
+        assertEquals(listOf("extra_hw_frames" to "4"), (null as DecoderOptions?).pairsFor(HardwareAccel.D3d11va))
+        assertEquals(emptyList(), (null as DecoderOptions?).pairsFor(HardwareAccel.Vaapi))
+        assertEquals(emptyList(), DecoderOptions().pairsFor(null))
+        val byName = DecoderOptions(options = mapOf("extra_hw_frames" to "0"))
+        assertEquals(listOf("extra_hw_frames" to "0"), byName.pairsFor(HardwareAccel.D3d11va))
     }
 
     // --- Encoder tuning -------------------------------------------------------------

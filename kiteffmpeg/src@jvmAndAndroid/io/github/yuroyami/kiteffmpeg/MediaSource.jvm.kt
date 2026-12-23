@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
+import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -792,7 +793,7 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
                     check0(Internals.codecCtxFromPar(context, par), "avcodec_parameters_to_context")
                     stream.packetTimeBaseOption?.let { check0(Internals.codecCtxSetOpt(context, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                     Internals.codecCtxSetThreads(context, decode.threadCount, stream.type == MediaType.Video)
-                    decode.options?.compile()?.forEach { (key, value) ->
+                    decode.options.pairsFor((route as? HardwareVideoRoute.Accel)?.accel).forEach { (key, value) ->
                         check0(Internals.codecCtxSetOpt(context, key, value), "av_opt_set ('$key')")
                     }
                 }

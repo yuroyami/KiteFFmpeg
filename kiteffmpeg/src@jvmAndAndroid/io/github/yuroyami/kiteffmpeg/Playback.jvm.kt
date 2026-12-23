@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
+
 @KiteFFmpegLowLevelApi
 public actual class Packet internal constructor(
     token: Long,
@@ -357,7 +359,7 @@ public actual class StreamDecoder internal constructor(
                     Internals.codecCtxSetLowDelay(context, lowDelay)
                     // Typed options through the existing av_opt_set funnel,
                     // between context creation and open, exactly where FFmpeg wants them.
-                    options?.compile()?.forEach { (key, value) ->
+                    options.pairsFor(hardware).forEach { (key, value) ->
                         check0(Internals.codecCtxSetOpt(context, key, value), "av_opt_set ('$key')")
                     }
                 }

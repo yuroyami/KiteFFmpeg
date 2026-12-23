@@ -65,6 +65,7 @@ import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.plus
+import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -637,7 +638,7 @@ public actual class StreamDecoder internal constructor(
                 ffkmp_codecctx_set_low_delay(codecCtx, if (lowDelay) 1 else 0)
                 // Typed options through the existing av_opt_set funnel,
                 // between context creation and open, exactly where FFmpeg wants them.
-                options?.compile()?.forEach { (key, value) ->
+                options.pairsFor(hardware).forEach { (key, value) ->
                     check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
                 }
             }

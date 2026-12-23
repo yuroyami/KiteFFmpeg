@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
+import io.github.yuroyami.kiteffmpeg.HardwareAccel
+
 /**
  * Typed decoder options, applied through the EXISTING `av_opt_set` funnel
  * between codec-context creation and open. Control plane only: these configure an open,
@@ -46,6 +48,7 @@ public class DecoderOptions(
             add("err_detect" to errorDetection.sortedBy { it.ordinal }.joinToString("+") { it.ff })
         }
         threadType?.let { add("thread_type" to it.ff) }
+        if (heldHardwareFrames > 0) add(HELD_FRAMES_OPTION to heldHardwareFrames.toString())
         options.forEach { (key, value) -> add(key to value) }
     }
 
@@ -100,6 +103,21 @@ public class DecoderOptions(
         threadType: DecoderThreadType? = this.threadType,
         options: Map<String, String> = this.options,
     ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
+}
+
+private const val HELD_FRAMES_OPTION = "extra_hw_frames"
+
+/**
+ * The surfaces that a Direct3D 11 decoder opens with beyond its own need when the caller says nothing, so
+ * that a short queue of frames works. One surface of 4K in 10 bits takes about 25 MB.
+ */
+internal const val D3D11_SPARE_SURFACES: Int = 4
+
+/** The option pairs of a decoder that [hardware] is attached to, or of one in software when it is null. */
+internal fun DecoderOptions?.pairsFor(hardware: HardwareAccel?): List<Pair<String, String>> {
+    val pairs = this?.compile().orEmpty()
+    if (hardware != HardwareAccel.D3d11va || pairs.any { it.first == HELD_FRAMES_OPTION }) return pairs
+    return pairs + (HELD_FRAMES_OPTION to D3D11_SPARE_SURFACES.toString())
 }
 
 /** avcodec's skip ladder, by its own option value names. */

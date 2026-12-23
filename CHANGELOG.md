@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `DecoderOptions.heldHardwareFrames` tells a hardware decoder how many frames you keep open (#497). Direct3D
+  11 has a fixed number of surfaces and failed when a queue held more than about three. It now opens with
+  four to spare when you say nothing.
 - `positionMicros(frame)` and `positionMicros(chapter)` of a source give the time that a seek, an extraction or
   a trim accepts (#495). The time that a frame or a chapter reports includes the start time of the file.
 - `extractFrame` and `FrameExtractor.extract` take a `FramePick` (#486, #489). `Shown` answers the frame that

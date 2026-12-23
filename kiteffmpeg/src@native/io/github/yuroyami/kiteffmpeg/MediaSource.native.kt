@@ -131,6 +131,7 @@ import ffmpeg.kc_io_opener
 import ffmpeg.kc_packet
 import ffmpeg.kc_stream
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
+import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -1040,7 +1041,7 @@ private class DecoderState(
                 check0(ffkmp_codecctx_from_par(codecCtx, codecpar), "avcodec_parameters_to_context")
                 stream.packetTimeBaseOption?.let { check0(ffkmp_codecctx_set_opt(codecCtx, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                 ffkmp_codecctx_set_threads(codecCtx, decode.threadCount, if (stream.type == MediaType.Video) 1 else 0)
-                decode.options?.compile()?.forEach { (key, value) ->
+                decode.options.pairsFor((route as? HardwareVideoRoute.Accel)?.accel).forEach { (key, value) ->
                     check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
                 }
             }
