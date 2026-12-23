@@ -403,6 +403,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   whose pictures are cut into slices (#456). They ran on one thread.
 - Kotlin/Native: `Frame.hardwareSurface` answers the texture of a Direct3D 11 frame and the first plane
   of a CUDA frame (#467). Both read as null, which means a frame in main memory.
+- The first picture after a seek in an HEVC stream is one of the new position (#357). A seek after the end
+  of the stream could answer pictures of the old one when the decoder ran without frame threads.
 
 ## [0.8.0] - 2026-12-18
 

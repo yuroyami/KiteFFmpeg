@@ -263,20 +263,33 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
     if (r && frame) return route_receive_(r, frame);
     return (ctx && frame) ? avcodec_receive_frame(ctx, frame) : AVERROR(EINVAL);
 }
+/* avcodec_flush_buffers, and for HEVC also the pictures that the decoder had already moved to its own
+   output queue. FFmpeg 9.1 leaves them there without frame threads, and the first receive after a seek
+   then answers a picture of the old position (#357). FFmpeg's commit 2df6dab38614 empties the queue, so
+   the loop can go once the pinned release has it. */
+static void flush_decoder_(AVCodecContext *c) {
+    AVFrame *stale;
+    avcodec_flush_buffers(c);
+    if (c->codec_id != AV_CODEC_ID_HEVC || !c->codec || !av_codec_is_decoder(c->codec)) return;
+    if (c->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID)) return;
+    stale = av_frame_alloc();
+    while (stale && avcodec_receive_frame(c, stale) >= 0) av_frame_unref(stale);
+    av_frame_free(&stale);
+}
 /* Discards a decoder's internal state. Required after every seek: without it the decoder emits
    frames reconstructed from packets belonging to the position the viewer just left. A route on
    trial also drops the packets it held, because they belong to the position left behind. */
 KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
     kc_route_ *r = route_of_(c);
     if (r) {
-        if (!r->failed) avcodec_flush_buffers(r->active);
+        if (!r->failed) flush_decoder_(r->active);
         route_drop_ready_(r);
         route_drop_held_(r);
         r->key_sent = 0;
         r->draining = 0;
         return;
     }
-    if (c) avcodec_flush_buffers(c);
+    if (c) flush_decoder_(c);
 }
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
     if (!ctx) return AVERROR(EINVAL);
