@@ -151,7 +151,7 @@ class FilterAvailabilityTest {
                 }
                 graph.flushInput(0) { out -> combs += combOf(out) }
             }
-            assertTrue(combs.size >= FRAMES, "$deinterlacer made ${combs.size} frames from $FRAMES")
+            assertEquals(FRAMES, combs.size, "$deinterlacer made ${combs.size} frames from $FRAMES")
             val mean = combs.average()
             println("$deinterlacer: ${combs.size} frames from $FRAMES, mean comb $mean against $INPUT_COMB")
             assertTrue(

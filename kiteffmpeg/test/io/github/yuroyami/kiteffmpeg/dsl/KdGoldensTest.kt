@@ -41,7 +41,7 @@ class KdGoldensTest {
                 "transpose=clock," +
                 "fps=30/1," +
                 "format=yuv420p," +
-                "yadif," +
+                "yadif=mode=send_frame," +
                 "drawbox=0:0:100:50:red:3",
             chain.compile(),
         )
@@ -103,7 +103,20 @@ class KdGoldensTest {
     }
 
     @Test
+    fun aStepSaysOnlyWhatTheCallerChose() {
+        assertEquals("crop=100:50", Crop(100, 50).compile())
+        assertEquals("crop=100:50:8", Crop(100, 50, x = 8).compile())
+        assertEquals("crop=100:50:y=8", Crop(100, 50, y = 8).compile())
+        assertEquals("bwdif=mode=send_field:deint=interlaced", Deinterlace(perField = true, onlyInterlaced = true).compile())
+        assertEquals("drawbox=1:2:3:4:red:fill", DrawBox(1, 2, 3, 4, fill = true).compile())
+    }
+
+    @Test
     fun degenerateStepsRefuseTyped() {
+        assertFailsWith<IllegalArgumentException> { Crop(100, 50, x = -1) }
+        assertFailsWith<IllegalArgumentException> { Loudnorm(integrated = -4.0) }
+        assertFailsWith<IllegalArgumentException> { Loudnorm(truePeak = 1.0) }
+        assertFailsWith<IllegalArgumentException> { Loudnorm(range = 0.0) }
         assertFailsWith<IllegalArgumentException> { Atempo(0.4) }
         assertFailsWith<IllegalArgumentException> { AudioFormat().compile() }
         assertFailsWith<IllegalArgumentException> { Pan("stereo", emptyList()) }

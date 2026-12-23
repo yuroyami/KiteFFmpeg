@@ -131,7 +131,10 @@ public data class Deinterlace(
     val onlyInterlaced: Boolean = false,
 ) : VideoStep {
     override val filterName: String get() = with.ff
-    override fun compile(): String = with.ff
+    override fun compile(): String = buildString {
+        append(with.ff).append("=mode=").append(if (perField) "send_field" else "send_frame")
+        if (onlyInterlaced) append(":deint=interlaced")
+    }
 }
 
 /**
@@ -149,7 +152,7 @@ public data class DrawBox(
 ) : VideoStep {
     override val filterName: String get() = "drawbox"
     override fun compile(): String =
-        "drawbox=$x:$y:$width:$height:${escapeFilterValue(color)}:$thickness"
+        "drawbox=$x:$y:$width:$height:${escapeFilterValue(color)}:${if (fill) "fill" else thickness}"
 }
 
 // --- Audio steps ------------------------------------------------------------------------------
