@@ -45,6 +45,7 @@ import kotlin.coroutines.EmptyCoroutineContext
  * @param context where the upstream runs, the way `flowOn` would place it. Empty keeps it in the
  *        collector's context, so the buffer alone decouples the two ends.
  */
+@Throws(IllegalArgumentException::class)
 public fun Flow<Frame>.bufferFrames(
     capacity: Int = Channel.BUFFERED,
     context: CoroutineContext = EmptyCoroutineContext,

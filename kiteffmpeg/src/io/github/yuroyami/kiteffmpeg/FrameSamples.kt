@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteffmpeg
  * @throws FFmpegException with [FFmpegError.InvalidArgument] for a frame that is not sound, or when [destination]
  *         has less room after [offset]
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.copySamplesInto(destination: FloatArray, offset: Int = 0): Int = floats(null, destination, offset)
 
 /**
@@ -21,7 +21,7 @@ public fun Frame.copySamplesInto(destination: FloatArray, offset: Int = 0): Int 
  * @throws FFmpegException with [FFmpegError.InvalidArgument] for a frame that is not sound, for a [channel] that it
  *         does not have, or when [destination] has less room after [offset]
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int = floats(channel, destination, offset)
 
 private fun Frame.floats(channel: Int?, destination: FloatArray, offset: Int): Int {

@@ -5,7 +5,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 public actual object Transcoder {
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         output: String,
@@ -45,7 +45,7 @@ public actual object Transcoder {
     )
 
     @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         output: String,
@@ -66,7 +66,7 @@ public actual object Transcoder {
     ): Unit = transcode(input = input, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         output: String,
@@ -85,7 +85,7 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcode(input = input, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = VideoDecoding.Software, dispatcher = dispatcher, onProgress = onProgress)
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         inputOptions: Map<String, String>,
@@ -126,7 +126,7 @@ public actual object Transcoder {
     )
 
     @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         inputOptions: Map<String, String>,
@@ -148,7 +148,7 @@ public actual object Transcoder {
     ): Unit = transcode(input = input, inputOptions = inputOptions, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: String,
         inputOptions: Map<String, String>,
@@ -168,7 +168,7 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcode(input = input, inputOptions = inputOptions, output = output, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = VideoDecoding.Software, dispatcher = dispatcher, onProgress = onProgress)
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -208,7 +208,7 @@ public actual object Transcoder {
     )
 
     @Deprecated("Kept for callers compiled before streamIndices existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -231,7 +231,7 @@ public actual object Transcoder {
     ): Unit = transcode(input = input, output = output, format = format, outputOptions = outputOptions, spec = spec, videoFilter = videoFilter, videoCopy = videoCopy, audioSpec = audioSpec, audioFilter = audioFilter, audioCopy = audioCopy, subtitleCopy = subtitleCopy, subtitleCodec = subtitleCodec, startMicros = startMicros, endMicros = endMicros, metadata = metadata, videoDecoding = videoDecoding, dispatcher = dispatcher, onProgress = onProgress)
 
     @Deprecated("Kept for callers compiled before videoDecoding existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun transcode(
         input: () -> MediaByteSource,
         output: MediaByteSink,

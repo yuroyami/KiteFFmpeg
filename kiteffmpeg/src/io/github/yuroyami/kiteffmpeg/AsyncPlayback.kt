@@ -34,7 +34,7 @@ public class AsyncPacketReader internal constructor(
      * The next packet of the selected streams, or null at the end. The read may wait for the
      * byte source. The caller owns the packet and closes it.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun read(): AsyncPacket? {
         handle.requireOpen()
         return lane.demux(owner.input, dispose = { it?.handle?.discard() }) {
@@ -73,7 +73,7 @@ public class AsyncPacketReader internal constructor(
      *
      * @throws IllegalArgumentException when [max] is below 1.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun read(max: Int): List<AsyncPacket> {
         require(max >= 1) { "max must be at least 1, was $max" }
         handle.requireOpen()
@@ -87,7 +87,7 @@ public class AsyncPacketReader internal constructor(
     }
 
     /** Moves the read position. The parameters mean what they mean in [PacketReader.seek]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun seek(
         micros: Long,
         direction: SeekDirection = SeekDirection.Backward,
@@ -115,7 +115,7 @@ public class AsyncPacketReader internal constructor(
     }
 
     /** Changes the streams this reader hands out. See [PacketReader.reselect]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun reselect(streams: List<StreamInfo>) {
         handle.requireOpen()
         lane.immediate {
@@ -194,7 +194,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     public val newPrograms: List<Program>? get() = open { capturedPrograms }
 
     /** A second reference to the same data, which the caller owns and closes. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copy(): AsyncPacket {
         handle.requireOpen()
         return lane.codecWork(dispose = { it.handle.discard() }) {
@@ -209,7 +209,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     }
 
     /** The packet's compressed bytes, copied out. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyBytes(): ByteArray {
         handle.requireOpen()
         return lane.codecWork { packet.copyBytes() }
@@ -221,7 +221,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
      * with the same parameters and the same refusals, which run before the copy waits for the
      * runtime.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, IndexOutOfBoundsException::class, CancellationException::class)
     public suspend fun copyInto(
         destination: ByteArray,
         destinationOffset: Int = 0,
@@ -234,7 +234,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     }
 
     /** The packet's side data of [type], copied out, or null when it has none. See [Packet.sideData]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun sideData(type: PacketSideDataType): ByteArray? {
         handle.requireOpen()
         return lane.codecWork { packet.sideData(type) }
@@ -292,7 +292,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
      * decoder did not take it: receive its frames and offer the same packet again. A packet of
      * another runtime is refused.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun send(packet: AsyncPacket?): Boolean {
         handle.requireOpen()
         if (packet != null) {
@@ -311,7 +311,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     }
 
     /** The next decoded frame, or null when the decoder needs more input. The caller closes it. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun receive(): AsyncFrame? {
         handle.requireOpen()
         return lane.codecWork(dispose = { it?.handle?.discard() }) {
@@ -325,7 +325,7 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     }
 
     /** Drops what the decoder holds, as after a seek. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun flush() {
         handle.requireOpen()
         lane.codecWork {
@@ -336,14 +336,14 @@ public class AsyncStreamDecoder internal constructor(private val lane: AsyncLane
     }
 
     /** Tells a video decoder which frames to skip. See [StreamDecoder.setSkipFrame]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun setSkipFrame(skip: DecoderSkip) {
         handle.requireOpen()
         lane.codecWork { decoder.setSkipFrame(skip) }
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun resetCorruptDataSkipped() {
         handle.requireOpen()
         skippedBase = skippedRaw
@@ -365,7 +365,7 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
     public val header: String? get() = decoder.header
 
     /** The subtitle [packet] holds, or null when it holds none. A packet of another runtime is refused. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun decode(packet: AsyncPacket): Subtitle? {
         handle.requireOpen()
         require(packet.handle.lane === lane) {
@@ -376,14 +376,14 @@ public class AsyncSubtitleDecoder internal constructor(private val lane: AsyncLa
     }
 
     /** The subtitle the decoder still holds at the end of the stream, or null. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun drain(): Subtitle? {
         handle.requireOpen()
         return lane.codecWork { decoder.drain() }
     }
 
     /** Drops what the decoder holds, as after a seek. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun flush() {
         handle.requireOpen()
         lane.codecWork { decoder.flush() }
@@ -450,7 +450,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
 
     /** A second reference to the same data, which the caller owns and closes. */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copy(): AsyncFrame = derive { it.copy() }
 
     /**
@@ -462,7 +462,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
      * @throws FFmpegException with [FFmpegError.Unsupported] on the web, where the frame lies in the memory of the
      *         runtime's own codec module
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun toFrame(): Frame {
         handle.requireOpen()
         if (!lane.engine.framesOffLane) {
@@ -472,14 +472,14 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     }
 
     /** How many bytes [copyPlanesInto] writes. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun planesByteCount(): Int {
         planes?.let { handle.requireOpen(); return it.byteCount }
         return read { it.planesByteCount() }
     }
 
     /** Copies the frame's planes into [destination] and answers the count. See [Frame.copyPlanesInto]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyPlanesInto(destination: ByteArray): Int {
         planes?.let { direct ->
             handle.requireOpen()
@@ -491,7 +491,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     }
 
     /** The frame's planes in a new array. See [Frame.copyPlanesToByteArray]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyPlanesToByteArray(): ByteArray {
         planes?.let { direct ->
             handle.requireOpen()
@@ -501,46 +501,46 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     }
 
     /** Writes this picture into [destination] as a screen shows it and answers the count. See [Frame.copyPictureInto]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyPictureInto(destination: ByteArray, format: PixelFormat = PixelFormat.Rgba): Int =
         read { it.copyPictureInto(destination, format) }
 
     /** Writes this picture into [destination], scaled to [width] by [height] pixels. See [Frame.copyPictureInto]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyPictureInto(destination: ByteArray, width: Int, height: Int, format: PixelFormat = PixelFormat.Rgba): Int =
         read { it.copyPictureInto(destination, width, height, format) }
 
     /** A new frame with this picture in [format], converted exactly. See [Frame.convertTo]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun convertTo(format: PixelFormat): AsyncFrame = derive { it.convertTo(format) }
 
     /** Copies the sound into [destination] as interleaved floats and answers the count. See [Frame.copySamplesInto]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copySamplesInto(destination: FloatArray, offset: Int = 0): Int = read { it.copySamplesInto(destination, offset) }
 
     /** Copies the sound of one [channel] into [destination] and answers the count. See [Frame.copyChannelInto]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun copyChannelInto(channel: Int, destination: FloatArray, offset: Int = 0): Int =
         read { it.copyChannelInto(channel, destination, offset) }
 
     /** The closed caption bytes the frame carries, or null. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun closedCaptions(): ByteArray? = read { it.closedCaptions() }
 
     /** The Dolby Vision metadata the frame carries, or null. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun dolbyVision(): DolbyVisionMetadata? = read { it.dolbyVision() }
 
     /** The HDR10+ metadata of a video frame, or null when it carries none. See [Frame.hdr10Plus]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun hdr10Plus(): Hdr10PlusMetadata? = read { it.hdr10Plus() }
 
     /** The Dolby Vision RPU the frame carries, or null. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun dolbyVisionRpu(): DolbyVisionRpu? = read { it.dolbyVisionRpu() }
 
     /** A copy of a hardware frame in main memory. See [Frame.downloadFromHardware]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun downloadFromHardware(): AsyncFrame = derive { it.downloadFromHardware() }
 
     @Throws(Exception::class)

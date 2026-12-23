@@ -80,7 +80,7 @@ public class FrameExtractor internal constructor(
      *   [MediaSource.extractFrame] does, and one that cannot go back either fails with
      *   [FFmpegError.Unsupported].
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extract(
         atMicros: Long,
         pick: FramePick = FramePick.AtOrAfter,
@@ -96,7 +96,7 @@ public class FrameExtractor internal constructor(
     }
 
     @Deprecated("Kept for callers compiled before pick and dispatcher existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extract(atMicros: Long): Frame = extract(atMicros, FramePick.AtOrAfter, null)
 
     /** [extract] on the calling thread. The caller holds [turn], or no one else has this extractor. */
@@ -197,7 +197,7 @@ public class FrameExtractor internal constructor(
  * @throws IllegalStateException when a packet reader or a decode flow is open on this source
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
 public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): FrameExtractor {
     val target = stream ?: primaryVideo
         ?: throw noPictureStream()
@@ -216,7 +216,7 @@ private fun MediaSource.openFrameExtractor(target: StreamInfo, decode: DecodeOpt
 }
 
 @Deprecated("Kept for callers compiled before decode existed.", level = DeprecationLevel.HIDDEN)
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
 public fun MediaSource.openFrameExtractor(stream: StreamInfo? = null): FrameExtractor = openFrameExtractor(stream, DecodeOptions())
 
 /** [MediaSource.extractFrame] of every backend: an extractor for one answer, on a few threads. */

@@ -15,7 +15,7 @@ package io.github.yuroyami.kiteffmpeg
  * @throws FFmpegException with [FFmpegError.InvalidArgument] for a frame that is no picture or lives in hardware
  *         memory, for another format, or for a [destination] that is too short
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.copyPictureInto(destination: ByteArray, format: PixelFormat = PixelFormat.Rgba): Int =
     withScreenPicture(0, 0, format, destination.size) { it.copyPlanesInto(destination) }
 
@@ -28,7 +28,7 @@ public fun Frame.copyPictureInto(destination: ByteArray, format: PixelFormat = P
  * @throws FFmpegException as the function without a size does
  * @throws IllegalArgumentException when [width] or [height] is not positive
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
 public fun Frame.copyPictureInto(
     destination: ByteArray,
     width: Int,
@@ -49,7 +49,7 @@ public fun Frame.copyPictureInto(
  *         memory or for a format that this build does not know, and with [FFmpegError.Unsupported] for a colour
  *         matrix that nothing here converts
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.convertTo(format: PixelFormat): Frame {
     requirePicture("convertTo")
     return converted(format)

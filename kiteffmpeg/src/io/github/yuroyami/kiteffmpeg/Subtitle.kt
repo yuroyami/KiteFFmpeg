@@ -142,7 +142,7 @@ public expect class SubtitleDecoder : AutoCloseable {
      * a Blu-ray stream sends its palette and its image as separate packets before the one that
      * shows them. The caller still owns [packet] and closes it.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun decode(packet: Packet): Subtitle?
 
     /**
@@ -155,10 +155,11 @@ public expect class SubtitleDecoder : AutoCloseable {
      * its page the same way. Call this once the reader has no more packets of [stream]. Decoding
      * again afterwards needs a [flush] first, as after a seek.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun drain(): Subtitle?
 
     /** Forgets the partial subtitle the decoder holds, after a seek. */
+    @Throws(IllegalStateException::class)
     public fun flush()
 
     override fun close()

@@ -16,7 +16,7 @@ import java.nio.ReadOnlyBufferException
  * @throws FFmpegException if [destination] has less room than [Frame.planesByteCount], or if the copy fails
  * @throws java.nio.ReadOnlyBufferException if [destination] is read-only
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.copyPlanesInto(destination: ByteBuffer): Int = locked { open ->
     if (destination.isReadOnly) throw ReadOnlyBufferException()
     val needed = Internals.framePlanesSize(open).also { check0(it, "frame planes size") }
@@ -41,7 +41,7 @@ public fun Frame.copyPlanesInto(destination: ByteBuffer): Int = locked { open ->
  * @throws java.nio.ReadOnlyBufferException if [destination] is read-only
  */
 @KiteFFmpegLowLevelApi
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Packet.copyInto(destination: ByteBuffer): Int = locked { open ->
     if (destination.isReadOnly) throw ReadOnlyBufferException()
     val size = Internals.packetSize(open)
@@ -69,7 +69,7 @@ public fun Packet.copyInto(destination: ByteBuffer): Int = locked { open ->
  * @throws FFmpegException with [FFmpegError.Unsupported] when the rows of the picture lie bottom up in memory
  */
 @KiteFFmpegLowLevelApi
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun <R> Frame.withPlaneBuffers(
     block: (planes: List<ByteBuffer>, strides: List<Int>, heights: List<Int>) -> R,
 ): R {
@@ -93,14 +93,14 @@ public fun <R> Frame.withPlaneBuffers(
  * past it. See the function that takes an array. `Bitmap.copyPixelsFromBuffer` takes a direct buffer with
  * [PixelFormat.Rgba] for a bitmap of `ARGB_8888`, after a `rewind()`.
  */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalStateException::class)
 public fun Frame.copyPictureInto(destination: ByteBuffer, format: PixelFormat = PixelFormat.Rgba): Int {
     if (destination.isReadOnly) throw ReadOnlyBufferException()
     return withScreenPicture(0, 0, format, destination.remaining()) { it.copyPlanesInto(destination) }
 }
 
 /** Writes this picture into [destination], scaled to [width] by [height] pixels, as the function without a size does. */
-@Throws(FFmpegException::class)
+@Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
 public fun Frame.copyPictureInto(
     destination: ByteBuffer,
     width: Int,

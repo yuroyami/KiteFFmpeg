@@ -49,17 +49,20 @@ public actual class Packet internal constructor(
         get() = duration.takeIf { it > 0L }?.let { Internals.rescaleQ(it, timeBase, Rational.Tb_us) }
 
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copy(): Packet = locked { Packet(Internals.packetClone(it), timeBase, newContainerTags, newStreamTags, newStreams, newPrograms) }
 
+    @Throws(IllegalStateException::class)
     public actual fun copyBytes(): ByteArray = locked { Internals.packetBytes(it) }
 
+    @Throws(IllegalStateException::class, IndexOutOfBoundsException::class)
     public actual fun copyInto(destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int = locked { open ->
         checkPacketCopyRange(Internals.packetSize(open), destination, destinationOffset, offset, length)
         if (length == 0) return@locked 0
         Internals.packetCopyInto(open, destination, destinationOffset, offset, length).also { check0(it, "packet copy") }
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { Internals.packetSideData(it, sideDataCode(type)) }
 
     actual override fun close() {
@@ -85,7 +88,7 @@ public actual class PacketReader internal constructor(
     /** The packets of the streams FFmpeg added while this reader read, until the caller chooses (#151). */
     private val held = HeldPackets<Long>(sizeOf = Internals::packetSize, free = Internals::packetFree)
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun read(): Packet? {
         synchronized(lock) {
             check(scratch != 0L) { "PacketReader is closed" }
@@ -155,7 +158,7 @@ public actual class PacketReader internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun seek(micros: Long, direction: SeekDirection, notEarlierThan: Long?): Unit = synchronized(lock) {
         check(scratch != 0L) { "PacketReader is closed" }
         val (min, target, max) = seekWindow(micros, direction, notEarlierThan, source.startTimeMicros)
@@ -178,7 +181,7 @@ public actual class PacketReader internal constructor(
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun reselect(streams: List<StreamInfo>): Unit = synchronized(lock) {
         check(scratch != 0L) { "PacketReader is closed" }
         val next = canonicalPacketSelection(source.table, streams)
@@ -239,7 +242,7 @@ public actual class StreamDecoder internal constructor(
         corruptDataSkipped++
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun send(packet: Packet?): Boolean = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
         requireOwnStream(packet, stream)
@@ -269,7 +272,7 @@ public actual class StreamDecoder internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun receive(): Frame? = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
         while (true) {
@@ -298,6 +301,7 @@ public actual class StreamDecoder internal constructor(
         )
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun flush(): Unit = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
         corruptDataSkipped = 0L
@@ -305,7 +309,7 @@ public actual class StreamDecoder internal constructor(
         isDrained = false
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun setSkipFrame(skip: io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip): Unit = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
         requireSkippableStream(stream)

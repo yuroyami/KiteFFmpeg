@@ -120,5 +120,12 @@ class TwoPassContractTest {
             }
         }
         assertFailsWith<IllegalArgumentException> { Transcoder.transcode("missing.mp4", path("mkv"), videoCopy = true, passes = 2) }
+        // Two trim handles at one place come from a user, so the refusal is a typed one (#519).
+        for ((start, end) in listOf(1_000_000L to 1_000_000L, 2_000_000L to 1_000_000L, -1L to 1_000_000L)) {
+            val cut = assertFailsWith<FFmpegException> { Transcoder.transcode("missing.mp4", path("mkv"), videoCopy = true, startMicros = start, endMicros = end) }
+            assertTrue(cut.error is FFmpegError.InvalidArgument, "a transcode of $start to $end: ${cut.error}")
+            val copy = assertFailsWith<FFmpegException> { Remuxer.remux("missing.mp4", path("mkv"), startMicros = start, endMicros = end) }
+            assertTrue(copy.error is FFmpegError.InvalidArgument, "a remux of $start to $end: ${copy.error}")
+        }
     }
 }

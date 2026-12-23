@@ -35,7 +35,7 @@ public class AsyncFrameExtractor internal constructor(
      * answers it. One call at a time: a second call waits for the first. The caller owns the frame and
      * closes it, and the extractor stays usable after a call that failed or was cancelled.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extract(atMicros: Long, pick: FramePick = FramePick.AtOrAfter): AsyncFrame = try {
         turn.withLock {
             check(!closed) { "AsyncFrameExtractor is closed" }

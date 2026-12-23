@@ -7,20 +7,21 @@ public actual class ClosedCaptionDecoder private constructor(
     // Excludes close() while a decode is inside native code.
     private val lock = Any()
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun decode(captions: ByteArray, ptsMicros: Long): Subtitle? = synchronized(lock) {
         check(codecContext != 0L) { "ClosedCaptionDecoder is closed" }
         if (captions.isEmpty()) return null
         takeSubtitle(codecContext, Internals.captionDecode(codecContext, captions, ptsMicros))
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun drain(): Subtitle? = synchronized(lock) {
         check(codecContext != 0L) { "ClosedCaptionDecoder is closed" }
         // A packet token of 0 is the C layer's drain.
         takeSubtitle(codecContext, Internals.subtitleDecode(codecContext, 0L))
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun flush(): Unit = synchronized(lock) {
         check(codecContext != 0L) { "ClosedCaptionDecoder is closed" }
         Internals.codecCtxFlush(codecContext)

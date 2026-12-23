@@ -10,20 +10,21 @@ public actual class SubtitleDecoder internal constructor(
     // Excludes close() while a decode is inside native code; lock order is decoder → packet.
     private val lock = Any()
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun decode(packet: Packet): Subtitle? = synchronized(lock) {
         check(codecContext != 0L) { "SubtitleDecoder is closed" }
         requireOwnStream(packet, stream)
         takeSubtitle(codecContext, packet.locked { Internals.subtitleDecode(codecContext, it) })
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun drain(): Subtitle? = synchronized(lock) {
         check(codecContext != 0L) { "SubtitleDecoder is closed" }
         // A packet token of 0 is the C layer's drain (#149).
         takeSubtitle(codecContext, Internals.subtitleDecode(codecContext, 0L))
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun flush(): Unit = synchronized(lock) {
         check(codecContext != 0L) { "SubtitleDecoder is closed" }
         Internals.codecCtxFlush(codecContext)

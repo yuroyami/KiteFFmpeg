@@ -22,17 +22,21 @@ public class Rational private constructor(public val num: Int, public val den: I
             return invoke(den, num)
         }
 
+    @Throws(ArithmeticException::class)
     public operator fun times(other: Rational): Rational =
         of(num.toLong() * other.num, den.toLong() * other.den)
 
+    @Throws(IllegalArgumentException::class, ArithmeticException::class)
     public operator fun div(other: Rational): Rational {
         require(other.num != 0) { "Division by Rational.Zero" }
         return of(num.toLong() * other.den, den.toLong() * other.num)
     }
 
+    @Throws(ArithmeticException::class)
     public operator fun plus(other: Rational): Rational =
         of(num.toLong() * other.den + other.num.toLong() * den, den.toLong() * other.den)
 
+    @Throws(ArithmeticException::class)
     public operator fun minus(other: Rational): Rational =
         of(num.toLong() * other.den - other.num.toLong() * den, den.toLong() * other.den)
 
@@ -46,6 +50,7 @@ public class Rational private constructor(public val num: Int, public val den: I
      *
      * @throws ArithmeticException when the negated numerator does not fit 32 bits
      */
+    @Throws(ArithmeticException::class)
     public operator fun unaryMinus(): Rational = of(-num.toLong(), den.toLong())
 
     /**
@@ -56,6 +61,7 @@ public class Rational private constructor(public val num: Int, public val den: I
      *
      * @throws ArithmeticException when the product overflows Long even after reduction
      */
+    @Throws(ArithmeticException::class)
     public operator fun times(scalar: Long): Long {
         if (num == 0) return 0L
         // gcd against the DENOMINATOR's residue rather than the scalar's magnitude. Taking
@@ -107,6 +113,7 @@ public class Rational private constructor(public val num: Int, public val den: I
          *
          * @throws IllegalArgumentException when [den] is zero
          */
+        @Throws(IllegalArgumentException::class, ArithmeticException::class)
         public operator fun invoke(num: Int, den: Int): Rational = of(num.toLong(), den.toLong())
 
         /**

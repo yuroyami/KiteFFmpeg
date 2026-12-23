@@ -262,7 +262,7 @@ public actual class MediaSink internal constructor(
         block()
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null, null, null) }
 
     /** [addVideoEncoder] for one [pass] of two (#442). The track keeps the names of [source] that the spec leaves null. */
@@ -339,12 +339,12 @@ public actual class MediaSink internal constructor(
         refuseSameFile(input, output)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream =
         withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId) }
 
     @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null)
 
     private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream = synchronized(muxLock) {
@@ -418,7 +418,7 @@ public actual class MediaSink internal constructor(
             }
         }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec, null) }
 
     /** [addAudioEncoder], whose track keeps the names of [source] that the spec leaves null. */
@@ -527,7 +527,7 @@ public actual class MediaSink internal constructor(
         if (headerState != HeaderState.Written) check0(stream.setFieldOrder(picture), "stream field order")
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun setChapters(chapters: List<Chapter>): Unit = synchronized(muxLock) {
         check(!headerWritten) { "Chapters must be set before the muxer writes its header." }
         check(!closeBegun) { "MediaSink is closed" }
@@ -552,7 +552,7 @@ public actual class MediaSink internal constructor(
         chapters.forEach { chapter -> check0(muxer.addChapter(chapter), "adding chapter ${chapter.id}") }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun setMetadata(metadata: Map<String, String>): Unit = synchronized(muxLock) {
         check(!headerWritten) { "Metadata must be set before the muxer writes its header." }
         check(!closeBegun) { "MediaSink is closed" }
@@ -570,7 +570,7 @@ public actual class MediaSink internal constructor(
     private var cover: PacketHandle? = null
     private var hasCover = false
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCoverPicture(image: ByteArray): Unit = synchronized(muxLock) {
         checkOpenForStreams("a cover picture")
         check(!hasCover) { "This MediaSink has a cover picture already" }
@@ -598,7 +598,7 @@ public actual class MediaSink internal constructor(
     /** Whether [addCoverPicture] would take [image]. */
     internal fun takesCover(image: ByteArray): Boolean = coverFormOf(muxer.name, options) != null && CoverImage.of(image) != null
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun addAttachment(name: String, mimeType: String, bytes: ByteArray): Unit = synchronized(muxLock) {
         checkOpenForStreams("an attachment")
         require(name.isNotBlank()) { "An attachment needs a file name" }
@@ -773,7 +773,7 @@ public actual class MediaSink internal constructor(
         finishFailure?.let { throw it }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun discard() {
         checkNotInCallback("A MediaSink")
         synchronized(closeLock) { discardOnce() }

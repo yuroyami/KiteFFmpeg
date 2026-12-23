@@ -40,17 +40,18 @@ public expect class ClosedCaptionDecoder : AutoCloseable {
      * [ptsMicros]. Null when they complete no caption, which is the usual answer: a caption is
      * built over many frames. Damaged bytes cost their own caption and nothing more.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun decode(captions: ByteArray, ptsMicros: Long): Subtitle?
 
     /**
      * The caption still on screen once the frames have run out, or null when there is none. Always
      * null in real time, where the last answer already holds.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun drain(): Subtitle?
 
     /** Forgets the caption being built, after a seek. */
+    @Throws(IllegalStateException::class)
     public fun flush()
 
     override fun close()

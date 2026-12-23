@@ -110,9 +110,10 @@ public expect object Remuxer {
      *                   a report arrives gets only the newest one, and the last report arrives
      *                   before this function returns.
      * @throws FFmpegException when the input cannot be opened, the output cannot be written, or a
-     *         packet cannot be copied. Swift and Objective-C receive it as an error.
+     *         packet cannot be copied, and with [FFmpegError.InvalidArgument] when [endMicros] is not
+     *         after [startMicros]. Swift and Objective-C receive it as an error.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
         output: String,
@@ -128,7 +129,7 @@ public expect object Remuxer {
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
         output: String,
@@ -147,7 +148,7 @@ public expect object Remuxer {
      *
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
         inputOptions: Map<String, String>,
@@ -164,7 +165,7 @@ public expect object Remuxer {
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: String,
         inputOptions: Map<String, String>,
@@ -190,7 +191,7 @@ public expect object Remuxer {
      *                      `frag_keyframe+empty_moov`.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -206,7 +207,7 @@ public expect object Remuxer {
     )
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun remux(
         input: () -> MediaByteSource,
         output: MediaByteSink,

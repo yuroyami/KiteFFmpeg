@@ -241,7 +241,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * Fixed-size sample chunking for the buffersink (audio graphs only). Encoders such as AAC
      * accept exactly `frameSize` samples per call; setting this makes the graph emit that.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun setOutputFrameSize(samples: Int) {
         require(samples > 0) { "frame size must be positive" }
         operation { backend.setOutputFrameSize(samples) }
@@ -261,7 +261,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * @return how many frames came out, and whether the graph now waits for a particular input
      * @throws IllegalStateException when input [index] was flushed
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun feedInput(index: Int, frame: Frame, onOutput: (Frame) -> Unit): FeedResult {
         try {
             synchronized(lock) {
@@ -298,7 +298,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      *
      * @return how many frames came out, and whether the graph now waits for a particular input
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun flushInput(index: Int, onOutput: (Frame) -> Unit): FeedResult {
         synchronized(lock) {
             enter()
@@ -469,6 +469,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      *
      * @see Frame for the ownership rule every emitted frame is subject to
      */
+    @Throws(IllegalStateException::class)
     public fun process(input: Flow<Frame>): Flow<Frame> {
         synchronized(lock) {
             requireUnspent()
@@ -706,7 +707,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
          * input 1 as a watermark in input 0's bottom-right corner. Each input declares the colour
          * of its frames in [VideoInput.color], read as the `inputColor` of [buildVideo] is.
          */
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun buildVideoMulti(description: String, inputs: List<VideoInput>): FilterGraph {
             require(inputs.isNotEmpty()) { "Need at least one input" }
             return FilterGraph(withLoggedReason { buildVideoMultiBackend(description.forCArgument(), inputs) })
@@ -718,7 +719,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
          *
          * The `output*` parameters say what the graph hands out, exactly as for [buildAudio].
          */
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun buildAudioMulti(
             description: String,
             inputs: List<AudioInput>,
@@ -855,6 +856,7 @@ internal expect fun buildAudioMultiBackend(
  * An extension on the companion rather than a member of it, which keeps the string overloads the
  * one set of builders every backend implements.
  */
+@Throws(FFmpegException::class, IllegalArgumentException::class)
 public fun FilterGraph.Companion.buildVideo(
     chain: FilterChain<VideoStep>,
     width: Int,
@@ -874,6 +876,7 @@ public fun FilterGraph.Companion.buildVideo(
  * FFmpeg's default matrix and range. The text overload with the same parameter says what is read
  * from it, and what a [ColorInfo] built by hand must set.
  */
+@Throws(FFmpegException::class, IllegalArgumentException::class)
 public fun FilterGraph.Companion.buildVideo(
     chain: FilterChain<VideoStep>,
     width: Int,
@@ -889,6 +892,7 @@ public fun FilterGraph.Companion.buildVideo(
 }
 
 /** The audio half of [buildVideo]'s chain overload, with the same refusal. */
+@Throws(FFmpegException::class, IllegalArgumentException::class)
 public fun FilterGraph.Companion.buildAudio(
     chain: FilterChain<AudioStep>,
     sampleRate: Int,
@@ -910,6 +914,7 @@ public fun FilterGraph.Companion.buildAudio(
 }
 
 @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
+@Throws(FFmpegException::class, IllegalArgumentException::class)
 public fun FilterGraph.Companion.buildAudio(
     chain: FilterChain<AudioStep>,
     sampleRate: Int,

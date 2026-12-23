@@ -5,7 +5,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 public actual object Remuxer {
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
         output: String,
@@ -21,7 +21,7 @@ public actual object Remuxer {
     ): Unit = remuxEnds(inputAt(input, emptyMap()), outputAt(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
         output: String,
@@ -33,7 +33,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remux(input, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
         inputOptions: Map<String, String>,
@@ -50,7 +50,7 @@ public actual object Remuxer {
     ): Unit = remuxEnds(inputAt(input, inputOptions), outputAt(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: String,
         inputOptions: Map<String, String>,
@@ -63,7 +63,7 @@ public actual object Remuxer {
         onProgress: ((packetsWritten: Long) -> Unit)?,
     ): Unit = remux(input, inputOptions, output, streamIndices, startMicros, endMicros, metadata, null, null, emptyMap(), dispatcher, onProgress.asReports())
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -79,7 +79,7 @@ public actual object Remuxer {
     ): Unit = remuxEnds(inputFrom(input), outputInto(output, format, outputOptions), streamIndices, startMicros, endMicros, metadata, onStreamLeftOut, dispatcher, onProgress)
 
     @Deprecated("Kept for callers compiled before onStreamLeftOut existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
         input: () -> MediaByteSource,
         output: MediaByteSink,
@@ -135,7 +135,7 @@ public actual object Remuxer {
     ) {
         // The FFmpeg identity gate. First statement of the entry point.
         requireCompatibleFFmpeg()
-        require(startMicros >= 0 && endMicros > startMicros) { "Invalid trim window [$startMicros, $endMicros]" }
+        requireTrimWindow(startMicros, endMicros)
         if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
         var leftOut = emptyList<LeftOutStream>()
         runTranscode(dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->

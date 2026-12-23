@@ -28,6 +28,7 @@ import kotlin.coroutines.EmptyCoroutineContext
  * @param context where the upstream runs, as `flowOn` would place it. The codec work itself stays
  *   in the runtime's lane.
  */
+@Throws(IllegalArgumentException::class)
 public fun Flow<AsyncFrame>.bufferAsyncFrames(
     capacity: Int = Channel.BUFFERED,
     context: CoroutineContext = EmptyCoroutineContext,

@@ -19,7 +19,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 
 @OptIn(ExperimentalForeignApi::class, KiteFFmpegLowLevelApi::class)
-public actual class Resampler actual constructor(
+public actual class Resampler @Throws(FFmpegException::class) actual constructor(
     public actual val input: AudioSpec,
     public actual val output: AudioSpec,
 ) : AutoCloseable {
@@ -48,7 +48,7 @@ public actual class Resampler actual constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun convert(frame: Frame): Frame? {
         check(!closed) { "Resampler is closed" }
         requireAudioSpec(frame, input)
@@ -56,7 +56,7 @@ public actual class Resampler actual constructor(
         return frame.withNative { native -> run(native) }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun flush(): Frame? {
         check(!closed) { "Resampler is closed" }
         return run(null)

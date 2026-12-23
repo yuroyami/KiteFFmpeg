@@ -93,3 +93,11 @@ internal class TrimWindow(
             kept ?: throw FFmpegException(FFmpegError.Internal("atrim kept none of samples $from until $until"))
         }
 }
+
+/** Refuses a window that ends where it starts or earlier, as two handles at one place give it (#519). */
+internal fun requireTrimWindow(startMicros: Long, endMicros: Long) {
+    if (startMicros >= 0 && endMicros > startMicros) return
+    throw FFmpegException(
+        FFmpegError.InvalidArgument(0, "endMicros must be after startMicros, and neither negative. The window is [$startMicros, $endMicros]."),
+    )
+}

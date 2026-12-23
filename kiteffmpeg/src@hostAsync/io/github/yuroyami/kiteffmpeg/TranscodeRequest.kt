@@ -59,7 +59,7 @@ internal class TranscodeRequest(
                 FFmpegError.InvalidArgument(0, "VideoEncoderSpec.maxSize limits a picture that keeps the size of the source, so width and height must be null."),
             )
         }
-        require(startMicros >= 0 && endMicros > startMicros) { "Invalid trim window [$startMicros, $endMicros]" }
+        requireTrimWindow(startMicros, endMicros)
     }
 }
 

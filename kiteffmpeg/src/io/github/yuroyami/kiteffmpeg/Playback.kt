@@ -114,7 +114,7 @@ public expect class Packet : AutoCloseable {
      * The two packets may be closed independently, in either order.
      */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun copy(): Packet
 
     /**
@@ -122,6 +122,7 @@ public expect class Packet : AutoCloseable {
      * body itself, which is why a subtitle decoder can be pure Kotlin. A copy per call: subtitle
      * packets are tiny and rare; never call this per video packet.
      */
+    @Throws(IllegalStateException::class)
     public fun copyBytes(): ByteArray
 
     /**
@@ -140,6 +141,7 @@ public expect class Packet : AutoCloseable {
      *         unchanged.
      * @throws IllegalStateException when the packet is closed.
      */
+    @Throws(IllegalStateException::class, IndexOutOfBoundsException::class)
     public fun copyInto(
         destination: ByteArray,
         destinationOffset: Int = 0,
@@ -152,6 +154,7 @@ public expect class Packet : AutoCloseable {
      * that type (#260). FFmpeg keeps some facts about a packet beside its payload rather than in
      * it, such as the settings of a WebVTT cue. A copy per call.
      */
+    @Throws(IllegalStateException::class)
     public fun sideData(type: PacketSideDataType): ByteArray?
 
     override fun close()
@@ -270,7 +273,7 @@ public expect class PacketReader : AutoCloseable {
      * MPEG-TS searches through without an error of its own is not counted. The reader stays usable
      * after such a failure, and the next read goes on after the damage where the format can.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun read(): Packet?
 
     /**
@@ -301,7 +304,7 @@ public expect class PacketReader : AutoCloseable {
      *   cannot make it: a [SeekDirection.Forward] seek with no keyframe left after its target, or any
      *   seek by time in a format that has none, such as raw H.264.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun seek(
         micros: Long,
         direction: SeekDirection = SeekDirection.Backward,
@@ -338,7 +341,7 @@ public expect class PacketReader : AutoCloseable {
      * they are additionally mutually excluded inside the reader; callers must not rely on that
      * implementation detail for portable code.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun reselect(streams: List<StreamInfo>)
 
     override fun close()
@@ -413,7 +416,7 @@ public expect class StreamDecoder : AutoCloseable {
      * @throws IllegalStateException when [packet] is not null and the decoder was drained and not
      *         flushed since
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun send(packet: Packet?): Boolean
 
     /**
@@ -421,7 +424,7 @@ public expect class StreamDecoder : AutoCloseable {
      * [isDrained] to distinguish those two null cases. The frame is an O(1) owned clone and may be
      * queued independently of later decoder calls.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun receive(): Frame?
 
     /**
@@ -429,6 +432,7 @@ public expect class StreamDecoder : AutoCloseable {
      * after clearing old caller-owned queues; doing it first would let an old packet enter a freshly
      * reset decoder. Clears [isDrained].
      */
+    @Throws(IllegalStateException::class)
     public fun flush()
 
     /**
@@ -450,7 +454,7 @@ public expect class StreamDecoder : AutoCloseable {
      * @throws FFmpegException with [FFmpegError.InvalidArgument] when [stream] is not video,
      *         because only video decoders read this setting
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun setSkipFrame(skip: DecoderSkip)
 
     /** Which decoder of the AV1 hardware route runs, as a [HardwareRouteState] code (#288). */

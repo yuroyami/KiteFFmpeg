@@ -335,7 +335,7 @@ public class DolbyVisionComposition internal constructor(
      * @throws FFmpegException when a row is out of range or a band boundary is odd, or when the
      *         RPU describes something the composer cannot do
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun composeRows(startRow: Int, endRowExclusive: Int) {
         if (startRow < 0 || endRowExclusive > height || startRow > endRowExclusive ||
             startRow % 2 != 0 || (endRowExclusive % 2 != 0 && endRowExclusive != height)
@@ -369,6 +369,7 @@ public class DolbyVisionComposition internal constructor(
      *
      * @throws IllegalStateException after [finish] or [close]
      */
+    @Throws(IllegalStateException::class)
     public fun finish(): Frame {
         val (picture, rest) = bands.whenIdle {
             val picture = checkNotNull(output) { "This Dolby Vision composition is finished or closed" }

@@ -8,7 +8,7 @@ import io.github.yuroyami.kiteffmpeg.HardwareAccel
  * never a per-frame call. [compile] is the pure, golden-tested mapping to option pairs; a wrong
  * key in [options] reproduces the funnel's measured EINVAL path rather than being filtered here.
  */
-public class DecoderOptions(
+public class DecoderOptions @Throws(IllegalArgumentException::class) public constructor(
     /** Skip the loop filter for frames below this importance. The scrubbing half-pair. */
     public val skipLoopFilter: DecoderSkip? = null,
     /** Skip DECODING frames below this importance. The other half of scrubbing. */
@@ -86,6 +86,7 @@ public class DecoderOptions(
         "DecoderOptions(skipLoopFilter=$skipLoopFilter, skipFrame=$skipFrame, errorDetection=$errorDetection, threadType=$threadType, options=$options, heldHardwareFrames=$heldHardwareFrames)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         skipLoopFilter: DecoderSkip? = this.skipLoopFilter,
         skipFrame: DecoderSkip? = this.skipFrame,
@@ -96,6 +97,7 @@ public class DecoderOptions(
     ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
 
     @Deprecated("Use the copy with heldHardwareFrames.", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         skipLoopFilter: DecoderSkip? = this.skipLoopFilter,
         skipFrame: DecoderSkip? = this.skipFrame,

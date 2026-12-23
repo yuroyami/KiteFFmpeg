@@ -275,11 +275,11 @@ public expect class MediaSource : AutoCloseable {
      * @throws FFmpegException when the seek fails, with [FFmpegError.SeekRefused] when the input
      *   cannot seek by time, as raw H.264 cannot, or not there
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher? = null)
 
     @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun seekMicros(micros: Long)
 
     /**
@@ -312,7 +312,7 @@ public expect class MediaSource : AutoCloseable {
      *   Media with no video stream fails with [FFmpegError.StreamNotFound], and with
      *   [FramePick.AtOrAfter] a time after the last picture fails with [FFmpegError.EndOfFile].
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extractFrame(
         atMicros: Long,
         stream: StreamInfo? = null,
@@ -322,7 +322,7 @@ public expect class MediaSource : AutoCloseable {
     ): Frame
 
     @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): Frame
 
     /**
@@ -330,6 +330,7 @@ public expect class MediaSource : AutoCloseable {
      * cursor until it is closed; no batch decode or source-level seek may run concurrently.
      */
     @KiteFFmpegLowLevelApi
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     public fun openPacketReader(streams: List<StreamInfo>): PacketReader
 
     /**
@@ -355,7 +356,7 @@ public expect class MediaSource : AutoCloseable {
      *        there.
      */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun openDecoder(
         stream: StreamInfo,
         threadCount: Int = 0,
@@ -393,7 +394,7 @@ public expect class MediaSource : AutoCloseable {
      *   [FFmpegError.Unsupported] when this build has no `iconv` to ask
      */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun openSubtitleDecoder(
         stream: StreamInfo,
         realTime: Boolean = false,
@@ -402,12 +403,12 @@ public expect class MediaSource : AutoCloseable {
 
     @Deprecated("Kept for callers compiled before realTime existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder
 
     @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder
 
     /**
@@ -435,7 +436,7 @@ public expect class MediaSource : AutoCloseable {
      * @throws FFmpegException when the server or the connection refuses, for example after the
      *   server has ended the session
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun pause(): Boolean
 
     /**
@@ -453,7 +454,7 @@ public expect class MediaSource : AutoCloseable {
      * @throws FFmpegException when the server or the connection refuses, for example after the
      *   server has ended the session; the source then stays paused
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun resume(): Boolean
 
     /**

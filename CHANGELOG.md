@@ -145,6 +145,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     does not take.
   - A `FilterChain` is one of `VideoStep`s or one of `AudioStep`s, so a chain for the wrong builder does not
     compile. Code that names the type writes `FilterChain<VideoStep>`.
+- **Breaking:** a trim whose end is not after its start fails with `FFmpegError.InvalidArgument` in a transcode and
+  a remux (#519), and no longer with `IllegalArgumentException`.
 - `extractFrame`, `FrameExtractor.extract` and `seekMicros` run their blocking work on `Dispatchers.IO`, or on
   the `dispatcher` that you pass, and no longer on the thread that calls them (#498). A cancel stops the
   decode, and it cuts a read that waits when the source can recover from that.
@@ -264,6 +266,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   container states, such as `pasp` in MP4 or the display size in Matroska, and a transcode keeps it (#364).
   Both said 1:1. On the web a stream that states no shape says 1:1 now, not 0:1.
 - An HLS open with a nested opener no longer logs that `http_persistent` and `http_multiple` are off (#496).
+- A refused value or a call on something closed reaches a Swift app as an error and no longer ends it (#519). Every
+  function and constructor of the common API now names `IllegalArgumentException` and `IllegalStateException` in
+  `@Throws` where it throws them. Kotlin signatures stay. In Swift, these calls now need `try`.
 - The muxer option `use_stream_ids_as_track_ids` wrote an MP4 whose tracks all had the id 0. It now needs a
   `containerId` for each track and refuses an output without them (#521).
 - `Remuxer.remux` and `Transcoder.transcode` keep the tags of the file, such as its title and artist (#370).

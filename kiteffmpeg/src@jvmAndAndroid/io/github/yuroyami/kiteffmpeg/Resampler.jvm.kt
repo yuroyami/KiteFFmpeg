@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 @OptIn(KiteFFmpegLowLevelApi::class)
-public actual class Resampler actual constructor(
+public actual class Resampler @Throws(FFmpegException::class) actual constructor(
     public actual val input: AudioSpec,
     public actual val output: AudioSpec,
 ) : AutoCloseable {
@@ -24,7 +24,7 @@ public actual class Resampler actual constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun convert(frame: Frame): Frame? {
         check(token != 0L) { "Resampler is closed" }
         requireAudioSpec(frame, input)
@@ -32,7 +32,7 @@ public actual class Resampler actual constructor(
         return frame.locked { source -> run(source) }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun flush(): Frame? {
         check(token != 0L) { "Resampler is closed" }
         return run(0L)

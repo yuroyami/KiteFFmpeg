@@ -43,7 +43,7 @@ public expect class Frame : AutoCloseable {
      *         data (an unreferenced frame, for example)
      * @throws FFmpegException if the copy fails
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun copyPlanesToByteArray(): ByteArray
 
     /**
@@ -52,7 +52,7 @@ public expect class Frame : AutoCloseable {
      *
      * @throws FFmpegException if FFmpeg cannot describe the frame's layout
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun planesByteCount(): Int
 
     /**
@@ -64,7 +64,7 @@ public expect class Frame : AutoCloseable {
      * @throws FFmpegException if [destination] is shorter than [planesByteCount], or if the copy
      *         fails
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun copyPlanesInto(destination: ByteArray): Int
 
     /**
@@ -78,7 +78,7 @@ public expect class Frame : AutoCloseable {
      * @return a new array with the bytes, or null when the frame carries no captions
      * @throws FFmpegException if the side data cannot be read
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun closedCaptions(): ByteArray?
 
     /**
@@ -90,7 +90,7 @@ public expect class Frame : AutoCloseable {
      * @return the metadata, or null when the frame carries none
      * @throws FFmpegException if the metadata cannot be read
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun dolbyVision(): DolbyVisionMetadata?
 
     /**
@@ -99,7 +99,7 @@ public expect class Frame : AutoCloseable {
      *
      * @throws FFmpegException if the metadata cannot be read
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun hdr10Plus(): Hdr10PlusMetadata?
 
     /**
@@ -110,7 +110,7 @@ public expect class Frame : AutoCloseable {
      * @return the RPU, or null when the frame carries none
      * @throws FFmpegException if the RPU cannot be read
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun dolbyVisionRpu(): DolbyVisionRpu?
 
     /**
@@ -126,7 +126,7 @@ public expect class Frame : AutoCloseable {
      * @throws FFmpegException on a hardware frame, on a picture that is not 4:2:0, or when the
      *         output picture cannot be allocated
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun beginDolbyVisionComposition(): DolbyVisionComposition?
 
     /**
@@ -138,7 +138,7 @@ public expect class Frame : AutoCloseable {
      * @throws FFmpegException as [beginDolbyVisionComposition] and
      *         [DolbyVisionComposition.composeRows] do
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun composeDolbyVision(): Frame?
 
     /**
@@ -149,7 +149,7 @@ public expect class Frame : AutoCloseable {
      * @return a new owned frame sharing this one's buffers
      * @throws FFmpegException if the frame cannot be referenced
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun copy(): Frame
 
     /**
@@ -165,7 +165,7 @@ public expect class Frame : AutoCloseable {
      * @return a new owned software frame with the same timestamps and stream identity
      * @throws FFmpegException on a non-hardware source or when the transfer fails
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun downloadFromHardware(): Frame
 
     /**
@@ -181,7 +181,7 @@ public expect class Frame : AutoCloseable {
      *
      * @throws FFmpegException on audio frames, frames without image data, or encode failure
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun encodeImage(codec: CodecId = CodecId.Mjpeg): ByteArray
 
     /**
@@ -193,7 +193,7 @@ public expect class Frame : AutoCloseable {
      * @throws FFmpegException on audio frames, frames without image data, or encode failure, and with
      *         [FFmpegError.InvalidArgument] on a negative size or a quality outside 1 to 100
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray
 
     override fun close()
@@ -218,7 +218,7 @@ public expect class Frame : AutoCloseable {
          * @throws FFmpegException on unknown pixel format, allocation failure, or short or empty [bytes]
          * @throws IllegalArgumentException when [width] or [height] is not positive
          */
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -247,7 +247,7 @@ public expect class Frame : AutoCloseable {
          * @throws FFmpegException on unknown pixel format, allocation failure, or short or empty [bytes]
          * @throws IllegalArgumentException when [width] or [height] is not positive
          */
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -268,7 +268,7 @@ public expect class Frame : AutoCloseable {
          * @throws IllegalArgumentException when [sampleCount] or [sampleRate] is not positive, or
          *   [channels] is not in 1..8
          */
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,

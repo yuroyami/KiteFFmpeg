@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 /** The size of a picture in pixels, such as the limit [VideoEncoderSpec.maxSize]. Both sides are at least 2. */
-public data class VideoSize(
+public data class VideoSize @Throws(IllegalArgumentException::class) public constructor(
     /** The width in pixels. */
     public val width: Int,
     /** The height in pixels. */

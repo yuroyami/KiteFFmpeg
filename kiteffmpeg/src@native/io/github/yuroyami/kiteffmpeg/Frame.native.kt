@@ -210,7 +210,7 @@ public actual class Frame internal constructor(
         Rational(n.value, d.value.takeIf { it != 0 } ?: 1)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copyPlanesToByteArray(): ByteArray = withNative {
         val needed = planesByteCountOpen()
         val bytes = ByteArray(needed)
@@ -219,17 +219,17 @@ public actual class Frame internal constructor(
         if (written == needed) bytes else bytes.copyOf(written)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun planesByteCount(): Int = withNative { planesByteCountOpen() }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copyPlanesInto(destination: ByteArray): Int = withNative {
         val needed = planesByteCountOpen()
         if (destination.size < needed) throw destinationTooShort(destination.size, needed)
         if (needed == 0) 0 else copyPlanes(destination)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun closedCaptions(): ByteArray? = withNative {
         val size = ffkmp_frame_a53_cc(nativeFrame, null, 0)
         check0(size, "frame closed captions")
@@ -240,7 +240,7 @@ public actual class Frame internal constructor(
         bytes
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = withNative { frame ->
         memScoped {
             val ints = allocArray<IntVar>(HDR10_PLUS_INTS)
@@ -250,7 +250,7 @@ public actual class Frame internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = withNative { frame ->
         memScoped {
             val ints = allocArray<IntVar>(DOLBY_VISION_INTS)
@@ -260,7 +260,7 @@ public actual class Frame internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun dolbyVisionRpu(): DolbyVisionRpu? = withNative { frame ->
         memScoped {
             val ints = allocArray<IntVar>(DOLBY_VISION_RPU_INTS)
@@ -270,7 +270,7 @@ public actual class Frame internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun beginDolbyVisionComposition(): DolbyVisionComposition? = withNative { source ->
         if (ffkmp_frame_is_hardware(source) != 0) throw dolbyVisionHardwareRefusal()
         val composed = ffkmp_frame_alloc()
@@ -291,7 +291,7 @@ public actual class Frame internal constructor(
         DolbyVisionComposition(reference, output, ffkmp_frame_height(source))
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun composeDolbyVision(): Frame? = beginDolbyVisionComposition()?.let(::composeWhole)
 
     /** The packed byte count, 0 for a frame that holds no picture or samples. Call under [withNative]. */
@@ -328,14 +328,14 @@ public actual class Frame internal constructor(
         return written
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copy(): Frame = withNative {
         val cloned = ffkmp_frame_clone(nativeFrame)
             ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
         Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun downloadFromHardware(): Frame = withNative {
         val downloaded = ffkmp_frame_alloc()
             ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_alloc returned NULL"))
@@ -347,10 +347,10 @@ public actual class Frame internal constructor(
         Frame(downloaded, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun encodeImage(codec: CodecId): ByteArray = encodeImage(codec, ImageJob.AsItIs)
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray = encodeImage(codec, options.job())
 
     private fun encodeImage(codec: CodecId, job: ImageJob): ByteArray = withNative {
@@ -382,7 +382,7 @@ public actual class Frame internal constructor(
 
     public actual companion object {
 
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -391,7 +391,7 @@ public actual class Frame internal constructor(
             ptsMicros: Long,
         ): Frame = ofVideo(bytes, width, height, pixelFormat, ColorInfo.Unspecified, Rational(0, 1), ptsMicros)
 
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -436,7 +436,7 @@ public actual class Frame internal constructor(
             return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational.Tb_us)
         }
 
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,

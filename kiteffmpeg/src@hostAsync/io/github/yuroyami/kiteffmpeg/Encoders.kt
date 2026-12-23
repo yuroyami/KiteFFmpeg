@@ -17,7 +17,7 @@ public actual class VideoEncoder internal constructor(
     internal val core: EncoderCore,
 ) : AutoCloseable {
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun drive(input: Flow<Frame>, onProgress: ((framesEncoded: Long) -> Unit)?, progressEveryNFrames: Int) {
         require(progressEveryNFrames > 0) { "progressEveryNFrames must be positive" }
         core.beginDrive()
@@ -39,10 +39,10 @@ public actual class VideoEncoder internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun encode(frame: Frame): Unit = encode(frame, keyframe = false)
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun encode(frame: Frame, keyframe: Boolean) {
         var handed = false
         try {
@@ -58,7 +58,7 @@ public actual class VideoEncoder internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun finish() {
         if (!core.beginFinishPush()) return
         core.ensureHeaderWritten()
@@ -84,7 +84,7 @@ public actual class AudioEncoder internal constructor(
     public actual val channelLayoutMask: Long?,
 ) : AutoCloseable {
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun drive(input: Flow<Frame>) {
         core.beginDrive()
         try {
@@ -107,7 +107,7 @@ public actual class AudioEncoder internal constructor(
     /** The converter of the frame-by-frame path, made at the first [encode]. */
     private var pushInput: AudioEncoderInput? = null
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun encode(frame: Frame): Unit = synchronized(pushLock) {
         var handed = false
         try {
@@ -123,7 +123,7 @@ public actual class AudioEncoder internal constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun finish() {
         synchronized(pushLock) {
             if (!core.beginFinishPush()) return

@@ -8,6 +8,7 @@ package io.github.yuroyami.kiteffmpeg
  *
  * [frame] has to come from this source, because every source starts at its own time.
  */
+@Throws(IllegalStateException::class)
 public fun MediaSource.positionMicros(frame: Frame): Long? =
     relativeMicros(frame.info, startTimeMicros)
 
@@ -15,6 +16,7 @@ public fun MediaSource.positionMicros(frame: Frame): Long? =
 public fun MediaSource.positionMicros(chapter: Chapter): Long = chapter.startMicros - startTimeMicros
 
 /** When [frame] of this source starts, counted from the start of the content, or null when it has no time. */
+@Throws(IllegalStateException::class)
 public fun AsyncMediaSource.positionMicros(frame: AsyncFrame): Long? =
     relativeMicros(frame.info, info.startTimeMicros)
 

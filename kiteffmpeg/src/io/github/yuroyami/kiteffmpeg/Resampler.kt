@@ -92,7 +92,7 @@ public class AudioSpec(
  *   not one FFmpeg knows, and with [FFmpegError.Unsupported] for a conversion from ambisonics to speakers,
  *   which FFmpeg cannot do.
  */
-public expect class Resampler(input: AudioSpec, output: AudioSpec) : AutoCloseable {
+public expect class Resampler @Throws(FFmpegException::class) public constructor(input: AudioSpec, output: AudioSpec) : AutoCloseable {
     /** What every frame handed to [convert] must be. */
     public val input: AudioSpec
 
@@ -105,14 +105,14 @@ public expect class Resampler(input: AudioSpec, output: AudioSpec) : AutoCloseab
      *
      * @throws FFmpegException when [frame] does not match [input].
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun convert(frame: Frame): Frame?
 
     /**
      * The samples the resampler still holds, as one frame the caller owns, or null when it holds
      * none. Call it until it returns null once the input has ended.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun flush(): Frame?
 
     override fun close()

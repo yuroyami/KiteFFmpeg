@@ -18,11 +18,11 @@ public expect class MediaSink : AutoCloseable {
      * not end in `format=`, rather than rejecting it. Frame dimensions are not touched: a size
      * mismatch is a configuration error and throws, since silently rescaling would hide it.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder
 
     /** Add an audio encoder. Must be called before any frame is written. */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder
 
     /**
@@ -50,11 +50,11 @@ public expect class MediaSink : AutoCloseable {
      *         the header would truncate the media being copied. Nothing is added and the file is
      *         not touched, so the sink stays usable.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long = 0L, containerId: Int? = null): CopyStream
 
     @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream
 
     /**
@@ -65,7 +65,7 @@ public expect class MediaSink : AutoCloseable {
      * half of a surrogate pair, as from a text cut inside an emoji, replaced by U+FFFD. A tag
      * whose key is then empty is left out.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun setMetadata(metadata: Map<String, String>)
 
     /**
@@ -77,7 +77,7 @@ public expect class MediaSink : AutoCloseable {
      * copy cut between keyframes it is the keyframe before the cut, not the cut itself. A chapter
      * [Chapter.id] only has to be unique within the list. The tags follow the text rule of [setMetadata].
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun setChapters(chapters: List<Chapter>)
 
     /**
@@ -94,7 +94,7 @@ public expect class MediaSink : AutoCloseable {
      *         WebM, WAV or MPEG-TS, or an MP4 whose `movflags` write the index before the media.
      *         Nothing is added then, and the sink stays usable.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addCoverPicture(image: ByteArray)
 
     /**
@@ -107,7 +107,7 @@ public expect class MediaSink : AutoCloseable {
      * @throws FFmpegException with [FFmpegError.Unsupported] when the output is not Matroska, the one
      *         container that holds files. Nothing is added then, and the sink stays usable.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun addAttachment(name: String, mimeType: String, bytes: ByteArray)
 
     /**
@@ -146,7 +146,7 @@ public expect class MediaSink : AutoCloseable {
      * @throws FFmpegException when the output file does not close. An exception of
      *         [MediaByteSink.close] passes through.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun discard()
 
     /** Opens sinks. */
@@ -225,7 +225,7 @@ public expect class CopyStream {
      *         and the sink stays usable.
      * @throws IllegalStateException when [packet] is closed, or when this stream's sink is.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     @KiteFFmpegLowLevelApi
     public fun write(packet: Packet)
 }
@@ -605,7 +605,7 @@ public expect class VideoEncoder : AutoCloseable {
      * Drain [input] into this encoder + the parent muxer. Returns when the flow completes.
      * Reports progress every [progressEveryNFrames] via [onProgress] (the encoded-frame count).
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun drive(input: Flow<Frame>, onProgress: ((framesEncoded: Long) -> Unit)? = null, progressEveryNFrames: Int = 30)
 
     /**
@@ -616,7 +616,7 @@ public expect class VideoEncoder : AutoCloseable {
      * the first stream before the second. Call [finish] after the last frame. An encoder takes
      * either [drive] or [encode], never both.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun encode(frame: Frame)
 
     /**
@@ -627,14 +627,14 @@ public expect class VideoEncoder : AutoCloseable {
      * An encoder that cannot take the request, such as Android's MediaCodec encoders, refuses it with
      * [FFmpegError.Unsupported] and stays usable. [frame] is closed then too.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun encode(frame: Frame, keyframe: Boolean)
 
     /**
      * Writes out what the codec still holds after the last [encode]. The encoder then takes no more
      * frames. A second call does nothing.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun finish()
 
     /**
@@ -679,7 +679,7 @@ public expect class AudioEncoder : AutoCloseable {
      * is converted with a [Resampler] first, and so is a frame at another sample rate. Frames of any
      * length are joined and cut to [frameSize].
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun drive(input: Flow<Frame>)
 
     /**
@@ -689,14 +689,14 @@ public expect class AudioEncoder : AutoCloseable {
      * frame, so call [finish] after the last one. Use it to feed this encoder and a [VideoEncoder] of the same sink from
      * one coroutine in time order. An encoder takes either [drive] or [encode], never both.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun encode(frame: Frame)
 
     /**
      * Encodes the samples that wait for a full block, then writes out what the codec still holds. The
      * encoder then takes no more frames. A second call does nothing.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public fun finish()
 
     /**

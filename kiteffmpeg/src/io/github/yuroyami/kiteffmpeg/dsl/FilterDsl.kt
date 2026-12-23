@@ -27,6 +27,7 @@ public sealed interface FilterStep {
     public val filterName: String?
 
     /** The compiled `name=args` fragment, exactly as it joins the description string. */
+    @Throws(IllegalArgumentException::class)
     public fun compile(): String
 }
 
@@ -57,7 +58,7 @@ public data class Scale(val width: Int, val height: Int) : VideoStep {
 }
 
 /** Crops to [width] by [height] pixels at [x] and [y]. An offset that is null centres the crop on that axis. */
-public data class Crop(
+public data class Crop @Throws(IllegalArgumentException::class) public constructor(
     val width: Int,
     val height: Int,
     val x: Int? = null,
@@ -165,7 +166,7 @@ public data class Volume(val gain: Double) : AudioStep {
 }
 
 /** Changes the tempo by the factor [tempo] and keeps the pitch. FFmpeg takes 0.5 to 100. */
-public data class Atempo(val tempo: Double) : AudioStep {
+public data class Atempo @Throws(IllegalArgumentException::class) public constructor(val tempo: Double) : AudioStep {
     init {
         require(tempo in 0.5..100.0) { "atempo accepts 0.5 to 100, got $tempo" }
     }
@@ -185,8 +186,9 @@ public data class Aresample(val sampleRate: Int) : AudioStep {
  * expressions are FFmpeg's own pan syntax, escaped as one value because pan's separator is the
  * pipe, which the chain separator must not see.
  */
-public data class Pan(val layout: String, val outputs: List<String>) : AudioStep {
+public data class Pan @Throws(IllegalArgumentException::class) public constructor(val layout: String, val outputs: List<String>) : AudioStep {
     /** The same, with the output expressions as separate arguments. */
+    @Throws(IllegalArgumentException::class)
     public constructor(layout: String, vararg outputs: String) : this(layout, outputs.toList())
 
     init {
@@ -235,7 +237,7 @@ public data class AudioFormat(
  * back to the first way when that gain would lift the true peak above [truePeak], when the measured range
  * is wider than [range] or is 0, and with [linear] set to false.
  */
-public data class Loudnorm(
+public data class Loudnorm @Throws(IllegalArgumentException::class) public constructor(
     val integrated: Double = -24.0,
     val truePeak: Double = -2.0,
     val range: Double = 7.0,
@@ -265,7 +267,7 @@ public data class Loudnorm(
 }
 
 /** The loudness of a whole sound, for the second pass of [Loudnorm]. */
-public data class LoudnessMeasurement(
+public data class LoudnessMeasurement @Throws(IllegalArgumentException::class) public constructor(
     /** The integrated loudness in LUFS, -99 to 0. */
     val integrated: Double,
     /** The true peak in dBTP, -99 to 99. */
@@ -305,7 +307,7 @@ public data class LoudnessMeasurement(
  * The escape hatch: any chain fragment the typed set lacks, joined verbatim. Capability
  * checks cannot see inside it; the caller owns that claim.
  */
-public data class Raw(val fragment: String) : VideoStep, AudioStep {
+public data class Raw @Throws(IllegalArgumentException::class) public constructor(val fragment: String) : VideoStep, AudioStep {
     init {
         require(fragment.isNotBlank()) { "a raw fragment cannot be blank" }
     }
@@ -322,12 +324,13 @@ public data class Raw(val fragment: String) : VideoStep, AudioStep {
  * A chain of [VideoStep]s goes to `FilterGraph.buildVideo` and one of [AudioStep]s to `buildAudio`; the
  * other one does not compile.
  */
-public data class FilterChain<out S : FilterStep>(val steps: List<S>) {
+public data class FilterChain<out S : FilterStep> @Throws(IllegalArgumentException::class) public constructor(val steps: List<S>) {
     init {
         require(steps.isNotEmpty()) { "a filter chain needs at least one step" }
     }
 
     /** The description string, exactly what `FilterGraph.buildVideo`/`buildAudio` receive. */
+    @Throws(IllegalArgumentException::class)
     public fun compile(): String = steps.joinToString(",") { it.compile() }
 
     /**
@@ -359,6 +362,7 @@ public data class FilterChain<out S : FilterStep>(val steps: List<S>) {
      * The error is [FFmpegError.FilterNotFound], which is what FFmpeg itself would eventually
      * answer, so a caller can catch one type whether the refusal came from here or from the parse.
      */
+    @Throws(FFmpegException::class)
     public fun requireAvailable() {
         // A backend with no filter graph says so, rather than claiming the build lacks each filter.
         filterGraphRefusal?.let { reason ->
@@ -391,6 +395,7 @@ public class VideoFilterBuilder internal constructor() {
     /** Adds a [Scale] step. */
     public fun scale(width: Int, height: Int) { steps += Scale(width, height) }
     /** Adds a [Crop] step. */
+    @Throws(IllegalArgumentException::class)
     public fun crop(width: Int, height: Int, x: Int? = null, y: Int? = null) { steps += Crop(width, height, x, y) }
     /** Adds a [Pad] step. */
     public fun pad(width: Int, height: Int, x: Int? = null, y: Int? = null, color: String = "black") {
@@ -411,6 +416,7 @@ public class VideoFilterBuilder internal constructor() {
         steps += DrawBox(x, y, width, height, color, thickness, fill)
     }
     /** Adds a [Raw] step. */
+    @Throws(IllegalArgumentException::class)
     public fun raw(fragment: String) { steps += Raw(fragment) }
 
     internal fun build(): FilterChain<VideoStep> = FilterChain(steps.toList())
@@ -423,10 +429,12 @@ public class AudioFilterBuilder internal constructor() {
     /** Adds a [Volume] step. */
     public fun volume(gain: Double) { steps += Volume(gain) }
     /** Adds an [Atempo] step. */
+    @Throws(IllegalArgumentException::class)
     public fun atempo(tempo: Double) { steps += Atempo(tempo) }
     /** Adds an [Aresample] step. */
     public fun aresample(sampleRate: Int) { steps += Aresample(sampleRate) }
     /** Adds a [Pan] step. */
+    @Throws(IllegalArgumentException::class)
     public fun pan(layout: String, vararg outputs: String) { steps += Pan(layout, *outputs) }
     /** Adds an [AudioFormat] step. */
     public fun aformat(
@@ -435,6 +443,7 @@ public class AudioFilterBuilder internal constructor() {
         channelLayout: String? = null,
     ) { steps += AudioFormat(sampleFormat, sampleRate, channelLayout) }
     /** Adds a [Loudnorm] step. */
+    @Throws(IllegalArgumentException::class)
     public fun loudnorm(
         integrated: Double = -24.0,
         truePeak: Double = -2.0,
@@ -446,15 +455,18 @@ public class AudioFilterBuilder internal constructor() {
         steps += Loudnorm(integrated, truePeak, range, measured, offset, linear)
     }
     /** Adds a [Raw] step. */
+    @Throws(IllegalArgumentException::class)
     public fun raw(fragment: String) { steps += Raw(fragment) }
 
     internal fun build(): FilterChain<AudioStep> = FilterChain(steps.toList())
 }
 
 /** A video [FilterChain] built in [block], such as `videoFilters { scale(1280, -2); fps(Rational(30, 1)) }`. */
+@Throws(IllegalArgumentException::class)
 public fun videoFilters(block: VideoFilterBuilder.() -> Unit): FilterChain<VideoStep> =
     VideoFilterBuilder().apply(block).build()
 
 /** An audio [FilterChain] built in [block], such as `audioFilters { volume(0.5); atempo(1.25) }`. */
+@Throws(IllegalArgumentException::class)
 public fun audioFilters(block: AudioFilterBuilder.() -> Unit): FilterChain<AudioStep> =
     AudioFilterBuilder().apply(block).build()

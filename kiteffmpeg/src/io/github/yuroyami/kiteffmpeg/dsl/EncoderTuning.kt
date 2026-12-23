@@ -26,7 +26,7 @@ import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
  * @property tune what the encoder tunes for, by its own name, such as `film` for x264, `ll` for NVENC or `ssim` for libvpx.
  * @property rateControl how the encoder spends bits. Null keeps the average of the spec.
  */
-public class VideoEncoderTuning(
+public class VideoEncoderTuning @Throws(IllegalArgumentException::class) public constructor(
     public val preset: EncoderPreset? = null,
     public val profile: String? = null,
     public val tune: String? = null,
@@ -43,6 +43,7 @@ public class VideoEncoderTuning(
      *
      * @throws IllegalArgumentException when the encoder does not have a setting, or not this value of it.
      */
+    @Throws(IllegalArgumentException::class)
     public fun compile(encoder: EncoderId?): Map<String, String> =
         compileTuning(this, encoder, encoder?.let(::optionsInThisBuild))
 
@@ -54,6 +55,7 @@ public class VideoEncoderTuning(
      * @throws IllegalArgumentException when [compile] refuses a setting, or when the spec's options hold
      *   the same key.
      */
+    @Throws(IllegalArgumentException::class)
     public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec =
         applyTo(spec, spec.encoder?.let(::optionsInThisBuild))
 
@@ -95,6 +97,7 @@ public class VideoEncoderTuning(
         "VideoEncoderTuning(preset=$preset, profile=$profile, tune=$tune, rateControl=$rateControl)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         preset: EncoderPreset? = this.preset,
         profile: String? = this.profile,
@@ -104,7 +107,7 @@ public class VideoEncoderTuning(
 }
 
 /** Typed audio encoder settings, which [applyTo] folds into an [AudioEncoderSpec]. */
-public class AudioEncoderTuning(
+public class AudioEncoderTuning @Throws(IllegalArgumentException::class) public constructor(
     public val profile: String? = null,
     public val bitrateBps: Long? = null,
 ) {
@@ -116,6 +119,7 @@ public class AudioEncoderTuning(
     }
 
     /** [spec] with these settings applied. Throws when a setting collides with the same key in the spec's options. */
+    @Throws(IllegalArgumentException::class)
     public fun applyTo(spec: AudioEncoderSpec): AudioEncoderSpec {
         require(profile == null || !spec.options.containsKey("profile")) {
             "the typed knob 'profile' collides with the same key in the spec's options map; " +
@@ -142,6 +146,7 @@ public class AudioEncoderTuning(
         "AudioEncoderTuning(profile=$profile, bitrateBps=$bitrateBps)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         profile: String? = this.profile,
         bitrateBps: Long? = this.bitrateBps,
@@ -176,14 +181,14 @@ public sealed interface RateControl {
      * FFmpeg's `mpeg4` and `mjpeg` from 1 to 31. VideoToolbox, MediaCodec and Media Foundation count a
      * percentage, on which 0 is 100 and 63 is 1.
      */
-    public data class ConstantQuality(val crf: Int) : RateControl {
+    public data class ConstantQuality @Throws(IllegalArgumentException::class) public constructor(val crf: Int) : RateControl {
         init {
             require(crf in 0..63) { "crf lives in 0..63, got $crf" }
         }
     }
 
     /** The spec's plain bitrate field, made explicit. */
-    public data class AverageBitrate(val bitrateBps: Long) : RateControl {
+    public data class AverageBitrate @Throws(IllegalArgumentException::class) public constructor(val bitrateBps: Long) : RateControl {
         init {
             require(bitrateBps > 0) { "bitrateBps must be positive, got $bitrateBps" }
         }
@@ -194,7 +199,7 @@ public sealed interface RateControl {
      * own switch for it. x264, x265, NVENC, AMF and FFmpeg's `mpeg4` also fill up a quiet scene. The others may
      * stay below the rate there. VideoToolbox needs macOS 13, and refuses to open where it cannot.
      */
-    public data class ConstantBitrate(val bitrateBps: Long) : RateControl {
+    public data class ConstantBitrate @Throws(IllegalArgumentException::class) public constructor(val bitrateBps: Long) : RateControl {
         init {
             require(bitrateBps > 0) { "bitrateBps must be positive, got $bitrateBps" }
         }

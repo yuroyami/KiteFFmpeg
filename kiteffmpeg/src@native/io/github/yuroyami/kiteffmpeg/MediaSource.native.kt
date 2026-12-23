@@ -621,10 +621,10 @@ public actual class MediaSource internal constructor(
     }
 
     @Deprecated("Kept for callers compiled before dispatcher existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun seekMicros(micros: Long): Unit = seekMicros(micros, null)
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun seekMicros(micros: Long, dispatcher: CoroutineDispatcher?): Unit = offload(dispatcher, this) {
         val rc = seekResult(micros)
         if (rc < 0) throw demuxFailure(rc)
@@ -723,11 +723,11 @@ public actual class MediaSource internal constructor(
     }
 
     @Deprecated("Kept for callers compiled before pick, decode and dispatcher existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun extractFrame(atMicros: Long, stream: StreamInfo?): Frame =
         extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions(), null)
 
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public actual suspend fun extractFrame(
         atMicros: Long,
         stream: StreamInfo?,
@@ -753,6 +753,7 @@ public actual class MediaSource internal constructor(
      * when done.
      */
     @KiteFFmpegLowLevelApi
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader {
         val selection = canonicalPacketSelection(table, streams)
 
@@ -794,7 +795,7 @@ public actual class MediaSource internal constructor(
      *        player, wrong for video, where it costs decode efficiency.
     */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openDecoder(
         stream: StreamInfo,
         threadCount: Int,
@@ -824,17 +825,17 @@ public actual class MediaSource internal constructor(
 
     @Deprecated("Kept for callers compiled before realTime existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openSubtitleDecoder(stream: StreamInfo): SubtitleDecoder = openSubtitleDecoder(stream, false, null)
 
     @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean): SubtitleDecoder =
         openSubtitleDecoder(stream, realTime, null)
 
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean, characterSet: String?): SubtitleDecoder = whileOpen {
         require(stream.type == MediaType.Subtitle) { "Only subtitle streams can be decoded here, got ${stream.type}" }
         requireOwnStream(stream)
@@ -850,7 +851,7 @@ public actual class MediaSource internal constructor(
     }
 
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun pause(): Boolean = synchronized(stateLock) {
         check(!closed) { "MediaSource is closed" }
         beginDemuxOperation()
@@ -860,7 +861,7 @@ public actual class MediaSource internal constructor(
         rc == 1
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun resume(): Boolean = synchronized(stateLock) {
         check(!closed) { "MediaSource is closed" }
         if (!paused) return@synchronized false

@@ -15,7 +15,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
  *   already says how the stream decodes, when [hardwareDevice] comes without it, and when [threadCount]
  *   is negative
  */
-public class DecodeOptions(
+public class DecodeOptions @Throws(IllegalArgumentException::class) public constructor(
     /**
      * [VideoDecoding.Hardware] decodes on the hardware decoder of the platform, and in software when no
      * hardware decoder takes the stream, which a warning in the log then says. The frames can stay in the
@@ -69,6 +69,7 @@ public class DecodeOptions(
         "DecodeOptions(video=$video, decoder=$decoder, threadCount=$threadCount, options=$options, hardwareDevice=$hardwareDevice)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         video: VideoDecoding = this.video,
         decoder: DecoderId? = this.decoder,

@@ -190,13 +190,14 @@ public actual class Packet internal constructor(
         } else null
 
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copy(): Packet = locked { live ->
         val cloned = ffkmp_packet_clone(live)
             ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "packet clone failed"))
         Packet(cloned, timeBase, newContainerTags, newStreamTags, newStreams, newPrograms)
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun copyBytes(): ByteArray = locked { live ->
         val size = ffkmp_packet_size(live)
         if (size <= 0) return@locked ByteArray(0)
@@ -204,6 +205,7 @@ public actual class Packet internal constructor(
         data.toByteArray(size)
     }
 
+    @Throws(IllegalStateException::class, IndexOutOfBoundsException::class)
     public actual fun copyInto(destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int = locked { live ->
         checkPacketCopyRange(ffkmp_packet_size(live), destination, destinationOffset, offset, length)
         if (length == 0) return@locked 0
@@ -212,6 +214,7 @@ public actual class Packet internal constructor(
         length
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { live ->
         val code = sideDataCode(type)
         val size = ffkmp_packet_side_data(live, code, null, 0)
@@ -279,7 +282,7 @@ public actual class PacketReader internal constructor(
      * @return an owned packet, or null at the end of the container. Null is the signal to start the
      *         decoder drain, by sending a null packet to each decoder.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun read(): Packet? {
         check(!closed) { "PacketReader is closed" }
         settleWaiting(seeking = false)
@@ -367,7 +370,7 @@ public actual class PacketReader internal constructor(
      * @param notEarlierThan a lower bound on where the seek may land. Null means no bound. A bound after
      *   [micros] moves a forward seek there, and refuses the others with [IllegalArgumentException].
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun seek(
         micros: Long,
         direction: SeekDirection,
@@ -394,7 +397,7 @@ public actual class PacketReader internal constructor(
         return ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun reselect(streams: List<StreamInfo>) {
         check(!closed) { "PacketReader is closed" }
         val next = canonicalPacketSelection(source.table, streams)
@@ -499,7 +502,7 @@ public actual class StreamDecoder internal constructor(
      * @return true when the packet was consumed. False means the decoder's output queue is full:
      *         call [receive] until it returns null, then offer this same packet again.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun send(packet: Packet?): Boolean = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
         requireOwnStream(packet, stream)
@@ -538,7 +541,7 @@ public actual class StreamDecoder internal constructor(
      *         [isDrained] says so. The frame is an O(1) clone, so it shares its buffers with nothing
      *         the decoder will reuse, and the caller may queue it. Close it exactly once.
      */
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun receive(): Frame? = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
         while (true) {
@@ -582,6 +585,7 @@ public actual class StreamDecoder internal constructor(
      *
      * Clears [isDrained]: the decoder is ready for input again, wherever the caller seeks to.
      */
+    @Throws(IllegalStateException::class)
     public actual fun flush(): Unit = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
         ffkmp_codecctx_flush(codecCtx)
@@ -589,7 +593,7 @@ public actual class StreamDecoder internal constructor(
         isDrained = false
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun setSkipFrame(skip: io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip): Unit =
         kotlinx.atomicfu.locks.synchronized(lock) {
             check(!closed) { "StreamDecoder is closed" }

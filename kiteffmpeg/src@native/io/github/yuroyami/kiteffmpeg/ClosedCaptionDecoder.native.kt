@@ -25,7 +25,7 @@ public actual class ClosedCaptionDecoder private constructor(
     private val lock = kotlinx.atomicfu.locks.SynchronizedObject()
     private var closed = false
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun decode(captions: ByteArray, ptsMicros: Long): Subtitle? = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "ClosedCaptionDecoder is closed" }
         if (captions.isEmpty()) return null
@@ -36,13 +36,14 @@ public actual class ClosedCaptionDecoder private constructor(
         }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun drain(): Subtitle? = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "ClosedCaptionDecoder is closed" }
         // A NULL packet is the C layer's drain.
         decodeSubtitleInto(codecCtx) { slot -> ffkmp_subtitle_decode(codecCtx, null, slot) }
     }
 
+    @Throws(IllegalStateException::class)
     public actual fun flush(): Unit = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "ClosedCaptionDecoder is closed" }
         ffkmp_codecctx_flush(codecCtx)

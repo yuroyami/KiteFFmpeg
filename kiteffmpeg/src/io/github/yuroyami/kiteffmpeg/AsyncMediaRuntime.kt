@@ -44,7 +44,7 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
      * cancelled, and closes it once. An object the runtime already holds is refused with
      * [IllegalArgumentException], and is not closed.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun open(
         io: AsyncMediaByteSource,
         options: Map<String, String> = emptyMap(),
@@ -59,7 +59,7 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
      * form of [MediaSource.Companion.probe]. The parameters and the ownership of [io] are those of
      * [open]. A cancelled caller stops the probe.
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun probe(
         io: AsyncMediaByteSource,
         options: Map<String, String> = emptyMap(),
@@ -306,7 +306,7 @@ public class AsyncMediaSource internal constructor(
     }
 
     /** Moves the read position to the keyframe at or before [micros] on the content timeline. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun seekMicros(micros: Long) {
         val streams = info.streams
         if (streams.isEmpty()) throw FFmpegException(FFmpegError.InvalidArgument(0, "cannot seek media with no streams"))
@@ -324,7 +324,7 @@ public class AsyncMediaSource internal constructor(
      *   with [FFmpegError.EndOfFile] when [pick] is [FramePick.AtOrAfter] and [atMicros] is after the last
      *   picture, and when the seek or the decode fails
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extractFrame(
         atMicros: Long,
         stream: StreamInfo? = null,
@@ -340,7 +340,7 @@ public class AsyncMediaSource internal constructor(
     }
 
     @Deprecated("Kept for callers compiled before pick and decode existed.", level = DeprecationLevel.HIDDEN)
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): AsyncFrame =
         extractFrame(atMicros, stream, FramePick.AtOrAfter, DecodeOptions())
 
@@ -352,7 +352,7 @@ public class AsyncMediaSource internal constructor(
      * @throws FFmpegException with [FFmpegError.StreamNotFound] when the media has no video stream, and
      *   when the decoder cannot open
      */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun openFrameExtractor(stream: StreamInfo? = null, decode: DecodeOptions = DecodeOptions()): AsyncFrameExtractor =
         openFrameExtractor(stream, decode, decode.threadCount)
 
@@ -371,7 +371,7 @@ public class AsyncMediaSource internal constructor(
 
     /** Opens the one packet reader this source can have at a time, for [streams]. */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun openPacketReader(streams: List<StreamInfo>): AsyncPacketReader {
         requireOpen()
         return lane.immediate(dispose = { it.handle.discard() }) {
@@ -387,7 +387,7 @@ public class AsyncMediaSource internal constructor(
 
     /** Opens a decoder for [stream]. The parameters mean what they mean in [MediaSource.openDecoder]. */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun openDecoder(
         stream: StreamInfo,
         threadCount: Int = 0,
@@ -416,7 +416,7 @@ public class AsyncMediaSource internal constructor(
 
     /** Opens a subtitle decoder for [stream]. See [MediaSource.openSubtitleDecoder]. */
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun openSubtitleDecoder(
         stream: StreamInfo,
         realTime: Boolean = false,
@@ -436,26 +436,26 @@ public class AsyncMediaSource internal constructor(
 
     @Deprecated("Kept for callers compiled before characterSet existed.", level = DeprecationLevel.HIDDEN)
     @KiteFFmpegLowLevelApi
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun openSubtitleDecoder(stream: StreamInfo, realTime: Boolean = false): AsyncSubtitleDecoder =
         openSubtitleDecoder(stream, realTime, null)
 
     /** Asks a network source to pause. True when the source paused. See [MediaSource.pause]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun pause(): Boolean {
         requireOpen()
         return lane.demux(input) { lane.engine.pause(source) }
     }
 
     /** Lifts a pause. True when one was in effect. See [MediaSource.resume]. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun resume(): Boolean {
         requireOpen()
         return lane.demux(input) { lane.engine.resume(source) }
     }
 
     /** Sets what the reads, the decode flows and the frame extractions started after this call do with damaged data. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun setCorruptData(value: CorruptData) {
         requireOpen()
         policy = value
@@ -463,7 +463,7 @@ public class AsyncMediaSource internal constructor(
     }
 
     /** Sets [corruptDataSkipped] back to zero. */
-    @Throws(FFmpegException::class, CancellationException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun resetCorruptDataSkipped() {
         requireOpen()
         synchronized(countLock) {

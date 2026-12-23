@@ -90,16 +90,16 @@ public actual class Frame internal constructor(
         height = Internals.frameHeight(open),
     )
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copyPlanesToByteArray(): ByteArray = locked { Internals.frameCopyPlanes(it) }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun planesByteCount(): Int = locked { planesByteCount(it) }
 
     private fun planesByteCount(open: Long): Int =
         Internals.framePlanesSize(open).also { check0(it, "frame planes size") }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copyPlanesInto(destination: ByteArray): Int = locked { open ->
         val needed = planesByteCount(open)
         if (destination.size < needed) throw destinationTooShort(destination.size, needed)
@@ -107,19 +107,19 @@ public actual class Frame internal constructor(
         Internals.frameCopyPlanesInto(open, destination).also { check0(it, "frame planes copy") }
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun closedCaptions(): ByteArray? = locked { Internals.frameClosedCaptions(it) }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = locked { Internals.frameHdr10Plus(it) }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = locked { Internals.frameDolbyVision(it) }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun dolbyVisionRpu(): DolbyVisionRpu? = locked { Internals.frameDolbyVisionRpu(it) }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun beginDolbyVisionComposition(): DolbyVisionComposition? = locked { source ->
         if (Internals.frameIsHardware(source)) throw dolbyVisionHardwareRefusal()
         val composed = Internals.frameAlloc()
@@ -151,10 +151,10 @@ public actual class Frame internal constructor(
         DolbyVisionComposition(reference, output, Internals.frameHeight(source))
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun composeDolbyVision(): Frame? = beginDolbyVisionComposition()?.let(::composeWhole)
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun copy(): Frame = locked { open ->
         Frame(
             token = Internals.frameClone(open),
@@ -165,7 +165,7 @@ public actual class Frame internal constructor(
         )
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun downloadFromHardware(): Frame = locked { source ->
         val downloaded = Internals.frameAlloc()
         val rc = Internals.frameHwDownload(source, downloaded)
@@ -182,10 +182,10 @@ public actual class Frame internal constructor(
         )
     }
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun encodeImage(codec: CodecId): ByteArray = encodeImage(codec, ImageJob.AsItIs)
 
-    @Throws(FFmpegException::class)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun encodeImage(codec: CodecId, options: ImageOptions): ByteArray = encodeImage(codec, options.job())
 
     private fun encodeImage(codec: CodecId, job: ImageJob): ByteArray = locked { source ->
@@ -204,7 +204,7 @@ public actual class Frame internal constructor(
     }
 
     public actual companion object {
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -213,7 +213,7 @@ public actual class Frame internal constructor(
             ptsMicros: Long,
         ): Frame = ofVideo(bytes, width, height, pixelFormat, ColorInfo.Unspecified, Rational(0, 1), ptsMicros)
 
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofVideo(
             bytes: ByteArray,
             width: Int,
@@ -249,7 +249,7 @@ public actual class Frame internal constructor(
             }
         }
 
-        @Throws(FFmpegException::class)
+        @Throws(FFmpegException::class, IllegalArgumentException::class)
         public actual fun ofAudio(
             bytes: ByteArray,
             sampleCount: Int,
