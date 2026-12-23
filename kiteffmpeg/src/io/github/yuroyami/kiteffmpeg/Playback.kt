@@ -274,6 +274,9 @@ public expect class PacketReader : AutoCloseable {
      *   after the bound.
      * @throws IllegalArgumentException when [notEarlierThan] lies after [micros] and [direction] is
      *   [SeekDirection.Backward] or [SeekDirection.Any], because no place answers that. Nothing moves.
+     * @throws FFmpegException when the seek fails, with [FFmpegError.SeekRefused] when the input
+     *   cannot make it: a [SeekDirection.Forward] seek with no keyframe left after its target, or any
+     *   seek by time in a format that has none, such as raw H.264.
      */
     @Throws(FFmpegException::class)
     public fun seek(

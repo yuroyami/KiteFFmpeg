@@ -274,7 +274,7 @@ public class AsyncMediaSource internal constructor(
             openPacketReader(listOf(target)).useAsync { it.seek(landing, SeekDirection.Backward, null) }
             false
         } catch (refused: FFmpegException) {
-            if (refused.error.code != SEEK_REFUSED) throw refused
+            if (refused.error !is FFmpegError.SeekRefused) throw refused
             true
         }
         var reader: AsyncPacketReader? = null

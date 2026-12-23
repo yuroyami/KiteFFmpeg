@@ -370,7 +370,7 @@ public actual class MediaSource internal constructor(
      */
     internal fun seekOrRewind(micros: Long): Boolean {
         val rc = seekResult(micros)
-        if (rc == SEEK_REFUSED && rewindToFirstByte() >= 0) return false
+        if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
         if (rc < 0) throw demuxFailure(rc)
         return true
     }
@@ -421,7 +421,7 @@ public actual class MediaSource internal constructor(
             ?: throw FFmpegException(FFmpegError.Internal("No video stream to extract a frame from"))
         val seek = seekResult((atMicros - decodeSeekBackoffMicros(streams, target)).coerceAtLeast(0L))
         // A stream that cannot seek by time goes back to its first byte and decodes forward (#253).
-        val fromStart = seek == SEEK_REFUSED
+        val fromStart = seek == FFmpegError.KC_SEEK_REFUSED
         if (fromStart) {
             if (rewindToFirstByte() < 0) throw unseekableExtract(atMicros)
         } else if (seek < 0) {

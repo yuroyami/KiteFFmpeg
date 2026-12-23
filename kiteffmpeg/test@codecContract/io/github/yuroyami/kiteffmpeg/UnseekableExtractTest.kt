@@ -158,4 +158,26 @@ class UnseekableExtractTest {
             source.extractFrame(2_000_000L).use { assertEquals(2_000L, it.info.pts, "the frame at 2 s, in milliseconds") }
         }
     }
+
+    /** FFmpeg answers this with the number of a permission error (#400). */
+    @Test
+    fun aSeekByTimeIsRefusedByItsOwnType(): Unit = runBlocking {
+        MediaSource.open(SyncBytes(rawH264)).use { source ->
+            assertEquals("h264", source.formatName)
+            val failure = assertFailsWith<FFmpegException> { source.seekMicros(1_000_000) }
+            assertIs<FFmpegError.SeekRefused>(failure.error, failure.toString())
+            Unit
+        }
+    }
+
+    /** Two seconds of 32x32 raw Annex-B H.264 with a keyframe every five pictures and no time at all. */
+    private val rawH264: ByteArray by lazy {
+        decodeBase64(
+            "AAAAAWdCwArZCWwEQAAAAwBAAAAFA8SJkgAAAAFoy4PLIAAAAWWIhA/yYoAAgDyddeAAAAABQZo4H+WAAAAAAUGaVAf5YAAAAAFB" +
+            "mmA/ywAAAAFBmoA/ywAAAAFnQsAK2QlsBEAAAAMAQAAABQPEiZIAAAABaMuDyyAAAAFliIIBHyYoAAgJyddeAAAAAUGaOB/lgAAA" +
+            "AAFBmlQH+WAAAAABQZpgP8sAAAABQZqAP8sAAAABZ0LACtkJbARAAAADAEAAAAUDxImSAAAAAWjLg8sgAAABZYiEBLyYoAAgLydd" +
+            "eAAAAAFBmjgf5YAAAAABQZpUB/lgAAAAAUGaYD/LAAAAAUGagD/LAAAAAWdCwArZCWwEQAAAAwBAAAAFA8SJkgAAAAFoy4PLIAAA" +
+            "AWWIggEvJigACAvJ114AAAABQZo4H+WAAAAAAUGaVAf5YAAAAAFBmmA7ywAAAAFBmoA3yw==",
+        )
+    }
 }

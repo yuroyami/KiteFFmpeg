@@ -457,6 +457,32 @@ static void case_a_look_stops_on_many_tiny_packets(void)
     kc_detail("held %d packets", held);
 }
 
+/* FFmpeg answers a bare -1 for a seek the format cannot make, which is EPERM's number too, so the
+ * seek entries answer a number of their own (#400). */
+static void case_a_seek_the_format_cannot_make_is_refused(void)
+{
+    static const char *const formats[] = { "mp4", "matroska" };
+    AVPacket *packet = av_packet_alloc();
+    KC_NOT_NULL(packet);
+    for (int i = 0; i < 2; i++) {
+        kc_fmt_ctx *ctx = NULL;
+        kc_case("a forward seek in %s with no keyframe left answers KC_SEEK_REFUSED", formats[i]);
+        if (write_fixture(tiny_path, formats[i]) < 0 || open_fixture(tiny_path, &ctx) < 0) {
+            kc_note("this FFmpeg cannot write and read %s", formats[i]);
+            continue;
+        }
+        AVStream *st = ((AVFormatContext *)ctx)->streams[0];
+        int64_t near_end = av_rescale_q((FRAMES - 1) * 100000LL, AV_TIME_BASE_Q, st->time_base);
+        KC_EQ_INT(ffkmp_fmt_seek_file(ctx, 0, near_end, near_end, INT64_MAX, 0), KC_SEEK_REFUSED);
+        /* A seek that works afterwards is not touched by the refusal. */
+        KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, 0, 0), 0);
+        KC_EQ_INT(ffkmp_fmt_read_frame(ctx, packet), 0);
+        av_packet_unref(packet);
+        ffkmp_fmt_close_input(&ctx);
+    }
+    av_packet_free(&packet);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -479,6 +505,7 @@ int main(void)
     case_a_close_frees_what_a_seek_holds();
     case_a_selection_changed_after_a_seek();
     case_a_look_stops_on_many_tiny_packets();
+    case_a_seek_the_format_cannot_make_is_refused();
 
     return kc_suite_end();
 }

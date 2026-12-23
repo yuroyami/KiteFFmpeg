@@ -1029,6 +1029,11 @@ KC_API void ffkmp_fmt_interrupt(kc_fmt_ctx *ctx);
  * hands out no packet. */
 #define KC_READ_CUT (-0x5455434B)
 
+/* What a seek answers when the input cannot make it: the format has no index to seek by, or no keyframe
+ * lies in the window (#400). FFmpeg answers a bare -1, which is also AVERROR(EPERM). FFERRTAG('K','S','E','K'),
+ * the same number on every platform. */
+#define KC_SEEK_REFUSED (-0x4B45534B)
+
 /* Cuts the read or seek in flight on ctx short: moves the cell from READY to CUT. Answers 1 when it
  * did, and 0 when the cell was already CUT or STOP, or ctx is NULL or was not opened here. Safe from
  * any thread while ctx is live, under the same rule as ffkmp_fmt_interrupt. It never waits, and the
@@ -1130,7 +1135,8 @@ KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
  * Landing. A backward seek to the last keyframe that shows at or before micros, in
  * stream_index or, for -1, FFmpeg's default stream, when that is a video stream that is on.
  * FFmpeg finds the keyframe by when it decodes, so the seek reads on to it and aims earlier
- * when it shows too late; ffkmp_fmt_read_frame hands out what it read first (#155).
+ * when it shows too late; ffkmp_fmt_read_frame hands out what it read first (#155). A seek the
+ * format cannot make answers KC_SEEK_REFUSED.
  */
 KC_API int  ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 
@@ -1464,7 +1470,8 @@ KC_API void ffkmp_codecctx_set_low_delay(kc_codec_ctx *c, int on);
 KC_API int ffkmp_avseek_flag_backward(void);
 KC_API int ffkmp_avseek_flag_any(void);
 /* avformat_seek_file. A window that ends at its target, without AVSEEK_FLAG_BYTE, ANY or FRAME,
- * lands as ffkmp_fmt_seek_micros does, no earlier than min_ts. A stream_index outside -1 to
+ * lands as ffkmp_fmt_seek_micros does, no earlier than min_ts, and a seek the format cannot make
+ * answers KC_SEEK_REFUSED. A stream_index outside -1 to
  * nb_streams-1 is refused with AVERROR(EINVAL).
  */
 KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,

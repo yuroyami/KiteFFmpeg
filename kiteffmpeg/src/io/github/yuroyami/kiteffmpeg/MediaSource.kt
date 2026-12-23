@@ -236,7 +236,8 @@ public expect class MediaSource : AutoCloseable {
      * exact point; [extractFrame] and [Transcoder.transcode]'s trim already do this for you.
      *
      * @param micros where to seek to, relative to the start of the content (see [startTimeMicros])
-     * @throws FFmpegException when the seek fails
+     * @throws FFmpegException when the seek fails, with [FFmpegError.SeekRefused] when the input
+     *   cannot seek by time, as raw H.264 cannot, or not there
      */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun seekMicros(micros: Long)

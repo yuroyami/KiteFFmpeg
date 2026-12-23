@@ -113,14 +113,14 @@ class WebDemuxFailureBoundaryTest {
         }
     }
 
-    @Test fun aStreamThatCannotSeekByTimeSaysSo() {
+    @Test fun aSeekTheInputCannotMakeHasItsOwnType() {
         Fixture().use { fixture ->
             val media = fixture.open()
-            fixture.action = { phase -> if (phase == "seek") -1 else 0 }
+            fixture.action = { phase -> if (phase == "seek") FFmpegError.KC_SEEK_REFUSED else 0 }
             val failure = assertFailsWith<FFmpegException> {
                 media.openPacketReader(media.streams).use { it.seek(0, SeekDirection.Backward, null) }
             }
-            assertEquals("seeking to 0us: this stream cannot seek by time (code=-1)", failure.error.message)
+            assertIs<FFmpegError.SeekRefused>(failure.error)
         }
     }
 

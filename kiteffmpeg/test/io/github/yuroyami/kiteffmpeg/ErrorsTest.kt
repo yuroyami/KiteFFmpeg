@@ -31,6 +31,7 @@ class ErrorsTest {
         assertIs<FFmpegError.DecoderNotFound>(FFmpegError.fromCode(FFmpegError.AVERROR_DECODER_NOT_FOUND, "dec"))
         assertIs<FFmpegError.MuxerNotFound>(FFmpegError.fromCode(FFmpegError.AVERROR_MUXER_NOT_FOUND, "mux"))
         assertIs<FFmpegError.FilterNotFound>(FFmpegError.fromCode(FFmpegError.AVERROR_FILTER_NOT_FOUND, "fil"))
+        assertIs<FFmpegError.SeekRefused>(FFmpegError.fromCode(FFmpegError.KC_SEEK_REFUSED, "seek"))
         assertIs<FFmpegError.ProtocolNotFound>(FFmpegError.fromCode(FFmpegError.AVERROR_PROTOCOL_NOT_FOUND, "pro"))
     }
 

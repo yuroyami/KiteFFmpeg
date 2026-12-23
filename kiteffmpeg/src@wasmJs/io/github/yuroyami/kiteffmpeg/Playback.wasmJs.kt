@@ -253,7 +253,7 @@ public actual class PacketReader internal constructor(
         }
         source.beginDemuxOperation()
         val rc = seekFile(m, context, min, target, max, flags)
-        if (rc < 0) throw source.seekFailure(rc, "seeking to ${micros}us")
+        if (rc < 0) throw source.demuxFailure(rc, "seeking to ${micros}us")
     }
 
     internal actual fun rewindToFirstByte(): Int =

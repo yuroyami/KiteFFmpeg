@@ -166,6 +166,9 @@ static int kc_seek_begin(AVFormatContext *ctx, int *was_cut) {
 /* The end of a seek entry: a cell that left READY while the seek ran answers for it, and a seek
    that failed after it cleared a cut moves the cell back to CUT. */
 static int kc_seek_end(AVFormatContext *ctx, int was_cut, int rc) {
+    /* FFmpeg's bare -1 for a seek the format cannot make. It is EPERM's number, and no source of this
+       layer answers that one: the bridges answer EIO (#400). */
+    if (rc == -1) rc = KC_SEEK_REFUSED;
     if (!kc_ctx_has_cell(ctx)) return rc;
     int *cell = (int *)ctx->interrupt_callback.opaque;
     int state = kc_cell_state(cell);

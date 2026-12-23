@@ -254,6 +254,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val AVERROR_EXIT               = tag('E', 'X', 'I', 'T')
         /** `KC_READ_CUT`: a read ended by [MediaSource.cancelRead] (#284). */
         internal val KC_READ_CUT                = tag('K', 'C', 'U', 'T')
+        /** `KC_SEEK_REFUSED`: a seek the input cannot make, which FFmpeg answers with a bare -1 (#400). */
+        internal val KC_SEEK_REFUSED            = tag('K', 'S', 'E', 'K')
         internal val AVERROR_INVALIDDATA        = tag('I', 'N', 'D', 'A')
         internal val AVERROR_PATCHWELCOME       = tag('P', 'A', 'W', 'E')
         internal val AVERROR_DECODER_NOT_FOUND  = tag(0xF8, 'D', 'E', 'C')
@@ -284,6 +286,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             AVERROR_EOF                 -> EndOfFile(code, message)
             AVERROR_EXIT                -> Interrupted(code, message)
             KC_READ_CUT                 -> ReadCancelled(code, message)
+            KC_SEEK_REFUSED             -> SeekRefused(code, message)
             AVERROR_INVALIDDATA         -> InvalidData(code, message)
             AVERROR_PATCHWELCOME        -> Unsupported(code, message)
             AVERROR_DECODER_NOT_FOUND   -> DecoderNotFound(code, message)

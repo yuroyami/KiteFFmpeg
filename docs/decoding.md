@@ -722,6 +722,8 @@ Seeking affects the shared demuxer position, so it influences every flow you col
 
 The keyframe is the last one that shows at or before the target, in the first video stream that is not a cover picture. That takes a check, because FFmpeg finds a keyframe by when it decodes. In video with B-frames a keyframe decodes before it shows, and in an open group of pictures the B-frames after it show before it. So FFmpeg's own seek can land on a keyframe that shows after the target: in MP4 with an open group of pictures, in FLV with any B-frames, and in MPEG-TS, which has no index and seeks by searching byte positions. KiteFFmpeg reads on to the keyframe that FFmpeg landed on, and aims earlier when that one shows too late. The packets it read on the way are handed to the reads after it, so a seek FFmpeg landed right costs no extra reading. Keyframes more than 32 MB of input apart are not checked, and the seek then stays where FFmpeg put it. The audio and the other streams start where the container puts them beside the keyframe, which can be a little before it.
 
+A seek that the input cannot make throws `FFmpegException` with `FFmpegError.SeekRefused`. Raw H.264 has no times to seek by, so every seek by time there is refused. A `SeekDirection.Forward` seek of a `PacketReader` is refused when no keyframe lies after its target, which in a normal file is any target after the last keyframe.
+
 A `PacketReader` seeks the same way when it selects that video stream. A stream it selects after a seek and before its first read starts where the seek would have landed it; after a read, a newly selected stream joins where the demuxer has read to, as `reselect` describes.
 
 ## Thumbnails

@@ -334,6 +334,26 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** FFmpeg answers this with the number of a permission error, which the files here never are (#400). */
+    @Test
+    fun aForwardSeekWithNoKeyframeLeftIsRefusedByItsOwnType() = contract {
+        for ((name, bytes, last) in listOf(
+            Triple("mp4", DecodeContractMedia.bytes, 450_000L),
+            Triple("matroska", DecodeContractMedia.matroska, 950_000L),
+        )) {
+            open(FixtureBytes(bytes)).use { source ->
+                source.openPacketReader(listOf(assertNotNull(source.primaryVideo))).use { reader ->
+                    val failure = assertFailsWith<FFmpegException>(name) { reader.seek(last, SeekDirection.Forward) }
+                    assertIs<FFmpegError.SeekRefused>(failure.error, "$name: $failure")
+                    assertEquals(FFmpegError.KC_SEEK_REFUSED, failure.code, name)
+                    assertTrue("cannot make the seek" in failure.message, failure.message)
+                    reader.seek(0, SeekDirection.Backward)
+                    assertNotNull(reader.read(), "$name reads again after a seek it can make").close()
+                }
+            }
+        }
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {
@@ -413,8 +433,7 @@ abstract class DecodeContract : BackendContract() {
     )
 
     /** [DecodeContractMedia] as a seekable byte source that can be told to fail or to miscount. */
-    private class FixtureBytes : MediaByteSource {
-        private val bytes = DecodeContractMedia.bytes
+    private class FixtureBytes(private val bytes: ByteArray = DecodeContractMedia.bytes) : MediaByteSource {
         private var position = 0
         var failReadsWith: Throwable? = null
 

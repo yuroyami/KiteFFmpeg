@@ -119,7 +119,7 @@ public class FrameExtractor internal constructor(
             reader.seek(landing, SeekDirection.Backward, null)
             false
         } catch (refused: FFmpegException) {
-            if (refused.error.code != SEEK_REFUSED) throw refused
+            if (refused.error !is FFmpegError.SeekRefused) throw refused
             true
         }
         if (fromStart && reader.rewindToFirstByte() < 0) throw unseekableExtract(atMicros)

@@ -142,17 +142,6 @@ public actual class MediaSource internal constructor(
         FFmpegException(webAvError(module(), code, what), input.takeFailure())
 
     /**
-     * [demuxFailure] for a seek. A demuxer that cannot seek by time answers a plain -1, which is no
-     * errno, and the module's table would call it "Argument list too long" (#348).
-     */
-    internal fun seekFailure(code: Int, what: String): FFmpegException =
-        if (code == -1) {
-            FFmpegException(FFmpegError.AvError(code, "$what: this stream cannot seek by time (code=-1)"), input.takeFailure())
-        } else {
-            demuxFailure(code, what)
-        }
-
-    /**
      * Starts one native demux operation. A callback failure which FFmpeg recovered from belongs
      * to that completed operation, not a later error. Successful callbacks must not clear a
      * failure here: the same operation can visit another input before returning its error.
@@ -478,7 +467,7 @@ public actual class MediaSource internal constructor(
             openPacketReader(listOf(target)).use { it.seek(landing, SeekDirection.Backward, null) }
             false
         } catch (refused: FFmpegException) {
-            if (refused.error.code != SEEK_REFUSED) throw refused
+            if (refused.error !is FFmpegError.SeekRefused) throw refused
             true
         }
         // Both opened INSIDE the try. They used to sit outside it, so a throwing openDecoder left

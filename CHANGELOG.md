@@ -93,6 +93,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - JVM, Android and native: `MediaSource.close` closes a `PacketReader` that is still open and frees
   everything, as on the web (#448). Before, it threw and freed nothing, so an exception inside `use`
   left the connection and the byte source open. A decode flow that is collecting still refuses the close.
+- **Breaking:** a seek that the input cannot make throws the new `FFmpegError.SeekRefused` on every
+  platform (#400). A forward seek with no keyframe after its target and a seek by time in raw H.264
+  threw `PermissionDenied` with "Operation not permitted", and `AvError` on the web. The `code` is no
+  longer -1. Code that compares it with -1 has to match the new type.
 
 ### Fixed
 
