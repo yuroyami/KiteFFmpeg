@@ -64,7 +64,7 @@ jobs:
             echo
             echo "Check each one for a security fix, then write the decision to scripts/upstream-read.txt."
             echo "SECURITY.md says how a fix in a vendored library ships."
-            echo "The pins are in build-plugins/native-build/src: BuildFFmpegTask.kt, BuildDav1dTask.kt, BuildOpusTask.kt, BuildLameTask.kt, BuildVpxTask.kt, BuildAssChainTask.kt, NvCodecHeaders.kt, AmfHeaders.kt and LibvaHeaders.kt."
+            echo "The pins are in build-plugins/native-build/src: BuildFFmpegTask.kt, BuildDav1dTask.kt, BuildOpusTask.kt, BuildLameTask.kt, BuildVpxTask.kt, BuildZlibTask.kt, BuildAssChainTask.kt, NvCodecHeaders.kt, AmfHeaders.kt and LibvaHeaders.kt."
             echo
             echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } > "${body}"

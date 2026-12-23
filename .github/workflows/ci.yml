@@ -93,7 +93,7 @@ jobs:
           path: |
             native-libs/lgpl/macos-arm64
             native-libs/deps/macos-arm64
-          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/BakeScratch.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Build the vendored LGPL FFmpeg from source
         if: steps.ffmpeg-vendored.outputs.cache-hit != 'true'
         run: |
@@ -328,7 +328,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/BakeScratch.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'
@@ -338,6 +338,11 @@ jobs:
           git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d vendor/dav1d
           # shellcheck disable=SC1010
           ./kotlin do buildFFmpegForWasm
+      # The publish workflow bakes this tree in two jobs and compares the bytes, so one recipe has to
+      # give one tree (#315). A restored tree has passed this already.
+      - name: Bake the web FFmpeg again and compare
+        if: steps.ffmpeg-web.outputs.cache-hit != 'true'
+        run: ./scripts/check-web-bake-repeats.sh
       # The bake skips itself when the restored tree is complete, so this links the module only.
       - name: Link the codec module
         run: |
@@ -422,7 +427,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/BakeScratch.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'
@@ -774,7 +779,7 @@ jobs:
           path: |
             native-libs/lgpl/macos-arm64
             native-libs/deps/macos-arm64
-          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/BakeScratch.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Build the vendored LGPL FFmpeg from source
         if: steps.ffmpeg-vendored.outputs.cache-hit != 'true'
         run: |
@@ -830,7 +835,7 @@ jobs:
           path: |
             native-libs/lgpl/${{ matrix.triple }}
             native-libs/deps/${{ matrix.triple }}
-          key: ffmpeg-${{ matrix.triple }}-lgpl-n9.1-api24-${{ hashFiles('.github/android-ndk-version.txt', 'build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-${{ matrix.triple }}-lgpl-n9.1-api24-${{ hashFiles('.github/android-ndk-version.txt', 'build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/BakeScratch.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Install the dav1d build tools
         if: steps.ffmpeg-android.outputs.cache-hit != 'true'
         run: |
