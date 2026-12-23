@@ -1,5 +1,12 @@
 # Public members that no guide needs to name: the KDoc is enough. scripts/check-docs.py reads this file.
 # A new public member goes into a page of docs/, or into this list.
+Adelay.delaysMicros
+Adelay.filterName
+Afade.direction
+Afade.filterName
+Alimiter.attackMicros
+Alimiter.filterName
+Alimiter.releaseMicros
 AlphaMode
 AlphaMode.fromAv
 Aresample.filterName
@@ -15,12 +22,15 @@ AsyncStreamDecoder.resetCorruptDataSkipped
 AsyncSubtitleDecoder
 Atempo.filterName
 Atempo.tempo
+Atrim.filterName
 AudioEncoderTuning
 AudioFilterBuilder
 AudioFormat
 AudioFormat.filterName
 AudioStep
 AudioStreamInfo.replayGain
+ChannelLevels.outputBlack
+ChannelLevels.outputWhite
 ChaptersKt.mediaInfo
 ChromaLocation
 ChromaLocation.BottomLeft
@@ -35,6 +45,7 @@ ColorInfo.isHdr
 ColorInfo.isUnspecified
 ColorInfo.primariesSpecified
 ColorInfo.transferSpecified
+ColorLevels.filterName
 ColorMatrix.ICtCp
 ColorMatrix.YCgCo
 ColorMatrix.YCgCoRe
@@ -85,7 +96,6 @@ DecoderSkip.Bidirectional
 DecoderSkip.NonIntra
 DecoderSkip.NonReference
 DecoderThreadType
-Deinterlace
 Deinterlace.filterName
 Deinterlace.onlyInterlaced
 Deinterlace.perField
@@ -93,12 +103,8 @@ Deinterlacer
 DemuxFlag.DiscardCorrupt
 DemuxFlag.IgnoreIndex
 DemuxFlag.NoBuffer
-DemuxOptions.analyzeDurationMicros
 DemuxOptions.formatWhitelist
 DemuxOptions.fpsProbeFrames
-DemuxOptions.ioTimeoutMicros
-DemuxOptions.lowLatency
-DemuxOptions.probeSizeBytes
 DisplayPrimaries
 DisplayPrimaries.blueX
 DisplayPrimaries.blueY
@@ -111,6 +117,7 @@ DisplayPrimaries.whiteY
 Disposition.attachedPicture
 Disposition.cleanEffects
 Disposition.dependent
+Disposition.descriptions
 Disposition.dub
 Disposition.hearingImpaired
 Disposition.karaoke
@@ -254,11 +261,12 @@ FFmpegOptionType.imageSize
 FFmpegOptionType.int64
 FFmpegOptionType.unsigned
 FFmpegOptionType.videoRate
+Fade.direction
+Fade.filterName
 FieldOrder.BottomFirst
 FieldOrder.Progressive
 FieldOrder.TopFirst
 FieldOrder.isInterlaced
-FilterChain.missingFilters
 FilterChain.requireAvailable
 FilterEscapingKt.escapeFilterValue
 FilterStep
@@ -268,6 +276,8 @@ Fps.filterName
 FrameBuffers
 FrameInfo.cropLeft
 FrameInfo.cropTop
+Gblur.filterName
+Gblur.verticalSigma
 Hdr10PlusBounds
 Hdr10PlusMetadata
 Hdr10PlusPercentile
@@ -281,6 +291,8 @@ Hdr10PlusWindow.averageMaxRgb
 Hdr10PlusWindow.percentiles
 HdrMetadata.contentLight
 HdrMetadata.masteringDisplay
+Hflip.filterName
+Hue.filterName
 LibraryCompatibility
 LibraryCompatibility.ConfigurationDisagrees
 LibraryCompatibility.MajorMismatch
@@ -366,6 +378,7 @@ ReplayGain.albumGainDb
 ReplayGain.albumPeak
 ReplayGain.trackGainDb
 ReplayGain.trackPeak
+Rotate.filterName
 SampleFormat.dbl
 SampleFormat.dblP
 SampleFormat.isPlanar
@@ -377,6 +390,11 @@ SampleFormat.u8
 SampleFormat.u8p
 Scale.filterName
 SeekDirection.Backward
+SetPts.expression
+SetPts.filterName
+SetPts.fromZero
+SetSar.filterName
+SetSar.ratio
 SphericalMapping
 SphericalProjection.Fisheye
 SphericalProjection.HalfEquirectangular
@@ -397,6 +415,7 @@ StreamDecoder.isDrained
 StreamDivergence
 SubtitleImage
 Transpose.filterName
+Trim.filterName
 Versions.avcodec
 Versions.avcodecHeader
 Versions.avfilter
@@ -408,10 +427,10 @@ Versions.swresample
 Versions.swresampleHeader
 Versions.swscale
 Versions.swscaleHeader
+Vflip.filterName
 VideoCrop
 VideoEncoderTuning.tune
 VideoFilterBuilder
-VideoFilterBuilder.deinterlace
 VideoStep
 Volume.filterName
 Vp9BitDepth

@@ -1,8 +1,8 @@
 # Filter graphs
 
-A filter graph is a chain of FFmpeg filters that transforms frames. A `FilterGraph` wraps a [libavfilter](https://ffmpeg.org/ffmpeg-filters.html) chain and passes frames through it. You describe the chain as a string built from the filters the build carries (`scale`, `hue`, `vignette`, `format`, `volume`, `atempo` and the rest that [Platform support](platforms.md) lists), KiteFFmpeg compiles it into a `buffersrc → chain → buffersink` graph, and you feed it `Frame`s. Any such chain works as it would in the `ffmpeg` CLI, with no subprocess.
+A filter graph is a chain of FFmpeg filters that transforms frames. A `FilterGraph` wraps a [libavfilter](https://ffmpeg.org/ffmpeg-filters.html) chain and passes frames through it. You describe the chain with typed steps, or as a string built from the filters the build carries (`scale`, `hue`, `vignette`, `format`, `volume`, `atempo` and the rest that [Platform support](platforms.md) lists), KiteFFmpeg compiles it into a `buffersrc → chain → buffersink` graph, and you feed it `Frame`s. Any such chain works as it would in the `ffmpeg` CLI, with no subprocess.
 
-Most of the time you do not build a graph by hand. [`Transcoder.transcode`](transcoding.md) takes a `videoFilter` / `audioFilter` string and wires the graph for you. Use `FilterGraph` directly when you are composing several inputs, driving frames yourself, or filtering outside the transcode pipeline.
+Most of the time you do not build a graph by hand. [`Transcoder.transcode`](transcoding.md) takes a `videoFilter` and an `audioFilter` and wires the graph for you. Use `FilterGraph` directly when you are composing several inputs, driving frames yourself, or filtering outside the transcode pipeline.
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.FilterGraph
@@ -18,6 +18,75 @@ val graph = FilterGraph.buildVideo(
     frameRate = Rational.Fps30,
 )
 ```
+
+## Typed steps
+
+`videoFilters { }` and `audioFilters { }` build a `FilterChain` from steps with names and types, so the editor
+completes them and a wrong value fails before FFmpeg reads it:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.FadeDirection
+import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
+
+val picture = videoFilters {
+    scale(1280, -2)                                   // -2 keeps the shape
+    hflip()
+    fade(FadeDirection.In, durationMicros = 500_000)
+    raw("vignette")                                   // a filter without a typed step
+}
+val sound = audioFilters {
+    volume(0.8)
+    afade(FadeDirection.In, durationMicros = 500_000)
+}
+Transcoder.transcode(
+    MediaInput.path("input.mp4"),
+    MediaOutput.path("output.mp4"),
+    TranscodeOptions(
+        spec = VideoEncoderSpec(codec = CodecId.Mpeg4),
+        videoFilter = picture,
+        audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
+        audioFilter = sound,
+    ),
+)
+```
+
+| For | Steps |
+|---|---|
+| Size and place | `scale`, `crop`, `pad`, `transpose`, `rotate`, `hflip`, `vflip`, `setSar` |
+| Time | `fps`, `trim`, `setPts`, `speed`, `deinterlace` |
+| Look | `fade`, `hue`, `colorLevels`, `gblur`, `drawBox`, `format` |
+| Sound | `volume`, `loudnorm`, `alimiter`, `afade`, `adelay`, `atrim`, `atempo`, `pan`, `aresample`, `aformat` |
+
+What to know about some of them:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.ChannelLevels
+import io.github.yuroyami.kiteffmpeg.dsl.FadeDirection
+import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
+
+val part = videoFilters {
+    trim(startMicros = 2_000_000, endMicros = 5_000_000)   // the frames keep their times
+    setPts("PTS-STARTPTS")                                 // now the part starts at 0
+    rotate(10.0, expand = true)                            // a larger picture, with no corner cut off
+    hue(saturation = 0.0)                                  // no colour
+    gblur(sigma = 3.0)
+    colorLevels(ChannelLevels(inputBlack = 0.1, inputWhite = 0.9))   // more contrast, in all three channels
+    fade(FadeDirection.Out, durationMicros = 500_000, startMicros = 2_500_000, color = "white")   // RGB comes out
+}
+val voice = audioFilters {
+    adelay(250_000)                                        // the same delay in every channel
+    alimiter(limit = 0.9, autoLevel = false)               // with autoLevel the sound gets louder up to the limit
+}
+```
+
+- `FilterGraph.buildVideo`, `buildAudio`, `buildVideoMulti` and `buildAudioMulti` take a chain where they take text.
+- `chain.compile()` gives the text, for a log or for a call that takes only text.
+- `chain.missingFilters()` names the filters that this build lacks. A builder that gets such a chain fails with
+  `FFmpegError.FilterNotFound` before FFmpeg reads it.
+
+The rest of this page uses text, because it says more about FFmpeg.
 
 ## Single-input video
 

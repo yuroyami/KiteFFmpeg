@@ -1,11 +1,14 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.AudioStep
+import io.github.yuroyami.kiteffmpeg.dsl.ChannelLevels
 import io.github.yuroyami.kiteffmpeg.dsl.Deinterlacer
+import io.github.yuroyami.kiteffmpeg.dsl.FadeDirection
 import io.github.yuroyami.kiteffmpeg.dsl.FilterChain
 import io.github.yuroyami.kiteffmpeg.dsl.QuarterTurn
 import io.github.yuroyami.kiteffmpeg.dsl.Raw
 import io.github.yuroyami.kiteffmpeg.dsl.Scale
+import io.github.yuroyami.kiteffmpeg.dsl.SetPts
 import io.github.yuroyami.kiteffmpeg.dsl.VideoStep
 import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
 import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
@@ -122,7 +125,7 @@ class FilterStepContractTest {
         val out = mutableListOf<Out>()
         fun keep(frame: Frame) { out += Out(frame.info, frame.copyPlanesToByteArray()) }
         val block = RATE / 10
-        FilterGraph.buildAudio(chain, RATE, SampleFormat.S16, 2, Rational(1, RATE), outputSampleFormat = SampleFormat.S16).use { graph ->
+        FilterGraph.buildAudio(chain, RATE, SampleFormat.S16, 2, MICROS, outputSampleFormat = SampleFormat.S16).use { graph ->
             repeat(10) { index ->
                 val bytes = ByteArray(block * 4)
                 for (i in 0 until block) {
@@ -157,6 +160,86 @@ class FilterStepContractTest {
 
         val mono = audio(audioFilters { aformat(sampleRate = 32_000, channelLayout = "mono") })
         assertEquals(setOf(32_000 to 1), mono.map { it.info.sampleRate to it.info.channelCount }.toSet())
+    }
+
+    @Test
+    fun aFlipAndATurnMoveThePixels() {
+        check(videoFilters { hflip() }, WIDTH, HEIGHT) { x, y -> luma(WIDTH - 1 - x, y) }
+        check(videoFilters { vflip() }, WIDTH, HEIGHT) { x, y -> luma(x, HEIGHT - 1 - y) }
+
+        val turned = video(videoFilters { rotate(90.0, expand = true) }).single()
+        assertEquals(HEIGHT to WIDTH, turned.info.width to turned.info.height)
+        // Clockwise: the left of the turned picture was its bottom.
+        for (x in 2 until HEIGHT - 2) for (y in 2 until WIDTH - 2) {
+            assertTrue(abs(luma(y, HEIGHT - 1 - x) - turned.luma(x, y)) <= 4, "$x,$y is ${turned.luma(x, y)}")
+        }
+        val cut = video(videoFilters { rotate(45.0) }).single()
+        assertEquals(WIDTH to HEIGHT, cut.info.width to cut.info.height)
+        assertEquals(16, cut.luma(0, 0))
+        val whole = video(videoFilters { rotate(10.0, expand = true, fillColor = "white") }).single()
+        assertTrue(whole.info.width > WIDTH && whole.info.width % 2 == 0 && whole.info.height > HEIGHT && whole.info.height % 2 == 0)
+        assertEquals(235, whole.luma(0, 0))
+    }
+
+    @Test
+    fun aFadeGoesToItsColourAndBack() {
+        val into = video(videoFilters { fade(FadeDirection.In, 400_000L) }, count = 25)
+        assertEquals(16, into.first().luma(30, 30))
+        assertEquals(luma(30, 30), into.last().luma(30, 30))
+        val out = video(videoFilters { fade(FadeDirection.Out, 200_000L, startMicros = 400_000L, color = "white"); format(PixelFormat.Yuv420p) }, count = 25)
+        for (at in listOf(0, 9)) assertTrue(abs(out[at].luma(30, 30) - luma(30, 30)) <= 2, "$at has ${out[at].luma(30, 30)}")
+        assertTrue(out.last().luma(30, 30) in 234..235, "white is ${out.last().luma(30, 30)}")
+    }
+
+    @Test
+    fun aTrimAndNewTimestampsCutAndMove() {
+        val part = videoFilters { trim(200_000L, 400_000L) }
+        assertEquals(List(5) { 200_000L + it * 40_000L }, video(part, count = 25).map { it.info.pts })
+        val moved = FilterChain(part.steps + SetPts.FromZero)
+        assertEquals(List(5) { it * 40_000L }, video(moved, count = 25).map { it.info.pts })
+        assertEquals(List(5) { it * 20_000L }, video(videoFilters { speed(2.0) }, count = 5).map { it.info.pts })
+        assertEquals(List(5) { it * 40_000L + 7 }, video(videoFilters { setPts("if(gte(N,0),PTS+7,0)") }, count = 5).map { it.info.pts })
+    }
+
+    @Test
+    fun theLookOfThePictureChanges() {
+        assertTrue(video(videoFilters { gblur(3.0) }).single().luma(0, 0) > luma(0, 0) + 1)
+        // A blur from side to side alone leaves the step between two rows.
+        val sideways = video(videoFilters { gblur(3.0, 0.0) }).single()
+        assertTrue(sideways.luma(32, 9) - sideways.luma(32, 8) in 0..2)
+        assertTrue(video(videoFilters { hue(brightness = 1.0) }).single().luma(9, 7) > luma(9, 7) + 20)
+        assertEquals(luma(9, 7), video(videoFilters { hue() }).single().luma(9, 7))
+
+        val rgb = videoFilters { colorLevels(ChannelLevels(), ChannelLevels(outputWhite = 0.0), ChannelLevels(outputWhite = 0.0)); format(PixelFormat.Rgb24) }
+        val red = video(rgb).single().bytes
+        assertTrue(red.indices.all { if (it % 3 == 0) true else red[it].toInt() == 0 }, "green or blue is left")
+        assertTrue((0 until red.size step 3).maxOf { red[it].toInt() and 0xff } > 100)
+        val black = videoFilters { colorLevels(ChannelLevels(outputWhite = 0.0)); format(PixelFormat.Rgb24) }
+        assertTrue(video(black).single().bytes.all { it.toInt() == 0 })
+
+        for (shape in listOf(Rational(64, 45), Rational(1001, 1000))) {
+            assertEquals(shape, video(videoFilters { setSar(shape) }).single().info.sampleAspectRatio)
+        }
+    }
+
+    @Test
+    fun theSoundStepsOfAnEditorDoWhatTheySay() {
+        val into = audio(audioFilters { afade(FadeDirection.In, 1_000_000L) })
+        assertTrue(peak(into.take(1), 0) < 3_000 && peak(into.takeLast(1), 0) > 14_000)
+        val out = audio(audioFilters { afade(FadeDirection.Out, 500_000L, startMicros = 500_000L) })
+        assertTrue(peak(out.take(1), 0) > 15_000 && peak(out.takeLast(1), 0) < 4_000)
+
+        assertEquals(RATE * 3 / 10, audio(audioFilters { atrim(200_000L, 500_000L) }).sumOf { it.info.sampleCount })
+
+        val late = audio(audioFilters { adelay(100_000L) })
+        assertEquals(RATE * 11 / 10, late.sumOf { it.info.sampleCount })
+        val both = audio(audioFilters { pan("stereo", "c0=c0", "c1=c0"); adelay(listOf(0L, 500_000L)) })
+        fun samples(channel: Int) = both.flatMap { one -> List(one.info.sampleCount) { one.sample(it * 2 + channel) } }
+        assertEquals(samples(0).take(RATE / 2), samples(1).drop(RATE / 2).take(RATE / 2))
+        assertTrue(samples(1).take(RATE / 2).all { it == 0 })
+
+        assertTrue(peak(audio(audioFilters { alimiter(0.25, autoLevel = false) }), 0) in 7_000..8_300)
+        assertTrue(peak(audio(audioFilters { alimiter(0.25) }), 0) > 28_000)
     }
 
     /**

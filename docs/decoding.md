@@ -101,6 +101,27 @@ opener reaches `data` addresses alone, unless `protocolWhitelist` names more. An
 further than it needs can say so with `protocolWhitelist`, which holds every nested open to the same
 list.
 
+### Options for the input
+
+`DemuxOptions` has a typed property for what an open most often needs, and every call that opens an input takes it:
+
+```kotlin
+val options = DemuxOptions(
+    probeSizeBytes = 1_000_000,         // find the streams in the first megabyte
+    analyzeDurationMicros = 500_000,
+    ioTimeoutMicros = 10_000_000,       // give a silent server ten seconds
+)
+val facts = MediaSource.probe("input.mp4", options)
+val source = MediaSource.open("input.mp4", options)
+Remuxer.remux(MediaInput.path("input.mp4", options), MediaOutput.path("copy.mkv"))
+```
+
+- `ioTimeoutMicros` has another name in each protocol. A call with an address picks the right one.
+- `format` names the demuxer, for input that says nothing about itself, such as bare samples.
+- `Transcoder.transcode` takes the options in its `MediaInput`, as the remux above does. `AsyncMediaRuntime.open`
+  and `probe` take them too.
+- `DemuxOptions.LowLatency` starts a live stream sooner.
+
 ### Finding an option by name
 
 `DemuxOptions.options` passes any FFmpeg option by name. To learn which names a component accepts

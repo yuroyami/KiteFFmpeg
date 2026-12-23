@@ -323,13 +323,13 @@ public class DrawBox(
 /** Mirrors the picture left to right. */
 public data object Hflip : VideoStep {
     override val filterName: String get() = "hflip"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "hflip"
 }
 
 /** Turns the picture upside down, as a mirror under it shows it. */
 public data object Vflip : VideoStep {
     override val filterName: String get() = "vflip"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "vflip"
 }
 
 /**
@@ -347,7 +347,13 @@ public class Rotate @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "rotate"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = buildString {
+        val angle = degrees.ffmpegText() + "*PI/180"
+        append("rotate=a=").append(angle)
+        // The small step down keeps a quarter turn, whose cosine is not quite 0, from growing by two pixels.
+        if (expand) append(":ow=2*ceil(rotw($angle)/2-0.001):oh=2*ceil(roth($angle)/2-0.001)")
+        append(":c=").append(escapeFilterValue(fillColor))
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -401,7 +407,7 @@ public class Fade @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "fade"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "fade=t=${direction.ff}:st=${startMicros}us:d=${durationMicros}us:c=${escapeFilterValue(color)}"
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -446,7 +452,12 @@ public class Trim @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "trim"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = buildString {
+        append("trim=")
+        startMicros?.let { append("start=").append(it).append("us") }
+        if (startMicros != null && endMicros != null) append(':')
+        endMicros?.let { append("end=").append(it).append("us") }
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -495,7 +506,7 @@ public class SetPts @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "setpts"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "setpts=${escapeFilterValue(expression)}"
 
     override fun equals(other: Any?): Boolean = this === other || other is SetPts && expression == other.expression
 
@@ -520,7 +531,7 @@ public class Gblur @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "gblur"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "gblur=sigma=${sigma.ffmpegText()}" + verticalSigma?.let { ":sigmaV=${it.ffmpegText()}" }.orEmpty()
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -560,7 +571,7 @@ public class Hue @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "hue"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "hue=h=${degrees.ffmpegText()}:s=${saturation.ffmpegText()}:b=${brightness.ffmpegText()}"
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -649,7 +660,10 @@ public class ColorLevels(
     public constructor(all: ChannelLevels) : this(all, all, all)
 
     override val filterName: String get() = "colorlevels"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = listOf("r" to red, "g" to green, "b" to blue).joinToString(":", "colorlevels=") { (name, levels) ->
+        "${name}imin=${levels.inputBlack.ffmpegText()}:${name}imax=${levels.inputWhite.ffmpegText()}:" +
+            "${name}omin=${levels.outputBlack.ffmpegText()}:${name}omax=${levels.outputWhite.ffmpegText()}"
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -685,7 +699,7 @@ public class SetSar @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "setsar"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "setsar=sar=${ratio.num}/${ratio.den}:max=${maxOf(ratio.num, ratio.den, 100)}"
 
     override fun equals(other: Any?): Boolean = this === other || other is SetSar && ratio == other.ratio
 
@@ -990,7 +1004,7 @@ public class Afade @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "afade"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "afade=t=${direction.ff}:st=${startMicros}us:d=${durationMicros}us"
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1032,7 +1046,12 @@ public class Atrim @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "atrim"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = buildString {
+        append("atrim=")
+        startMicros?.let { append("start=").append(it).append("us") }
+        if (startMicros != null && endMicros != null) append(':')
+        endMicros?.let { append("end=").append(it).append("us") }
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1071,7 +1090,7 @@ public class Adelay @Throws(IllegalArgumentException::class) public constructor(
     }
 
     override val filterName: String get() = "adelay"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = delaysMicros.joinToString("|", "adelay=delays=", ":all=1") { (it / 1000.0).ffmpegText() }
 
     override fun equals(other: Any?): Boolean = this === other || other is Adelay && delaysMicros == other.delaysMicros
 
@@ -1103,7 +1122,8 @@ public class Alimiter @Throws(IllegalArgumentException::class) public constructo
     }
 
     override val filterName: String get() = "alimiter"
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String = "alimiter=limit=${limit.ffmpegText()}:attack=${(attackMicros / 1000.0).ffmpegText()}:" +
+        "release=${(releaseMicros / 1000.0).ffmpegText()}:level=$autoLevel"
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -480,7 +480,19 @@ Pass `corruptData = CorruptData.Fail` to stop at the first damage with `FFmpegEr
 
 ## Filters
 
-`videoFilter` and `audioFilter` take FFmpeg filter-graph descriptions as plain strings. They run on the decoded frames before encoding.
+Filters run on the decoded frames before encoding. `TranscodeOptions` takes them as typed chains:
+
+```kotlin
+val options = TranscodeOptions(
+    spec = videoSpec,
+    videoFilter = videoFilters { scale(1280, 720); hue(brightness = 0.1) },
+    audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
+    audioFilter = audioFilters { volume(0.5); atempo(1.25) },
+)
+Transcoder.transcode(MediaInput.path("input.mp4"), MediaOutput.path("output.mp4"), options)
+```
+
+[Typed steps](filtering.md#typed-steps) lists them. `raw("...")` in a chain, and the short form, take FFmpeg's own text:
 
 ```kotlin
 Transcoder.transcode(

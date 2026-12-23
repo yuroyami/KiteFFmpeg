@@ -108,6 +108,9 @@ A spec for an encoder that the build lacks throws `FFmpegException` with `FFmpeg
 
 ### Per-encoder options
 
+For speed, quality and rate control, [`VideoEncoderTuning`](#speed-quality-and-bit-rate-without-the-option-names) knows the
+option names of each encoder. The rest goes in by name.
+
 The `options` map is set on the encoder with `av_opt_set`. The keys are the FFmpeg option names, so an option that `ffmpeg -h encoder=mpeg4` lists for the encoder you use is valid. A key that sets the same thing as a typed field is refused with an `FFmpegException` that names both: `b`, `bit_rate`, `g`, `gop_size`, `pix_fmt`, `width`, `height`, `video_size`, `time_base`, `framerate` and `r` for video, and `b`, `bit_rate`, `ar`, `sample_rate`, `ac`, `channels`, `sample_fmt` and `time_base` for audio:
 
 ```kotlin
