@@ -4,8 +4,7 @@ package io.github.yuroyami.kiteffmpeg
 internal class TranscodeProgressReport(
     private val outputs: TranscodeOutputs,
     private val startMicros: Long,
-    /** The length of the output in microseconds when the container says it, for the fraction. */
-    private val totalMicros: Long?,
+    private val input: InputProgress,
     private val framePath: VideoFramePath,
     /** How many damaged packets and frames of the input were skipped so far. */
     private val skipped: () -> Long,
@@ -28,30 +27,25 @@ internal class TranscodeProgressReport(
         if (micros > copiedMicros) copiedMicros = micros
     }
 
-    fun tick(force: Boolean = false) {
+    /** Notes that stream [index] of the input was read up to [micros], from the start of the content. */
+    fun noteRead(index: Int, micros: Long): Unit = input.read(index, micros)
+
+    /** Sends a report when one is due, or the last one when the run [ended] normally. */
+    fun tick(ended: Boolean = false) {
         if (publish == null) return
         sinceReport += 1
-        if (!force && sinceReport < every) return
+        if (!ended && sinceReport < every) return
         sinceReport = 0
         val outputMicros = primary?.outputMicros ?: (copiedMicros - startMicros).coerceAtLeast(0)
         publish(
             TranscodeProgress(
                 framesEncoded = outputs.video?.core?.framesEncoded ?: 0,
                 outputMicros = outputMicros,
-                fraction = totalMicros?.let { (outputMicros.toDouble() / it).coerceIn(0.0, 1.0) },
+                fraction = if (ended) 1.0 else input.fraction,
                 videoFramePath = framePath,
                 videoEncoder = outputs.videoEncoderId,
                 corruptDataSkipped = skipped(),
             ),
         )
-    }
-
-    internal companion object {
-        /** The trim window of [request], clamped by the length that [source] declares, or null when nothing says it. */
-        fun totalMicros(source: MediaSource, request: TranscodeRequest): Long? {
-            val duration = source.durationMicros
-            val end = if (request.endMicros == Long.MAX_VALUE) duration else minOf(request.endMicros, duration ?: request.endMicros)
-            return end?.let { (it - request.startMicros).coerceAtLeast(1) }
-        }
     }
 }

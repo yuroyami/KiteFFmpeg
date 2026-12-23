@@ -74,7 +74,7 @@ private suspend fun transcodeOnce(
                     outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
-                        outputs, request.startMicros, TranscodeProgressReport.totalMicros(source, request), framePath,
+                        outputs, request.startMicros, InputProgress.of(source, listOfNotNull(streams.video) + streams.audio, request.startMicros, request.endMicros), framePath,
                         skipped = source::corruptDataSkipped, publish,
                     )
                     withPacket { videoPacket ->
@@ -89,7 +89,7 @@ private suspend fun transcodeOnce(
                                 // that yields no frames at all never reaches the drain loop that
                                 // would write the header, and the call would return with no file.
                                 sink.finishCopies()
-                                progress.tick(force = true)
+                                progress.tick(ended = true)
                             }
                         }
                     }
@@ -224,7 +224,9 @@ private class TranscodeRun(
             hardwareVideo = request.videoDecoding == VideoDecoding.Hardware,
             onDecoding = { sent += it },
             onFrame = { received ->
-                decoded += received.info.streamIndex
+                val info = received.info
+                decoded += info.streamIndex
+                if (info.hasPts) progress.noteRead(info.streamIndex, trim.relativeMicros(info))
                 if (device != null && streams.video != null) {
                     // Hardware frames pass by reference; a software one is uploaded (#273).
                     val frame = if (received.info.streamIndex == streams.video.index) {
@@ -238,6 +240,7 @@ private class TranscodeRun(
             },
             onPacket = { packet, info ->
                 val time = copyTimes.of(packet, info)
+                progress.noteRead(info.index, time.decodes)
                 fromFirstByte?.accept(packet, info, time) ?: copy(packet, info, time)
             },
         )

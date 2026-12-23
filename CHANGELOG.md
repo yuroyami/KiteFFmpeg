@@ -138,6 +138,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The progress of a transcode counts the input, so it is right when a filter changes the speed (#438). With
+  `setpts=2*PTS` it said 1.0 after half of the work, with `setpts=0.5*PTS` it ended at 0.5, and
+  with sound longer than the picture a little below 1.0. The last report now always holds 1.0.
 - An MPEG-TS output leaves 0.7 s between its clock and its decode times, as the `ffmpeg` command does (#413).
   A receiver that plays by the clock was late for every picture, and sound alone took twice the
   bytes. The first time in such a file is 1.4 s in place of 0; `MediaSource.startTimeMicros` states it.

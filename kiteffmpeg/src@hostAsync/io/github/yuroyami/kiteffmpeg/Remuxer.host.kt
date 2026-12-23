@@ -171,7 +171,8 @@ public actual object Remuxer {
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
                 if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)
-                var written = 0L
+                val read = InputProgress.of(source, selected, startMicros, endMicros)
+                val report = RemuxReport()
                 val times = CopyTimes(source)
                 val write = { packet: PacketHandle, info: StreamInfo, time: CopyTime ->
                     // Gate the end bound on the decode time (monotonic in demux order); the time a
@@ -179,9 +180,13 @@ public actual object Remuxer {
                     val micros = time.decodes
                     if (micros != CopyTime.UNKNOWN && micros >= endMicros) {
                         if (cut.passed(info.index, micros)) throw StopDemux()
-                    } else if (copies.getValue(info.index).writeCopyPacket(packet)) {
-                        written += 1
-                        if (publish != null && written % 100 == 0L) publish(RemuxProgress(written, 0L, null))
+                    } else {
+                        // Read before the write, which moves the packet to the clock of the output.
+                        val lasts = rescaleQ(packet.duration, info.timeBase, Rational.Tb_us)
+                        if (copies.getValue(info.index).writeCopyPacket(packet)) {
+                            report.wrote(time.shows, lasts)
+                            if (publish != null && report.packets % 100 == 0L) publish(report.at(read.fraction))
+                        }
                     }
                 }
                 CopyFromFirstByte(selected.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index, startMicros, write).use { fromFirstByte ->
@@ -191,6 +196,7 @@ public actual object Remuxer {
                         onFrame = { it.close() },  // unreachable: nothing decodes
                         onPacket = { packet, info ->
                             val time = times.of(packet, info)
+                            read.read(info.index, time.decodes)
                             if (landed) write(packet, info, time) else fromFirstByte.accept(packet, info, time)
                         },
                     )
@@ -198,9 +204,28 @@ public actual object Remuxer {
                 }
                 // The packets a short source still holds go out here.
                 sink.finishCopies()
-                publish?.invoke(RemuxProgress(written, 0L, null))
+                publish?.invoke(report.at(1.0))
             }
             return streams.leftOut
         }
     }
+}
+
+/** What a remux wrote so far: how many packets, and the times that they cover on the input's clock. */
+private class RemuxReport {
+    var packets = 0L
+        private set
+    private var firstMicros = Long.MAX_VALUE
+    private var endMicros = Long.MIN_VALUE
+
+    /** Counts a packet that shows from [shows], when that is known, for [lasts] microseconds. */
+    fun wrote(shows: Long, lasts: Long) {
+        packets += 1
+        if (shows == CopyTime.UNKNOWN) return
+        firstMicros = minOf(firstMicros, shows)
+        endMicros = maxOf(endMicros, shows + lasts.coerceAtLeast(0L))
+    }
+
+    fun at(fraction: Double?): RemuxProgress =
+        RemuxProgress(packets, if (endMicros == Long.MIN_VALUE) 0L else endMicros - firstMicros, fraction)
 }
