@@ -481,7 +481,7 @@ What the trim keeps depends on how a stream is written. Re-encoded streams exclu
 | Copied video (`videoCopy`) | Whole packets, from the keyframe at or before `startMicros`, because a copy cannot make a new keyframe. |
 | Copied audio and subtitles | Whole packets that start at or after `startMicros`. |
 
-Copied streams drop the packets whose decode time is after `endMicros`, and demuxing stops once the lead stream reaches it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
+Copied streams drop the packets whose decode time is at or after `endMicros`, and demuxing stops once the lead stream reaches it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
 
 Where an input starts its clock again part way, as two joined TS files do, the time goes on, and both values count from the start of the first part.
 

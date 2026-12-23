@@ -54,7 +54,8 @@ public expect object Remuxer {
      *
      * @param startMicros trim start, relative to the start of the content (see
      *                    [MediaSource.startTimeMicros])
-     * @param endMicros trim end, on the same content-relative scale
+     * @param endMicros trim end, on the same content-relative scale. A packet that decodes at it or
+     *                  later is left out
      * @param metadata container tags written into the output header (`title`, `artist`, …)
      * @param onStreamLeftOut invoked once for each stream that the output cannot hold, in the order
      *                        of the input, in the caller's own coroutine context. The calls come

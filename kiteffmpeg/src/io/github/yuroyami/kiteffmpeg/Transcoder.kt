@@ -185,7 +185,7 @@ public expect object Transcoder {
      *                  exclude it: video keeps the frames that start before it, and audio is cut
      *                  to the sample, the way FFmpeg's `atrim` filter cuts it, so a window from
      *                  1 s to 2 s holds exactly one second. Copied streams drop the packets whose
-     *                  decode time is after it. Demuxing stops once the lead stream reaches it.
+     *                  decode time is at or after it. Demuxing stops once the lead stream reaches it.
      *                  The trim selects decoded input before any filter runs, so a filter that
      *                  moves time, such as `setpts=2*PTS` or `atempo=0.5`, makes the output longer
      *                  or shorter than the selection, and every frame the filter makes from the

@@ -343,7 +343,7 @@ private class TranscodeRun(
         val ptsMicros = time.shows
         val isVideoCopy = info.index == outputs.videoCopy?.sourceIndex
         when {
-            gateMicros != UNKNOWN && gateMicros > endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux()
+            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux()
             !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
             write(packet, info) -> if (ptsMicros != UNKNOWN) progress.noteCopied(ptsMicros)
         }

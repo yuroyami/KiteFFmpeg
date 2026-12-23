@@ -174,7 +174,7 @@ public actual object Remuxer {
                     // Gate the end bound on the decode time (monotonic in demux order); the time a
                     // picture shows reorders around B-frames and would stop the demux a GOP early.
                     val micros = time.decodes
-                    if (micros != CopyTime.UNKNOWN && micros > endMicros) {
+                    if (micros != CopyTime.UNKNOWN && micros >= endMicros) {
                         if (cut.passed(info.index, micros)) throw StopDemux()
                     } else if (copies.getValue(info.index).writeCopyPacket(packet)) {
                         written += 1
