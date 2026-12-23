@@ -546,8 +546,22 @@ public actual class MediaSink internal constructor(
         // fails typed instead.
         check(!closed) { "MediaSink is closed" }
         ensureHeaderWritten()
+        if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
         val rc = muxer.writePacket(packet)
-        if (rc < 0) throw explained(avError(rc))
+        if (rc < 0) throw explained(missingTime(avError(rc)))
+    }
+
+    /** True once a packet without a presentation time went to the muxer. Guarded by [muxLock]. */
+    private var gaveNoTime = false
+
+    /** [error], which says nothing of the times that this output format wants when packets lack them (#396). */
+    private fun missingTime(error: FFmpegError): FFmpegError {
+        if (!gaveNoTime || error !is FFmpegError.InvalidArgument && error !is FFmpegError.InvalidData) return error
+        return FFmpegError.InvalidArgument(
+            error.code,
+            "${error.message}: a copied packet has no presentation time, which the format ${muxer.name} needs. " +
+                "Open the source with DemuxFlag.GeneratePts, or the option fflags=+genpts, to fill in the times",
+        )
     }
 
     /** [error] as an exception, with what the byte sink threw, when it threw, as its cause. */

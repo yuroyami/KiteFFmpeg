@@ -125,6 +125,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Copying an AVI, MPG or VOB with B-frames into Matroska, WebM, MPEG-TS or FLV copies every packet (#396).
+  The copy stopped after a second with `Invalid argument`, because these files leave out some
+  presentation times. A copy loop of your own that meets it now gets a message that names the option.
 - A copied stream starts on its first keyframe (#395). A recording that starts between two keyframes, and
   a remux of a TV capture, began with pictures that no decoder can show, and Apple's reader refused the
   file. The start of the output moved with them.

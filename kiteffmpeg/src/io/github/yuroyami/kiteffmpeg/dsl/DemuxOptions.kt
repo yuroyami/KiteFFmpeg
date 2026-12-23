@@ -166,7 +166,11 @@ public enum class DemuxFlag(internal val ff: String) {
     /** Drop the packets the demuxer marks as corrupt (`discardcorrupt`). */
     DiscardCorrupt("discardcorrupt"),
 
-    /** Make up the presentation timestamps a stream lacks (`genpts`). */
+    /**
+     * Make up the presentation timestamps a stream lacks (`genpts`). An AVI, MPG or VOB with B-frames
+     * needs it to be copied through [io.github.yuroyami.kiteffmpeg.MediaSink.addCopyStream] into
+     * Matroska, WebM, MPEG-TS or FLV. [io.github.yuroyami.kiteffmpeg.Remuxer] sets it by itself.
+     */
     GeneratePts("genpts"),
 
     /** Ignore the container's index and read linearly (`ignidx`). */

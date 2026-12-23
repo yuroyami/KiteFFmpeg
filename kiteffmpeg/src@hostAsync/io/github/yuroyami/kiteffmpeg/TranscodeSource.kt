@@ -73,3 +73,10 @@ internal fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?): Boole
  * shows at a tick of its own. The pixels are shared, as with [Frame.copy].
  */
 internal expect fun Frame.copyAt(pts: Long, timeBase: Rational): Frame
+
+/**
+ * Whether a copy of these streams takes pictures. AVI and MPEG-PS state no presentation time for a
+ * B-frame's reference, and most output formats refuse a packet without one (#396).
+ */
+internal val List<StreamInfo>.copiesPictures: Boolean
+    get() = any { it.type == MediaType.Video && !it.disposition.attachedPicture }

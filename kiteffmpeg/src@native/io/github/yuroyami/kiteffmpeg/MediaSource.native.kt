@@ -93,6 +93,7 @@ import ffmpeg.ffkmp_fmt_read_pause
 import ffmpeg.ffkmp_fmt_read_play
 import ffmpeg.ffkmp_fmt_seek_micros
 import ffmpeg.ffkmp_fmt_clock_restarts
+import ffmpeg.ffkmp_fmt_generate_pts
 import ffmpeg.ffkmp_fmt_start_time
 import ffmpeg.ffkmp_fmt_stream
 import ffmpeg.ffkmp_stream_avg_frame_rate
@@ -390,6 +391,8 @@ public actual class MediaSource internal constructor(
         timesFrames: Boolean = true,
         /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
         mendsClock: Boolean = false,
+        /** Whether FFmpeg works out the presentation times that the container leaves out (#396). */
+        fillsTimes: Boolean = false,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -410,6 +413,7 @@ public actual class MediaSource internal constructor(
             // Frame first, packet second: if the second alloc throws, the frame remains visible
             // to this try/finally and is released.
             val frame = FrameOps.acquire()
+            if (fillsTimes) ffkmp_fmt_generate_pts(ctx)
             val clock = if (mendsClock && ffkmp_fmt_clock_restarts(ctx) == 1) ContinuousClock() else null
             try {
                 withPacket { packet ->

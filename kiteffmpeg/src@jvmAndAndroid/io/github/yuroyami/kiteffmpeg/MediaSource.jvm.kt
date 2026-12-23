@@ -219,6 +219,8 @@ public actual class MediaSource internal constructor(
         timesFrames: Boolean = true,
         /** Whether the time goes on where the input's clock starts again (#361), for a run that writes one output. */
         mendsClock: Boolean = false,
+        /** Whether FFmpeg works out the presentation times that the container leaves out (#396). */
+        fillsTimes: Boolean = false,
         onDecoding: (Int) -> Unit = {},
     ) {
         val all = decode + copy
@@ -237,6 +239,7 @@ public actual class MediaSource internal constructor(
                 }
             }
             val frame = FrameOps.acquire()
+            if (fillsTimes) Internals.fmtGeneratePts(context)
             val clock = if (mendsClock && Internals.fmtClockRestarts(context)) ContinuousClock() else null
             try {
                 withPacket { packet ->
