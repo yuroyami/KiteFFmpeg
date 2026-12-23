@@ -201,8 +201,14 @@ public expect class MediaSource : AutoCloseable {
      * a seek or an earlier read nobody knows where such a stream goes on, so its frames have no time
      * until one states it.
      *
+     * @param threadCount how many threads the decoder may use. 0 lets FFmpeg choose, which is usually
+     *        the core count. A decoder on several threads holds about one more picture for each of
+     *        them, so 1 or 2 suits work that needs little memory or should leave the cores to others.
      * @see Frame for the ownership rule every collected frame is subject to
      */
+    public fun decodedFrames(stream: StreamInfo, threadCount: Int = 0): Flow<Frame>
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodedFrames(stream: StreamInfo): Flow<Frame>
 
     /**
@@ -216,8 +222,12 @@ public expect class MediaSource : AutoCloseable {
      * are dropped, so read packets through [openPacketReader] to receive [Packet.newStreamTags]. A
      * stream FFmpeg adds while the flow runs joins [streams] and is not decoded by it.
      *
+     * @param threadCount how many threads each decoder may use, as in [decodedFrames]
      * @see Frame for the ownership rule every collected frame is subject to
      */
+    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<Frame>
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
     public fun decodeStreams(streams: List<StreamInfo>): Flow<Frame>
 
     /**

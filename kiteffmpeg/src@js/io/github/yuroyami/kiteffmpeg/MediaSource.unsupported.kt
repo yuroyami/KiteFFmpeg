@@ -38,11 +38,17 @@ public actual class MediaSource private constructor() : AutoCloseable {
     public actual val primaryAudio: StreamInfo?
         get() = placeholderBackendUnavailable("Reading the primary audio stream")
 
-    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> =
+    public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> =
         placeholderBackendUnavailable("Decoding media frames")
 
-    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> =
+    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> =
         placeholderBackendUnavailable("Decoding media streams")
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodedFrames(stream, 0)
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
 
     public actual suspend fun seekMicros(micros: Long): Unit =
         placeholderBackendUnavailable("Seeking media")

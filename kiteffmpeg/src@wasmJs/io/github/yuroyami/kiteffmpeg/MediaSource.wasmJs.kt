@@ -356,9 +356,15 @@ public actual class MediaSource internal constructor(
     /** A read gave a packet. */
     internal fun packetRead() = damaged.passed()
 
-    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodeStreams(listOf(stream))
+    public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
-    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = frameFlow {
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodedFrames(stream, 0)
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
+
+    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
         // Refused before any decoder exists. A duplicate index opened a second decoder over the
         // first one's map entry, and only the survivor was closed (#113).
         canonicalPacketSelection(table, streams)

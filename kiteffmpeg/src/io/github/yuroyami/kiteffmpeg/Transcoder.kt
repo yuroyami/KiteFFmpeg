@@ -249,10 +249,16 @@ public expect object Transcoder {
      *                  that holds none and a picture that is neither a JPEG nor a PNG give an output
      *                  without one, and no error. An output with [spec], [videoCopy] or
      *                  [streamIndices] follows those instead.
+     * @param threadCount how many threads each decoder and each encoder may use. 0 lets FFmpeg
+     *                    choose, which is usually the core count, so a transcode takes the whole
+     *                    machine. Give a job in the background 1 or 2. `"threads"` in
+     *                    [VideoEncoderSpec.options] or [AudioEncoderSpec.options] wins for that
+     *                    encoder.
      * @param dispatcher where the blocking work runs. Null runs it on `Dispatchers.IO`, the pool
-     *                   for blocking calls. Pass your own to choose the threads, for example
-     *                   `Dispatchers.IO.limitedParallelism(2)` to cap how many transcodes run
-     *                   at once.
+     *                   for blocking calls. Pass your own to choose the threads that the calls run
+     *                   on, for example `Dispatchers.IO.limitedParallelism(2)` to cap how many
+     *                   transcodes run at once. The threads of FFmpeg's codecs are apart from it, and
+     *                   [threadCount] sets those.
      * @param onProgress invoked about every 30 encoded video frames (or 100 audio frames when
      *                   audio-only) with a [TranscodeProgress], in the caller's own coroutine
      *                   context and never on [dispatcher], so a UI caller may update its views
@@ -286,6 +292,7 @@ public expect object Transcoder {
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
+        threadCount: Int = 0,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -366,6 +373,7 @@ public expect object Transcoder {
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
+        threadCount: Int = 0,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
@@ -452,6 +460,7 @@ public expect object Transcoder {
         keyframesAtMicros: List<Long> = emptyList(),
         keepCover: Boolean = true,
         hardwareDevice: String? = null,
+        threadCount: Int = 0,
         dispatcher: CoroutineDispatcher? = null,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )

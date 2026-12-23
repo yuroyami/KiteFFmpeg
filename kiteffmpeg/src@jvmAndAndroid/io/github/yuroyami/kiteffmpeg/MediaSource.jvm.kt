@@ -206,9 +206,15 @@ public actual class MediaSource internal constructor(
     /** A read gave a packet. */
     internal fun packetRead() = damaged.passed()
 
-    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodeStreams(listOf(stream))
+    public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
-    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = frameFlow {
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodedFrames(stream: StreamInfo): Flow<Frame> = decodedFrames(stream, 0)
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public actual fun decodeStreams(streams: List<StreamInfo>): Flow<Frame> = decodeStreams(streams, 0)
+
+    public actual fun decodeStreams(streams: List<StreamInfo>, threadCount: Int): Flow<Frame> = frameFlow {
         // A clone a cancelled collector cannot receive is closed by handOver (#199).
         demuxRouted(
             decode = streams,

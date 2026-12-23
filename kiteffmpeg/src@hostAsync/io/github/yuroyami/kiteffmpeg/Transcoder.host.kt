@@ -31,6 +31,7 @@ public actual object Transcoder {
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
         hardwareDevice: String?,
+        threadCount: Int,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -108,6 +109,7 @@ public actual object Transcoder {
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
         hardwareDevice: String?,
+        threadCount: Int,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(
@@ -186,6 +188,7 @@ public actual object Transcoder {
         keyframesAtMicros: List<Long>,
         keepCover: Boolean,
         hardwareDevice: String?,
+        threadCount: Int,
         dispatcher: CoroutineDispatcher?,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(

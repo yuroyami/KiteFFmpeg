@@ -193,15 +193,27 @@ public class AsyncMediaSource internal constructor(
         }
     }
 
-    /** The frames of [stream], decoded in order. The collector owns each frame it is given. */
-    public fun decodedFrames(stream: StreamInfo): Flow<AsyncFrame> = decodeStreams(listOf(stream))
+    /**
+     * The frames of [stream], decoded in order. The collector owns each frame it is given.
+     *
+     * @param threadCount how many threads the decoder may use, as in [MediaSource.decodedFrames]
+     */
+    public fun decodedFrames(stream: StreamInfo, threadCount: Int = 0): Flow<AsyncFrame> = decodeStreams(listOf(stream), threadCount)
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public fun decodedFrames(stream: StreamInfo): Flow<AsyncFrame> = decodedFrames(stream, 0)
 
     /**
      * The frames of [streams], decoded in container order. The collector owns each frame from the
      * moment its `emit` is called with it, and closes it. The flow holds the source's one read
      * position while it is collected, and gives the lane back before it hands over a frame.
+     *
+     * @param threadCount how many threads each decoder may use, as in [MediaSource.decodedFrames]
      */
-    public fun decodeStreams(streams: List<StreamInfo>): Flow<AsyncFrame> = AsyncDecodeFlow(this, streams)
+    public fun decodeStreams(streams: List<StreamInfo>, threadCount: Int = 0): Flow<AsyncFrame> = AsyncDecodeFlow(this, streams)
+
+    @Deprecated("Kept for callers compiled before threadCount existed.", level = DeprecationLevel.HIDDEN)
+    public fun decodeStreams(streams: List<StreamInfo>): Flow<AsyncFrame> = decodeStreams(streams, 0)
 
     /** Collects the frames of [streams] into [collector]. */
     internal suspend fun decodeInto(streams: List<StreamInfo>, collector: FlowCollector<AsyncFrame>) {
