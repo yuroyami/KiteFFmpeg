@@ -436,6 +436,11 @@ public class AudioStreamInfo(
      * declared none.
      */
     public val channelLayout: String? = null,
+    /**
+     * What the file says about its own loudness: from the LAME header of an MP3, or from the `REPLAYGAIN_` tags of
+     * a FLAC, Ogg, MP4, AIFF or MP3 file. Null when it says nothing (#515).
+     */
+    public val replayGain: ReplayGain? = null,
 ) {
     @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -452,7 +457,8 @@ public class AudioStreamInfo(
             channels == other.channels &&
             sampleFormat == other.sampleFormat &&
             channelLayoutMask == other.channelLayoutMask &&
-            channelLayout == other.channelLayout
+            channelLayout == other.channelLayout &&
+            replayGain == other.replayGain
     }
 
     override fun hashCode(): Int {
@@ -461,11 +467,12 @@ public class AudioStreamInfo(
         result = 31 * result + sampleFormat.hashCode()
         result = 31 * result + channelLayoutMask.hashCode()
         result = 31 * result + channelLayout.hashCode()
+        result = 31 * result + replayGain.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout)"
+        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout, replayGain=$replayGain)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -474,7 +481,8 @@ public class AudioStreamInfo(
         sampleFormat: SampleFormat = this.sampleFormat,
         channelLayoutMask: Long? = this.channelLayoutMask,
         channelLayout: String? = this.channelLayout,
-    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
+        replayGain: ReplayGain? = this.replayGain,
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain)
 
     @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -482,7 +490,49 @@ public class AudioStreamInfo(
         channels: Int = this.channels,
         sampleFormat: SampleFormat = this.sampleFormat,
         channelLayoutMask: Long? = this.channelLayoutMask,
-    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout)
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain)
+}
+
+/**
+ * What a file says about its own loudness, which [AudioStreamInfo.replayGain] holds. A gain is in dB: a program that
+ * adds it to the sound plays every file equally loud. In a peak, 1 is full scale, and it tells how much gain the
+ * sound takes before it clips. A value that the file leaves out is null.
+ */
+public class ReplayGain(
+    /** The gain that brings this track to the reference loudness. */
+    public val trackGainDb: Float? = null,
+    /** The highest sample of this track. */
+    public val trackPeak: Float? = null,
+    /** The gain for the whole album, which keeps the quiet tracks of the album quiet. */
+    public val albumGainDb: Float? = null,
+    /** The highest sample of the album. */
+    public val albumPeak: Float? = null,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || other is ReplayGain &&
+            trackGainDb == other.trackGainDb &&
+            trackPeak == other.trackPeak &&
+            albumGainDb == other.albumGainDb &&
+            albumPeak == other.albumPeak
+
+    override fun hashCode(): Int {
+        var result = trackGainDb.hashCode()
+        result = 31 * result + trackPeak.hashCode()
+        result = 31 * result + albumGainDb.hashCode()
+        result = 31 * result + albumPeak.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "ReplayGain(trackGainDb=$trackGainDb, trackPeak=$trackPeak, albumGainDb=$albumGainDb, albumPeak=$albumPeak)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        trackGainDb: Float? = this.trackGainDb,
+        trackPeak: Float? = this.trackPeak,
+        albumGainDb: Float? = this.albumGainDb,
+        albumPeak: Float? = this.albumPeak,
+    ): ReplayGain = ReplayGain(trackGainDb, trackPeak, albumGainDb, albumPeak)
 }
 
 /** Immutable per-frame metadata snapshot: no native handle, safe to hold forever. */

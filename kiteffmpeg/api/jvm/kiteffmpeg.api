@@ -268,17 +268,18 @@ public final class io/github/yuroyami/kiteffmpeg/AudioSpec {
 
 public final class io/github/yuroyami/kiteffmpeg/AudioStreamInfo {
 	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ReplayGain;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ReplayGain;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy-Ql_7eZw (IILjava/lang/String;Ljava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
 	public static synthetic fun copy-Ql_7eZw$default (Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;IILjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
-	public final fun copy-c7cPlxA (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
-	public static synthetic fun copy-c7cPlxA$default (Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
+	public final fun copy-f-Ta6IQ (IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ReplayGain;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
+	public static synthetic fun copy-f-Ta6IQ$default (Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;IILjava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ReplayGain;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChannelLayout ()Ljava/lang/String;
 	public final fun getChannelLayoutMask ()Ljava/lang/Long;
 	public final fun getChannels ()I
+	public final fun getReplayGain ()Lio/github/yuroyami/kiteffmpeg/ReplayGain;
 	public final fun getSampleFormat-cYyR-PY ()Ljava/lang/String;
 	public final fun getSampleRate ()I
 	public fun hashCode ()I
@@ -2122,6 +2123,21 @@ public final class io/github/yuroyami/kiteffmpeg/Remuxer {
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun remux$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/ReplayGain {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V
+	public synthetic fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)Lio/github/yuroyami/kiteffmpeg/ReplayGain;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/ReplayGain;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/ReplayGain;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlbumGainDb ()Ljava/lang/Float;
+	public final fun getAlbumPeak ()Ljava/lang/Float;
+	public final fun getTrackGainDb ()Ljava/lang/Float;
+	public final fun getTrackPeak ()Ljava/lang/Float;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Resampler : java/lang/AutoCloseable {

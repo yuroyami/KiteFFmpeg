@@ -1481,7 +1481,7 @@ final class io.github.yuroyami.kiteffmpeg/AudioSpec { // io.github.yuroyami.kite
 
 final class io.github.yuroyami.kiteffmpeg/AudioStreamInfo { // io.github.yuroyami.kiteffmpeg/AudioStreamInfo|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.<init>|<init>(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?){}[0]
-    constructor <init>(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Long? = ..., kotlin/String? = ...) // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.<init>|<init>(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.String?){}[0]
+    constructor <init>(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Long? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/ReplayGain? = ...) // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.<init>|<init>(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.String?;io.github.yuroyami.kiteffmpeg.ReplayGain?){}[0]
 
     final val channelLayout // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.channelLayout|{}channelLayout[0]
         final fun <get-channelLayout>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.channelLayout.<get-channelLayout>|<get-channelLayout>(){}[0]
@@ -1489,13 +1489,15 @@ final class io.github.yuroyami.kiteffmpeg/AudioStreamInfo { // io.github.yuroyam
         final fun <get-channelLayoutMask>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.channelLayoutMask.<get-channelLayoutMask>|<get-channelLayoutMask>(){}[0]
     final val channels // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.channels|{}channels[0]
         final fun <get-channels>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.channels.<get-channels>|<get-channels>(){}[0]
+    final val replayGain // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.replayGain|{}replayGain[0]
+        final fun <get-replayGain>(): io.github.yuroyami.kiteffmpeg/ReplayGain? // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.replayGain.<get-replayGain>|<get-replayGain>(){}[0]
     final val sampleFormat // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.sampleFormat|{}sampleFormat[0]
         final fun <get-sampleFormat>(): io.github.yuroyami.kiteffmpeg/SampleFormat // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.sampleFormat.<get-sampleFormat>|<get-sampleFormat>(){}[0]
     final val sampleRate // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.sampleRate|{}sampleRate[0]
         final fun <get-sampleRate>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
 
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg/AudioStreamInfo // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.copy|copy(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/AudioStreamInfo // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.copy|copy(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.String?){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/ReplayGain? = ...): io.github.yuroyami.kiteffmpeg/AudioStreamInfo // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.copy|copy(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.String?;io.github.yuroyami.kiteffmpeg.ReplayGain?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/AudioStreamInfo.toString|toString(){}[0]
@@ -2887,6 +2889,24 @@ final class io.github.yuroyami.kiteffmpeg/RemuxProgress { // io.github.yuroyami.
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/RemuxProgress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/RemuxProgress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/RemuxProgress.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/ReplayGain { // io.github.yuroyami.kiteffmpeg/ReplayGain|null[0]
+    constructor <init>(kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Float? = ...) // io.github.yuroyami.kiteffmpeg/ReplayGain.<init>|<init>(kotlin.Float?;kotlin.Float?;kotlin.Float?;kotlin.Float?){}[0]
+
+    final val albumGainDb // io.github.yuroyami.kiteffmpeg/ReplayGain.albumGainDb|{}albumGainDb[0]
+        final fun <get-albumGainDb>(): kotlin/Float? // io.github.yuroyami.kiteffmpeg/ReplayGain.albumGainDb.<get-albumGainDb>|<get-albumGainDb>(){}[0]
+    final val albumPeak // io.github.yuroyami.kiteffmpeg/ReplayGain.albumPeak|{}albumPeak[0]
+        final fun <get-albumPeak>(): kotlin/Float? // io.github.yuroyami.kiteffmpeg/ReplayGain.albumPeak.<get-albumPeak>|<get-albumPeak>(){}[0]
+    final val trackGainDb // io.github.yuroyami.kiteffmpeg/ReplayGain.trackGainDb|{}trackGainDb[0]
+        final fun <get-trackGainDb>(): kotlin/Float? // io.github.yuroyami.kiteffmpeg/ReplayGain.trackGainDb.<get-trackGainDb>|<get-trackGainDb>(){}[0]
+    final val trackPeak // io.github.yuroyami.kiteffmpeg/ReplayGain.trackPeak|{}trackPeak[0]
+        final fun <get-trackPeak>(): kotlin/Float? // io.github.yuroyami.kiteffmpeg/ReplayGain.trackPeak.<get-trackPeak>|<get-trackPeak>(){}[0]
+
+    final fun copy(kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Float? = ...): io.github.yuroyami.kiteffmpeg/ReplayGain // io.github.yuroyami.kiteffmpeg/ReplayGain.copy|copy(kotlin.Float?;kotlin.Float?;kotlin.Float?;kotlin.Float?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/ReplayGain.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/ReplayGain.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ReplayGain.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/Resampler : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/Resampler|null[0]
