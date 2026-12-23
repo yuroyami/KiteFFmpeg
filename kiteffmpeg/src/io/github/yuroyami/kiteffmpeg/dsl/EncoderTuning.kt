@@ -5,26 +5,25 @@ import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 
 /**
- * The typed encoder layer: sugar compiling INTO the existing `options` maps of the encoder specs.
- * Zero C, zero new funnel; [applyTo] returns a new spec whose options carry the typed knobs as the
- * exact `av_opt_set` strings the wrappers already send.
+ * Typed encoder settings, which [applyTo] writes into the options of a [VideoEncoderSpec].
  *
- * Rate control is one sealed choice, so CRF plus CBR is unrepresentable by construction.
+ * FFmpeg has no common option for speed, quality or a constant bit rate. x264 has `crf`, NVENC has `cq`,
+ * VA-API has `rc_mode` and Media Foundation has `rate_control`. This class knows the option of each
+ * encoder, so the same setting means the same thing in all of them, and a setting that an encoder does
+ * not have is refused with the reason. When this build carries the encoder, its own list of options
+ * ([io.github.yuroyami.kiteffmpeg.FFmpeg.options]) checks every value too. So what passes also opens, as far as
+ * the device behind a hardware encoder can do it.
  *
- * ### Knobs belong to encoders, not to encoding
+ * Because the options differ, a setting other than [profile] and an average bit rate needs
+ * [VideoEncoderSpec.encoder] to name the encoder.
  *
- * `preset`, `tune` and `crf` are x264-family options. FFmpeg does not have a generic version of
- * any of them, so asking `h264_videotoolbox` for `preset=slow` sets nothing: the option is dropped
- * at open, the encode runs at the hardware encoder's own defaults, and the only trace is an entry
- * in the sink's unused-option report that nobody reads. This class used to emit them for every
- * codec. It refuses them now for an encoder that does not have them, which is the same rule the
- * collision check below has always applied: a caller who asked for two things gets told, rather
- * than getting one of them silently.
+ * Rate control is one choice, so a quality and a constant bit rate cannot be asked for together.
  *
- * That refusal has teeth in this project specifically. The recipes build LGPL FFmpeg with no
- * external encoders at all, so `libx264` is not in any shipped artifact; the video encoders that
- * exist are `mpeg4`, `mjpeg`, `png` and the platform hardware ones, and NONE of them has a preset
- * or a CRF. A preset in this library was, until now, always a no-op.
+ * @property preset how much time the encoder spends for a smaller or better picture. x264, x265, SVT-AV1,
+ *   libaom, libvpx, NVENC and AMF have such a scale.
+ * @property profile the profile by the encoder's own name, such as `main` or `high`.
+ * @property tune what the encoder tunes for, by its own name, such as `film` for x264, `ll` for NVENC or `ssim` for libvpx.
+ * @property rateControl how the encoder spends bits. Null keeps the average of the spec.
  */
 public class VideoEncoderTuning(
     public val preset: EncoderPreset? = null,
@@ -38,48 +37,21 @@ public class VideoEncoderTuning(
     }
 
     /**
-     * The `av_opt_set` pairs this tuning becomes for [encoder]. A null encoder, which is FFmpeg's
-     * default for the format and so not known here, takes only the knobs every encoder has.
+     * The options this tuning becomes for [encoder], by FFmpeg's names. A null encoder is the one that
+     * FFmpeg or the transcoder picks, so only [profile] and an average bit rate have a meaning for it.
      *
-     * @throws IllegalArgumentException when a knob does not exist on that encoder.
+     * @throws IllegalArgumentException when the encoder does not have a setting, or not this value of it.
      */
-    public fun compile(encoder: EncoderId?): Map<String, String> = buildMap {
-        preset?.let {
-            requireKnob(encoder, "preset", PRESET_ENCODERS)
-            put("preset", it.ff)
-        }
-        // `profile` IS generic: it is an AVCodecContext field, so aac, mpeg4 and the VideoToolbox
-        // encoders all take it. It is the one knob here that needs no family check.
-        profile?.let { put("profile", it) }
-        tune?.let {
-            requireKnob(encoder, "tune", PRESET_ENCODERS)
-            put("tune", it)
-        }
-        when (rateControl) {
-            is RateControl.ConstantQuality -> {
-                requireKnob(encoder, "crf", CRF_ENCODERS)
-                put("crf", rateControl.crf.toString())
-            }
-            is RateControl.ConstantBitrate -> {
-                // maxrate/minrate/bufsize are AVCodecContext fields, so this shape works on every
-                // encoder. What it produces on its own is a CAPPED PIPE, not conformant CBR: the
-                // encoder holds the ceiling but writes nothing to fill an undershoot.
-                put("maxrate", rateControl.bitrateBps.toString())
-                put("minrate", rateControl.bitrateBps.toString())
-                put("bufsize", (rateControl.bitrateBps / 2).toString())
-                // x264 is the one encoder here that can make it real: nal-hrd=cbr turns on the
-                // HRD model and the filler NAL units that hold the rate exactly. Anywhere else
-                // the option does not exist, and the capped pipe above is the honest best.
-                if (encoder in NAL_HRD_ENCODERS) put("nal-hrd", "cbr")
-            }
-            is RateControl.AverageBitrate, null -> Unit
-        }
-    }
+    public fun compile(encoder: EncoderId?): Map<String, String> =
+        compileTuning(this, encoder, encoder?.let(::optionsInThisBuild))
 
     /**
      * Returns [spec] with the compiled knobs merged in. Average and constant bitrate flow
      * through the spec's own `bitrateBps`; constant quality zeroes it so the encoder rates by
      * quality alone (FFmpeg reads a zero bit_rate as unset).
+     *
+     * @throws IllegalArgumentException when [compile] refuses a setting, or when the spec's options hold
+     *   the same key.
      */
     public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec {
         val compiled = compile(spec.encoder)
@@ -95,38 +67,6 @@ public class VideoEncoderTuning(
             null -> spec.bitrateBps
         }
         return spec.copy(bitrateBps = bitrate, options = spec.options + compiled)
-    }
-
-    private companion object {
-        /** Encoders carrying a speed ladder under the x264 option names, NVENC among them. */
-        val PRESET_ENCODERS: Set<EncoderId> = setOf(
-            EncoderId.Libx264, EncoderId.Libx265, EncoderId.LibSvtAv1,
-            EncoderId.H264Nvenc, EncoderId.HevcNvenc, EncoderId.Av1Nvenc,
-        )
-
-        /**
-         * Encoders with a `crf` option. The VPx and AV1 ones have it; NVENC does not, because its
-         * constant quality option is `cq`.
-         */
-        val CRF_ENCODERS: Set<EncoderId> = setOf(
-            EncoderId.Libx264, EncoderId.Libx265, EncoderId.LibSvtAv1, EncoderId.LibVpxVp9, EncoderId.LibAomAv1,
-        )
-
-        /** Encoders that can hold a rate exactly rather than merely cap it. */
-        val NAL_HRD_ENCODERS: Set<EncoderId> = setOf(EncoderId.Libx264)
-
-        fun requireKnob(encoder: EncoderId?, knob: String, accepted: Set<EncoderId>) {
-            require(encoder != null) {
-                "'$knob' belongs to particular encoders, so it needs VideoEncoderSpec.encoder to name " +
-                    "one. Encoders that accept it: " + accepted.map { it.name }.sorted().joinToString(", ") + "."
-            }
-            require(encoder in accepted) {
-                "'$knob' is an x264-family option and the encoder '${encoder.name}' does not have " +
-                    "it, so setting it would change nothing and the encode would run at that " +
-                    "encoder's own defaults. Encoders that accept it: " +
-                    accepted.map { it.name }.sorted().joinToString(", ") + "."
-            }
-        }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -203,22 +143,34 @@ public class AudioEncoderTuning(
     ): AudioEncoderTuning = AudioEncoderTuning(profile, bitrateBps)
 }
 
-/** The x264 and x265 speed presets, fastest first. A slower preset spends more time for a smaller file. */
-public enum class EncoderPreset(internal val ff: String) {
-    UltraFast("ultrafast"),
-    SuperFast("superfast"),
-    VeryFast("veryfast"),
-    Faster("faster"),
-    Fast("fast"),
-    Medium("medium"),
-    Slow("slow"),
-    Slower("slower"),
-    VerySlow("veryslow"),
+/**
+ * How much time an encoder spends, fastest first. A slower preset gives a smaller file or a better picture.
+ *
+ * The names are those of x264, and each encoder gets its own step for them: NVENC runs from `p1` for
+ * [UltraFast] to `p7` for [VerySlow], AMF from `speed` to `high_quality`, and libvpx from its real-time mode
+ * to its best one. An encoder with fewer than nine steps gives the same one to neighbours.
+ */
+public enum class EncoderPreset {
+    UltraFast,
+    SuperFast,
+    VeryFast,
+    Faster,
+    Fast,
+    Medium,
+    Slow,
+    Slower,
+    VerySlow,
 }
 
 /** How an encoder spends bits. */
 public sealed interface RateControl {
-    /** Quality-targeted: one CRF value, bitrate left to the encoder. */
+    /**
+     * One quality for the whole video, and as many bits as that takes. A lower [crf] is a better picture in
+     * every encoder. The scale is the encoder's own, so 23 is not the same picture in two of them: x264,
+     * x265, NVENC, AMF and VA-API count to 51 for H.264 and HEVC, the VP9 and AV1 encoders to 63, and
+     * FFmpeg's `mpeg4` and `mjpeg` from 1 to 31. VideoToolbox, MediaCodec and Media Foundation count a
+     * percentage, on which 0 is 100 and 63 is 1.
+     */
     public data class ConstantQuality(val crf: Int) : RateControl {
         init {
             require(crf in 0..63) { "crf lives in 0..63, got $crf" }
@@ -233,11 +185,9 @@ public sealed interface RateControl {
     }
 
     /**
-     * Holds the rate: maxrate = minrate = bitrate, bufsize half of it.
-     *
-     * On x264 this is conformant CBR, because the compiled options carry `nal-hrd=cbr` and the
-     * encoder writes filler to hold an undershoot. Everywhere else it is a CAPPED PIPE: the
-     * ceiling is real and the floor is a request the encoder has no way to honour.
+     * Holds the rate at every moment, for a channel that carries no more and no less. Each encoder has its
+     * own switch for it. x264, x265, NVENC, AMF and FFmpeg's `mpeg4` also fill up a quiet scene. The others may
+     * stay below the rate there. VideoToolbox needs macOS 13, and refuses to open where it cannot.
      */
     public data class ConstantBitrate(val bitrateBps: Long) : RateControl {
         init {

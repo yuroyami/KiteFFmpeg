@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Every compilation golden of the typed DSLs in one host suite. These pin EXACT strings,
@@ -187,35 +188,39 @@ class KdGoldensTest {
     }
 
     @Test
-    fun constantBitrateOnAnEncoderWithoutHrdIsTheCappedPipeAlone() {
-        val tuned = VideoEncoderTuning(
-            rateControl = RateControl.ConstantBitrate(4_000_000),
-        ).applyTo(videoSpec(encoder = EncoderId.H264VideoToolbox))
-        // maxrate/minrate/bufsize are AVCodecContext fields, so the shape is legal everywhere.
-        assertEquals("4000000", tuned.options["maxrate"])
-        assertNull(tuned.options["nal-hrd"])
+    fun aSettingThatAnEncoderDoesNotHaveIsRefusedWithTheReason() {
+        for ((encoder, tuning) in listOf(
+            EncoderId.H264VideoToolbox to VideoEncoderTuning(preset = EncoderPreset.Slow),
+            EncoderId.H264MediaCodec to VideoEncoderTuning(tune = "film"),
+            EncoderId.Mpeg4 to VideoEncoderTuning(preset = EncoderPreset.Slow),
+            EncoderId.Mjpeg to VideoEncoderTuning(rateControl = RateControl.ConstantBitrate(4_000_000)),
+            EncoderId.Png to VideoEncoderTuning(rateControl = RateControl.ConstantQuality(23)),
+            EncoderId.H264Nvenc to VideoEncoderTuning(rateControl = RateControl.ConstantQuality(0)),
+        )) {
+            val refused = assertFailsWith<IllegalArgumentException>("$encoder") { tuning.applyTo(videoSpec(encoder = encoder)) }
+            assertTrue(encoder.name in refused.message.orEmpty(), refused.message)
+        }
     }
 
     @Test
-    fun anX264KnobIsRefusedForAnEncoderThatDoesNotHaveIt() {
-        // The encoders this project actually SHIPS are mpeg4, mjpeg, png and the platform
-        // hardware ones. Not one of them has a preset, a tune or a crf, so this tuning used to
-        // compile into options that were dropped at open and changed nothing at all.
-        for (encoder in listOf(EncoderId.H264VideoToolbox, EncoderId.H264MediaCodec, EncoderId.Mjpeg, EncoderId.H264Nvenc)) {
-            val spec = videoSpec(encoder = encoder)
-            if (encoder != EncoderId.H264Nvenc) {
-                assertFailsWith<IllegalArgumentException> {
-                    VideoEncoderTuning(preset = EncoderPreset.Slow).applyTo(spec)
-                }
-                assertFailsWith<IllegalArgumentException> {
-                    VideoEncoderTuning(tune = "film").applyTo(spec)
-                }
-            }
-            // NVENC has a preset and a tune, but its constant quality option is cq, not crf.
-            assertFailsWith<IllegalArgumentException> {
-                VideoEncoderTuning(rateControl = RateControl.ConstantQuality(23)).applyTo(spec)
-            }
-        }
+    fun oneSettingIsTheOptionOfEachEncoder() {
+        fun options(encoder: EncoderId, preset: EncoderPreset? = null, rate: RateControl? = null) =
+            compileTuning(VideoEncoderTuning(preset = preset, rateControl = rate), encoder, known = null)
+        assertEquals(mapOf("preset" to "p1"), options(EncoderId.H264Nvenc, EncoderPreset.UltraFast))
+        assertEquals(mapOf("preset" to "p7"), options(EncoderId.HevcNvenc, EncoderPreset.VerySlow))
+        assertEquals(mapOf("preset" to "speed"), options(EncoderId.H264Amf, EncoderPreset.UltraFast))
+        assertEquals(mapOf("deadline" to "good", "cpu-used" to "2"), options(EncoderId.LibVpxVp9, EncoderPreset.Medium))
+        val quality = RateControl.ConstantQuality(23)
+        assertEquals(mapOf("rc" to "vbr", "cq" to "23"), options(EncoderId.H264Nvenc, rate = quality))
+        assertEquals(mapOf("rc_mode" to "CQP", "global_quality" to "23"), options(EncoderId.H264Vaapi, rate = quality))
+        assertEquals(mapOf("rate_control" to "quality", "quality" to "64"), options(EncoderId.H264Mf, rate = quality))
+        assertEquals(mapOf("bitrate_mode" to "cq", "global_quality" to "64"), options(EncoderId.HevcMediaCodec, rate = quality))
+        val steady = RateControl.ConstantBitrate(4_000_000)
+        assertEquals("cbr", options(EncoderId.H264MediaCodec, rate = steady)["bitrate_mode"])
+        assertEquals("cbr", options(EncoderId.Av1Nvenc, rate = steady)["rc"])
+        assertEquals("cbr", options(EncoderId.H264Mf, rate = steady)["rate_control"])
+        assertEquals("1", options(EncoderId.H264VideoToolbox, rate = steady)["constant_bit_rate"])
+        assertEquals("4000000", options(EncoderId.Mpeg4, rate = steady)["minrate"])
     }
 
     @Test
@@ -223,6 +228,7 @@ class KdGoldensTest {
         // No encoder means FFmpeg's default for the format, which this layer cannot know.
         val spec = videoSpec(encoder = null)
         assertFailsWith<IllegalArgumentException> { VideoEncoderTuning(preset = EncoderPreset.Slow).applyTo(spec) }
+        assertFailsWith<IllegalArgumentException> { VideoEncoderTuning(rateControl = RateControl.ConstantBitrate(1_000_000)).applyTo(spec) }
         assertEquals("main", VideoEncoderTuning(profile = "main").applyTo(spec).options["profile"])
     }
 
@@ -232,17 +238,6 @@ class KdGoldensTest {
         val tuned = VideoEncoderTuning(profile = "main")
             .applyTo(videoSpec(encoder = EncoderId.H264VideoToolbox))
         assertEquals("main", tuned.options["profile"])
-    }
-
-    @Test
-    fun crfIsAcceptedByTheWiderFamilyThatHasIt() {
-        // libvpx-vp9 and libaom-av1 have crf and no preset, so the two sets are not the same set.
-        val vp9 = VideoEncoderTuning(rateControl = RateControl.ConstantQuality(31))
-            .applyTo(videoSpec(encoder = EncoderId.LibVpxVp9, codec = CodecId.Vp9))
-        assertEquals("31", vp9.options["crf"])
-        assertFailsWith<IllegalArgumentException> {
-            VideoEncoderTuning(preset = EncoderPreset.Slow).applyTo(videoSpec(encoder = EncoderId.LibVpxVp9, codec = CodecId.Vp9))
-        }
     }
 
     @Test

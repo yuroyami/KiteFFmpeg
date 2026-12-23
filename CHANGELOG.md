@@ -135,6 +135,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   were `FFmpegError.AvError` with a bare number. `HttpStatus.status` is 400, 401, 403, 404 or 429, or null
   for any other, and `isServerError` tells a 5xx answer from a 4xx one. A `when` over `FFmpegError` without
   an `else` needs a branch for each.
+- **Breaking:** `VideoEncoderTuning` gives each encoder its own options (#407). `EncoderPreset` is a scale from
+  fast to slow, `p1` to `p7` for NVENC, and works for AMF, libvpx and libaom too. `ConstantQuality` and
+  `ConstantBitrate` switch the mode of NVENC, AMF, VA-API, VideoToolbox, MediaCodec, Media Foundation and
+  `mpeg4`, where they were refused or did nothing. Each value is checked against the options of the
+  encoder in this build. `ConstantBitrate` needs `VideoEncoderSpec.encoder` now, as the others do.
 
 ### Fixed
 

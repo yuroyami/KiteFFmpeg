@@ -116,6 +116,40 @@ VideoEncoderSpec(
 )
 ```
 
+### Speed, quality and bit rate without the option names
+
+Each encoder has its own option for the same wish: `crf` in libvpx, `cq` in NVENC, `rc_mode` in VA-API, `bitrate_mode` in MediaCodec. `VideoEncoderTuning` knows them:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.EncoderPreset
+import io.github.yuroyami.kiteffmpeg.dsl.RateControl
+import io.github.yuroyami.kiteffmpeg.dsl.VideoEncoderTuning
+
+val tuning = VideoEncoderTuning(
+    preset = EncoderPreset.Fast,
+    rateControl = RateControl.ConstantQuality(31),
+)
+val spec = tuning.applyTo(
+    VideoEncoderSpec(codec = CodecId.Vp9, encoder = EncoderId.LibVpxVp9, width = 1280, height = 720, frameRate = Rational.Fps30),
+)
+```
+
+The spec has to name its encoder, because the options depend on it. A setting that the encoder lacks, or a value that this build does not know, throws `IllegalArgumentException` with the reason:
+
+| Encoders | `preset` | `ConstantQuality`, lower is better | `ConstantBitrate` |
+|---|---|---|---|
+| `libvpx-vp9` | real-time to best mode | 0 to 63 | yes |
+| `mpeg4` | no | 1 to 31 | yes, and fills up quiet scenes |
+| `*_nvenc` | `p1` to `p7` | 1 to 51, and to 63 for AV1 | yes, and fills up quiet scenes |
+| `*_amf` | `speed` to `high_quality` | 0 to 51, and to 63 for AV1 | yes, and fills up quiet scenes |
+| `*_vaapi` | no | 1 to 51, and to 63 for AV1 and VP9 | yes |
+| `*_videotoolbox` | no | 0 to 63, on Apple silicon | yes, from macOS 13 |
+| `*_mediacodec` | no | 0 to 63, when the device has the mode | yes |
+| `*_mf` | no | 0 to 63 | yes |
+| `libx264`, `libx265`, `libsvtav1`, `libaom-av1` in a build of your own | yes | yes | yes |
+
+The option names come from FFmpeg's sources. The hardware encoders were not run with each of them.
+
 !!! tip "crf overrides bitrate"
     With `crf`, libx264 and libx265 run in constant-quality mode and ignore `bitrateBps`. Those two encoders exist only in a GPL FFmpeg, which no published artifact carries, so this applies only to a build you make yourself.
 
