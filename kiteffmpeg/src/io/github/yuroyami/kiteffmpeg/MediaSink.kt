@@ -42,6 +42,8 @@ public expect class MediaSink : AutoCloseable {
      *        start of the other sources: 2,000,000 lets it start two seconds later. Give the same value
      *        for each stream of one source, or its picture and its sound come apart. The output still
      *        begins at the first thing that any stream shows, so with one source the value changes nothing.
+     * @param containerId the number of the track in the output, as [VideoEncoderSpec.containerId]. The number
+     *        that it had in [source] is [StreamInfo.containerId], and only a caller that passes it keeps it.
      *
      * @throws FFmpegException with [FFmpegError.InvalidArgument] when this sink writes the file
      *         [source] was opened from, through any link or spelling of its path, because writing
@@ -49,9 +51,9 @@ public expect class MediaSink : AutoCloseable {
      *         not touched, so the sink stays usable.
      */
     @Throws(FFmpegException::class)
-    public fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long = 0L): CopyStream
+    public fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long = 0L, containerId: Int? = null): CopyStream
 
-    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class)
     public fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream
 
@@ -333,6 +335,12 @@ public class VideoEncoderSpec(
      * left out by its muxer.
      */
     public val disposition: Disposition? = null,
+    /**
+     * The container's own number for the track: the PID of an MPEG-TS, from 16 to 8190, or the track id of an
+     * MP4 whose muxer option `use_stream_ids_as_track_ids` is on. Null lets the container number the
+     * tracks, and so does a container without such numbers.
+     */
+    public val containerId: Int? = null,
 ) {
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -369,7 +377,8 @@ public class VideoEncoderSpec(
             hardwareDevice == other.hardwareDevice &&
             language == other.language &&
             title == other.title &&
-            disposition == other.disposition
+            disposition == other.disposition &&
+            containerId == other.containerId
     }
 
     override fun hashCode(): Int {
@@ -390,11 +399,12 @@ public class VideoEncoderSpec(
         result = 31 * result + language.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + disposition.hashCode()
+        result = 31 * result + containerId.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize, hardwareDevice=$hardwareDevice, language=$language, title=$title, disposition=$disposition)"
+        "VideoEncoderSpec(codec=$codec, width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, bitrateBps=$bitrateBps, keyframeIntervalFrames=$keyframeIntervalFrames, options=$options, color=$color, sampleAspectRatio=$sampleAspectRatio, hdr=$hdr, encoder=$encoder, maxSize=$maxSize, hardwareDevice=$hardwareDevice, language=$language, title=$title, disposition=$disposition, containerId=$containerId)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -415,7 +425,8 @@ public class VideoEncoderSpec(
         language: String? = this.language,
         title: String? = this.title,
         disposition: Disposition? = this.disposition,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition)
+        containerId: Int? = this.containerId,
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition, containerId)
 
     @Deprecated("Kept for callers compiled before the size and the rate could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -431,7 +442,7 @@ public class VideoEncoderSpec(
         sampleAspectRatio: Rational? = this.sampleAspectRatio,
         hdr: HdrMetadata? = this.hdr,
         encoder: EncoderId? = this.encoder,
-    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition)
+    ): VideoEncoderSpec = VideoEncoderSpec(codec, width, height, pixelFormat, frameRate, bitrateBps, keyframeIntervalFrames, options, color, sampleAspectRatio, hdr, encoder, maxSize, hardwareDevice, language, title, disposition, containerId)
 }
 
 /**
@@ -493,6 +504,12 @@ public class AudioEncoderSpec(
      * left out by its muxer.
      */
     public val disposition: Disposition? = null,
+    /**
+     * The container's own number for the track: the PID of an MPEG-TS, from 16 to 8190, or the track id of an
+     * MP4 whose muxer option `use_stream_ids_as_track_ids` is on. Null lets the container number the
+     * tracks, and so does a container without such numbers.
+     */
+    public val containerId: Int? = null,
 ) {
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -519,7 +536,8 @@ public class AudioEncoderSpec(
             encoder == other.encoder &&
             language == other.language &&
             title == other.title &&
-            disposition == other.disposition
+            disposition == other.disposition &&
+            containerId == other.containerId
     }
 
     override fun hashCode(): Int {
@@ -534,11 +552,12 @@ public class AudioEncoderSpec(
         result = 31 * result + language.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + disposition.hashCode()
+        result = 31 * result + containerId.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder, language=$language, title=$title, disposition=$disposition)"
+        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder, language=$language, title=$title, disposition=$disposition, containerId=$containerId)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -553,7 +572,8 @@ public class AudioEncoderSpec(
         language: String? = this.language,
         title: String? = this.title,
         disposition: Disposition? = this.disposition,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition)
+        containerId: Int? = this.containerId,
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition, containerId)
 
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -565,7 +585,7 @@ public class AudioEncoderSpec(
         options: Map<String, String> = this.options,
         channelLayoutMask: Long? = this.channelLayoutMask,
         encoder: EncoderId? = this.encoder,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder, language, title, disposition)
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder, language, title, disposition, containerId)
 }
 
 /**

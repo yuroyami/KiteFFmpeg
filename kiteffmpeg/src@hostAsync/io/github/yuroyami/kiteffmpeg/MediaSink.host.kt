@@ -339,14 +339,14 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream =
-        withLoggedReason { addCopyStreamLogged(source, stream, atMicros) }
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream =
+        withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId) }
 
-    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L)
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null)
 
-    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream = synchronized(muxLock) {
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)

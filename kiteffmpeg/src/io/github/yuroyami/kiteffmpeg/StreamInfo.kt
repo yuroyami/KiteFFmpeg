@@ -44,7 +44,37 @@ public class StreamInfo(
      * first, and then turns it clockwise by [rotationDegrees]. A front camera can record this way.
      */
     public val mirrored: Boolean = false,
+    /**
+     * The container's own number for this stream: the PID in MPEG-TS, the track id in MP4. It stays the same
+     * in two recordings of one channel, and [index] can change. Null when the container has none that FFmpeg
+     * reads, as for Matroska.
+     */
+    public val containerId: Int? = null,
+    /**
+     * How many pictures or packets the container says that this stream has, so a timeline can be sized without
+     * a scan. MP4, MOV and AVI say it. Null when the container does not, and a damaged file can be wrong.
+     */
+    public val declaredFrameCount: Long? = null,
 ) {
+    @Deprecated("Kept for callers compiled before containerId existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        index: Int,
+        type: MediaType,
+        codec: CodecId,
+        timeBase: Rational,
+        durationMicros: Long?,
+        bitrateBps: Long?,
+        video: VideoStreamInfo? = null,
+        audio: AudioStreamInfo? = null,
+        metadata: Map<String, String> = emptyMap(),
+        disposition: Disposition = Disposition.None,
+        rotationDegrees: Int = 0,
+        startTimeMicros: Long = 0,
+        codecExtradata: ByteArray? = null,
+        codecProfile: Int? = null,
+        mirrored: Boolean = false,
+    ) : this(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, null, null)
+
     /** BCP 47 or the raw three letter code, whichever the container provided. Null when absent. */
     public val language: String? get() = metadata["language"]
 
@@ -81,7 +111,9 @@ public class StreamInfo(
             startTimeMicros == other.startTimeMicros &&
             extradataEquals(codecExtradata, other.codecExtradata) &&
             codecProfile == other.codecProfile &&
-            mirrored == other.mirrored
+            mirrored == other.mirrored &&
+            containerId == other.containerId &&
+            declaredFrameCount == other.declaredFrameCount
     }
 
     override fun hashCode(): Int {
@@ -100,6 +132,8 @@ public class StreamInfo(
         result = 31 * result + (codecExtradata?.contentHashCode() ?: 0)
         result = 31 * result + (codecProfile ?: 0)
         result = 31 * result + mirrored.hashCode()
+        result = 31 * result + containerId.hashCode()
+        result = 31 * result + declaredFrameCount.hashCode()
         return result
     }
 
@@ -112,7 +146,7 @@ public class StreamInfo(
     }
 
     override fun toString(): String =
-        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=$codecExtradata, codecProfile=$codecProfile, mirrored=$mirrored)"
+        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=$codecExtradata, codecProfile=$codecProfile, mirrored=$mirrored, containerId=$containerId, declaredFrameCount=$declaredFrameCount)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -131,7 +165,28 @@ public class StreamInfo(
         codecExtradata: ByteArray? = this.codecExtradata,
         codecProfile: Int? = this.codecProfile,
         mirrored: Boolean = this.mirrored,
-    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored)
+        containerId: Int? = this.containerId,
+        declaredFrameCount: Long? = this.declaredFrameCount,
+    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount)
+
+    @Deprecated("Kept for callers compiled before containerId existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        index: Int = this.index,
+        type: MediaType = this.type,
+        codec: CodecId = this.codec,
+        timeBase: Rational = this.timeBase,
+        durationMicros: Long? = this.durationMicros,
+        bitrateBps: Long? = this.bitrateBps,
+        video: VideoStreamInfo? = this.video,
+        audio: AudioStreamInfo? = this.audio,
+        metadata: Map<String, String> = this.metadata,
+        disposition: Disposition = this.disposition,
+        rotationDegrees: Int = this.rotationDegrees,
+        startTimeMicros: Long = this.startTimeMicros,
+        codecExtradata: ByteArray? = this.codecExtradata,
+        codecProfile: Int? = this.codecProfile,
+        mirrored: Boolean = this.mirrored,
+    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount)
 }
 
 /** What the container declares about a video stream. */

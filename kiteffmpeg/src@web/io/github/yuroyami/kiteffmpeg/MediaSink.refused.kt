@@ -12,10 +12,10 @@ public actual class MediaSink private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Adding an audio encoder")
 
     @Throws(FFmpegException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream =
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream =
         placeholderBackendUnavailable("Adding a copy stream")
 
-    @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream =
         placeholderBackendUnavailable("Adding a copy stream")
