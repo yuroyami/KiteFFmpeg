@@ -17,7 +17,27 @@ public class DecoderOptions(
     public val threadType: DecoderThreadType? = null,
     /** The escape hatch: raw `av_opt_set` pairs for anything the typed set lacks. */
     public val options: Map<String, String> = emptyMap(),
+    /**
+     * How many decoded frames you keep open at once while a hardware decoder runs (#497). Direct3D 11 gives
+     * the decoder a fixed number of surfaces when it opens, a frame that you hold keeps its surface, and
+     * the decode fails with an error of lacking memory when none is left. 0 leaves the number to the
+     * library, which is a few on Direct3D 11. The other device types allocate surfaces as they go.
+     */
+    public val heldHardwareFrames: Int = 0,
 ) {
+    init {
+        require(heldHardwareFrames >= 0) { "heldHardwareFrames is a number of frames, got $heldHardwareFrames" }
+    }
+
+    @Deprecated("Use the constructor with heldHardwareFrames.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        skipLoopFilter: DecoderSkip? = null,
+        skipFrame: DecoderSkip? = null,
+        errorDetection: Set<ErrorDetection> = emptySet(),
+        threadType: DecoderThreadType? = null,
+        options: Map<String, String> = emptyMap(),
+    ) : this(skipLoopFilter, skipFrame, errorDetection, threadType, options, 0)
+
     /** The exact option pairs, in a stable order: typed knobs first, escape hatch after. */
     public fun compile(): List<Pair<String, String>> = buildList {
         skipLoopFilter?.let { add("skip_loop_filter" to it.ff) }
@@ -45,7 +65,8 @@ public class DecoderOptions(
             skipFrame == other.skipFrame &&
             errorDetection == other.errorDetection &&
             threadType == other.threadType &&
-            options == other.options
+            options == other.options &&
+            heldHardwareFrames == other.heldHardwareFrames
     }
 
     override fun hashCode(): Int {
@@ -54,11 +75,12 @@ public class DecoderOptions(
         result = 31 * result + errorDetection.hashCode()
         result = 31 * result + threadType.hashCode()
         result = 31 * result + options.hashCode()
+        result = 31 * result + heldHardwareFrames
         return result
     }
 
     override fun toString(): String =
-        "DecoderOptions(skipLoopFilter=$skipLoopFilter, skipFrame=$skipFrame, errorDetection=$errorDetection, threadType=$threadType, options=$options)"
+        "DecoderOptions(skipLoopFilter=$skipLoopFilter, skipFrame=$skipFrame, errorDetection=$errorDetection, threadType=$threadType, options=$options, heldHardwareFrames=$heldHardwareFrames)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -67,7 +89,17 @@ public class DecoderOptions(
         errorDetection: Set<ErrorDetection> = this.errorDetection,
         threadType: DecoderThreadType? = this.threadType,
         options: Map<String, String> = this.options,
-    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options)
+        heldHardwareFrames: Int = this.heldHardwareFrames,
+    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
+
+    @Deprecated("Use the copy with heldHardwareFrames.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        skipLoopFilter: DecoderSkip? = this.skipLoopFilter,
+        skipFrame: DecoderSkip? = this.skipFrame,
+        errorDetection: Set<ErrorDetection> = this.errorDetection,
+        threadType: DecoderThreadType? = this.threadType,
+        options: Map<String, String> = this.options,
+    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
 }
 
 /** avcodec's skip ladder, by its own option value names. */
