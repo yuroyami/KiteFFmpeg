@@ -688,6 +688,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Decoding runs at most 0.5 percent more instructions.
 - Windows builds embed zlib 1.4, a release that this repository pins (#317). They took zlib 1.2.11 of 2017
   from the MinGW sysroot of Kotlin/Native, which has known vulnerabilities and gets no update.
+- VA-API decoding and encoding work with a libva before 2.21, as Ubuntu 22.04 and 24.04 and Debian 12 have it (#329).
+  FFmpeg maps each picture with a call that libva has since 2.21, so the decoder or encoder opened and then failed at
+  its first picture.
 
 ## [0.8.0] - 2026-12-18
 

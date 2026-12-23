@@ -3,8 +3,8 @@
  * The Linux builds link this archive in place of libva and libva-drm, so the JNI library and the
  * klib name neither as a dependency. The first call opens libva.so.2 and libva-drm.so.2 with
  * dlopen and resolves every entry point once. A machine without libva, or a libva older than an
- * entry point, gets VA_STATUS_ERROR_UNIMPLEMENTED from that call, and vaGetDisplayDRM answers NULL,
- * so FFmpeg's VAAPI device does not open and the decoder falls back to software.
+ * entry point, gets VA_STATUS_ERROR_UNIMPLEMENTED from that call, and without libva vaGetDisplayDRM
+ * answers NULL, so FFmpeg's VAAPI device does not open and the decoder falls back to software.
  *
  * Each definition takes its prototype from the pinned libva headers, so a changed signature fails
  * the compile. The archive is built with hidden visibility, so no library exports these names. */
@@ -52,7 +52,6 @@
       void *data, VABufferID *buf_id), (dpy, context, type, size, num_elements, data, buf_id)) \
     X(vaDestroyBuffer, (VADisplay dpy, VABufferID buffer_id), (dpy, buffer_id)) \
     X(vaMapBuffer, (VADisplay dpy, VABufferID buf_id, void **pbuf), (dpy, buf_id, pbuf)) \
-    X(vaMapBuffer2, (VADisplay dpy, VABufferID buf_id, void **pbuf, uint32_t flags), (dpy, buf_id, pbuf, flags)) \
     X(vaUnmapBuffer, (VADisplay dpy, VABufferID buf_id), (dpy, buf_id)) \
     X(vaAcquireBufferHandle, (VADisplay dpy, VABufferID buf_id, VABufferInfo *buf_info), (dpy, buf_id, buf_info)) \
     X(vaReleaseBufferHandle, (VADisplay dpy, VABufferID buf_id), (dpy, buf_id)) \
@@ -92,6 +91,7 @@
 static struct {
     KFVA_STATUS_CALLS(KFVA_STATUS_SLOT)
     KFVA_OTHER_CALLS(KFVA_OTHER_SLOT)
+    VAStatus (*vaMapBuffer2)(VADisplay dpy, VABufferID buf_id, void **pbuf, uint32_t flags);
     VADisplay (*vaGetDisplayDRM)(int fd);
 } kfva_;
 
@@ -106,6 +106,7 @@ static void kfva_load_(void) {
     if (!va) return;
     KFVA_STATUS_CALLS(KFVA_STATUS_LOAD)
     KFVA_OTHER_CALLS(KFVA_OTHER_LOAD)
+    kfva_.vaMapBuffer2 = (VAStatus (*)(VADisplay, VABufferID, void **, uint32_t))dlsym(va, "vaMapBuffer2");
     drm = dlopen(KFVA_LIBVA_DRM, RTLD_NOW | RTLD_LOCAL);
     if (drm) kfva_.vaGetDisplayDRM = (VADisplay (*)(int))dlsym(drm, "vaGetDisplayDRM");
 }
@@ -118,6 +119,15 @@ static void kfva_load_(void) {
         return kfva_.name ? kfva_.name args : VA_STATUS_ERROR_UNIMPLEMENTED; \
     }
 KFVA_STATUS_CALLS(KFVA_STATUS_DEFINE)
+
+/* FFmpeg maps every image with this call, because its headers have it, and libva has it since 2.21.
+ * An older libva maps with vaMapBuffer (#329). The flags are hints, and libva drops them in the same
+ * way for a driver that lacks the new call. */
+VAStatus vaMapBuffer2(VADisplay dpy, VABufferID buf_id, void **pbuf, uint32_t flags) {
+    KFVA_READY();
+    if (kfva_.vaMapBuffer2) return kfva_.vaMapBuffer2(dpy, buf_id, pbuf, flags);
+    return kfva_.vaMapBuffer ? kfva_.vaMapBuffer(dpy, buf_id, pbuf) : VA_STATUS_ERROR_UNIMPLEMENTED;
+}
 
 /* Without libva there is no display, so these never run with one. The answers keep a caller safe. */
 int vaMaxNumProfiles(VADisplay dpy) {

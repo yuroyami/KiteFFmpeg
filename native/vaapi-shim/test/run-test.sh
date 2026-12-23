@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds kiteffmpeg_va.c with the host compiler and runs test_shim.c twice: once with library names
-# that do not exist, once with the fake libva and libva-drm of this folder (#217).
+# Builds kiteffmpeg_va.c with the host compiler and runs test_shim.c three times: with library names
+# that do not exist, with the fake libva and libva-drm of this folder (#217), and with a fake libva of the
+# time before 2.21, which has no vaMapBuffer2 (#329).
 #
 #   run-test.sh <libva-tarball>
 #
@@ -22,6 +23,7 @@ case "$(uname -s)" in
   *) ext=so; shared=(-shared -fPIC) ;;
 esac
 "${cc}" "${shared[@]}" -I"${work}/include" -o "${work}/libfakeva.${ext}" "${here}/fake_va.c"
+"${cc}" "${shared[@]}" -DFAKE_VA_OLD -I"${work}/include" -o "${work}/libfakeva-old.${ext}" "${here}/fake_va.c"
 "${cc}" "${shared[@]}" -I"${work}/include" -o "${work}/libfakeva-drm.${ext}" "${here}/fake_va_drm.c"
 
 build() {
@@ -32,5 +34,7 @@ build() {
 }
 build "${work}/missing" "${work}/no-such-libva.${ext}" "${work}/no-such-libva-drm.${ext}"
 build "${work}/present" "${work}/libfakeva.${ext}" "${work}/libfakeva-drm.${ext}"
+build "${work}/old" "${work}/libfakeva-old.${ext}" "${work}/libfakeva-drm.${ext}"
 "${work}/missing" missing
 "${work}/present" present
+"${work}/old" old

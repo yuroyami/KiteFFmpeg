@@ -334,6 +334,11 @@ at open with `FFmpegError.Unsupported`. Its `code` keeps the error of the device
 device type. `VideoDecoding.Hardware` tries NVDEC first, VA-API second and software last. The
 Linux builds have no Vulkan video decoding.
 
+The oldest libva that the loader takes is 2.0, the first with the name `libva.so.2`. libva has
+`vaMapBuffer2` since 2.21, and FFmpeg maps each picture with it, so the loader calls `vaMapBuffer` in
+an older one, such as that of Ubuntu 24.04 or Debian 12. A test runs this with a stand-in for libva.
+No real machine with an old libva was tried.
+
 ### A computer with several graphics chips
 
 `hardwareDevice` names the device that decodes or encodes, as FFmpeg's `-hwaccel_device` does. It is a

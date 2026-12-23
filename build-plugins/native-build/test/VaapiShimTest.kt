@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 /**
  * The libva loader of the Linux builds (#217), built for this host against the pinned libva headers.
  * Without a libva it answers VA_STATUS_ERROR_UNIMPLEMENTED, and with the fake libva of
- * native/vaapi-shim/test it calls through. Without the tarball under vendor/libva, the test says so
+ * native/vaapi-shim/test it calls through, also where that libva has no vaMapBuffer2 (#329). Without the tarball under vendor/libva, the test says so
  * and passes.
  */
 class VaapiShimTest {
@@ -27,5 +27,6 @@ class VaapiShimTest {
         assertEquals(0, process.waitFor(), output)
         assertTrue("missing: 0 failure(s)" in output, output)
         assertTrue("present: 0 failure(s)" in output, output)
+        assertTrue("old: 0 failure(s)" in output, output)
     }
 }
