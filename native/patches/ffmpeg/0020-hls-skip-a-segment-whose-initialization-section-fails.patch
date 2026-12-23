@@ -1,0 +1,37 @@
+Skip an HLS segment whose initialization section cannot be opened.
+
+A segment of fragmented MP4 needs the section that EXT-X-MAP names. FFmpeg's HLS reader loads the
+section before the segment, and returned at once when that failed. The code that counts a failure and
+goes to the next segment comes after it, so the reader stayed at the same segment. In a stream with
+separate audio, the next read asked for the section again, before every audio packet. Only the option
+m3u8_hold_counters, 1000 by default, ended this, and then the picture was over, although the playlist
+had later segments with a section that opens.
+
+A failed section now takes the path of a failed segment: seg_max_retry applies, and then the reader
+logs the failure and goes to the next segment. A section that keeps failing costs one request for
+each segment that needs it, and the picture returns with the next section that opens. A request for
+the segment itself that is already open ends with it.
+
+Applied by BuildFFmpegTask before configure, after 0019. Fixes yuroyami/KiteFFmpeg#388.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index 56bdbd2..91e328e 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -2201,10 +2201,12 @@ restart:
+     if (!v->input || v->input_read_done) {
+         /* load/update Media Initialization Section, if any */
+         ret = update_init_section(v, seg);
+-        if (ret)
+-            return ret;
+-
+-        if (c->http_multiple == 1 && v->input_next_requested) {
++        if (ret < 0) {
++            /* KiteFFmpeg: the segment cannot be read without its section, so it takes the path of
++             * a segment that failed. A request for it that is already open ends here. */
++            ff_format_io_close(v->parent, &v->input_next);
++            v->input_next_requested = 0;
++        } else if (c->http_multiple == 1 && v->input_next_requested) {
+             FFSWAP(AVIOContext *, v->input, v->input_next);
+             FFSWAP(int64_t, v->input_end, v->input_next_end);
+             v->cur_seg_offset = 0;

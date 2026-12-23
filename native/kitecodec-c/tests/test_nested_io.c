@@ -789,6 +789,7 @@ static void case_a_failed_location_fails_that_address(void)
 
 /* FFmpeg's patch that defines and substitutes playlist variables. */
 #define KC_VARIABLES_PATCH "0011-hls-substitute-playlist-variables.patch"
+#define KC_INIT_SECTION_PATCH "0020-hls-skip-a-segment-whose-initialization-section-fails.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1436,7 +1437,7 @@ typedef struct {
 } film;
 
 /* Eight seconds of MPEG-4 part 2 pictures with a keyframe every second, as packets. */
-static void encode_pictures(AVPacket **pictures, AVCodecParameters *into)
+static void encode_pictures(AVPacket **pictures, AVCodecParameters *into, int width, int height)
 {
     const AVCodec *codec = avcodec_find_encoder(AV_CODEC_ID_MPEG4);
     KC_NOT_NULL(codec);
@@ -1444,8 +1445,8 @@ static void encode_pictures(AVPacket **pictures, AVCodecParameters *into)
     AVFrame *frame = av_frame_alloc();
     KC_NOT_NULL(enc);
     KC_NOT_NULL(frame);
-    enc->width = 480;
-    enc->height = 360;
+    enc->width = width;
+    enc->height = height;
     enc->pix_fmt = AV_PIX_FMT_YUV420P;
     enc->time_base = (AVRational){ 1, KC_FILM_RATE };
     enc->framerate = (AVRational){ KC_FILM_RATE, 1 };
@@ -1483,43 +1484,52 @@ static void encode_pictures(AVPacket **pictures, AVCodecParameters *into)
     avcodec_free_context(&enc);
 }
 
-/* The pictures [from, to) with the sound that plays beside them, as one MPEG-TS file. */
-static unsigned char *mux_film(AVPacket **pictures, const AVCodecParameters *video, int from, int to, int *size)
+/* The pictures [from, to) with the sound that plays beside them, as one MPEG-TS file. The pictures go
+   round after the last, and picture 0 is at clock_us of the file's clock. Without pictures or without
+   sounds the file has the other track alone. */
+static unsigned char *mux_tracks(AVPacket **pictures, const AVCodecParameters *video, int sounds, int from, int to,
+                                 int64_t clock_us, int *size)
 {
     AVFormatContext *out = NULL;
     unsigned char *bytes = NULL, *copy;
     AVPacket *packet = av_packet_alloc();
     KC_NOT_NULL(packet);
     KC_CHECK(avformat_alloc_output_context2(&out, NULL, "mpegts", NULL) >= 0);
-    AVStream *picture = avformat_new_stream(out, NULL);
-    AVStream *sound = avformat_new_stream(out, NULL);
-    KC_NOT_NULL(picture);
-    KC_NOT_NULL(sound);
-    KC_CHECK(avcodec_parameters_copy(picture->codecpar, video) >= 0);
-    picture->codecpar->codec_tag = 0;
-    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
-    sound->codecpar->codec_id = AV_CODEC_ID_MP3;
-    sound->codecpar->sample_rate = 44100;
-    sound->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+    AVStream *picture = pictures ? avformat_new_stream(out, NULL) : NULL;
+    AVStream *sound = sounds ? avformat_new_stream(out, NULL) : NULL;
+    if (pictures) {
+        KC_NOT_NULL(picture);
+        KC_CHECK(avcodec_parameters_copy(picture->codecpar, video) >= 0);
+        picture->codecpar->codec_tag = 0;
+    }
+    if (sounds) {
+        KC_NOT_NULL(sound);
+        sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        sound->codecpar->codec_id = AV_CODEC_ID_MP3;
+        sound->codecpar->sample_rate = 44100;
+        sound->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+    }
     KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
     KC_CHECK(avformat_write_header(out, NULL) >= 0);
     int audio = (int)av_rescale_rnd(from, 44100, 1152 * KC_FILM_RATE, AV_ROUND_UP);
     for (int i = from; i < to; i++) {
         int64_t shows = KC_FILM_LEAD_US + i * 1000000LL / KC_FILM_RATE;
-        for (; audio * 1152LL * 1000000 / 44100 < shows; audio++) {
+        for (; sounds && audio * 1152LL * KC_FILM_RATE < (i + 1) * 44100LL; audio++) {
             KC_EQ_INT(av_new_packet(packet, KC_MP3_FRAME_BYTES), 0);
             memset(packet->data, 0, KC_MP3_FRAME_BYTES);
             packet->data[0] = 0xFF;
             packet->data[1] = 0xFB;
             packet->data[2] = 0x90;
-            packet->pts = packet->dts = av_rescale_q(audio * 1152LL, (AVRational){ 1, 44100 }, sound->time_base);
+            packet->pts = packet->dts = av_rescale_q(audio * 1152LL, (AVRational){ 1, 44100 }, sound->time_base) +
+                                        av_rescale_q(clock_us, AV_TIME_BASE_Q, sound->time_base);
             packet->flags = AV_PKT_FLAG_KEY;
             packet->stream_index = sound->index;
             KC_CHECK(av_write_frame(out, packet) >= 0);
             av_packet_unref(packet);
         }
-        KC_EQ_INT(av_packet_ref(packet, pictures[i]), 0);
-        packet->pts = packet->dts = av_rescale_q(shows, AV_TIME_BASE_Q, picture->time_base);
+        if (!pictures) continue;
+        KC_EQ_INT(av_packet_ref(packet, pictures[i % KC_FILM_FRAMES]), 0);
+        packet->pts = packet->dts = av_rescale_q(clock_us + shows, AV_TIME_BASE_Q, picture->time_base);
         packet->stream_index = picture->index;
         KC_CHECK(av_write_frame(out, packet) >= 0);
         av_packet_unref(packet);
@@ -1536,15 +1546,21 @@ static unsigned char *mux_film(AVPacket **pictures, const AVCodecParameters *vid
     return copy;
 }
 
+static unsigned char *mux_film(AVPacket **pictures, const AVCodecParameters *video, int from, int to,
+                               int64_t clock_us, int *size)
+{
+    return mux_tracks(pictures, video, 1, from, to, clock_us, size);
+}
+
 /* The film in as many files of the same length as count says. */
 static void make_film(unsigned char **pieces, int *sizes, int count)
 {
     AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
     AVCodecParameters *video = avcodec_parameters_alloc();
     KC_NOT_NULL(video);
-    encode_pictures(pictures, video);
+    encode_pictures(pictures, video, 480, 360);
     for (int i = 0; i < count; i++) {
-        pieces[i] = mux_film(pictures, video, i * KC_FILM_FRAMES / count, (i + 1) * KC_FILM_FRAMES / count, &sizes[i]);
+        pieces[i] = mux_film(pictures, video, i * KC_FILM_FRAMES / count, (i + 1) * KC_FILM_FRAMES / count, 0, &sizes[i]);
     }
     for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
     avcodec_parameters_free(&video);
@@ -1649,6 +1665,154 @@ static void case_a_seek_to_the_start_of_mpegts_moves_the_source_as_one_seek_does
     free(piece);
 }
 
+/* ---- An initialization section that fails (#388) ---- */
+
+#define KC_PIECES 6 /* of one second each */
+
+/* One track in fragmented MP4: its initialization section, and KC_PIECES segments of a second each. */
+static void make_fragments(AVPacket **pictures, const AVCodecParameters *video, unsigned char **bytes, int *sizes)
+{
+    AVFormatContext *out = NULL;
+    AVDictionary *options = NULL;
+    AVPacket *packet = av_packet_alloc();
+    unsigned char *all = NULL;
+    int64_t ends[KC_PIECES + 1], sound = 0;
+    KC_NOT_NULL(packet);
+    KC_CHECK(avformat_alloc_output_context2(&out, NULL, "mp4", NULL) >= 0);
+    AVStream *st = avformat_new_stream(out, NULL);
+    KC_NOT_NULL(st);
+    if (pictures) {
+        KC_CHECK(avcodec_parameters_copy(st->codecpar, video) >= 0);
+        st->time_base = (AVRational){ 1, 1000 };
+    } else {
+        st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        st->codecpar->codec_id = AV_CODEC_ID_MP3;
+        st->codecpar->sample_rate = 44100;
+        st->codecpar->frame_size = 1152;
+        st->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+        st->time_base = (AVRational){ 1, 44100 };
+    }
+    KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
+    av_dict_set(&options, "movflags", "frag_custom+empty_moov+default_base_moof", 0);
+    KC_CHECK(avformat_write_header(out, &options) >= 0);
+    av_dict_free(&options);
+    avio_flush(out->pb);
+    ends[0] = avio_tell(out->pb);
+    for (int piece = 0; piece < KC_PIECES; piece++) {
+        for (int i = 0; pictures ? i < KC_FILM_RATE : sound * 1152 < (piece + 1) * 44100; i++) {
+            if (pictures) {
+                KC_EQ_INT(av_packet_ref(packet, pictures[piece * KC_FILM_RATE + i]), 0);
+                packet->pts = packet->dts = av_rescale_q(piece * KC_FILM_RATE + i, (AVRational){ 1, KC_FILM_RATE }, st->time_base);
+                packet->duration = av_rescale_q(1, (AVRational){ 1, KC_FILM_RATE }, st->time_base);
+            } else {
+                KC_EQ_INT(av_new_packet(packet, KC_MP3_FRAME_BYTES), 0);
+                memset(packet->data, 0, KC_MP3_FRAME_BYTES);
+                packet->data[0] = 0xFF;
+                packet->data[1] = 0xFB;
+                packet->data[2] = 0x90;
+                packet->pts = packet->dts = av_rescale_q(sound * 1152, (AVRational){ 1, 44100 }, st->time_base);
+                packet->duration = av_rescale_q(1152, (AVRational){ 1, 44100 }, st->time_base);
+                packet->flags = AV_PKT_FLAG_KEY;
+                sound++;
+            }
+            packet->stream_index = 0;
+            KC_CHECK(av_write_frame(out, packet) >= 0);
+            av_packet_unref(packet);
+        }
+        KC_CHECK(av_write_frame(out, NULL) >= 0);
+        avio_flush(out->pb);
+        ends[piece + 1] = avio_tell(out->pb);
+    }
+    KC_CHECK(av_write_trailer(out) >= 0);
+    KC_CHECK(avio_close_dyn_buf(out->pb, &all) >= ends[KC_PIECES]);
+    out->pb = NULL;
+    for (int i = 0; i <= KC_PIECES; i++) {
+        int64_t from = i ? ends[i - 1] : 0;
+        sizes[i] = (int)(ends[i] - from);
+        bytes[i] = malloc((size_t)sizes[i]);
+        KC_NOT_NULL(bytes[i]);
+        memcpy(bytes[i], all + from, (size_t)sizes[i]);
+    }
+    av_free(all);
+    av_packet_free(&packet);
+    avformat_free_context(out);
+}
+
+/* A film in fMP4 whose picture and sound are two playlists. The pictures have three initialization
+   sections of two segments each, and the opener refuses the second. */
+static void case_a_failed_initialization_section_costs_only_its_segments(void)
+{
+    static const char master[] =
+        "#EXTM3U\n"
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=\"English\",DEFAULT=YES,URI=\"a.m3u8\"\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=1600000,AUDIO=\"sound\"\n"
+        "v.m3u8\n";
+    AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
+    AVCodecParameters *video = avcodec_parameters_alloc();
+    unsigned char *bytes[2][KC_PIECES + 1];
+    int sizes[2][KC_PIECES + 1];
+    char urls[2 * KC_PIECES][64], playlists[2][1024];
+    resource resources[2 * KC_PIECES + 6];
+    int count = 0;
+    KC_NOT_NULL(video);
+    encode_pictures(pictures, video, 64, 48);
+    make_fragments(pictures, video, bytes[0], sizes[0]);
+    make_fragments(NULL, NULL, bytes[1], sizes[1]);
+    for (int t = 0; t < 2; t++) {
+        const char *name = t ? "a" : "v";
+        int at = snprintf(playlists[t], sizeof(playlists[t]),
+                          "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+        for (int i = 0; i < KC_PIECES; i++) {
+            if (i % 2 == 0 && (i == 0 || t == 0))
+                at += snprintf(playlists[t] + at, sizeof(playlists[t]) - (size_t)at, "#EXT-X-MAP:URI=\"%s-init%d.mp4\"\n", name, i / 2);
+            at += snprintf(playlists[t] + at, sizeof(playlists[t]) - (size_t)at, "#EXTINF:1.0,\n%s%d.m4s\n", name, i);
+            snprintf(urls[count], sizeof(urls[count]), KC_BASE "%s%d.m4s", name, i);
+            resources[count] = (resource){ urls[count], bytes[t][i + 1], sizes[t][i + 1] };
+            count++;
+        }
+        snprintf(playlists[t] + at, sizeof(playlists[t]) - (size_t)at, "#EXT-X-ENDLIST\n");
+    }
+    resources[count++] = (resource){ KC_BASE "v.m3u8", (const unsigned char *)playlists[0], (int64_t)strlen(playlists[0]) };
+    resources[count++] = (resource){ KC_BASE "a.m3u8", (const unsigned char *)playlists[1], (int64_t)strlen(playlists[1]) };
+    resources[count++] = (resource){ KC_BASE "v-init0.mp4", bytes[0][0], sizes[0][0] };
+    resources[count++] = (resource){ KC_BASE "v-init2.mp4", bytes[0][0], sizes[0][0] };
+    resources[count++] = (resource){ KC_BASE "a-init0.mp4", bytes[1][0], sizes[1][0] };
+    network net = { .resources = resources, .count = count, .refuse = KC_BASE "v-init1.mp4" };
+    kc_io_opener opener = opener_for(&net);
+    cursor top;
+    kc_fmt_ctx *ctx = NULL;
+    AVPacket *packet = av_packet_alloc();
+    int seen[KC_PIECES] = { 0 }, sounds = 0, tries = 0;
+
+    kc_case("an initialization section that fails costs the segments that need it, and the picture comes back");
+    KC_NOT_NULL(packet);
+    KC_EQ_INT(open_playlist(&ctx, &top, master, KC_BASE "master.m3u8", NULL, &opener, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    while (av_read_frame(ctx, packet) >= 0) {
+        AVStream *st = ctx->streams[packet->stream_index];
+        if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            int64_t piece = av_rescale_q(packet->pts, st->time_base, AV_TIME_BASE_Q) / 1000000;
+            if (piece >= 0 && piece < KC_PIECES) seen[piece]++;
+        } else {
+            sounds++;
+        }
+        av_packet_unref(packet);
+    }
+    for (int i = 0; i < net.asked_count; i++) tries += strcmp(net.asked[i], net.refuse) == 0;
+    kc_detail("asked %d times; pictures of each second: %d %d %d %d %d %d; sounds %d",
+              tries, seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], sounds);
+    KC_CHECKF(tries == 2, "two segments need the section, and it was asked for %d times", tries);
+    for (int i = 0; i < KC_PIECES; i++) KC_EQ_INT(seen[i], i / 2 == 1 ? 0 : KC_FILM_RATE);
+    KC_CHECK(sounds >= KC_PIECES * 44100 / 1152);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i <= KC_PIECES; i++) free(bytes[t][i]);
+    for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
+    avcodec_parameters_free(&video);
+}
+
 int main(void)
 
 {
@@ -1692,6 +1856,9 @@ int main(void)
     case_a_rendition_the_reads_leave_stops_downloading();
     case_a_playlist_that_cannot_seek_still_seeks_to_a_segment();
     case_a_seek_lands_on_the_last_keyframe_of_its_segment_with_one_request();
+
+    if (linked_tree_carries(KC_INIT_SECTION_PATCH)) case_a_failed_initialization_section_costs_only_its_segments();
+    else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_INIT_SECTION_PATCH);
 
     if (!linked_tree_carries(KC_VARIABLES_PATCH)) {
         kc_note("the linked FFmpeg's tree lacks %s, so the variable cases did not run", KC_VARIABLES_PATCH);
