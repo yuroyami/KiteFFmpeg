@@ -93,6 +93,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_layout_stamp
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_attachment
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_has_alpha
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_metadata
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_start_time
 import kotlinx.coroutines.flow.Flow
@@ -1094,6 +1095,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 crop = readVideoCrop(m, par),
                 spherical = readSphericalMapping(m, par),
                 stereo3d = readStereo3d(m, par),
+                hasAlpha = ffkmp_stream_has_alpha(m, native) != 0,
             )
         } else {
             null

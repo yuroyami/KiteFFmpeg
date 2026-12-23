@@ -169,6 +169,7 @@ internal object Internals {
     private external fun nativeStreamDuration(token: Long): Long
     private external fun nativeStreamStartTime(token: Long): Long
     private external fun nativeStreamMetadata(token: Long): Long
+    private external fun nativeStreamHasAlpha(token: Long): Boolean
     private external fun nativeStreamTimeBase(token: Long): Long
     private external fun nativeStreamFrameRate(token: Long): Long
     private external fun nativeStreamSetTimeBase(token: Long, n: Int, d: Int)
@@ -612,6 +613,7 @@ internal object Internals {
     internal fun streamDuration(token: Long) = checked { nativeStreamDuration(token) }
     internal fun streamStartTime(token: Long) = checked { nativeStreamStartTime(token) }
     internal fun streamMetadata(token: Long) = checked { nativeStreamMetadata(token) }
+    internal fun streamHasAlpha(token: Long) = checked { nativeStreamHasAlpha(token) }
     internal fun streamTimeBase(token: Long) = unpackRational(checked { nativeStreamTimeBase(token) })
     internal fun streamFrameRate(token: Long) = unpackRational(checked { nativeStreamFrameRate(token) })
     internal fun streamSetTimeBase(token: Long, value: Rational) = checked { nativeStreamSetTimeBase(token, value.num, value.den) }

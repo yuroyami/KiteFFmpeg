@@ -196,6 +196,8 @@ val graph = FilterGraph.buildVideoMulti(
 )
 ```
 
+The logo can move too. A VP8 or VP9 WebM with an alpha channel decodes as `yuva420p`, and `overlay` leaves its transparent parts out. `VideoStreamInfo.hasAlpha` says that a stream has one. MediaCodec ignores the alpha of such a file, so decode it in software on Android.
+
 ### Audio: mix two tracks
 
 `amix` blends several audio inputs into one. `[in0]` is the main track and `[in1]` is a second source. `duration=longest` runs the output until the longer input ends. Like `buildAudio`, the multi builder accepts `output*` pins, so the mix leaves the graph ready for the encoder.

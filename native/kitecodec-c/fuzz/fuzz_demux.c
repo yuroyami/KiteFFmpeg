@@ -186,6 +186,7 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         int mirrored = ffkmp_stream_mirrored(stream);
         if (mirrored != 0 && mirrored != 1) abort();
         total += read_dictionary(ffkmp_stream_metadata(stream));
+        total += (size_t)ffkmp_stream_has_alpha(stream);
         total += read_hdr(par);
         total += read_picture_mapping(par);
         copy_parameters(par);

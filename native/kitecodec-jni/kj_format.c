@@ -654,6 +654,8 @@ JNIEXPORT jlong JNICALL kj_stream_start_time(JNIEnv *env, jclass cls, jlong toke
 { kc_stream *s=(kc_stream *)kj_handle_get(env,token,KJ_KIND_STREAM);(void)cls;return s?ffkmp_stream_start_time(s):0; }
 JNIEXPORT jlong JNICALL kj_stream_metadata(JNIEnv *env,jclass cls,jlong token)
 { kc_stream *s=(kc_stream *)kj_handle_get(env,token,KJ_KIND_STREAM);kc_dict*d;(void)cls;if(!s)return 0;d=ffkmp_stream_metadata(s);return d?kj_handle_put_borrowed(env,KJ_KIND_DICT,d,token):0; }
+JNIEXPORT jboolean JNICALL kj_stream_has_alpha(JNIEnv *env,jclass cls,jlong token)
+{ kc_stream *s=(kc_stream *)kj_handle_get(env,token,KJ_KIND_STREAM);(void)cls;return s&&ffkmp_stream_has_alpha(s)?JNI_TRUE:JNI_FALSE; }
 JNIEXPORT jlong JNICALL kj_stream_time_base(JNIEnv *env,jclass cls,jlong token)
 { kc_stream*s=(kc_stream*)kj_handle_get(env,token,KJ_KIND_STREAM);int n=0,d=1;(void)cls;if(s)ffkmp_stream_time_base(s,&n,&d);return ((jlong)(uint32_t)n<<32)|(uint32_t)d; }
 JNIEXPORT jlong JNICALL kj_stream_frame_rate(JNIEnv *env,jclass cls,jlong token)

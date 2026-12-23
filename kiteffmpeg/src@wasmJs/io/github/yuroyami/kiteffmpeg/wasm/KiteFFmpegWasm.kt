@@ -637,6 +637,9 @@ internal external fun ffkmp_stream_copy_identity(module: JsAny, a0: Int, a1: Int
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_disposition(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_disposition(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_stream_has_alpha(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_has_alpha(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_stream_index(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_index(module: JsAny, a0: Int): Int
 

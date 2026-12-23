@@ -1017,6 +1017,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 crop = Internals.codecParCrop(parameters),
                 spherical = Internals.codecParSpherical(parameters),
                 stereo3d = Internals.codecParStereo3d(parameters),
+                hasAlpha = Internals.streamHasAlpha(stream),
             ) else null,
             audio = if (type == MediaType.Audio) AudioStreamInfo(
                 sampleRate = Internals.codecParSampleRate(parameters),

@@ -627,6 +627,32 @@ abstract class DecodeContract : BackendContract() {
             ((this[offset + 3].toInt() and 0xFF) shl 24),
     )
 
+    @Test
+    fun aTransparentWebmDecodesWithItsAlpha() = contract {
+        for ((codec, media) in listOf("vp8" to TransparentWebmFixtures.VP8, "vp9" to TransparentWebmFixtures.VP9)) {
+            open(FixtureBytes(media)).use { source ->
+                val video = assertNotNull(source.primaryVideo)
+                assertEquals(codec, video.codec.name)
+                assertTrue(assertNotNull(video.video).hasAlpha, "$codec: the stream says that it has alpha")
+                val frames = source.decodedFrames(video).toList()
+                try {
+                    assertEquals(3, frames.size, codec)
+                    for (frame in frames) {
+                        assertEquals(PixelFormat("yuva420p"), frame.info.pixelFormat, codec)
+                        assertEquals(AlphaMode.Straight, frame.info.color.alphaMode, codec)
+                        val alpha = frame.copyPlanesToByteArray().drop(64 * 48 * 3 / 2)
+                        assertEquals(64 * 48, alpha.size, codec)
+                        assertTrue((alpha[24 * 64 + 8].toInt() and 0xff) < 8, "$codec: the left half is transparent")
+                        assertTrue((alpha[24 * 64 + 56].toInt() and 0xff) > 247, "$codec: the right half is not")
+                    }
+                } finally {
+                    frames.forEach(Frame::close)
+                }
+            }
+        }
+        open().use { assertEquals(false, assertNotNull(assertNotNull(it.primaryVideo).video).hasAlpha) }
+    }
+
     /** [DecodeContractMedia] as a seekable byte source that can be told to fail or to miscount. */
     private class FixtureBytes(private val bytes: ByteArray = DecodeContractMedia.bytes) : MediaByteSource {
         private var position = 0

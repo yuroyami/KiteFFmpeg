@@ -1391,6 +1391,9 @@ KC_API kc_codec_par*   ffkmp_stream_codecpar(kc_stream *s);
 KC_API int64_t              ffkmp_stream_duration_micros(kc_stream *s);
 KC_API int64_t              ffkmp_stream_start_time(kc_stream *s);
 KC_API kc_dict*        ffkmp_stream_metadata(kc_stream *s);
+/* 1 when the pictures of the stream can be transparent: their format has an alpha component, or the
+ * stream is a WebM that keeps the alpha beside the VP8 or VP9 picture. */
+KC_API int ffkmp_stream_has_alpha(kc_stream *s);
 KC_API void ffkmp_stream_time_base(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_avg_frame_rate(kc_stream *s, int *n, int *d);
 /* The frame rate that FFmpeg's command line takes for a stream, av_guess_frame_rate: the rate that

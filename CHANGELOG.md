@@ -185,6 +185,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A VP8 or VP9 WebM with an alpha channel decodes with it, as `yuva420p`, on every platform. FFmpeg's own
+  decoders ignore that channel, so a sticker covered the clip below with a full rectangle (#424).
 - The output format of `FilterGraph.buildAudio` and `buildAudioMulti` holds for every description (#408).
   With the label `[out]` in the text, as the guide shows it, `buildAudioMulti` left the format out and
   `buildAudio` failed.

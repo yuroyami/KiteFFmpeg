@@ -107,6 +107,7 @@ import ffmpeg.ffkmp_stream_avg_frame_rate
 import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_stream_duration_micros
 import ffmpeg.ffkmp_stream_index
+import ffmpeg.ffkmp_stream_has_alpha
 import ffmpeg.ffkmp_stream_metadata
 import ffmpeg.ffkmp_stream_discard_all
 import ffmpeg.ffkmp_stream_discard_none
@@ -1601,6 +1602,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             crop = readVideoCrop(par),
             spherical = readSphericalMapping(par),
             stereo3d = readStereo3d(par),
+            hasAlpha = ffkmp_stream_has_alpha(s) != 0,
         ) else null,
         audio = if (type == MediaType.Audio) AudioStreamInfo(
             sampleRate = ffkmp_codecpar_sample_rate(par),

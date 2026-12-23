@@ -1,6 +1,7 @@
 /* The codec part of the FFmpeg helper layer: AVCodec and AVCodecContext. */
 
 #include "kitecodec_helpers.h"
+#include "kc_alpha_layer.h"
 #include "kc_color.h"
 #include "kc_tiles.h"
 
@@ -258,9 +259,11 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
     }
     if (c) {
         AVCodecContext *q = c;
+        kc_alpha *alpha = kc_alpha_of(c);
         /* FFmpeg leaves this one to whoever set it: ffkmp_codecctx_set_stats_in. */
         if (c->codec && av_codec_is_encoder(c->codec)) av_freep(&c->stats_in);
         avcodec_free_context(&q);
+        kc_alpha_free(alpha);
     }
 }
 KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
@@ -279,11 +282,15 @@ KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet
        so nothing could put the tiles of a photo in their places. */
     if (ctx->codec && ctx->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID) &&
         kc_tiles_is_part(packet)) return AVERROR_PATCHWELCOME;
-    return r ? route_send_(r, packet) : avcodec_send_packet(ctx, packet);
+    if (r) return route_send_(r, packet);
+    int rc = kc_alpha_prepare(ctx, packet);
+    return rc < 0 ? rc : kc_alpha_send(ctx, packet);
 }
 static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
     kc_route_ *r = route_of_(ctx);
-    return r ? route_receive_(r, frame) : avcodec_receive_frame(ctx, frame);
+    if (r) return route_receive_(r, frame);
+    int rc = avcodec_receive_frame(ctx, frame);
+    return rc < 0 ? rc : kc_alpha_complete(ctx, frame);
 }
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
     return (ctx && frame) ? kc_tiles_receive(ctx, frame, receive_one_) : AVERROR(EINVAL);
@@ -320,7 +327,10 @@ KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
         r->draining = 0;
         return;
     }
-    if (c) flush_decoder_(c);
+    if (c) {
+        flush_decoder_(c);
+        kc_alpha_flush(c);
+    }
 }
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
     if (!ctx) return AVERROR(EINVAL);

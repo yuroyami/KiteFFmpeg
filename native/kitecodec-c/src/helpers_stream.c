@@ -8,6 +8,9 @@
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
 #include <libavutil/mathematics.h>
+#include <libavutil/pixdesc.h>
+
+#include <string.h>
 
 /* ════════════ AVStream ════════════ */
 
@@ -21,6 +24,16 @@ KC_API int64_t              ffkmp_stream_duration_micros(AVStream *s) {
 }
 KC_API int64_t              ffkmp_stream_start_time(AVStream *s){return s ? s->start_time : 0; }
 KC_API AVDictionary*        ffkmp_stream_metadata(AVStream *s) { return s ? s->metadata : NULL; }
+KC_API int ffkmp_stream_has_alpha(AVStream *s)
+{
+    const AVPixFmtDescriptor *format;
+    const AVDictionaryEntry *tag;
+    if (!s || s->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) return 0;
+    format = av_pix_fmt_desc_get((enum AVPixelFormat)s->codecpar->format);
+    if (format && (format->flags & AV_PIX_FMT_FLAG_ALPHA)) return 1;
+    tag = av_dict_get(s->metadata, "alpha_mode", NULL, 0);
+    return tag && !strcmp(tag->value, "1");
+}
 KC_API void ffkmp_stream_time_base(AVStream *s, int *n, int *d) {
     if (!s || !n || !d) { if (n) *n = 0; if (d) *d = 1; return; }
     *n = s->time_base.num; *d = s->time_base.den ? s->time_base.den : 1;

@@ -249,7 +249,7 @@ Add a suite by adding `tests/test_<name>.c`. Both scripts pick it up.
 
 ## The suites
 
-The `tests/` directory holds 45 suites, and the header of each one says what it establishes. These
+The `tests/` directory holds 52 suites, and the header of each one says what it establishes. These
 cover the core contracts:
 
 | Suite | What it establishes |
@@ -278,6 +278,7 @@ cover the core contracts:
 | `test_rotation.c` | The rotation read from a display matrix, including an all-zero one. |
 | `test_field_order.c` | The field order mapping and the container bit rate. |
 | `test_decode.c` | The threads a video decoder runs, the codes that mean damage, and the surface of a frame of each hardware kind. |
+| `test_alpha.c` | The alpha plane that a WebM keeps beside each VP9 picture, through threads, a flush and a damaged layer. |
 | `test_append.c` | The bounded string append the JNI identity report uses. |
 
 ## What each check shows, and what it cannot

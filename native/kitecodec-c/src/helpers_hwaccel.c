@@ -10,6 +10,7 @@
  * honesty rule the Kotlin surface already follows. */
 
 #include "kitecodec_helpers.h"
+#include "kc_alpha.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
@@ -40,6 +41,13 @@
 static enum AVPixelFormat ffkmp_pick_format_(
         AVCodecContext *ctx, const enum AVPixelFormat *formats, enum AVPixelFormat wanted) {
     const enum AVPixelFormat *candidate;
+    if (kc_alpha_of(ctx)) {
+        /* The picture takes an alpha plane, and a surface has no room for one (#424). */
+        for (candidate = formats; *candidate != AV_PIX_FMT_NONE; candidate++) {
+            const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*candidate);
+            if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL)) return *candidate;
+        }
+    }
     for (candidate = formats; *candidate != AV_PIX_FMT_NONE; candidate++) {
         if (*candidate == wanted) return *candidate;
     }

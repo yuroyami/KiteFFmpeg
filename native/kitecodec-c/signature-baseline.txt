@@ -216,6 +216,7 @@ KC_API int ffkmp_samples_copy_to_buffer(kc_frame *f, uint8_t *dst, int dst_size)
 KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);
 KC_API int ffkmp_stream_copy_identity(kc_stream *dst, const kc_stream *src);
 KC_API int ffkmp_stream_disposition(kc_stream *s);
+KC_API int ffkmp_stream_has_alpha(kc_stream *s);
 KC_API int ffkmp_stream_index(kc_stream *s);
 KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 KC_API int ffkmp_stream_mirrored(kc_stream *s);

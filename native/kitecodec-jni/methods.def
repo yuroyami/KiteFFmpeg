@@ -171,6 +171,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamCodecPar",    
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamDuration",    "(J)J",                   kj_stream_duration)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamStartTime",   "(J)J",                   kj_stream_start_time)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamMetadata",    "(J)J",                   kj_stream_metadata)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamHasAlpha",    "(J)Z",                   kj_stream_has_alpha)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamTimeBase",    "(J)J",                   kj_stream_time_base)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamFrameRate",   "(J)J",                   kj_stream_frame_rate)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamSetTimeBase", "(JII)V",                 kj_stream_set_time_base)
