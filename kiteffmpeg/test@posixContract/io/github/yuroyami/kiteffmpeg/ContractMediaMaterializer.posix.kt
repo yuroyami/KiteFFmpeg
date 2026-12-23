@@ -60,6 +60,8 @@ internal actual fun materializeContractMedia(bytes: ByteArray, sha256: String): 
     return path
 }
 
+internal actual fun writeContractBytes(path: String, bytes: ByteArray) = writePrivateBytes(path, bytes)
+
 internal actual fun contractOutputPath(extension: String): String {
     require(extension.all { it in 'a'..'z' || it in '0'..'9' })
     val reserved = privateTemporaryPath()

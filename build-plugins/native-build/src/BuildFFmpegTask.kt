@@ -533,7 +533,12 @@ open class BuildFFmpegTask : BuildStep() {
         // rotate joined on 2026-12-04 (#222): a turn by any angle, which transpose (quarter
         // turns only) cannot do. It needs no library. HDR to SDR needs no tonemap filter, because
         // scale converts PQ and HLG to BT.709 (HdrToSdrScaleContractTest).
-        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse",
+        // The everyday editing filters joined on 2026-12-23 in one step (#534), from concat to
+        // anullsrc: joining clips, detectors, tone control, speech clean-up, keying, stacks and
+        // .cube files. None needs a library or the GPL. reverse and areverse stay out, because they
+        // hold the whole clip in memory, and showwavespic stays out, because a FilterGraph hands out
+        // the kind of frame that it takes, and it makes a picture from sound.
+        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse,concat,xfade,scdet,blackdetect,freezedetect,color,chromakey,colorkey,zoompan,hstack,vstack,xstack,select,thumbnail,tile,lut3d,acrossfade,asplit,silencedetect,silenceremove,astats,volumedetect,highpass,lowpass,equalizer,bass,treble,acompressor,agate,dynaudnorm,afftdn,join,amerge,channelsplit,anullsrc",
 
         "--enable-pthreads",
         "--enable-pic",

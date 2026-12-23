@@ -12,6 +12,10 @@ internal actual fun materializeContractMedia(bytes: ByteArray, sha256: String): 
     return path.toAbsolutePath().toString()
 }
 
+internal actual fun writeContractBytes(path: String, bytes: ByteArray) {
+    Files.write(java.nio.file.Path.of(path), bytes)
+}
+
 internal actual fun contractOutputPath(extension: String): String {
     require(extension.matches(Regex("[a-z0-9]+")))
     val path = Files.createTempFile("kiteffmpeg-contract-output-", ".$extension")

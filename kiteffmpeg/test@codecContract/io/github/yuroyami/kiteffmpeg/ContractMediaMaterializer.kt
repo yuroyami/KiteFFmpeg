@@ -9,6 +9,9 @@ internal expect fun contractOutputPath(extension: String): String
 /** Read a contract output back for stable hashing. */
 internal expect fun readContractBytes(path: String): ByteArray
 
+/** Write [bytes] to a path that [contractOutputPath] reserved, for an input that is no media. */
+internal expect fun writeContractBytes(path: String, bytes: ByteArray)
+
 /** Best-effort cleanup for paths returned by the two functions above. */
 internal expect fun deleteContractPath(path: String)
 

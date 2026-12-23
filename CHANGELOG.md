@@ -90,6 +90,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The builds write `.aac`, `.ac3`, `.eac3`, `.3gp`, `.oga`, `.ogv`, `.gif` and `.flv` files, and FLV to an
   `rtmp://` address. For a GIF they also carry the `gif` encoder and the filters `palettegen` and
   `paletteuse` (#410).
+- The native builds carry 35 more filters for everyday editing (#534). Joining clips: `concat`, `xfade` and
+  `acrossfade`. Finding things: `silencedetect`, `silenceremove`, `scdet`, `blackdetect`, `freezedetect`,
+  `astats` and `volumedetect`. Sound: `asplit`, `highpass`, `lowpass`, `equalizer`, `bass`, `treble`,
+  `acompressor`, `agate`, `dynaudnorm`, `afftdn`, `join`, `amerge`, `channelsplit` and `anullsrc`. Pictures:
+  `color`, `chromakey`, `colorkey`, `zoompan`, `hstack`, `vstack`, `xstack`, `select`, `thumbnail`, `tile`
+  and `lut3d`. With the files above they add 0.6 MB to the Linux x64 library.
 - `VideoEncoderSpec` and `AudioEncoderSpec` have `language`, `title` and `disposition` for a file with several
   languages (#370). `Transcoder` copies them from the source when they are null.
 - `MediaSource.openIn { }` and `MediaSource.probeIn { }` open and probe from a coroutine (#390). The work

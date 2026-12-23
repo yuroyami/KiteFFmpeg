@@ -298,6 +298,22 @@ val graph = FilterGraph.buildAudioMulti(
 )
 ```
 
+### Join two clips, with or without a cross-fade
+
+`Remuxer.join` copies clips behind each other without a new encode (see [Join clips](recipes.md#join-clips)). A cross-fade, or two clips that differ, needs a graph. These three descriptions take one clip per input:
+
+```text
+[in0][in1]concat=n=2:v=1:a=0[out]
+[in0][in1]xfade=transition=fade:duration=0.5:offset=4.5[out]
+[in0][in1]acrossfade=d=0.5[out]
+```
+
+- `concat` puts the second clip behind the first. With `v=0:a=1` it does so with sound.
+- `xfade` needs the `offset`, the time in the first clip where the fade starts: its length less the `duration`.
+- `acrossfade` finds the end of the first sound by itself. Use the same length as the fade of the picture.
+
+The pictures of both inputs need one size and one pixel format, so put `[in1]scale=1280:720,format=yuv420p[b];` in front when they differ. `xfade` also needs one time base and a constant frame rate. The times of each clip start at 0. Flush the input of the first clip when its frames are all in, because the join waits for its end.
+
 ## Driving a multi-input graph
 
 Multi-input graphs cannot use the single-input `process` flow, because there is more than one source to feed. You push frames into each input by index with `feedInput`, and every output frame that becomes available is handed to your callback.
