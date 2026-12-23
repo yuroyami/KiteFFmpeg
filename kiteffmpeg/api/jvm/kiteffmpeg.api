@@ -106,9 +106,13 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncMediaInfo {
 public final class io/github/yuroyami/kiteffmpeg/AsyncMediaRuntime : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getIdentity ()Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;
+	public final fun open (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun open (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun probe (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun probe (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -618,6 +622,10 @@ public final class io/github/yuroyami/kiteffmpeg/DemuxOpenKt {
 	public static final fun open (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;)Lio/github/yuroyami/kiteffmpeg/MediaSource;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSource;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSource;
+	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/DisplayPrimaries {
@@ -1441,10 +1449,13 @@ public final class io/github/yuroyami/kiteffmpeg/FilterGraphKt {
 	public static synthetic fun buildAudio-H8qvXiM$default (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ILjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Rational;ILjava/lang/String;ILjava/lang/Long;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static final synthetic fun buildAudio-gs7TV6Y (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ILjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Rational;ILjava/lang/String;ILjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static synthetic fun buildAudio-gs7TV6Y$default (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;ILjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Rational;ILjava/lang/String;ILjava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
+	public static final fun buildAudioMulti-BgK9hfA (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;Ljava/util/List;ILjava/lang/String;ILjava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
+	public static synthetic fun buildAudioMulti-BgK9hfA$default (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;Ljava/util/List;ILjava/lang/String;ILjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static final fun buildVideo-0IAIwdE (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static synthetic fun buildVideo-0IAIwdE$default (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static final fun buildVideo-R3Sh5ek (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/ColorInfo;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 	public static synthetic fun buildVideo-R3Sh5ek$default (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;IILjava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/ColorInfo;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
+	public static final fun buildVideoMulti (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable {
@@ -1957,8 +1968,11 @@ public final class io/github/yuroyami/kiteffmpeg/MediaInput {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaInput$Companion {
+	public final fun bytes (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;Lkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
 	public final fun bytes (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;Lkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
+	public static synthetic fun bytes$default (Lio/github/yuroyami/kiteffmpeg/MediaInput$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
 	public static synthetic fun bytes$default (Lio/github/yuroyami/kiteffmpeg/MediaInput$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
+	public final fun path (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
 	public final fun path (Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
 	public static synthetic fun path$default (Lio/github/yuroyami/kiteffmpeg/MediaInput$Companion;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaInput;
 }
@@ -3146,6 +3160,51 @@ public final class io/github/yuroyami/kiteffmpeg/Vp9Profile$Companion {
 	public final fun fromNumber (I)Lio/github/yuroyami/kiteffmpeg/Vp9Profile;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/Adelay : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
+	public fun <init> (J)V
+	public fun <init> (Ljava/util/List;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/dsl/Adelay;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Adelay;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Adelay;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelaysMicros ()Ljava/util/List;
+	public fun getFilterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Afade : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJ)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJ)Lio/github/yuroyami/kiteffmpeg/dsl/Afade;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Afade;Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Afade;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirection ()Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+	public final fun getDurationMicros ()J
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getStartMicros ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Alimiter : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
+	public fun <init> ()V
+	public fun <init> (DJJZ)V
+	public synthetic fun <init> (DJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (DJJZ)Lio/github/yuroyami/kiteffmpeg/dsl/Alimiter;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Alimiter;DJJZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Alimiter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttackMicros ()J
+	public final fun getAutoLevel ()Z
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getLimit ()D
+	public final fun getReleaseMicros ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/Aresample : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (I)V
 	public fun compile ()Ljava/lang/String;
@@ -3170,6 +3229,21 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Atempo : io/github/yuroyami
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/Atrim : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/dsl/Atrim;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Atrim;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Atrim;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEndMicros ()Ljava/lang/Long;
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getStartMicros ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/AudioEncoderTuning {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/Long;)V
@@ -3185,10 +3259,18 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioEncoderTuning {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder {
+	public final fun adelay (J)V
+	public final fun adelay (Ljava/util/List;)V
+	public final fun afade (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJ)V
+	public static synthetic fun afade$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJILjava/lang/Object;)V
 	public final fun aformat-v8_MnOo (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)V
 	public static synthetic fun aformat-v8_MnOo$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun alimiter (DJJZ)V
+	public static synthetic fun alimiter$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DJJZILjava/lang/Object;)V
 	public final fun aresample (I)V
 	public final fun atempo (D)V
+	public final fun atrim (Ljava/lang/Long;Ljava/lang/Long;)V
+	public static synthetic fun atrim$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V
 	public final fun loudnorm (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZ)V
 	public static synthetic fun loudnorm$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZILjava/lang/Object;)V
 	public final fun pan (Ljava/lang/String;[Ljava/lang/String;)V
@@ -3213,6 +3295,36 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFormat : io/github/yur
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/dsl/AudioStep : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/ChannelLevels {
+	public fun <init> ()V
+	public fun <init> (DDDD)V
+	public synthetic fun <init> (DDDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (DDDD)Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;DDDDILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInputBlack ()D
+	public final fun getInputWhite ()D
+	public final fun getOutputBlack ()D
+	public final fun getOutputWhite ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/ColorLevels : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;)V
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;)Lio/github/yuroyami/kiteffmpeg/dsl/ColorLevels;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/ColorLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/ColorLevels;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlue ()Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getGreen ()Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;
+	public final fun getRed ()Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/dsl/Crop : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
@@ -3387,6 +3499,30 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/ErrorDetection : java/lang/
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/dsl/ErrorDetection;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/Fade : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/Fade;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Fade;Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Fade;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Ljava/lang/String;
+	public final fun getDirection ()Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+	public final fun getDurationMicros ()J
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getStartMicros ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/FadeDirection : java/lang/Enum {
+	public static final field In Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+	public static final field Out Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/FilterChain {
 	public fun <init> (Ljava/util/List;)V
 	public final fun compile ()Ljava/lang/String;
@@ -3435,6 +3571,45 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Fps : io/github/yuroyami/ki
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getFilterName ()Ljava/lang/String;
 	public final fun getRate ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Gblur : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (DLjava/lang/Double;)V
+	public synthetic fun <init> (DLjava/lang/Double;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (DLjava/lang/Double;)Lio/github/yuroyami/kiteffmpeg/dsl/Gblur;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Gblur;DLjava/lang/Double;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Gblur;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getSigma ()D
+	public final fun getVerticalSigma ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Hflip : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/dsl/Hflip;
+	public fun compile ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getFilterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Hue : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> ()V
+	public fun <init> (DDD)V
+	public synthetic fun <init> (DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (DDD)Lio/github/yuroyami/kiteffmpeg/dsl/Hue;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Hue;DDDILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Hue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBrightness ()D
+	public final fun getDegrees ()D
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getSaturation ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3567,6 +3742,21 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Raw : io/github/yuroyami/ki
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/Rotate : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (DZLjava/lang/String;)V
+	public synthetic fun <init> (DZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (DZLjava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/Rotate;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Rotate;DZLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Rotate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDegrees ()D
+	public final fun getExpand ()Z
+	public final fun getFillColor ()Ljava/lang/String;
+	public fun getFilterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/Scale : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (II)V
 	public fun compile ()Ljava/lang/String;
@@ -3580,6 +3770,36 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Scale : io/github/yuroyami/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/SetPts : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/dsl/SetPts$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/SetPts;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/SetPts;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/SetPts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpression ()Ljava/lang/String;
+	public fun getFilterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/SetPts$Companion {
+	public final fun getFromZero ()Lio/github/yuroyami/kiteffmpeg/dsl/SetPts;
+	public final fun speed (D)Lio/github/yuroyami/kiteffmpeg/dsl/SetPts;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/SetSar : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/Rational;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/Rational;)Lio/github/yuroyami/kiteffmpeg/dsl/SetSar;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/SetSar;Lio/github/yuroyami/kiteffmpeg/Rational;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/SetSar;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getRatio ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/Transpose : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;)V
 	public fun compile ()Ljava/lang/String;
@@ -3588,6 +3808,30 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Transpose : io/github/yuroy
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getFilterName ()Ljava/lang/String;
 	public final fun getTurn ()Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Trim : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/dsl/Trim;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Trim;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Trim;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEndMicros ()Ljava/lang/Long;
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getStartMicros ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Vflip : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/dsl/Vflip;
+	public fun compile ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getFilterName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3610,19 +3854,36 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/VideoEncoderTuning {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder {
+	public final fun colorLevels (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;)V
+	public final fun colorLevels (Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;Lio/github/yuroyami/kiteffmpeg/dsl/ChannelLevels;)V
 	public final fun crop (IILjava/lang/Integer;Ljava/lang/Integer;)V
 	public static synthetic fun crop$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IILjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
 	public final fun deinterlace (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZ)V
 	public static synthetic fun deinterlace$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZILjava/lang/Object;)V
 	public final fun drawBox (IIIILjava/lang/String;IZ)V
 	public static synthetic fun drawBox$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IIIILjava/lang/String;IZILjava/lang/Object;)V
+	public final fun fade (Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;)V
+	public static synthetic fun fade$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;Lio/github/yuroyami/kiteffmpeg/dsl/FadeDirection;JJLjava/lang/String;ILjava/lang/Object;)V
 	public final fun format-oEp0PZg (Ljava/lang/String;)V
 	public final fun fps (Lio/github/yuroyami/kiteffmpeg/Rational;)V
+	public final fun gblur (DLjava/lang/Double;)V
+	public static synthetic fun gblur$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;DLjava/lang/Double;ILjava/lang/Object;)V
+	public final fun hflip ()V
+	public final fun hue (DDD)V
+	public static synthetic fun hue$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;DDDILjava/lang/Object;)V
 	public final fun pad (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)V
 	public static synthetic fun pad$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun raw (Ljava/lang/String;)V
+	public final fun rotate (DZLjava/lang/String;)V
+	public static synthetic fun rotate$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;DZLjava/lang/String;ILjava/lang/Object;)V
 	public final fun scale (II)V
+	public final fun setPts (Ljava/lang/String;)V
+	public final fun setSar (Lio/github/yuroyami/kiteffmpeg/Rational;)V
+	public final fun speed (D)V
 	public final fun transpose (Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;)V
+	public final fun trim (Ljava/lang/Long;Ljava/lang/Long;)V
+	public static synthetic fun trim$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V
+	public final fun vflip ()V
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/dsl/VideoStep : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {

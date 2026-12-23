@@ -25,3 +25,22 @@ public fun MediaSource.Companion.open(
     options: DemuxOptions,
     interrupt: OpenInterrupt? = null,
 ): MediaSource = open(io, options.compile().toMap(), interrupt)
+
+/** [MediaSource.Companion.probe] with typed [DemuxOptions], as the typed [open] takes them. */
+@Throws(FFmpegException::class)
+public fun MediaSource.Companion.probe(
+    path: String,
+    options: DemuxOptions,
+    interrupt: OpenInterrupt? = null,
+): MediaProbe {
+    val (address, compiled) = options.compileFor(path)
+    return probe(address, compiled.toMap(), interrupt)
+}
+
+/** [MediaSource.Companion.probe] over caller-supplied bytes, with typed [DemuxOptions]. */
+@Throws(FFmpegException::class)
+public fun MediaSource.Companion.probe(
+    io: MediaByteSource,
+    options: DemuxOptions,
+    interrupt: OpenInterrupt? = null,
+): MediaProbe = probe(io, options.compile().toMap(), interrupt)

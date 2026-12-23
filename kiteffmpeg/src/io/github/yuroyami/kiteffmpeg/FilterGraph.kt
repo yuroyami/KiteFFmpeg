@@ -1004,3 +1004,32 @@ public fun FilterGraph.Companion.buildAudio(
     chain, sampleRate, sampleFormat, channels, timeBase, outputSampleRate, outputSampleFormat,
     outputChannels, channelLayoutMask, outputChannelLayoutMask, null,
 )
+
+/**
+ * [FilterGraph.Companion.buildVideoMulti] from a typed [FilterChain], with the refusal of [buildVideo]'s chain
+ * overload. A [io.github.yuroyami.kiteffmpeg.dsl.Raw] step takes the inputs by their labels, and what follows it
+ * works on the picture that it makes:
+ *
+ * ```kotlin
+ * val chain = videoFilters { raw("[in0][in1]overlay=10:10"); hflip() }
+ * ```
+ */
+@Throws(FFmpegException::class, IllegalArgumentException::class)
+public fun FilterGraph.Companion.buildVideoMulti(chain: FilterChain<VideoStep>, inputs: List<VideoInput>): FilterGraph {
+    chain.requireAvailable()
+    return buildVideoMulti(chain.compile(), inputs)
+}
+
+/** The audio half of [buildVideoMulti]'s chain overload. The first step is a raw one, such as `[in0][in1]amix`. */
+@Throws(FFmpegException::class, IllegalArgumentException::class)
+public fun FilterGraph.Companion.buildAudioMulti(
+    chain: FilterChain<AudioStep>,
+    inputs: List<AudioInput>,
+    outputSampleRate: Int = 0,
+    outputSampleFormat: SampleFormat = SampleFormat.None,
+    outputChannels: Int = 0,
+    outputChannelLayoutMask: Long? = null,
+): FilterGraph {
+    chain.requireAvailable()
+    return buildAudioMulti(chain.compile(), inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
+}

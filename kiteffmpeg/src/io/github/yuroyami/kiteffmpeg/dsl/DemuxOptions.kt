@@ -4,7 +4,8 @@ import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 
 /**
- * Typed demuxer options for `MediaSource.open`, applied between allocation and open, the only
+ * Typed demuxer options for every call that opens an input: `MediaSource.open` and `probe`,
+ * [io.github.yuroyami.kiteffmpeg.MediaInput] for a transcode and a remux, and the asynchronous runtime. They are applied between allocation and open, the only
  * moment probe sizes, flags and whitelists can act. [compile] is the pure mapping to FFmpeg's own
  * option pairs. A key FFmpeg does not consume comes back through `MediaSource.unusedOpenOptions`
  * instead of being dropped.

@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.Flow
@@ -53,6 +54,17 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
         nestedOpener: AsyncMediaByteOpener? = null,
     ): AsyncMediaSource = lane.open(io, options, interrupt, url, mimeType, nestedOpener)
 
+    /** [open] with typed [options]. */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun open(
+        io: AsyncMediaByteSource,
+        options: DemuxOptions,
+        interrupt: OpenInterrupt? = null,
+        url: String? = null,
+        mimeType: String? = null,
+        nestedOpener: AsyncMediaByteOpener? = null,
+    ): AsyncMediaSource = open(io, options.compile().toMap(), interrupt, url, mimeType, nestedOpener)
+
     /**
      * Opens media from [io], reads what it says about itself, and closes it again: the suspending
      * form of [MediaSource.Companion.probe]. The parameters and the ownership of [io] are those of
@@ -67,6 +79,17 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
         mimeType: String? = null,
         nestedOpener: AsyncMediaByteOpener? = null,
     ): MediaProbe = open(io, options, interrupt, url, mimeType, nestedOpener).useAsync { it.info.probe }
+
+    /** [probe] with typed [options]. */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun probe(
+        io: AsyncMediaByteSource,
+        options: DemuxOptions,
+        interrupt: OpenInterrupt? = null,
+        url: String? = null,
+        mimeType: String? = null,
+        nestedOpener: AsyncMediaByteOpener? = null,
+    ): MediaProbe = probe(io, options.compile().toMap(), interrupt, url, mimeType, nestedOpener)
 
     /**
      * Stops every source, waits for the work in the lane, then closes every handle and source.

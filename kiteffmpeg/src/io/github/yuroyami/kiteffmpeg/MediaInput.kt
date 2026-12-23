@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+
 /**
  * Where a [Remuxer.remux] or a [Transcoder.transcode] reads: anything that [MediaSource.open] opens.
  * One value serves any number of calls, because each call opens the input again.
@@ -30,6 +32,12 @@ public class MediaInput private constructor(
         public fun path(address: String, options: Map<String, String> = emptyMap()): MediaInput =
             MediaInput { interrupt -> inputAt(address, options, interrupt) }
 
+        /** The file or the URL at [address], with typed [options]. */
+        public fun path(address: String, options: DemuxOptions): MediaInput {
+            val (routed, compiled) = options.compileFor(address)
+            return path(routed, compiled.toMap())
+        }
+
         /**
          * The bytes that [open] gives. [url], [mimeType], [options] and [nestedOpener] mean what they
          * mean to [MediaSource.open].
@@ -47,6 +55,15 @@ public class MediaInput private constructor(
             nestedOpener: MediaByteOpener? = null,
             open: () -> MediaByteSource,
         ): MediaInput = MediaInput { interrupt -> inputFrom(open, options, url, mimeType, nestedOpener, interrupt) }
+
+        /** The bytes that [open] gives, with typed [options]. */
+        public fun bytes(
+            options: DemuxOptions,
+            url: String? = null,
+            mimeType: String? = null,
+            nestedOpener: MediaByteOpener? = null,
+            open: () -> MediaByteSource,
+        ): MediaInput = bytes(url, mimeType, options.compile().toMap(), nestedOpener, open)
     }
 }
 

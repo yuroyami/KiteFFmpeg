@@ -16,8 +16,8 @@ import kotlin.math.log10
  *
  * - Values, not magic: every construct is a plain value first, and [FilterChain.compile]
  *   is a pure function whose output is inspectable, printable and golden-tested.
- * - Curated core plus escape hatch, never a mirror: the typed set below covers the few dozen
- *   filters most chains use; [Raw] carries any chain the typed set lacks, verbatim.
+ * - Curated core plus escape hatch, never a mirror: there are 28 typed steps, 18 for pictures and 10 for sound.
+ *   [Raw] carries any filter without one, verbatim.
  * - Capability-honest: [FilterChain.requireAvailable] asks [FFmpeg.hasFilter] for every
  *   typed step and fails TYPED naming the missing filter; it never silently no-ops. [Raw] steps
  *   are the caller's own claim and are exempt, which their KDoc says.
@@ -320,6 +320,384 @@ public class DrawBox(
     ): DrawBox = DrawBox(x, y, width, height, color, thickness, fill)
 }
 
+/** Mirrors the picture left to right. */
+public data object Hflip : VideoStep {
+    override val filterName: String get() = "hflip"
+    override fun compile(): String = TODO("declared, and not built yet")
+}
+
+/** Turns the picture upside down, as a mirror under it shows it. */
+public data object Vflip : VideoStep {
+    override val filterName: String get() = "vflip"
+    override fun compile(): String = TODO("declared, and not built yet")
+}
+
+/**
+ * Turns the picture clockwise by [degrees], which can be any number. For a quarter turn, [Transpose] keeps every
+ * pixel as it is. The corners that the picture leaves get [fillColor].
+ */
+public class Rotate @Throws(IllegalArgumentException::class) public constructor(
+    public val degrees: Double,
+    /** Makes the picture as large as the turned one needs, in even numbers. Without it the size stays, and the corners are cut. */
+    public val expand: Boolean = false,
+    public val fillColor: String = "black",
+) : VideoStep {
+    init {
+        require(degrees.isFinite()) { "an angle is a finite number of degrees, got $degrees" }
+    }
+
+    override val filterName: String get() = "rotate"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Rotate) return false
+        return degrees.equals(other.degrees) &&
+            expand == other.expand &&
+            fillColor == other.fillColor
+    }
+
+    override fun hashCode(): Int {
+        var result = degrees.hashCode()
+        result = 31 * result + expand.hashCode()
+        result = 31 * result + fillColor.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Rotate(degrees=$degrees, expand=$expand, fillColor=$fillColor)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        degrees: Double = this.degrees,
+        expand: Boolean = this.expand,
+        fillColor: String = this.fillColor,
+    ): Rotate = Rotate(degrees, expand, fillColor)
+}
+
+/** Which way a [Fade] or an [Afade] goes. */
+public enum class FadeDirection(internal val ff: String) {
+    /** From the colour to the picture, or from silence to the sound. */
+    In("in"),
+    /** From the picture to the colour, or from the sound to silence. */
+    Out("out"),
+}
+
+/**
+ * Fades the picture in from [color] or out to it. A picture before a fade in, and one after a fade out, is
+ * [color] alone. FFmpeg fades to another colour than black in RGB alone, so the frames come out in an RGB format
+ * then. An encoder converts them, and a [Format] step after this one gives another reader the format it wants.
+ */
+public class Fade @Throws(IllegalArgumentException::class) public constructor(
+    public val direction: FadeDirection,
+    public val durationMicros: Long,
+    /** When the fade starts, by the timestamps of the frames. */
+    public val startMicros: Long = 0L,
+    public val color: String = "black",
+) : VideoStep {
+    init {
+        require(durationMicros > 0) { "a fade takes longer than 0, got $durationMicros" }
+        require(startMicros >= 0) { "a fade starts at 0 or later, got $startMicros" }
+    }
+
+    override val filterName: String get() = "fade"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Fade) return false
+        return direction == other.direction &&
+            durationMicros == other.durationMicros &&
+            startMicros == other.startMicros &&
+            color == other.color
+    }
+
+    override fun hashCode(): Int {
+        var result = direction.hashCode()
+        result = 31 * result + durationMicros.hashCode()
+        result = 31 * result + startMicros.hashCode()
+        result = 31 * result + color.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Fade(direction=$direction, durationMicros=$durationMicros, startMicros=$startMicros, color=$color)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        direction: FadeDirection = this.direction,
+        durationMicros: Long = this.durationMicros,
+        startMicros: Long = this.startMicros,
+        color: String = this.color,
+    ): Fade = Fade(direction, durationMicros, startMicros, color)
+}
+
+/**
+ * Keeps the pictures from [startMicros] to [endMicros], by the timestamps of the frames. A null end is open. The
+ * timestamps stay as they are, so [SetPts.FromZero] behind it lets the part start at 0.
+ */
+public class Trim @Throws(IllegalArgumentException::class) public constructor(
+    public val startMicros: Long? = null,
+    public val endMicros: Long? = null,
+) : VideoStep {
+    init {
+        require(startMicros != null || endMicros != null) { "a trim without a start and an end keeps everything; drop the step instead" }
+        require(startMicros == null || endMicros == null || startMicros < endMicros) { "a trim ends after it starts, got $startMicros to $endMicros" }
+    }
+
+    override val filterName: String get() = "trim"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Trim) return false
+        return startMicros == other.startMicros &&
+            endMicros == other.endMicros
+    }
+
+    override fun hashCode(): Int {
+        var result = startMicros.hashCode()
+        result = 31 * result + endMicros.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Trim(startMicros=$startMicros, endMicros=$endMicros)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        startMicros: Long? = this.startMicros,
+        endMicros: Long? = this.endMicros,
+    ): Trim = Trim(startMicros, endMicros)
+}
+
+/**
+ * Gives each frame the timestamp that [expression] makes, in FFmpeg's own expression syntax: `PTS*2` plays at half
+ * the speed, where `PTS` is the timestamp the frame has. It moves the pictures alone. For the sound there is [Atempo].
+ */
+public class SetPts @Throws(IllegalArgumentException::class) public constructor(
+    public val expression: String,
+) : VideoStep {
+    public companion object {
+        /** Lets the first frame start at 0 and moves the others by as much. */
+        public val FromZero: SetPts = SetPts("PTS-STARTPTS")
+
+        /** Plays the pictures [factor] times as fast: 2.0 takes half the time and 0.5 twice. */
+        @Throws(IllegalArgumentException::class)
+        public fun speed(factor: Double): SetPts {
+            require(factor > 0.0 && factor.isFinite()) { "a speed is above 0, got $factor" }
+            return SetPts("PTS/${factor.ffmpegText()}")
+        }
+    }
+
+    init {
+        require(expression.isNotBlank()) { "setpts needs an expression" }
+    }
+
+    override val filterName: String get() = "setpts"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean = this === other || other is SetPts && expression == other.expression
+
+    override fun hashCode(): Int = expression.hashCode()
+
+    override fun toString(): String = "SetPts(expression=$expression)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(expression: String = this.expression): SetPts = SetPts(expression)
+}
+
+/** Blurs the picture with a Gaussian of the width [sigma], in pixels, 0 to 1024. */
+public class Gblur @Throws(IllegalArgumentException::class) public constructor(
+    public val sigma: Double,
+    /** The width of the blur from top to bottom. Null is [sigma]. */
+    public val verticalSigma: Double? = null,
+) : VideoStep {
+    init {
+        require(sigma in 0.0..1024.0) { "gblur accepts a sigma of 0 to 1024, got $sigma" }
+        require(verticalSigma == null || verticalSigma in 0.0..1024.0) { "gblur accepts a vertical sigma of 0 to 1024, got $verticalSigma" }
+    }
+
+    override val filterName: String get() = "gblur"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Gblur) return false
+        return sigma.equals(other.sigma) &&
+            verticalSigma == other.verticalSigma
+    }
+
+    override fun hashCode(): Int {
+        var result = sigma.hashCode()
+        result = 31 * result + verticalSigma.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Gblur(sigma=$sigma, verticalSigma=$verticalSigma)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        sigma: Double = this.sigma,
+        verticalSigma: Double? = this.verticalSigma,
+    ): Gblur = Gblur(sigma, verticalSigma)
+}
+
+/** Turns the hue by [degrees], and changes the saturation and the brightness. The defaults change nothing. */
+public class Hue @Throws(IllegalArgumentException::class) public constructor(
+    public val degrees: Double = 0.0,
+    /** -10 to 10: 0 is grey, and 1 leaves the picture as it is. */
+    public val saturation: Double = 1.0,
+    /** -10 to 10: 0 leaves the picture as it is. */
+    public val brightness: Double = 0.0,
+) : VideoStep {
+    init {
+        require(degrees.isFinite()) { "a hue is a finite number of degrees, got $degrees" }
+        require(saturation in -10.0..10.0) { "hue accepts a saturation of -10 to 10, got $saturation" }
+        require(brightness in -10.0..10.0) { "hue accepts a brightness of -10 to 10, got $brightness" }
+    }
+
+    override val filterName: String get() = "hue"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Hue) return false
+        return degrees.equals(other.degrees) &&
+            saturation.equals(other.saturation) &&
+            brightness.equals(other.brightness)
+    }
+
+    override fun hashCode(): Int {
+        var result = degrees.hashCode()
+        result = 31 * result + saturation.hashCode()
+        result = 31 * result + brightness.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Hue(degrees=$degrees, saturation=$saturation, brightness=$brightness)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        degrees: Double = this.degrees,
+        saturation: Double = this.saturation,
+        brightness: Double = this.brightness,
+    ): Hue = Hue(degrees, saturation, brightness)
+}
+
+/**
+ * How [ColorLevels] stretches one colour: [inputBlack] becomes [outputBlack], [inputWhite] becomes [outputWhite], and
+ * what lies between them follows. 0 is black and 1 is full. The defaults change nothing.
+ */
+public class ChannelLevels @Throws(IllegalArgumentException::class) public constructor(
+    /** -1 to 1. */
+    public val inputBlack: Double = 0.0,
+    /** -1 to 1. */
+    public val inputWhite: Double = 1.0,
+    /** 0 to 1. */
+    public val outputBlack: Double = 0.0,
+    /** 0 to 1. */
+    public val outputWhite: Double = 1.0,
+) {
+    init {
+        require(inputBlack in -1.0..1.0 && inputWhite in -1.0..1.0) { "colorlevels accepts an input of -1 to 1, got $inputBlack and $inputWhite" }
+        require(outputBlack in 0.0..1.0 && outputWhite in 0.0..1.0) { "colorlevels accepts an output of 0 to 1, got $outputBlack and $outputWhite" }
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ChannelLevels) return false
+        return inputBlack.equals(other.inputBlack) &&
+            inputWhite.equals(other.inputWhite) &&
+            outputBlack.equals(other.outputBlack) &&
+            outputWhite.equals(other.outputWhite)
+    }
+
+    override fun hashCode(): Int {
+        var result = inputBlack.hashCode()
+        result = 31 * result + inputWhite.hashCode()
+        result = 31 * result + outputBlack.hashCode()
+        result = 31 * result + outputWhite.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "ChannelLevels(inputBlack=$inputBlack, inputWhite=$inputWhite, outputBlack=$outputBlack, outputWhite=$outputWhite)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        inputBlack: Double = this.inputBlack,
+        inputWhite: Double = this.inputWhite,
+        outputBlack: Double = this.outputBlack,
+        outputWhite: Double = this.outputWhite,
+    ): ChannelLevels = ChannelLevels(inputBlack, inputWhite, outputBlack, outputWhite)
+}
+
+/**
+ * Stretches or squeezes the levels of the red, the green and the blue. `ColorLevels(ChannelLevels(inputBlack = 0.1))`
+ * makes everything darker than a tenth black. The filter works on RGB, so the graph converts other pixels to it.
+ */
+public class ColorLevels(
+    public val red: ChannelLevels,
+    public val green: ChannelLevels,
+    public val blue: ChannelLevels,
+) : VideoStep {
+    /** The same levels for all three colours. */
+    public constructor(all: ChannelLevels) : this(all, all, all)
+
+    override val filterName: String get() = "colorlevels"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ColorLevels) return false
+        return red == other.red &&
+            green == other.green &&
+            blue == other.blue
+    }
+
+    override fun hashCode(): Int {
+        var result = red.hashCode()
+        result = 31 * result + green.hashCode()
+        result = 31 * result + blue.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "ColorLevels(red=$red, green=$green, blue=$blue)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        red: ChannelLevels = this.red,
+        green: ChannelLevels = this.green,
+        blue: ChannelLevels = this.blue,
+    ): ColorLevels = ColorLevels(red, green, blue)
+}
+
+/** Declares the shape of a pixel, its width over its height, and leaves the pixels as they are. 1:1 is a square. */
+public class SetSar @Throws(IllegalArgumentException::class) public constructor(
+    public val ratio: Rational,
+) : VideoStep {
+    init {
+        require(ratio.num > 0 && ratio.den > 0) { "the shape of a pixel is above 0, got $ratio" }
+    }
+
+    override val filterName: String get() = "setsar"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean = this === other || other is SetSar && ratio == other.ratio
+
+    override fun hashCode(): Int = ratio.hashCode()
+
+    override fun toString(): String = "SetSar(ratio=$ratio)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(ratio: Rational = this.ratio): SetSar = SetSar(ratio)
+}
+
 // --- Audio steps ------------------------------------------------------------------------------
 
 /** Linear gain: 1.0 is unity, 0.5 is half amplitude. */
@@ -599,6 +977,163 @@ public class LoudnessMeasurement @Throws(IllegalArgumentException::class) public
     ): LoudnessMeasurement = LoudnessMeasurement(integrated, truePeak, range, threshold)
 }
 
+/** Fades the sound in from silence or out to it. */
+public class Afade @Throws(IllegalArgumentException::class) public constructor(
+    public val direction: FadeDirection,
+    public val durationMicros: Long,
+    /** When the fade starts, by the timestamps of the frames. */
+    public val startMicros: Long = 0L,
+) : AudioStep {
+    init {
+        require(durationMicros > 0) { "a fade takes longer than 0, got $durationMicros" }
+        require(startMicros >= 0) { "a fade starts at 0 or later, got $startMicros" }
+    }
+
+    override val filterName: String get() = "afade"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Afade) return false
+        return direction == other.direction &&
+            durationMicros == other.durationMicros &&
+            startMicros == other.startMicros
+    }
+
+    override fun hashCode(): Int {
+        var result = direction.hashCode()
+        result = 31 * result + durationMicros.hashCode()
+        result = 31 * result + startMicros.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Afade(direction=$direction, durationMicros=$durationMicros, startMicros=$startMicros)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        direction: FadeDirection = this.direction,
+        durationMicros: Long = this.durationMicros,
+        startMicros: Long = this.startMicros,
+    ): Afade = Afade(direction, durationMicros, startMicros)
+}
+
+/**
+ * Keeps the sound from [startMicros] to [endMicros], by the timestamps of the frames. A null end is open. The
+ * timestamps stay as they are, so `raw("asetpts=PTS-STARTPTS")` behind it lets the part start at 0.
+ */
+public class Atrim @Throws(IllegalArgumentException::class) public constructor(
+    public val startMicros: Long? = null,
+    public val endMicros: Long? = null,
+) : AudioStep {
+    init {
+        require(startMicros != null || endMicros != null) { "a trim without a start and an end keeps everything; drop the step instead" }
+        require(startMicros == null || endMicros == null || startMicros < endMicros) { "a trim ends after it starts, got $startMicros to $endMicros" }
+    }
+
+    override val filterName: String get() = "atrim"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Atrim) return false
+        return startMicros == other.startMicros &&
+            endMicros == other.endMicros
+    }
+
+    override fun hashCode(): Int {
+        var result = startMicros.hashCode()
+        result = 31 * result + endMicros.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Atrim(startMicros=$startMicros, endMicros=$endMicros)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        startMicros: Long? = this.startMicros,
+        endMicros: Long? = this.endMicros,
+    ): Atrim = Atrim(startMicros, endMicros)
+}
+
+/** Puts silence before the sound: [delaysMicros] has one delay for each channel, and the last one counts for the rest. */
+public class Adelay @Throws(IllegalArgumentException::class) public constructor(
+    public val delaysMicros: List<Long>,
+) : AudioStep {
+    /** The same delay for every channel. */
+    @Throws(IllegalArgumentException::class)
+    public constructor(delayMicros: Long) : this(listOf(delayMicros))
+
+    init {
+        require(delaysMicros.isNotEmpty()) { "adelay needs a delay" }
+        require(delaysMicros.none { it < 0 }) { "a delay is not negative, got $delaysMicros" }
+    }
+
+    override val filterName: String get() = "adelay"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean = this === other || other is Adelay && delaysMicros == other.delaysMicros
+
+    override fun hashCode(): Int = delaysMicros.hashCode()
+
+    override fun toString(): String = "Adelay(delaysMicros=$delaysMicros)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(delaysMicros: List<Long> = this.delaysMicros): Adelay = Adelay(delaysMicros)
+}
+
+/**
+ * Holds the peaks of the sound at or under [limit], an amplitude of 0.0625 to 1 where 1 is full scale. With
+ * [autoLevel], FFmpeg's default, it then lifts the sound until the limit lies at full scale.
+ */
+public class Alimiter @Throws(IllegalArgumentException::class) public constructor(
+    public val limit: Double = 1.0,
+    /** How long before a peak the gain starts to fall, 100 to 80,000 microseconds. */
+    public val attackMicros: Long = 5_000L,
+    /** How long the gain takes to come back, 1,000 to 8,000,000 microseconds. */
+    public val releaseMicros: Long = 50_000L,
+    public val autoLevel: Boolean = true,
+) : AudioStep {
+    init {
+        require(limit in 0.0625..1.0) { "alimiter accepts a limit of 0.0625 to 1, got $limit" }
+        require(attackMicros in 100L..80_000L) { "alimiter accepts an attack of 100 to 80000 microseconds, got $attackMicros" }
+        require(releaseMicros in 1_000L..8_000_000L) { "alimiter accepts a release of 1000 to 8000000 microseconds, got $releaseMicros" }
+    }
+
+    override val filterName: String get() = "alimiter"
+    override fun compile(): String = TODO("declared, and not built yet")
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Alimiter) return false
+        return limit.equals(other.limit) &&
+            attackMicros == other.attackMicros &&
+            releaseMicros == other.releaseMicros &&
+            autoLevel == other.autoLevel
+    }
+
+    override fun hashCode(): Int {
+        var result = limit.hashCode()
+        result = 31 * result + attackMicros.hashCode()
+        result = 31 * result + releaseMicros.hashCode()
+        result = 31 * result + autoLevel.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Alimiter(limit=$limit, attackMicros=$attackMicros, releaseMicros=$releaseMicros, autoLevel=$autoLevel)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        limit: Double = this.limit,
+        attackMicros: Long = this.attackMicros,
+        releaseMicros: Long = this.releaseMicros,
+        autoLevel: Boolean = this.autoLevel,
+    ): Alimiter = Alimiter(limit, attackMicros, releaseMicros, autoLevel)
+}
+
 /**
  * The escape hatch: any chain fragment the typed set lacks, joined verbatim. Capability
  * checks cannot see inside it; the caller owns that claim.
@@ -617,8 +1152,9 @@ public data class Raw @Throws(IllegalArgumentException::class) public constructo
 /**
  * Typed steps in order. [compile] joins them into the description a filter graph takes.
  *
- * A chain of [VideoStep]s goes to `FilterGraph.buildVideo` and one of [AudioStep]s to `buildAudio`; the
- * other one does not compile.
+ * A chain of [VideoStep]s goes to `FilterGraph.buildVideo` and to
+ * [io.github.yuroyami.kiteffmpeg.TranscodeOptions.videoFilter], and one of [AudioStep]s to `buildAudio` and
+ * [io.github.yuroyami.kiteffmpeg.TranscodeOptions.audioFilter]. The other one does not compile.
  */
 public data class FilterChain<out S : FilterStep> @Throws(IllegalArgumentException::class) public constructor(val steps: List<S>) {
     init {
@@ -711,6 +1247,40 @@ public class VideoFilterBuilder internal constructor() {
     public fun drawBox(x: Int, y: Int, width: Int, height: Int, color: String = "red", thickness: Int = 3, fill: Boolean = false) {
         steps += DrawBox(x, y, width, height, color, thickness, fill)
     }
+    /** Adds an [Hflip] step. */
+    public fun hflip() { steps += Hflip }
+    /** Adds a [Vflip] step. */
+    public fun vflip() { steps += Vflip }
+    /** Adds a [Rotate] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun rotate(degrees: Double, expand: Boolean = false, fillColor: String = "black") { steps += Rotate(degrees, expand, fillColor) }
+    /** Adds a [Fade] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun fade(direction: FadeDirection, durationMicros: Long, startMicros: Long = 0L, color: String = "black") {
+        steps += Fade(direction, durationMicros, startMicros, color)
+    }
+    /** Adds a [Trim] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun trim(startMicros: Long? = null, endMicros: Long? = null) { steps += Trim(startMicros, endMicros) }
+    /** Adds a [SetPts] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun setPts(expression: String) { steps += SetPts(expression) }
+    /** Adds the [SetPts.speed] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun speed(factor: Double) { steps += SetPts.speed(factor) }
+    /** Adds a [Gblur] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun gblur(sigma: Double, verticalSigma: Double? = null) { steps += Gblur(sigma, verticalSigma) }
+    /** Adds a [Hue] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun hue(degrees: Double = 0.0, saturation: Double = 1.0, brightness: Double = 0.0) { steps += Hue(degrees, saturation, brightness) }
+    /** Adds a [ColorLevels] step for each colour on its own. */
+    public fun colorLevels(red: ChannelLevels, green: ChannelLevels, blue: ChannelLevels) { steps += ColorLevels(red, green, blue) }
+    /** Adds a [ColorLevels] step with the same levels for all three colours. */
+    public fun colorLevels(all: ChannelLevels) { steps += ColorLevels(all) }
+    /** Adds a [SetSar] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun setSar(ratio: Rational) { steps += SetSar(ratio) }
     /** Adds a [Raw] step. */
     @Throws(IllegalArgumentException::class)
     public fun raw(fragment: String) { steps += Raw(fragment) }
@@ -749,6 +1319,23 @@ public class AudioFilterBuilder internal constructor() {
         linear: Boolean = true,
     ) {
         steps += Loudnorm(integrated, truePeak, range, measured, offset, linear)
+    }
+    /** Adds an [Afade] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun afade(direction: FadeDirection, durationMicros: Long, startMicros: Long = 0L) { steps += Afade(direction, durationMicros, startMicros) }
+    /** Adds an [Atrim] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun atrim(startMicros: Long? = null, endMicros: Long? = null) { steps += Atrim(startMicros, endMicros) }
+    /** Adds an [Adelay] step with the same delay for every channel. */
+    @Throws(IllegalArgumentException::class)
+    public fun adelay(delayMicros: Long) { steps += Adelay(delayMicros) }
+    /** Adds an [Adelay] step with one delay for each channel. */
+    @Throws(IllegalArgumentException::class)
+    public fun adelay(delaysMicros: List<Long>) { steps += Adelay(delaysMicros) }
+    /** Adds an [Alimiter] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun alimiter(limit: Double = 1.0, attackMicros: Long = 5_000L, releaseMicros: Long = 50_000L, autoLevel: Boolean = true) {
+        steps += Alimiter(limit, attackMicros, releaseMicros, autoLevel)
     }
     /** Adds a [Raw] step. */
     @Throws(IllegalArgumentException::class)
