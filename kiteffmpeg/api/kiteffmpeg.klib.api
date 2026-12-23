@@ -636,6 +636,8 @@ abstract interface io.github.yuroyami.kiteffmpeg/MediaByteSink : kotlin/AutoClos
     abstract fun seek(kotlin/Long) // io.github.yuroyami.kiteffmpeg/MediaByteSink.seek|seek(kotlin.Long){}[0]
     abstract fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteffmpeg/MediaByteSink.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
     open fun flush() // io.github.yuroyami.kiteffmpeg/MediaByteSink.flush|flush(){}[0]
+
+    final object Companion // io.github.yuroyami.kiteffmpeg/MediaByteSink.Companion|null[0]
 }
 
 abstract interface io.github.yuroyami.kiteffmpeg/MediaByteSource : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/MediaByteSource|null[0]
@@ -650,6 +652,10 @@ abstract interface io.github.yuroyami.kiteffmpeg/MediaByteSource : kotlin/AutoCl
     abstract fun seek(kotlin/Long) // io.github.yuroyami.kiteffmpeg/MediaByteSource.seek|seek(kotlin.Long){}[0]
     open fun cancelRead() // io.github.yuroyami.kiteffmpeg/MediaByteSource.cancelRead|cancelRead(){}[0]
     open fun takeTags(): kotlin.collections/Map<kotlin/String, kotlin/String>? // io.github.yuroyami.kiteffmpeg/MediaByteSource.takeTags|takeTags(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/MediaByteSource.Companion|null[0]
+        final fun of(kotlin/ByteArray): io.github.yuroyami.kiteffmpeg/MediaByteSource // io.github.yuroyami.kiteffmpeg/MediaByteSource.Companion.of|of(kotlin.ByteArray){}[0]
+    }
 }
 
 sealed interface io.github.yuroyami.kiteffmpeg.dsl/AudioStep : io.github.yuroyami.kiteffmpeg.dsl/FilterStep // io.github.yuroyami.kiteffmpeg.dsl/AudioStep|null[0]
@@ -2608,6 +2614,20 @@ final class io.github.yuroyami.kiteffmpeg/MatroskaSegment { // io.github.yuroyam
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/MatroskaSegment.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/MatroskaSegment.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/MatroskaSegment.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/MediaByteArraySink : io.github.yuroyami.kiteffmpeg/MediaByteSink { // io.github.yuroyami.kiteffmpeg/MediaByteArraySink|null[0]
+    constructor <init>() // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.<init>|<init>(){}[0]
+
+    final val seekable // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.seekable|{}seekable[0]
+        final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.seekable.<get-seekable>|<get-seekable>(){}[0]
+    final val size // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.size.<get-size>|<get-size>(){}[0]
+
+    final fun close() // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.close|close(){}[0]
+    final fun seek(kotlin/Long) // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.seek|seek(kotlin.Long){}[0]
+    final fun toByteArray(): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.toByteArray|toByteArray(){}[0]
+    final fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteffmpeg/MediaByteArraySink.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/MediaInfo { // io.github.yuroyami.kiteffmpeg/MediaInfo|null[0]

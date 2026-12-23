@@ -14,6 +14,9 @@ package io.github.yuroyami.kiteffmpeg
  * Lifetime. The [MediaSink] opened over this owns it: after the last byte it calls [flush] once,
  * then [close] once, and the instance must stay valid until then. Closing that [MediaSink] from
  * inside [write] or [seek] is refused, because the muxer is still using it.
+ *
+ * [MediaByteArraySink] keeps an output in memory, and the JVM and Android have a sink over a
+ * `FileChannel`.
  */
 public interface MediaByteSink : AutoCloseable {
 
@@ -39,6 +42,9 @@ public interface MediaByteSink : AutoCloseable {
      * do nothing, because a caller may close its own sink after a failure too.
      */
     override fun close()
+
+    /** Makes sinks. The JVM and Android have one over a `FileChannel`. */
+    public companion object
 }
 
 /**

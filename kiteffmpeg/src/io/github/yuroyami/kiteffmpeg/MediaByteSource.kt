@@ -114,6 +114,16 @@ public interface MediaByteSource : AutoCloseable {
      * and the read in flight then ends when its bytes arrive.
      */
     public fun cancelRead() {}
+
+    /** Makes sources. The JVM and Android have one over a `FileChannel` too. */
+    public companion object {
+        /**
+         * A source over [bytes] that an app holds, such as a small clip. It seeks, and reads the array
+         * itself and not a copy, so leave the array unchanged until the source is closed. Several
+         * sources can read one array at the same time.
+         */
+        public fun of(bytes: ByteArray): MediaByteSource = byteArraySource(bytes)
+    }
 }
 
 /**

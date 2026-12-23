@@ -1798,6 +1798,17 @@ public final class io/github/yuroyami/kiteffmpeg/MatroskaSkipType : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/MatroskaSkipType;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/MediaByteArraySink : io/github/yuroyami/kiteffmpeg/MediaByteSink {
+	public fun <init> ()V
+	public fun close ()V
+	public fun flush ()V
+	public fun getSeekable ()Z
+	public final fun getSize ()I
+	public fun seek (J)V
+	public final fun toByteArray ()[B
+	public fun write ([BII)V
+}
+
 public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteOpener {
 	public fun cancelOpen ()V
 	public abstract fun open (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
@@ -1810,6 +1821,7 @@ public final class io/github/yuroyami/kiteffmpeg/MediaByteOpener$DefaultImpls {
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteSink : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/MediaByteSink$Companion;
 	public abstract fun close ()V
 	public fun flush ()V
 	public abstract fun getSeekable ()Z
@@ -1817,11 +1829,15 @@ public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteSink : ja
 	public abstract fun write ([BII)V
 }
 
+public final class io/github/yuroyami/kiteffmpeg/MediaByteSink$Companion {
+}
+
 public final class io/github/yuroyami/kiteffmpeg/MediaByteSink$DefaultImpls {
 	public static fun flush (Lio/github/yuroyami/kiteffmpeg/MediaByteSink;)V
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteSource : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/MediaByteSource$Companion;
 	public fun cancelRead ()V
 	public fun getLocation ()Ljava/lang/String;
 	public abstract fun getSeekable ()Z
@@ -1831,10 +1847,19 @@ public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteSource : 
 	public fun takeTags ()Ljava/util/Map;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/MediaByteSource$Companion {
+	public final fun of ([B)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/MediaByteSource$DefaultImpls {
 	public static fun cancelRead (Lio/github/yuroyami/kiteffmpeg/MediaByteSource;)V
 	public static fun getLocation (Lio/github/yuroyami/kiteffmpeg/MediaByteSource;)Ljava/lang/String;
 	public static fun takeTags (Lio/github/yuroyami/kiteffmpeg/MediaByteSource;)Ljava/util/Map;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/MediaChannelsKt {
+	public static final fun of (Lio/github/yuroyami/kiteffmpeg/MediaByteSink$Companion;Ljava/nio/channels/FileChannel;)Lio/github/yuroyami/kiteffmpeg/MediaByteSink;
+	public static final fun of (Lio/github/yuroyami/kiteffmpeg/MediaByteSource$Companion;Ljava/nio/channels/FileChannel;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaInfo {
