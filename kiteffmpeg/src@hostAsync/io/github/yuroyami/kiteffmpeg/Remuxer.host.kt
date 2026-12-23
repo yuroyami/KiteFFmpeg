@@ -104,10 +104,7 @@ public actual object Remuxer {
         options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         onProgress: ((RemuxProgress) -> Unit)?,
-    ): Unit = remuxEnds(
-        input.end(OpenInterrupt()), output.end(), null, 0L, Long.MAX_VALUE,
-        options.metadata, onStreamLeftOut, options.dispatcher, onProgress,
-    )
+    ): Unit = remux(RemuxInput(input), output, options, onStreamLeftOut, onProgress)
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(
@@ -116,7 +113,15 @@ public actual object Remuxer {
         options: RemuxOptions,
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         onProgress: ((RemuxProgress) -> Unit)?,
-    ): Unit = TODO("declared, and not built yet")
+    ): Unit = when {
+        // A conversion is work of the call with several inputs. The rest copies one input as the path overload does.
+        input.subtitleCodec != null || input.subtitleCharacterSet != null ->
+            remux(listOf(input), output, options, onStreamLeftOut, onProgress)
+        else -> remuxEnds(
+            input.input.end(OpenInterrupt()), output.end(), input.streamIndices, input.startMicros, input.endMicros,
+            options.metadata, onStreamLeftOut, options.dispatcher, onProgress,
+        )
+    }
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun remux(

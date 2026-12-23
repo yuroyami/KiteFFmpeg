@@ -87,6 +87,10 @@ five desktop platforms, and [Platform support](docs/platforms.md#one-jar-per-pla
 your usual `dependencies { }` block. On Android the library needs `minSdk` 26 and sets no
 `compileSdk` floor, and on the JVM it needs Java 11 or later.
 
+The API is for Kotlin. Java code cannot call the main operations, because they are `suspend` functions and take
+value classes. A few lines of Kotlin in the same app can
+([Java and Swift callers](https://yuroyami.github.io/KiteFFmpeg/platforms/#java-and-swift-callers)).
+
 ### What else you need
 
 > [!IMPORTANT]

@@ -33,7 +33,17 @@ suspend fun remux(
 ): Unit
 ```
 
-Three more overloads exist. One adds `inputOptions`, the pre-open options for the input, and takes the same parameters otherwise. One replaces `input` and `output` with `input: () -> MediaByteSource` and `output: MediaByteSink`, names the container with `format`, and takes muxer options as `outputOptions`. The last one takes a `MediaInput` and a `MediaOutput`, which name any kind of input and output, as [below](#save-an-https-stream-as-a-file) shows.
+This is the short form, for two paths. The other form takes a `MediaInput` and a `MediaOutput`, which name any kind of input and output, as [below](#save-an-https-stream-as-a-file) shows. A `RemuxInput` in place of the `MediaInput` also says which streams and which part of it to copy, and `RemuxOptions` holds `metadata` and `dispatcher`:
+
+```kotlin
+Remuxer.remux(
+    RemuxInput("input.mp4", startMicros = 60_000_000, endMicros = 90_000_000),
+    MediaOutput.path("clip.mp4", options = mapOf("movflags" to "+faststart")),
+    RemuxOptions(metadata = mapOf("title" to "Clip")),
+)
+```
+
+The older overloads with `inputOptions` or with byte sources still work, and are deprecated.
 
 | Parameter | Purpose |
 |---|---|

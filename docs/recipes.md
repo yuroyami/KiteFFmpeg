@@ -485,7 +485,7 @@ the disk:
 
 ```kotlin
 val output = MediaByteArraySink()
-Remuxer.remux({ MediaByteSource.of(mkvBytes) }, output, format = "mp4")
+Remuxer.remux(MediaInput.bytes { MediaByteSource.of(mkvBytes) }, MediaOutput.bytes(output, "mp4"))
 val mp4Bytes: ByteArray = output.toByteArray()
 ```
 

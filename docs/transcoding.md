@@ -78,9 +78,25 @@ suspend fun transcode(
 )
 ```
 
-Another overload takes a `MediaInput` and a `MediaOutput` in place of the first two, with the options of
-each end inside them. An HLS stream over https, bytes in memory and a file that the user picked all work
-that way, as [Remuxing](remuxing.md#save-an-https-stream-as-a-file) shows.
+This is the short form, for two paths. The other form takes a `MediaInput`, a `MediaOutput` and one
+`TranscodeOptions`, whose properties have the names of the parameters:
+
+```kotlin
+val options = TranscodeOptions(
+    spec = VideoEncoderSpec(codec = CodecId.Mpeg4, maxSize = VideoSize(1280, 720)),
+    audioCopy = true,
+)
+for (clip in clips) {
+    Transcoder.transcode(MediaInput.path(clip), MediaOutput.path("$clip.small.mp4"), options)
+}
+```
+
+- `MediaInput` and `MediaOutput` hold the options of each end. An HLS stream over https, bytes in memory and a
+  file that the user picked all work that way, as [Remuxing](remuxing.md#save-an-https-stream-as-a-file) shows.
+- `videoFilter` and `audioFilter` are typed chains there. See [Filters](#filters).
+- `options.copy(startMicros = 5_000_000)` changes one setting and keeps the rest.
+- A setting that a later version adds is in `TranscodeOptions` alone.
+- The older overloads with `inputOptions` or with byte sources still work, and are deprecated.
 
 | Parameter | Default | What it does |
 |---|---|---|

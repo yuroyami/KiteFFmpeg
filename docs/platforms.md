@@ -17,7 +17,7 @@ that the page loads.
 | `tvosArm64`, `tvosSimulatorArm64` | FFmpeg inside the klib |
 | `macosArm64` | FFmpeg inside the klib. Kotlin 2.5.0 removed `macosX64`, so Intel Macs use the JVM. |
 | `linuxX64`, `linuxArm64`, `mingwX64` | FFmpeg inside the klib |
-| `jvm` | The API, for Java 11 or later. FFmpeg and the JNI library come in one jar per platform: macOS arm64, macOS x64, Linux x64, Linux arm64 and Windows x64 ([The JVM](#the-jvm)). |
+| `jvm` | The API, for Kotlin code on Java 11 or later ([not for Java source](#java-and-swift-callers)). FFmpeg and the JNI library come in one jar per platform: macOS arm64, macOS x64, Linux x64, Linux arm64 and Windows x64 ([The JVM](#the-jvm)). |
 | `wasmJs` | The API only. The page serves the FFmpeg module ([Getting started](getting-started.md#set-up-the-web)). |
 | `js` | A placeholder. It compiles, and every media call throws `FFmpegError.Unsupported`. |
 
@@ -413,6 +413,25 @@ On a virtual machine or a CI runner, `h264_videotoolbox` exists but has no hardw
 the option `allow_sw` to let it fall back to software, as
 [Troubleshooting](troubleshooting.md) shows.
 
+## Java and Swift callers
+
+The API is made for Kotlin. Java code cannot transcode, remux, encode, filter or save a thumbnail with it:
+
+- The one-call operations are `suspend` functions, which a Java caller would have to drive with a
+  `Continuation` of its own.
+- `CodecId`, `EncoderId`, `PixelFormat`, `SampleFormat` and the colour types are value classes. Kotlin gives
+  a function that takes one a name that Java source cannot write, and hides the constructors of
+  `VideoEncoderSpec` and `AudioEncoderSpec` from it. Kotlin's `@JvmExposeBoxed` is still experimental and
+  does not work on `suspend` functions, so the library does not use it.
+
+In a Java app, write the calls into the library in one Kotlin file, and give Java a function of plain types.
+
+Swift reaches the API through the Objective-C export of your own Kotlin framework. That export has no default
+arguments, so a Swift call writes every argument, and it shows a value class as an untyped object, so Swift accepts any
+value where a `CodecId` belongs. `TranscodeOptions` keeps the call itself at four arguments. A small Kotlin
+function in your shared code that builds the options gives Swift the defaults back. No Swift caller is built or
+tested here.
+
 ## https
 
 The builds carry no TLS, so FFmpeg cannot open an `https` address. Fetch the bytes with your own
@@ -434,19 +453,19 @@ val pfd = contentResolver.openFileDescriptor(uri, "r")!!
 val source = MediaSource.open("fd:", mapOf("fd" to pfd.fd.toString()))
 ```
 
-`Transcoder.transcode` and `Remuxer.remux` take the same pair through their `inputOptions`
-overloads:
+`Transcoder.transcode` and `Remuxer.remux` take the same pair in a `MediaInput`:
 
 <!-- not compiled: for Android only -->
 
 ```kotlin
-Transcoder.transcode("fd:", mapOf("fd" to pfd.fd.toString()), output = outputPath, spec = spec)
+val input = MediaInput.path("fd:", mapOf("fd" to pfd.fd.toString()))
+Transcoder.transcode(input, MediaOutput.path(outputPath), TranscodeOptions(spec = spec))
 ```
 
 ### Save into a file that the user picked
 
 `ACTION_CREATE_DOCUMENT` gives a `content://` address for the output too. A descriptor option does not
-reach an output, so write through `MediaByteSink.of(channel)`, and name the container with `format`,
+reach an output, so write through `MediaByteSink.of(channel)`, and name the container in the `MediaOutput`,
 because there is no file name to take it from:
 
 <!-- not compiled: for Android only -->
@@ -462,13 +481,14 @@ fun writer(uri: Uri): MediaByteSink {
     return MediaByteSink.of(ParcelFileDescriptor.AutoCloseOutputStream(descriptor).channel)
 }
 
-Transcoder.transcode({ reader(picked) }, writer(saved), format = "mp4", spec = spec)
+val input = MediaInput.bytes { reader(picked) }
+Transcoder.transcode(input, MediaOutput.bytes(writer(saved), "mp4"), TranscodeOptions(spec = spec))
 ```
 
 The transcode closes both, and with them the descriptors. The sink seeks, so this is a plain MP4 that
 every player takes. Some document providers give a pipe, which cannot seek. The transcode then fails
-with `FFmpegError.InvalidArgument`, and `outputOptions = mapOf("movflags" to "frag_keyframe+empty_moov")`
-writes a fragmented MP4 instead.
+with `FFmpegError.InvalidArgument`, and the options `mapOf("movflags" to "frag_keyframe+empty_moov")` of `MediaOutput.bytes`
+write a fragmented MP4 instead.
 
 ### How a descriptor is read
 

@@ -75,6 +75,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   becomes the `mov_text` of an MP4. `LeftOutStream.input` says which input a stream is of.
 - `Remuxer.join` copies clips one behind the other (#529). It places the sound of each clip by its samples, and
   fails with `FFmpegError.InputsDiffer`, which names what differs, when the clips do not fit into one stream.
+- `TranscodeOptions` holds every setting of a transcode in one value, and `RemuxOptions` those of a remux (#488):
+  `Transcoder.transcode(input, output, options, onProgress)`. The overload with two paths stays as the short
+  form. The ones with `inputOptions` and with byte sources are deprecated, and a later setting is in the
+  options alone. The README now says that the API is for Kotlin and not for Java source.
 - `Remuxer.remux` and `Transcoder.transcode` take a `MediaInput` and a `MediaOutput`, so they read whatever
   `MediaSource.open` opens (#493). `MediaInput.bytes` has the address, the MIME type, the pre-open options and
   the nested opener, so an HLS stream over https becomes an MP4 in one call. Bytes at one end and a path at the
