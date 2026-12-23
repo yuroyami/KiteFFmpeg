@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 6.11
+# abi-version 6.12
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -149,6 +149,7 @@ KC_API int ffkmp_frame_dovi_compose_prepare(kc_frame *src, kc_frame *dst);
 KC_API int ffkmp_frame_dovi_compose_rows(kc_frame *src, kc_frame *dst, int row_start, int row_end);
 KC_API int ffkmp_frame_dovi_metadata(kc_frame *f, int *out);
 KC_API int ffkmp_frame_dovi_rpu(kc_frame *f, int *out, int capacity);
+KC_API int ffkmp_frame_encode_image(const kc_frame *src, const kc_codec *codec, int max_width, int max_height, int quality, int square, int upright, kc_packet *out);
 KC_API int ffkmp_frame_fill_audio(kc_frame *f, const uint8_t *src, int src_size);
 KC_API int ffkmp_frame_fill_video(kc_frame *f, const uint8_t *src, int src_size);
 KC_API int ffkmp_frame_format(kc_frame *f);

@@ -379,6 +379,9 @@ command -v "$READER" >/dev/null 2>&1 || {
 # so an input that never seeks backward never touches it.
 # _strtoll joined 2026-11-09 with the HLS byte-range reader in src/helpers_format.c. It reads the
 # "offset" and "end_offset" options that hls.c passes to the nested opener as decimal text.
+# _ffkmp_frame_convert_display, _ffkmp_frame_dovi_compose_prepare and _ffkmp_frame_dovi_compose_rows
+# joined 2026-12-23 with src/helpers_image.c, which tone maps an HDR frame for a JPEG and composes a
+# Dolby Vision profile 5 one (#417). All three are defined in the same archive.
 # ___chkstk_darwin joined 2026-11-10. clang on Apple arm64 calls it to probe a stack frame larger
 # than one page. kc_ratio_fill in src/helpers_display.c holds an 8 KB table on its stack, and
 # kc_io_nested_skip_to in src/helpers_format.c a skip buffer. It is compiler output, not a source
@@ -390,6 +393,7 @@ command -v "$READER" >/dev/null 2>&1 || {
 ALLOWED_UNDEFINED="_memcpy _snprintf _strstr _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
+_ffkmp_frame_convert_display _ffkmp_frame_dovi_compose_prepare _ffkmp_frame_dovi_compose_rows
 _memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat"
 
 # The ELF archives draw a few more, all from libc and libm and none from a new call in the source.

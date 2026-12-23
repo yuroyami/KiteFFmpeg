@@ -244,6 +244,32 @@ JNIEXPORT jboolean JNICALL kj_frame_suits_encoder(JNIEnv *env, jclass cls, jlong
     return ffkmp_frame_suits_encoder(frame, context) ? JNI_TRUE : JNI_FALSE;
 }
 
+/* The bytes of the frame as one still picture (#481). Throws for every failure. */
+JNIEXPORT jbyteArray JNICALL kj_frame_encode_image(JNIEnv *env, jclass cls, jlong token, jlong codec_token, jint max_width,
+                                                   jint max_height, jint quality, jboolean square, jboolean upright)
+{
+    const kc_frame *frame = (const kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    const kc_codec *codec;
+    kc_packet *packet;
+    jbyteArray bytes = NULL;
+    int rc;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    codec = (const kc_codec *)kj_handle_get(env, codec_token, KJ_KIND_CODEC);
+    if (codec == NULL) return NULL;
+    packet = ffkmp_packet_alloc();
+    if (packet == NULL) {
+        kj_throw_ffmpeg(env, -12, "av_packet_alloc (image)");
+        return NULL;
+    }
+    rc = ffkmp_frame_encode_image(frame, codec, max_width, max_height, quality, square, upright, packet);
+    if (rc == KJ_PATCHWELCOME) kj_throw_conversion(env, frame, ffkmp_pix_fmt_from_name("rgb24"), NULL);
+    else if (rc < 0) kj_throw_ffmpeg(env, rc, "encoding an image");
+    else bytes = kj_bytes_new(env, ffkmp_packet_data(packet), ffkmp_packet_size(packet));
+    ffkmp_packet_free(packet);
+    return bytes;
+}
+
 JNIEXPORT jlong JNICALL kj_frame_duration(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

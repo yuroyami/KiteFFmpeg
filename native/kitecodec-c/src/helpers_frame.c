@@ -109,20 +109,10 @@ KC_API AVFrame* ffkmp_frame_convert_for_encoder(const AVFrame *src, const AVCode
 }
 
 KC_API int ffkmp_frame_suits_encoder(const AVFrame *frame, const AVCodecContext *enc) {
-    const AVPixFmtDescriptor *d;
     kc_sws_target target;
     if (!frame || !enc || frame->hw_frames_ctx) return 1;
     target = kc_encoder_target(enc);
-    if (frame->format < 0 || target.format < 0) return 1;
-    if (frame->format != target.format) return 0;
-    d = av_pix_fmt_desc_get((enum AVPixelFormat)frame->format);
-    if (!d || kc_desc_is_rgb(d)) return 1;
-    if (target.range != AVCOL_RANGE_UNSPECIFIED && !kc_pixfmt_is_jpeg(frame->format) &&
-        kc_source_full(frame, &target) != (target.range == AVCOL_RANGE_JPEG)) return 0;
-    if (kc_desc_is_grey(d)) return 1;
-    if (kc_space_differs(kc_source_space(frame, &target), target.space, frame->width, frame->height)) return 0;
-    return !kc_desc_is_subsampled(d) || target.chroma == AVCHROMA_LOC_UNSPECIFIED ||
-           frame->chroma_location == AVCHROMA_LOC_UNSPECIFIED || frame->chroma_location == target.chroma;
+    return frame->format < 0 || target.format < 0 || kc_frame_suits(frame, &target);
 }
 
 KC_API int ffkmp_frame_refused_matrix(const AVFrame *src, int dst_fmt, const AVCodecContext *enc, char *buf, int size) {

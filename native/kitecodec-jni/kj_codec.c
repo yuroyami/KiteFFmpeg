@@ -265,10 +265,6 @@ JNIEXPORT void JNICALL kj_codecctx_set_audio(JNIEnv *env,jclass cls,jlong token,
 {kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;if(c)ffkmp_codecctx_set_audio(c,rate,format,channels,bitrate);}
 JNIEXPORT jint JNICALL kj_codec_first_sample_format(JNIEnv *env,jclass cls,jlong token)
 {const kc_codec*c=(const kc_codec*)kj_handle_get(env,token,KJ_KIND_CODEC);(void)cls;return c?ffkmp_codec_first_sample_fmt(c):-1;}
-JNIEXPORT jint JNICALL kj_codec_first_pixel_format(JNIEnv *env,jclass cls,jlong token)
-{const kc_codec*c=(const kc_codec*)kj_handle_get(env,token,KJ_KIND_CODEC);(void)cls;return c?ffkmp_codec_first_pix_fmt(c):-1;}
-JNIEXPORT jboolean JNICALL kj_codec_supports_pixel_format(JNIEnv *env,jclass cls,jlong token,jint format)
-{const kc_codec*c=(const kc_codec*)kj_handle_get(env,token,KJ_KIND_CODEC);(void)cls;return(c&&ffkmp_codec_supports_pix_fmt(c,format))?JNI_TRUE:JNI_FALSE;}
 JNIEXPORT jint JNICALL kj_codecctx_frame_size(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;return c?ffkmp_codecctx_frame_size(c):0;}
 JNIEXPORT jint JNICALL kj_codecctx_sample_rate(JNIEnv *env,jclass cls,jlong token)
@@ -304,8 +300,6 @@ JNIEXPORT jint JNICALL kj_codecctx_add_mastering(JNIEnv *env, jclass cls, jlong 
     free(q);
     return rc;
 }
-JNIEXPORT void JNICALL kj_codecctx_full_range(JNIEnv *env,jclass cls,jlong token)
-{kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;if(c)ffkmp_codecctx_set_full_range(c);}
 JNIEXPORT jint JNICALL kj_codecctx_pixel_format(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;return c?ffkmp_codecctx_pix_fmt(c):-1;}
 JNIEXPORT jint JNICALL kj_codecctx_width(JNIEnv *env,jclass cls,jlong token)

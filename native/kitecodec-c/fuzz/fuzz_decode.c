@@ -203,6 +203,15 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
             }
             ffkmp_frame_free(composed);
         }
+        /* A thumbnail: scaled, turned by the matrix of the file, and given to an encoder. A build
+           without the encoder has nothing to run. */
+        const kc_codec *mjpeg = ffkmp_find_encoder_by_name("mjpeg");
+        kc_packet *image = ffkmp_packet_alloc();
+        if (mjpeg != NULL && image != NULL &&
+            ffkmp_frame_encode_image(frame, mjpeg, 64, 64, 50, 1, 1, image) == 0 && ffkmp_packet_size(image) <= 0) {
+            abort();
+        }
+        ffkmp_packet_free(image);
     }
     return total;
 }

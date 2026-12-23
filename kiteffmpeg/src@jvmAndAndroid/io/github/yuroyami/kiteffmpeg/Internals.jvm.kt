@@ -234,14 +234,11 @@ internal object Internals {
     private external fun nativeCodecCtxSetVideo(context: Long, width: Int, height: Int, format: Int, frn: Int, frd: Int, tbn: Int, tbd: Int, bitrate: Long, gop: Int)
     private external fun nativeCodecCtxSetAudio(context: Long, rate: Int, format: Int, channels: Int, bitrate: Long)
     private external fun nativeCodecFirstSampleFormat(codec: Long): Int
-    private external fun nativeCodecFirstPixelFormat(codec: Long): Int
-    private external fun nativeCodecSupportsPixelFormat(codec: Long, format: Int): Boolean
     private external fun nativeCodecCtxFrameSize(context: Long): Int
     private external fun nativeCodecCtxSampleRate(context: Long): Int
     private external fun nativeCodecCtxChannels(context: Long): Int
     private external fun nativeCodecCtxTimeBase(context: Long): Long
     private external fun nativeCodecCtxGlobalHeader(context: Long)
-    private external fun nativeCodecCtxFullRange(context: Long)
     private external fun nativeSubtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean): Long
     private external fun nativeSubtitleDecode(context: Long, packet: Long): Long
     private external fun nativeCaptionDecoderOpen(channel: Int, realTime: Boolean): Long
@@ -280,6 +277,9 @@ internal object Internals {
     private external fun nativeFrameConvert(token: Long, format: Int): Long
     private external fun nativeFrameConvertForEncoder(token: Long, context: Long): Long
     private external fun nativeFrameSuitsEncoder(token: Long, context: Long): Boolean
+    private external fun nativeFrameEncodeImage(
+        token: Long, codec: Long, maxWidth: Int, maxHeight: Int, quality: Int, square: Boolean, upright: Boolean,
+    ): ByteArray
     private external fun nativeFrameDuration(token: Long): Long
     private external fun nativeFrameSampleCount(token: Long): Int
     private external fun nativeFrameSampleRate(token: Long): Int
@@ -649,8 +649,6 @@ internal object Internals {
     internal fun codecCtxSetVideo(context: Long, width: Int, height: Int, format: Int, frameRate: Rational, timeBase: Rational, bitrate: Long, gop: Int) = checked { nativeCodecCtxSetVideo(context, width, height, format, frameRate.num, frameRate.den, timeBase.num, timeBase.den, bitrate, gop) }
     internal fun codecCtxSetAudio(context: Long, rate: Int, format: Int, channels: Int, bitrate: Long) = checked { nativeCodecCtxSetAudio(context, rate, format, channels, bitrate) }
     internal fun codecFirstSampleFormat(codec: Long) = checked { nativeCodecFirstSampleFormat(codec) }
-    internal fun codecFirstPixelFormat(codec: Long) = checked { nativeCodecFirstPixelFormat(codec) }
-    internal fun codecSupportsPixelFormat(codec: Long, format: Int) = checked { nativeCodecSupportsPixelFormat(codec, format) }
     internal fun codecCtxFrameSize(context: Long) = checked { nativeCodecCtxFrameSize(context) }
     internal fun codecCtxSampleRate(context: Long) = checked { nativeCodecCtxSampleRate(context) }
     internal fun codecCtxChannels(context: Long) = checked { nativeCodecCtxChannels(context) }
@@ -680,7 +678,6 @@ internal object Internals {
     internal fun codecCtxAddMastering(context: Long, values: IntArray, flags: Int) = checked { nativeCodecCtxAddMastering(context, values, flags) }
     internal fun codecCtxAddLight(context: Long, maxCll: Int, maxFall: Int) = checked { nativeCodecCtxAddLight(context, maxCll, maxFall) }
     internal fun codecCtxGlobalHeader(context: Long) = checked { nativeCodecCtxGlobalHeader(context) }
-    internal fun codecCtxFullRange(context: Long) = checked { nativeCodecCtxFullRange(context) }
     internal fun codecCtxPixelFormat(context: Long) = checked { nativeCodecCtxPixelFormat(context) }
     internal fun codecCtxWidth(context: Long) = checked { nativeCodecCtxWidth(context) }
     internal fun codecCtxHeight(context: Long) = checked { nativeCodecCtxHeight(context) }
@@ -702,6 +699,9 @@ internal object Internals {
     internal fun frameConvertForEncoder(token: Long, context: Long) =
         token("frame conversion") { nativeFrameConvertForEncoder(token, context) }
     internal fun frameSuitsEncoder(token: Long, context: Long) = checked { nativeFrameSuitsEncoder(token, context) }
+    internal fun frameEncodeImage(
+        token: Long, codec: Long, maxWidth: Int, maxHeight: Int, quality: Int, square: Boolean, upright: Boolean,
+    ) = checked { nativeFrameEncodeImage(token, codec, maxWidth, maxHeight, quality, square, upright) }
     internal fun frameDuration(token: Long) = checked { nativeFrameDuration(token) }
     internal fun frameSampleCount(token: Long) = checked { nativeFrameSampleCount(token) }
     internal fun frameSampleRate(token: Long) = checked { nativeFrameSampleRate(token) }

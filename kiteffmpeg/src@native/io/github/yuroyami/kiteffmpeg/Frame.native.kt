@@ -1,36 +1,38 @@
 package io.github.yuroyami.kiteffmpeg
 
-import ffmpeg.ffkmp_frame_content_light
-import ffmpeg.ffkmp_frame_mastering_display
-import ffmpeg.ffkmp_codec_first_pix_fmt
-import ffmpeg.ffkmp_codec_supports_pix_fmt
-import ffmpeg.ffkmp_codecctx_alloc
-import ffmpeg.ffkmp_codecctx_free
-import ffmpeg.ffkmp_codecctx_open
-import ffmpeg.ffkmp_codecctx_receive_packet
-import ffmpeg.ffkmp_codecctx_send_frame
-import ffmpeg.ffkmp_codecctx_set_full_range
-import ffmpeg.ffkmp_codecctx_set_video
 import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_frame_a53_cc
+import ffmpeg.ffkmp_frame_alloc
+import ffmpeg.ffkmp_frame_ch_layout_mask
+import ffmpeg.ffkmp_frame_channels
+import ffmpeg.ffkmp_frame_chroma_location
+import ffmpeg.ffkmp_frame_clone
+import ffmpeg.ffkmp_frame_color_primaries
+import ffmpeg.ffkmp_frame_color_range
+import ffmpeg.ffkmp_frame_color_trc
+import ffmpeg.ffkmp_frame_colorspace
+import ffmpeg.ffkmp_frame_content_light
+import ffmpeg.ffkmp_frame_copy_to_buffer
 import ffmpeg.ffkmp_frame_dovi_compose_prepare
 import ffmpeg.ffkmp_frame_dovi_compose_rows
 import ffmpeg.ffkmp_frame_dovi_metadata
 import ffmpeg.ffkmp_frame_dovi_rpu
-import ffmpeg.ffkmp_frame_alloc
-import ffmpeg.ffkmp_frame_channels
-import ffmpeg.ffkmp_frame_clone
-import ffmpeg.ffkmp_frame_convert_pixfmt
-import ffmpeg.ffkmp_frame_copy_to_buffer
+import ffmpeg.ffkmp_frame_duration
+import ffmpeg.ffkmp_frame_encode_image
 import ffmpeg.ffkmp_frame_fill_audio
 import ffmpeg.ffkmp_frame_fill_video
 import ffmpeg.ffkmp_frame_format
 import ffmpeg.ffkmp_frame_free
 import ffmpeg.ffkmp_frame_get_buffer
 import ffmpeg.ffkmp_frame_height
-import ffmpeg.ffkmp_frame_width
+import ffmpeg.ffkmp_frame_hw_download
+import ffmpeg.ffkmp_frame_is_hardware
+import ffmpeg.ffkmp_frame_is_keyframe
+import ffmpeg.ffkmp_frame_mastering_display
 import ffmpeg.ffkmp_frame_nb_samples
 import ffmpeg.ffkmp_frame_pts
+import ffmpeg.ffkmp_frame_refused_matrix
+import ffmpeg.ffkmp_frame_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_sample_rate
 import ffmpeg.ffkmp_frame_set_ch_layout_default
 import ffmpeg.ffkmp_frame_set_format
@@ -39,28 +41,17 @@ import ffmpeg.ffkmp_frame_set_nb_samples
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_set_sample_rate
 import ffmpeg.ffkmp_frame_set_width
-import ffmpeg.ffkmp_frame_refused_matrix
 import ffmpeg.ffkmp_frame_unref
+import ffmpeg.ffkmp_frame_width
 import ffmpeg.ffkmp_image_get_buffer_size
 import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_data
 import ffmpeg.ffkmp_packet_free
 import ffmpeg.ffkmp_packet_size
-import ffmpeg.ffkmp_packet_unref
+import ffmpeg.ffkmp_pix_fmt_from_name
 import ffmpeg.ffkmp_rescale_q
 import ffmpeg.ffkmp_samples_copy_to_buffer
 import ffmpeg.ffkmp_samples_get_buffer_size
-import ffmpeg.ffkmp_frame_ch_layout_mask
-import ffmpeg.ffkmp_frame_chroma_location
-import ffmpeg.ffkmp_frame_color_primaries
-import ffmpeg.ffkmp_frame_color_range
-import ffmpeg.ffkmp_frame_color_trc
-import ffmpeg.ffkmp_frame_colorspace
-import ffmpeg.ffkmp_frame_duration
-import ffmpeg.ffkmp_frame_hw_download
-import ffmpeg.ffkmp_frame_is_hardware
-import ffmpeg.ffkmp_frame_is_keyframe
-import ffmpeg.ffkmp_frame_sample_aspect_ratio
 import ffmpeg.kc_codec_ctx
 import ffmpeg.kc_frame
 import kotlinx.cinterop.ByteVar
@@ -331,96 +322,26 @@ public actual class Frame internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun encodeImage(codec: CodecId): ByteArray = withNative {
-        if (streamType != MediaType.Video) {
-            throw FFmpegException(FFmpegError.Internal("encodeImage works on video frames, this is a $streamType frame"))
-        }
-        val width = ffkmp_frame_width(nativeFrame)
-        val height = ffkmp_frame_height(nativeFrame)
-        val format = ffkmp_frame_format(nativeFrame)
-        if (width <= 0 || height <= 0 || format < 0) {
-            throw FFmpegException(FFmpegError.Internal("Frame carries no image data"))
-        }
-        val encoder = ffkmp_find_encoder_by_name(codecLookups.encoderFor(codec, null))
-            ?: throw FFmpegException(FFmpegError.EncoderNotFound(0, "This build has no encoder for '${codec.name}'"))
+    public actual fun encodeImage(codec: CodecId): ByteArray = encodeImage(codec, ImageJob.AsItIs)
 
-        // Image codecs are picky about input pixel format (png: rgb*, mjpeg: yuvj*), so
-        // convert when the frame's own format isn't accepted.
-        val fullRange = imageConversionFor(codec, format, ffkmp_frame_color_range(nativeFrame))
-        val needsConvert = fullRange != null || ffkmp_codec_supports_pix_fmt(encoder, format) == 0
-        val sendFrame: CPointer<kc_frame>
-        var converted: CPointer<kc_frame>? = null
-        if (needsConvert) {
-            val targetFmt = fullRange ?: ffkmp_codec_first_pix_fmt(encoder)
-            if (targetFmt < 0) throw FFmpegException(FFmpegError.Internal("Encoder '${codec.name}' advertises no pixel formats"))
-            converted = ffkmp_frame_convert_pixfmt(nativeFrame, targetFmt)
-                ?: throw conversionFailure(nativeFrame, targetFmt, null)
-            sendFrame = converted
-        } else {
-            sendFrame = nativeFrame
-        }
-
+    private fun encodeImage(codec: CodecId, job: ImageJob): ByteArray = withNative {
+        requireImageFrame(streamType, ffkmp_frame_width(nativeFrame), ffkmp_frame_height(nativeFrame), ffkmp_frame_format(nativeFrame))
+        val encoder = ffkmp_find_encoder_by_name(codecLookups.encoderFor(codec, null)) ?: throw noImageEncoder(codec)
+        val packet = ffkmp_packet_alloc()
+            ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL"))
         try {
-            val ctx = ffkmp_codecctx_alloc(encoder)
-                ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "avcodec_alloc_context3 returned NULL"))
-            try {
-                ffkmp_codecctx_set_video(
-                    ctx, width, height,
-                    ffkmp_frame_format(sendFrame),
-                    25, 1, 1, 25,  // dummy frame rate / time base, single image, irrelevant
-                    8_000_000, 1,  // bitrate steers mjpeg quality; png ignores it
-                )
-                ffkmp_codecctx_set_full_range(ctx)  // mjpeg refuses limited-range yuv since FFmpeg 7
-                check0(ffkmp_codecctx_open(ctx, encoder), "avcodec_open2 (image encoder)")
-                val packet = ffkmp_packet_alloc()
-                    ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL"))
-                // A single image needs pts 0, but when no conversion happened sendFrame IS the
-                // caller's frame, and stamping it would silently destroy the timestamp of a frame
-                // the caller may still want to encode into a video. Restore it below.
-                val originalPts = ffkmp_frame_pts(sendFrame)
-                try {
-                    ffkmp_frame_set_pts(sendFrame, 0)
-                    val eagain = FFErrors.EAGAIN
-                    val eof = FFErrors.EOF
-                    var bytes: ByteArray? = null
-                    // EAGAIN-correct send/drain, same shape as the codec loops elsewhere.
-                    // Image codecs emit one packet, but nothing in the API guarantees it.
-                    fun drainAll() {
-                        while (true) {
-                            val rc = ffkmp_codecctx_receive_packet(ctx, packet)
-                            if (rc == eagain || rc == eof) return
-                            check0(rc, "avcodec_receive_packet (image)")
-                            if (bytes == null) {
-                                val size = ffkmp_packet_size(packet)
-                                bytes = ffkmp_packet_data(packet)?.toByteArray(size)
-                            }
-                            ffkmp_packet_unref(packet)
-                        }
-                    }
-                    while (true) {
-                        val rc = ffkmp_codecctx_send_frame(ctx, sendFrame)
-                        if (rc == 0) break
-                        if (rc == eagain) { drainAll(); continue }
-                        check0(rc, "avcodec_send_frame (image)")
-                    }
-                    while (true) {
-                        val rc = ffkmp_codecctx_send_frame(ctx, null)
-                        if (rc == 0 || rc == eof) break
-                        if (rc == eagain) { drainAll(); continue }
-                        check0(rc, "avcodec_send_frame (image flush)")
-                    }
-                    drainAll()
-                    return@withNative bytes
-                        ?: throw FFmpegException(FFmpegError.Internal("Image encoder produced no packet"))
-                } finally {
-                    ffkmp_frame_set_pts(sendFrame, originalPts)
-                    ffkmp_packet_free(packet)
-                }
-            } finally {
-                ffkmp_codecctx_free(ctx)
+            val rc = ffkmp_frame_encode_image(
+                nativeFrame, encoder, job.maxWidth, job.maxHeight, job.quality,
+                if (job.square) 1 else 0, if (job.upright) 1 else 0, packet,
+            )
+            if (rc == FFmpegError.AVERROR_PATCHWELCOME) {
+                throw conversionFailure(nativeFrame, ffkmp_pix_fmt_from_name("rgb24"), null)
             }
+            check0(rc, "encoding an image")
+            ffkmp_packet_data(packet)?.toByteArray(ffkmp_packet_size(packet))
+                ?: throw FFmpegException(FFmpegError.Internal("Image encoder produced no packet"))
         } finally {
-            converted?.let { ffkmp_frame_free(it) }
+            ffkmp_packet_free(packet)
         }
     }
 

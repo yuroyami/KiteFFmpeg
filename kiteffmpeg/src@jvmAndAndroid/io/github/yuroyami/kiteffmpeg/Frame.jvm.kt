@@ -174,101 +174,15 @@ public actual class Frame internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun encodeImage(codec: CodecId): ByteArray = locked { source ->
-        encodeImageLocked(source, codec)
-    }
+    public actual fun encodeImage(codec: CodecId): ByteArray = encodeImage(codec, ImageJob.AsItIs)
 
-    private fun encodeImageLocked(source: Long, codec: CodecId): ByteArray {
-        if (streamType != MediaType.Video) {
-            throw FFmpegException(
-                FFmpegError.Internal("encodeImage works on video frames, this is a $streamType frame"),
-            )
-        }
-        val width = Internals.frameWidth(source)
-        val height = Internals.frameHeight(source)
-        val format = Internals.frameFormat(source)
-        if (width <= 0 || height <= 0 || format < 0) {
-            throw FFmpegException(FFmpegError.Internal("Frame carries no image data"))
-        }
-
+    private fun encodeImage(codec: CodecId, job: ImageJob): ByteArray = locked { source ->
+        requireImageFrame(streamType, Internals.frameWidth(source), Internals.frameHeight(source), Internals.frameFormat(source))
         val encoder = Internals.findEncoderByName(codecLookups.encoderFor(codec, null))
-        if (encoder == 0L) {
-            throw FFmpegException(FFmpegError.EncoderNotFound(0, "This build has no encoder for '${codec.name}'"))
-        }
-        var converted = 0L
+        if (encoder == 0L) throw noImageEncoder(codec)
         try {
-            val fullRange = imageConversionFor(codec, format, Internals.frameColorRange(source))
-            val sendFrame = if (fullRange != null || !Internals.codecSupportsPixelFormat(encoder, format)) {
-                val target = fullRange ?: Internals.codecFirstPixelFormat(encoder)
-                if (target < 0) {
-                    throw FFmpegException(
-                        FFmpegError.Internal("Encoder '${codec.name}' advertises no pixel formats"),
-                    )
-                }
-                Internals.frameConvert(source, target).also { converted = it }
-            } else source
-
-            val context = Internals.codecCtxAlloc(encoder)
-            try {
-                Internals.codecCtxSetVideo(
-                    context = context,
-                    width = width,
-                    height = height,
-                    format = Internals.frameFormat(sendFrame),
-                    frameRate = Rational(25, 1),
-                    timeBase = Rational(1, 25),
-                    bitrate = 8_000_000,
-                    gop = 1,
-                )
-                Internals.codecCtxFullRange(context)
-                check0(Internals.codecCtxOpen(context, encoder), "avcodec_open2 (image encoder)")
-                val packet = Internals.packetAlloc()
-                try {
-                    val originalPts = Internals.framePts(sendFrame)
-                    try {
-                        Internals.frameSetPts(sendFrame, 0L)
-                        var bytes: ByteArray? = null
-                        fun drainAll() {
-                            while (true) {
-                                val rc = Internals.codecCtxReceivePacket(context, packet)
-                                if (rc == Internals.errorEagain || rc == Internals.errorEof) return
-                                check0(rc, "avcodec_receive_packet (image)")
-                                if (bytes == null) bytes = Internals.packetBytes(packet)
-                                Internals.packetUnref(packet)
-                            }
-                        }
-                        while (true) {
-                            val rc = Internals.codecCtxSendFrame(context, sendFrame)
-                            if (rc == 0) break
-                            if (rc == Internals.errorEagain) {
-                                drainAll()
-                                continue
-                            }
-                            check0(rc, "avcodec_send_frame (image)")
-                        }
-                        while (true) {
-                            val rc = Internals.codecCtxSendFrame(context, 0L)
-                            if (rc == 0 || rc == Internals.errorEof) break
-                            if (rc == Internals.errorEagain) {
-                                drainAll()
-                                continue
-                            }
-                            check0(rc, "avcodec_send_frame (image flush)")
-                        }
-                        drainAll()
-                        return bytes
-                            ?: throw FFmpegException(FFmpegError.Internal("Image encoder produced no packet"))
-                    } finally {
-                        Internals.frameSetPts(sendFrame, originalPts)
-                    }
-                } finally {
-                    Internals.packetFree(packet)
-                }
-            } finally {
-                Internals.codecCtxFree(context)
-            }
+            Internals.frameEncodeImage(source, encoder, job.maxWidth, job.maxHeight, job.quality, job.square, job.upright)
         } finally {
-            if (converted != 0L) Internals.frameFree(converted)
             Internals.codecRelease(encoder)
         }
     }

@@ -1,4 +1,4 @@
-/* The swscale step of the FFmpeg helper layer, which two units share without a symbol between them.
+/* The swscale step of the FFmpeg helper layer, which three units share without a symbol between them.
  *
  * ffkmp_frame_convert_pixfmt in helpers_frame.c converts exactly, and ffkmp_frame_convert_display in
  * helpers_display.c converts fast (#164). Both need the same steps around swscale: the format gates,
@@ -234,6 +234,20 @@ static enum AVColorSpace kc_refused_space(const AVFrame *src, const kc_sws_targe
     if (from_yuv && !kc_space_has_table(space) && space != AVCOL_SPC_YCGCO) return space;
     if (to_yuv && !kc_space_has_table(dst_space)) return dst_space;
     return AVCOL_SPC_UNSPECIFIED;
+}
+
+/* Whether a frame has the target's format already, and no matrix, range or chroma position that
+   differs from one the target names. Its size is not compared. */
+static inline int kc_frame_suits(const AVFrame *frame, const kc_sws_target *target) {
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)frame->format);
+    if (frame->format != target->format) return 0;
+    if (!d || kc_desc_is_rgb(d)) return 1;
+    if (target->range != AVCOL_RANGE_UNSPECIFIED && !kc_pixfmt_is_jpeg(frame->format) &&
+        kc_source_full(frame, target) != (target->range == AVCOL_RANGE_JPEG)) return 0;
+    if (kc_desc_is_grey(d)) return 1;
+    if (kc_space_differs(kc_source_space(frame, target), target->space, frame->width, frame->height)) return 0;
+    return !kc_desc_is_subsampled(d) || target->chroma == AVCHROMA_LOC_UNSPECIFIED ||
+           frame->chroma_location == AVCHROMA_LOC_UNSPECIFIED || frame->chroma_location == target->chroma;
 }
 
 /* Builds the context of a key, in the order libswscale/graph.c takes. swscale chooses its code
@@ -561,11 +575,24 @@ static AVFrame *kc_sws_run(const AVFrame *src, const kc_sws_target *target) {
         av_frame_free(&rgb);
         return dst;
     }
+    /* swscale's writer of packed 16-bit RGB drops the sign of a chroma value that it interpolates
+       between two rows, so the red of a 10-bit 4:2:0 picture got a third of full blue. Its planar
+       writer is right, and the way from planar to packed only moves samples. */
+    if (kc_desc_is_rgb(to) && !(to->flags & AV_PIX_FMT_FLAG_PLANAR) && to->comp[0].depth == 16 &&
+        !kc_desc_is_rgb(av_pix_fmt_desc_get((enum AVPixelFormat)src->format))) {
+        kc_sws_target planes = *target;
+        AVFrame *wide, *dst;
+        planes.format = to->flags & AV_PIX_FMT_FLAG_ALPHA ? AV_PIX_FMT_GBRAP16 : AV_PIX_FMT_GBRP16;
+        wide = kc_sws_step(src, &planes);
+        dst = wide ? kc_sws_step(wide, target) : NULL;
+        av_frame_free(&wide);
+        return dst;
+    }
     return kc_sws_step(src, target);
 }
 
 /* kc_sws_run into a format alone, with KC_SWS_EXACT or KC_SWS_FAST. */
-static AVFrame *kc_sws_convert(const AVFrame *src, int dst_fmt, int flags) {
+static inline AVFrame *kc_sws_convert(const AVFrame *src, int dst_fmt, int flags) {
     kc_sws_target target = { dst_fmt, 0, 0, flags, AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_UNSPECIFIED,
                              AVCHROMA_LOC_UNSPECIFIED, AVCHROMA_LOC_CENTER, 0 };
     return kc_sws_run(src, &target);

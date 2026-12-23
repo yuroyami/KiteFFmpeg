@@ -239,6 +239,30 @@ KC_API int ffkmp_frame_refused_matrix(const kc_frame *src, int dst_fmt, const kc
  * here is drawn with the matrix that the picture's size suggests, and not refused.
  */
 KC_API kc_frame* ffkmp_frame_convert_display(const kc_frame *src, int dst_fmt);
+
+/* Ownership. Encodes src as one still picture with the encoder codec, and gives out, a packet that
+ * the caller owns, the bytes of the file; whatever out held is dropped first. src keeps everything,
+ * its time included. Returns 0 or a negative AVERROR, with out empty.
+ *
+ * The picture shows what the frame shows. A JPEG is BT.601 in full range with centred chroma, as JFIF
+ * defines it (#371), and has no field for HDR, so a PQ or HLG frame is tone mapped for it as
+ * ffkmp_frame_convert_display does (#417). Every other encoder gets the format of its list that loses
+ * the least, alpha and depth included (#379), in full range. A Dolby Vision profile 5 frame is
+ * composed first.
+ *
+ * max_width and max_height, 0 for no limit, make the picture smaller to fit, never larger, and are
+ * read after it is turned. quality runs from 1 to 100 and sets a fixed quantiser for JPEG; other
+ * encoders ignore it. 0 asks for 8 Mbit/s at 25 pictures a second instead, which is what callers got
+ * before there was a choice. square, when not 0, scales the width by the sample aspect ratio, so that
+ * the pixels are square; a ratio beyond 16 is left alone. upright, when not 0, mirrors and turns the picture by its
+ * display matrix, to the nearest quarter, and drops the matrix; otherwise a PNG keeps it as an EXIF orientation (#481).
+ *
+ * EINVAL: a NULL, a codec that encodes no video, a hardware frame, a frame without a picture, or a
+ * number out of range. AVERROR_PATCHWELCOME: a colour matrix that nothing here converts, which
+ * ffkmp_frame_refused_matrix names.
+ */
+KC_API int ffkmp_frame_encode_image(const kc_frame *src, const kc_codec *codec, int max_width, int max_height,
+                                    int quality, int square, int upright, kc_packet *out);
 KC_API int ffkmp_image_get_buffer_size(int fmt, int w, int h, int align);
 KC_API int ffkmp_frame_copy_to_buffer(kc_frame *f, uint8_t *dst, int dst_size);
 KC_API int ffkmp_samples_get_buffer_size(kc_frame *f);

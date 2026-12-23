@@ -1023,6 +1023,42 @@ static void case_a_matrix_without_a_conversion_is_named(void)
     avcodec_free_context(&enc);
 }
 
+/* Packed and planar 16-bit RGB of one picture are the same, at saturated colours too (#379). swscale's
+ * own packed writer gave the blue of this red picture a third of its full value. */
+static void case_sixteen_bit_rgb(void)
+{
+    static const int formats[] = { AV_PIX_FMT_RGB48LE, AV_PIX_FMT_BGR48LE, AV_PIX_FMT_RGBA64LE, AV_PIX_FMT_BGRA64LE };
+    static const int colours[][3] = { { 295, 386, 960 }, { 295, 960, 386 }, { 700, 300, 300 }, { 940, 512, 512 } };
+    static const int sources[] = { AV_PIX_FMT_YUV420P10LE, AV_PIX_FMT_YUVA420P10LE };
+    size_t i, k, s;
+    int c, x, y;
+    for (i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+        kc_case("%s has the samples of planar 16-bit RGB", av_get_pix_fmt_name((enum AVPixelFormat)formats[i]));
+        for (s = 0; s < 2; s++) for (k = 0; k < sizeof(colours) / sizeof(colours[0]); k++) {
+            const int values[4] = { colours[k][0], colours[k][1], colours[k][2], 600 };
+            AVFrame *src, *packed, *planar;
+            flat_values = values;
+            src = frame_of(sources[s], 32, 24, flat_value);
+            KC_NOT_NULL(src);
+            src->colorspace = AVCOL_SPC_BT2020_NCL;
+            src->color_range = AVCOL_RANGE_MPEG;
+            packed = ffkmp_frame_convert_pixfmt(src, formats[i]);
+            planar = ffkmp_frame_convert_pixfmt(src, AV_PIX_FMT_GBRAP16LE);
+            KC_NOT_NULL(packed);
+            KC_NOT_NULL(planar);
+            for (c = 0; c < av_pix_fmt_desc_get((enum AVPixelFormat)formats[i])->nb_components; c++)
+                for (y = 0; y < 24; y++)
+                    for (x = 0; x < 32; x++)
+                        KC_CHECKF(abs(read_sample(packed, c, x, y) - read_sample(planar, c, x, y)) <= 1,
+                                  "component %d at %d, %d is %d packed and %d planar", c, x, y,
+                                  read_sample(packed, c, x, y), read_sample(planar, c, x, y));
+            ffkmp_frame_free(planar);
+            ffkmp_frame_free(packed);
+            ffkmp_frame_free(src);
+        }
+    }
+}
+
 /* Which frames an encoder takes as they are (#383). */
 static void case_a_frame_suits_an_encoder(void)
 {
@@ -1402,6 +1438,7 @@ int main(int argc, char **argv)
     case_ycgco_is_exact();
     case_a_matrix_without_a_conversion_is_named();
     case_hdr_without_a_matrix();
+    case_sixteen_bit_rgb();
     case_a_frame_suits_an_encoder();
     case_allocation_baseline();
     case_guard_paths();

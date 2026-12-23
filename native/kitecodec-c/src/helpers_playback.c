@@ -1,6 +1,7 @@
 /* The playback part of the FFmpeg helper layer: the calls a player needs beyond decoding. */
 
 #include "kitecodec_helpers.h"
+#include "kc_display.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
@@ -97,34 +98,17 @@ static const int32_t *display_matrix(AVStream *s) {
     return (const int32_t *)sd->data;
 }
 
-/* A negative determinant of the matrix's 2x2 part is a reflection. Exact in 64 bits. */
-static int display_mirrors(const int32_t *m) {
-    return (int64_t)m[0] * m[4] - (int64_t)m[1] * m[3] < 0;
-}
-
-/* Rotation, in degrees, from the display matrix a phone writes into its recordings. Without this
-   every video shot in portrait plays on its side. av_display_rotation_get returns the angle the
-   image must be rotated by counter-clockwise, as a double; the sign is flipped here so the result
-   is the clockwise rotation a renderer should apply.
-   A mirrored matrix is read as a left-right mirror first and this turn after it, the order FFmpeg's
-   own autorotate arrives at: the angle of the first column is then half a turn from the turn that
-   follows the mirror. A pure left-right mirror therefore reads as 0, not as a half turn. */
+/* The clockwise rotation a renderer should apply; kc_display.h says how the matrix is read. */
 KC_API int ffkmp_stream_rotation_degrees(AVStream *s) {
     const int32_t *m = display_matrix(s);
-    if (!m) return 0;
-    double theta = -av_display_rotation_get(m);
-    if (display_mirrors(m)) theta += 180.0;
-    int deg = (int)(theta < 0 ? theta - 0.5 : theta + 0.5);
-    deg %= 360;
-    if (deg < 0) deg += 360;
-    return deg;
+    return m ? kc_display_degrees(m) : 0;
 }
 
 /* 1 when the display matrix also mirrors the picture, 0 otherwise. See the rotation above for the
    order a renderer applies the two in. */
 KC_API int ffkmp_stream_mirrored(AVStream *s) {
     const int32_t *m = display_matrix(s);
-    return m ? display_mirrors(m) : 0;
+    return m ? kc_display_mirrors(m) : 0;
 }
 
 /* AV_PKT_DATA_FRAME_CROPPING, four little-endian 32-bit counts: top, bottom, left, right. FFmpeg

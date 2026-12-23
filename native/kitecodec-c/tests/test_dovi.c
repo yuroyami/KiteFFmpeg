@@ -9,6 +9,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/buffer.h>
@@ -765,6 +766,35 @@ static void case_matches_reference(enum AVPixelFormat format, const char *name, 
     av_frame_free(&dst);
 }
 
+/* A JPEG of a profile 5 frame is the JPEG of the composed frame, tone mapped (#417). */
+static void case_image_is_composed(void)
+{
+    const AVCodec *mjpeg = avcodec_find_encoder(AV_CODEC_ID_MJPEG);
+    AVFrame *src = base_layer(AV_PIX_FMT_YUV420P10LE, 64, 48, 0), *composed = av_frame_alloc();
+    AVPacket *of_src = av_packet_alloc(), *of_composed = av_packet_alloc();
+    kc_case("an image of a profile 5 frame is made from the composed picture");
+    KC_NOT_NULL(mjpeg);
+    KC_NOT_NULL(composed);
+    KC_NOT_NULL(of_src);
+    KC_NOT_NULL(of_composed);
+    KC_EQ_INT(ffkmp_frame_dovi_compose_prepare(src, composed), 1);
+    KC_EQ_INT(ffkmp_frame_dovi_compose_rows(src, composed, 0, 48), 0);
+    KC_EQ_INT(ffkmp_frame_encode_image(src, mjpeg, 0, 0, 90, 0, 0, of_src), 0);
+    KC_EQ_INT(ffkmp_frame_encode_image(composed, mjpeg, 0, 0, 90, 0, 0, of_composed), 0);
+    KC_EQ_INT(of_src->size, of_composed->size);
+    KC_EQ_MEM(of_src->data, of_composed->data, (size_t)of_src->size);
+    KC_NOT_NULL(av_frame_get_side_data(src, AV_FRAME_DATA_DOVI_METADATA));
+
+    kc_case("an image of another profile is made from the base layer");
+    av_dovi_get_header((const AVDOVIMetadata *)av_frame_get_side_data(src, AV_FRAME_DATA_DOVI_METADATA)->data)->vdr_rpu_profile = 1;
+    KC_EQ_INT(ffkmp_frame_encode_image(src, mjpeg, 0, 0, 90, 0, 0, of_src), 0);
+    KC_CHECK(of_src->size != of_composed->size || memcmp(of_src->data, of_composed->data, (size_t)of_src->size) != 0);
+    av_packet_free(&of_src);
+    av_packet_free(&of_composed);
+    av_frame_free(&composed);
+    av_frame_free(&src);
+}
+
 static void case_bands(void)
 {
     AVFrame *src = base_layer(AV_PIX_FMT_YUV420P10LE, 21, 15, 0), *whole = compose_whole(src), *banded = av_frame_alloc();
@@ -852,6 +882,7 @@ int main(void)
     case_matches_reference(AV_PIX_FMT_P010LE, "p010le", 0, AVCHROMA_LOC_TOPLEFT);
     case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 1, AVCHROMA_LOC_TOPLEFT);
     case_matches_reference(AV_PIX_FMT_YUV420P10LE, "yuv420p10le", 0, AVCHROMA_LOC_BOTTOMLEFT);
+    case_image_is_composed();
     case_bands();
     case_threaded_bands();
 

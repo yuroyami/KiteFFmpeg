@@ -154,9 +154,14 @@ public expect class Frame : AutoCloseable {
 
     /**
      * Encode this (video) frame as a standalone compressed image: MJPEG (`.jpg`) by default,
-     * or [CodecId.Png]. This converts the pixel format automatically when the image codec does
-     * not accept the frame's own (e.g. yuv420p → rgb24 for PNG). It leaves this frame untouched,
-     * timestamp included, so a frame can be thumbnailed and still encoded into a video.
+     * or [CodecId.Png]. It leaves this frame untouched, timestamp included, so a frame can be
+     * thumbnailed and still encoded into a video.
+     *
+     * The image shows what the frame shows, in the size and the orientation of the frame. A JPEG has
+     * no field for a colour matrix or for HDR, so its samples are BT.601 in full range, and a PQ or
+     * HLG frame is tone mapped to SDR. A PNG keeps transparency, and more than 8 bits as 16, which
+     * makes the file of a 10-bit frame about twice as large; it states an HDR transfer in a `cICP`
+     * chunk, which not every viewer reads. A Dolby Vision profile 5 frame is composed first.
      *
      * @throws FFmpegException on audio frames, frames without image data, or encode failure
      */

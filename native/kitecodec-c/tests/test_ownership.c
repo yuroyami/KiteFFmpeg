@@ -339,6 +339,29 @@ static void case_frame_convert_pixfmt_is_caller_owned(int measure)
     ffkmp_frame_free(src);
 }
 
+static void case_encode_image_owns_nothing_after(int measure)
+{
+    AVFrame *src = video_frame(320, 180, AV_PIX_FMT_YUV420P);
+    const AVCodec *mjpeg = avcodec_find_encoder(AV_CODEC_ID_MJPEG);
+    AVPacket *packet = av_packet_alloc();
+    kc_alloc_counts before;
+    int i;
+
+    KC_NOT_NULL(mjpeg);
+    KC_NOT_NULL(packet);
+    /* The first one fills the converter's cache for this thread, which stays. */
+    KC_EQ_INT(ffkmp_frame_encode_image(src, mjpeg, 100, 0, 90, 1, 1, packet), 0);
+    av_packet_unref(packet);
+    kc_alloc_snapshot(&before);
+    for (i = 0; i < 5; i++) KC_EQ_INT(ffkmp_frame_encode_image(src, mjpeg, 100, 0, 90, 1, 1, packet), 0);
+    av_packet_unref(packet);
+    src->colorspace = AVCOL_SPC_ICTCP;
+    KC_CHECK(ffkmp_frame_encode_image(src, mjpeg, 100, 0, 90, 1, 1, packet) < 0);
+    OWN_LIVE_EXACTLY(measure, &before, 0, "after");
+    av_packet_free(&packet);
+    ffkmp_frame_free(src);
+}
+
 static void case_frame_convert_pixfmt_repeated_does_not_accumulate(int measure)
 {
     AVFrame *src = video_frame(32, 32, AV_PIX_FMT_YUV420P);
@@ -1157,6 +1180,7 @@ static const own_case cases[] = {
     { "frame_clone is caller owned and shares pixels",    case_frame_clone },
     { "frame_clone refuses NULL",                         case_frame_clone_refuses_null },
     { "frame_convert_pixfmt returns a caller owned frame", case_frame_convert_pixfmt_is_caller_owned },
+    { "frame_encode_image keeps nothing but its packet",  case_encode_image_owns_nothing_after },
     { "frame_convert_pixfmt repeated does not accumulate", case_frame_convert_pixfmt_repeated_does_not_accumulate },
     { "frame_convert_pixfmt cache ends with its thread",  case_frame_convert_pixfmt_cache_ends_with_its_thread },
     { "frame_convert_pixfmt refuses bad input",           case_frame_convert_pixfmt_refuses_bad_input },

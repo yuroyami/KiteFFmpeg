@@ -152,6 +152,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A stream that WebM, Matroska, MP3, FLAC, WAV or SRT cannot hold fails with
   `FFmpegError.MuxerNotFound`, as for MP4 and Ogg (#446). It was `InvalidArgument`. The message names
   the stream and its codec wherever FFmpeg can tell which one it is.
+- `Frame.encodeImage` makes a JPEG with the colours of the frame (#371). The samples of HD and 4K video
+  kept their BT.709 or BT.2020 matrix, and a JPEG is always read as BT.601, so a green was up to 36
+  levels off.
+- `Frame.encodeImage` tone maps a PQ or HLG frame for a JPEG, where white came out grey, and composes
+  a Dolby Vision profile 5 frame before it encodes it (#417).
+- A PNG from `Frame.encodeImage` keeps the transparency of a BGRA, ARGB or YUVA frame and the depth of
+  a 10-bit one (#379). The PNG of a 10-bit frame has 16 bits a component and is about twice as large.
+- A conversion of 10-bit 4:2:0 video to packed 16-bit RGB, such as `rgb48`, no longer adds blue to a
+  saturated red.
 
 ## [0.8.0] - 2026-12-18
 
