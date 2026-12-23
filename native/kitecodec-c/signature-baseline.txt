@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 8.13
+# abi-version 8.14
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -48,6 +48,7 @@ KC_API int ffkmp_codecctx_add_content_light(kc_codec_ctx *c, int max_cll, int ma
 KC_API int ffkmp_codecctx_add_fallback(kc_codec_ctx *c, kc_codec_ctx *fallback);
 KC_API int ffkmp_codecctx_add_mastering_display(kc_codec_ctx *c, const int *q, int flags);
 KC_API int ffkmp_codecctx_channels(kc_codec_ctx *c);
+KC_API int ffkmp_codecctx_describe(kc_codec_ctx *c, const char *codec, const uint8_t *extradata, int extradata_size, const int *facts);
 KC_API int ffkmp_codecctx_frame_size(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_from_par(kc_codec_ctx *c, kc_codec_par *p);
 KC_API int ffkmp_codecctx_height(kc_codec_ctx *c);
@@ -86,6 +87,7 @@ KC_API int ffkmp_codecpar_color_transfer(kc_codec_par *p);
 KC_API int ffkmp_codecpar_content_light(kc_codec_par *p, int *max_cll, int *max_fall);
 KC_API int ffkmp_codecpar_copy_display_matrix(kc_codec_par *dst, const kc_codec_par *src);
 KC_API int ffkmp_codecpar_copy_for_mux(kc_codec_par *dst, const kc_codec_par *src);
+KC_API int ffkmp_codecpar_describe(kc_codec_par *p, const char *codec, const uint8_t *extradata, int extradata_size, const int *facts);
 KC_API int ffkmp_codecpar_dovi_config(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_extradata(kc_codec_par *p, uint8_t *dst, int dst_size);
 KC_API int ffkmp_codecpar_format(kc_codec_par *p);
@@ -340,6 +342,7 @@ KC_API void ffkmp_packet_parser_free(kc_packet_parser **r);
 KC_API void ffkmp_packet_rescale_ts(kc_packet *p, int sn, int sd, int dn, int dd);
 KC_API void ffkmp_packet_set_dts(kc_packet *p, int64_t v);
 KC_API void ffkmp_packet_set_duration(kc_packet *p, int64_t v);
+KC_API void ffkmp_packet_set_keyframe(kc_packet *p, int key);
 KC_API void ffkmp_packet_set_pts(kc_packet *p, int64_t v);
 KC_API void ffkmp_packet_set_stream_index(kc_packet *p, int i);
 KC_API void ffkmp_packet_unref(kc_packet *p);

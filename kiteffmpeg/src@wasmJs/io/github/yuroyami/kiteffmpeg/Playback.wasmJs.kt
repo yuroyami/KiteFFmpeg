@@ -4,18 +4,27 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eagain
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eof
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_avseek_flag_any
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_avseek_flag_backward
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codec_id
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codec_id_by_name
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_alloc
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_describe
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_flush
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_is_damage
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_free
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_is_damage
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_open
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_receive_frame
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_opt
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_send_packet
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_low_delay
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_opt
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_threads
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_find_decoder_by_id
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_find_decoder_by_name
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_frame
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_seek_file
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_use_best_effort_ts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_clone
@@ -27,10 +36,18 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_is_damaged
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_is_keyframe
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pos
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_data
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_dts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_duration
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_keyframe
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_stream_index
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_side_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_stream_index
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_unref
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_pix_fmt_from_name
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_sample_fmt_from_name
 import kotlin.js.JsAny
 
 /** FFmpeg's AV_NOPTS_VALUE, the sentinel a stream without timestamps carries. */
@@ -146,7 +163,24 @@ public actual class Packet internal constructor(
             isKeyframe: Boolean,
             duration: Long,
             streamIndex: Int,
-        ): Packet = TODO("#530")
+        ): Packet {
+            requirePacketParts(bytes, timeBase, duration, streamIndex)
+            val m = requireModule()
+            val made = allocated(ffkmp_packet_alloc(m), "a packet")
+            try {
+                val rc = withBytes(m, bytes) { ffkmp_packet_set_data(m, made, it, bytes.size) }
+                if (rc < 0) throw FFmpegException(webAvError(m, rc, "a packet of ${bytes.size} bytes"))
+                ffkmp_packet_set_pts(m, made, pts)
+                ffkmp_packet_set_dts(m, made, dts)
+                ffkmp_packet_set_duration(m, made, duration)
+                ffkmp_packet_set_keyframe(m, made, if (isKeyframe) 1 else 0)
+                ffkmp_packet_set_stream_index(m, made, streamIndex)
+                return Packet(made, timeBase)
+            } catch (failure: Throwable) {
+                ffkmp_packet_free(m, made)
+                throw failure
+            }
+        }
     }
 }
 
@@ -326,6 +360,8 @@ public actual class StreamDecoder internal constructor(
     /** The frame [receive] decodes into. This decoder frees it. */
     private val frame: Int,
     private val corruptData: CorruptData = CorruptData.Skip,
+    /** The time base that packets must have, for a stream that the caller described. */
+    private val described: Rational? = null,
 ) : AutoCloseable {
 
     /** The codec module that holds this decoder, also after the page loaded another one. */
@@ -378,7 +414,7 @@ public actual class StreamDecoder internal constructor(
         }
         // After the liveness check, because reading the index of a closed packet is the worse
         // failure of the two and deserves its own message.
-        requireOwnStream(packet, stream)
+        requireOwnStream(packet, stream, described)
         val damaged = packet?.isDamaged == true
         if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         val rc = ffkmp_codecctx_send_packet(m, context, pointer)
@@ -477,8 +513,114 @@ public actual class StreamDecoder internal constructor(
             hardware: HardwareAccel?,
             corruptData: CorruptData,
             hardwareDevice: String?,
-        ): StreamDecoder = TODO("#530")
+        ): StreamDecoder {
+            refuseHardware(hardware)
+            requireHardwareFor(hardwareDevice, hardware)
+            val stream = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
+            val m = requireModule()
+            val facts = stream.describedFacts(
+                pixelFormat = { format -> withCString(m, format.name) { ffkmp_pix_fmt_from_name(m, it) } },
+                sampleFormat = { format -> withCString(m, format.name) { ffkmp_sample_fmt_from_name(m, it) } },
+            )
+            val codecId = withCString(m, codec.name) { ffkmp_codec_id_by_name(m, it) }
+            // No container stands behind this decoder, so its lifetime never ends before its own close.
+            return openStreamDecoder(
+                m, codecId, stream, threadCount, lowDelay, decoder, options, SourceLifetime(), corruptData, described = timeBase,
+            ) { context ->
+                val known = wasmAlloc(m, facts.size * 4)
+                val code = try {
+                    facts.forEachIndexed { place, fact -> writeInt32(m, known + place * 4, fact) }
+                    val extradata = stream.codecExtradata ?: ByteArray(0)
+                    withCString(m, codec.name) { name ->
+                        withBytes(m, extradata) { ffkmp_codecctx_describe(m, context, name, it, extradata.size, known) }
+                    }
+                } finally {
+                    wasmFree(m, known)
+                }
+                if (code < 0) throw refusedDescription(stream, code)
+            }
+        }
     }
+}
+
+/** Refuses [hardware], because the browser gives the module no hardware decoder. */
+internal fun refuseHardware(hardware: HardwareAccel?) {
+    if (hardware != null) {
+        throw FFmpegException(
+            FFmpegError.Unsupported(
+                0,
+                "the web backend has no hardware decoding, so ${hardware.name} cannot be honoured. " +
+                    "Open the decoder without one, or ask the browser to decode instead.",
+            ),
+        )
+    }
+}
+
+/** Opens a decoder of [codecId] in the module [m], whose parameters [describe] gives to its context. */
+internal fun openStreamDecoder(
+    m: JsAny,
+    codecId: Int,
+    stream: StreamInfo,
+    threadCount: Int,
+    lowDelay: Boolean,
+    decoder: DecoderId?,
+    options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+    lifetime: SourceLifetime,
+    corruptData: CorruptData,
+    described: Rational? = null,
+    describe: (Int) -> Unit,
+): StreamDecoder {
+    // The exact decoder seam the common contract describes, implemented rather than skipped.
+    val codec = if (decoder == null) {
+        ffkmp_find_decoder_by_id(m, codecId)
+    } else {
+        val named = withCString(m, decoder.name) { ffkmp_find_decoder_by_name(m, it) }
+        if (named == 0) {
+            throw FFmpegException(
+                FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = decoder)),
+            )
+        }
+        if (ffkmp_codec_id(m, named) != codecId) {
+            throw wrongCodecDecoder(stream.codec, decoder)
+        }
+        named
+    }
+    if (codec == 0) {
+        throw FFmpegException(
+            FFmpegError.DecoderNotFound(0, decoderNotFoundMessage(stream.codec, requested = null)),
+        )
+    }
+    val ctx = allocated(ffkmp_codecctx_alloc(m, codec), "a decoder")
+    val frame = try {
+        // What FFmpeg logged while it refused rides on the exception (#170).
+        withLoggedReason {
+            describe(ctx)
+            stream.packetTimeBaseOption?.let { base ->
+                val rc = withCString(m, "pkt_timebase") { k -> withCString(m, base) { v -> ffkmp_codecctx_set_opt(m, ctx, k, v) } }
+                if (rc < 0) throw FFmpegException(webAvError(m, rc, "av_opt_set ('pkt_timebase')"))
+            }
+            if (lowDelay) ffkmp_codecctx_set_low_delay(m, ctx, 1)
+            if (threadCount >= 1) ffkmp_codecctx_set_threads(m, ctx, 1, 0)
+            // Typed options through the same av_opt_set funnel the other backends use, between
+            // context creation and open, which is where FFmpeg wants them.
+            options?.compile()?.forEach { (key, value) ->
+                val rc = withCString(m, key) { k -> withCString(m, value) { v -> ffkmp_codecctx_set_opt(m, ctx, k, v) } }
+                if (rc < 0) {
+                    throw FFmpegException(
+                        FFmpegError.InvalidArgument(rc, "av_opt_set ('$key') was refused with $rc"),
+                    )
+                }
+            }
+            val openRc = ffkmp_codecctx_open(m, ctx, codec)
+            if (openRc < 0) throw FFmpegException(webAvError(m, openRc, "avcodec_open2"))
+        }
+        // Inside the try, so that a module with no room for the frame gives the context back.
+        allocated(ffkmp_frame_alloc(m), "the frame of a decoder")
+    } catch (failure: Throwable) {
+        ffkmp_codecctx_free(m, ctx)
+        throw failure
+    }
+    return StreamDecoder(ctx, stream, lifetime, frame, corruptData, described)
 }
 
 /**

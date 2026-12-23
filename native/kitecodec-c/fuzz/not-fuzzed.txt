@@ -1,5 +1,6 @@
 # The readers of kitecodec_helpers.h that no fuzz target calls, each with its reason.
 # scripts/check-fuzz-readers.sh reads this file and says what counts as a reader.
+ffkmp_codecpar_describe only the muxer side uses it
 ffkmp_codecpar_from_context only the muxer side uses it
 ffkmp_fmt_add_chapter only the muxer side uses it
 ffkmp_fmt_avoid_negative_ts only the muxer side uses it
@@ -45,6 +46,7 @@ ffkmp_packet_rescale_ts sets a value that the caller gives
 ffkmp_packet_set_data only the muxer side uses it
 ffkmp_packet_set_dts sets a value that the caller gives
 ffkmp_packet_set_duration sets a value that the caller gives
+ffkmp_packet_set_keyframe sets a value that the caller gives
 ffkmp_packet_set_pts sets a value that the caller gives
 ffkmp_packet_set_stream_index sets a value that the caller gives
 ffkmp_stream_copy_identity only the muxer side uses it

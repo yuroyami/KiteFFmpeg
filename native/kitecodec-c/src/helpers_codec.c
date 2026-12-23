@@ -8,8 +8,11 @@
 #include "kc_tiles.h"
 
 #include <libavcodec/avcodec.h>
+#include <libavcodec/codec_desc.h>
 #include <libavutil/error.h>
+#include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
+#include <libavutil/imgutils.h>
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 
@@ -19,6 +22,10 @@
    The route hangs on the hardware context's opaque, so the ordinary codec context calls below
    find it without a new handle type. The caption decoder keeps a plain number in its own opaque,
    so a context counts as routed only when its format negotiation is the route's. */
+
+/* The most that FFmpeg takes as extradata and as a channel count, which its private headers name. */
+#define KC_EXTRADATA_MAX ((1 << 28) - AV_INPUT_BUFFER_PADDING_SIZE)
+#define KC_CHANNELS_MAX 512
 
 #define KC_ROUTE_TAG 0x6b63726fu
 #define KC_ROUTE_HELD_MAX 64
@@ -277,6 +284,89 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
     return (c && p) ? avcodec_parameters_to_context(c, p) : AVERROR(EINVAL);
+}
+/* A new description, or a refusal that leaves nothing behind. */
+static int describe_(AVCodecParameters **out, const char *codec, const uint8_t *extradata, int extradata_size,
+                     const int *facts) {
+    const AVCodecDescriptor *descriptor = codec ? avcodec_descriptor_get_by_name(codec) : NULL;
+    if (!descriptor || !facts || extradata_size < 0 || extradata_size > KC_EXTRADATA_MAX ||
+        (extradata_size > 0 && !extradata)) return AVERROR(EINVAL);
+    AVCodecParameters *p = avcodec_parameters_alloc();
+    if (!p) return AVERROR(ENOMEM);
+    int rc = 0;
+    p->codec_type = descriptor->type;
+    p->codec_id = descriptor->id;
+    if (p->codec_type == AVMEDIA_TYPE_VIDEO) {
+        rc = facts[KC_FACT_WIDTH] > 0 && facts[KC_FACT_HEIGHT] > 0
+            ? av_image_check_size((unsigned)facts[KC_FACT_WIDTH], (unsigned)facts[KC_FACT_HEIGHT], 0, NULL)
+            : AVERROR(EINVAL);
+        p->width = facts[KC_FACT_WIDTH];
+        p->height = facts[KC_FACT_HEIGHT];
+        if (facts[KC_FACT_PIXEL_FORMAT] > 0) p->format = facts[KC_FACT_PIXEL_FORMAT] - 1;
+        if (facts[KC_FACT_PRIMARIES] > 0) p->color_primaries = facts[KC_FACT_PRIMARIES];
+        if (facts[KC_FACT_TRANSFER] > 0) p->color_trc = facts[KC_FACT_TRANSFER];
+        if (facts[KC_FACT_MATRIX] > 0) p->color_space = facts[KC_FACT_MATRIX] - 1;
+        if (facts[KC_FACT_RANGE] > 0) p->color_range = facts[KC_FACT_RANGE];
+        if (facts[KC_FACT_CHROMA_LOCATION] > 0) p->chroma_location = facts[KC_FACT_CHROMA_LOCATION];
+        if (facts[KC_FACT_SHAPE_NUM] > 0 && facts[KC_FACT_SHAPE_DEN] > 0) {
+            p->sample_aspect_ratio = (AVRational){ facts[KC_FACT_SHAPE_NUM], facts[KC_FACT_SHAPE_DEN] };
+        }
+        switch (facts[KC_FACT_FIELD_ORDER]) {
+            case 1: p->field_order = AV_FIELD_PROGRESSIVE; break;
+            case 2: p->field_order = AV_FIELD_TT; break;
+            case 3: p->field_order = AV_FIELD_BB; break;
+            default: break;
+        }
+    } else if (p->codec_type == AVMEDIA_TYPE_AUDIO) {
+        const uint64_t mask = (uint64_t)(uint32_t)facts[KC_FACT_LAYOUT_HIGH] << 32 | (uint32_t)facts[KC_FACT_LAYOUT_LOW];
+        const int channels = facts[KC_FACT_CHANNELS], rate = facts[KC_FACT_SAMPLE_RATE];
+        const int bits = av_get_bits_per_sample(p->codec_id);
+        if (channels <= 0 || channels > KC_CHANNELS_MAX || rate <= 0) {
+            rc = AVERROR(EINVAL);
+        } else if (mask) {
+            rc = av_channel_layout_from_mask(&p->ch_layout, mask);
+            if (rc >= 0 && p->ch_layout.nb_channels != channels) rc = AVERROR(EINVAL);
+        } else {
+            av_channel_layout_default(&p->ch_layout, channels);
+        }
+        p->sample_rate = rate;
+        if (facts[KC_FACT_SAMPLE_FORMAT] > 0) p->format = facts[KC_FACT_SAMPLE_FORMAT] - 1;
+        /* Uncompressed sound has no header of its own, so a container writes these two. */
+        if (rc >= 0 && bits > 0) {
+            p->bits_per_coded_sample = bits;
+            p->block_align = channels * bits / 8;
+            p->bit_rate = (int64_t)rate * channels * bits;
+        }
+    }
+    if (rc >= 0 && extradata_size > 0) {
+        p->extradata = av_mallocz((size_t)extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (p->extradata) {
+            memcpy(p->extradata, extradata, (size_t)extradata_size);
+            p->extradata_size = extradata_size;
+        } else {
+            rc = AVERROR(ENOMEM);
+        }
+    }
+    if (rc < 0) avcodec_parameters_free(&p); else *out = p;
+    return rc < 0 ? rc : 0;
+}
+KC_API int ffkmp_codecpar_describe(AVCodecParameters *p, const char *codec, const uint8_t *extradata,
+                                   int extradata_size, const int *facts) {
+    AVCodecParameters *described = NULL;
+    int rc = p ? describe_(&described, codec, extradata, extradata_size, facts) : AVERROR(EINVAL);
+    if (rc < 0) return rc;
+    rc = avcodec_parameters_copy(p, described);
+    avcodec_parameters_free(&described);
+    return rc < 0 ? rc : 0;
+}
+KC_API int ffkmp_codecctx_describe(AVCodecContext *c, const char *codec, const uint8_t *extradata,
+                                   int extradata_size, const int *facts) {
+    AVCodecParameters *described = NULL;
+    int rc = c ? describe_(&described, codec, extradata, extradata_size, facts) : AVERROR(EINVAL);
+    if (rc < 0) return rc;
+    rc = c->codec && c->codec->id != described->codec_id ? AVERROR(EINVAL) : avcodec_parameters_to_context(c, described);
+    avcodec_parameters_free(&described);
+    return rc < 0 ? rc : 0;
 }
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet) {
     KC_C_LOCALE;

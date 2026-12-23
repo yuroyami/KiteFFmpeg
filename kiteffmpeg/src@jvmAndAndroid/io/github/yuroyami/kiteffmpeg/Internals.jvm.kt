@@ -50,6 +50,7 @@ internal object Internals {
     private external fun nativePacketSetStreamIndex(token: Long, value: Int)
     private external fun nativePacketSetPts(token: Long, value: Long)
     private external fun nativePacketSetDts(token: Long, value: Long)
+    private external fun nativePacketSetKeyframe(token: Long, keyframe: Boolean)
     private external fun nativePacketSetDuration(token: Long, value: Long)
     private external fun nativePacketRescale(token: Long, sn: Int, sd: Int, dn: Int, dd: Int)
     private external fun nativePacketMoveRef(destination: Long, source: Long)
@@ -235,6 +236,8 @@ internal object Internals {
     private external fun nativeCodecCtxAlloc(codec: Long): Long
     private external fun nativeCodecCtxFree(token: Long)
     private external fun nativeCodecCtxFromPar(context: Long, parameters: Long): Int
+    private external fun nativeCodecParDescribe(token: Long, codec: String, extradata: ByteArray, facts: IntArray): Int
+    private external fun nativeCodecCtxDescribe(token: Long, codec: String, extradata: ByteArray, facts: IntArray): Int
     private external fun nativeCodecCtxOpen(context: Long, codec: Long): Int
     private external fun nativeCodecCtxSetOpt(context: Long, key: String, value: String?): Int
     private external fun nativeCodecCtxUseHwDevice(context: Long, type: String, device: String?): Int
@@ -501,6 +504,7 @@ internal object Internals {
     internal fun packetUnref(token: Long) = checked { nativePacketUnref(token) }
     internal fun packetSetStreamIndex(token: Long, value: Int) = checked { nativePacketSetStreamIndex(token, value) }
     internal fun packetSetPts(token: Long, value: Long) = checked { nativePacketSetPts(token, value) }
+    internal fun packetSetKeyframe(token: Long, keyframe: Boolean) = checked { nativePacketSetKeyframe(token, keyframe) }
     internal fun packetSetDts(token: Long, value: Long) = checked { nativePacketSetDts(token, value) }
     internal fun packetSetDuration(token: Long, value: Long) = checked { nativePacketSetDuration(token, value) }
     internal fun packetRescale(token: Long, source: Rational, destination: Rational) = checked { nativePacketRescale(token, source.num, source.den, destination.num, destination.den) }
@@ -698,6 +702,10 @@ internal object Internals {
     internal fun codecRelease(token: Long) = checked { nativeCodecRelease(token) }
     internal fun codecCtxAlloc(codec: Long) = token("codec context allocation") { nativeCodecCtxAlloc(codec) }
     internal fun codecCtxFree(token: Long) = checked { nativeCodecCtxFree(token) }
+    internal fun codecParDescribe(token: Long, codec: String, extradata: ByteArray, facts: IntArray): Int =
+        checked { nativeCodecParDescribe(token, codec.forCArgument(), extradata, facts) }
+    internal fun codecCtxDescribe(token: Long, codec: String, extradata: ByteArray, facts: IntArray): Int =
+        checked { nativeCodecCtxDescribe(token, codec.forCArgument(), extradata, facts) }
     internal fun codecCtxFromPar(context: Long, parameters: Long) = checked { nativeCodecCtxFromPar(context, parameters) }
     internal fun codecCtxOpen(context: Long, codec: Long) = checked { nativeCodecCtxOpen(context, codec) }
     internal fun codecCtxSetOpt(context: Long, key: String, value: String?) = checked { nativeCodecCtxSetOpt(context, key.forCArgument(), value?.forCArgument()) }

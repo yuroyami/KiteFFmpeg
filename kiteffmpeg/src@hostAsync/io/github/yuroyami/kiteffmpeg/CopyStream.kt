@@ -22,6 +22,8 @@ public actual class CopyStream internal constructor(
     /** For sound that is counted, what states the samples of a packet when the codec's rule does not (#433). */
     private val soundParser: PacketParser? = null,
     private val type: MediaType,
+    /** True for a stream that the caller described, whose packets must then have its time base (#530). */
+    private val described: Boolean = false,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -52,6 +54,7 @@ public actual class CopyStream internal constructor(
     @KiteFFmpegLowLevelApi
     public actual fun write(packet: Packet) {
         requireCopiedStream(packet, sourceIndex)
+        if (described) requirePacketTimeBase(packet, sourceTimeBase)
         // A copy, for the reason the expect declaration gives: av_interleaved_write_frame takes
         // ownership of the payload and the rebase rewrites the stream index and the timestamps.
         packet.copy().use { owned -> owned.withHandle { val _ = writeCopyPacket(it) } }

@@ -635,6 +635,81 @@ static void case_codecpar_from_context_and_back(int measure)
     OWN_LIVE_EXACTLY(measure, &before, 0, "net");
 }
 
+/* A description takes a copy of the extradata, replaces an older one, and a refused one changes nothing (#530). */
+static void case_descriptions_own_their_extradata(int measure)
+{
+    static const uint8_t header[4] = { 1, 2, 3, 4 };
+    int video[KC_FACTS] = { 0 }, sound[KC_FACTS] = { 0 };
+    kc_alloc_counts before;
+    AVCodecParameters *par;
+    AVCodecContext *ctx;
+    video[KC_FACT_WIDTH] = 64;
+    video[KC_FACT_HEIGHT] = 32;
+    video[KC_FACT_PIXEL_FORMAT] = AV_PIX_FMT_YUV420P + 1;
+    video[KC_FACT_MATRIX] = AVCOL_SPC_RGB + 1;
+    video[KC_FACT_FIELD_ORDER] = 2;
+    video[KC_FACT_SHAPE_NUM] = 4;
+    video[KC_FACT_SHAPE_DEN] = 3;
+    sound[KC_FACT_SAMPLE_RATE] = 48000;
+    sound[KC_FACT_CHANNELS] = 6;
+    sound[KC_FACT_LAYOUT_LOW] = AV_CH_LAYOUT_5POINT1;
+    kc_alloc_snapshot(&before);
+
+    par = avcodec_parameters_alloc();
+    KC_NOT_NULL(par);
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", header, 4, video), 0);
+    KC_EQ_INT(par->codec_type, AVMEDIA_TYPE_VIDEO);
+    KC_EQ_INT(par->codec_id, AV_CODEC_ID_MPEG4);
+    KC_EQ_INT(par->width, 64);
+    KC_EQ_INT(par->format, AV_PIX_FMT_YUV420P);
+    KC_EQ_INT(par->color_space, AVCOL_SPC_RGB);
+    KC_EQ_INT(par->color_trc, AVCOL_TRC_UNSPECIFIED);
+    KC_EQ_INT(par->field_order, AV_FIELD_TT);
+    KC_EQ_INT(par->sample_aspect_ratio.num, 4);
+    KC_CHECK(par->extradata != header && par->extradata_size == 4 && memcmp(par->extradata, header, 4) == 0);
+
+    /* Refused, and still the description above. */
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "no_such_codec", header, 4, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "aac", header, 4, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", header, 4, sound), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", header, -1, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", header, INT_MAX, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", NULL, 4, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "mpeg4", header, 4, NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(par, NULL, header, 4, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_describe(NULL, "mpeg4", header, 4, video), AVERROR(EINVAL));
+    video[KC_FACT_HEIGHT] = INT_MAX;
+    KC_CHECK(ffkmp_codecpar_describe(par, "mpeg4", header, 4, video) < 0);
+    KC_EQ_INT(par->codec_id, AV_CODEC_ID_MPEG4);
+    KC_EQ_INT(par->height, 32);
+    KC_EQ_INT(par->extradata_size, 4);
+
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "pcm_s16le", NULL, 0, sound), 0);
+    KC_EQ_INT(par->ch_layout.nb_channels, 6);
+    KC_EQ_INT(par->block_align, 12);
+    KC_EQ_INT(par->extradata_size, 0);
+    sound[KC_FACT_CHANNELS] = 2; /* not what the layout holds */
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "aac", NULL, 0, sound), AVERROR(EINVAL));
+    sound[KC_FACT_LAYOUT_LOW] = 0;
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "aac", header, 2, sound), 0);
+    KC_EQ_INT(par->ch_layout.nb_channels, 2);
+    sound[KC_FACT_CHANNELS] = 100000;
+    KC_EQ_INT(ffkmp_codecpar_describe(par, "aac", NULL, 0, sound), AVERROR(EINVAL));
+    avcodec_parameters_free(&par);
+
+    ctx = ffkmp_codecctx_alloc(ffkmp_find_decoder_by_name("mpeg4"));
+    KC_NOT_NULL(ctx);
+    video[KC_FACT_HEIGHT] = 32;
+    KC_EQ_INT(ffkmp_codecctx_describe(ctx, "mpeg4", header, 4, video), 0);
+    KC_EQ_INT(ffkmp_codecctx_describe(ctx, "mpeg4", header, 3, video), 0);
+    KC_EQ_INT(ctx->extradata_size, 3);
+    KC_EQ_INT(ctx->width, 64);
+    KC_EQ_INT(ffkmp_codecctx_describe(ctx, "h264", header, 4, video), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_describe(NULL, "mpeg4", header, 4, video), AVERROR(EINVAL));
+    ffkmp_codecctx_free(ctx);
+    OWN_LIVE_EXACTLY(measure, &before, 0, "net");
+}
+
 static void case_codecpar_copy_for_mux(int measure)
 {
     kc_alloc_counts before;
@@ -907,6 +982,11 @@ static void case_cover_and_attachment_are_copies(int measure)
     KC_NULL(ffkmp_stream_cover(cover, &size));
     KC_EQ_INT(size, 0);
     KC_EQ_INT(ffkmp_packet_set_data(&cover->attached_pic, image, 5), 0);
+    ffkmp_packet_set_keyframe(&cover->attached_pic, 0);
+    KC_EQ_INT(ffkmp_packet_is_keyframe(&cover->attached_pic), 0);
+    ffkmp_packet_set_keyframe(&cover->attached_pic, 1);
+    KC_EQ_INT(ffkmp_packet_is_keyframe(&cover->attached_pic), 1);
+    ffkmp_packet_set_keyframe(NULL, 1);
     KC_EQ_PTR(ffkmp_stream_cover(cover, &size), cover->attached_pic.data);
     KC_EQ_INT(size, 5);
     cover->disposition = 0;
@@ -1250,6 +1330,7 @@ static const own_case cases[] = {
     { "codecctx_set_audio over an existing layout",       case_codecctx_set_audio_twice },
     { "codecctx_set_opt value is context owned",          case_codecctx_set_opt_is_context_owned },
     { "codecpar_from_context then codecctx_from_par",     case_codecpar_from_context_and_back },
+    { "descriptions own their extradata",                 case_descriptions_own_their_extradata },
     { "codecpar_copy_for_mux deep copies extradata",      case_codecpar_copy_for_mux },
     { "fmt_open_input then fmt_close_input",              case_fmt_open_input_close_input },
     { "fmt_find_stream_info then fmt_close_input",        case_fmt_find_stream_info },

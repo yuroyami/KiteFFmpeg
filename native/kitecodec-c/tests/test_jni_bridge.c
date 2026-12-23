@@ -492,6 +492,12 @@ void kj_throw_ffmpeg(JNIEnv *thrower, int averror, const char *context)
     raise_pending(context);
 }
 
+uint8_t *kj_bytes_dup(JNIEnv *caller, jbyteArray bytes, int *size)
+{
+    (void)caller; (void)bytes; (void)size;
+    abort(); /* no case here gives the bridge a byte array to copy */
+}
+
 char *kj_string_dup(JNIEnv *caller, jstring s)
 {
     (void)caller;

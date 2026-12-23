@@ -34,6 +34,7 @@ import ffmpeg.ffkmp_codecctx_stats_out
 import ffmpeg.ffkmp_codecctx_time_base
 import ffmpeg.ffkmp_codecctx_use_videotoolbox_frames
 import ffmpeg.ffkmp_codecctx_width
+import ffmpeg.ffkmp_codecpar_describe
 import ffmpeg.ffkmp_codecpar_audio_frame_samples
 import ffmpeg.ffkmp_codecpar_copy_display_matrix
 import ffmpeg.ffkmp_codecpar_copy_for_mux
@@ -194,12 +195,16 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
     override fun copyDisplayMatrix(source: SourceStream): Int = ffkmp_codecpar_copy_display_matrix(parameters, source.parameters)
     override fun describeCover(image: CoverImage): Int = ffkmp_stream_set_cover(stream, image.codec.name, image.width, image.height)
     override fun describeAttachment(name: String, mimeType: String, bytes: ByteArray): Int =
-        // An empty array has no address to give.
-        (if (bytes.isEmpty()) ByteArray(1) else bytes).usePinned { pinned ->
-            ffkmp_stream_set_attachment(
-                stream, name.forCArgument(), mimeType.forCArgument(), pinned.addressOf(0).reinterpret(), bytes.size,
-            )
+        bytes.pinnedBytes { data, size -> ffkmp_stream_set_attachment(stream, name.forCArgument(), mimeType.forCArgument(), data, size) }
+
+    override fun describe(described: StreamInfo): Int =
+        described.describedFacts(::pixelFormatToAv, ::sampleFormatToAv).usePinned { known ->
+            described.codecExtradata.pinnedBytes { bytes, size ->
+                ffkmp_codecpar_describe(parameters, described.codec.name.forCArgument(), bytes, size, known.addressOf(0))
+            }
         }
+
+    override fun openPacketParser(): PacketParser? = openParser(parameters)
 
     override fun audioSamplesIn(bytes: Int): Int = ffkmp_codecpar_audio_frame_samples(parameters, bytes)
 
@@ -320,7 +325,9 @@ internal actual fun SourceStream.coverBytes(): ByteArray? = memScoped {
 
 internal actual val SourceStream.videoDelay: Int get() = ffkmp_codecpar_video_delay(parameters)
 
-internal actual fun SourceStream.openPacketParser(): PacketParser? = memScoped {
+internal actual fun SourceStream.openPacketParser(): PacketParser? = openParser(parameters)
+
+private fun openParser(parameters: CPointer<kc_codec_par>): PacketParser? = memScoped {
     val slot = alloc<CPointerVar<kc_packet_parser>>()
     val rc = ffkmp_packet_parser_open(parameters, slot.ptr)
     if (rc < 0) throw FFmpegException(avError(rc))

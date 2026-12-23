@@ -141,6 +141,34 @@ JNIEXPORT jint JNICALL kj_codecctx_from_par(JNIEnv *env, jclass cls, jlong ctx_t
     return (jint)ffkmp_codecctx_from_par(ctx, par);
 }
 
+/* Describes one of par and ctx, the one that is not NULL, from Java arrays. */
+static jint kj_describe(JNIEnv *env, kc_codec_par *par, kc_codec_ctx *ctx, jstring codec, jbyteArray extradata, jintArray facts)
+{
+    char *name; uint8_t *data = NULL; int *known = NULL; int size = 0; int32_t count = 0; int rc = -22;
+    name = kj_string_dup(env, codec);
+    if (!(*env)->ExceptionCheck(env)) data = kj_bytes_dup(env, extradata, &size);
+    if (data != NULL && kj_ints_dup(env, facts, &known, &count) == 0 && count == KC_FACTS) {
+        rc = par != NULL ? ffkmp_codecpar_describe(par, name, data, size, known)
+                         : ffkmp_codecctx_describe(ctx, name, data, size, known);
+    }
+    free(name); free(data); free(known);
+    return (jint)rc;
+}
+
+JNIEXPORT jint JNICALL kj_codecpar_describe(JNIEnv *env, jclass cls, jlong token, jstring codec, jbyteArray extradata, jintArray facts)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    (void)cls;
+    return par == NULL ? -22 : kj_describe(env, par, NULL, codec, extradata, facts);
+}
+
+JNIEXPORT jint JNICALL kj_codecctx_describe(JNIEnv *env, jclass cls, jlong token, jstring codec, jbyteArray extradata, jintArray facts)
+{
+    kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    (void)cls;
+    return ctx == NULL ? -22 : kj_describe(env, NULL, ctx, codec, extradata, facts);
+}
+
 JNIEXPORT jint JNICALL kj_codecctx_open(JNIEnv *env, jclass cls, jlong ctx_token, jlong codec_token)
 {
     kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, ctx_token, KJ_KIND_CODEC_CTX);

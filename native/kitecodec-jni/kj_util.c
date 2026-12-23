@@ -419,3 +419,15 @@ int kj_ints_dup(JNIEnv *env, jintArray values, int **out, int32_t *out_len)
     }
     *out = copy; *out_len = (int32_t)len; return 0;
 }
+
+uint8_t *kj_bytes_dup(JNIEnv *env, jbyteArray bytes, int *size)
+{
+    uint8_t *copy;
+    if (bytes == NULL) { kj_throw_handle(env, "byte copy across the JNI boundary refused: NULL argument"); return NULL; }
+    *size = (int)(*env)->GetArrayLength(env, bytes);
+    copy = (uint8_t *)malloc(*size > 0 ? (size_t)*size : 1);
+    if (copy == NULL) { kj_throw_handle(env, "out of memory copying a Java byte array"); return NULL; }
+    (*env)->GetByteArrayRegion(env, bytes, 0, *size, (jbyte *)copy);
+    if ((*env)->ExceptionCheck(env)) { free(copy); return NULL; }
+    return copy;
+}

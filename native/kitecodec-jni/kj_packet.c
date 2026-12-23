@@ -137,6 +137,12 @@ JNIEXPORT void JNICALL kj_packet_set_dts(JNIEnv *env, jclass cls, jlong token, j
     (void)cls; if (p != NULL) ffkmp_packet_set_dts(p, (int64_t)value);
 }
 
+JNIEXPORT void JNICALL kj_packet_set_keyframe(JNIEnv *env, jclass cls, jlong token, jboolean key)
+{
+    kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    (void)cls; if (p != NULL) ffkmp_packet_set_keyframe(p, key ? 1 : 0);
+}
+
 JNIEXPORT void JNICALL kj_packet_set_duration(JNIEnv *env, jclass cls, jlong token, jlong value)
 {
     kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);

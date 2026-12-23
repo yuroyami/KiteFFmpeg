@@ -327,6 +327,8 @@ KC_API void      ffkmp_packet_unref(kc_packet *p);
 /* Ownership. Gives p a payload of its own, a copy of size bytes, marks it a keyframe and drops what it
  * held (#418). Returns 0 or a negative AVERROR; a NULL or a negative size is AVERROR(EINVAL). */
 KC_API int       ffkmp_packet_set_data(kc_packet *p, const uint8_t *bytes, int size);
+/* Marks the packet as a keyframe, or as none when key is 0. Nothing happens for a NULL packet (#530). */
+KC_API void      ffkmp_packet_set_keyframe(kc_packet *p, int key);
 KC_API int64_t   ffkmp_packet_pts(kc_packet *p);
 KC_API int64_t   ffkmp_packet_dts(kc_packet *p);
 KC_API int       ffkmp_packet_stream_index(kc_packet *p);
@@ -448,6 +450,45 @@ KC_API int ffkmp_codecpar_copy_for_mux(kc_codec_par *dst, const kc_codec_par *sr
  * the source has none, and a negative AVERROR on failure. A NULL argument is AVERROR(EINVAL).
  */
 KC_API int ffkmp_codecpar_copy_display_matrix(kc_codec_par *dst, const kc_codec_par *src);
+
+/* What a caller knows of a stream that no demuxer read, for the two functions below (#530). Each constant
+ * is a place in an array of KC_FACTS ints, and 0 at a place says that nobody knows. The formats and the
+ * matrix are FFmpeg's numbers plus one, so that 0 can say it. The other colours are those of ffkmp_codecctx_set_color.
+ * The mask is a channel layout in FFmpeg's native order, in two halves. */
+#define KC_FACT_WIDTH 0
+#define KC_FACT_HEIGHT 1
+#define KC_FACT_PIXEL_FORMAT 2
+#define KC_FACT_PRIMARIES 3
+#define KC_FACT_TRANSFER 4
+#define KC_FACT_MATRIX 5
+#define KC_FACT_RANGE 6
+#define KC_FACT_CHROMA_LOCATION 7
+#define KC_FACT_SAMPLE_RATE 8
+#define KC_FACT_CHANNELS 9
+#define KC_FACT_SAMPLE_FORMAT 10
+#define KC_FACT_LAYOUT_LOW 11
+#define KC_FACT_LAYOUT_HIGH 12
+/* 1 progressive, 2 top field first and 3 bottom field first, as ffkmp_codecpar_field_order answers. */
+#define KC_FACT_FIELD_ORDER 13
+/* The shape of one pixel. */
+#define KC_FACT_SHAPE_NUM 14
+#define KC_FACT_SHAPE_DEN 15
+#define KC_FACTS 16
+
+/* Ownership. Describes the parameters as a stream of the codec with FFmpeg's name codec, from the facts
+ * and a copy of extradata, which may be NULL when extradata_size is 0. It replaces everything that the
+ * parameters held. AVERROR(EINVAL) refuses a NULL, an unknown codec, a video stream without a picture size
+ * that FFmpeg takes, a sound stream without a sample rate and a channel count, a layout with another
+ * number of channels, and extradata of a size that FFmpeg does not take. The parameters are then as before.
+ */
+KC_API int ffkmp_codecpar_describe(kc_codec_par *p, const char *codec, const uint8_t *extradata,
+                                   int extradata_size, const int *facts);
+
+/* Ownership. Gives a decoder context that is not open yet the same description, with a copy of extradata
+ * of its own. The refusals are those of ffkmp_codecpar_describe, and AVERROR(EINVAL) also when the
+ * context is for a decoder of another codec. */
+KC_API int ffkmp_codecctx_describe(kc_codec_ctx *c, const char *codec, const uint8_t *extradata,
+                                   int extradata_size, const int *facts);
 
 /* kc_codec / kc_codec_ctx */
 

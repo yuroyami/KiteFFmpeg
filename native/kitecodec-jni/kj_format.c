@@ -520,19 +520,6 @@ JNIEXPORT jint JNICALL kj_stream_set_cover(JNIEnv *env, jclass cls, jlong token,
     return rc;
 }
 
-/* A copy of a Java array for the caller to free; NULL with an exception pending. */
-static uint8_t *kj_bytes_dup(JNIEnv *env, jbyteArray bytes, int *size)
-{
-    uint8_t *copy;
-    if (bytes == NULL) { kj_throw_handle(env, "byte copy across the JNI boundary refused: NULL argument"); return NULL; }
-    *size = (int)(*env)->GetArrayLength(env, bytes);
-    copy = (uint8_t *)malloc(*size > 0 ? (size_t)*size : 1);
-    if (copy == NULL) { kj_throw_handle(env, "out of memory copying a Java byte array"); return NULL; }
-    (*env)->GetByteArrayRegion(env, bytes, 0, *size, (jbyte *)copy);
-    if ((*env)->ExceptionCheck(env)) { free(copy); return NULL; }
-    return copy;
-}
-
 JNIEXPORT jint JNICALL kj_stream_set_attachment(JNIEnv *env, jclass cls, jlong token, jstring name, jstring mime_type, jbyteArray bytes)
 {
     kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);

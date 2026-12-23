@@ -28,6 +28,9 @@ internal expect class PacketHandle {
 
     fun setStreamIndex(index: Int)
 
+    /** Marks the packet as a keyframe, or as none. */
+    fun setKeyframe(keyframe: Boolean)
+
     /** Gives the packet a payload of its own, a copy of [bytes]. FFmpeg's return code. */
     fun setData(bytes: ByteArray): Int
 

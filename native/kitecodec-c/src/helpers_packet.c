@@ -27,6 +27,9 @@ KC_API int ffkmp_packet_set_data(AVPacket *p, const uint8_t *bytes, int size) {
     p->flags |= AV_PKT_FLAG_KEY;
     return 0;
 }
+KC_API void      ffkmp_packet_set_keyframe(AVPacket *p, int key) {
+    if (p) p->flags = key ? p->flags | AV_PKT_FLAG_KEY : p->flags & ~AV_PKT_FLAG_KEY;
+}
 KC_API int64_t   ffkmp_packet_pts(AVPacket *p)           { return p ? p->pts : AV_NOPTS_VALUE; }
 KC_API int64_t   ffkmp_packet_dts(AVPacket *p)           { return p ? p->dts : AV_NOPTS_VALUE; }
 KC_API int       ffkmp_packet_stream_index(AVPacket *p)  { return p ? p->stream_index : -1; }

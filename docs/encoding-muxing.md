@@ -276,6 +276,37 @@ audio.drive(source.decodedFrames(audioStream))   // 1152 samples at a time in, 1
 
 `frameSize` reports the block size of the codec, or 0 for a codec that takes blocks of any length, such as PCM. Samples that do not fill a block wait for the next frame, and `finish()`, or the end of `drive`, writes the last short block. To change the sound on the way, put an [audio filter graph](filtering.md) in front of the encoder.
 
+## Packets of your own: `addPacketStream`
+
+A screen recorder gets H.264 from the platform encoder, and a call gets Opus from the network. No demuxer read those packets, so there is no `MediaSource` to copy from. `addPacketStream` takes a description of the stream instead, and `Packet.of` makes a packet of the bytes:
+
+```kotlin
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun save(units: List<EncodedUnit>, headers: ByteArray) {
+    val microseconds = Rational(1, 1_000_000)
+    MediaSink.open("recording.mp4").use { sink ->
+        val video = sink.addPacketStream(
+            codec = CodecId.H264,
+            codecExtradata = headers,                          // the SPS and the PPS
+            video = VideoStreamInfo(1280, 720, PixelFormat.Yuv420p, frameRate = Rational(30, 1), sampleAspectRatio = Rational(1, 1)),
+            timeBase = microseconds,
+        )
+        for (unit in units) {                                  // EncodedUnit is a class of your app
+            Packet.of(unit.bytes, microseconds, pts = unit.timeMicros, isKeyframe = unit.isKeyframe).use(video::write)
+        }
+    }
+}
+```
+
+- One packet is one whole access unit: every slice of a picture, or one packet of sound.
+- `codecExtradata` holds the headers of the codec in the form that `StreamInfo.codecExtradata` has. MP4 and Matroska need them for most codecs.
+- Every packet has the time base of its stream. A packet with another one is refused.
+- With several streams, give each its own `streamIndex`, to `addPacketStream` and to `Packet.of`, and write the packets of all the streams in the order they decode.
+- The stream begins on a keyframe, as a copied one does.
+- What a container states beside the packets is not written: samples to skip at the start, HDR metadata, a crop or a rotation. So AAC plays the priming of its encoder, some 20 ms of silence.
+
+`StreamDecoder.open` takes the same description and decodes such packets: see [Decoding](decoding.md#a-decoder-without-a-file).
+
 ## Stream copy: `addCopyStream`
 
 When a stream should pass through untouched, do not decode and re-encode it. `addCopyStream` declares a verbatim copy of one input stream into the output. This is FFmpeg's `-c copy`: no decode, no encode, only timestamp rescaling into the output's time-base.

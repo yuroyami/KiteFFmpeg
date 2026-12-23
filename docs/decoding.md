@@ -935,6 +935,38 @@ source.openFrameExtractor(decode = DecodeOptions(video = VideoDecoding.Hardware)
 
 With `VideoDecoding.Hardware` the library tries the hardware decoders of the platform, as a transcode does, and decodes in software when none of them takes the stream. A warning in the log then says why. The frames can stay in the memory of the device, so check `isHardware` before you read pixels. `DecodeOptions` also takes a decoder by name, a thread count, `DecoderOptions` such as `skipFrame`, and the `hardwareDevice` of a computer with several.
 
+## A decoder without a file
+
+Packets from the network or from a camera need no container. `StreamDecoder.open` takes a description of the stream, and `Packet.of` makes a packet of the bytes. Nothing is probed or read ahead, so a live picture comes as soon as its packet does:
+
+```kotlin
+@OptIn(KiteFFmpegLowLevelApi::class)
+class LivePictures(width: Int, height: Int, private val show: (Frame) -> Unit) : AutoCloseable {
+    private val microseconds = Rational(1, 1_000_000)
+    private val decoder = StreamDecoder.open(
+        codec = CodecId.H264,
+        video = VideoStreamInfo(width, height, PixelFormat.Yuv420p, frameRate = Rational(0, 1), sampleAspectRatio = Rational(1, 1)),
+        timeBase = microseconds,
+        lowDelay = true,
+    )
+
+    fun decode(accessUnit: ByteArray, timeMicros: Long, isKeyframe: Boolean) {
+        Packet.of(accessUnit, microseconds, pts = timeMicros, isKeyframe = isKeyframe).use { packet ->
+            while (!decoder.send(packet)) showReady()      // full: take its frames, then offer the packet again
+        }
+        showReady()
+    }
+
+    private fun showReady() {
+        while (true) (decoder.receive() ?: return).use(show)
+    }
+
+    override fun close() = decoder.close()
+}
+```
+
+A video codec needs a `VideoStreamInfo` with the coded size, and an audio codec an `AudioStreamInfo` with the sample rate and the channel count. `codecExtradata` holds the headers of the codec when the packets do not carry them. This works on `wasmJs` too, and it is part of the low-level API. To write such packets into a file, see [Packets of your own](encoding-muxing.md#packets-of-your-own-addpacketstream).
+
 ## Error handling
 
 Decode calls report FFmpeg failures as an `FFmpegException` that carries an `FFmpegError`. The error is one subclass of `FFmpegError`, such as `FileNotFound`, `InvalidData`, `DecoderNotFound`, `Interrupted`, `AvError` (any other `AVERROR_*` code from libav) or `Internal` (a failure inside the library):

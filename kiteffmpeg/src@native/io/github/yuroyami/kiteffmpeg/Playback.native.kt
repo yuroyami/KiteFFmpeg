@@ -7,7 +7,9 @@ import ffmpeg.ffkmp_avseek_flag_backward
 import ffmpeg.ffkmp_codecctx_add_fallback
 import ffmpeg.ffkmp_codecctx_alloc
 import ffmpeg.ffkmp_copy_bytes
+import ffmpeg.ffkmp_codecctx_describe
 import ffmpeg.ffkmp_codecctx_flush
+import ffmpeg.ffkmp_codec_id_by_name
 import ffmpeg.ffkmp_codecctx_free
 import ffmpeg.ffkmp_codecctx_from_par
 import ffmpeg.ffkmp_codecctx_open
@@ -241,7 +243,22 @@ public actual class Packet internal constructor(
             isKeyframe: Boolean,
             duration: Long,
             streamIndex: Int,
-        ): Packet = TODO("#530")
+        ): Packet {
+            requirePacketParts(bytes, timeBase, duration, streamIndex)
+            val handle = allocatePacket()
+            try {
+                check0(handle.setData(bytes), "a packet of ${bytes.size} bytes")
+                handle.pts = pts
+                handle.dts = dts
+                handle.duration = duration
+                handle.setKeyframe(isKeyframe)
+                handle.setStreamIndex(streamIndex)
+                return Packet(handle.pointer, timeBase)
+            } catch (failure: Throwable) {
+                handle.free()
+                throw failure
+            }
+        }
     }
 }
 
@@ -464,6 +481,8 @@ public actual class StreamDecoder internal constructor(
     public actual val stream: StreamInfo,
     private val codecCtx: CPointer<kc_codec_ctx>,
     private val corruptData: CorruptData = CorruptData.Skip,
+    /** The time base that packets must have, for a stream that the caller described. */
+    private val described: Rational? = null,
 ) : AutoCloseable {
 
     private val landing: CPointer<kc_frame> = ffkmp_frame_alloc()
@@ -518,7 +537,7 @@ public actual class StreamDecoder internal constructor(
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun send(packet: Packet?): Boolean = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
-        requireOwnStream(packet, stream)
+        requireOwnStream(packet, stream, described)
         val damaged = packet?.isDamaged == true
         if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         // The packet's own lease spans the native call, so ITS close waits too.
@@ -646,7 +665,24 @@ public actual class StreamDecoder internal constructor(
             hardware: HardwareAccel?,
             corruptData: CorruptData,
             hardwareDevice: String?,
-        ): StreamDecoder = TODO("#530")
+        ): StreamDecoder {
+            requireHardwareFor(hardwareDevice, hardware)
+            val stream = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
+            val facts = stream.describedFacts(::pixelFormatToAv, ::sampleFormatToAv)
+            return withLoggedReason {
+                open(
+                    ffkmp_codec_id_by_name(codec.name.forCArgument()), stream, threadCount, lowDelay, decoder, options, hardware,
+                    corruptData, hardwareDevice, described = timeBase,
+                ) { context ->
+                    val code = facts.usePinned { known ->
+                        stream.codecExtradata.pinnedBytes { bytes, size ->
+                            ffkmp_codecctx_describe(context, codec.name.forCArgument(), bytes, size, known.addressOf(0))
+                        }
+                    }
+                    if (code < 0) throw refusedDescription(stream, code)
+                }
+            }
+        }
 
         internal fun open(
             ctx: CPointer<kc_fmt_ctx>,
@@ -663,10 +699,28 @@ public actual class StreamDecoder internal constructor(
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} disappeared"))
             val codecpar = ffkmp_stream_codecpar(streamPtr)
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} missing codecpar"))
-            val codecId = ffkmp_codecpar_codec_id(codecpar)
+            return open(ffkmp_codecpar_codec_id(codecpar), stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice) {
+                check0(ffkmp_codecctx_from_par(it, codecpar), "avcodec_parameters_to_context")
+            }
+        }
+
+        /** Opens a decoder of [codecId], whose parameters [describe] gives to each context the open makes. */
+        private fun open(
+            codecId: Int,
+            stream: StreamInfo,
+            threadCount: Int,
+            lowDelay: Boolean,
+            decoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+            described: Rational? = null,
+            describe: (CPointer<kc_codec_ctx>) -> Unit,
+        ): StreamDecoder {
             // Every setting before open, run on each context the open makes.
             val configure: (CPointer<kc_codec_ctx>) -> Unit = { codecCtx ->
-                check0(ffkmp_codecctx_from_par(codecCtx, codecpar), "avcodec_parameters_to_context")
+                describe(codecCtx)
                 stream.packetTimeBaseOption?.let { check0(ffkmp_codecctx_set_opt(codecCtx, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                 // Frame-level threading for video is what makes real-time 4K possible at all. Low
                 // delay for audio keeps the decoder from holding frames a player is waiting for.
@@ -681,7 +735,7 @@ public actual class StreamDecoder internal constructor(
             if (hardware != null && Av1Route.applies(stream, hardware, decoder)) {
                 openAv1Route(hardware, hardwareDevice, configure)?.let { routed ->
                     return try {
-                        StreamDecoder(stream, routed, corruptData)
+                        StreamDecoder(stream, routed, corruptData, described)
                     } catch (t: Throwable) {
                         ffkmp_codecctx_free(routed)
                         throw t
@@ -713,7 +767,7 @@ public actual class StreamDecoder internal constructor(
                 check0(ffkmp_codecctx_open(codecCtx, codec), "avcodec_open2")
                 // Construction allocates the landing frame. Keep it inside this ownership guard
                 // so a landing-frame OOM cannot strand an already-open codec context.
-                return StreamDecoder(stream, codecCtx, corruptData)
+                return StreamDecoder(stream, codecCtx, corruptData, described)
             } catch (t: Throwable) {
                 ffkmp_codecctx_free(codecCtx)
                 throw t

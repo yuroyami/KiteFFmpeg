@@ -51,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the JVM and Android `MediaByteSource.of(channel)` and `MediaByteSink.of(channel)` read and write a
   `FileChannel`, which gives an Android app one line for a file that the user picked. Each of them seeks,
   so a plain MP4 goes into it.
+- An app can write and decode compressed packets that it holds itself, from a platform encoder, a camera or
+  a call (#530). `Packet.of` makes a packet, `MediaSink.addPacketStream` adds an output stream for such
+  packets, and `StreamDecoder.open` opens a decoder without a `MediaSource`. All three need
+  `@OptIn(KiteFFmpegLowLevelApi::class)`.
 - `Remuxer.remux` and `Transcoder.transcode` take a `MediaInput` and a `MediaOutput`, so they read whatever
   `MediaSource.open` opens (#493). `MediaInput.bytes` has the address, the MIME type, the pre-open options and
   the nested opener, so an HLS stream over https becomes an MP4 in one call. Bytes at one end and a path at the

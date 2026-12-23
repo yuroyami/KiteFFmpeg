@@ -79,7 +79,22 @@ public actual class Packet internal constructor(
             isKeyframe: Boolean,
             duration: Long,
             streamIndex: Int,
-        ): Packet = TODO("#530")
+        ): Packet {
+            requirePacketParts(bytes, timeBase, duration, streamIndex)
+            val handle = allocatePacket()
+            try {
+                check0(handle.setData(bytes), "a packet of ${bytes.size} bytes")
+                handle.pts = pts
+                handle.dts = dts
+                handle.duration = duration
+                handle.setKeyframe(isKeyframe)
+                handle.setStreamIndex(streamIndex)
+                return Packet(handle.token, timeBase)
+            } catch (failure: Throwable) {
+                handle.free()
+                throw failure
+            }
+        }
     }
 }
 
@@ -231,6 +246,8 @@ public actual class StreamDecoder internal constructor(
     public actual val stream: StreamInfo,
     private var codecContext: Long,
     private val corruptData: CorruptData = CorruptData.Skip,
+    /** The time base that packets must have, for a stream that the caller described. */
+    private val described: Rational? = null,
 ) : AutoCloseable {
     private var landing = Internals.frameAlloc()
 
@@ -258,7 +275,7 @@ public actual class StreamDecoder internal constructor(
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun send(packet: Packet?): Boolean = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
-        requireOwnStream(packet, stream)
+        requireOwnStream(packet, stream, described)
         val damaged = packet?.isDamaged == true
         if (damaged && corruptData == CorruptData.Fail) throw damagedPacket(stream.index)
         val rc = if (packet == null) {
@@ -366,7 +383,20 @@ public actual class StreamDecoder internal constructor(
             hardware: HardwareAccel?,
             corruptData: CorruptData,
             hardwareDevice: String?,
-        ): StreamDecoder = TODO("#530")
+        ): StreamDecoder {
+            requireHardwareFor(hardwareDevice, hardware)
+            val stream = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
+            val facts = stream.describedFacts(::pixelFormatToAv, ::sampleFormatToAv)
+            return withLoggedReason {
+                open(
+                    Internals.codecIdByName(codec.name), stream, threadCount, lowDelay, decoder, options, hardware,
+                    corruptData, hardwareDevice, described = timeBase,
+                ) { context ->
+                    val code = Internals.codecCtxDescribe(context, codec.name, stream.codecExtradata ?: ByteArray(0), facts)
+                    if (code < 0) throw refusedDescription(stream, code)
+                }
+            }
+        }
 
         internal fun open(
             formatToken: Long,
@@ -381,14 +411,37 @@ public actual class StreamDecoder internal constructor(
         ): StreamDecoder {
             val streamToken = Internals.fmtStream(formatToken, stream.index)
             var parameters = 0L
-            var codec = 0L
             try {
                 parameters = Internals.streamCodecPar(streamToken)
-                val codecId = Internals.codecParId(parameters)
                 val par = parameters
+                return open(Internals.codecParId(par), stream, threadCount, lowDelay, requestedDecoder, options, hardware, corruptData, hardwareDevice) {
+                    check0(Internals.codecCtxFromPar(it, par), "avcodec_parameters_to_context")
+                }
+            } finally {
+                if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)
+                Internals.borrowedRelease(streamToken, Internals.KIND_STREAM)
+            }
+        }
+
+        /** Opens a decoder of [codecId], whose parameters [describe] gives to each context the open makes. */
+        private fun open(
+            codecId: Int,
+            stream: StreamInfo,
+            threadCount: Int,
+            lowDelay: Boolean,
+            requestedDecoder: DecoderId?,
+            options: io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions?,
+            hardware: HardwareAccel?,
+            corruptData: CorruptData,
+            hardwareDevice: String?,
+            described: Rational? = null,
+            describe: (Long) -> Unit,
+        ): StreamDecoder {
+            var codec = 0L
+            try {
                 // Every setting before open, run on each context the open makes.
                 val configure: (Long) -> Unit = { context ->
-                    check0(Internals.codecCtxFromPar(context, par), "avcodec_parameters_to_context")
+                    describe(context)
                     stream.packetTimeBaseOption?.let { check0(Internals.codecCtxSetOpt(context, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                     Internals.codecCtxSetThreads(context, threadCount, stream.type == MediaType.Video)
                     Internals.codecCtxSetLowDelay(context, lowDelay)
@@ -402,7 +455,7 @@ public actual class StreamDecoder internal constructor(
                     val routed = openAv1Route(hardware, hardwareDevice, configure)
                     if (routed != 0L) {
                         return try {
-                            StreamDecoder(stream, routed, corruptData)
+                            StreamDecoder(stream, routed, corruptData, described)
                         } catch (error: Throwable) {
                             Internals.codecCtxFree(routed)
                             throw error
@@ -430,15 +483,13 @@ public actual class StreamDecoder internal constructor(
                     // without the device type answers ENOSYS here, the typed capability refusal.
                     hardware?.let { attachHardware(context, it, hardwareDevice) }
                     check0(Internals.codecCtxOpen(context, codec), "avcodec_open2")
-                    return StreamDecoder(stream, context, corruptData)
+                    return StreamDecoder(stream, context, corruptData, described)
                 } catch (error: Throwable) {
                     Internals.codecCtxFree(context)
                     throw error
                 }
             } finally {
                 if (codec != 0L) Internals.codecRelease(codec)
-                if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)
-                Internals.borrowedRelease(streamToken, Internals.KIND_STREAM)
             }
         }
     }

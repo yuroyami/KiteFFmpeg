@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 13
+internal const val C_ABI_MINOR: Int = 14
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -136,6 +136,9 @@ internal external fun ffkmp_codecctx_add_mastering_display(module: JsAny, a0: In
 @JsFun("(m, a0) => { try { return m._ffkmp_codecctx_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_channels(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_codecctx_describe(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_describe(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_codecctx_frame_size(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_frame_size(module: JsAny, a0: Int): Int
 
@@ -249,6 +252,9 @@ internal external fun ffkmp_codecpar_copy_display_matrix(module: JsAny, a0: Int,
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_copy_for_mux(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_copy_for_mux(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_codecpar_describe(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_describe(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_dovi_config(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_dovi_config(module: JsAny, a0: Int, a1: Int): Int
@@ -1002,6 +1008,9 @@ internal external fun ffkmp_packet_set_dts(module: JsAny, a0: Int, a1: Long): Un
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_duration(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_duration(module: JsAny, a0: Int, a1: Long): Unit
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_keyframe(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_set_keyframe(module: JsAny, a0: Int, a1: Int): Unit
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_pts(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_pts(module: JsAny, a0: Int, a1: Long): Unit

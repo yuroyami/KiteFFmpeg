@@ -17,6 +17,7 @@ internal actual class PacketHandle(val token: Long) {
     actual val skippedAtStart: Long get() = Internals.packetSkipStart(token)
 
     actual fun setStreamIndex(index: Int): Unit = Internals.packetSetStreamIndex(token, index)
+    actual fun setKeyframe(keyframe: Boolean): Unit = Internals.packetSetKeyframe(token, keyframe)
     actual fun setData(bytes: ByteArray): Int = Internals.packetSetData(token, bytes)
     actual fun rescale(from: Rational, to: Rational): Unit = Internals.packetRescale(token, from, to)
     actual fun reference(): PacketHandle = PacketHandle(Internals.packetClone(token))

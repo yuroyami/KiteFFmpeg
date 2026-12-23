@@ -85,6 +85,15 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
     override fun describeAttachment(name: String, mimeType: String, bytes: ByteArray): Int =
         Internals.streamSetAttachment(token, name, mimeType, bytes)
 
+    override fun describe(described: StreamInfo): Int = withParameters {
+        Internals.codecParDescribe(
+            it, described.codec.name, described.codecExtradata ?: ByteArray(0),
+            described.describedFacts(::pixelFormatToAv, ::sampleFormatToAv),
+        )
+    }
+
+    override fun openPacketParser(): PacketParser? = withParameters(::openParser)
+
     override fun audioSamplesIn(bytes: Int): Int {
         if (parameters == 0L) parameters = Internals.streamCodecPar(token)
         return Internals.codecParAudioFrameSamples(parameters, bytes)
@@ -194,7 +203,9 @@ internal actual fun SourceStream.coverBytes(): ByteArray? = Internals.streamCove
 
 internal actual val SourceStream.videoDelay: Int get() = Internals.codecParVideoDelay(parameters)
 
-internal actual fun SourceStream.openPacketParser(): PacketParser? =
+internal actual fun SourceStream.openPacketParser(): PacketParser? = openParser(parameters)
+
+private fun openParser(parameters: Long): PacketParser? =
     Internals.packetParserOpen(parameters).takeIf { it != 0L }?.let(::JvmPacketParser)
 
 private class JvmPacketParser(private val token: Long) : PacketParser {

@@ -559,7 +559,8 @@ internal fun requireSkippableStream(stream: StreamInfo) {
  * consumed, so the input disappeared silently.
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
-internal fun requireOwnStream(packet: Packet?, stream: StreamInfo) {
+internal fun requireOwnStream(packet: Packet?, stream: StreamInfo, described: Rational? = null) {
+    requirePacketTimeBase(packet, described)
     if (packet == null || packet.streamIndex == stream.index) return
     throw foreignPacket(
         "this packet belongs to stream ${packet.streamIndex} and this decoder decodes stream " +

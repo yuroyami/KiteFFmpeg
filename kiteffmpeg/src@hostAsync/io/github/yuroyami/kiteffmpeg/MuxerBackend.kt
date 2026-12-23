@@ -85,6 +85,12 @@ internal interface MuxerStream {
     /** Describes the stream as a copy of [source]. */
     fun copyParameters(source: SourceStream): Int
 
+    /** Describes the stream as [described], which no demuxer read. */
+    fun describe(described: StreamInfo): Int
+
+    /** As [SourceStream.openPacketParser], for a stream that is described already. */
+    fun openPacketParser(): PacketParser?
+
     /** Copies the tags, the disposition flags, the pixel shape and the frame rates of [source]. */
     fun copyIdentity(source: SourceStream): Int
     fun copyDisplayMatrix(source: SourceStream): Int

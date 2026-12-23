@@ -110,6 +110,17 @@ internal fun allocCString(module: JsAny, text: String): Int {
 )
 private external fun stageCString(module: JsAny, text: String): Int
 
+/** Copies [bytes] into codec memory, runs [body] with their address, then frees them. */
+internal inline fun <R> withBytes(module: JsAny, bytes: ByteArray, body: (Int) -> R): R {
+    val pointer = wasmAlloc(module, bytes.size)
+    try {
+        writeBytes(module, pointer, bytes, bytes.size)
+        return body(pointer)
+    } finally {
+        wasmFree(module, pointer)
+    }
+}
+
 /** Copies [length] bytes out of codec memory into a Kotlin array. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 internal fun readBytes(module: JsAny, pointer: Int, length: Int): ByteArray =

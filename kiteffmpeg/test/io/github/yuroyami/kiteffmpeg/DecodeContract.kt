@@ -60,6 +60,49 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** Packets that the app makes again from their bytes decode without a source as they do with one (#530). */
+    @Test
+    fun packetsOfTheAppDecodeWithoutASource() = contract {
+        open().use { source ->
+            for (stream in source.streams) {
+                suspend fun framesOf(decoder: StreamDecoder, rebuild: Boolean): List<String> = decoder.use {
+                    val frames = mutableListOf<String>()
+                    fun receive() {
+                        while (true) (decoder.receive() ?: return).use { frames += "${it.info.pts} ${it.info.isKeyframe} ${sha256Hex(it.copyPlanesToByteArray())}" }
+                    }
+                    fun send(packet: Packet?) {
+                        while (!decoder.send(packet)) receive()
+                        receive()
+                    }
+                    source.seekMicros(0L)
+                    source.openPacketReader(listOf(stream)).use { reader ->
+                        while (true) {
+                            (reader.read() ?: break).use { read ->
+                                if (rebuild) {
+                                    Packet.of(read.copyBytes(), read.timeBase, read.pts, read.dts, read.isKeyframe, read.duration, read.streamIndex).use(::send)
+                                } else {
+                                    send(read)
+                                }
+                            }
+                        }
+                    }
+                    send(null)
+                    frames
+                }
+                val described = StreamDecoder.open(stream.codec, stream.codecExtradata, stream.video, stream.audio, stream.timeBase, stream.index)
+                val rebuilt = framesOf(described, rebuild = true)
+                assertTrue(rebuilt.size >= 10, "${stream.type} gave ${rebuilt.size} frames")
+                val expected = framesOf(source.openDecoder(stream), rebuild = false)
+                // The container hides samples at both ends of the sound, and a packet's bytes do not say so.
+                val hidden = if (stream.type == MediaType.Audio) 1 else 0
+                val same = rebuilt.size - 2 * hidden
+                assertEquals(expected.dropLast(hidden).takeLast(same), rebuilt.dropLast(hidden).takeLast(same), "${stream.type}")
+            }
+            assertFailsWith<FFmpegException> { Packet.of(ByteArray(0), Rational.Tb_us, 0L, isKeyframe = true).close() }
+            assertFailsWith<FFmpegException> { StreamDecoder.open(CodecId.H264, timeBase = Rational.Tb_us).close() }
+        }
+    }
+
     /** The shape that the container alone states goes before the one in the video data (#364). */
     @Test
     fun theContainersPixelShapeReachesTheStreamAndEveryFrame() = contract {

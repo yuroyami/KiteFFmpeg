@@ -84,6 +84,9 @@ jstring kj_string_new(JNIEnv *env, const char *c);
 /* New jbyteArray carrying an exact copy of len bytes. NULL data or negative len throws. */
 jbyteArray kj_bytes_new(JNIEnv *env, const void *data, int32_t len);
 
+/* A copy of a Java byte array for the caller to free; NULL with an exception pending. */
+uint8_t *kj_bytes_dup(JNIEnv *env, jbyteArray bytes, int *size);
+
 /* New Java long array carrying an exact copy of count values. */
 jlongArray kj_longs_new(JNIEnv *env, const jlong *values, int32_t count);
 

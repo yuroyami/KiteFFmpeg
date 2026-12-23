@@ -397,7 +397,35 @@ public actual class MediaSink internal constructor(
         audio: AudioStreamInfo?,
         timeBase: Rational,
         streamIndex: Int,
-    ): CopyStream = TODO("#530")
+    ): CopyStream {
+        val described = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
+        return withLoggedReason { addPacketStreamLogged(described) }
+    }
+
+    private fun addPacketStreamLogged(described: StreamInfo): CopyStream = synchronized(muxLock) {
+        checkOpenForStreams("streams")
+        configureNewStream(DeclaredStream("the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})", described.codec)) { output ->
+            val code = output.describe(described)
+            if (code < 0) throw refusedDescription(described, code)
+            // Matroska reads the pixel shape and the rate of the stream, and not those of its codec parameters.
+            described.video?.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setSampleAspectRatio(it), "stream sample aspect ratio") }
+            described.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setFrameRate(it), "stream frame rate") }
+            val sampleRate = described.audio?.sampleRate ?: 0
+            output.timeBase = AudioCopyTimeline.timeBaseFor(described.timeBase, sampleRate)
+            CopyStream(
+                sink = this,
+                stream = output,
+                sourceTimeBase = described.timeBase,
+                sourceIndex = described.index,
+                lane = origin.addLane(awaited = described.type != MediaType.Subtitle),
+                sampleRate = sampleRate,
+                dtsStep = muxer.dtsStep,
+                soundParser = if (AudioCopyTimeline.counts(described.timeBase, sampleRate)) output.openPacketParser() else null,
+                type = described.type,
+                described = true,
+            ).also { copies += it }
+        }
+    }
 
     /**
      * An output stream that carries the text subtitle [stream] converted to [codec], for

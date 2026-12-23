@@ -13,6 +13,7 @@ import ffmpeg.ffkmp_packet_rescale_ts
 import ffmpeg.ffkmp_packet_set_data
 import ffmpeg.ffkmp_packet_set_dts
 import ffmpeg.ffkmp_packet_set_duration
+import ffmpeg.ffkmp_packet_set_keyframe
 import ffmpeg.ffkmp_packet_set_pts
 import ffmpeg.ffkmp_packet_set_stream_index
 import ffmpeg.ffkmp_packet_size
@@ -20,6 +21,7 @@ import ffmpeg.ffkmp_packet_skip_start
 import ffmpeg.ffkmp_packet_unref
 import ffmpeg.kc_packet
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
@@ -41,9 +43,8 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual val skippedAtStart: Long get() = ffkmp_packet_skip_start(pointer)
 
     actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
-    actual fun setData(bytes: ByteArray): Int = (if (bytes.isEmpty()) ByteArray(1) else bytes).usePinned { pinned ->
-        ffkmp_packet_set_data(pointer, pinned.addressOf(0).reinterpret(), bytes.size)
-    }
+    actual fun setKeyframe(keyframe: Boolean): Unit = ffkmp_packet_set_keyframe(pointer, if (keyframe) 1 else 0)
+    actual fun setData(bytes: ByteArray): Int = bytes.pinnedBytes { data, size -> ffkmp_packet_set_data(pointer, data, size) }
     actual fun rescale(from: Rational, to: Rational): Unit =
         ffkmp_packet_rescale_ts(pointer, from.num, from.den, to.num, to.den)
 
@@ -54,6 +55,10 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual fun clear(): Unit = ffkmp_packet_unref(pointer)
     actual fun free(): Unit = ffkmp_packet_free(pointer)
 }
+
+/** Runs [block] with the address and the size of these bytes. An empty array has no address of its own to give. */
+internal inline fun <R> ByteArray?.pinnedBytes(block: (CPointer<UByteVar>, Int) -> R): R =
+    (if (this == null || isEmpty()) ByteArray(1) else this).usePinned { block(it.addressOf(0).reinterpret(), this?.size ?: 0) }
 
 internal actual fun allocatePacket(): PacketHandle =
     PacketHandle(ffkmp_packet_alloc() ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_packet_alloc returned NULL")))
