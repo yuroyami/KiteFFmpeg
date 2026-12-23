@@ -29,6 +29,12 @@ public sealed interface FilterStep {
     public fun compile(): String
 }
 
+/** A step for a video chain. [Raw] is one too. */
+public sealed interface VideoStep : FilterStep
+
+/** A step for an audio chain. [Raw] is one too. */
+public sealed interface AudioStep : FilterStep
+
 /** Kotlin/JS renders an integral Double without `.0`; keep generated FFmpeg text target-stable. */
 private fun Double.ffmpegText(): String {
     val rendered = toString()
@@ -37,44 +43,52 @@ private fun Double.ffmpegText(): String {
 
 // --- Video steps ------------------------------------------------------------------------------
 
-/** Scales to [width] by [height] pixels. -1 on one side keeps the aspect ratio. */
-public data class Scale(val width: Int, val height: Int) : FilterStep {
-    init {
-        require(width != 0 && height != 0) { "scale takes -1 to keep aspect, never 0" }
-    }
-
+/**
+ * Scales to [width] by [height] pixels.
+ *
+ * -2 on one side keeps the shape of the picture and rounds that side to an even number, which is what
+ * a video encoder needs. -1 keeps the shape without the rounding, so 1920x800 at a width of 1280 gets
+ * 533 rows, and an encoder refuses them or drops one. 0 is the size of the input.
+ */
+public data class Scale(val width: Int, val height: Int) : VideoStep {
     override val filterName: String get() = "scale"
     override fun compile(): String = "scale=$width:$height"
 }
 
-/** Crops to [width] by [height] pixels at [x] and [y]. With both offsets null the crop is centred. */
+/** Crops to [width] by [height] pixels at [x] and [y]. An offset that is null centres the crop on that axis. */
 public data class Crop(
     val width: Int,
     val height: Int,
     val x: Int? = null,
     val y: Int? = null,
-) : FilterStep {
+) : VideoStep {
+    init {
+        require((x ?: 0) >= 0 && (y ?: 0) >= 0) { "a crop starts inside the picture, so an offset is not negative; null centres it" }
+    }
+
     override val filterName: String get() = "crop"
     override fun compile(): String = buildString {
         append("crop=").append(width).append(':').append(height)
-        if (x != null || y != null) append(':').append(x ?: 0).append(':').append(y ?: 0)
+        if (x != null) append(':').append(x)
+        if (y != null) append(if (x != null) ":" else ":y=").append(y)
     }
 }
 
-/** Pads to [width] by [height] pixels with [color], with the input at [x] and [y]. -1 centres it. */
+/**
+ * Pads to [width] by [height] pixels with [color], with the input at [x] and [y]. An offset that is null
+ * centres the input on that axis, and FFmpeg reads a negative one the same way.
+ */
 public data class Pad(
     val width: Int,
     val height: Int,
-    val x: Int = -1,
-    val y: Int = -1,
+    val x: Int? = null,
+    val y: Int? = null,
     val color: String = "black",
-) : FilterStep {
+) : VideoStep {
     override val filterName: String get() = "pad"
-
-    /** -1 centres, matching pad's own `(ow-iw)/2` idiom without expression strings in the API. */
     override fun compile(): String {
-        val px = if (x < 0) "(ow-iw)/2" else x.toString()
-        val py = if (y < 0) "(oh-ih)/2" else y.toString()
+        val px = if (x == null || x < 0) "(ow-iw)/2" else x.toString()
+        val py = if (y == null || y < 0) "(oh-ih)/2" else y.toString()
         return "pad=$width:$height:$px:$py:${escapeFilterValue(color)}"
     }
 }
@@ -88,19 +102,19 @@ public enum class QuarterTurn(internal val transpose: String) {
 }
 
 /** Turns the picture a quarter turn. */
-public data class Transpose(val turn: QuarterTurn) : FilterStep {
+public data class Transpose(val turn: QuarterTurn) : VideoStep {
     override val filterName: String get() = "transpose"
     override fun compile(): String = "transpose=${turn.transpose}"
 }
 
 /** Converts to the constant [rate], dropping or repeating frames. */
-public data class Fps(val rate: Rational) : FilterStep {
+public data class Fps(val rate: Rational) : VideoStep {
     override val filterName: String get() = "fps"
     override fun compile(): String = "fps=${rate.num}/${rate.den}"
 }
 
 /** Converts the pixels to [format]. */
-public data class Format(val format: PixelFormat) : FilterStep {
+public data class Format(val format: PixelFormat) : VideoStep {
     override val filterName: String get() = "format"
     override fun compile(): String = "format=${format.name}"
 }
@@ -108,13 +122,22 @@ public data class Format(val format: PixelFormat) : FilterStep {
 /** The deinterlacing filters [Deinterlace] can use. */
 public enum class Deinterlacer(internal val ff: String) { Yadif("yadif"), Bwdif("bwdif") }
 
-/** Deinterlaces with [with]. */
-public data class Deinterlace(val with: Deinterlacer = Deinterlacer.Bwdif) : FilterStep {
+/** Deinterlaces with [with], into one picture for each frame. */
+public data class Deinterlace(
+    val with: Deinterlacer = Deinterlacer.Bwdif,
+    /** Makes a picture of each field, so 25 frames a second become 50 smoother ones. */
+    val perField: Boolean = false,
+    /** Leaves the frames alone that the source does not mark as interlaced. */
+    val onlyInterlaced: Boolean = false,
+) : VideoStep {
     override val filterName: String get() = with.ff
     override fun compile(): String = with.ff
 }
 
-/** Draws the outline of a [width] by [height] box at [x] and [y], in [color], [thickness] pixels wide. */
+/**
+ * Draws the outline of a [width] by [height] box at [x] and [y], in [color], [thickness] pixels wide. With
+ * [fill] the whole box has the colour, and [thickness] counts for nothing.
+ */
 public data class DrawBox(
     val x: Int,
     val y: Int,
@@ -122,7 +145,8 @@ public data class DrawBox(
     val height: Int,
     val color: String = "red",
     val thickness: Int = 3,
-) : FilterStep {
+    val fill: Boolean = false,
+) : VideoStep {
     override val filterName: String get() = "drawbox"
     override fun compile(): String =
         "drawbox=$x:$y:$width:$height:${escapeFilterValue(color)}:$thickness"
@@ -131,13 +155,13 @@ public data class DrawBox(
 // --- Audio steps ------------------------------------------------------------------------------
 
 /** Linear gain: 1.0 is unity, 0.5 is half amplitude. */
-public data class Volume(val gain: Double) : FilterStep {
+public data class Volume(val gain: Double) : AudioStep {
     override val filterName: String get() = "volume"
     override fun compile(): String = "volume=${gain.ffmpegText()}"
 }
 
 /** Changes the tempo by the factor [tempo] and keeps the pitch. FFmpeg takes 0.5 to 100. */
-public data class Atempo(val tempo: Double) : FilterStep {
+public data class Atempo(val tempo: Double) : AudioStep {
     init {
         require(tempo in 0.5..100.0) { "atempo accepts 0.5 to 100, got $tempo" }
     }
@@ -147,7 +171,7 @@ public data class Atempo(val tempo: Double) : FilterStep {
 }
 
 /** Resamples to [sampleRate]. */
-public data class Aresample(val sampleRate: Int) : FilterStep {
+public data class Aresample(val sampleRate: Int) : AudioStep {
     override val filterName: String get() = "aresample"
     override fun compile(): String = "aresample=$sampleRate"
 }
@@ -157,7 +181,7 @@ public data class Aresample(val sampleRate: Int) : FilterStep {
  * expressions are FFmpeg's own pan syntax, escaped as one value because pan's separator is the
  * pipe, which the chain separator must not see.
  */
-public data class Pan(val layout: String, val outputs: List<String>) : FilterStep {
+public data class Pan(val layout: String, val outputs: List<String>) : AudioStep {
     /** The same, with the output expressions as separate arguments. */
     public constructor(layout: String, vararg outputs: String) : this(layout, outputs.toList())
 
@@ -181,7 +205,7 @@ public data class AudioFormat(
     val sampleFormat: SampleFormat? = null,
     val sampleRate: Int? = null,
     val channelLayout: String? = null,
-) : FilterStep {
+) : AudioStep {
     override val filterName: String get() = "aformat"
     override fun compile(): String {
         val args = buildList {
@@ -197,12 +221,21 @@ public data class AudioFormat(
     }
 }
 
-/** EBU R128 loudness normalisation with the filter's own defaults. */
+/**
+ * EBU R128 loudness normalisation with the filter's own defaults: to an [integrated] loudness of -70 to -5
+ * LUFS, below a [truePeak] of -9 to 0 dBTP, and to a loudness [range] of 1 to 50 LU.
+ */
 public data class Loudnorm(
     val integrated: Double = -24.0,
     val truePeak: Double = -2.0,
     val range: Double = 7.0,
-) : FilterStep {
+) : AudioStep {
+    init {
+        require(integrated in -70.0..-5.0) { "loudnorm accepts an integrated loudness of -70 to -5 LUFS, got $integrated" }
+        require(truePeak in -9.0..0.0) { "loudnorm accepts a true peak of -9 to 0 dBTP, got $truePeak" }
+        require(range in 1.0..50.0) { "loudnorm accepts a loudness range of 1 to 50 LU, got $range" }
+    }
+
     override val filterName: String get() = "loudnorm"
     override fun compile(): String =
         "loudnorm=I=${integrated.ffmpegText()}:TP=${truePeak.ffmpegText()}:LRA=${range.ffmpegText()}"
@@ -212,7 +245,7 @@ public data class Loudnorm(
  * The escape hatch: any chain fragment the typed set lacks, joined verbatim. Capability
  * checks cannot see inside it; the caller owns that claim.
  */
-public data class Raw(val fragment: String) : FilterStep {
+public data class Raw(val fragment: String) : VideoStep, AudioStep {
     init {
         require(fragment.isNotBlank()) { "a raw fragment cannot be blank" }
     }
@@ -223,8 +256,13 @@ public data class Raw(val fragment: String) : FilterStep {
 
 // --- The chain --------------------------------------------------------------------------------
 
-/** Typed steps in order. [compile] joins them into the description a filter graph takes. */
-public data class FilterChain(val steps: List<FilterStep>) {
+/**
+ * Typed steps in order. [compile] joins them into the description a filter graph takes.
+ *
+ * A chain of [VideoStep]s goes to `FilterGraph.buildVideo` and one of [AudioStep]s to `buildAudio`; the
+ * other one does not compile.
+ */
+public data class FilterChain<out S : FilterStep>(val steps: List<S>) {
     init {
         require(steps.isNotEmpty()) { "a filter chain needs at least one step" }
     }
@@ -288,14 +326,14 @@ public data class FilterChain(val steps: List<FilterStep>) {
 
 /** Collects the steps of a video [FilterChain]. See [videoFilters]. */
 public class VideoFilterBuilder internal constructor() {
-    private val steps = mutableListOf<FilterStep>()
+    private val steps = mutableListOf<VideoStep>()
 
     /** Adds a [Scale] step. */
     public fun scale(width: Int, height: Int) { steps += Scale(width, height) }
     /** Adds a [Crop] step. */
     public fun crop(width: Int, height: Int, x: Int? = null, y: Int? = null) { steps += Crop(width, height, x, y) }
     /** Adds a [Pad] step. */
-    public fun pad(width: Int, height: Int, x: Int = -1, y: Int = -1, color: String = "black") {
+    public fun pad(width: Int, height: Int, x: Int? = null, y: Int? = null, color: String = "black") {
         steps += Pad(width, height, x, y, color)
     }
     /** Adds a [Transpose] step. */
@@ -305,20 +343,22 @@ public class VideoFilterBuilder internal constructor() {
     /** Adds a [Format] step. */
     public fun format(format: PixelFormat) { steps += Format(format) }
     /** Adds a [Deinterlace] step. */
-    public fun deinterlace(with: Deinterlacer = Deinterlacer.Bwdif) { steps += Deinterlace(with) }
+    public fun deinterlace(with: Deinterlacer = Deinterlacer.Bwdif, perField: Boolean = false, onlyInterlaced: Boolean = false) {
+        steps += Deinterlace(with, perField, onlyInterlaced)
+    }
     /** Adds a [DrawBox] step. */
-    public fun drawBox(x: Int, y: Int, width: Int, height: Int, color: String = "red", thickness: Int = 3) {
-        steps += DrawBox(x, y, width, height, color, thickness)
+    public fun drawBox(x: Int, y: Int, width: Int, height: Int, color: String = "red", thickness: Int = 3, fill: Boolean = false) {
+        steps += DrawBox(x, y, width, height, color, thickness, fill)
     }
     /** Adds a [Raw] step. */
     public fun raw(fragment: String) { steps += Raw(fragment) }
 
-    internal fun build(): FilterChain = FilterChain(steps.toList())
+    internal fun build(): FilterChain<VideoStep> = FilterChain(steps.toList())
 }
 
 /** Collects the steps of an audio [FilterChain]. See [audioFilters]. */
 public class AudioFilterBuilder internal constructor() {
-    private val steps = mutableListOf<FilterStep>()
+    private val steps = mutableListOf<AudioStep>()
 
     /** Adds a [Volume] step. */
     public fun volume(gain: Double) { steps += Volume(gain) }
@@ -341,13 +381,13 @@ public class AudioFilterBuilder internal constructor() {
     /** Adds a [Raw] step. */
     public fun raw(fragment: String) { steps += Raw(fragment) }
 
-    internal fun build(): FilterChain = FilterChain(steps.toList())
+    internal fun build(): FilterChain<AudioStep> = FilterChain(steps.toList())
 }
 
-/** A video [FilterChain] built in [block], such as `videoFilters { scale(1280, -1); fps(Rational(30, 1)) }`. */
-public fun videoFilters(block: VideoFilterBuilder.() -> Unit): FilterChain =
+/** A video [FilterChain] built in [block], such as `videoFilters { scale(1280, -2); fps(Rational(30, 1)) }`. */
+public fun videoFilters(block: VideoFilterBuilder.() -> Unit): FilterChain<VideoStep> =
     VideoFilterBuilder().apply(block).build()
 
 /** An audio [FilterChain] built in [block], such as `audioFilters { volume(0.5); atempo(1.25) }`. */
-public fun audioFilters(block: AudioFilterBuilder.() -> Unit): FilterChain =
+public fun audioFilters(block: AudioFilterBuilder.() -> Unit): FilterChain<AudioStep> =
     AudioFilterBuilder().apply(block).build()

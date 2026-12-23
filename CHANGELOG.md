@@ -83,6 +83,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking:** the typed filter steps follow the filters they name (#469). Compile against this version again.
+  - `Deinterlace()` gives one picture for each frame. It gave one for each field, which is now
+    `perField = true`. `onlyInterlaced` leaves the other frames alone.
+  - `Crop` centres each axis whose offset is null, where one named offset once put the other at 0, and it
+    refuses a negative offset. `Pad` centres with null too.
+  - `Scale` takes 0 for the size of the input, `DrawBox` can `fill`, and `Loudnorm` refuses targets that FFmpeg
+    does not take.
+  - A `FilterChain` is one of `VideoStep`s or one of `AudioStep`s, so a chain for the wrong builder does not
+    compile. Code that names the type writes `FilterChain<VideoStep>`.
 - **Breaking:** `onProgress` of `Remuxer.remux` receives a `RemuxProgress` in place of the packet count, which
   is now its `packetsWritten` (#438). It also carries `outputMicros` and `fraction`. Compiled callers
   keep working.

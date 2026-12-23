@@ -104,11 +104,10 @@ class KdGoldensTest {
 
     @Test
     fun degenerateStepsRefuseTyped() {
-        assertFailsWith<IllegalArgumentException> { Scale(0, 720) }
         assertFailsWith<IllegalArgumentException> { Atempo(0.4) }
         assertFailsWith<IllegalArgumentException> { AudioFormat().compile() }
         assertFailsWith<IllegalArgumentException> { Pan("stereo", emptyList()) }
-        assertFailsWith<IllegalArgumentException> { FilterChain(emptyList()) }
+        assertFailsWith<IllegalArgumentException> { FilterChain<VideoStep>(emptyList()) }
     }
 
     // --- Decoder options ------------------------------------------------------------

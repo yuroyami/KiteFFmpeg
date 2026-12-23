@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.AudioStep
 import io.github.yuroyami.kiteffmpeg.dsl.FilterChain
+import io.github.yuroyami.kiteffmpeg.dsl.VideoStep
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.currentCoroutineContext
@@ -854,7 +856,7 @@ internal expect fun buildAudioMultiBackend(
  * one set of builders every backend implements.
  */
 public fun FilterGraph.Companion.buildVideo(
-    chain: FilterChain,
+    chain: FilterChain<VideoStep>,
     width: Int,
     height: Int,
     pixelFormat: PixelFormat,
@@ -873,7 +875,7 @@ public fun FilterGraph.Companion.buildVideo(
  * from it, and what a [ColorInfo] built by hand must set.
  */
 public fun FilterGraph.Companion.buildVideo(
-    chain: FilterChain,
+    chain: FilterChain<VideoStep>,
     width: Int,
     height: Int,
     pixelFormat: PixelFormat,
@@ -888,7 +890,7 @@ public fun FilterGraph.Companion.buildVideo(
 
 /** The audio half of [buildVideo]'s chain overload, with the same refusal. */
 public fun FilterGraph.Companion.buildAudio(
-    chain: FilterChain,
+    chain: FilterChain<AudioStep>,
     sampleRate: Int,
     sampleFormat: SampleFormat,
     channels: Int,
@@ -909,7 +911,7 @@ public fun FilterGraph.Companion.buildAudio(
 
 @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
 public fun FilterGraph.Companion.buildAudio(
-    chain: FilterChain,
+    chain: FilterChain<AudioStep>,
     sampleRate: Int,
     sampleFormat: SampleFormat,
     channels: Int,

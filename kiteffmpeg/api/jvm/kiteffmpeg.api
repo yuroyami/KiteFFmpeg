@@ -2560,7 +2560,7 @@ public final class io/github/yuroyami/kiteffmpeg/Vp9Profile$Companion {
 	public final fun fromNumber (I)Lio/github/yuroyami/kiteffmpeg/Vp9Profile;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Aresample : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Aresample : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (I)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()I
@@ -2573,7 +2573,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Aresample : io/github/yuroy
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Atempo : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Atempo : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (D)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()D
@@ -2612,7 +2612,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder {
 	public final fun volume (D)V
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFormat : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFormat : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -2631,7 +2631,10 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFormat : io/github/yur
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Crop : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public abstract interface class io/github/yuroyami/kiteffmpeg/dsl/AudioStep : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Crop : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (IILjava/lang/Integer;Ljava/lang/Integer;)V
 	public synthetic fun <init> (IILjava/lang/Integer;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
@@ -2694,16 +2697,20 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DecoderThreadType : java/la
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/dsl/DecoderThreadType;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Deinterlace : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Deinterlace : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> ()V
-	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZ)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;
-	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;)Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZ)Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlace;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getFilterName ()Ljava/lang/String;
+	public final fun getOnlyInterlaced ()Z
+	public final fun getPerField ()Z
 	public final fun getWith ()Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2753,9 +2760,9 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DemuxOptions$Companion {
 	public final fun getLowLatency ()Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/DrawBox : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
-	public fun <init> (IIIILjava/lang/String;I)V
-	public synthetic fun <init> (IIIILjava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class io/github/yuroyami/kiteffmpeg/dsl/DrawBox : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (IIIILjava/lang/String;IZ)V
+	public synthetic fun <init> (IIIILjava/lang/String;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()I
 	public final fun component2 ()I
@@ -2763,10 +2770,12 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DrawBox : io/github/yuroyam
 	public final fun component4 ()I
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()I
-	public final fun copy (IIIILjava/lang/String;I)Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;IIIILjava/lang/String;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;
+	public final fun component7 ()Z
+	public final fun copy (IIIILjava/lang/String;IZ)Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;IIIILjava/lang/String;IZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DrawBox;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getColor ()Ljava/lang/String;
+	public final fun getFill ()Z
 	public fun getFilterName ()Ljava/lang/String;
 	public final fun getHeight ()I
 	public final fun getThickness ()I
@@ -2834,7 +2843,7 @@ public abstract interface class io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
 	public abstract fun getFilterName ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Format : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Format : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1-OLR4av4 ()Ljava/lang/String;
@@ -2847,7 +2856,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Format : io/github/yuroyami
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Fps : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Fps : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/Rational;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()Lio/github/yuroyami/kiteffmpeg/Rational;
@@ -2879,29 +2888,29 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Loudnorm : io/github/yuroya
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Pad : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
-	public fun <init> (IIIILjava/lang/String;)V
-	public synthetic fun <init> (IIIILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class io/github/yuroyami/kiteffmpeg/dsl/Pad : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()I
 	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4 ()I
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
 	public final fun component5 ()Ljava/lang/String;
-	public final fun copy (IIIILjava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/Pad;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Pad;IIIILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Pad;
+	public final fun copy (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/Pad;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Pad;IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Pad;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getColor ()Ljava/lang/String;
 	public fun getFilterName ()Ljava/lang/String;
 	public final fun getHeight ()I
 	public final fun getWidth ()I
-	public final fun getX ()I
-	public final fun getY ()I
+	public final fun getX ()Ljava/lang/Integer;
+	public final fun getY ()Ljava/lang/Integer;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Pan : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Pan : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
 	public fun <init> (Ljava/lang/String;[Ljava/lang/String;)V
 	public fun compile ()Ljava/lang/String;
@@ -2963,7 +2972,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/RateControl$ConstantQuality
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Raw : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Raw : io/github/yuroyami/kiteffmpeg/dsl/AudioStep, io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (Ljava/lang/String;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()Ljava/lang/String;
@@ -2976,7 +2985,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Raw : io/github/yuroyami/ki
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Scale : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Scale : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (II)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()I
@@ -2991,7 +3000,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Scale : io/github/yuroyami/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Transpose : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/Transpose : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;
@@ -3024,20 +3033,23 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/VideoEncoderTuning {
 public final class io/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder {
 	public final fun crop (IILjava/lang/Integer;Ljava/lang/Integer;)V
 	public static synthetic fun crop$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IILjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
-	public final fun deinterlace (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;)V
-	public static synthetic fun deinterlace$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ILjava/lang/Object;)V
-	public final fun drawBox (IIIILjava/lang/String;I)V
-	public static synthetic fun drawBox$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IIIILjava/lang/String;IILjava/lang/Object;)V
+	public final fun deinterlace (Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZ)V
+	public static synthetic fun deinterlace$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;Lio/github/yuroyami/kiteffmpeg/dsl/Deinterlacer;ZZILjava/lang/Object;)V
+	public final fun drawBox (IIIILjava/lang/String;IZ)V
+	public static synthetic fun drawBox$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IIIILjava/lang/String;IZILjava/lang/Object;)V
 	public final fun format-oEp0PZg (Ljava/lang/String;)V
 	public final fun fps (Lio/github/yuroyami/kiteffmpeg/Rational;)V
-	public final fun pad (IIIILjava/lang/String;)V
-	public static synthetic fun pad$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IIIILjava/lang/String;ILjava/lang/Object;)V
+	public final fun pad (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)V
+	public static synthetic fun pad$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun raw (Ljava/lang/String;)V
 	public final fun scale (II)V
 	public final fun transpose (Lio/github/yuroyami/kiteffmpeg/dsl/QuarterTurn;)V
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Volume : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public abstract interface class io/github/yuroyami/kiteffmpeg/dsl/VideoStep : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Volume : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (D)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()D
