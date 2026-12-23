@@ -1,0 +1,57 @@
+# Restores the downloads of the Kotlin Toolchain. There is one cache for each machine type, and one job
+# of ci.yml for each type saves it, on main only, with the step "Save the toolchain cache". Before that
+# each job saved its own, and together they were larger than what GitHub keeps for a repository, so they
+# pushed each other and the FFmpeg trees out (#394).
+#
+# The publish workflow does not use this action: a release takes nothing from the caches of CI (#316).
+name: Restore the Kotlin Toolchain downloads
+description: Restores the one toolchain cache of this machine type.
+inputs:
+  only-exact:
+    description: >-
+      The word true for the job that saves the cache. It starts from nothing when the key is new, so the
+      cache never grows by the versions that the project left behind.
+    default: 'false'
+outputs:
+  key:
+    description: The key to save the cache under.
+    value: ${{ steps.names.outputs.key }}
+  path:
+    description: The folders of the cache.
+    value: ${{ steps.names.outputs.path }}
+  cache-hit:
+    description: The word true when the cache of this exact key was restored.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Name the cache
+      id: names
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS" in
+          macOS) downloads='~/Library/Caches/JetBrains/Kotlin' ;;
+          Linux) downloads='~/.cache/JetBrains/Kotlin' ;;
+          Windows) downloads='~/AppData/Local/JetBrains/Kotlin' ;;
+          *) echo "no toolchain folder is known for $RUNNER_OS" >&2; exit 1 ;;
+        esac
+        prefix="kotlin-toolchain-${RUNNER_OS}-${RUNNER_ARCH}-"
+        hash="$(bash .github/scripts/toolchain-key.sh)"
+        {
+          echo "prefix=${prefix}"
+          echo "key=${prefix}${hash}"
+          # The toolchain keeps its JDK, Kotlin/Native and Node in the first folder. Kotlin/Native
+          # keeps its LLVM and per-target sysroots in the second one.
+          echo 'path<<END'
+          echo "${downloads}"
+          echo '~/.konan'
+          echo 'END'
+        } >> "$GITHUB_OUTPUT"
+    # For the other jobs, an exact miss restores the newest cache of this machine type, which still holds most of the files.
+    - id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.names.outputs.path }}
+        key: ${{ steps.names.outputs.key }}
+        restore-keys: ${{ inputs.only-exact != 'true' && steps.names.outputs.prefix || '' }}

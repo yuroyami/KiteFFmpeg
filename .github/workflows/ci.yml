@@ -70,16 +70,11 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      # The Kotlin Toolchain keeps its JDK, Kotlin/Native and Node in the first folder. Kotlin/Native
-      # keeps its LLVM and per-target sysroots in ~/.konan.
-      - uses: actions/cache@v6
+      # This job saves the toolchain cache of its machine type, in its last step.
+      - uses: ./.github/actions/toolchain-cache
+        id: toolchain
         with:
-          path: |
-            ~/Library/Caches/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-macos-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-macos-arm64-
+          only-exact: 'true'
       # THE VENDORED TREE, not Homebrew, whose formula moves. The vendored LGPL tree is pinned at
       # n9.1 by the build. FFmpegPaths prefers native-libs/ over any system install, so building the
       # tree is selecting it.
@@ -98,7 +93,7 @@ jobs:
           path: |
             native-libs/lgpl/macos-arm64
             native-libs/deps/macos-arm64
-          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Build the vendored LGPL FFmpeg from source
         if: steps.ffmpeg-vendored.outputs.cache-hit != 'true'
         run: |
@@ -218,6 +213,13 @@ jobs:
             build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
+      # Only a job that passed has downloaded everything.
+      - name: Save the toolchain cache
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.toolchain.outputs.path }}
+          key: ${{ steps.toolchain.outputs.key }}
 
   ffmpeg-identity-gate:
     # Deliberately its own job and not steps inside macos-arm64, so that this block can be moved,
@@ -227,14 +229,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/Library/Caches/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-identity-gate-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-identity-gate-
+      - uses: ./.github/actions/toolchain-cache
       - name: Install FFmpeg
         run: brew install ffmpeg
       # Every suite. Passing no suite name runs the whole list, which is what run-c-tests.sh
@@ -312,14 +307,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/Library/Caches/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-web-codec-module-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-web-codec-module-
+      - uses: ./.github/actions/toolchain-cache
       - name: Install emscripten
         id: emscripten
         run: |
@@ -340,7 +328,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'
@@ -413,14 +401,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-web-codec-module-linux-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-web-codec-module-linux-
+      - uses: ./.github/actions/toolchain-cache
       - name: Install emscripten
         id: emscripten
         run: |
@@ -441,7 +422,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: native-libs/lgpl/wasm32
-          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
+          key: ffmpeg-wasm32-lgpl-linux-n9.1-dav1d-1.5.5-emcc-${{ steps.emscripten.outputs.version }}-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dWasmTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'native/patches/ffmpeg/*.patch', 'native/patches/dav1d/*.patch') }}
       # The bake builds dav1d first, on one thread, with meson and ninja (#211).
       - name: Build the web FFmpeg from source
         if: steps.ffmpeg-web.outputs.cache-hit != 'true'
@@ -451,12 +432,12 @@ jobs:
           git clone --depth 1 --branch n9.1 https://github.com/FFmpeg/FFmpeg.git vendor/ffmpeg
           git clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d vendor/dav1d
           # shellcheck disable=SC1010
-          ./kotlin do buildFFmpegForWasm
+          bash .github/scripts/retry-on-429.sh ./kotlin do buildFFmpegForWasm
       # The bake skips itself when the restored tree is complete, so this links the module only.
       - name: Link the codec module
         run: |
           # shellcheck disable=SC1010
-          ./kotlin do linkKiteFFmpegWasmModule
+          bash .github/scripts/retry-on-429.sh ./kotlin do linkKiteFFmpegWasmModule
       # JSPI needs a recent engine, and the runner's own Node may be older.
       - uses: actions/setup-node@v7
         with:
@@ -464,9 +445,9 @@ jobs:
       - name: Link the asynchronous codec modules
         run: |
           # shellcheck disable=SC1010
-          ./kotlin do linkKiteFFmpegAsyncWasmModules
+          bash .github/scripts/retry-on-429.sh ./kotlin do linkKiteFFmpegAsyncWasmModules
       - name: Web tests against the linked module (headless Firefox)
-        run: scripts/check-test-skips.sh web-firefox python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser firefox --require-modules
+        run: scripts/check-test-skips.sh web-firefox bash .github/scripts/retry-on-429.sh python3 scripts/web-tests/run.py --platform wasmJsBrowser --browser firefox --require-modules
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -484,14 +465,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      # This job saves the toolchain cache of its machine type, in its last step.
+      - uses: ./.github/actions/toolchain-cache
+        id: toolchain
         with:
-          path: |
-            ~/.cache/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-linux-x64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-linux-x64-
+          only-exact: 'true'
       # NOT apt. Ubuntu's libav* .so files reference glibc 2.29 and newer symbols, while
       # Kotlin/Native links against its own glibc 2.19 sysroot, so ld.lld refuses with
       # `undefined reference: exp@GLIBC_2.29 ... referenced by libswscale.so`.
@@ -521,7 +499,7 @@ jobs:
           ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
           rm -f "${asset}"
       - name: Unit + native tests
-        run: scripts/check-test-skips.sh linux-native ./kotlin test -m kiteffmpeg -p linuxX64
+        run: scripts/check-test-skips.sh linux-native bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p linuxX64
       # The JVM tests load the linux-x64 JNI library that the desktop jar ships, cross-linked from
       # this same tree, and run the JNI boundary harness and the contract suite on it. Before this
       # no job ever opened the Linux or Windows library in a JVM (#203).
@@ -532,7 +510,7 @@ jobs:
           LANG: C.UTF-8
           LC_ALL: C.UTF-8
           KITEFFMPEG_EXPECT_DESKTOP_BUNDLE: "1"
-        run: scripts/check-test-skips.sh linux-x64-jvm ./kotlin test -m kiteffmpeg -p jvm
+        run: scripts/check-test-skips.sh linux-x64-jvm bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p jvm
       # This runner has no GPU. The Linux JNI library must load with no libva and no NVIDIA driver,
       # name neither as a dependency, and fall back to software when NVDEC and VAAPI refuse (#217).
       - name: Hardware decode falls back on a runner without a GPU
@@ -630,6 +608,22 @@ jobs:
             build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
+      # The Android and the web job read this cache too, and this job builds neither.
+      - name: Fetch what the other Linux jobs download from Maven Central
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          for task in resolveDependenciesAndroidTest resolveDependenciesAndroidNativeArm64 \
+              resolveDependenciesAndroidNativeArm32 resolveDependenciesAndroidNativeX64 \
+              compileWasmJsTest; do
+            bash .github/scripts/retry-on-429.sh ./kotlin task ":kiteffmpeg:${task}"
+          done
+      # Only a job that passed has downloaded everything.
+      - name: Save the toolchain cache
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.toolchain.outputs.path }}
+          key: ${{ steps.toolchain.outputs.key }}
 
   # The linux-arm64 JNI library in a JVM on an arm64 runner, with the JNI boundary tests and the
   # contract suite (#291). The Linux x64 job links the library, because Kotlin/Native does not run
@@ -642,13 +636,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      # This job saves the toolchain cache of its machine type, in its last step.
+      - uses: ./.github/actions/toolchain-cache
+        id: toolchain
         with:
-          path: |
-            ~/.cache/JetBrains/Kotlin
-          key: kotlin-toolchain-linux-arm64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-linux-arm64-
+          only-exact: 'true'
       # The ffmpeg CLI makes the test media of the contract suite. It is not what gets linked.
       - name: Install the ffmpeg CLI
         run: |
@@ -679,7 +671,7 @@ jobs:
           scripts/check-runtime-loaded-libraries.sh linux-arm64-jni/libkitecodec_jni.so
           export JAVA_TOOL_OPTIONS="-Dkiteffmpeg.jni.path=${PWD}/linux-arm64-jni/libkitecodec_jni.so"
           export KITEFFMPEG_NATIVES_JAR="${PWD}/linux-arm64-natives-jar/kiteffmpeg-natives-linux-arm64-jvm.jar"
-          scripts/check-test-skips.sh linux-arm64-jvm ./kotlin test -m kiteffmpeg -p jvm
+          scripts/check-test-skips.sh linux-arm64-jvm bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p jvm
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -690,6 +682,13 @@ jobs:
             build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
+      # Only a job that passed has downloaded everything.
+      - name: Save the toolchain cache
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.toolchain.outputs.path }}
+          key: ${{ steps.toolchain.outputs.key }}
 
   replay-corpus:
     # The C suites and the committed corpus under ASan, UBSan and LeakSanitizer, against the
@@ -759,14 +758,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/Library/Caches/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-vendored-lgpl-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-vendored-lgpl-
+      - uses: ./.github/actions/toolchain-cache
       # `ffmpeg` is for scripts/e2e.sh's CLI generation + ffprobe assertions only. KiteFFmpeg
       # links the vendored tree, not this one. meson and ninja are for dav1d, which the FFmpeg build
       # needs.
@@ -782,7 +774,7 @@ jobs:
           path: |
             native-libs/lgpl/macos-arm64
             native-libs/deps/macos-arm64
-          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-macos-arm64-lgpl-n9.1-${{ hashFiles('build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Build the vendored LGPL FFmpeg from source
         if: steps.ffmpeg-vendored.outputs.cache-hit != 'true'
         run: |
@@ -828,14 +820,7 @@ jobs:
           - { abi: x64,   triple: android-x64,   task: AndroidX64,   platform: androidNativeX64 }
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-android-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-android-
+      - uses: ./.github/actions/toolchain-cache
       # The NDK cross-compile of FFmpeg takes ~6 min per ABI, so cache the resulting static libs
       # and only rebuild when the build recipes (codec set, flags) or the patches change.
       # Both trees and both sources: dav1d installs to native-libs/deps/<triple>/dav1d.
@@ -845,7 +830,7 @@ jobs:
           path: |
             native-libs/lgpl/${{ matrix.triple }}
             native-libs/deps/${{ matrix.triple }}
-          key: ffmpeg-${{ matrix.triple }}-lgpl-n9.1-api24-${{ hashFiles('.github/android-ndk-version.txt', 'build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
+          key: ffmpeg-${{ matrix.triple }}-lgpl-n9.1-api24-${{ hashFiles('.github/android-ndk-version.txt', 'build-plugins/native-build/src/BuildFFmpegTask.kt', 'build-plugins/native-build/src/BuildDav1dTask.kt', 'build-plugins/native-build/src/BuildOpusTask.kt', 'build-plugins/native-build/src/BuildLameTask.kt', 'build-plugins/native-build/src/BuildVpxTask.kt', 'build-plugins/native-build/src/VendoredTarball.kt', 'build-plugins/native-build/src/Bakes.kt', 'build-plugins/native-build/src/BakeStamp.kt', 'build-plugins/native-build/src/BakeRecord.kt', 'build-plugins/native-build/src/ArchiveMembers.kt', 'build-plugins/native-build/src/MesonCrossFile.kt', 'native/patches/ffmpeg/*.patch') }}
       - name: Install the dav1d build tools
         if: steps.ffmpeg-android.outputs.cache-hit != 'true'
         run: |
@@ -903,18 +888,10 @@ jobs:
             label: macos-arm64
             target: macosArm64
             taskSuffix: MacosArm64
-            toolchainCache: ~/Library/Caches/JetBrains/Kotlin
             triples: macos-arm64 macos-x64 ios-arm64 ios-simulator-arm64 ios-x64 tvos-arm64 tvos-simulator-arm64 linux-x64 linux-arm64 mingw-x64 android-arm64 android-arm32 android-x64
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ${{ matrix.toolchainCache }}
-            ~/.konan
-          key: kotlin-toolchain-consumer-${{ matrix.label }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-consumer-${{ matrix.label }}-
+      - uses: ./.github/actions/toolchain-cache
       # THE PREBUILT STATIC TREES, and this is the whole validity of the job. A system, dynamic
       # FFmpeg would give a klib that does not embed FFmpeg, and the generated consumer would then
       # fail to link with `ld: library 'avformat' not found`. The prebuilt static trees make the klib
@@ -1035,14 +1012,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      # This job saves the toolchain cache of its machine type, in its last step.
+      - uses: ./.github/actions/toolchain-cache
+        id: toolchain
         with:
-          path: |
-            ~/AppData/Local/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-windows-x64-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: |
-            kotlin-toolchain-windows-x64-
+          only-exact: 'true'
       # This project publishes its own static mingw-x64 tree, so the job reads that: same asset
       # publish.yml uses, checksum-verified, and it is what a Windows consumer actually links.
       # Shared FFmpeg builds (DLLs plus import libraries) have no libavformat.a to embed.
@@ -1140,3 +1114,10 @@ jobs:
             build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
+      # Only a job that passed has downloaded everything.
+      - name: Save the toolchain cache
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.toolchain.outputs.path }}
+          key: ${{ steps.toolchain.outputs.key }}

@@ -48,15 +48,9 @@ jobs:
       - name: Build the docs site
         run: mkdocs build --strict --site-dir site
 
-      # The Kotlin Toolchain downloads its own JDK, Kotlin/Native and Node into this folder.
-      - name: Cache the Kotlin Toolchain downloads
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/JetBrains/Kotlin
-            ~/.konan
-          key: kotlin-toolchain-docs-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-docs-
+      # The Kotlin Toolchain downloads its own JDK, Kotlin/Native and Node. ci.yml saves them on main.
+      - name: Restore the Kotlin Toolchain downloads
+        uses: ./.github/actions/toolchain-cache
 
       # The HOST triple only. A Linux runner cannot build the Apple platforms, and the documented
       # native API lives in the shared src@native folder, so one native platform is enough.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests the scripts that guard a release, without the network and without a publish:
-# .github/scripts/check-release-tag.sh and scripts/attested-files.sh. CI runs it on every push.
+# .github/scripts/check-release-tag.sh and scripts/attested-files.sh. It also tests the key of CI's
+# toolchain cache, .github/scripts/toolchain-key.sh. CI runs it on every push.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,3 +55,25 @@ echo "built from another commit" > "$central/io/github/yuroyami/kiteffmpeg-jvm/1
 refuses "other bytes for io/github/yuroyami/kiteffmpeg-jvm/" "$attested" central "$work/list" "$all" "kiteffmpeg"
 "$attested" central "$work/list" "$all" "kiteffmpeg-web kiteffmpeg-web-async" > /dev/null
 echo "attested-files.sh: ok"
+
+# --- the key of the toolchain cache follows the downloads only (#394) -----------------------------
+tree="$work/tree"
+git init -q "$tree"
+git -C "$repo" ls-files -- kotlin libs.versions.toml project.yaml '*module.yaml' '*plugin.yaml' '*.module-template.yaml' |
+    while IFS= read -r file; do mkdir -p "$tree/$(dirname "$file")"; cp "$repo/$file" "$tree/$file"; done
+git -C "$tree" add .
+key() { bash "$repo/.github/scripts/toolchain-key.sh" "$tree"; }
+edit() { perl -0pi -e "$1" "$tree/$2"; cmp -s "$tree/$2" "$repo/$2" && fail "the edit changed nothing in $2: $1" || true; }
+before="$(key)"
+edit 's/description: >-/description: >-\n  A new sentence./' kiteffmpeg/module.yaml
+edit 's/(group: [^\n]*\n    version: )[^\n]*/${1}99.0.0/' library.module-template.yaml
+[ "$(key)" = "$before" ] || fail "a new sentence and a new version of the library changed the toolchain key"
+for change in 's/(kotlin:\n    version: )[^\n]*/${1}99.0.0/ library.module-template.yaml' \
+    's/(dokka-cli:)[0-9.]+/${1}99.0.0/ build-plugins/dokka/plugin.yaml' \
+    's/(coroutines = )[^\n]*/${1}"99.0.0"/ libs.versions.toml'; do
+    edit "${change% *}" "${change##* }"
+    after="$(key)"
+    [ "$after" != "$before" ] || fail "this left the toolchain key as it was: $change"
+    before="$after"
+done
+echo "toolchain-key.sh: ok"
