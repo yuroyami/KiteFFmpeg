@@ -41,7 +41,7 @@ aliases:
   - posixContract: [ macosArm64, linuxX64, linuxArm64 ]
 
 dependencies:
-  - $libs.kotlinx.coroutines.core
+  - $libs.kotlinx.coroutines.core: exported
   - $libs.kotlinx.atomicfu
 
 # The Android JNI libraries ride a plain jar, so AGP packages them as native libraries (see that module).

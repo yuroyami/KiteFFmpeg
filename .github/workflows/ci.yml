@@ -990,6 +990,8 @@ jobs:
           out="$("$RUNNER_TEMP/kiteffmpeg-smoke/build/bin/${{ matrix.target }}/debugExecutable/kiteffmpeg-smoke.kexe")"
           echo "$out"
           echo "$out" | grep -q "KITECODEC_SMOKE avutil="
+      - name: Compile the sample of the docs in a JVM project with the documented line only
+        run: bash .github/scripts/retry-on-429.sh scripts/check-jvm-consumer.sh "$RUNNER_TEMP/kiteffmpeg-jvm-consumer"
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7

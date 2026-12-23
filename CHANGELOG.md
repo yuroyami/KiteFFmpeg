@@ -515,6 +515,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `decodedFrames`, `decodeStreams`, `Transcoder.transcode` and the encoders of `MediaSink` use the cores of the
   machine (#368). Each codec ran on one thread, so a transcode took longer than FFmpeg's own command.
   `extractFrame` decodes on four threads.
+- A JVM or Android project that depends on `kiteffmpeg` alone compiles code with `Flow` and suspending
+  calls (#422). kotlinx-coroutines-core is part of the public API, but the module metadata named it as a
+  runtime dependency only, so the sample of Getting started did not compile.
 
 ## [0.8.0] - 2026-12-18
 
