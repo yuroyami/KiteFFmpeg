@@ -111,15 +111,19 @@ class DamagedDecodeContractTest {
         assertTrue(samples > 19 * 48_000L, "only $samples samples came out")
     }
 
-    /** [media] with the middle third of video packet 40 flipped. */
-    private fun flipped(media: ByteArray): ByteArray {
+    /**
+     * [media] with the middle third of video packet 40 overwritten. Set bits are an error in every H.264 and
+     * MPEG-2 picture. Flipped bits are not: in about 3 of 100 pictures they decode as another valid picture, which
+     * no decoder can report, and the encoder of each machine puts those at other places.
+     */
+    private fun overwritten(media: ByteArray): ByteArray {
         val (at, size) = packetPlaces(media, MediaType.Video)[40]
-        return media.copyOf().also { for (i in at + size / 3 until at + size * 2 / 3) it[i] = (it[i].toInt() xor 0x5A).toByte() }
+        return media.copyOf().also { it.fill(0xFF.toByte(), at + size / 3, at + size * 2 / 3) }
     }
 
     /** The clips whose damage FFmpeg conceals: name, whole and damaged (#330). */
     private fun concealed(): List<Triple<String, ByteArray, ByteArray>> = buildList {
-        for (encoder in listOf("libx264", "mpeg2video")) video("mp4", encoder)?.let { add(Triple(encoder, it, flipped(it))) }
+        for (encoder in listOf("libx264", "mpeg2video")) video("mp4", encoder)?.let { add(Triple(encoder, it, overwritten(it))) }
         video("ts", "libx264")?.let { whole ->
             val places = inside(whole, 0x100)
             add(Triple("libx264 in MPEG-TS", whole, without(whole, places.subList(places.size / 2, places.size / 2 + 3))))
@@ -253,10 +257,10 @@ class DamagedDecodeContractTest {
         for ((name, extract) in everyExtraction) {
             assertEquals(Extracted(1_600_000, 0), extract(whole, CorruptData.Fail, 1_600_000), "$name, untouched")
             assertEquals(Extracted(1_640_000, 1), extract(broken, CorruptData.Skip, 1_600_000), "$name, a picture that does not decode")
-            val repaired = extract(flipped(whole), CorruptData.Skip, 1_600_000)
+            val repaired = extract(overwritten(whole), CorruptData.Skip, 1_600_000)
             assertEquals(1_600_000, repaired.micros, "$name, a picture that is repaired")
             assertTrue(repaired.damaged >= 1, "$name: $repaired")
-            for (media in listOf(broken, flipped(whole))) {
+            for (media in listOf(broken, overwritten(whole))) {
                 val failure = assertFailsWith<FFmpegException>(name) { extract(media, CorruptData.Fail, 1_600_000) }
                 assertIs<FFmpegError.InvalidData>(failure.error, name)
             }
