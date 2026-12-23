@@ -29,6 +29,7 @@ import ffmpeg.ffkmp_frame_free
 import ffmpeg.ffkmp_frame_get_buffer
 import ffmpeg.ffkmp_frame_crop_left
 import ffmpeg.ffkmp_frame_crop_top
+import ffmpeg.ffkmp_frame_hdr10plus
 import ffmpeg.ffkmp_frame_height
 import ffmpeg.ffkmp_frame_hw_download
 import ffmpeg.ffkmp_frame_is_hardware
@@ -235,7 +236,14 @@ public actual class Frame internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun hdr10Plus(): Hdr10PlusMetadata? = TODO("declared, and not built yet")
+    public actual fun hdr10Plus(): Hdr10PlusMetadata? = withNative { frame ->
+        memScoped {
+            val ints = allocArray<IntVar>(HDR10_PLUS_INTS)
+            val rc = ffkmp_frame_hdr10plus(frame, ints, HDR10_PLUS_INTS)
+            check0(rc, "frame HDR10+ metadata")
+            if (rc == 0) null else hdr10PlusMetadataOf(IntArray(HDR10_PLUS_INTS) { ints[it] })
+        }
+    }
 
     @Throws(FFmpegException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = withNative { frame ->

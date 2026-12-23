@@ -205,6 +205,18 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** What each frame says about its own brightness, on every backend (#512). */
+    @Test
+    fun aFrameTellsItsHdr10Plus() = contract {
+        open(FixtureBytes(Hdr10PlusContractMedia.bytes)).use { source ->
+            val read = source.decodedFrames(assertNotNull(source.primaryVideo)).toList().map { frame -> frame.use { it.hdr10Plus() } }
+            assertEquals(Hdr10PlusContractMedia.expected, read)
+        }
+        open().use { source ->
+            source.extractFrame(0).use { assertEquals(null, it.hdr10Plus(), "an SDR frame") }
+        }
+    }
+
     /** FFmpeg opens each tile as a stream of its own, and the first one stands for the photo (#423). */
     @Test
     fun aPhotoOfTwoTilesIsOnePicture() = contract {

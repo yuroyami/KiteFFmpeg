@@ -1,5 +1,6 @@
 /* HDR static metadata: the mastering display (SMPTE ST 2086) and the content light level
- * (CTA-861.3), read from a stream's codec parameters or a frame, and given to an encoder.
+ * (CTA-861.3), read from a stream's codec parameters or a frame, and given to an encoder. HDR10+ (SMPTE ST
+ * 2094-40), which changes from scene to scene, is read from a frame.
  *
  * An encoder takes both as decoded side data before it opens. avcodec_open2 then copies them into
  * its coded side data, which avcodec_parameters_from_context hands to the muxer, and an encoder
@@ -7,9 +8,12 @@
 
 #include "kitecodec_helpers.h"
 
+#include <string.h>
+
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
+#include <libavutil/hdr_dynamic_metadata.h>
 #include <libavutil/mastering_display_metadata.h>
 
 /* The ten rationals in the order the header describes, and back. */
@@ -110,4 +114,57 @@ KC_API int ffkmp_codecctx_add_content_light(AVCodecContext *c, int max_cll, int 
     light->MaxCLL = (unsigned)max_cll;
     light->MaxFALL = (unsigned)max_fall;
     return 0;
+}
+
+static int *kc_hdr10plus_put_(int *o, AVRational q) {
+    *o++ = q.num;
+    *o++ = q.den;
+    return o;
+}
+
+/* FFmpeg's reader keeps a corner in pixels, whatever its header says, and leaves the first window's unset. */
+static int kc_hdr10plus_pixel_(AVRational q) {
+    return q.den > 0 ? q.num / q.den : 0;
+}
+
+/* One window in the header's layout. The block was cleared, so an unused place only moves on. */
+static void kc_hdr10plus_window_(const AVHDRPlusColorTransformParams *w, int *o) {
+    const int *end = o + KC_HDR10PLUS_WINDOW_INTS;
+    *o++ = kc_hdr10plus_pixel_(w->window_upper_left_corner_x);
+    *o++ = kc_hdr10plus_pixel_(w->window_upper_left_corner_y);
+    *o++ = kc_hdr10plus_pixel_(w->window_lower_right_corner_x);
+    *o++ = kc_hdr10plus_pixel_(w->window_lower_right_corner_y);
+    for (int i = 0; i < 3; i++) o = kc_hdr10plus_put_(o, w->maxscl[i]);
+    o = kc_hdr10plus_put_(o, w->average_maxrgb);
+    *o++ = w->num_distribution_maxrgb_percentiles;
+    for (int i = 0; i < w->num_distribution_maxrgb_percentiles; i++) {
+        o[3 * i] = w->distribution_maxrgb[i].percentage;
+        kc_hdr10plus_put_(o + 3 * i + 1, w->distribution_maxrgb[i].percentile);
+    }
+    o += 3 * 15;
+    if (!w->tone_mapping_flag) return;
+    *o++ = 1;
+    o = kc_hdr10plus_put_(o, w->knee_point_x);
+    o = kc_hdr10plus_put_(o, w->knee_point_y);
+    *o++ = w->num_bezier_curve_anchors;
+    for (int i = 0; i < w->num_bezier_curve_anchors && o < end; i++) o = kc_hdr10plus_put_(o, w->bezier_curve_anchors[i]);
+}
+
+KC_API int ffkmp_frame_hdr10plus(const AVFrame *f, int *out, int capacity) {
+    if (!f || !out || capacity != KC_HDR10PLUS_INTS) return AVERROR(EINVAL);
+    const AVFrameSideData *sd = av_frame_get_side_data(f, AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    if (!sd || sd->size < sizeof(AVDynamicHDRPlus)) return 0;
+    const AVDynamicHDRPlus *plus = (const AVDynamicHDRPlus *)sd->data;
+    if (plus->num_windows < 1 || plus->num_windows > 3) return AVERROR_INVALIDDATA;
+    for (int i = 0; i < plus->num_windows; i++) {
+        const AVHDRPlusColorTransformParams *w = &plus->params[i];
+        if (w->num_distribution_maxrgb_percentiles > 15 || w->num_bezier_curve_anchors > 15) return AVERROR_INVALIDDATA;
+    }
+    memset(out, 0, (size_t)capacity * sizeof(*out));
+    out[0] = plus->num_windows;
+    kc_hdr10plus_put_(out + 1, plus->targeted_system_display_maximum_luminance);
+    for (int i = 0; i < plus->num_windows; i++) {
+        kc_hdr10plus_window_(&plus->params[i], out + 3 + i * KC_HDR10PLUS_WINDOW_INTS);
+    }
+    return 1;
 }

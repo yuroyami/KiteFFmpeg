@@ -605,6 +605,17 @@ Callback-style APIs are different. A frame handed to `FilterGraph.feedInput`'s `
 !!! note
     The native `AVFrame*` pointer is not exposed in common code. You work with a frame through its members, such as `info`, `copyPlanesToByteArray()`, `copyPlanesInto()`, `copy()` and `encodeImage()`.
 
+### HDR10+
+
+HDR10+ describes the brightness of each scene, where the mastering display in `frame.info.hdr` describes the whole film. `frame.hdr10Plus()` reads it from a decoded frame, and null means that the frame carries none:
+
+```kotlin
+val scene = frame.hdr10Plus()?.windows?.first()
+val peak = scene?.maxScl?.max()?.times(10_000)  // candelas per square metre
+```
+
+The first window is the whole picture. `toneCurve` is the curve that its author made for a display of `targetDisplayLuminance`.
+
 ### Dolby Vision
 
 A Dolby Vision stream is an ordinary HEVC or AV1 stream, the base layer, with a reference processing unit (the RPU) on every frame that says how to turn the base layer into the picture that was graded. `stream.video?.dolbyVision` holds the configuration record the container declares, and null means the stream is not Dolby Vision.

@@ -82,3 +82,29 @@ public data class Hdr10PlusPercentile(val percentage: Int, val value: Double)
  * where 1 is the brightest of the content across and of the target display upwards.
  */
 public data class Hdr10PlusToneCurve(val kneeX: Double, val kneeY: Double, val anchors: List<Double>)
+
+/** The ints of one window, and of the whole, in the layout of `ffkmp_frame_hdr10plus`. */
+private const val WINDOW_INTS = 94
+internal const val HDR10_PLUS_INTS: Int = 3 + 3 * WINDOW_INTS
+
+/** Reads the layout that `ffkmp_frame_hdr10plus` writes, which its header comment states. */
+internal fun hdr10PlusMetadataOf(ints: IntArray): Hdr10PlusMetadata {
+    fun ratio(at: Int): Double = if (ints[at + 1] == 0) 0.0 else ints[at].toDouble() / ints[at + 1]
+    return Hdr10PlusMetadata(
+        targetDisplayLuminance = ratio(1),
+        windows = List(ints[0]) { index ->
+            val at = 3 + index * WINDOW_INTS
+            Hdr10PlusWindow(
+                bounds = if (index == 0) null else Hdr10PlusBounds(ints[at], ints[at + 1], ints[at + 2], ints[at + 3]),
+                maxScl = List(3) { ratio(at + 4 + 2 * it) },
+                averageMaxRgb = ratio(at + 10),
+                percentiles = List(ints[at + 12]) { Hdr10PlusPercentile(ints[at + 13 + 3 * it], ratio(at + 14 + 3 * it)) },
+                toneCurve = if (ints[at + 58] == 0) null else Hdr10PlusToneCurve(
+                    kneeX = ratio(at + 59),
+                    kneeY = ratio(at + 61),
+                    anchors = List(ints[at + 63]) { ratio(at + 64 + 2 * it) },
+                ),
+            )
+        },
+    )
+}

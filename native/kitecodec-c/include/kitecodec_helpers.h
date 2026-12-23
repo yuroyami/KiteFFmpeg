@@ -1704,6 +1704,19 @@ KC_API int ffkmp_frame_mastering_display(kc_frame *f, int *q, int *flags);
 KC_API int ffkmp_codecpar_content_light(kc_codec_par *p, int *max_cll, int *max_fall);
 KC_API int ffkmp_frame_content_light(kc_frame *f, int *max_cll, int *max_fall);
 
+/* The HDR10+ metadata that a decoder attached to a frame (#512), into out, whose capacity must be exactly
+ * KC_HDR10PLUS_INTS ints. A rational takes two, the numerator first. In order: the number of windows, 1 to
+ * 3, and the maximum luminance of the target display; then three windows of KC_HDR10PLUS_WINDOW_INTS ints,
+ * each the first column and row and the last column and row in whole pixels (0 for the first window, which
+ * is the whole picture), the three maxscl, the average
+ * maxRGB, the number of percentiles, fifteen percentiles as a percentage and a value, whether there is a
+ * tone curve (0 or 1), the knee point's x and y, the number of anchors and fifteen anchors. What the
+ * counts leave unused is 0. Returns 1, 0 when the frame carries none, AVERROR(EINVAL) for a NULL or
+ * another capacity, and AVERROR_INVALIDDATA for a count out of range. */
+#define KC_HDR10PLUS_WINDOW_INTS 94
+#define KC_HDR10PLUS_INTS (3 + 3 * KC_HDR10PLUS_WINDOW_INTS)
+KC_API int ffkmp_frame_hdr10plus(const kc_frame *f, int *out, int capacity);
+
 /* The closed captions a video frame carries: the cc_data of its ATSC A/53 part 4 side data, three
  * bytes per caption pair. Returns their byte count, and 0 when the frame carries none. Copies them
  * into dst when dst is not NULL; a dst_size below the count returns AVERROR(EINVAL) and copies

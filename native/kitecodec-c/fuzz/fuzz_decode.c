@@ -126,6 +126,16 @@ static size_t read_dovi(kc_frame *frame) {
     return total;
 }
 
+/* The HDR10+ metadata of a frame, whose counts come from the file. */
+static size_t read_hdr10plus(kc_frame *frame) {
+    int ints[KC_HDR10PLUS_INTS];
+    size_t total = 0;
+    int rc = ffkmp_frame_hdr10plus(frame, ints, KC_HDR10PLUS_INTS);
+    if (rc != 0 && rc != 1 && rc != AVERROR_INVALIDDATA) abort();
+    for (int i = 0; rc == 1 && i < KC_HDR10PLUS_INTS; i++) total += (size_t)ints[i];
+    return total;
+}
+
 /* The colour description and the shape of the pixels, plain reads that a renderer makes. */
 static size_t read_colour(kc_frame *frame) {
     int num = 0;
@@ -148,6 +158,7 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
     total += read_colour(frame);
     total += read_captions(frame);
     total += read_dovi(frame);
+    total += read_hdr10plus(frame);
     /* No hardware device is attached, so every frame is in memory. */
     if (ffkmp_frame_is_hardware(frame) || ffkmp_frame_hw_surface(frame) != NULL) abort();
     if (ffkmp_frame_crop_left(frame) != 0 || ffkmp_frame_crop_top(frame) != 0) abort();

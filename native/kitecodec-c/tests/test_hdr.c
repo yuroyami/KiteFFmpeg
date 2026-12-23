@@ -10,6 +10,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
+#include <libavutil/hdr_dynamic_metadata.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/pixfmt.h>
 
@@ -297,6 +298,83 @@ static void case_an_encoder_takes_an_exact_channel_layout(void)
     ffkmp_codecctx_free(c);
 }
 
+/* Every field of a frame's HDR10+ metadata comes back in the layout of the header (#512). */
+static void case_a_frame_reports_its_hdr10plus(void)
+{
+    AVFrame *f = ffkmp_frame_alloc();
+    AVDynamicHDRPlus *plus;
+    int out[KC_HDR10PLUS_INTS];
+    int i, w;
+
+    kc_case("a frame reports its HDR10+ metadata");
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS), 0);
+    KC_EQ_INT(ffkmp_frame_hdr10plus(NULL, out, KC_HDR10PLUS_INTS), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, NULL, KC_HDR10PLUS_INTS), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS - 1), AVERROR(EINVAL));
+
+    plus = av_dynamic_hdr_plus_create_side_data(f);
+    KC_NOT_NULL(plus);
+    plus->num_windows = 2;
+    plus->targeted_system_display_maximum_luminance = av_make_q(400, 1);
+    for (w = 0; w < 2; w++) {
+        AVHDRPlusColorTransformParams *p = &plus->params[w];
+        int base = 1000 * (w + 1);
+        p->window_upper_left_corner_x = av_make_q(base + 1, 1);
+        p->window_upper_left_corner_y = av_make_q(base + 2, 1);
+        p->window_lower_right_corner_x = av_make_q(base + 3, 1);
+        p->window_lower_right_corner_y = av_make_q(base + 4, 1);
+        for (i = 0; i < 3; i++) p->maxscl[i] = av_make_q(base + 10 + i, 100000);
+        p->average_maxrgb = av_make_q(base + 20, 100000);
+        p->num_distribution_maxrgb_percentiles = 15;
+        for (i = 0; i < 15; i++) {
+            p->distribution_maxrgb[i].percentage = (uint8_t)(i + w);
+            p->distribution_maxrgb[i].percentile = av_make_q(base + 30 + i, 100000);
+        }
+        p->tone_mapping_flag = w == 0;
+        p->knee_point_x = av_make_q(base + 50, 4095);
+        p->knee_point_y = av_make_q(base + 51, 4095);
+        p->num_bezier_curve_anchors = 15;
+        for (i = 0; i < 15; i++) p->bezier_curve_anchors[i] = av_make_q(base + 60 + i, 1023);
+    }
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS), 1);
+    KC_EQ_INT(out[0], 2);
+    KC_EQ_INT(out[1], 400);
+    KC_EQ_INT(out[2], 1);
+    for (w = 0; w < 2; w++) {
+        const int *o = out + 3 + w * KC_HDR10PLUS_WINDOW_INTS;
+        int base = 1000 * (w + 1);
+        for (i = 0; i < 4; i++) KC_EQ_INT(o[i], base + 1 + i);
+        for (i = 0; i < 3; i++) KC_EQ_INT(o[4 + 2 * i], base + 10 + i);
+        KC_EQ_INT(o[10], base + 20);
+        KC_EQ_INT(o[11], 100000);
+        KC_EQ_INT(o[12], 15);
+        for (i = 0; i < 15; i++) {
+            KC_EQ_INT(o[13 + 3 * i], i + w);
+            KC_EQ_INT(o[14 + 3 * i], base + 30 + i);
+            KC_EQ_INT(o[15 + 3 * i], 100000);
+        }
+        /* The second window has no tone curve, so the rest of it is 0. */
+        KC_EQ_INT(o[58], w == 0);
+        KC_EQ_INT(o[59], w == 0 ? base + 50 : 0);
+        KC_EQ_INT(o[61], w == 0 ? base + 51 : 0);
+        KC_EQ_INT(o[63], w == 0 ? 15 : 0);
+        for (i = 0; i < 15; i++) KC_EQ_INT(o[64 + 2 * i], w == 0 ? base + 60 + i : 0);
+    }
+    for (i = 0; i < KC_HDR10PLUS_WINDOW_INTS; i++) KC_EQ_INT(out[3 + 2 * KC_HDR10PLUS_WINDOW_INTS + i], 0);
+
+    kc_case("HDR10+ counts out of range are refused");
+    plus->params[1].num_bezier_curve_anchors = 16;
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS), AVERROR_INVALIDDATA);
+    plus->params[1].num_bezier_curve_anchors = 0;
+    plus->params[0].num_distribution_maxrgb_percentiles = 16;
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS), AVERROR_INVALIDDATA);
+    plus->params[0].num_distribution_maxrgb_percentiles = 0;
+    plus->num_windows = 4;
+    KC_EQ_INT(ffkmp_frame_hdr10plus(f, out, KC_HDR10PLUS_INTS), AVERROR_INVALIDDATA);
+    ffkmp_frame_free(f);
+}
+
 int main(void)
 {
     kc_suite_begin("test_hdr");
@@ -305,6 +383,7 @@ int main(void)
     case_a_frame_takes_a_colour();
     case_an_encoder_hands_the_muxer_what_it_was_given();
     case_a_frame_reports_each_half_it_carries();
+    case_a_frame_reports_its_hdr10plus();
     case_a_stream_takes_and_copies_its_pixel_shape();
     case_a_stream_takes_its_average_frame_rate();
     case_a_copied_identity_carries_the_frame_rates();

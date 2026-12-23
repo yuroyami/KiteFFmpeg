@@ -249,6 +249,8 @@ A transcode keeps what describes the picture and the sound. For each of these sp
 
 Because the values come from the first frame after the filter, a filter decides what the output declares. A `scale` that halves the width doubles the pixel width, and a tone mapper that drops the HDR metadata leaves the output without it.
 
+`hdr` is the static part of the HDR metadata: the mastering display and the content light level. HDR10+, which changes from scene to scene, is not in it. `libvpx-vp9` writes the HDR10+ of each frame when it encodes 10-bit PQ. The HEVC encoders leave it out, so read it with `Frame.hdr10Plus()` first when you need it.
+
 To read that frame, the transcode opens the input a second time and decodes until the first frame comes out. Set the size, the color, the pixel shape and the HDR metadata to skip it. A set value is written as it is:
 
 ```kotlin

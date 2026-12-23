@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Frame.hdr10Plus()` and `AsyncFrame.hdr10Plus()` read the HDR10+ metadata of a frame (#512): how bright its
+  scene is, and the tone curve that its author made for it.
 - `DecoderOptions.heldHardwareFrames` tells a hardware decoder how many frames you keep open (#497). Direct3D
   11 has a fixed number of surfaces and failed when a queue held more than about three. It now opens with
   four to spare when you say nothing.

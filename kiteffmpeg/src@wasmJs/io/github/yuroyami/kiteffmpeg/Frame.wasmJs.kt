@@ -25,6 +25,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_fill_video
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_hdr10plus
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_hardware
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
@@ -224,7 +225,19 @@ public actual class Frame internal constructor(
         }
     }
 
-    public actual fun hdr10Plus(): Hdr10PlusMetadata? = TODO("declared, and not built yet")
+    public actual fun hdr10Plus(): Hdr10PlusMetadata? {
+        val m = module()
+        val p = alive()
+        val ints = wasmAlloc(m, HDR10_PLUS_INTS * 4)
+        try {
+            val rc = ffkmp_frame_hdr10plus(m, p, ints, HDR10_PLUS_INTS)
+            if (rc < 0) throw FFmpegException(webAvError(m, rc, "reading HDR10+ metadata"))
+            if (rc == 0) return null
+            return hdr10PlusMetadataOf(IntArray(HDR10_PLUS_INTS) { readInt32(m, ints + it * 4) })
+        } finally {
+            wasmFree(m, ints)
+        }
+    }
 
     public actual fun dolbyVision(): DolbyVisionMetadata? {
         val m = module()

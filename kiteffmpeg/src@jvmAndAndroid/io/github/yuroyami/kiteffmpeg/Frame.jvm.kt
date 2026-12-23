@@ -110,7 +110,7 @@ public actual class Frame internal constructor(
     public actual fun closedCaptions(): ByteArray? = locked { Internals.frameClosedCaptions(it) }
 
     @Throws(FFmpegException::class)
-    public actual fun hdr10Plus(): Hdr10PlusMetadata? = TODO("declared, and not built yet")
+    public actual fun hdr10Plus(): Hdr10PlusMetadata? = locked { Internals.frameHdr10Plus(it) }
 
     @Throws(FFmpegException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = locked { Internals.frameDolbyVision(it) }

@@ -443,6 +443,26 @@ JNIEXPORT jint JNICALL kj_frame_hw_upload(JNIEnv *env, jclass cls, jlong like_to
     return (jint)ffkmp_frame_hw_upload(like, src, dst);
 }
 
+/* The frame's HDR10+ metadata in ffkmp_frame_hdr10plus's layout, or NULL when it carries none; counts
+ * that the reader refuses throw. */
+JNIEXPORT jintArray JNICALL kj_frame_hdr10plus(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    int out[KC_HDR10PLUS_INTS];
+    jint packed[KC_HDR10PLUS_INTS];
+    int rc;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    rc = ffkmp_frame_hdr10plus(frame, out, KC_HDR10PLUS_INTS);
+    if (rc < 0) {
+        kj_throw_ffmpeg(env, rc, "frame_hdr10plus");
+        return NULL;
+    }
+    if (rc == 0) return NULL;
+    for (int i = 0; i < KC_HDR10PLUS_INTS; i++) packed[i] = out[i];
+    return kj_ints_new(env, packed, KC_HDR10PLUS_INTS);
+}
+
 /* The frame's Dolby Vision metadata as eight ints, or NULL when it carries none. */
 JNIEXPORT jintArray JNICALL kj_frame_dovi_metadata(JNIEnv *env, jclass cls, jlong token)
 {

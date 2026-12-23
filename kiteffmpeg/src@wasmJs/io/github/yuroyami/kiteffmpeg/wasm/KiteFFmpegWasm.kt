@@ -463,6 +463,9 @@ internal external fun ffkmp_frame_format(module: JsAny, a0: Int): Int
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_get_buffer(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_get_buffer(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_hdr10plus(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_hdr10plus(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_frame_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_height(module: JsAny, a0: Int): Int
 
