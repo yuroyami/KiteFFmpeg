@@ -1285,14 +1285,20 @@ public final class io/github/yuroyami/kiteffmpeg/FrameFlowKt {
 public final class io/github/yuroyami/kiteffmpeg/FrameInfo {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/FrameInfo$Companion;
 	public static final field NOPTS J
+	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-2ntZkUE (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public final synthetic fun copy-2ntZkUE (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
 	public static synthetic fun copy-2ntZkUE$default (Lio/github/yuroyami/kiteffmpeg/FrameInfo;ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public final fun copy-TzNQ5N8 (ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;II)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public static synthetic fun copy-TzNQ5N8$default (Lio/github/yuroyami/kiteffmpeg/FrameInfo;ILio/github/yuroyami/kiteffmpeg/MediaType;JLio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/String;IIILjava/lang/String;Ljava/lang/Long;JZLio/github/yuroyami/kiteffmpeg/ColorInfo;Lio/github/yuroyami/kiteffmpeg/Rational;ZLio/github/yuroyami/kiteffmpeg/HdrMetadata;IIILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/FrameInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChannelCount ()I
 	public final fun getChannelLayoutMask ()Ljava/lang/Long;
 	public final fun getColor ()Lio/github/yuroyami/kiteffmpeg/ColorInfo;
+	public final fun getCropLeft ()I
+	public final fun getCropTop ()I
 	public final fun getDuration ()J
 	public final fun getHasPts ()Z
 	public final fun getHdr ()Lio/github/yuroyami/kiteffmpeg/HdrMetadata;

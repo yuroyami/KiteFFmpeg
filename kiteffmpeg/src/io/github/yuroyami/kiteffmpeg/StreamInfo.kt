@@ -405,7 +405,9 @@ public class FrameInfo(
     public val type: MediaType,
     public val pts: Long,
     public val timeBase: Rational,
+    /** The width of the picture in pixels, without the columns that the bitstream crops. 0 for audio. */
     public val width: Int = 0,
+    /** The height of the picture in pixels, without the rows that the bitstream crops. 0 for audio. */
     public val height: Int = 0,
     public val pixelFormat: PixelFormat = PixelFormat.None,
     public val sampleCount: Int = 0,
@@ -444,7 +446,39 @@ public class FrameInfo(
      * here, and a raw HEVC or MPEG-TS stream declares it only in the bitstream.
      */
     public val hdr: HdrMetadata? = null,
+    /**
+     * The column of the hardware surface at which the picture begins. A bitstream can crop its coded
+     * picture at the left, and a surface keeps those columns. Code that shows [Frame.hardwareSurface]
+     * shows [width] columns from this one. [Frame.downloadFromHardware] removes them. Always 0 for a
+     * software frame.
+     */
+    public val cropLeft: Int = 0,
+    /** The row of the hardware surface at which the picture begins, as [cropLeft] is for the columns. */
+    public val cropTop: Int = 0,
 ) {
+    /** The constructor before the crop offsets, kept for compiled callers. */
+    @Deprecated("Use the constructor with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        streamIndex: Int,
+        type: MediaType,
+        pts: Long,
+        timeBase: Rational,
+        width: Int = 0,
+        height: Int = 0,
+        pixelFormat: PixelFormat = PixelFormat.None,
+        sampleCount: Int = 0,
+        sampleRate: Int = 0,
+        channelCount: Int = 0,
+        sampleFormat: SampleFormat = SampleFormat.None,
+        channelLayoutMask: Long? = null,
+        duration: Long = 0,
+        isKeyframe: Boolean = false,
+        color: ColorInfo = ColorInfo.Unspecified,
+        sampleAspectRatio: Rational = Rational(1, 1),
+        isHardware: Boolean = false,
+        hdr: HdrMetadata? = null,
+    ) : this(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, 0, 0)
+
     /** False when the frame carries no timestamp (`AV_NOPTS_VALUE`). [ptsSeconds] is meaningless then. */
     public val hasPts: Boolean get() = pts != NOPTS
 
@@ -476,7 +510,9 @@ public class FrameInfo(
             color == other.color &&
             sampleAspectRatio == other.sampleAspectRatio &&
             isHardware == other.isHardware &&
-            hdr == other.hdr
+            hdr == other.hdr &&
+            cropLeft == other.cropLeft &&
+            cropTop == other.cropTop
     }
 
     override fun hashCode(): Int {
@@ -498,11 +534,13 @@ public class FrameInfo(
         result = 31 * result + sampleAspectRatio.hashCode()
         result = 31 * result + isHardware.hashCode()
         result = 31 * result + hdr.hashCode()
+        result = 31 * result + cropLeft.hashCode()
+        result = 31 * result + cropTop.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr)"
+        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -524,7 +562,32 @@ public class FrameInfo(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         isHardware: Boolean = this.isHardware,
         hdr: HdrMetadata? = this.hdr,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr)
+        cropLeft: Int = this.cropLeft,
+        cropTop: Int = this.cropTop,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop)
+
+    /** The copy before the crop offsets, kept for compiled callers. */
+    @Deprecated("Use the copy with cropLeft and cropTop.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        streamIndex: Int = this.streamIndex,
+        type: MediaType = this.type,
+        pts: Long = this.pts,
+        timeBase: Rational = this.timeBase,
+        width: Int = this.width,
+        height: Int = this.height,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        sampleCount: Int = this.sampleCount,
+        sampleRate: Int = this.sampleRate,
+        channelCount: Int = this.channelCount,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+        duration: Long = this.duration,
+        isKeyframe: Boolean = this.isKeyframe,
+        color: ColorInfo = this.color,
+        sampleAspectRatio: Rational = this.sampleAspectRatio,
+        isHardware: Boolean = this.isHardware,
+        hdr: HdrMetadata? = this.hdr,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop)
 }
 
 /** FFmpeg's `AV_PROFILE_UNKNOWN`, the profile of a stream nothing determined. */
