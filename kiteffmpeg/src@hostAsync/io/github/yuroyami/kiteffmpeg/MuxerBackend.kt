@@ -158,6 +158,30 @@ internal expect val SourceStream.isChapterText: Boolean
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
 
+/** How many pictures at most decode ahead of one that shows before them, as far as the stream info read. */
+internal expect val SourceStream.videoDelay: Int
+
+/** A reader of what this stream's packets say and its container does not, or null when FFmpeg has none for the codec. */
+internal expect fun SourceStream.openPacketParser(): PacketParser?
+
+/** FFmpeg's parser of one stream. It reads the packets in the order they decode, and changes none. */
+internal interface PacketParser : AutoCloseable {
+    fun read(packet: PacketHandle): PacketFacts
+}
+
+/** What a [PacketParser] read from one packet. */
+internal class PacketFacts(
+    /** The place of the packet's picture among the pictures shown since a keyframe began the count, with gaps, or null. */
+    val order: Int?,
+    /** How many samples an audio packet holds, or 0 when it does not say. */
+    val samples: Int,
+) {
+    companion object {
+        /** From the numbers of the C helper, where the least Int is `KC_NO_PICTURE_ORDER`. */
+        fun of(order: Int, samples: Int): PacketFacts = PacketFacts(order.takeIf { it != Int.MIN_VALUE }, samples)
+    }
+}
+
 /** The path this source reads, or null for a byte source. */
 internal expect val MediaSource.path: String?
 

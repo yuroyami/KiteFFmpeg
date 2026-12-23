@@ -156,7 +156,7 @@ public actual object Remuxer {
             // not waited for (#233).
             val cut = CutEnd(CutEnd.waitingFor(selected), endMicros)
 
-            if (startMicros > 0) source.seekMicros(startMicros)
+            val landed = startMicros <= 0 || source.seekOrRewindMicros(startMicros)
 
             output.open(input.interrupt).useForRun { sink ->
                 if (metadata.isNotEmpty()) sink.setMetadata(metadata)
@@ -166,34 +166,33 @@ public actual object Remuxer {
                 // At a cut, the pictures no decoder can show from the keyframe it starts on.
                 val leading = if (startMicros > 0) LeadingPictures() else null
                 var written = 0L
-                source.demux(
-                    decode = emptyList(),
-                    copy = selected,
-                    onFrame = { it.close() },  // unreachable: nothing decodes
-                    onPacket = { packet, info ->
-                        // Gate the end bound on dts (monotonic in demux order); pts reorders
-                        // around B-frames and would stop the demux a GOP early.
-                        val dts = packet.dts
-                        val ts = if (dts != FrameInfo.NOPTS) dts else packet.pts
-                        // Media-relative: [endMicros] means "n microseconds into the content", but
-                        // packet timestamps include the container's start offset (~1.4s on MPEG-TS),
-                        // so comparing the raw value would cut the clip in the wrong place.
-                        val micros = if (ts != FrameInfo.NOPTS) {
-                            source.toRelativeMicros(ts, info.timeBase)
-                        } else Long.MIN_VALUE
-                        if (micros != Long.MIN_VALUE && micros > endMicros) {
-                            if (cut.passed(info.index, micros)) throw StopDemux()
-                        } else if (leading?.isLeading(info, packet.pts) != true) {
-                            copies.getValue(info.index).writeCopyPacket(packet)
-                            written += 1
-                            if (publish != null && written % 100 == 0L) publish(written)
-                        }
-                    },
-                )
-                // Writes the header, and the packets a short source still holds for the output's
-                // origin. A source with none still gets a valid, empty container rather than no
-                // file at all.
-                sink.ensureHeaderWritten()
+                val times = CopyTimes(source)
+                val write = { packet: PacketHandle, info: StreamInfo, time: CopyTime ->
+                    // Gate the end bound on the decode time (monotonic in demux order); the time a
+                    // picture shows reorders around B-frames and would stop the demux a GOP early.
+                    val micros = time.decodes
+                    if (micros != CopyTime.UNKNOWN && micros > endMicros) {
+                        if (cut.passed(info.index, micros)) throw StopDemux()
+                    } else if (leading?.isLeading(info, packet.pts) != true) {
+                        copies.getValue(info.index).writeCopyPacket(packet)
+                        written += 1
+                        if (publish != null && written % 100 == 0L) publish(written)
+                    }
+                }
+                CopyFromFirstByte(selected.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index, startMicros, write).use { fromFirstByte ->
+                    source.demux(
+                        decode = emptyList(),
+                        copy = selected,
+                        onFrame = { it.close() },  // unreachable: nothing decodes
+                        onPacket = { packet, info ->
+                            val time = times.of(packet, info)
+                            if (landed) write(packet, info, time) else fromFirstByte.accept(packet, info, time)
+                        },
+                    )
+                    fromFirstByte.flush()
+                }
+                // The packets a short source still holds go out here.
+                sink.finishCopies()
                 publish?.invoke(written)
             }
             return streams.leftOut

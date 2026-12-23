@@ -6,6 +6,7 @@ import ffmpeg.ffkmp_packet_dts
 import ffmpeg.ffkmp_packet_duration
 import ffmpeg.ffkmp_packet_free
 import ffmpeg.ffkmp_packet_is_discard
+import ffmpeg.ffkmp_packet_is_keyframe
 import ffmpeg.ffkmp_packet_pts
 import ffmpeg.ffkmp_packet_rescale_ts
 import ffmpeg.ffkmp_packet_set_dts
@@ -29,6 +30,7 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
         get() = ffkmp_packet_duration(pointer)
         set(value) = ffkmp_packet_set_duration(pointer, value)
     actual val size: Int get() = ffkmp_packet_size(pointer)
+    actual val isKeyframe: Boolean get() = ffkmp_packet_is_keyframe(pointer) != 0
     actual val isDiscard: Boolean get() = ffkmp_packet_is_discard(pointer) != 0
     actual val skippedAtStart: Long get() = ffkmp_packet_skip_start(pointer)
 

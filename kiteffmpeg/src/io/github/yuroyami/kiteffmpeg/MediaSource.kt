@@ -191,6 +191,11 @@ public expect class MediaSource : AutoCloseable {
      * [decodeStreams] to read several streams together. The decoder is freed when collection
      * completes or is cancelled.
      *
+     * A stream can state no times, as raw H.264 does. Its frames then get times counted from the
+     * start of the content, at the stream's frame rate or at 25 a second when it declares none. After
+     * a seek or an earlier read nobody knows where such a stream goes on, so its frames have no time
+     * until one states it.
+     *
      * @see Frame for the ownership rule every collected frame is subject to
      */
     public fun decodedFrames(stream: StreamInfo): Flow<Frame>

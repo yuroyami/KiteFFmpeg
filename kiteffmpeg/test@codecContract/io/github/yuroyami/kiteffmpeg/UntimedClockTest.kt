@@ -1,0 +1,31 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The times [UntimedClock] counts for a stream that states none (#362). */
+internal class UntimedClockTest {
+    @Test
+    fun aClockCountsPicturesWithoutAddingUpItsRounding() {
+        val clock = UntimedClock(Rational(1, 1000), Rational(30_000, 1001)) { 500 }
+        val times = List(301) { clock.nextPicture(FrameInfo.NOPTS, 0) }
+        assertEquals(listOf(500L, 533, 567, 600), times.take(4))
+        assertEquals(500L + 10_010, times[300])
+        assertEquals(20_000L, clock.nextPicture(20_000, 40))
+        assertEquals(20_040L, clock.nextPicture(FrameInfo.NOPTS, 0))
+    }
+
+    @Test
+    fun aClockWithoutAStartWaitsForAStatedTime() {
+        val clock = UntimedClock(Rational(1, 1000), Rational(25, 1)) { FrameInfo.NOPTS }
+        assertEquals(FrameInfo.NOPTS, clock.nextPicture(FrameInfo.NOPTS, 0))
+        assertEquals(80L, clock.nextPicture(80, 0))
+        assertEquals(120L, clock.nextPicture(FrameInfo.NOPTS, 0))
+    }
+
+    @Test
+    fun aClockCountsSoundInSamples() {
+        val clock = UntimedClock(Rational(1, 1000), null) { 0 }
+        assertEquals(listOf(0L, 21, 43, 64), List(4) { clock.nextSound(FrameInfo.NOPTS, 1024, 48_000) })
+    }
+}

@@ -154,7 +154,7 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
          * the answer as a string without checking. */
         if (ffkmp_codec_id_name(ffkmp_codecpar_codec_id(par)) == NULL) abort();
         total += (size_t)ffkmp_codecpar_bit_rate(par);
-        total += (size_t)ffkmp_codecpar_field_order(par);
+        total += (size_t)ffkmp_codecpar_field_order(par) + (size_t)ffkmp_codecpar_video_delay(par);
         total += (size_t)ffkmp_codecpar_width(par) + (size_t)ffkmp_codecpar_height(par);
         total += (size_t)ffkmp_codecpar_format(par);
         total += (size_t)ffkmp_codecpar_profile(par) + (size_t)ffkmp_codecpar_level(par);
@@ -279,6 +279,10 @@ static void read_side_data(const kc_packet *packet, int type) {
  * how the end of the input or an unreadable packet shows. */
 static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
     size_t total = 0;
+    kc_packet_parser *parser = NULL;
+    kc_stream *parsed = ffkmp_fmt_stream(ctx, 0);
+    int parses = parsed != NULL ? ffkmp_packet_parser_open(ffkmp_stream_codecpar(parsed), &parser) : 0;
+    if ((parses == 1) != (parser != NULL)) abort();
     int64_t stamp = ffkmp_fmt_layout_stamp(ctx);
     for (int n = 0; n < limit; n++) {
         if (ffkmp_fmt_read_frame(ctx, packet) < 0) break;
@@ -297,6 +301,12 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         if (ffkmp_packet_skip_start(packet) < 0) abort();
         int discard = ffkmp_packet_is_discard(packet);
         if (discard != 0 && discard != 1) abort();
+        /* As a stream copy reads the packets of the stream it counts. */
+        int order = 0;
+        int samples = 0;
+        if (parser != NULL && index == 0 && ffkmp_packet_parser_read(parser, packet, &order, &samples) != 0) abort();
+        if (samples < 0) abort();
+        total += (size_t)order + (size_t)samples;
         read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS);
         read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER);
         kc_codec_par *par = ffkmp_stream_codecpar(ffkmp_fmt_stream(ctx, (unsigned)index));
@@ -311,6 +321,7 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         stamp = now;
         ffkmp_packet_unref(packet);
     }
+    ffkmp_packet_parser_free(&parser);
     return total;
 }
 

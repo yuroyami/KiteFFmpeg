@@ -29,6 +29,9 @@ public actual class MediaSink internal constructor(
 
     private val encoders = mutableListOf<SinkEncoder>()
 
+    /** The copied streams, which can hold packets of their own until the close. */
+    private val copies = mutableListOf<CopyStream>()
+
     /** The streams declared on this sink; close() owes a real container once there is one. */
     private val declared = mutableListOf<DeclaredStream>()
 
@@ -151,6 +154,16 @@ public actual class MediaSink internal constructor(
 
     private val headerWritten: Boolean get() = synchronized(muxLock) { headerState == HeaderState.Written }
 
+    /**
+     * Ends a run's copied streams and writes the header when nothing has. The pictures that copied
+     * streams still hold for their order go out first, because they decide the origin. A source that
+     * yields nothing still gets a valid, empty container rather than no file at all.
+     */
+    internal fun finishCopies(): Unit = withMuxLockOpen {
+        copies.forEach(CopyStream::finish)
+        ensureHeaderWritten()
+    }
+
     /** Refuses once a close began, so an encode never starts on a sink that is going away. */
     internal fun checkNotClosing(): Unit = synchronized(muxLock) {
         check(!closeBegun) { "MediaSink is closed" }
@@ -264,6 +277,7 @@ public actual class MediaSink internal constructor(
                 // counted (#154); the muxer may still rewrite it when it writes the header, which is
                 // why the copy re-reads it per packet.
                 output.timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, stream.audio?.sampleRate ?: 0)
+                val isCover = stream.disposition.attachedPicture
                 CopyStream(
                     sink = this,
                     stream = output,
@@ -272,7 +286,11 @@ public actual class MediaSink internal constructor(
                     // Subtitle and data streams are sparse, so the origin does not wait for them.
                     lane = origin.addLane(awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video),
                     sampleRate = stream.audio?.sampleRate ?: 0,
-                )
+                    untimed = if (stream.type != MediaType.Video || isCover) null else {
+                        UntimedPictures(source.pictureClock(stream), from.openPacketParser(), from.videoDelay)
+                    },
+                    isCover = isCover,
+                ).also { copies += it }
             }
         }
     }
@@ -497,14 +515,16 @@ public actual class MediaSink internal constructor(
                 // deciding it if nothing has.
                 val owesHeader = headerState == HeaderState.NotWritten && declared.isNotEmpty()
                 // A poisoned sink owes no container: its output is left as it was (#216).
-                if (failure == null && headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) {
-                    failures.run { settleOrigin() }
+                if (failure == null && headerState != HeaderState.Failed) {
+                    copies.forEach { copy -> failures.run { copy.finish() } }
+                    if (headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) failures.run { settleOrigin() }
                 }
                 if (headerState == HeaderState.Written) {
                     rc = muxer.writeTrailer()
                 }
             } finally {
                 origin.discard()
+                copies.forEach(CopyStream::release)
                 // The output file's own close. A trailer that wrote fine can still be lost
                 // when the final flush hits a full disk, and discarding this reported that
                 // file as written. The trailer's own error wins when both fail:
@@ -541,6 +561,7 @@ public actual class MediaSink internal constructor(
         open.forEach { val _ = runCatching { it.free() } }
         val rc = synchronized(muxLock) {
             origin.discard()
+            copies.forEach(CopyStream::release)
             closed = true
             muxer.free()
         }

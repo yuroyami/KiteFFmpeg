@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+internal actual fun MediaSource.seekOrRewindMicros(micros: Long): Boolean = seekOrRewind(micros)
+
 internal actual suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,

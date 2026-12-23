@@ -268,6 +268,9 @@ internal external fun ffkmp_codecpar_spherical(module: JsAny, a0: Int, a1: Int):
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_stereo3d(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_stereo3d(module: JsAny, a0: Int, a1: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_video_delay(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_video_delay(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_width(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_width(module: JsAny, a0: Int): Int
 
@@ -588,6 +591,12 @@ internal external fun ffkmp_packet_is_discard(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_packet_is_keyframe(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_is_keyframe(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_parser_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_parser_open(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_parser_read(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_parser_read(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_side_data(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
@@ -915,6 +924,9 @@ internal external fun ffkmp_packet_free(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_move_ref(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_move_ref(module: JsAny, a0: Int, a1: Int): Unit
+
+@JsFun("(m, a0) => { try { return m._ffkmp_packet_parser_free(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_parser_free(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_packet_rescale_ts(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_rescale_ts(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Unit

@@ -178,6 +178,7 @@ internal object Internals {
     private external fun nativeCodecParId(token: Long): Int
     private external fun nativeCodecParBitrate(token: Long): Long
     private external fun nativeCodecParFieldOrder(token: Long): Int
+    private external fun nativeCodecParVideoDelay(token: Long): Int
     private external fun nativeFmtBitrate(token: Long): Long
     private external fun nativeCodecParWidth(token: Long): Int
     private external fun nativeCodecParHeight(token: Long): Int
@@ -254,6 +255,9 @@ internal object Internals {
     private external fun nativeSubtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, parToken: Long): Long
     private external fun nativeSubtitleConverterConvert(token: Long, inPacket: Long, outPacket: Long): Int
     private external fun nativeSubtitleConverterFree(token: Long)
+    private external fun nativePacketParserOpen(parToken: Long): Long
+    private external fun nativePacketParserRead(token: Long, packet: Long, outFields: IntArray)
+    private external fun nativePacketParserFree(token: Long)
     private external fun nativeCodecCtxSetColor(context: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int): Int
     private external fun nativeCodecCtxSetSar(context: Long, num: Int, den: Int): Int
     private external fun nativeCodecCtxSetChannelLayout(context: Long, mask: Long): Int
@@ -601,6 +605,7 @@ internal object Internals {
     internal fun codecParBitrate(token: Long) = checked { nativeCodecParBitrate(token) }
 
     internal fun codecParFieldOrder(token: Long) = checked { nativeCodecParFieldOrder(token) }
+    internal fun codecParVideoDelay(token: Long) = checked { nativeCodecParVideoDelay(token) }
 
     internal fun fmtBitrate(token: Long) = checked { nativeFmtBitrate(token) }
     internal fun codecParWidth(token: Long) = checked { nativeCodecParWidth(token) }
@@ -679,6 +684,11 @@ internal object Internals {
     internal fun subtitleConverterConvert(token: Long, inPacket: Long, outPacket: Long) =
         checked { nativeSubtitleConverterConvert(token, inPacket, outPacket) }
     internal fun subtitleConverterFree(token: Long) = checked { nativeSubtitleConverterFree(token) }
+
+    /** The parser's token, or 0 when this build has none for the codec. */
+    internal fun packetParserOpen(parToken: Long) = checked { nativePacketParserOpen(parToken) }
+    internal fun packetParserRead(token: Long, packet: Long, outFields: IntArray) = checked { nativePacketParserRead(token, packet, outFields) }
+    internal fun packetParserFree(token: Long) = checked { nativePacketParserFree(token) }
     internal fun codecCtxSetColor(context: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int) =
         checked { nativeCodecCtxSetColor(context, primaries, transfer, matrix, range, chromaLocation) }
     internal fun codecCtxSetSar(context: Long, sar: Rational) = checked { nativeCodecCtxSetSar(context, sar.num, sar.den) }

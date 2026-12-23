@@ -39,6 +39,7 @@ import ffmpeg.ffkmp_codecpar_sample_aspect_ratio
 import ffmpeg.ffkmp_codecpar_sample_rate
 import ffmpeg.ffkmp_codecpar_width
 import ffmpeg.ffkmp_find_decoder_by_id
+import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_use_best_effort_ts
 import ffmpeg.ffkmp_media_type_attachment
 import ffmpeg.ffkmp_media_type_audio
@@ -248,6 +249,9 @@ public actual class MediaSource internal constructor(
         return TagChanges(container, stream)
     }
 
+    /** Where the demuxer stands, for the times of a stream that states none (#362). */
+    private val cursor = CursorTime()
+
     private fun beginDemux() = synchronized(stateLock) {
         check(!closed) { "MediaSource is closed" }
         check(!demuxing) {
@@ -261,9 +265,15 @@ public actual class MediaSource internal constructor(
         demuxing = true
     }
 
-    private fun endDemux() = synchronized(stateLock) { demuxing = false }
+    private fun endDemux() = synchronized(stateLock) {
+        demuxing = false
+        cursor.moved()
+    }
 
-    internal fun endPacketReader() = synchronized(stateLock) { readerActive = false }
+    internal fun endPacketReader() = synchronized(stateLock) {
+        readerActive = false
+        cursor.moved()
+    }
 
     /** Applies a new live-reader selection and restores [previous] if any backend step fails. */
     internal fun applyPacketReaderSelection(selected: Set<Int>, previous: Set<Int>): Unit =
@@ -361,6 +371,8 @@ public actual class MediaSource internal constructor(
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
         hardwareVideo: Boolean = false,
+        /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
+        timesFrames: Boolean = true,
     ) {
         val all = decode + copy
         require(all.isNotEmpty()) { "Need at least one stream to demux" }
@@ -372,7 +384,11 @@ public actual class MediaSource internal constructor(
         val decoders = mutableListOf<DecoderState>()
         try {
             val copyByIndex = copy.associateBy { it.index }
-            decode.forEach { stream -> decoders += DecoderState.open(ctx, stream, hardwareVideo) }
+            decode.forEach { stream ->
+                decoders += DecoderState.open(ctx, stream, hardwareVideo).also {
+                    if (timesFrames) it.clock = cursor.clockFor(stream, startTimeMicros)
+                }
+            }
             // Frame first, packet second: if the second alloc throws, the frame remains visible
             // to this try/finally and is released.
             val frame = FrameOps.acquire()
@@ -501,7 +517,15 @@ public actual class MediaSource internal constructor(
             // that needs the data afterwards takes a copy(). The underlying AVFrame pointer is
             // reused for the next iteration, so the wrapper is force-closed here (idempotently):
             // a callback that retained it without closing must never see it as still open.
-            val view = FrameOps.wrap(frame.nativeFrame, decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)
+            fun wrapped(): Frame =
+                FrameOps.wrap(frame.nativeFrame, decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)
+            var view = wrapped()
+            decoder.clock?.timeFor(view.info)?.let { time ->
+                // A second view of the same frame: a view keeps the info it read, and closing it
+                // would drop the pixels.
+                ffkmp_frame_set_pts(frame.nativeFrame, time)
+                view = wrapped()
+            }
             // First frame of this stream only; the recorder short-circuits before info is read.
             divergences.observe(decoder.stream) { view.info }
             try {
@@ -520,7 +544,18 @@ public actual class MediaSource internal constructor(
 
     /** Moves the cursor to the stream's first byte (#253): FFmpeg's answer, negative when it cannot. */
     private fun rewindToFirstByte(): Int = whileOpen {
-        ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
+        ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+    }
+
+    /**
+     * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
+     * H.264 has none (#362). Answers whether it landed by time.
+     */
+    internal fun seekOrRewind(micros: Long): Boolean {
+        val rc = seekResult(micros)
+        if (rc == SEEK_REFUSED && rewindToFirstByte() >= 0) return false
+        if (rc < 0) throw demuxFailure(rc)
+        return true
     }
 
     /** [seekMicros] without the throw: FFmpeg's answer, negative on a failure. */
@@ -547,7 +582,7 @@ public actual class MediaSource internal constructor(
             // [micros] is media-relative; av_seek_frame with stream_index = -1 wants an absolute
             // AV_TIME_BASE timestamp. On a container that starts at a nonzero time (MPEG-TS) the
             // two differ by exactly startTimeMicros.
-            return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros))
+            return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
         }
     }
 
@@ -630,6 +665,7 @@ public actual class MediaSource internal constructor(
                 frame.close()  // decode-discard: frames between keyframe and target
             },
             onPacket = { _, _ -> },
+            timesFrames = false,
         )
         return result
             ?: throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}µs (beyond end of stream?)"))
@@ -895,6 +931,9 @@ private class DecoderState(
     val codecCtx: CPointer<kc_codec_ctx>,
     private val report: RouteReport? = null,
 ) {
+    /** What dates the frames that state no time, or null when nothing does. */
+    var clock: UntimedClock? = null
+
     fun free() = ffkmp_codecctx_free(codecCtx)
 
     /** Logs which decoder of the AV1 route runs, once it is known (#288). */

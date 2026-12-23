@@ -9,6 +9,10 @@ public actual class CopyStream internal constructor(
     private val lane: Int,
     /** The source's sample rate for audio, which counts the samples a packet skips, else 0. */
     private val sampleRate: Int,
+    /** For a video stream, what gives its packets times when they state none (#362). */
+    private val untimed: UntimedPictures? = null,
+    /** True for a cover picture, which shows for the whole output and states no time. */
+    private val isCover: Boolean = false,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -40,6 +44,21 @@ public actual class CopyStream internal constructor(
 
     // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
     internal fun writeCopyPacket(packet: PacketHandle): Unit = sink.withMuxLockOpen {
+        if (untimed == null || !untimed.take(packet, ::deliver)) deliver(packet)
+    }
+
+    /** Writes the pictures still held for their order, before the sink's trailer. Under the mux lock. */
+    internal fun finish() {
+        untimed?.finish(::deliver)
+    }
+
+    /** Frees what this stream holds. Under the mux lock. */
+    internal fun release() {
+        untimed?.close()
+    }
+
+    /** Writes [packet], or holds it for the origin. Under the mux lock. */
+    private fun deliver(packet: PacketHandle) {
         if (sink.isOriginSettled) {
             writeRebased(packet)
         } else {
@@ -114,6 +133,10 @@ public actual class CopyStream internal constructor(
         if (position == AudioCopyTimeline.NOTHING) {
             if (pts != FrameInfo.NOPTS) packet.pts = pts - baseTs
             if (dts != FrameInfo.NOPTS) packet.dts = dts - baseTs
+            if (isCover && pts == FrameInfo.NOPTS && dts == FrameInfo.NOPTS) {
+                packet.pts = 0L
+                packet.dts = 0L
+            }
             packet.rescale(sourceTimeBase, outputTimeBase)
         } else {
             // Audio shows as it decodes, so both times are the counted one, as FFmpeg's command

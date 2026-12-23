@@ -1,0 +1,186 @@
+/* ffkmp_packet_parser_*, which reads what the packets of a stream say and its container does not (#362).
+ *
+ * The fixture is ten pictures of 32x32, written by
+ * ffmpeg -f lavfi -i testsrc2=size=32x32:rate=25:duration=0.4 -c:v libx264 -g 5 -bf 2 -f h264. Each
+ * half is an I, two B and two P pictures, so the packets come as I P B B P. */
+
+#include "harness.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "kitecodec_helpers.h"
+
+#include <libavcodec/packet.h>
+#include <libavformat/avformat.h>
+
+#define PICTURES 10
+
+static const uint8_t H264[] = {
+    0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x0A, 0xAC, 0xD3, 0x25, 0xB0, 0x11, 0x00, 0x00, 0x03,
+    0x00, 0x01, 0x00, 0x00, 0x03, 0x00, 0x32, 0x0F, 0x12, 0x25, 0x38, 0x00, 0x00, 0x00, 0x01, 0x68,
+    0xEF, 0x81, 0x37, 0x2C, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0xCF, 0x66, 0x18, 0x76, 0x4C,
+    0x7B, 0xCE, 0xD0, 0x98, 0x9A, 0xDB, 0xB3, 0x55, 0x08, 0xAB, 0xA3, 0x33, 0xA4, 0xCE, 0x8D, 0x7D,
+    0x12, 0xC3, 0x5A, 0xA6, 0x7F, 0x6F, 0x66, 0x03, 0x7F, 0x4C, 0x8F, 0xDC, 0xE4, 0xA2, 0xBE, 0xD8,
+    0x97, 0xE6, 0xC5, 0xA5, 0xF2, 0xF1, 0xCE, 0x3D, 0x23, 0x92, 0x97, 0xFC, 0xFF, 0xC2, 0xDC, 0x8A,
+    0xE4, 0x83, 0x73, 0xDF, 0xEF, 0x69, 0xA5, 0x23, 0x41, 0xD4, 0x24, 0x0F, 0x17, 0xF3, 0x07, 0x14,
+    0x71, 0xB8, 0x63, 0x60, 0x54, 0x85, 0xCD, 0x68, 0xE8, 0x05, 0x2F, 0x45, 0x7F, 0x4D, 0xF5, 0x93,
+    0x8E, 0x3F, 0x36, 0x35, 0xBA, 0x76, 0xDE, 0xD2, 0x51, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x26,
+    0x31, 0x19, 0xFF, 0xD5, 0xE8, 0x1D, 0xDD, 0xE4, 0xB6, 0xCF, 0xB3, 0x9D, 0xF8, 0x00, 0x00, 0x00,
+    0x01, 0x01, 0x9E, 0x42, 0x88, 0xCF, 0xE4, 0x81, 0x00, 0x00, 0x00, 0x01, 0x01, 0x9E, 0x44, 0x88,
+    0xCF, 0xE4, 0x80, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x48, 0x31, 0x19, 0xFF, 0xCB, 0x81, 0x00,
+    0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x0A, 0xAC, 0xD3, 0x25, 0xB0, 0x11, 0x00, 0x00, 0x03, 0x00,
+    0x01, 0x00, 0x00, 0x03, 0x00, 0x32, 0x0F, 0x12, 0x25, 0x38, 0x00, 0x00, 0x00, 0x01, 0x68, 0xEF,
+    0x81, 0x37, 0x2C, 0x00, 0x00, 0x01, 0x65, 0x88, 0x82, 0x00, 0x23, 0xFF, 0x8D, 0xF7, 0x9C, 0x8A,
+    0x5C, 0x01, 0x9A, 0x80, 0x0E, 0x67, 0x8F, 0x4C, 0x45, 0x06, 0xA7, 0x96, 0x62, 0x02, 0x73, 0x7F,
+    0xFF, 0xFF, 0x33, 0xD3, 0xC0, 0x6A, 0xD0, 0xE5, 0xFF, 0xFF, 0xFF, 0xE0, 0xA5, 0x1D, 0x71, 0x1F,
+    0xBC, 0xD4, 0xAF, 0xFF, 0xFF, 0xFF, 0xFF, 0xCB, 0x0A, 0x46, 0x85, 0x8C, 0xED, 0xD0, 0x03, 0xBA,
+    0x89, 0x7D, 0xBF, 0x7C, 0xC7, 0x64, 0xBD, 0xA3, 0x0F, 0x4B, 0x76, 0x41, 0x95, 0x61, 0xCA, 0xD9,
+    0xDE, 0xB0, 0x23, 0xB5, 0xC4, 0x72, 0xF3, 0xC7, 0x2D, 0xDE, 0x15, 0xE4, 0xFD, 0xA1, 0x84, 0xE1,
+    0x15, 0x86, 0x90, 0x84, 0xA6, 0x3E, 0xA9, 0x52, 0x23, 0xC7, 0xB0, 0x8F, 0x69, 0xEA, 0x5D, 0xBE,
+    0x05, 0x8F, 0x0E, 0x0B, 0xD0, 0x3D, 0xC6, 0x2D, 0x9D, 0x57, 0xE6, 0xE0, 0xDB, 0x3A, 0x41, 0x00,
+    0x00, 0x00, 0x01, 0x41, 0x9A, 0x26, 0x31, 0x19, 0xFF, 0xF4, 0x35, 0x7A, 0x91, 0x00, 0x00, 0x00,
+    0x01, 0x01, 0x9E, 0x42, 0x88, 0xCF, 0xE4, 0x81, 0x00, 0x00, 0x00, 0x01, 0x01, 0x9E, 0x44, 0x88,
+    0xCF, 0xE4, 0x80, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x48, 0x31, 0x19, 0xFF, 0xCB, 0x80,
+};
+
+static char h264_path[512];
+
+static void remove_h264(void) { remove(h264_path); }
+
+static void write_h264(void)
+{
+    FILE *file = fopen(h264_path, "wb");
+    KC_NOT_NULL(file);
+    if (file == NULL) return;
+    KC_CHECK(fwrite(H264, 1, sizeof H264, file) == sizeof H264);
+    fclose(file);
+}
+
+static kc_fmt_ctx *open_fixture(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    KC_EQ_INT(ffkmp_fmt_open_input(&ctx, h264_path), 0);
+    KC_NOT_NULL(ctx);
+    if (ctx != NULL) KC_CHECK(ffkmp_fmt_find_stream_info(ctx) >= 0);
+    return ctx;
+}
+
+static void case_pictures_state_their_order(void)
+{
+    /* The place of each packet's picture on the screen, in the order the packets come. */
+    static const int PLACES[PICTURES] = { 0, 3, 1, 2, 4, 0, 3, 1, 2, 4 };
+    kc_fmt_ctx *ctx = open_fixture();
+    kc_packet_parser *parser = NULL;
+    AVPacket *packet = av_packet_alloc();
+    int order = 0, samples = -1, read = 0;
+
+    kc_case("each packet of a stream with B-frames states the place of its picture");
+    KC_NOT_NULL(packet);
+    if (ctx == NULL || packet == NULL) goto done;
+    KC_EQ_INT(ffkmp_packet_parser_open(ctx->streams[0]->codecpar, &parser), 1);
+    KC_NOT_NULL(parser);
+    if (parser == NULL) goto done;
+    while (av_read_frame(ctx, packet) >= 0) {
+        int size = packet->size;
+        KC_EQ_I64(packet->pts, AV_NOPTS_VALUE);
+        KC_EQ_INT(ffkmp_packet_parser_read(parser, packet, &order, &samples), 0);
+        /* x264 counts fields, so a place is two apart from the next. */
+        if (read < PICTURES) KC_EQ_INT(order, 2 * PLACES[read]);
+        KC_EQ_INT(samples, 0);
+        KC_EQ_INT(packet->size, size);
+        read++;
+        av_packet_unref(packet);
+    }
+    KC_EQ_INT(read, PICTURES);
+    KC_EQ_INT(ffkmp_codecpar_video_delay(ctx->streams[0]->codecpar), 1);
+    KC_EQ_INT(ffkmp_codecpar_video_delay(NULL), 0);
+    KC_EQ_INT(ffkmp_packet_parser_read(parser, packet, &order, &samples), 0);
+    KC_EQ_INT(order, KC_NO_PICTURE_ORDER);
+
+done:
+    ffkmp_packet_parser_free(&parser);
+    KC_NULL(parser);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input(&ctx);
+}
+
+static void case_refusals(void)
+{
+    kc_fmt_ctx *ctx = open_fixture();
+    kc_packet_parser *parser = (kc_packet_parser *)(uintptr_t)1;
+    AVPacket *packet = av_packet_alloc();
+    int order = 0, samples = 0;
+
+    kc_case("a codec without a parser answers 0, and NULL arguments are refused");
+    KC_NOT_NULL(packet);
+    if (ctx == NULL || packet == NULL) goto done;
+    KC_EQ_INT(ffkmp_packet_parser_open(NULL, &parser), AVERROR(EINVAL));
+    KC_NULL(parser);
+    KC_EQ_INT(ffkmp_packet_parser_open(ctx->streams[0]->codecpar, NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_parser_read(NULL, packet, &order, &samples), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_parser_open(ctx->streams[0]->codecpar, &parser), 1);
+    KC_EQ_INT(ffkmp_packet_parser_read(parser, NULL, &order, &samples), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_parser_read(parser, packet, NULL, &samples), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_parser_read(parser, packet, &order, NULL), AVERROR(EINVAL));
+    ffkmp_packet_parser_free(&parser);
+    KC_NULL(parser);
+    ctx->streams[0]->codecpar->codec_id = AV_CODEC_ID_PCM_S16LE;
+    parser = (kc_packet_parser *)(uintptr_t)1;
+    KC_EQ_INT(ffkmp_packet_parser_open(ctx->streams[0]->codecpar, &parser), 0);
+    KC_NULL(parser);
+    ffkmp_packet_parser_free(NULL);
+    ffkmp_packet_parser_free(&parser);
+
+done:
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input(&ctx);
+}
+
+static void parser_cycle(void)
+{
+    kc_fmt_ctx *ctx = open_fixture();
+    kc_packet_parser *parser = NULL;
+    AVPacket *packet = av_packet_alloc();
+    int order, samples;
+
+    if (ctx != NULL && packet != NULL && ffkmp_packet_parser_open(ctx->streams[0]->codecpar, &parser) == 1) {
+        while (av_read_frame(ctx, packet) >= 0) {
+            ffkmp_packet_parser_read(parser, packet, &order, &samples);
+            av_packet_unref(packet);
+        }
+    }
+    ffkmp_packet_parser_free(&parser);
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input(&ctx);
+}
+
+static void case_nothing_leaks(void)
+{
+    kc_alloc_counts window;
+    kc_case("a parser gives back all it took");
+    /* The first cycle builds libavformat's one-time state. */
+    parser_cycle();
+    kc_alloc_snapshot(&window);
+    parser_cycle();
+    KC_ALLOC_BALANCED(&window);
+}
+
+int main(void)
+{
+    const char *tmp = getenv("TMPDIR");
+    kc_suite_begin("test_packet_parser");
+    if (tmp == NULL || tmp[0] == '\0') tmp = "/tmp";
+    snprintf(h264_path, sizeof(h264_path), "%s%skc_packet_parser_%ld.h264", tmp,
+             tmp[strlen(tmp) - 1] == '/' ? "" : "/", (long)getpid());
+    write_h264();
+    atexit(remove_h264);
+
+    case_pictures_state_their_order();
+    case_refusals();
+    case_nothing_leaks();
+
+    return kc_suite_end();
+}

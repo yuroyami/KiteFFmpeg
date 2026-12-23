@@ -82,6 +82,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A stream that states no times, as a raw `.h264` or `.hevc` file or the cover of a song, works in a
+  transcode and in a copy (#362). Its pictures get times counted from the frame rate, in the order that
+  the codec states, and a trim of a file that cannot seek reads it from its first byte. Before, a
+  transcode wrote no picture and a copy failed or wrote a wrong time. `decodedFrames` gives these
+  frames their times too. A transcode whose filter leaves no picture with a time now throws.
 - A copied video keeps the frame rate of its source (#360). A copy into Matroska read back at another
   rate or at none, and a MOV with a time code track became a file that no program could open.
 - The licence text in both web jars covers every module: `kite`, `kite-jspi` and `kite-asyncify`

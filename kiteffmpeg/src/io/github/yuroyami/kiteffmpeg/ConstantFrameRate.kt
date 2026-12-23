@@ -38,6 +38,11 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
     private var heldEnd = 0L
     private var started = false
     private var nextTick = 0L
+    private var emitted = false
+    private var droppedAny = false
+
+    /** True when frames came and none of them said when it shows, so the output has no picture (#362). */
+    val placedNone: Boolean get() = droppedAny && !started
     private var previousPts = FrameInfo.NOPTS
     private var previousTimeBase: Rational? = null
 
@@ -48,7 +53,7 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
         val tick = if (info.hasPts) rescaleQ(info.pts, info.timeBase, tickBase) else FrameInfo.NOPTS
         if (tick == FrameInfo.NOPTS) {
             // Nothing can place it. It takes the held frame's place and keeps its end.
-            if (held != null) hold(frame, heldEnd)
+            if (held != null) hold(frame, heldEnd) else droppedAny = true
             return
         }
         if (!started) {
@@ -56,7 +61,10 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
             started = true
         }
         held?.let { current ->
-            while (nextTick < tick) emit(current, nextTick++)
+            while (nextTick < tick) {
+                emitted = true
+                emit(current, nextTick++)
+            }
         }
         hold(frame, endTick(info, tick))
         previousPts = info.pts
@@ -66,6 +74,8 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
     /** Ends the input: the held frame repeats up to the tick where it ends. */
     fun finish(emit: (Frame, Long) -> Unit) {
         val current = held ?: return
+        // One picture at least: a cover can say that it lasts one unit of a fine time base (#362).
+        if (!emitted && heldEnd <= nextTick) heldEnd = nextTick + 1
         while (nextTick < heldEnd) emit(current, nextTick++)
         close()
     }
@@ -102,3 +112,12 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
         return if (tick < Long.MAX_VALUE) tick + 1 else tick
     }
 }
+
+/** The error of a transcode whose pictures came without any time, which would leave an output without a picture (#362). */
+internal fun unplacedPictures(): FFmpegException = FFmpegException(
+    FFmpegError.InvalidArgument(
+        0,
+        "None of the pictures states a time, so none has a place in the output. A video filter that sets " +
+            "the times, such as setpts=N/(25*TB), gives them one.",
+    ),
+)

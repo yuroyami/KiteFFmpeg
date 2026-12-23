@@ -15,6 +15,8 @@ internal expect class PacketHandle {
     /** The payload's size in bytes. */
     val size: Int
 
+    val isKeyframe: Boolean
+
     /** True for a packet that FFmpeg marks as decoded and not shown. */
     val isDiscard: Boolean
 

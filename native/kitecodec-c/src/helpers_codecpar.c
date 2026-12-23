@@ -17,6 +17,7 @@ KC_API int     ffkmp_media_type_data(void)       { return (int)AVMEDIA_TYPE_DATA
 KC_API int     ffkmp_media_type_attachment(void) { return (int)AVMEDIA_TYPE_ATTACHMENT; }
 KC_API int     ffkmp_codecpar_codec_id(AVCodecParameters *p)   { return p ? (int)p->codec_id : 0; }
 KC_API int64_t ffkmp_codecpar_bit_rate(AVCodecParameters *p)   { return p ? p->bit_rate : 0; }
+KC_API int     ffkmp_codecpar_video_delay(const AVCodecParameters *p) { return p ? p->video_delay : 0; }
 KC_API int32_t ffkmp_codecpar_field_order(const AVCodecParameters *p) {
     if (!p) return 0;
     switch (p->field_order) {

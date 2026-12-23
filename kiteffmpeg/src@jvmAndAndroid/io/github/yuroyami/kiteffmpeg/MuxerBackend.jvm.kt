@@ -175,6 +175,22 @@ internal actual class SourceStream(val stream: Long, val parameters: Long)
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { token, parameters -> block(SourceStream(token, parameters)) }
 
+internal actual val SourceStream.videoDelay: Int get() = Internals.codecParVideoDelay(parameters)
+
+internal actual fun SourceStream.openPacketParser(): PacketParser? =
+    Internals.packetParserOpen(parameters).takeIf { it != 0L }?.let(::JvmPacketParser)
+
+private class JvmPacketParser(private val token: Long) : PacketParser {
+    private val fields = IntArray(2)
+
+    override fun read(packet: PacketHandle): PacketFacts {
+        Internals.packetParserRead(token, packet.token, fields)
+        return PacketFacts.of(order = fields[0], samples = fields[1])
+    }
+
+    override fun close(): Unit = Internals.packetParserFree(token)
+}
+
 internal actual val MediaSource.path: String? get() = inputPath
 
 internal actual val SourceStream.isChapterText: Boolean get() = Internals.streamIsChapterText(stream)

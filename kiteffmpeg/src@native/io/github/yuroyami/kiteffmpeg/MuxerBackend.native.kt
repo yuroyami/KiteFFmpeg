@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import cnames.structs.kc_interrupt
+import cnames.structs.kc_packet_parser
 import cnames.structs.kc_subtitle_converter
 import ffmpeg.ffkmp_codec_first_sample_fmt
 import ffmpeg.ffkmp_codecctx_add_content_light
@@ -52,6 +53,10 @@ import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_global_header
 import ffmpeg.ffkmp_stream_codecpar
+import ffmpeg.ffkmp_codecpar_video_delay
+import ffmpeg.ffkmp_packet_parser_free
+import ffmpeg.ffkmp_packet_parser_open
+import ffmpeg.ffkmp_packet_parser_read
 import ffmpeg.ffkmp_stream_copy_identity
 import ffmpeg.ffkmp_stream_index
 import ffmpeg.ffkmp_stream_is_chapter_text
@@ -266,6 +271,30 @@ internal actual class SourceStream(val stream: CPointer<kc_stream>, val paramete
 
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
+
+internal actual val SourceStream.videoDelay: Int get() = ffkmp_codecpar_video_delay(parameters)
+
+internal actual fun SourceStream.openPacketParser(): PacketParser? = memScoped {
+    val slot = alloc<CPointerVar<kc_packet_parser>>()
+    val rc = ffkmp_packet_parser_open(parameters, slot.ptr)
+    if (rc < 0) throw FFmpegException(avError(rc))
+    slot.value?.let(::NativePacketParser)
+}
+
+private class NativePacketParser(private val parser: CPointer<kc_packet_parser>) : PacketParser {
+    override fun read(packet: PacketHandle): PacketFacts = memScoped {
+        val order = alloc<IntVar>()
+        val samples = alloc<IntVar>()
+        val rc = ffkmp_packet_parser_read(parser, packet.pointer, order.ptr, samples.ptr)
+        if (rc < 0) throw FFmpegException(avError(rc))
+        PacketFacts.of(order.value, samples.value)
+    }
+
+    override fun close(): Unit = memScoped {
+        val slot = alloc<CPointerVar<kc_packet_parser>>().also { it.value = parser }
+        ffkmp_packet_parser_free(slot.ptr)
+    }
+}
 
 internal actual val MediaSource.path: String? get() = inputPath
 

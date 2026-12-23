@@ -565,3 +565,57 @@ JNIEXPORT void JNICALL kj_subtitle_converter_free(JNIEnv *env, jclass cls, jlong
     (void)env; (void)cls;
     if (conv != NULL) ffkmp_subtitle_converter_free(&conv);
 }
+
+/* A parser of the packets of the stream whose codecpar is behind par_token, or 0 when this build has
+ * none for its codec. The caller frees it with kj_packet_parser_free. */
+JNIEXPORT jlong JNICALL kj_packet_parser_open(JNIEnv *env, jclass cls, jlong par_token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, par_token, KJ_KIND_CODEC_PAR);
+    kc_packet_parser *parser = NULL;
+    jlong token;
+    int rc;
+    (void)cls;
+    if (par == NULL) return 0;
+    rc = ffkmp_packet_parser_open(par, &parser);
+    if (rc < 0) {
+        kj_throw_ffmpeg(env, rc, "packet_parser_open");
+        return 0;
+    }
+    if (parser == NULL) return 0;
+    token = kj_handle_put_checked(env, KJ_KIND_PACKET_PARSER, parser);
+    if (token == 0) ffkmp_packet_parser_free(&parser);
+    return token;
+}
+
+/* What the packet behind packet_token says: its picture's place and its samples. */
+JNIEXPORT void JNICALL kj_packet_parser_read(JNIEnv *env, jclass cls, jlong token, jlong packet_token,
+                                             jintArray out_fields)
+{
+    kc_packet_parser *parser = (kc_packet_parser *)kj_handle_get(env, token, KJ_KIND_PACKET_PARSER);
+    kc_packet *packet;
+    int order = 0, samples = 0;
+    jint fields[2];
+    int rc;
+    (void)cls;
+    if (parser == NULL) return;
+    packet = (kc_packet *)kj_handle_get(env, packet_token, KJ_KIND_PACKET);
+    if (packet == NULL) return;
+    if (out_fields == NULL || (*env)->GetArrayLength(env, out_fields) < 2) {
+        kj_throw_handle(env, "packet_parser_read needs a two-slot output array");
+        return;
+    }
+    rc = ffkmp_packet_parser_read(parser, packet, &order, &samples);
+    if (rc < 0) {
+        kj_throw_ffmpeg(env, rc, "packet_parser_read");
+        return;
+    }
+    fields[0] = (jint)order; fields[1] = (jint)samples;
+    (*env)->SetIntArrayRegion(env, out_fields, 0, 2, fields);
+}
+
+JNIEXPORT void JNICALL kj_packet_parser_free(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_packet_parser *parser = (kc_packet_parser *)kj_handle_close(token, KJ_KIND_PACKET_PARSER);
+    (void)env; (void)cls;
+    if (parser != NULL) ffkmp_packet_parser_free(&parser);
+}

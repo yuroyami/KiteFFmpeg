@@ -2,10 +2,12 @@
 
 #include "kitecodec_helpers.h"
 
+#include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
 #include <libavutil/avutil.h>
 #include <libavutil/error.h>
 #include <libavutil/intreadwrite.h>
+#include <libavutil/mem.h>
 
 #include <errno.h>
 #include <limits.h>
@@ -74,4 +76,58 @@ KC_API AVPacket* ffkmp_packet_clone(const AVPacket *packet) {
         return NULL;
     }
     return out;
+}
+
+/* ════════════ What a codec's packets say ════════════ */
+
+struct kc_packet_parser {
+    AVCodecParserContext *parser;
+    AVCodecContext *codec;
+};
+
+KC_API void ffkmp_packet_parser_free(kc_packet_parser **r) {
+    if (!r || !*r) return;
+    av_parser_close((*r)->parser);
+    avcodec_free_context(&(*r)->codec);
+    av_freep(r);
+}
+
+KC_API int ffkmp_packet_parser_open(const AVCodecParameters *par, kc_packet_parser **out) {
+    if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
+    if (!out) return AVERROR(EINVAL);
+    *out = NULL;
+    if (!par) return AVERROR(EINVAL);
+    AVCodecParserContext *parser = av_parser_init(par->codec_id);
+    if (!parser) return 0;
+    parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
+
+    kc_packet_parser *r = av_mallocz(sizeof(*r));
+    if (!r) {
+        av_parser_close(parser);
+        return AVERROR(ENOMEM);
+    }
+    r->parser = parser;
+    r->codec = avcodec_alloc_context3(NULL);
+    int rc = r->codec ? avcodec_parameters_to_context(r->codec, par) : AVERROR(ENOMEM);
+    if (rc < 0) {
+        ffkmp_packet_parser_free(&r);
+        return rc;
+    }
+    *out = r;
+    return 1;
+}
+
+KC_API int ffkmp_packet_parser_read(kc_packet_parser *r, const AVPacket *p, int *order, int *samples) {
+    if (!r || !p || !order || !samples) return AVERROR(EINVAL);
+    uint8_t *data = NULL;
+    int size = 0;
+    r->parser->output_picture_number = KC_NO_PICTURE_ORDER;
+    r->parser->duration = 0;
+    /* An empty buffer means the end of the stream to a parser. */
+    if (p->data && p->size > 0) {
+        av_parser_parse2(r->parser, r->codec, &data, &size, p->data, p->size, p->pts, p->dts, p->pos);
+    }
+    *order = r->parser->output_picture_number;
+    *samples = r->codec->codec_type == AVMEDIA_TYPE_AUDIO && r->parser->duration > 0 ? r->parser->duration : 0;
+    return 0;
 }

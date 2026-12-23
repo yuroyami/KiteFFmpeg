@@ -4,6 +4,9 @@ import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decoder_open2
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_content_light
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_mastering_display
@@ -293,7 +296,11 @@ public actual class MediaSource internal constructor(
         readerActive = true
     }
 
+    /** Where the demuxer stands, for the times of a stream that states none (#362). */
+    private val cursor = CursorTime()
+
     internal fun endPacketReader() {
+        cursor.moved()
         readerActive = false
     }
 
@@ -368,6 +375,8 @@ public actual class MediaSource internal constructor(
         // commonMain KDoc promises.
         val skippedBefore = corruptDataSkipped
         val declaredByIndex = streams.associateBy { it.index }
+        // Before the reader below moves the cursor.
+        val clocks = streams.filter { it.type != MediaType.Subtitle }.associate { it.index to cursor.clockFor(it, startTimeMicros) }
         var busySince = TimeSource.Monotonic.markNow()
         // Every frame leaves through here so the FIRST one of each stream can be compared against
         // what the container declared. The stream comes from the loop, never from the frame: asking
@@ -376,6 +385,16 @@ public actual class MediaSource internal constructor(
         // a stream it has not seen, so info is read once per stream and never again.
         suspend fun emitObserved(streamIndex: Int, frame: Frame?): Frame? {
             if (frame == null) return null
+            // A frame that states its time costs two calls, not the dozen of its info.
+            clocks[streamIndex]?.let { clock ->
+                val m = frame.module()
+                val pts = ffkmp_frame_pts(m, frame.pointer)
+                if (pts != FrameInfo.NOPTS) {
+                    clock.nextPicture(pts, ffkmp_frame_duration(m, frame.pointer))
+                } else {
+                    clock.timeFor(frame.info)?.let { ffkmp_frame_set_pts(m, frame.pointer, it) }
+                }
+            }
             declaredByIndex[streamIndex]?.let { declared -> divergences.observe(declared) { frame.info } }
             // A frame a cancelled collector cannot receive is closed there (#199).
             handOver(frame)
@@ -439,6 +458,7 @@ public actual class MediaSource internal constructor(
         // landed on a video keyframe in time, which it cannot with the video turned off, and the
         // packets it reads for that check are handed to the reads after it (#155).
         openPacketReader(streams).use { it.seek(micros, SeekDirection.Backward, null) }
+        cursor.sought(micros)
     }
 
     @OptIn(KiteFFmpegLowLevelApi::class)

@@ -24,7 +24,7 @@ private const val PEEK_FRAME_LIMIT = 250
  * decoded from a second open of [input] and run through [videoFilter] when there is one. Null when
  * nothing comes out within [PEEK_FRAME_LIMIT] decoded frames, and null without an open for an
  * input that cannot be opened twice, a descriptor or a pipe, which then inherits from the stream's
- * own declaration (#197).
+ * own declaration (#197). [seek] moves the second open to the start of a cut.
  */
 internal suspend fun firstEncodedFrameInfo(
     input: InputEnd,
@@ -32,9 +32,10 @@ internal suspend fun firstEncodedFrameInfo(
     videoFilter: String?,
     startMicros: Long,
     device: DeviceFrames? = null,
+    seek: MediaSource.(Long) -> Unit,
 ): FrameInfo? = if (!input.reopensSafely) null else input.open().use { source ->
     val video = source.streams.firstOrNull { it.index == stream.index } ?: return null
-    if (startMicros > 0) source.seekMicros(startMicros)
+    if (startMicros > 0) source.seek(startMicros)
     val trim = TrimWindow(startMicros, Long.MAX_VALUE, source.startTimeMicros)
     var graph: FilterGraph? = null
     var found: FrameInfo? = null
@@ -46,7 +47,7 @@ internal suspend fun firstEncodedFrameInfo(
             val info = frame.info
             when {
                 decoded > PEEK_FRAME_LIMIT -> frame.close().let { true }
-                trim.startsBeforeStart(frame) -> frame.close().let { false }
+                !stream.disposition.attachedPicture && trim.startsBeforeStart(frame) -> frame.close().let { false }
                 videoFilter == null -> {
                     found = info
                     frame.close()

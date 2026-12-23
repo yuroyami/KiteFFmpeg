@@ -387,6 +387,9 @@ KC_API int64_t ffkmp_codecpar_bit_rate(kc_codec_par *p);
    (TT/BB/TB/BT) collapse onto the display order they present in, because a deinterlacer needs to
    know which field to show first and nothing here needs to know how they were stored. */
 KC_API int32_t ffkmp_codecpar_field_order(const kc_codec_par *p);
+/* How many pictures at most decode ahead of one that shows before them, as far as the stream info
+ * read, or 0 when nothing says and for NULL. */
+KC_API int ffkmp_codecpar_video_delay(const kc_codec_par *p);
 KC_API int     ffkmp_codecpar_width(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_height(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_format(kc_codec_par *p);
@@ -777,6 +780,28 @@ KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const kc_p
 
 /* Ownership. Frees *c and writes NULL through the pointer; safe on NULL either way. */
 KC_API void ffkmp_subtitle_converter_free(kc_subtitle_converter **c);
+
+/* What a codec's packets say about themselves and their container does not (#362): FFmpeg's parser
+ * of one stream, which reads whole packets and changes none. */
+typedef struct kc_packet_parser kc_packet_parser;
+
+/* What ffkmp_packet_parser_read answers for a packet that states no picture order. */
+#define KC_NO_PICTURE_ORDER INT32_MIN
+
+/* Ownership. Opens a parser for the packets of a stream with the parameters par, which it copies,
+ * into *out, which the caller frees with ffkmp_packet_parser_free. Returns 1 when it opened one, and
+ * 0 with *out NULL when this build has no parser for that codec. NULL arguments are refused with
+ * AVERROR(EINVAL). *out is NULL on every failure. */
+KC_API int ffkmp_packet_parser_open(const kc_codec_par *par, kc_packet_parser **out);
+
+/* Reads the next packet of the stream, in the order they decode. *order is the place of its picture
+ * among the pictures since the last keyframe that began a new count, as H.264, H.265 and H.266 state
+ * it, or KC_NO_PICTURE_ORDER. The places grow in the order the pictures show and can leave gaps.
+ * *samples is how many samples an audio packet holds, or 0 when it does not say. Returns 0, or AVERROR(EINVAL) when an argument is NULL. */
+KC_API int ffkmp_packet_parser_read(kc_packet_parser *r, const kc_packet *p, int *order, int *samples);
+
+/* Ownership. Frees *r and writes NULL through the pointer; safe on NULL either way. */
+KC_API void ffkmp_packet_parser_free(kc_packet_parser **r);
 
 /* An interrupt cell a caller creates BEFORE an open, so another thread can stop the open while
  * it runs: ffkmp_fmt_open_input2 and ffkmp_fmt_open_input_io poll it instead of allocating a

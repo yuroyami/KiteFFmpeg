@@ -87,6 +87,9 @@ public actual class MediaSource internal constructor(
     internal fun demuxFailure(code: Int): FFmpegException =
         FFmpegException(avError(code)).also { jniIo?.explain(it) }
 
+    /** Where the demuxer stands, for the times of a stream that states none (#362). */
+    private val cursor = CursorTime()
+
     private fun beginDemux(): Long = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
         check(!demuxing) {
@@ -101,8 +104,14 @@ public actual class MediaSource internal constructor(
         formatToken
     }
 
-    private fun endDemux() = synchronized(stateLock) { demuxing = false }
-    internal fun endPacketReader() = synchronized(stateLock) { readerActive = false }
+    private fun endDemux() = synchronized(stateLock) {
+        demuxing = false
+        cursor.moved()
+    }
+    internal fun endPacketReader() = synchronized(stateLock) {
+        readerActive = false
+        cursor.moved()
+    }
 
     /**
      * Applies a live reader selection as one source-state transaction. The reader publishes its
@@ -192,6 +201,8 @@ public actual class MediaSource internal constructor(
         onFrame: suspend (Frame) -> Unit,
         onPacket: (PacketHandle, StreamInfo) -> Unit,
         hardwareVideo: Boolean = false,
+        /** Whether a frame without a time gets a counted one (#362). [extractFrame] has a rule of its own. */
+        timesFrames: Boolean = true,
     ) {
         val all = decode + copy
         require(all.isNotEmpty()) { "Need at least one stream to demux" }
@@ -203,7 +214,11 @@ public actual class MediaSource internal constructor(
         val decoders = mutableListOf<DecoderState>()
         try {
             val copyByIndex = copy.associateBy { it.index }
-            decode.forEach { stream -> decoders += DecoderState.open(context, stream, hardwareVideo) }
+            decode.forEach { stream ->
+                decoders += DecoderState.open(context, stream, hardwareVideo).also {
+                    if (timesFrames) it.clock = cursor.clockFor(stream, startTimeMicros)
+                }
+            }
             val frame = FrameOps.acquire()
             try {
                 withPacket { packet ->
@@ -309,12 +324,15 @@ public actual class MediaSource internal constructor(
             }
             if (rc < 0) throw FFmpegException(avError(rc))
             Internals.frameUseBestEffort(frame.checkOpen())
-            val callbackFrame = FrameOps.wrap(
-                frame.checkOpen(),
-                decoder.stream.index,
-                decoder.stream.type,
-                decoder.stream.timeBase,
-            )
+            fun wrapped(): Frame =
+                FrameOps.wrap(frame.checkOpen(), decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)
+            var callbackFrame = wrapped()
+            decoder.clock?.timeFor(callbackFrame.info)?.let { time ->
+                // A second view of the same frame: a view keeps the info it read, and closing it
+                // would drop the pixels.
+                Internals.frameSetPts(frame.checkOpen(), time)
+                callbackFrame = wrapped()
+            }
             // First frame of this stream only; the recorder short-circuits before info is read.
             divergences.observe(decoder.stream) { callbackFrame.info }
             try {
@@ -334,7 +352,18 @@ public actual class MediaSource internal constructor(
     /** Moves the cursor to the stream's first byte (#253): FFmpeg's answer, negative when it cannot. */
     private fun rewindToFirstByte(): Int = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
-        Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
+        Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+    }
+
+    /**
+     * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
+     * H.264 has none (#362). Answers whether it landed by time.
+     */
+    internal fun seekOrRewind(micros: Long): Boolean {
+        val rc = seekResult(micros)
+        if (rc == SEEK_REFUSED && rewindToFirstByte() >= 0) return false
+        if (rc < 0) throw demuxFailure(rc)
+        return true
     }
 
     /** [seekMicros] without the throw: FFmpeg's answer, negative on a failure. */
@@ -349,7 +378,7 @@ public actual class MediaSource internal constructor(
                 "Cannot seek this MediaSource while a PacketReader is open: the reader owns the " +
                     "demuxer cursor. Use PacketReader.seek instead."
             }
-            return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros))
+            return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
         }
     }
 
@@ -410,6 +439,7 @@ public actual class MediaSource internal constructor(
                 }
             },
             onPacket = { _, _ -> },
+            timesFrames = false,
         )
         return result
             ?: throw FFmpegException(FFmpegError.Internal("No frame at ${atMicros}us (beyond end of stream?)"))
@@ -644,6 +674,9 @@ public actual class MediaSource internal constructor(
 }
 
 private class DecoderState(val stream: StreamInfo, var context: Long, private val report: RouteReport? = null) {
+    /** What dates the frames that state no time, or null when nothing does. */
+    var clock: UntimedClock? = null
+
     /** Logs which decoder of the AV1 route runs, once it is known (#288). */
     fun reportRoute() {
         if (report != null && context != 0L) report.observe(Internals.codecCtxRouteState(context))

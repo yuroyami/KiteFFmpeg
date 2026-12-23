@@ -33,6 +33,12 @@ internal expect suspend fun MediaSource.demux(
  */
 internal class StopDemux : Throwable()
 
+/**
+ * [MediaSource.seekMicros], or a return to the first byte when the stream has no way to seek by time,
+ * as raw H.264 has none (#362). Answers whether it landed by time.
+ */
+internal expect fun MediaSource.seekOrRewindMicros(micros: Long): Boolean
+
 /** [timestamp] in microseconds from the start of the content, which [MediaSource.startTimeMicros] names. */
 internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): Long =
     rescaleQ(timestamp, timeBase, Rational.Tb_us) - startTimeMicros
@@ -53,9 +59,8 @@ internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): 
  * ([Remuxer]) must not use this, because for them the extra pre-roll would appear in the output
  * as real content.
  */
-internal suspend fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?) {
-    seekMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
-}
+internal fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?): Boolean =
+    seekOrRewindMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
 
 /**
  * An owned copy that presents at [pts], counted in [timeBase], for a frame a constant-rate output

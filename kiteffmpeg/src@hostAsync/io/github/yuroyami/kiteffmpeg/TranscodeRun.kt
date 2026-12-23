@@ -16,7 +16,7 @@ internal suspend fun transcodeHere(
         val streams = TranscodeStreams.of(source, request, input.name)
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }
-        seekToStart(source, streams, request)
+        val landed = seekToStart(source, streams, request)
 
         // The pictures stay on the device only when VideoToolbox both decodes and encodes them (#273).
         val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, request.videoFilter)?.let { format ->
@@ -29,7 +29,7 @@ internal suspend fun transcodeHere(
             val videoSpec = request.spec?.let { spec ->
                 if (!spec.inheritsAnything) return@let spec
                 spec.inheriting(
-                    firstEncodedFrameInfo(input, streams.video!!, request.videoFilter, request.startMicros, device),
+                    firstEncodedFrameInfo(input, streams.video!!, request.videoFilter, request.startMicros, device) { seekOrRewindMicros(it) },
                     streams.video,
                 )
             }
@@ -47,17 +47,15 @@ internal suspend fun transcodeHere(
                     withPacket { videoPacket ->
                         withPacket { audioPacket ->
                             TranscodeRun(
-                                source, streams, request, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket,
+                                source, streams, request, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket, landed,
                             ).use { run ->
                                 run.openGraphs()
                                 run.pump()
                                 run.finish()
-                                // Writes the header, and the copied packets a short source still
-                                // holds for the output's origin. A source that yields no frames at
-                                // all never reaches the drain loop that would write it, and the call
-                                // would return with no file made. An empty but valid container is
-                                // the honest result.
-                                sink.ensureHeaderWritten()
+                                // The copied packets a short source still holds go out here. A source
+                                // that yields no frames at all never reaches the drain loop that
+                                // would write the header, and the call would return with no file.
+                                sink.finishCopies()
                                 progress.tick(force = true)
                             }
                         }
@@ -75,13 +73,14 @@ internal suspend fun transcodeHere(
     }
 }
 
-private suspend fun seekToStart(source: MediaSource, streams: TranscodeStreams, request: TranscodeRequest) {
-    if (request.startMicros <= 0) return
-    if (request.videoCopy) {
+/** Answers whether the read starts where a seek put it, and not at the first byte of a stream that cannot seek (#362). */
+private fun seekToStart(source: MediaSource, streams: TranscodeStreams, request: TranscodeRequest): Boolean {
+    if (request.startMicros <= 0) return true
+    return if (request.videoCopy) {
         // A copied video stream deliberately keeps EVERY packet from the landing keyframe onwards,
         // so seeking extra-early would put that pre-roll in the output as real content. Take the
         // exact keyframe seek and its documented keyframe snap.
-        source.seekMicros(request.startMicros)
+        source.seekOrRewindMicros(request.startMicros)
     } else {
         // Decoding paths discard forward to the exact start, so landing early is free. Landing late
         // (which indexless containers do) would silently cut content the caller asked for. Copied
@@ -109,6 +108,8 @@ private class TranscodeRun(
     private val context: CoroutineContext,
     private val videoPacket: PacketHandle,
     private val audioPacket: PacketHandle,
+    /** What [seekToStart] answered. */
+    landed: Boolean,
 ) : AutoCloseable {
 
     private val device = outputs.device
@@ -136,6 +137,10 @@ private class TranscodeRun(
     private val cut = CutEnd(listOfNotNull(videoIndex, audioIndex), endMicros)
     private val leading = if (startMicros > 0L && outputs.videoCopy != null) LeadingPictures() else null
     private var videoFramesIn = 0
+    private val copyTimes = CopyTimes(source)
+
+    /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
+    private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(videoIndex, startMicros, ::copy)
 
     fun openGraphs() {
         if (request.videoFilter != null && streams.video != null) {
@@ -176,8 +181,12 @@ private class TranscodeRun(
                     inMemory(received, ::route)
                 }
             },
-            onPacket = ::copy,
+            onPacket = { packet, info ->
+                val time = copyTimes.of(packet, info)
+                fromFirstByte?.accept(packet, info, time) ?: copy(packet, info, time)
+            },
         )
+        fromFirstByte?.flush()
     }
 
     /** Drains the subtitle decoders, the filter graphs and the held video frame, then flushes the encoders. */
@@ -187,6 +196,7 @@ private class TranscodeRun(
         videoGraph?.flush(::encodeVideo)
         audioGraph?.flush(::encodeAudio)
         videoRate?.finish(::encodeVideoTick)
+        if (videoRate?.placedNone == true) throw unplacedPictures()
         outputs.video?.core?.finish(videoPacket)
         outputs.audio?.finishAtClose(audioPacket)
     }
@@ -202,10 +212,18 @@ private class TranscodeRun(
         videoGraph?.close()
         audioGraph?.close()
         videoRate?.close()
+        fromFirstByte?.close()
     }
 
-    /** Sends a decoded frame to its graph or encoder, or drops it outside the trim window. Closes [frame]. */
-    private fun route(frame: Frame) {
+    /** A cover picture belongs to the whole content, so a cut keeps it and shows it from its start (#362). */
+    private fun coverAtStart(frame: Frame): Frame = frame.use {
+        it.copyAt(atOrAfter(source.startTimeMicros + startMicros, streams.video!!.timeBase), streams.video.timeBase)
+    }
+
+    /** Sends a decoded frame to its graph or encoder, or drops it outside the trim window. Closes [received]. */
+    private fun route(received: Frame) {
+        val isCover = streams.video?.disposition?.attachedPicture == true && received.info.streamIndex == videoIndex
+        val frame = if (isCover && trim.startsBeforeStart(received)) coverAtStart(received) else received
         when {
             trim.isPastEnd(frame) -> {
                 val index = frame.info.streamIndex
@@ -261,19 +279,17 @@ private class TranscodeRun(
      * from the seek keyframe onwards, because dropping "before start" packets would break decode
      * until the next keyframe), pts-filtered for audio and subtitles, end-bounded.
      */
-    private fun copy(packet: PacketHandle, info: StreamInfo) {
-        val dts = packet.dts
-        val pts = packet.pts
-        // End detection gates on dts (monotonic in demux order); pts reorders around B-frames and
-        // would stop the demux early.
-        val gateMicros = relativeMicros(if (dts != FrameInfo.NOPTS) dts else pts, info)
-        val ptsMicros = relativeMicros(pts, info)
+    private fun copy(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
+        // End detection gates on the decode time (monotonic in demux order); the time a picture shows
+        // reorders around B-frames and would stop the demux early.
+        val gateMicros = time.decodes
+        val ptsMicros = time.shows
         val isVideoCopy = info.index == outputs.videoCopy?.sourceIndex
         when {
             gateMicros != UNKNOWN && gateMicros > endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux()
             !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
             // At a cut, the pictures no decoder can show from the keyframe it starts on.
-            isVideoCopy && leading?.isLeading(info, pts) == true -> Unit
+            isVideoCopy && leading?.isLeading(info, packet.pts) == true -> Unit
             write(packet, info) -> if (ptsMicros != UNKNOWN) progress.noteCopied(ptsMicros)
         }
         if (progress.isCopyOnly) progress.tick()
@@ -292,11 +308,7 @@ private class TranscodeRun(
         return copy != null || conversion != null
     }
 
-    /** [timestamp] of a packet of [info] in microseconds from the start of the content, like the trim window's bounds. */
-    private fun relativeMicros(timestamp: Long, info: StreamInfo): Long =
-        if (timestamp != FrameInfo.NOPTS) source.toRelativeMicros(timestamp, info.timeBase) else UNKNOWN
-
     private companion object {
-        const val UNKNOWN = Long.MIN_VALUE
+        const val UNKNOWN = CopyTime.UNKNOWN
     }
 }
