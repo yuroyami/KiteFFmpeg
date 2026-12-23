@@ -726,7 +726,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
         val source = input.source
         if (source != null) {
             input.source = null
-            // FFmpeg refuses to close a container whose packet reader is open.
+            // The reader goes before the container it reads.
             input.reader?.let { reader ->
                 input.reader = null
                 released(reader)

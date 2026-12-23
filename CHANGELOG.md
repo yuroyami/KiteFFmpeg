@@ -90,6 +90,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   so an open that refuses before FFmpeg starts, for a raised `OpenInterrupt` or a refused option, now
   closes it once (#384). Before, nobody closed it. A caller that closes the source in its own `catch`
   closes it twice, so let a second `MediaByteSource.close` do nothing.
+- JVM, Android and native: `MediaSource.close` closes a `PacketReader` that is still open and frees
+  everything, as on the web (#448). Before, it threw and freed nothing, so an exception inside `use`
+  left the connection and the byte source open. A decode flow that is collecting still refuses the close.
 
 ### Fixed
 

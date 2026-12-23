@@ -423,6 +423,18 @@ public expect class MediaSource : AutoCloseable {
     /** Runs [release] once, after [close] has freed the container context. */
     internal fun releaseAtClose(release: () -> Unit)
 
+    /**
+     * Closes an open [PacketReader], then frees the container and closes the connection, the file or
+     * the [MediaByteSource] behind it (#448). A reader that this closed throws [IllegalStateException]
+     * at its next call. Decoders, packets and frames live on, and each needs its own close. A second
+     * call does nothing.
+     *
+     * Reading and closing must be serialized by the caller, as for [PacketReader.close]: end a read
+     * that is running, for example with [interrupt], before this call.
+     *
+     * @throws IllegalStateException while a decode flow is collecting, because its thread can be inside
+     *   FFmpeg. Nothing is freed then: cancel or finish the collection and close again.
+     */
     override fun close()
 
     /** Opens sources. */

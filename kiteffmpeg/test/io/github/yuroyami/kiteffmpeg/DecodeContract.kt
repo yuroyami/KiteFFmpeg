@@ -287,6 +287,39 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The source ends the reader that is still open on it, so an exception inside `use` leaks nothing (#448). */
+    @Test
+    fun closingTheSourceEndsItsOpenReader() = contract {
+        val bytes = FixtureBytes()
+        val source = open(bytes)
+        val reader = source.openPacketReader(listOf(assertNotNull(source.primaryVideo)))
+        val packet = assertNotNull(reader.read())
+        source.close()
+        assertEquals(1, bytes.closes, "the byte source is closed once")
+        assertFailsWith<IllegalStateException> { reader.read() }
+        assertTrue(packet.copyBytes().isNotEmpty(), "a packet outlives its source")
+        packet.close()
+        reader.close()
+        source.close()
+        assertEquals(1, bytes.closes, "a second close closes nothing")
+    }
+
+    /** A decode flow keeps the refusal, because its thread can be inside FFmpeg (#448). */
+    @Test
+    fun aCollectingDecodeFlowStillRefusesTheClose() = contract {
+        val bytes = FixtureBytes()
+        val source = open(bytes)
+        var refused: Throwable? = null
+        source.decodedFrames(assertNotNull(source.primaryVideo)).collect { frame ->
+            frame.close()
+            if (refused == null) refused = runCatching { source.close() }.exceptionOrNull()
+        }
+        assertIs<IllegalStateException>(refused)
+        assertEquals(0, bytes.closes, "a refused close frees nothing")
+        source.close()
+        assertEquals(1, bytes.closes)
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {

@@ -170,7 +170,7 @@ public actual class MediaSource internal constructor(
      * absolute timeline libavformat uses and the content-relative timeline the public API uses.
      * The expect declaration in commonMain describes both timelines in full.
      *
-     * [toRelativeMicros] and [toAbsoluteMicros] are the only two places that apply this offset.
+     * [toRelativeMicros], [toAbsoluteMicros] and [seekWindow] are the only places that apply this offset.
      */
     public actual val startTimeMicros: Long,
     public actual val chapters: List<Chapter> = emptyList(),
@@ -222,6 +222,10 @@ public actual class MediaSource internal constructor(
     private var demuxing = false
     private var readerActive = false
 
+    /** The open reader, which [close] closes first (#448). Null while [openPacketReader] still makes it. */
+    @KiteFFmpegLowLevelApi
+    private var openReader: PacketReader? = null
+
     /** Whether a [pause] is in effect, so that [resume] reaches FFmpeg only to lift one. */
     private var paused = false
 
@@ -270,8 +274,10 @@ public actual class MediaSource internal constructor(
         cursor.moved()
     }
 
+    @OptIn(KiteFFmpegLowLevelApi::class)
     internal fun endPacketReader() = synchronized(stateLock) {
         readerActive = false
+        openReader = null
         cursor.moved()
     }
 
@@ -705,7 +711,7 @@ public actual class MediaSource internal constructor(
                 selected = selection.keys,
                 previous = this.streams.mapTo(HashSet()) { it.index },
             )
-            return PacketReader(this, ctx, selection)
+            return PacketReader(this, ctx, selection).also { reader -> synchronized(stateLock) { openReader = reader } }
         } catch (t: Throwable) {
             // Same reason close() restores them: a half-opened reader must not leave the demuxer
             // skipping streams nobody selected.
@@ -844,11 +850,17 @@ public actual class MediaSource internal constructor(
         releases = releases + release
     }
 
+    @OptIn(KiteFFmpegLowLevelApi::class)
     actual override fun close() {
+        // Every step runs whichever one throws: a throwing byte source close used to skip the
+        // releases after it, such as the open's interrupt cell (#112).
+        val failures = CloseFailures()
+        // The reader goes first, and without stateLock, which its own close takes.
+        failures.run { synchronized(stateLock) { openReader }?.close() }
         synchronized(stateLock) {
             if (closed) return
             check(!readerActive) {
-                "Cannot close MediaSource while a PacketReader is open. Close the reader first: " +
+                "Cannot close MediaSource while another thread opens a PacketReader on it: " +
                     "freeing the demuxer under it would leave a dangling cursor."
             }
             check(!demuxing) {
@@ -858,9 +870,6 @@ public actual class MediaSource internal constructor(
             closed = true
         }
         synchronized(interruptLock) { contextLive = false }
-        // Every step runs whichever one throws: a throwing byte source close used to skip the
-        // releases after it, such as the open's interrupt cell (#112).
-        val failures = CloseFailures()
         failures.run {
             memScoped {
                 val pp = alloc<CPointerVar<kc_fmt_ctx>>()

@@ -40,6 +40,10 @@ public actual class MediaSource internal constructor(
     private var demuxing = false
     private var readerActive = false
 
+    /** The open reader, which [close] closes first (#448). Null while [openPacketReader] still makes it. */
+    @KiteFFmpegLowLevelApi
+    private var openReader: PacketReader? = null
+
     /** Whether a [pause] is in effect, so that [resume] reaches FFmpeg only to lift one. */
     private var paused = false
 
@@ -108,8 +112,10 @@ public actual class MediaSource internal constructor(
         demuxing = false
         cursor.moved()
     }
+    @OptIn(KiteFFmpegLowLevelApi::class)
     internal fun endPacketReader() = synchronized(stateLock) {
         readerActive = false
+        openReader = null
         cursor.moved()
     }
 
@@ -463,7 +469,7 @@ public actual class MediaSource internal constructor(
                 selected = selection.keys,
                 previous = this.streams.mapTo(HashSet()) { it.index },
             )
-            return PacketReader(this, context, selection)
+            return PacketReader(this, context, selection).also { reader -> synchronized(stateLock) { openReader = reader } }
         } catch (error: Throwable) {
             try {
                 restoreStreamDiscardDefaults()
@@ -604,11 +610,17 @@ public actual class MediaSource internal constructor(
         releases = releases + release
     }
 
+    @OptIn(KiteFFmpegLowLevelApi::class)
     actual override fun close() {
+        // Every step runs whichever one throws: a throwing byte source close used to skip the
+        // releases after it, such as the open's interrupt cell (#112).
+        val failures = CloseFailures()
+        // The reader goes first, and without stateLock, which its own close takes after its lock.
+        failures.run { synchronized(stateLock) { openReader }?.close() }
         val context = synchronized(stateLock) {
             if (formatToken == 0L) return
             check(!readerActive) {
-                "Cannot close MediaSource while a PacketReader is open. Close the reader first."
+                "Cannot close MediaSource while another thread opens a PacketReader on it."
             }
             check(!demuxing) {
                 "Cannot close MediaSource while a decode flow is collecting. Cancel or finish collection first."
@@ -616,9 +628,6 @@ public actual class MediaSource internal constructor(
             formatToken.also { formatToken = 0L }
         }
         synchronized(interruptLock) { interruptToken = 0L }
-        // Every step runs whichever one throws: a throwing byte source close used to skip the
-        // releases after it, such as the open's interrupt cell (#112).
-        val failures = CloseFailures()
         if (jniIo != null) {
             failures.run { Internals.fmtCloseInputIo(context) }
             failures.run { jniIo.closeSource() }

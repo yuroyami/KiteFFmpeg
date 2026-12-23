@@ -25,6 +25,10 @@ MediaSource.open("input.mp4").use { source ->
 }   // demuxer freed automatically
 ```
 
+`close()` also closes a `PacketReader` that is still open on the source. Decoders, packets and frames
+live on, and you close each of them. While a decode flow is collecting, `close()` throws
+`IllegalStateException` and frees nothing: cancel the collection first.
+
 !!! note
     Opening a file does not start decoding. It only reads the container header. Decoding happens lazily when you collect one of the frame flows below.
 
