@@ -38,8 +38,9 @@ import kotlin.jvm.JvmInline
 public value class HardwareAccel(public val name: String) {
     public companion object {
         /**
-         * Apple VideoToolbox, attached as a device context behind `h264`/`hevc`. The system chooses the
-         * chip, so a named device is refused.
+         * Apple VideoToolbox, attached as a device context behind the ordinary `h264`, `hevc` and `vp9` decoders,
+         * and behind the native `av1` decoder through the AV1 route. What decodes depends on the device: VP9
+         * needs macOS 11 and is not there on iOS and tvOS, and AV1 needs a chip with a decoder for it. The system chooses the chip, so a named device is refused.
          */
         public val VideoToolbox: HardwareAccel = HardwareAccel("videotoolbox")
 

@@ -175,13 +175,7 @@ public actual class MediaSource internal constructor(
     openStreams: List<StreamInfo>,
     public actual val formatName: String,
     metadata: Map<String, String>,
-    /**
-     * Where the container's timeline begins, in microseconds. This is the offset between the
-     * absolute timeline libavformat uses and the content-relative timeline the public API uses.
-     * The expect declaration in commonMain describes both timelines in full.
-     *
-     * [toRelativeMicros], [toAbsoluteMicros] and [seekWindow] are the only places that apply this offset.
-     */
+    // toRelativeMicros, toAbsoluteMicros and seekWindow are the only places that apply this offset.
     public actual val startTimeMicros: Long,
     public actual val chapters: List<Chapter> = emptyList(),
     public actual val matroska: MatroskaSegment? = null,

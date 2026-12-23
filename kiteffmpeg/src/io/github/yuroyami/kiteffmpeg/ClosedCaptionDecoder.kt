@@ -6,11 +6,11 @@ package io.github.yuroyami.kiteffmpeg
  * them in the video stream itself. A caption track stored on its own, such as a MOV `c608` track,
  * is a subtitle stream instead and decodes through [MediaSource.openSubtitleDecoder].
  *
- * This is FFmpeg's own caption decoder, `eia_608`, the one mpv feeds each frame's captions to. A
+ * This is FFmpeg's own caption decoder, `eia_608`. A
  * decoder reads one [CaptionChannel], the one given to [open], and CC1 by default. CC1 is the
  * first CEA-608 channel of field 1, which is where broadcast puts its captions, those inside
  * CEA-708 data included. The other channel of the same field is passed over: FFmpeg's decoder
- * keeps no channel, so CC2's codes and text used to land on CC1's screen (#263). It skips the
+ * keeps no channel, so without that CC2's text would land on CC1's screen (#263). It skips the
  * CEA-708 service blocks, which FFmpeg does not decode. The field is fixed by the channel rather
  * than guessed: left to guess, FFmpeg's decoder takes the field of the first byte it is given,
  * before it checks that byte, so one damaged or CEA-708 byte at the start leaves it reading a
@@ -28,8 +28,7 @@ package io.github.yuroyami.kiteffmpeg
  * the time of the frame that changed it, with no end: each answer holds until the next one, and an
  * answer whose text is empty clears the screen. Roll-up and paint-on captions answer as they are
  * painted, at most once every 200 ms. That suits a player, which decodes pictures only a little
- * ahead of the one on screen and would otherwise get each caption as it disappears; mpv opens
- * FFmpeg's decoder this way for every caption stream it plays (#180).
+ * ahead of the one on screen and would otherwise get each caption as it disappears (#180).
  *
  * Not thread safe: use one decoder from one thread at a time.
  */

@@ -10,17 +10,11 @@ import io.github.yuroyami.kiteffmpeg.Rational
 import kotlin.math.log10
 
 /**
- * The typed filter DSL: a compilation layer onto the description STRINGS the
- * existing `FilterGraph.buildVideo`/`buildAudio` already take. Nothing here crosses into C; the
- * rules that bind it:
+ * One filter of a [FilterChain], as a value. [compile] gives the text that FFmpeg reads, so you can print it.
  *
- * - Values, not magic: every construct is a plain value first, and [FilterChain.compile]
- *   is a pure function whose output is inspectable, printable and golden-tested.
- * - Curated core plus escape hatch, never a mirror: there are 28 typed steps, 18 for pictures and 10 for sound.
- *   [Raw] carries any filter without one, verbatim.
- * - Capability-honest: [FilterChain.requireAvailable] asks [FFmpeg.hasFilter] for every
- *   typed step and fails TYPED naming the missing filter; it never silently no-ops. [Raw] steps
- *   are the caller's own claim and are exempt, which their KDoc says.
+ * There are 28 typed steps, 18 for pictures and 10 for sound. [Raw] carries any other filter as text.
+ * [FilterChain.requireAvailable] tells before the work whether this FFmpeg has every filter of the typed steps. It
+ * cannot look into a [Raw] step.
  */
 public sealed interface FilterStep {
     /** The FFmpeg filter name, for capability checks. Null for [Raw], whose content is opaque. */
@@ -1155,8 +1149,8 @@ public class Alimiter @Throws(IllegalArgumentException::class) public constructo
 }
 
 /**
- * The escape hatch: any chain fragment the typed set lacks, joined verbatim. Capability
- * checks cannot see inside it; the caller owns that claim.
+ * A piece of a filter chain as text, for a filter without a typed step. It goes into the chain unchanged, and
+ * [FilterChain.requireAvailable] does not check it.
  */
 public data class Raw @Throws(IllegalArgumentException::class) public constructor(val fragment: String) : VideoStep, AudioStep {
     init {
@@ -1189,8 +1183,7 @@ public data class FilterChain<out S : FilterStep> @Throws(IllegalArgumentExcepti
      * The typed steps whose filter this FFmpeg build does not carry, in the order they appear and
      * without repeats. Empty means the chain can be built.
      *
-     * [Raw] steps are exempt by design: they carry no filter name this side can check, and their
-     * KDoc says whose claim they are.
+     * It says nothing about [Raw] steps, because their text names filters that the library does not read.
      */
     public fun missingFilters(): List<String> = missingFilters(FFmpeg::hasFilter)
 
@@ -1207,12 +1200,10 @@ public data class FilterChain<out S : FilterStep> @Throws(IllegalArgumentExcepti
         steps.mapNotNull { it.filterName }.distinct().filterNot(has)
 
     /**
-     * Fails typed when this build lacks any of the chain's filters, naming ALL of them rather than
-     * the first: a chain that needs two filters this build does not carry should say so once,
-     * not across two failed builds.
+     * Fails when this build lacks a filter of the typed steps, and names all of the missing ones.
      *
-     * The error is [FFmpegError.FilterNotFound], which is what FFmpeg itself would eventually
-     * answer, so a caller can catch one type whether the refusal came from here or from the parse.
+     * @throws FFmpegException with [FFmpegError.FilterNotFound], the same class that a build of the graph gives,
+     *   and with [FFmpegError.Unsupported] on a platform without filter graphs
      */
     @Throws(FFmpegException::class)
     public fun requireAvailable() {

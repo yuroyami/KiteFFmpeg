@@ -232,13 +232,6 @@ public actual class MediaSource internal constructor(
 
     public actual val programs: List<Program> get() = table.programs
 
-    /**
-     * The keys FFmpeg did not consume, which is a real answer now.
-     *
-     * It answered `emptyList()` before, while `open` was also discarding every option unread. That
-     * pair is the worst of both: a caller probing for option support reads "none unused" as "all
-     * supported". The options are forwarded now and this reports what came back.
-     */
     public actual val unusedOpenOptions: List<String> get() = unused
 
     public actual val startTimeMicros: Long

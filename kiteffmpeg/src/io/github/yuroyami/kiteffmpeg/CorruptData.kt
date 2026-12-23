@@ -3,15 +3,8 @@ package io.github.yuroyami.kiteffmpeg
 /**
  * What decoding does when FFmpeg reports damaged data.
  *
- * Every backend used to do [Skip] and say nothing at all: a packet FFmpeg answered
- * `AVERROR_INVALIDDATA` for was treated exactly like a packet that had been consumed, so a damaged
- * file decoded to fewer frames than it should have with no error, no warning and no count. A
- * caller checking a recording for damage, or transcoding an archive and needing to know whether
- * the result is whole, had nothing to read.
- *
- * The behaviour itself is still the default, because skipping damage IS what a player should do:
- * one broken frame in a film should not end playback. What changed is that it is now a decision
- * with a name, and that skipping is counted rather than invisible.
+ * [Skip] is the default, because one broken frame in a film should not end playback. It counts what it met, so an
+ * app that checks a recording can tell afterwards. [Fail] suits work whose result must be whole.
  */
 public enum class CorruptData {
     /**

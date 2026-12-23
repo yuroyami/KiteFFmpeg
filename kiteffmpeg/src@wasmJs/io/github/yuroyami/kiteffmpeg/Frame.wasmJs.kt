@@ -323,12 +323,7 @@ public actual class Frame internal constructor(
     }
 
     /**
-     * Refused, because no hardware frame exists on this backend: the wasm decoder is software by
-     * construction, so every frame here is already the software one this would produce.
-     *
-     * It used to answer with a copy, which contradicts the shared contract that a non-hardware
-     * source is refused rather than copied. A caller reaching this has bookkeeping that is wrong
-     * somewhere else, and telling them so is the point.
+     * Always refused: the web decodes in software, so every frame is in main memory already.
      */
     public actual fun downloadFromHardware(): Frame = throw FFmpegException(
         FFmpegError.InvalidArgument(

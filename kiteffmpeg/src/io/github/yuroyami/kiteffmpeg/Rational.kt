@@ -41,14 +41,9 @@ public class Rational private constructor(public val num: Int, public val den: I
         of(num.toLong() * other.den - other.num.toLong() * den, den.toLong() * other.den)
 
     /**
-     * Negation, widened before it negates.
+     * The same value with the opposite sign.
      *
-     * `-Int.MIN_VALUE` is `Int.MIN_VALUE` again in 32-bit arithmetic, so negating a rational whose
-     * numerator sat at the floor used to return the SAME rational and call it the opposite sign
-     * Widening first makes that case a value that does not fit, which [of] refuses
-     * out loud rather than answering wrongly.
-     *
-     * @throws ArithmeticException when the negated numerator does not fit 32 bits
+     * @throws ArithmeticException when [num] is [Int.MIN_VALUE], whose opposite does not fit 32 bits
      */
     @Throws(ArithmeticException::class)
     public operator fun unaryMinus(): Rational = of(-num.toLong(), den.toLong())

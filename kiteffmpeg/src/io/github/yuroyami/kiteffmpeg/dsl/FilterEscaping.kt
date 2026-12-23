@@ -1,14 +1,12 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
 /**
- * The one escaping function every typed filter argument passes through.
+ * Escapes [value] for the argument of a filter, as every typed step does. A [Raw] step needs it for text of a user.
  *
  * FFmpeg's filter description syntax gives `\`, `'`, `:`, `,`, `;`, `[`, `]` and `=` structural
  * meaning. A value containing any of them (or whitespace, which the parser trims) is escaped the
  * way FFmpeg's own docs prescribe: backslash-escape `\` and `'`, then wrap the whole value in
- * single quotes. A plain value passes through untouched so the compiled strings stay readable,
- * which the values-not-magic rule cares about: the compiled description is what a bug report
- * carries.
+ * single quotes. A plain value passes through untouched, so the text of a chain stays readable.
  */
 public fun escapeFilterValue(value: String): String {
     val needsQuoting = value.any { it in STRUCTURAL || it.isWhitespace() }

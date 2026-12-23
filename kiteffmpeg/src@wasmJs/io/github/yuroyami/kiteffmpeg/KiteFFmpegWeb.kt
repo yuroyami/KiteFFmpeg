@@ -69,11 +69,10 @@ public object KiteFFmpegWeb {
      * KiteFFmpegWeb.attach(kiteCodecModule())   // your own external accessor
      * ```
      *
-     * Calling twice is a no-op rather than a swap: the module holds FFmpeg's global codec registry
-     * and its handle table, so a second one would be a second registry and a second set of handles.
-     * A module that stopped with a fault is the exception, because nothing can use it: a new one
-     * takes its place. So does one after [unload].
+     * A second call with the same module does nothing. The page can use only one, so a call with another one
+     * throws. A new one takes the place of a module that stopped with a fault, and of one after [unload].
      *
+     * @throws IllegalStateException when another module is attached, or an asynchronous runtime owns this one
      * @throws FFmpegException with [FFmpegError.Unsupported] for `kite-jspi` and `kite-asyncify`, which
      *   belong to [attachAsyncRuntime], and for a module of another C layout.
      */
@@ -120,9 +119,8 @@ public object KiteFFmpegWeb {
      *
      * A relative address resolves against the page, wherever the script of the application is, and in
      * a worker against the worker's own script. Node resolves it against the module that holds this
-     * code. Under Vite or Rollup prefer [attach], for the reason given there. Calling twice is a no-op rather than a second fetch, and so is calling again
-     * while the first call is still loading: every call that overlaps it waits for that same
-     * module. A call that stops waiting, because its coroutine was cancelled, leaves the load
+     * code. Under Vite or Rollup prefer [attach], for the reason given there. A call after the
+     * module is loaded does nothing, for any [url]. A call while the first one still loads waits for that same module. A call that stops waiting, because its coroutine was cancelled, leaves the load
      * running for the others, and a load that fails is forgotten, so the next call sends a new
      * request.
      *
@@ -379,7 +377,7 @@ public object KiteFFmpegWeb {
 
 /**
  * Where an asynchronous runtime's codec modules are served. Give one address or both. The modules
- * are in the `kiteffmpeg-web-async` jar of a release, and for 0.5.1 in `kiteffmpeg-wasm-js-0.5.1-web-async.zip`.
+ * are in the `kiteffmpeg-web-async` jar of a release.
  *
  * @property jspiUrl the address of `kite-jspi.mjs`, which needs JavaScript Promise Integration in
  *   the engine. Its `.wasm` is fetched from beside it.

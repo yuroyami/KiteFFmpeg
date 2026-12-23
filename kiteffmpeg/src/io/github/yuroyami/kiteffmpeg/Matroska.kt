@@ -11,8 +11,8 @@ package io.github.yuroyami.kiteffmpeg
  * film can carry a theatrical and an extended cut as two editions of one file.
  *
  * FFmpeg plays every such file as a plain file, and [MediaSource.chapters] is the plain reading of
- * [defaultEdition]. This is what the file says, so that a player can build the timeline itself, as
- * mpv and VLC do. Finding the files a segment links to, and playing them, is the player's work.
+ * [defaultEdition]. This is what the file says, so that a player can build the timeline itself.
+ * Finding the files a segment links to, and playing them, is the player's work.
  *
  * Segment UIDs are 32 lowercase hexadecimal digits, the 16 bytes of the UID in the order the file
  * stores them, so two of them compare with `==`. Edition and chapter UIDs are the file's unsigned
@@ -69,7 +69,7 @@ public data class MatroskaEdition(
      * chapter is skipped along with everything nested in it, and a hidden one still plays.
      *
      * Null when the edition is not ordered, and when a chapter it would play has no end, which the
-     * specification requires of it; a player then plays the file plainly, as mpv does.
+     * specification requires of it; a player then plays the file plainly.
      */
     public val playlist: List<MatroskaChapter>?
         get() {

@@ -3,10 +3,9 @@ package io.github.yuroyami.kiteffmpeg.dsl
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
 
 /**
- * Typed decoder options, applied through the EXISTING `av_opt_set` funnel
- * between codec-context creation and open. Control plane only: these configure an open,
- * never a per-frame call. [compile] is the pure, golden-tested mapping to option pairs; a wrong
- * key in [options] reproduces the funnel's measured EINVAL path rather than being filtered here.
+ * Settings that a decoder takes when it opens. They cannot change while it runs. [compile] gives them as the
+ * option names and values of FFmpeg. The open fails with [io.github.yuroyami.kiteffmpeg.FFmpegError.OptionNotFound]
+ * for a name in [options] that the decoder does not have.
  */
 public class DecoderOptions @Throws(IllegalArgumentException::class) public constructor(
     /** Skip the loop filter for frames below this importance. The scrubbing half-pair. */

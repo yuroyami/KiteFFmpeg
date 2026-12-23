@@ -436,17 +436,11 @@ public expect class StreamDecoder : AutoCloseable {
     /**
      * Offers [packet], or null to start the decoder drain.
      *
-     * A packet belonging to a different stream is REFUSED rather than decoded. Feeding one used to
-     * reach FFmpeg, which answered INVALIDDATA, which every backend swallowed as consumed, so the
-     * input vanished and nothing said why. The check is by stream index, which
-     * catches the ordinary mistake of routing a packet to the wrong decoder; it cannot catch a
-     * packet from a DIFFERENT source that happens to share the index, which needs source-scoped
-     * packet handles and is a later change.
+     * A packet of another stream is refused. The check compares the stream index, so it cannot tell a packet of
+     * another source that has the same index. Keep the packets of two sources apart.
      *
      * After the drain signal the decoder takes no packet until [flush], as libavcodec does. A
-     * second null packet is harmless and returns true, but a real packet sent then is REFUSED:
-     * FFmpeg answers it with end of file, and reporting that as consumed made every packet after a
-     * forgotten flush disappear with no frame and no error.
+     * second null packet is harmless and returns true, and a real packet is refused then.
      *
      * @return true when consumed; false when output must be drained before retrying the same packet
      * @throws FFmpegException when [packet] belongs to another stream, or is damaged and the decoder

@@ -38,7 +38,8 @@ public value class PixelFormat(public val name: String) {
 
 /**
  * Audio sample format. Planar variants store each channel in its own plane; packed variants
- * interleave channels. `s16` / `s16p` is the most common decoder output.
+ * interleave channels. The decoders of AAC, MP3, Opus, Vorbis, AC-3 and E-AC-3 give `fltp`, and those of FLAC and
+ * ALAC give integers. Ask [FrameInfo.sampleFormat] rather than expect one of them.
  */
 @JvmInline
 public value class SampleFormat(public val name: String) {

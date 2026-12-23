@@ -87,7 +87,7 @@ public class ColorInfo(
          * Standard definition is BT.601 and high definition is BT.709, and every player applies
          * that rule because using one default for both visibly wrongs half the world's video. A
          * picture is high definition when it is at least 1280 wide or more than 576 lines tall,
-         * as mpv and libplacebo decide, so a 1280x536 film in a scope ratio is BT.709 (#194). Two
+         * so a 1280x536 film in a scope ratio is BT.709 (#194). Two
          * refinements below that:
          *
          * - the two standard definition families do not share primaries. 525-line content (NTSC,
