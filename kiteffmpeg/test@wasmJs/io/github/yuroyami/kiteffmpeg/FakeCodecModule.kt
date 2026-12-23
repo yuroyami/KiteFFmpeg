@@ -1039,7 +1039,7 @@ internal fun fakeCoverArtCodecModule(realVideoFollows: Boolean): JsAny =
 @JsFun(
     """(m, realVideoFollows) => {
         const STREAM = 0x600;
-        // The real AV_DISPOSITION_ATTACHED_PIC and AV_DISPOSITION_DEFAULT bits.
+        // The KC_DISPOSITION_ATTACHED_PICTURE and KC_DISPOSITION_DEFAULT bits.
         m._ffkmp_stream_disposition = (stream) => stream === STREAM ? 16 : 1;
         if (realVideoFollows) m._ffkmp_codecpar_codec_type = () => 0;
         return m;

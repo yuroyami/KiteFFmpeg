@@ -25,12 +25,12 @@ class StreamDispositionWasmTest {
             assertEquals(
                 Disposition(default = true, forced = true),
                 source.streams[0].disposition,
-                "stream 0 carries AV_DISPOSITION_DEFAULT or AV_DISPOSITION_FORCED and lost it",
+                "stream 0 carries the default and forced bits and lost one",
             )
             assertEquals(
                 Disposition(hearingImpaired = true, descriptions = true, comment = true),
                 source.streams[1].disposition,
-                "stream 1 carries AV_DISPOSITION_HEARING_IMPAIRED, _DESCRIPTIONS and _COMMENT and lost one",
+                "stream 1 carries the hearing-impaired, descriptions and comment bits and lost one",
             )
         } finally {
             source.close()
