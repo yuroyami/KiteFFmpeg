@@ -75,6 +75,7 @@ public actual class Frame internal constructor(
         cropLeft = Internals.frameCropLeft(open),
         cropTop = Internals.frameCropTop(open),
         isDamaged = Internals.frameIsDamaged(open),
+        fieldOrder = FieldOrder.ofCode(Internals.frameFieldOrder(open)),
         channelLayout = if (streamType == MediaType.Audio) Internals.frameChannelLayoutText(open) else null,
     )
 

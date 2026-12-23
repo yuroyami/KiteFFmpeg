@@ -288,6 +288,7 @@ internal object Internals {
     private external fun nativeFrameHeight(token: Long): Int
     private external fun nativeFrameFormat(token: Long): Int
     private external fun nativeFrameIsKeyframe(token: Long): Boolean
+    private external fun nativeFrameFieldOrder(token: Long): Int
     private external fun nativeFrameIsDamaged(token: Long): Boolean
     private external fun nativeFrameCopyPlanes(token: Long): ByteArray
     private external fun nativeFramePlanesSize(token: Long): Int
@@ -749,6 +750,7 @@ internal object Internals {
     internal fun frameHeight(token: Long) = checked { nativeFrameHeight(token) }
     internal fun frameFormat(token: Long) = checked { nativeFrameFormat(token) }
     internal fun frameIsKeyframe(token: Long) = checked { nativeFrameIsKeyframe(token) }
+    internal fun frameFieldOrder(token: Long) = checked { nativeFrameFieldOrder(token) }
     internal fun frameIsDamaged(token: Long) = checked { nativeFrameIsDamaged(token) }
     internal fun frameCopyPlanes(token: Long) = checked { nativeFrameCopyPlanes(token) }
     internal fun framePlanesSize(token: Long) = checked { nativeFramePlanesSize(token) }

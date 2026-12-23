@@ -281,6 +281,11 @@ KC_API int ffkmp_frame_is_damaged(const AVFrame *f) {
 }
 KC_API int ffkmp_frame_alpha_mode(AVFrame *f) { return f ? kc_frame_alpha_mode(f) : 0; }
 KC_API AVDictionary *ffkmp_frame_metadata(AVFrame *f) { return f ? f->metadata : NULL; }
+KC_API int ffkmp_frame_field_order(const AVFrame *f) {
+    if (!f || f->width <= 0) return 0;
+    if (!(f->flags & AV_FRAME_FLAG_INTERLACED)) return 1;
+    return (f->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) ? 2 : 3;
+}
 KC_API int ffkmp_frame_is_keyframe(AVFrame *f) {
     return (f && (f->flags & AV_FRAME_FLAG_KEY)) ? 1 : 0;
 }

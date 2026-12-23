@@ -90,6 +90,7 @@ import kotlin.js.JsAny
             _ffkmp_codecpar_dovi_config: () => 0,
             _ffkmp_codecpar_frame_cropping: () => 0,
             // Nor a spherical mapping or a stereo layout: a flat picture.
+            _ffkmp_frame_field_order: () => 1,
             _ffkmp_codecpar_spherical: () => 0,
             _ffkmp_codecpar_stereo3d: () => 0,
             _kc_ffmpeg_report_get: (p) => { HEAPU8.copyWithin(p, stage, stage + 2176); },

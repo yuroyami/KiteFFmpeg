@@ -1680,6 +1680,9 @@ KC_API int ffkmp_frame_is_keyframe(kc_frame *f);
 /* 1 when the decoder reported damage in the frame and filled the gap, and 0 for any other frame and for
  * NULL (#330). A decoder that conceals damage answers success, so this is the only sign. Added in 8.2. */
 KC_API int ffkmp_frame_is_damaged(const kc_frame *f);
+/* The field order of a picture in the codes of ffkmp_codecpar_field_order: 1 progressive, 2 the top field
+ * first, 3 the bottom field first (#513). 0 for NULL and for a frame with no picture. */
+KC_API int ffkmp_frame_field_order(const kc_frame *f);
 KC_API void ffkmp_frame_sample_aspect_ratio(kc_frame *f, int *n, int *d);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);

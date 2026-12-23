@@ -57,6 +57,13 @@ JNIEXPORT jboolean JNICALL kj_frame_is_keyframe(JNIEnv *env, jclass cls, jlong t
     return (f && ffkmp_frame_is_keyframe(f)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL kj_frame_field_order(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *f = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return f ? (jint)ffkmp_frame_field_order(f) : 0;
+}
+
 JNIEXPORT jboolean JNICALL kj_frame_is_damaged(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *f = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

@@ -113,6 +113,26 @@ static void case_a_frame_says_that_it_is_damaged(void)
     av_frame_free(&f);
 }
 
+/* ---- ffkmp_frame_field_order ---- */
+
+static void case_a_frame_tells_its_field_order(void)
+{
+    AVFrame *f = av_frame_alloc();
+    kc_case("a picture is progressive, top field first or bottom field first, and sound is none of them");
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_frame_field_order(f), 0);
+    f->width = f->height = 16;
+    KC_EQ_INT(ffkmp_frame_field_order(f), 1);
+    f->flags = AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    KC_EQ_INT(ffkmp_frame_field_order(f), 1);
+    f->flags = AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    KC_EQ_INT(ffkmp_frame_field_order(f), 2);
+    f->flags = AV_FRAME_FLAG_INTERLACED;
+    KC_EQ_INT(ffkmp_frame_field_order(f), 3);
+    KC_EQ_INT(ffkmp_frame_field_order(NULL), 0);
+    av_frame_free(&f);
+}
+
 /* ---- ffkmp_frame_hw_surface ---- */
 
 static void case_the_surface_of_every_kind_of_hardware_frame(void)
@@ -151,6 +171,7 @@ int main(void)
     case_every_video_decoder_uses_the_threads_it_can();
     case_which_codes_of_a_decode_mean_damage();
     case_a_frame_says_that_it_is_damaged();
+    case_a_frame_tells_its_field_order();
     case_the_surface_of_every_kind_of_hardware_frame();
 
     return kc_suite_end();

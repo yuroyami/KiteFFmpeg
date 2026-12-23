@@ -22,6 +22,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_dovi_rpu
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_fill_audio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_fill_video
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_field_order
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
@@ -116,6 +117,7 @@ public actual class Frame internal constructor(
                 duration = ffkmp_frame_duration(m, p),
                 isKeyframe = ffkmp_frame_is_keyframe(m, p) != 0,
                 isDamaged = ffkmp_frame_is_damaged(m, p) != 0,
+                fieldOrder = FieldOrder.ofCode(ffkmp_frame_field_order(m, p)),
                 color = declaredColor(
                     matrix = ffkmp_frame_colorspace(m, p),
                     primaries = ffkmp_frame_color_primaries(m, p),

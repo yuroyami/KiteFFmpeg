@@ -205,6 +205,20 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The frame tells the field order, whether the container knows it or not (#513). */
+    @Test
+    fun aFrameTellsItsFieldOrder() = contract {
+        suspend fun check(bytes: ByteArray, frame: FieldOrder, stream: FieldOrder?) = open(FixtureBytes(bytes)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            stream?.let { assertEquals(it, video.video?.fieldOrder, "the stream of ${video.codec.name}") }
+            source.extractFrame(0).use { assertEquals(frame, it.info.fieldOrder, "a frame of ${video.codec.name}") }
+        }
+        check(InterlacedContractMedia.h264, FieldOrder.TopFirst, FieldOrder.TopFirst)
+        check(InterlacedContractMedia.hevc, FieldOrder.TopFirst, FieldOrder.TopFirst)
+        check(InterlacedContractMedia.mpeg4, FieldOrder.TopFirst, FieldOrder.Unknown)
+        check(InterlacedContractMedia.progressive, FieldOrder.Progressive, FieldOrder.Unknown)
+    }
+
     /** What each frame says about its own brightness, on every backend (#512). */
     @Test
     fun aFrameTellsItsHdr10Plus() = contract {
