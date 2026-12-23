@@ -133,6 +133,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A transcode with `endMicros` stops one second past the end at the latest, also when its sound ends before
+  the cut or it has a cover picture (#416). It decoded up to 4,096 more pictures and threw them away.
 - A copied cut leaves out the packets that decode at `endMicros`, as `ffmpeg -c copy -to` does (#429). Two
   pieces of a recording that was split at a keyframe both held the picture at the split.
 - Copying an AVI, MPG or VOB with B-frames into Matroska, WebM, MPEG-TS or FLV copies every packet (#396).

@@ -452,7 +452,9 @@ public actual class MediaSource internal constructor(
         val packet = handle.pointer
         val decoderByIndex = decoders.associateBy { it.stream.index }
         val eof = FFErrors.EOF
-        while (true) {
+        // Set when a callback has all it needs but a decoder can still hold some of it.
+        var stopped: StopDemux? = null
+        while (stopped == null) {
             // Honor cancellation between packets: copy-only pipelines (Remuxer) otherwise
             // never hit a suspension point and would run to completion after cancel.
             currentCoroutineContext().ensureActive()
@@ -484,13 +486,20 @@ public actual class MediaSource internal constructor(
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
                 }
+            } catch (stop: StopDemux) {
+                if (!stop.drainsDecoders) throw stop
+                stopped = stop
             } finally {
                 ffkmp_packet_unref(packet)
             }
         }
-        // EOF on the container. Flush each decoder's buffered frames.
+        // EOF on the container, or a stop that wants them. Flush each decoder's buffered frames.
         for (decoder in decoders) {
-            sendAndDrain(decoder, null, frame, onFrame)
+            try {
+                sendAndDrain(decoder, null, frame, onFrame)
+            } catch (stop: StopDemux) {
+                if (stopped == null) throw stop
+            }
             decoder.reportRoute()
         }
     }

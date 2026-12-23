@@ -19,7 +19,8 @@ internal class TrimWindow(
     private val hasStart = startMicros > 0L
     private val hasEnd = endMicros != Long.MAX_VALUE
 
-    private fun relativeMicros(info: FrameInfo): Long =
+    /** When [info] shows, in microseconds from the start of the content. */
+    fun relativeMicros(info: FrameInfo): Long =
         rescaleQ(info.pts, info.timeBase, Rational.Tb_us) - contentStartMicros
 
     /** Where [info]'s first sample sits, counted in samples on the stream's own timeline. */

@@ -173,7 +173,7 @@ private class TranscodeRun(
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
 
     /** Each stream stops at its own end (#233). */
-    private val cut = CutEnd(listOfNotNull(videoIndex) + streams.audio.map { it.index }, endMicros)
+    private val cut = CutEnd(CutEnd.waitingFor(listOfNotNull(streams.video) + streams.audio), endMicros)
     private var videoFramesIn = 0
     private val copyTimes = CopyTimes(source)
 
@@ -282,9 +282,9 @@ private class TranscodeRun(
         val frame = if (isCover && trim.startsBeforeStart(received)) coverAtStart(received) else received
         when {
             trim.isPastEnd(frame) -> {
-                val index = frame.info.streamIndex
+                val info = frame.info
                 frame.close()
-                if (cut.passed(index)) throw StopDemux()
+                if (cut.passed(info.streamIndex, trim.relativeMicros(info))) throw StopDemux(drainsDecoders = cut.isWaiting)
             }
             frame.info.streamIndex == videoIndex -> when {
                 // Decode-discard up to the exact start.
@@ -343,7 +343,7 @@ private class TranscodeRun(
         val ptsMicros = time.shows
         val isVideoCopy = info.index == outputs.videoCopy?.sourceIndex
         when {
-            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux()
+            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) throw StopDemux(drainsDecoders = cut.isWaiting)
             !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
             write(packet, info) -> if (ptsMicros != UNKNOWN) progress.noteCopied(ptsMicros)
         }

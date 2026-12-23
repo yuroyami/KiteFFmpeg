@@ -16,6 +16,9 @@ internal class CutEnd(waiting: Iterable<Int>, private val endMicros: Long) {
     private val open = waiting.toMutableSet()
     private var pastEnd = 0
 
+    /** True while a stream has not passed the end, so its decoder can still hold something from before it. */
+    val isWaiting: Boolean get() = open.isNotEmpty()
+
     /**
      * Notes that stream [index] gave a packet or frame past the end, at [micros] when it is known,
      * and answers whether the read stops here. What is past the end is never written.

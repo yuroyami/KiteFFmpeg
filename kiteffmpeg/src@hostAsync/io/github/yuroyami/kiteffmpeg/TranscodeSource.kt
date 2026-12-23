@@ -37,7 +37,10 @@ internal expect suspend fun MediaSource.demux(
  * Ends a [demux] from inside one of its callbacks, which has everything it needs: the end of a trim
  * window, or the frame it looked for. [demux] catches it, so it never reaches the caller.
  */
-internal class StopDemux : Throwable()
+internal class StopDemux(
+    /** Whether the decoders give what they still hold first, because one of them can lag behind the read (#416). */
+    val drainsDecoders: Boolean = false,
+) : Throwable()
 
 /**
  * [MediaSource.seekMicros], or a return to the first byte when the stream has no way to seek by time,

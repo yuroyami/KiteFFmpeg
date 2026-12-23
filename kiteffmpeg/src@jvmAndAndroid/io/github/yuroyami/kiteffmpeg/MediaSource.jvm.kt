@@ -283,7 +283,9 @@ public actual class MediaSource internal constructor(
     ) {
         val packet = handle.token
         val decoderByIndex = decoders.associateBy { it.stream.index }
-        while (true) {
+        // Set when a callback has all it needs but a decoder can still hold some of it.
+        var stopped: StopDemux? = null
+        while (stopped == null) {
             currentCoroutineContext().ensureActive()
             beginDemuxOperation()
             val rc = Internals.fmtReadFrame(context, packet)
@@ -313,12 +315,19 @@ public actual class MediaSource internal constructor(
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
                 }
+            } catch (stop: StopDemux) {
+                if (!stop.drainsDecoders) throw stop
+                stopped = stop
             } finally {
                 Internals.packetUnref(packet)
             }
         }
         decoders.forEach {
-            sendAndDrain(it, 0L, frame, onFrame)
+            try {
+                sendAndDrain(it, 0L, frame, onFrame)
+            } catch (stop: StopDemux) {
+                if (stopped == null) throw stop
+            }
             it.reportRoute()
         }
     }

@@ -83,6 +83,60 @@ internal class CutEndContractTest {
         assertTrue(input.read < bytes.size / 4, "a one second cut read ${input.read} of ${bytes.size} bytes")
     }
 
+    /** The sound of this film ends long before the cut does, so it never passes the end (#416). */
+    @Test
+    fun aTranscodedCutStopsReadingWhereASoundIsMissing() {
+        val film = path("mkv")
+        val written = MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=60", "-f", "lavfi", "-i", "sine=duration=2",
+                "-c:v", "mpeg4", "-bf", "2", "-c:a", "aac",
+            ),
+            film,
+        )
+        if (!written) return println("cut end contract degraded: no ffmpeg")
+        val bytes = readContractBytes(film)
+        val inputs = mutableListOf<CountingBytes>()
+        var pictures = 0L
+        runBlocking {
+            Transcoder.transcode(
+                input = { CountingBytes(bytes).also(inputs::add) }, output = DiscardingSink(), format = "matroska",
+                spec = TranscodeFixtures.videoSpec(Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), endMicros = 5_000_000L,
+            ) { pictures = it.framesEncoded }
+        }
+        val read = inputs.sumOf { it.read }
+        assertTrue(read < bytes.size / 4, "a 5 s cut of a 60 s film read $read of ${bytes.size} bytes")
+        assertEquals(125, pictures)
+    }
+
+    /**
+     * A decoder holds pictures back to put them in order. This film stores its sound about four
+     * seconds ahead of its pictures, so the sound ends the read while the last picture of the cut
+     * is still in the decoder.
+     */
+    @Test
+    fun aPictureThatTheDecoderHoldsWhenTheReadStopsIsStillWritten() {
+        val film = path("mkv")
+        val written = MediaOracle.generate(
+            listOf(
+                "-itsoffset", "1.6", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5/4:duration=24",
+                "-f", "lavfi", "-i", "sine=duration=26",
+                "-c:v", "libx264", "-x264-params", "b-adapt=0:rc-lookahead=0:threads=1", "-bf", "3", "-c:a", "aac",
+                "-max_interleave_delta", "1",
+            ),
+            film,
+        )
+        if (!written) return
+        val output = path("mkv")
+        runBlocking {
+            Transcoder.transcode(
+                input = film, output = output, spec = TranscodeFixtures.videoSpec(Rational(5, 4)),
+                audioSpec = AudioEncoderSpec(CodecId.Aac), endMicros = 5_500_000L,
+            )
+        }
+        assertEquals(listOf(1_600_000L, 2_400_000L, 3_200_000L, 4_000_000L, 4_800_000L), TranscodeFixtures.decodedFrameTimes(output))
+    }
+
     @Test
     fun eachStreamStopsAtItsOwnEndAndACoverIsNotWaitedFor() {
         val streams = listOf(
