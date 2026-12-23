@@ -304,6 +304,8 @@ internal object Internals {
     private external fun nativeFrameDoviComposeRows(source: Long, destination: Long, rowStart: Int, rowEnd: Int): Int
     private external fun nativeFrameUseBestEffort(token: Long)
     private external fun nativeFrameSetPts(token: Long, value: Long)
+    private external fun nativeFrameSetColor(token: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int): Int
+    private external fun nativeFrameSetSar(token: Long, num: Int, den: Int): Int
     private external fun nativeFrameSetFormat(token: Long, value: Int)
     private external fun nativeFrameSetWidth(token: Long, value: Int)
     private external fun nativeFrameSetHeight(token: Long, value: Int)
@@ -732,6 +734,12 @@ internal object Internals {
         checked { nativeFrameDoviComposeRows(source, destination, rowStart, rowEnd) }
     internal fun frameUseBestEffort(token: Long) = checked { nativeFrameUseBestEffort(token) }
     internal fun frameSetPts(token: Long, value: Long) = checked { nativeFrameSetPts(token, value) }
+    /** [values] are those of [encoderValues]. */
+    internal fun frameSetColor(token: Long, values: IntArray): Int {
+        val (primaries, transfer, matrix, range, chroma) = values
+        return checked { nativeFrameSetColor(token, primaries, transfer, matrix, range, chroma) }
+    }
+    internal fun frameSetSar(token: Long, value: Rational): Int = checked { nativeFrameSetSar(token, value.num, value.den) }
     internal fun frameSetFormat(token: Long, value: Int) = checked { nativeFrameSetFormat(token, value) }
     internal fun frameSetWidth(token: Long, value: Int) = checked { nativeFrameSetWidth(token, value) }
     internal fun frameSetHeight(token: Long, value: Int) = checked { nativeFrameSetHeight(token, value) }

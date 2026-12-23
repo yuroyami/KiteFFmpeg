@@ -172,6 +172,16 @@ static int invalid_codecctx_set_color(void)
     return ffkmp_codecctx_set_color(NULL, 2, 2, 2, 0, 0);
 }
 
+static int invalid_frame_set_color(void)
+{
+    return ffkmp_frame_set_color(NULL, 2, 2, 2, 0, 0);
+}
+
+static int invalid_frame_set_sample_aspect_ratio(void)
+{
+    return ffkmp_frame_set_sample_aspect_ratio(NULL, 4, 3);
+}
+
 static int invalid_codecctx_set_sample_aspect_ratio(void)
 {
     return ffkmp_codecctx_set_sample_aspect_ratio(NULL, 4, 3);
@@ -588,6 +598,8 @@ static const invalid_case invalid_cases[] = {
     { "invalid_fmt_chapter_count", "ffkmp_fmt_chapter_count refuses a NULL context", invalid_fmt_chapter_count },
     { "invalid_stream_copy_identity", "ffkmp_stream_copy_identity refuses NULL streams", invalid_stream_copy_identity },
     { "invalid_stream_set_sample_aspect_ratio", "ffkmp_stream_set_sample_aspect_ratio refuses a NULL stream", invalid_stream_set_sample_aspect_ratio },
+    { "invalid_frame_set_color", "ffkmp_frame_set_color refuses a NULL frame", invalid_frame_set_color },
+    { "invalid_frame_set_sample_aspect_ratio", "ffkmp_frame_set_sample_aspect_ratio refuses a NULL frame", invalid_frame_set_sample_aspect_ratio },
     { "invalid_codecctx_set_color", "ffkmp_codecctx_set_color refuses a NULL context", invalid_codecctx_set_color },
     { "invalid_codecctx_set_sample_aspect_ratio", "ffkmp_codecctx_set_sample_aspect_ratio refuses a NULL context", invalid_codecctx_set_sample_aspect_ratio },
     { "invalid_codecctx_set_ch_layout_mask", "ffkmp_codecctx_set_ch_layout_mask refuses a NULL context", invalid_codecctx_set_ch_layout_mask },

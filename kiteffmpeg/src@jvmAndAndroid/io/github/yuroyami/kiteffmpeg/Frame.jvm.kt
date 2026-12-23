@@ -204,6 +204,17 @@ public actual class Frame internal constructor(
             height: Int,
             pixelFormat: PixelFormat,
             ptsMicros: Long,
+        ): Frame = ofVideo(bytes, width, height, pixelFormat, ColorInfo.Unspecified, Rational(0, 1), ptsMicros)
+
+        @Throws(FFmpegException::class)
+        public actual fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational,
+            ptsMicros: Long,
         ): Frame {
             Internals.requireCompatible()
             require(width > 0 && height > 0) { "Invalid dimensions ${width}x$height" }
@@ -221,6 +232,8 @@ public actual class Frame internal constructor(
                 Internals.frameSetFormat(token, format)
                 check0(Internals.frameGetBuffer(token, 0), "av_frame_get_buffer (video)")
                 check0(Internals.frameFillVideo(token, bytes), tooShort)
+                check0(Internals.frameSetColor(token, color.withoutGuesses().encoderValues()), "the colour of a frame")
+                check0(Internals.frameSetSar(token, sampleAspectRatio), "the sample aspect ratio of a frame")
                 Internals.frameSetPts(token, ptsMicros)
                 return Frame(token, true, -1, MediaType.Video, Rational.Tb_us)
             } catch (error: Throwable) {
@@ -228,17 +241,6 @@ public actual class Frame internal constructor(
                 throw error
             }
         }
-
-        @Throws(FFmpegException::class)
-        public actual fun ofVideo(
-            bytes: ByteArray,
-            width: Int,
-            height: Int,
-            pixelFormat: PixelFormat,
-            color: ColorInfo,
-            sampleAspectRatio: Rational,
-            ptsMicros: Long,
-        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, "ofVideo with a colour is not implemented yet"))
 
         @Throws(FFmpegException::class)
         public actual fun ofAudio(

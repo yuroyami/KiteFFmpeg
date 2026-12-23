@@ -37,10 +37,12 @@ import ffmpeg.ffkmp_frame_refused_matrix
 import ffmpeg.ffkmp_frame_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_sample_rate
 import ffmpeg.ffkmp_frame_set_ch_layout_default
+import ffmpeg.ffkmp_frame_set_color
 import ffmpeg.ffkmp_frame_set_format
 import ffmpeg.ffkmp_frame_set_height
 import ffmpeg.ffkmp_frame_set_nb_samples
 import ffmpeg.ffkmp_frame_set_pts
+import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_set_sample_rate
 import ffmpeg.ffkmp_frame_set_width
 import ffmpeg.ffkmp_frame_unref
@@ -367,6 +369,17 @@ public actual class Frame internal constructor(
             height: Int,
             pixelFormat: PixelFormat,
             ptsMicros: Long,
+        ): Frame = ofVideo(bytes, width, height, pixelFormat, ColorInfo.Unspecified, Rational(0, 1), ptsMicros)
+
+        @Throws(FFmpegException::class)
+        public actual fun ofVideo(
+            bytes: ByteArray,
+            width: Int,
+            height: Int,
+            pixelFormat: PixelFormat,
+            color: ColorInfo,
+            sampleAspectRatio: Rational,
+            ptsMicros: Long,
         ): Frame {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
@@ -391,6 +404,12 @@ public actual class Frame internal constructor(
                         "frame_fill_video (need packed ${pixelFormat.name} planes for ${width}x$height)",
                     )
                 }
+                val (primaries, transfer, matrix, range, chroma) = color.withoutGuesses().encoderValues()
+                check0(ffkmp_frame_set_color(raw, primaries, transfer, matrix, range, chroma), "the colour of a frame")
+                check0(
+                    ffkmp_frame_set_sample_aspect_ratio(raw, sampleAspectRatio.num, sampleAspectRatio.den),
+                    "the sample aspect ratio of a frame",
+                )
                 ffkmp_frame_set_pts(raw, ptsMicros)
             } catch (t: Throwable) {
                 ffkmp_frame_free(raw)
@@ -398,17 +417,6 @@ public actual class Frame internal constructor(
             }
             return Frame(raw, ownsPointer = true, streamIndex = -1, streamType = MediaType.Video, streamTimeBase = Rational.Tb_us)
         }
-
-        @Throws(FFmpegException::class)
-        public actual fun ofVideo(
-            bytes: ByteArray,
-            width: Int,
-            height: Int,
-            pixelFormat: PixelFormat,
-            color: ColorInfo,
-            sampleAspectRatio: Rational,
-            ptsMicros: Long,
-        ): Frame = throw FFmpegException(FFmpegError.Unsupported(0, "ofVideo with a colour is not implemented yet"))
 
         @Throws(FFmpegException::class)
         public actual fun ofAudio(

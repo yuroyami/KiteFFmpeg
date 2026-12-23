@@ -528,6 +528,23 @@ source.decodedFrames(video).collect { frame ->
 }
 ```
 
+`Frame.ofVideo` makes a frame from such bytes again. YUV samples need their colour to be read, so pass it with them. `info.color` of the decoded frame fits as it is:
+
+```kotlin
+val copy = Frame.ofVideo(bytes, info.width, info.height, info.pixelFormat, info.color, info.sampleAspectRatio)
+```
+
+For pixels from another place, build a `ColorInfo` and set the flag of each field that you state. An Android camera image (`YUV_420_888`) is usually BT.601 in full range:
+
+```kotlin
+val camera = ColorInfo(
+    matrix = ColorMatrix.Smpte170m, matrixSpecified = true,
+    fullRange = true, rangeSpecified = true,
+)
+```
+
+`Frame.ofVideo` without a colour reads YUV samples as limited range, with BT.709 for a high definition picture and BT.601 for a smaller one.
+
 ### Frame ownership
 
 Frames emitted by the flow APIs (`decodedFrames`, `decodeStreams`, `FilterGraph.process`) are **owned by you**: each one stays valid until you `close()` it, so `toList()` and holding frames in a list are safe. Internally these are O(1) reference-counted clones of the decoder's landing frame, so no pixel copies are made.

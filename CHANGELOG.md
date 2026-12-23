@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   100 (#481). `encodeImage(codec)` keeps the size and the orientation of the frame.
 - `FrameInfo.cropLeft` and `FrameInfo.cropTop` say where the picture begins in a hardware surface whose
   bitstream crops at the left or the top (#401).
+- `Frame.ofVideo` takes a `ColorInfo` and a sample aspect ratio (#491). YUV pixels from a camera, another
+  decoder or `copyPlanesToByteArray` are then read in their own matrix and range, not in the guess for
+  their size.
 
 ### Changed
 

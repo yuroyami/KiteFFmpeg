@@ -487,6 +487,21 @@ JNIEXPORT void JNICALL kj_frame_use_best_effort(JNIEnv *env, jclass cls, jlong t
     if (frame != NULL) ffkmp_frame_use_best_effort_ts(frame);
 }
 
+JNIEXPORT jint JNICALL kj_frame_set_color(JNIEnv *env, jclass cls, jlong token, jint primaries, jint transfer,
+                                          jint matrix, jint range, jint chroma)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? (jint)ffkmp_frame_set_color(frame, primaries, transfer, matrix, range, chroma) : -22;
+}
+
+JNIEXPORT jint JNICALL kj_frame_set_sar(JNIEnv *env, jclass cls, jlong token, jint num, jint den)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? (jint)ffkmp_frame_set_sample_aspect_ratio(frame, num, den) : -22;
+}
+
 JNIEXPORT void JNICALL kj_frame_set_pts(JNIEnv *env, jclass cls, jlong token, jlong value)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

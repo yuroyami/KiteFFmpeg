@@ -2,6 +2,7 @@
  * dictionary iteration. */
 
 #include "kitecodec_helpers.h"
+#include "kc_color.h"
 #include "kc_convert.h"
 #include <libavcodec/avcodec.h>
 
@@ -39,6 +40,20 @@ KC_API int      ffkmp_frame_sample_rate(AVFrame *f) { return f ? f->sample_rate 
 KC_API int      ffkmp_frame_channels(AVFrame *f)    { return f ? f->ch_layout.nb_channels : 0; }
 KC_API int      ffkmp_frame_linesize(AVFrame *f, int p) { return (f && p>=0 && p<AV_NUM_DATA_POINTERS) ? f->linesize[p] : 0; }
 KC_API void     ffkmp_frame_set_pts(AVFrame *f, int64_t pts)     { if (f) f->pts = pts; }
+KC_API int ffkmp_frame_set_color(AVFrame *f, int primaries, int transfer, int matrix, int range, int chroma_location) {
+    if (!f || !kc_color_is_known(primaries, transfer, matrix, range, chroma_location)) return AVERROR(EINVAL);
+    f->color_primaries = (enum AVColorPrimaries)primaries;
+    f->color_trc = (enum AVColorTransferCharacteristic)transfer;
+    f->colorspace = (enum AVColorSpace)matrix;
+    f->color_range = (enum AVColorRange)range;
+    f->chroma_location = (enum AVChromaLocation)chroma_location;
+    return 0;
+}
+KC_API int ffkmp_frame_set_sample_aspect_ratio(AVFrame *f, int num, int den) {
+    if (!f || num < 0 || den <= 0) return AVERROR(EINVAL);
+    f->sample_aspect_ratio = av_make_q(num, den);
+    return 0;
+}
 KC_API void     ffkmp_frame_set_format(AVFrame *f, int v)        { if (f) f->format = v; }
 KC_API void     ffkmp_frame_set_width(AVFrame *f, int v)         { if (f) f->width = v; }
 KC_API void     ffkmp_frame_set_height(AVFrame *f, int v)        { if (f) f->height = v; }

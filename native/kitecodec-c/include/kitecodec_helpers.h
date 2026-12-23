@@ -151,6 +151,11 @@ KC_API int      ffkmp_frame_sample_rate(kc_frame *f);
 KC_API int      ffkmp_frame_channels(kc_frame *f);
 KC_API int      ffkmp_frame_linesize(kc_frame *f, int p);
 KC_API void     ffkmp_frame_set_pts(kc_frame *f, int64_t pts);
+/* The colour of the pixels and the shape of one pixel, for a frame that a caller builds. The values
+ * and the refusals are those of ffkmp_codecctx_set_color and ffkmp_codecctx_set_sample_aspect_ratio. */
+KC_API int      ffkmp_frame_set_color(kc_frame *f, int primaries, int transfer, int matrix, int range,
+                                      int chroma_location);
+KC_API int      ffkmp_frame_set_sample_aspect_ratio(kc_frame *f, int num, int den);
 KC_API void     ffkmp_frame_set_format(kc_frame *f, int v);
 KC_API void     ffkmp_frame_set_width(kc_frame *f, int v);
 KC_API void     ffkmp_frame_set_height(kc_frame *f, int v);

@@ -57,6 +57,31 @@ static void case_refusals(void)
     ffkmp_codecctx_free(c);
 }
 
+/* A frame that a caller builds takes the same values (#491). */
+static void case_a_frame_takes_a_colour(void)
+{
+    AVFrame *f = av_frame_alloc();
+    int n = -1, d = -1;
+
+    kc_case("a frame holds the colour and the pixel shape it was given");
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_frame_set_color(f, AVCOL_PRI_BT2020, AVCOL_TRC_SMPTE2084, AVCOL_SPC_BT2020_NCL, AVCOL_RANGE_JPEG,
+                                    AVCHROMA_LOC_TOPLEFT), 0);
+    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, AVCOL_SPC_NB, 0, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_set_color(f, 2, 2, 2, 0, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_color_primaries(f), AVCOL_PRI_BT2020);
+    KC_EQ_INT(ffkmp_frame_color_trc(f), AVCOL_TRC_SMPTE2084);
+    KC_EQ_INT(ffkmp_frame_colorspace(f), AVCOL_SPC_BT2020_NCL);
+    KC_EQ_INT(ffkmp_frame_color_range(f), AVCOL_RANGE_JPEG);
+    KC_EQ_INT(ffkmp_frame_chroma_location(f), AVCHROMA_LOC_TOPLEFT);
+    KC_EQ_INT(ffkmp_frame_set_sample_aspect_ratio(f, 64, 45), 0);
+    KC_EQ_INT(ffkmp_frame_set_sample_aspect_ratio(f, 4, 0), AVERROR(EINVAL));
+    ffkmp_frame_sample_aspect_ratio(f, &n, &d);
+    KC_EQ_INT(n, 64);
+    KC_EQ_INT(d, 45);
+    av_frame_free(&f);
+}
+
 static void case_an_encoder_hands_the_muxer_what_it_was_given(void)
 {
     const kc_codec *codec = ffkmp_find_encoder_by_name("mpeg4");
@@ -195,6 +220,7 @@ int main(void)
     kc_suite_begin("test_hdr");
 
     case_refusals();
+    case_a_frame_takes_a_colour();
     case_an_encoder_hands_the_muxer_what_it_was_given();
     case_a_frame_reports_each_half_it_carries();
     case_a_stream_takes_and_copies_its_pixel_shape();

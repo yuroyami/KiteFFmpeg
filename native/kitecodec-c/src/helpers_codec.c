@@ -1,6 +1,7 @@
 /* The codec part of the FFmpeg helper layer: AVCodec and AVCodecContext. */
 
 #include "kitecodec_helpers.h"
+#include "kc_color.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
@@ -361,11 +362,7 @@ KC_API const AVCodec* ffkmp_find_encoder_by_id(int id) { return KC_GATE_OPEN() ?
 KC_API const char* ffkmp_codec_name(const AVCodec *codec) { return codec ? codec->name : NULL; }
 KC_API int ffkmp_codecctx_set_color(AVCodecContext *c, int primaries, int transfer, int matrix,
                                     int range, int chroma_location) {
-    if (!c || primaries < 0 || primaries >= AVCOL_PRI_NB || transfer < 0 || transfer >= AVCOL_TRC_NB ||
-        matrix < 0 || matrix >= AVCOL_SPC_NB || range < 0 || range >= AVCOL_RANGE_NB ||
-        chroma_location < 0 || chroma_location >= AVCHROMA_LOC_NB) {
-        return AVERROR(EINVAL);
-    }
+    if (!c || !kc_color_is_known(primaries, transfer, matrix, range, chroma_location)) return AVERROR(EINVAL);
     c->color_primaries = (enum AVColorPrimaries)primaries;
     c->color_trc = (enum AVColorTransferCharacteristic)transfer;
     c->colorspace = (enum AVColorSpace)matrix;

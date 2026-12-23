@@ -25,10 +25,12 @@ ffkmp_frame_hw_pool needs a hardware device
 ffkmp_frame_hw_upload needs a hardware device
 ffkmp_frame_hw_videotoolbox needs a hardware device
 ffkmp_frame_set_ch_layout_default sets a value that the caller gives
+ffkmp_frame_set_color sets a value that the caller gives
 ffkmp_frame_set_format sets a value that the caller gives
 ffkmp_frame_set_height sets a value that the caller gives
 ffkmp_frame_set_nb_samples sets a value that the caller gives
 ffkmp_frame_set_pts sets a value that the caller gives
+ffkmp_frame_set_sample_aspect_ratio sets a value that the caller gives
 ffkmp_frame_set_sample_rate sets a value that the caller gives
 ffkmp_frame_set_width sets a value that the caller gives
 ffkmp_frame_suits_encoder needs an encoder context; it compares the tags of the frame and reads no payload

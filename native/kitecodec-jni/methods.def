@@ -304,6 +304,8 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameDoviComposePrep
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameDoviComposeRows","(JJII)I",             kj_frame_dovi_compose_rows)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameUseBestEffort","(J)V",                  kj_frame_use_best_effort)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetPts",      "(JJ)V",                   kj_frame_set_pts)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetColor",    "(JIIIII)I",               kj_frame_set_color)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetSar",      "(JII)I",                  kj_frame_set_sar)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetFormat",   "(JI)V",                   kj_frame_set_format)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetWidth",    "(JI)V",                   kj_frame_set_width)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameSetHeight",   "(JI)V",                   kj_frame_set_height)
