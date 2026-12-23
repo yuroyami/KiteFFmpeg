@@ -109,6 +109,17 @@ public actual object FFmpeg {
         return codecLookups.decodersFor(codec)
     }
 
+    public actual fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel> = TODO("declared, and not built yet")
+
+    @Throws(FFmpegException::class)
+    public actual fun hardwareDecodeSupport(
+        codec: CodecId,
+        accel: HardwareAccel,
+        width: Int,
+        height: Int,
+        profile: String?,
+    ): HardwareSupport = TODO("declared, and not built yet")
+
     public actual fun setLogSink(level: FFmpegLogLevel, sink: FFmpegLogSink?) {
         requireCompatibleFFmpeg()
         setNativeLogSink(level, sink)

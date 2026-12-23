@@ -356,6 +356,18 @@ final enum class io.github.yuroyami.kiteffmpeg/FramePick : kotlin/Enum<io.github
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/FramePick> // io.github.yuroyami.kiteffmpeg/FramePick.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteffmpeg/HardwareSupport : kotlin/Enum<io.github.yuroyami.kiteffmpeg/HardwareSupport> { // io.github.yuroyami.kiteffmpeg/HardwareSupport|null[0]
+    enum entry No // io.github.yuroyami.kiteffmpeg/HardwareSupport.No|null[0]
+    enum entry Unknown // io.github.yuroyami.kiteffmpeg/HardwareSupport.Unknown|null[0]
+    enum entry Yes // io.github.yuroyami.kiteffmpeg/HardwareSupport.Yes|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg/HardwareSupport.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/HardwareSupport> // io.github.yuroyami.kiteffmpeg/HardwareSupport.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/HardwareSupport // io.github.yuroyami.kiteffmpeg/HardwareSupport.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/HardwareSupport> // io.github.yuroyami.kiteffmpeg/HardwareSupport.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteffmpeg/MatroskaSkipType : kotlin/Enum<io.github.yuroyami.kiteffmpeg/MatroskaSkipType> { // io.github.yuroyami.kiteffmpeg/MatroskaSkipType|null[0]
     enum entry Advertisement // io.github.yuroyami.kiteffmpeg/MatroskaSkipType.Advertisement|null[0]
     enum entry EndCredits // io.github.yuroyami.kiteffmpeg/MatroskaSkipType.EndCredits|null[0]
@@ -3971,6 +3983,8 @@ final object io.github.yuroyami.kiteffmpeg/FFmpeg { // io.github.yuroyami.kiteff
     final fun components(io.github.yuroyami.kiteffmpeg/FFmpegComponent): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/FFmpeg.components|components(io.github.yuroyami.kiteffmpeg.FFmpegComponent){}[0]
     final fun decodersFor(io.github.yuroyami.kiteffmpeg/CodecId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/DecoderId> // io.github.yuroyami.kiteffmpeg/FFmpeg.decodersFor|decodersFor(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
     final fun encodersFor(io.github.yuroyami.kiteffmpeg/CodecId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/EncoderId> // io.github.yuroyami.kiteffmpeg/FFmpeg.encodersFor|encodersFor(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
+    final fun hardwareAccelsFor(io.github.yuroyami.kiteffmpeg/DecoderId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/HardwareAccel> // io.github.yuroyami.kiteffmpeg/FFmpeg.hardwareAccelsFor|hardwareAccelsFor(io.github.yuroyami.kiteffmpeg.DecoderId){}[0]
+    final fun hardwareDecodeSupport(io.github.yuroyami.kiteffmpeg/CodecId, io.github.yuroyami.kiteffmpeg/HardwareAccel, kotlin/Int, kotlin/Int, kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/HardwareSupport // io.github.yuroyami.kiteffmpeg/FFmpeg.hardwareDecodeSupport|hardwareDecodeSupport(io.github.yuroyami.kiteffmpeg.CodecId;io.github.yuroyami.kiteffmpeg.HardwareAccel;kotlin.Int;kotlin.Int;kotlin.String?){}[0]
     final fun hasDecoder(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FFmpeg.hasDecoder|hasDecoder(kotlin.String){}[0]
     final fun hasEncoder(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FFmpeg.hasEncoder|hasEncoder(kotlin.String){}[0]
     final fun hasFilter(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FFmpeg.hasFilter|hasFilter(kotlin.String){}[0]

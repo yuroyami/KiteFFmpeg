@@ -127,6 +127,42 @@ public expect object FFmpeg {
     public fun decodersFor(codec: CodecId): List<DecoderId>
 
     /**
+     * The accelerations that this build can attach to [decoder]; empty when it can attach none, or has no
+     * such decoder. It says what the build contains and opens no device, so an acceleration of the list can
+     * still fail on this machine: [hardwareDecodeSupport] asks the machine.
+     *
+     * An AV1 stream decodes in hardware behind `DecoderId("av1")`, and not behind `libdav1d`, which is the
+     * first of [decodersFor]. A decoder that is the hardware itself, as `h264_mediacodec` on Android,
+     * takes no acceleration. The web has no hardware, so its list is empty.
+     */
+    public fun hardwareAccelsFor(decoder: DecoderId): List<HardwareAccel>
+
+    /**
+     * Whether this machine decodes [codec] with [accel] for a picture of [width] x [height]. It asks the
+     * driver of the default device and opens no file, so an app can choose between two downloads.
+     *
+     * [profile] is the profile as FFmpeg names it, such as `Main 10` for HEVC or `High` for H.264, and
+     * as `ffprobe` prints it. Null asks for the usual profile of the codec, with 8 bits. A name that
+     * FFmpeg does not have for the codec gives [HardwareSupport.Unknown].
+     *
+     * A [HardwareSupport.Yes] is no promise. Another program can hold the decoder, the memory can run out,
+     * and a stream can have a feature that this question does not name. So open the stream and look at
+     * [FrameInfo.isHardware] in every case.
+     *
+     * The question opens the device for a moment, which can take some tenths of a second: keep the answer.
+     *
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] when [width] or [height] is not positive
+     */
+    @Throws(FFmpegException::class)
+    public fun hardwareDecodeSupport(
+        codec: CodecId,
+        accel: HardwareAccel,
+        width: Int,
+        height: Int,
+        profile: String? = null,
+    ): HardwareSupport
+
+    /**
      * Routes FFmpeg's own log lines at [level] and more severe to [sink]. A null sink, the default,
      * drops every line, so FFmpeg prints nothing.
      *

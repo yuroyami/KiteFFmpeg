@@ -1001,6 +1001,9 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpeg {
 	public final fun getIdentity ()Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;
 	public final fun getRecordAllocationSites ()Z
 	public final fun getVersions ()Lio/github/yuroyami/kiteffmpeg/Versions;
+	public final fun hardwareAccelsFor-8jIJwVM (Ljava/lang/String;)Ljava/util/List;
+	public final fun hardwareDecodeSupport-7TIs6d4 (Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;)Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
+	public static synthetic fun hardwareDecodeSupport-7TIs6d4$default (Lio/github/yuroyami/kiteffmpeg/FFmpeg;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
 	public final fun hasDecoder (Ljava/lang/String;)Z
 	public final fun hasEncoder (Ljava/lang/String;)Z
 	public final fun hasFilter (Ljava/lang/String;)Z
@@ -1537,6 +1540,15 @@ public final class io/github/yuroyami/kiteffmpeg/HardwareAccel$Companion {
 	public final fun getD3d11va-2ilZzRM ()Ljava/lang/String;
 	public final fun getVaapi-2ilZzRM ()Ljava/lang/String;
 	public final fun getVideoToolbox-2ilZzRM ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/HardwareSupport : java/lang/Enum {
+	public static final field No Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
+	public static final field Unknown Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
+	public static final field Yes Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/HardwareSupport;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Hdr10PlusBounds {

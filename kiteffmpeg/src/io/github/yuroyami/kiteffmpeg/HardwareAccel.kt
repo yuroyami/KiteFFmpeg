@@ -84,6 +84,25 @@ public value class HardwareAccel(public val name: String) {
     }
 }
 
+/** What [FFmpeg.hardwareDecodeSupport] answers. */
+public enum class HardwareSupport {
+    /** The driver says that it decodes this. */
+    Yes,
+
+    /**
+     * This machine does not decode it: the build cannot attach the acceleration to a decoder of the codec,
+     * the machine has no such device or driver, or the driver refuses the codec, the profile or the size.
+     */
+    No,
+
+    /**
+     * Nothing here can tell. VideoToolbox answers for a codec, and not for a size or for more than 8 bits,
+     * and some profiles stand for several kinds of picture. Open the stream and look at
+     * [FrameInfo.isHardware].
+     */
+    Unknown,
+}
+
 /** The typed refusal of a device type that no backend of KiteFFmpeg can attach (#287). */
 internal fun unattachableHardware(hardware: HardwareAccel): FFmpegException = FFmpegException(
     FFmpegError.Unsupported(
