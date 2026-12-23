@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   asynchronous one (#531).
 - `CodecId.Alac`, `Ac3`, `Eac3`, `PcmS24` and `PcmF32`, `Rational.Fps50` and `Rational.Fps5994`, and
   `Vp9ChromaSubsampling.Yuv440` for a VP9 file with 4:4:0 pictures, which read as null (#531).
+- `StreamInfo.displaySize()` gives the size of a video on the screen: without the crop, with square pixels, and
+  turned as the file says (#428).
+- `Long.rescale(from, to)` converts a timestamp from one time base to another, as FFmpeg does it: to the nearest
+  tick, with no overflow on the way (#508). `Frame.ptsMicros` and `Frame.durationMicros` need no opt-in any more.
 - `Packet.captureTimeMicros` tells when an RTSP camera captured a packet, by the camera's own clock (#524), so an app
   can show that time or line up two cameras. It is null until the camera states a time.
 - `FFmpeg.hardwareDecodeSupport` asks the driver whether this machine decodes a codec in hardware at a size, before

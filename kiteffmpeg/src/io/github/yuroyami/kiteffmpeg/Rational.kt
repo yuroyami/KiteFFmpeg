@@ -54,10 +54,11 @@ public class Rational private constructor(public val num: Int, public val den: I
     public operator fun unaryMinus(): Rational = of(-num.toLong(), den.toLong())
 
     /**
-     * `scalar * num / den` with a Long intermediate. Multiplies after reducing
+     * `scalar * num / den`, rounded toward zero, with a Long intermediate. Multiplies after reducing
      * [scalar] against [den] first, so e.g. `pts * Rational(1, 1_000_000)` stays exact
-     * far beyond what naive `scalar * num` would overflow at. For timestamp conversion
-     * between two arbitrary time-bases prefer the native `av_rescale_q` path (128-bit).
+     * far beyond what naive `scalar * num` would overflow at. To turn a time of one time base into
+     * another, use [rescale], which rounds to the nearest tick: the times of two frames can round
+     * toward the same one.
      *
      * @throws ArithmeticException when the product overflows Long even after reduction
      */
@@ -85,12 +86,12 @@ public class Rational private constructor(public val num: Int, public val den: I
         // check compares equal and the wrap passes for the answer.
         if (reduced == Long.MIN_VALUE && num == -1) {
             throw ArithmeticException(
-                "$scalar * $this overflows Long. Use av_rescale_q-backed APIs for timestamp math",
+                "$scalar * $this overflows Long. Convert timestamps with Long.rescale(from, to)",
             )
         }
         val product = reduced * num
         if (product / num != reduced) {
-            throw ArithmeticException("$scalar * $this overflows Long. Use av_rescale_q-backed APIs for timestamp math")
+            throw ArithmeticException("$scalar * $this overflows Long. Convert timestamps with Long.rescale(from, to)")
         }
         return product / (d / g)
     }
@@ -119,11 +120,8 @@ public class Rational private constructor(public val num: Int, public val den: I
         /**
          * Build from a Long-valued fraction, exactly or not at all.
          *
-         * The old behaviour halved both components until they fit and coerced a denominator that
-         * reached zero back to one, which silently turned 50000/1 * 50000/1 into 1250000000/1
-         * A rational that cannot hold the exact value now throws, the
-         * same decision `times(scalar)` already made, and the message points at the 128-bit
-         * av_rescale_q path that exists for exactly this.
+         * A rational that cannot hold the exact value throws, as `times(scalar)` does, and the message
+         * names [rescale], which has 128 bits for this.
          *
          * @throws ArithmeticException when the reduced fraction does not fit Int components
          */
@@ -142,7 +140,7 @@ public class Rational private constructor(public val num: Int, public val den: I
             if (n !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() || d > Int.MAX_VALUE) {
                 throw ArithmeticException(
                     "$num/$den reduces to $n/$d, which does not fit 32-bit components. " +
-                        "Use av_rescale_q-backed APIs for timestamp math",
+                        "Convert timestamps with Long.rescale(from, to)",
                 )
             }
             return Rational(n.toInt(), d.toInt())

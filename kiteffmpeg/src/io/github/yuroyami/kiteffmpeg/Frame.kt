@@ -296,7 +296,6 @@ internal fun emptySound(sampleCount: Int, channels: Int, format: SampleFormat): 
  * by one million directly. The value still includes the container's start offset; a player that
  * presents a zero-based position subtracts [MediaSource.startTimeMicros] at its timeline boundary.
  */
-@KiteFFmpegLowLevelApi
 public val Frame.ptsMicros: Long?
     get() = info.let {
         if (it.hasPts) rescaleQ(it.pts, it.timeBase, Rational.Microseconds) else null
@@ -306,7 +305,6 @@ public val Frame.ptsMicros: Long?
  * [FrameInfo.duration] converted to microseconds. Null when the decoder supplied no duration.
  * A duration is an interval, so no container start offset applies to it.
  */
-@KiteFFmpegLowLevelApi
 public val Frame.durationMicros: Long?
     get() = info.let {
         if (it.duration > 0L) rescaleQ(it.duration, it.timeBase, Rational.Microseconds) else null

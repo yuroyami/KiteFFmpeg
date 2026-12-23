@@ -286,7 +286,7 @@ val graph = FilterGraph.buildAudio(
 println("Output time-base: ${graph.outputTimeBase}")
 ```
 
-When you feed filtered frames into an encoder or muxer, rescale timestamps against `outputTimeBase`, not against the input time-base. Inside `Transcoder` this is handled for you. When you do it by hand, use `Rational`'s overflow-safe `times` operator. See [Encoding & muxing](encoding-muxing.md) for how the encoder rescales onto the codec time-base from there.
+Each frame that leaves the graph carries this time-base in `FrameInfo.timeBase`, and an encoder converts the time itself. So there is nothing to do when you feed the frames to an encoder. For a calculation of your own, `Frame.ptsMicros` gives the time in microseconds, and `pts.rescale(from, to)` converts a time from one time-base to another. It rounds to the nearest tick, as FFmpeg does.
 
 !!! note "Other graph properties"
     `inputCount` reports how many `buffersrc` inputs the graph was built with. It is the upper bound on the `index` you can pass to `feedInput` / `flushInput` (`0` to `inputCount - 1`).

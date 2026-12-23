@@ -130,8 +130,10 @@ KiteFFmpeg follows the rules of `ffmpeg.c` at every stage:
 
 !!! tip "Why `Rational` is its own type"
     FFmpeg time bases and frame rates are exact fractions, not floats. `Rational` is always
-    reduced, and its `times(scalar: Long)` operator rescales without overflow. Use it rather than
-    converting to seconds and back, where rounding errors add up.
+    reduced. `value.rescale(from, to)` converts a time from one time base to another: it rounds to
+    the nearest tick and does not overflow. Use it rather than converting to seconds and back, where
+    rounding errors add up. The `times(scalar: Long)` operator rounds toward zero, so it can give two
+    frames the same tick.
 
 ## Where FFmpeg comes from
 
