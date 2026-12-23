@@ -479,6 +479,18 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
         return read { it.copyPlanesToByteArray() }
     }
 
+    /** Writes this picture into [destination] as a screen shows it and answers the count. See [Frame.copyPictureInto]. */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun copyPictureInto(destination: ByteArray, format: PixelFormat = PixelFormat.Rgba): Int = TODO("declared, and not built yet")
+
+    /** Writes this picture into [destination], scaled to [width] by [height] pixels. See [Frame.copyPictureInto]. */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun copyPictureInto(destination: ByteArray, width: Int, height: Int, format: PixelFormat = PixelFormat.Rgba): Int = TODO("declared, and not built yet")
+
+    /** A new frame with this picture in [format], converted exactly. See [Frame.convertTo]. */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun convertTo(format: PixelFormat): AsyncFrame = TODO("declared, and not built yet")
+
     /** The closed caption bytes the frame carries, or null. */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun closedCaptions(): ByteArray? = read { it.closedCaptions() }

@@ -88,6 +88,23 @@ public fun <R> Frame.withPlaneBuffers(
     }
 }
 
+/**
+ * Writes this picture into [destination] as a screen shows it, from the position of the buffer on, and moves the position
+ * past it. See the function that takes an array. `Bitmap.copyPixelsFromBuffer` takes a direct buffer with
+ * [PixelFormat.Rgba] for a bitmap of `ARGB_8888`, after a `rewind()`.
+ */
+@Throws(FFmpegException::class)
+public fun Frame.copyPictureInto(destination: ByteBuffer, format: PixelFormat = PixelFormat.Rgba): Int = TODO("declared, and not built yet")
+
+/** Writes this picture into [destination], scaled to [width] by [height] pixels, as the function without a size does. */
+@Throws(FFmpegException::class)
+public fun Frame.copyPictureInto(
+    destination: ByteBuffer,
+    width: Int,
+    height: Int,
+    format: PixelFormat = PixelFormat.Rgba,
+): Int = TODO("declared, and not built yet")
+
 /** Through [Buffer], because the method that [ByteBuffer] itself has is missing on Java 8 and old Android. */
 private fun ByteBuffer.moveBy(count: Int) {
     val buffer: Buffer = this
