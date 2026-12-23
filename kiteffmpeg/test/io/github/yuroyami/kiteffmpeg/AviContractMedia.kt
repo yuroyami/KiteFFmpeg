@@ -51,3 +51,50 @@ internal object AviContractMedia {
             "DAAAADAwZGMAAAAAlgIAABEAAAAwMGRjAAAAALACAAANAAAAMDBkYwAAAADGAgAADAAAADAwZGMAAAAA2gIAABIAAAAwMGRjAAAAAPQCAAAMAAAA",
         )
 }
+
+/**
+ * The same in MPEG-4 Part 2: 15 pictures of 32 by 32 at 25 a second, with a second keyframe at the tenth and two
+ * B-frames between the others. FFmpeg's parser gives a B-frame its time, and nothing gives one to the other packets.
+ *
+ * ```sh
+ * ffmpeg -f lavfi -i testsrc2=size=32x32:rate=25:duration=0.6 -c:v mpeg4 -bf 2 -g 8 -q:v 20 -threads 1 \
+ *     -fflags +bitexact -flags:v +bitexact -bitexact clip.avi
+ * ```
+ */
+internal object Mpeg4AviContractMedia {
+    const val SHA256: String = "5cee92f25725b3f5379b526176fc7ece7665029cbdb919df4be4f79824ee0bb9"
+
+    val bytes: ByteArray by lazy {
+        data().also { check(sha256Hex(it) == SHA256) { "MPEG-4 AVI contract fixture digest changed" } }
+    }
+
+    private fun data(): ByteArray =
+        decodeBase64(
+            "UklGRvwZAABBVkkgTElTVDgSAABoZHJsYXZpaDgAAABAnAAAqGEAAAAAAAAQCQAADwAAAAAAAAABAAAAAAAQACAAAAAgAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AExJU1TgEAAAc3RybHN0cmg4AAAAdmlkc0ZNUDQAAAAAAAAAAAAAAAABAAAAGQAAAAAAAAAPAAAA3gAAAP////8AAAAAAAAAACAAIABzdHJmKAAAACgA" +
+            "AAAgAAAAIAAAAAEAGABGTVA0AAwAAAAAAAAAAAAAAAAAAAAAAABKVU5LGBAAAAQAAAAAAAAAMDBkYw==",
+        ) +
+        ByteArray(4108) +
+        decodeBase64(
+            "dnBycEQAAAAAAAAAAAAAABkAAAAgAAAAIAAAAAEAAQAgAAAAIAAAAAEAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAEpVTksEAQAAb2Rt" +
+            "bGRtbGj4",
+        ) +
+        ByteArray(251) +
+        decodeBase64(
+            "SlVOS/gD",
+        ) +
+        ByteArray(1018) +
+        decodeBase64(
+            "TElTVLgCAABtb3ZpMDBkY9oAAAAAAAGw8QAAAbWpEwAAAQAAAAEgCNSNCADNAQQEFBg/AAABswAQBwAAAbYQYo2KiqZLpQhDJxzWk1neIeI/96a4jPr6" +
+            "DINRSFsUmlK0F4mpctLerIi1B1Qo6UdEwow0OItV0Ni3eLDEZiYdz4eBqo7Bf2lBQJ2xeVfwXIYvBe4z9phZTBfoTL4DAV0b5Zk7AKqM5vAWCxN/gwiU" +
+            "bSSxcRO5zOg46PxrO8DCBx3hSgRBIUpK5oimxnZ0o4uRtlsGwOfT3g2Bz2+kJLAMigyDJzZZ6z29vOcRA7gOezAwZGMIAAAAAAABtlHxQ+8wMGRjCAAA" +
+            "AAAAAbaQ4oS/MDBkYwgAAAAAAAG2kWKEvzAwZGMWAAAAAAABtlNhQhb+R47/8R7Wl7ToEgY13zAwZGMLAAAAAAABtpJihJC2jD8AMDBkYwsAAAAAAAG2" +
+            "kuKEkL7ptwAwMGRj3gAAAAAAAbDxAAABtakTAAABAAAAASAI1I0IAM0BBAQUGD8AAAGzABAHAAABthTijYs54sD1CshXXWIjOtJqvxDxH/vTXEZ9TQYR" +
+            "NRSFsUhwpWgvE13paW9WRFqDqhR0o6JguyXvVNQoabRDAEwMPbY1JEVUdgyge2A462QKv4LkMXgvcZ+0wspgv0Jl8BgK6N8sydgFVGc3gLBYm/wYRKNp" +
+            "JYuInc5nQcdDWNZ3gYQOO8KUCIJBdSVzRFNjOzpRxcjbL4Ngc+nvBsDnt55CLMAyKDIMnNlnrPb285xEDuA57zAwZGMKAAAAAAABtpPihJCz/TAwZGMK" +
+            "AAAAAAABtpRihJCz/TAwZGMKAAAAAAABtlZxQi8KOzAwZGMIAAAAAAABtpVihN8wMGRjCAAAAAAAAbaV4oTfMDBkYwgAAAAAAAG2V2FD7zAwZGMIAAAA" +
+            "AAABtpbihL9pZHgx8AAAADAwZGMQAAAABAAAANoAAAAwMGRjAAAAAOYAAAAIAAAAMDBkYwAAAAD2AAAACAAAADAwZGMAAAAABgEAAAgAAAAwMGRjAAAA" +
+            "ABYBAAAWAAAAMDBkYwAAAAA0AQAACwAAADAwZGMAAAAASAEAAAsAAAAwMGRjEAAAAFwBAADeAAAAMDBkYwAAAABCAgAACgAAADAwZGMAAAAAVAIAAAoA" +
+            "AAAwMGRjAAAAAGYCAAAKAAAAMDBkYwAAAAB4AgAACAAAADAwZGMAAAAAiAIAAAgAAAAwMGRjAAAAAJgCAAAIAAAAMDBkYwAAAACoAgAACAAAAA==",
+        )
+}

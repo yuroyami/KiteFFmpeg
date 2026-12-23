@@ -435,8 +435,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   used to write the old count back at its next packet.
 - Decoded AVI pictures have their times on the web, as on the other platforms (#335). AVI stores no
   presentation time, and the web did not take the one that FFmpeg works out. So `extractFrame` on an AVI file
-  with B-frames answered the keyframe before its target. MPEG-4 Part 2 pictures with B-frames need a parser that
-  the web build does not have yet.
+  with B-frames answered the keyframe before its target. The web build also has the parser that the B-frames of
+  MPEG-4 Part 2 need for their times.
 - An `AsyncFrame` or `AsyncPacket` that is lost without `close()` is freed, logged and counted while its
   runtime stays open (#397). The runtime kept each one in memory until its own close, so the safety net
   never found it.

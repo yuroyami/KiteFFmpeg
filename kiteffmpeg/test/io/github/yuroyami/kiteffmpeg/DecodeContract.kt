@@ -134,6 +134,22 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The time of a B-frame here comes from the parser of FFmpeg, and the web module needs that parser too (#335). */
+    @Test
+    fun picturesOfAnMpeg4AviFileHaveTheirTimes() = contract {
+        val packets = open(FixtureBytes(Mpeg4AviContractMedia.bytes)).use { source ->
+            source.openPacketReader(source.streams).use { reader -> reader.ptsMicros() }
+        }
+        assertEquals(MPEG4_AVI_PACKET_PTS_MICROS, packets)
+        open(FixtureBytes(Mpeg4AviContractMedia.bytes)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            val times = source.openDecoder(video, threadCount = 1).use { decoder ->
+                source.openPacketReader(listOf(video)).use { reader -> decoder.decodePictures(reader).map { it.first } }
+            }
+            assertEquals(List(14) { (it + 1) * 40_000L } + listOf(null), times)
+        }
+    }
+
     @Test
     fun aSeekLandsOnTheSameKeyframe() = contract {
         open().use { source ->
@@ -493,6 +509,10 @@ abstract class DecodeContract : BackendContract() {
         Damaged("ogg", DecodeContractMedia.ogg, DecodeContractMedia.OGG_MIDDLE, counts = true),
     )
 
+    private fun PacketReader.ptsMicros(): List<Long?> = buildList {
+        while (true) (read() ?: break).use { add(it.ptsMicros) }
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {
@@ -616,6 +636,9 @@ abstract class DecodeContract : BackendContract() {
         const val AUDIO_EXTRADATA_SHA256 = "b3108813350006ef07740046fab14af9c374938867d16db02fe1a8baa5e72f10"
         const val PACKETS_SHA256 = "c4ba757270c2a785578e709ef5813a2de23485411ddd7e243b493fc4bf907133"
         const val VIDEO_PLANES_SHA256 = "65d95e3095654c561603a29702e1f8845f8c1c12dd89ccd49d707995c7882621"
+        /** Only the packets of B-frames have a time, as ffprobe says. */
+        val MPEG4_AVI_PACKET_PTS_MICROS: List<Long?> =
+            List(15) { if (it == 0 || it % 3 == 1) null else it * 40_000L }
         /** The last two pictures leave after the end, and nothing gives them a time. ffprobe says the same. */
         val AVI_PTS_MICROS: List<Long?> = List(22) { (it + 2) * 40_000L } + listOf(null, null)
         val VIDEO_PTS_MICROS: List<Long?> = listOf(

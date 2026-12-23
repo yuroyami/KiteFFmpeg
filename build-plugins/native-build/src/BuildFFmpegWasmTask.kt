@@ -276,7 +276,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
          */
         const val DEMUXERS = "mov,matroska,mp3,flac,hls,webvtt,ogg,wav,avi"
 
-        const val PARSERS = "h264,hevc,vp9,aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dvbsub,dvdsub"
+        const val PARSERS = "h264,hevc,vp9,mpeg4video,aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dvbsub,dvdsub"
 
         const val BSFS = "h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata,null"
 
