@@ -663,11 +663,6 @@ static void kc_run_start_at(kc_run *run, int from) {
     for (int i = 0; i < run->count; i++) run->bytes += run->packets[i]->size;
 }
 
-/* When packet p shows, or when it decodes if it states no showing. */
-static int64_t kc_shows(const AVPacket *p) {
-    return p->pts != AV_NOPTS_VALUE ? p->pts : p->dts;
-}
-
 /* How many reads in a row may answer AVERROR(EAGAIN) with the input at the same place. */
 #define KC_STILL_READS 64
 
@@ -686,43 +681,100 @@ static int kc_demux(AVFormatContext *ctx, AVPacket *p) {
     }
 }
 
+/* Reads the next packet of ctx to the end of run. Returns 0, or a negative AVERROR. */
+static int kc_run_read(AVFormatContext *ctx, kc_run *run) {
+    AVPacket *p = av_packet_alloc();
+    if (!p) return AVERROR(ENOMEM);
+    int rc = kc_demux(ctx, p);
+    if (rc >= 0 && run->count == run->capacity) {
+        int capacity = run->capacity ? run->capacity * 2 : 16;
+        AVPacket **grown = av_realloc_array(run->packets, (size_t)capacity, sizeof(*grown));
+        if (grown) {
+            run->packets = grown;
+            run->capacity = capacity;
+        } else {
+            rc = AVERROR(ENOMEM);
+        }
+    }
+    if (rc < 0) { av_packet_free(&p); return rc; }
+    run->packets[run->count++] = p;
+    run->bytes += p->size + KC_SEEK_LOOK_PACKET_COST;
+    return 0;
+}
+
+/* How long one packet of stream st lasts, in its time base, or 0 when nothing says. */
+static int64_t kc_packet_ticks(const AVStream *st, const AVPacket *p) {
+    if (p->duration > 0) return p->duration;
+    AVRational rate = st->avg_frame_rate.num > 0 && st->avg_frame_rate.den > 0 ? st->avg_frame_rate : st->r_frame_rate;
+    return rate.num > 0 && rate.den > 0 ? av_rescale_q(1, av_inv_q(rate), st->time_base) : 0;
+}
+
+/* a + b, held to INT64_MAX when it would pass it. b is not negative. */
+static int64_t kc_time_later(int64_t a, int64_t b) {
+    return a > INT64_MAX - b ? INT64_MAX : a + b;
+}
+
+/* When the keyframe of stream st at place key in run shows, into *shows. AVI states only when a packet
+   decodes, and a stream that reorders its pictures shows a keyframe later than that (#335): by the
+   reorder delay, and never before the next packet that states no showing decodes. The packets between
+   the two are B-frames, which FFmpeg's parser dates and which show first. So this can read ctx on into
+   run. *shows is AV_NOPTS_VALUE when nothing dates the keyframe. Returns 0, or a read's negative AVERROR. */
+static int kc_key_shows(AVFormatContext *ctx, const AVStream *st, kc_run *run, int key, int64_t *shows) {
+    const AVPacket *k = run->packets[key];
+    int delay = st->codecpar->video_delay;
+    *shows = k->pts != AV_NOPTS_VALUE ? k->pts : k->dts;
+    if (k->pts != AV_NOPTS_VALUE || k->dts == AV_NOPTS_VALUE || delay <= 0) return 0;
+    int64_t after = k->dts;
+    for (int i = key + 1;; i++) {
+        if (i == run->count) {
+            if (run->bytes > KC_SEEK_LOOK_BYTES) break;
+            int rc = kc_run_read(ctx, run);
+            if (rc == AVERROR_EOF) break;
+            if (rc < 0) return rc;
+        }
+        const AVPacket *p = run->packets[i];
+        if (p->stream_index != st->index || p->dts == AV_NOPTS_VALUE) continue;
+        after = p->dts;
+        if (p->pts == AV_NOPTS_VALUE) break;
+        after = kc_time_later(after, kc_packet_ticks(st, p));
+    }
+    int64_t ticks = kc_packet_ticks(st, k);
+    *shows = FFMAX(after, ticks > INT64_MAX / delay ? INT64_MAX : kc_time_later(k->dts, ticks * delay));
+    return 0;
+}
+
 /* Reads ctx on from where it stands into run, looking at stream st's keyframes against target, in
    time base tb. A keyframe that shows at or before the target becomes *best, its place in run;
    without onward the first one ends the look as KC_LOOK_GOOD, and with onward the look goes on for
    a later one, dropping what came before each. The first keyframe that shows after the target ends
-   the look as KC_LOOK_LATE, kept in run after *best's pictures, with its place in *late. Otherwise
-   the look answers KC_LOOK_ENDED at the end of the input, KC_LOOK_TOO_FAR past KC_SEEK_LOOK_BYTES,
-   or a read's negative AVERROR. */
+   the look as KC_LOOK_LATE, kept in run after *best's pictures, with its place in *late and when it
+   shows in *late_shows. Otherwise the look answers KC_LOOK_ENDED at the end of the input,
+   KC_LOOK_TOO_FAR past KC_SEEK_LOOK_BYTES, or a read's negative AVERROR. */
 static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVRational tb, int onward,
-                   kc_run *run, int *best, int *late) {
+                   kc_run *run, int *best, int *late, int64_t *late_shows) {
     *best = -1;
     *late = -1;
-    for (;;) {
-        if (run->bytes > KC_SEEK_LOOK_BYTES) return KC_LOOK_TOO_FAR;
-        AVPacket *p = av_packet_alloc();
-        if (!p) return AVERROR(ENOMEM);
-        int rc = kc_demux(ctx, p);
-        if (rc < 0) {
-            av_packet_free(&p);
-            return rc == AVERROR_EOF ? KC_LOOK_ENDED : rc;
+    for (int i = 0;; i++) {
+        if (i == run->count) {
+            if (run->bytes > KC_SEEK_LOOK_BYTES) return KC_LOOK_TOO_FAR;
+            int rc = kc_run_read(ctx, run);
+            if (rc < 0) return rc == AVERROR_EOF ? KC_LOOK_ENDED : rc;
         }
-        if (run->count == run->capacity) {
-            int capacity = run->capacity ? run->capacity * 2 : 16;
-            AVPacket **grown = av_realloc_array(run->packets, (size_t)capacity, sizeof(*grown));
-            if (!grown) { av_packet_free(&p); return AVERROR(ENOMEM); }
-            run->packets = grown;
-            run->capacity = capacity;
-        }
-        run->packets[run->count++] = p;
-        run->bytes += p->size + KC_SEEK_LOOK_PACKET_COST;
+        const AVPacket *p = run->packets[i];
         if (p->stream_index != st->index || !(p->flags & AV_PKT_FLAG_KEY)) continue;
-        int64_t shows = kc_shows(p);
+        int64_t shows;
+        int rc = kc_key_shows(ctx, st, run, i, &shows);
+        if (rc < 0) return rc;
         if (shows != AV_NOPTS_VALUE && av_compare_ts(shows, st->time_base, target, tb) > 0) {
-            *late = run->count - 1;
+            *late = i;
+            *late_shows = shows;
             return KC_LOOK_LATE;
         }
-        if (*best >= 0) kc_run_start_at(run, run->count - 1);
-        *best = run->count - 1;
+        if (*best >= 0) {
+            kc_run_start_at(run, i);
+            i = 0;
+        }
+        *best = i;
         if (!onward) return KC_LOOK_GOOD;
     }
 }
@@ -743,8 +795,9 @@ int kc_test_look(AVFormatContext *ctx, int si, int64_t target, int *held) {
     if (!ctx || si < 0 || (unsigned)si >= ctx->nb_streams || !held) return AVERROR(EINVAL);
     kc_run run = { 0 };
     int best = -1, late = -1;
+    int64_t late_shows = AV_NOPTS_VALUE;
     const AVStream *st = ctx->streams[si];
-    int looked = kc_look(ctx, st, target, st->time_base, 1, &run, &best, &late);
+    int looked = kc_look(ctx, st, target, st->time_base, 1, &run, &best, &late, &late_shows);
     *held = run.count;
     kc_run_free(&run);
     return looked < 0 ? looked : looked == KC_LOOK_TOO_FAR;
@@ -798,7 +851,8 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
     for (int tries = 1;; tries++) {
         kc_run run = { 0 };
         int best = -1, late = -1;
-        int looked = kc_look(ctx, st, target, tb, tries > 1, &run, &best, &late);
+        int64_t shows = AV_NOPTS_VALUE;
+        int looked = kc_look(ctx, st, target, tb, tries > 1, &run, &best, &late, &shows);
         if (looked == AVERROR_INVALIDDATA) {
             /* A damaged stretch before the next keyframe. The seek stands where it last landed, and
                the reads after it meet the damage, which their caller decides about (#328). */
@@ -823,7 +877,6 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         int64_t first_step = av_rescale_q(AV_TIME_BASE / 2, AV_TIME_BASE_Q, tb);
         if (looked == KC_LOOK_LATE) {
             const AVPacket *k = run.packets[late];
-            int64_t shows = kc_shows(k);
             int64_t decodes = k->dts != AV_NOPTS_VALUE ? k->dts : shows;
             int64_t decodes_at = av_rescale_q_rnd(decodes, st->time_base, tb, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
             int64_t shows_at = av_rescale_q_rnd(shows, st->time_base, tb, AV_ROUND_UP | AV_ROUND_PASS_MINMAX);

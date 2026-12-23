@@ -125,7 +125,9 @@ abstract class DecodeContract : BackendContract() {
                 source.openPacketReader(listOf(video)).use { reader -> decoder.decodePictures(reader).map { it.first } }
             }
             assertEquals(AVI_PTS_MICROS, times)
-            for (target in listOf(400_000L, 800_000L)) {
+            // The keyframe that decodes at 480 ms shows at 560 ms, so the pictures just before it need the
+            // keyframe before that one.
+            for (target in listOf(400_000L, 480_000L, 520_000L, 560_000L, 800_000L)) {
                 source.extractFrame(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
                 source.openFrameExtractor().use { extractor ->
                     extractor.extract(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
@@ -147,6 +149,13 @@ abstract class DecodeContract : BackendContract() {
                 source.openPacketReader(listOf(video)).use { reader -> decoder.decodePictures(reader).map { it.first } }
             }
             assertEquals(List(14) { (it + 1) * 40_000L } + listOf(null), times)
+            // The keyframe that decodes at 280 ms shows at 400 ms, after its two B-frames.
+            for (target in listOf(240_000L, 280_000L, 320_000L, 360_000L, 400_000L, 440_000L)) {
+                source.extractFrame(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
+                source.openFrameExtractor().use { extractor ->
+                    extractor.extract(target).use { assertEquals(target, it.ptsMicros, "the picture at $target") }
+                }
+            }
         }
     }
 
