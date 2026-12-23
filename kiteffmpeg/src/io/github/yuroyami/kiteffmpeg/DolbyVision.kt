@@ -93,8 +93,11 @@ public data class DolbyVisionMetadata(
  * keep more of a dark scene than one that only knows the peak of the whole title.
  */
 public data class DolbyVisionBrightness(
+    /** The darkest level, 0 to 4095. */
     val minPq: Int,
+    /** The average level, 0 to 4095. */
     val averagePq: Int,
+    /** The brightest level, 0 to 4095. */
     val maxPq: Int,
 )
 
@@ -115,8 +118,11 @@ public data class DolbyVisionBrightness(
  * entries and offsets are [Rational]s.
  */
 public data class DolbyVisionRpu(
+    /** How the numbers of the other two are coded. */
     val header: DolbyVisionRpuHeader,
+    /** How the values of the base layer are reshaped. */
     val mapping: DolbyVisionMapping,
+    /** How the reshaped values turn into light, and how bright the source is. */
     val color: DolbyVisionColor,
 ) {
     /** The number a fixed-point [coefficient] of this RPU stands for. */
@@ -210,6 +216,8 @@ public sealed class DolbyVisionPiece {
      * A polynomial of the component's own value x: `coefficients[0] + coefficients[1] * x`, plus
      * `coefficients[2] * x * x` when there are three. Each coefficient is fixed point, as
      * [DolbyVisionRpu] describes.
+     *
+     * @property coefficients two or three, the constant first
      */
     public data class Polynomial(val coefficients: List<Long>) : DolbyVisionPiece()
 
@@ -219,6 +227,9 @@ public sealed class DolbyVisionPiece {
      * raised to that order. The terms are the three components, their products in pairs (first
      * and second, first and third, second and third) and the product of all three. Each
      * coefficient is fixed point, as [DolbyVisionRpu] describes.
+     *
+     * @property constant what is added to the sum of all terms
+     * @property coefficients one list of seven for each order, the first order first
      */
     public data class Mmr(val constant: Long, val coefficients: List<List<Long>>) : DolbyVisionPiece()
 }

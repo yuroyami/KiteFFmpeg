@@ -195,6 +195,7 @@ first, or you are testing yesterday's binaries.
 - **Docs**: if behavior described under `docs/` changes, update the page in the same PR. Two checks help, and CI runs both:
   - `./kotlin test -m kiteffmpeg-docs-samples` compiles every Kotlin sample of the README, of `docs/` and of the KDoc against the JVM library, and runs the ones that write a file. A block that cannot compile there carries `<!-- not compiled: the reason -->` above it.
   - `python3 scripts/check-docs.py` compares the signatures and the field tables of the guides with the source. It fails for a new public member that no guide names: name it in a guide, or add it to `scripts/members-without-a-guide.txt`.
+  - `python3 scripts/check-kdoc.py` fails for a public declaration without KDoc. Say the unit, what null means and whether an end counts, not the name again. The names of a companion object and of an enum need one text for all of them.
 - **Commit messages**: imperative subject line; explain the *why* in the body when it is not obvious.
 - CI must be green before review.
 

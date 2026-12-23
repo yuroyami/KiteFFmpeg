@@ -23,6 +23,7 @@ package io.github.yuroyami.kiteffmpeg
  */
 public expect class Frame : AutoCloseable {
 
+    /** What the frame says about itself. A value that you took before [close] stays valid after it. */
     public val info: FrameInfo
 
     /**

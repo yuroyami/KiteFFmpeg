@@ -129,8 +129,11 @@ public data class MatroskaChapter(
  * states BCP 47 tags only, and its [languages] is empty when it states none.
  */
 public data class MatroskaName(
+    /** The name itself. */
     val text: String,
+    /** The languages that the name is in, as BCP 47 tags or ISO 639-2 codes. */
     val languages: List<String>,
+    /** The countries of those languages, as the file writes them, such as `us`. Often empty. */
     val countries: List<String>,
 )
 

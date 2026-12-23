@@ -45,6 +45,9 @@ private fun Double.ffmpegText(): String {
  * -2 on one side keeps the shape of the picture and rounds that side to an even number, which is what
  * a video encoder needs. -1 keeps the shape without the rounding, so 1920x800 at a width of 1280 gets
  * 533 rows, and an encoder refuses them or drops one. 0 is the size of the input.
+ *
+ * @property width the new width in pixels, or 0, -1 or -2
+ * @property height the new height in pixels, or 0, -1 or -2
  */
 public class Scale(public val width: Int, public val height: Int) : VideoStep {
     override val filterName: String get() = "scale"
@@ -71,9 +74,13 @@ public class Scale(public val width: Int, public val height: Int) : VideoStep {
 
 /** Crops to [width] by [height] pixels at [x] and [y]. An offset that is null centres the crop on that axis. */
 public class Crop @Throws(IllegalArgumentException::class) public constructor(
+    /** The width that stays, in pixels. */
     public val width: Int,
+    /** The height that stays, in pixels. */
     public val height: Int,
+    /** Columns to leave out at the left, or null for the middle. */
     public val x: Int? = null,
+    /** Rows to leave out at the top, or null for the middle. */
     public val y: Int? = null,
 ) : VideoStep {
     init {
@@ -121,10 +128,15 @@ public class Crop @Throws(IllegalArgumentException::class) public constructor(
  * centres the input on that axis, and FFmpeg reads a negative one the same way.
  */
 public class Pad(
+    /** The whole width in pixels. */
     public val width: Int,
+    /** The whole height in pixels. */
     public val height: Int,
+    /** Columns of [color] at the left, or null for the middle. */
     public val x: Int? = null,
+    /** Rows of [color] at the top, or null for the middle. */
     public val y: Int? = null,
+    /** A colour name of FFmpeg, or `0xRRGGBB`, with `@` and an opacity of 0 to 1 behind it when needed. */
     public val color: String = "black",
 ) : VideoStep {
     override val filterName: String get() = "pad"
@@ -173,7 +185,11 @@ public enum class QuarterTurn(internal val transpose: String) {
     CounterClockwiseWithFlip("cclock_flip"),
 }
 
-/** Turns the picture a quarter turn. */
+/**
+ * Turns the picture a quarter turn.
+ *
+ * @property turn which way, with or without a flip
+ */
 public class Transpose(public val turn: QuarterTurn) : VideoStep {
     override val filterName: String get() = "transpose"
     override fun compile(): String = "transpose=${turn.transpose}"
@@ -188,7 +204,11 @@ public class Transpose(public val turn: QuarterTurn) : VideoStep {
     public fun copy(turn: QuarterTurn = this.turn): Transpose = Transpose(turn)
 }
 
-/** Converts to the constant [rate], dropping or repeating frames. */
+/**
+ * Converts to the constant [rate], dropping or repeating frames.
+ *
+ * @property rate pictures a second
+ */
 public class Fps(public val rate: Rational) : VideoStep {
     override val filterName: String get() = "fps"
     override fun compile(): String = "fps=${rate.num}/${rate.den}"
@@ -203,7 +223,11 @@ public class Fps(public val rate: Rational) : VideoStep {
     public fun copy(rate: Rational = this.rate): Fps = Fps(rate)
 }
 
-/** Converts the pixels to [format]. */
+/**
+ * Converts the pixels to [format].
+ *
+ * @property format what comes out
+ */
 public class Format(public val format: PixelFormat) : VideoStep {
     override val filterName: String get() = "format"
     override fun compile(): String = "format=${format.name}"
@@ -223,6 +247,7 @@ public enum class Deinterlacer(internal val ff: String) { Yadif("yadif"), Bwdif(
 
 /** Deinterlaces with [with], into one picture for each frame. */
 public class Deinterlace(
+    /** Which filter does the work. */
     public val with: Deinterlacer = Deinterlacer.Bwdif,
     /** Makes a picture of each field, so 25 frames a second become 50 smoother ones. */
     public val perField: Boolean = false,
@@ -265,12 +290,19 @@ public class Deinterlace(
  * [fill] the whole box has the colour, and [thickness] counts for nothing.
  */
 public class DrawBox(
+    /** The left edge of the box in pixels. */
     public val x: Int,
+    /** The top edge of the box in pixels. */
     public val y: Int,
+    /** The width of the box in pixels. */
     public val width: Int,
+    /** The height of the box in pixels. */
     public val height: Int,
+    /** A colour name of FFmpeg, or `0xRRGGBB`, with `@` and an opacity of 0 to 1 behind it when needed. */
     public val color: String = "red",
+    /** How wide the outline is, in pixels. */
     public val thickness: Int = 3,
+    /** True for a box that is one colour all over. */
     public val fill: Boolean = false,
 ) : VideoStep {
     override val filterName: String get() = "drawbox"
@@ -331,9 +363,11 @@ public data object Vflip : VideoStep {
  * pixel as it is. The corners that the picture leaves get [fillColor].
  */
 public class Rotate @Throws(IllegalArgumentException::class) public constructor(
+    /** The angle in degrees. A negative one turns the other way. */
     public val degrees: Double,
     /** Makes the picture as large as the turned one needs, in even numbers. Without it the size stays, and the corners are cut. */
     public val expand: Boolean = false,
+    /** A colour name of FFmpeg, or `0xRRGGBB`. */
     public val fillColor: String = "black",
 ) : VideoStep {
     init {
@@ -389,10 +423,13 @@ public enum class FadeDirection(internal val ff: String) {
  * then. An encoder converts them, and a [Format] step after this one gives another reader the format it wants.
  */
 public class Fade @Throws(IllegalArgumentException::class) public constructor(
+    /** In or out. */
     public val direction: FadeDirection,
+    /** How long the fade takes, in microseconds. */
     public val durationMicros: Long,
     /** When the fade starts, by the timestamps of the frames. */
     public val startMicros: Long = 0L,
+    /** A colour name of FFmpeg, or `0xRRGGBB`. */
     public val color: String = "black",
 ) : VideoStep {
     init {
@@ -437,7 +474,9 @@ public class Fade @Throws(IllegalArgumentException::class) public constructor(
  * timestamps stay as they are, so [SetPts.FromZero] behind it lets the part start at 0.
  */
 public class Trim @Throws(IllegalArgumentException::class) public constructor(
+    /** The first moment that stays, in microseconds. Null starts at the first frame. */
     public val startMicros: Long? = null,
+    /** The first moment that goes, in microseconds: a frame at this time is left out. Null goes to the last frame. */
     public val endMicros: Long? = null,
 ) : VideoStep {
     init {
@@ -481,6 +520,7 @@ public class Trim @Throws(IllegalArgumentException::class) public constructor(
  * the speed, where `PTS` is the timestamp the frame has. It moves the pictures alone. For the sound there is [Atempo].
  */
 public class SetPts @Throws(IllegalArgumentException::class) public constructor(
+    /** The new timestamp, in the units of the old one. */
     public val expression: String,
 ) : VideoStep {
     public companion object {
@@ -515,6 +555,7 @@ public class SetPts @Throws(IllegalArgumentException::class) public constructor(
 
 /** Blurs the picture with a Gaussian of the width [sigma], in pixels, 0 to 1024. */
 public class Gblur @Throws(IllegalArgumentException::class) public constructor(
+    /** How far the blur reaches, in pixels. 0 changes nothing. */
     public val sigma: Double,
     /** The width of the blur from top to bottom. Null is [sigma]. */
     public val verticalSigma: Double? = null,
@@ -552,6 +593,7 @@ public class Gblur @Throws(IllegalArgumentException::class) public constructor(
 
 /** Turns the hue by [degrees], and changes the saturation and the brightness. The defaults change nothing. */
 public class Hue @Throws(IllegalArgumentException::class) public constructor(
+    /** The turn on the colour wheel. 180 gives each hue its opposite. */
     public val degrees: Double = 0.0,
     /** -10 to 10: 0 is grey, and 1 leaves the picture as it is. */
     public val saturation: Double = 1.0,
@@ -646,8 +688,11 @@ public class ChannelLevels @Throws(IllegalArgumentException::class) public const
  * makes everything darker than a tenth black. The filter works on RGB, so the graph converts other pixels to it.
  */
 public class ColorLevels(
+    /** What happens to the red. */
     public val red: ChannelLevels,
+    /** What happens to the green. */
     public val green: ChannelLevels,
+    /** What happens to the blue. */
     public val blue: ChannelLevels,
 ) : VideoStep {
     /** The same levels for all three colours. */
@@ -686,6 +731,7 @@ public class ColorLevels(
 
 /** Declares the shape of a pixel, its width over its height, and leaves the pixels as they are. 1:1 is a square. */
 public class SetSar @Throws(IllegalArgumentException::class) public constructor(
+    /** The width of one pixel over its height. */
     public val ratio: Rational,
 ) : VideoStep {
     init {
@@ -708,7 +754,11 @@ public class SetSar @Throws(IllegalArgumentException::class) public constructor(
 
 // --- Audio steps ------------------------------------------------------------------------------
 
-/** Linear gain: 1.0 is unity, 0.5 is half amplitude. */
+/**
+ * Linear gain: 1.0 is unity, 0.5 is half amplitude.
+ *
+ * @property gain the factor for each sample. A negative one also turns the wave around
+ */
 public class Volume(public val gain: Double) : AudioStep {
     override val filterName: String get() = "volume"
     override fun compile(): String = "volume=${gain.ffmpegText()}"
@@ -723,7 +773,11 @@ public class Volume(public val gain: Double) : AudioStep {
     public fun copy(gain: Double = this.gain): Volume = Volume(gain)
 }
 
-/** Changes the tempo by the factor [tempo] and keeps the pitch. FFmpeg takes 0.5 to 100. */
+/**
+ * Changes the tempo by the factor [tempo] and keeps the pitch. FFmpeg takes 0.5 to 100.
+ *
+ * @property tempo 2.0 plays twice as fast
+ */
 public class Atempo @Throws(IllegalArgumentException::class) public constructor(public val tempo: Double) : AudioStep {
     init {
         require(tempo in 0.5..100.0) { "atempo accepts 0.5 to 100, got $tempo" }
@@ -743,7 +797,11 @@ public class Atempo @Throws(IllegalArgumentException::class) public constructor(
     public fun copy(tempo: Double = this.tempo): Atempo = Atempo(tempo)
 }
 
-/** Resamples to [sampleRate]. */
+/**
+ * Resamples to [sampleRate].
+ *
+ * @property sampleRate samples a second, for each channel
+ */
 public class Aresample(public val sampleRate: Int) : AudioStep {
     override val filterName: String get() = "aresample"
     override fun compile(): String = "aresample=$sampleRate"
@@ -762,6 +820,9 @@ public class Aresample(public val sampleRate: Int) : AudioStep {
  * A downmix or routing matrix: `Pan("stereo", "c0=FL+0.7*FC", "c1=FR+0.7*FC")`. The channel
  * expressions are FFmpeg's own pan syntax, escaped as one value because pan's separator is the
  * pipe, which the chain separator must not see.
+ *
+ * @property layout the channel layout that comes out, such as `stereo` or `5.1`
+ * @property outputs one expression for each channel that comes out, such as `c0=FL+0.7*FC`
  */
 public class Pan @Throws(IllegalArgumentException::class) public constructor(public val layout: String, public val outputs: List<String>) : AudioStep {
     /** The same, with the output expressions as separate arguments. */
@@ -805,7 +866,9 @@ public class AudioFormat(
      * it was constructed with.
      */
     public val sampleFormat: SampleFormat? = null,
+    /** Samples a second, for each channel, or null to leave it as it is. */
     public val sampleRate: Int? = null,
+    /** The name of a layout, such as `stereo` or `5.1`, or null to leave it as it is. */
     public val channelLayout: String? = null,
 ) : AudioStep {
     override val filterName: String get() = "aformat"
@@ -858,13 +921,17 @@ public class AudioFormat(
  * is wider than [range] or is 0, and with [linear] set to false.
  */
 public class Loudnorm @Throws(IllegalArgumentException::class) public constructor(
+    /** The loudness of the whole sound, in LUFS. */
     public val integrated: Double = -24.0,
+    /** The highest peak between the samples, in dBTP. */
     public val truePeak: Double = -2.0,
+    /** The distance between the quiet and the loud parts, in LU. */
     public val range: Double = 7.0,
     /** What a first pass measured. [LoudnessMeasurement.of] reads it from the tags of a frame. */
     public val measured: LoudnessMeasurement? = null,
     /** A gain in LU on top, for the way without one gain for all: -99 to 99. */
     public val offset: Double = 0.0,
+    /** True for one gain for the whole sound, where [measured] allows it. */
     public val linear: Boolean = true,
 ) : AudioStep {
     init {
@@ -987,7 +1054,9 @@ public class LoudnessMeasurement @Throws(IllegalArgumentException::class) public
 
 /** Fades the sound in from silence or out to it. */
 public class Afade @Throws(IllegalArgumentException::class) public constructor(
+    /** In or out. */
     public val direction: FadeDirection,
+    /** How long the fade takes, in microseconds. */
     public val durationMicros: Long,
     /** When the fade starts, by the timestamps of the frames. */
     public val startMicros: Long = 0L,
@@ -1031,7 +1100,9 @@ public class Afade @Throws(IllegalArgumentException::class) public constructor(
  * timestamps stay as they are, so `raw("asetpts=PTS-STARTPTS")` behind it lets the part start at 0.
  */
 public class Atrim @Throws(IllegalArgumentException::class) public constructor(
+    /** The first moment that stays, in microseconds. Null starts at the first sample. */
     public val startMicros: Long? = null,
+    /** The first moment that goes, in microseconds. Null goes to the last sample. */
     public val endMicros: Long? = null,
 ) : AudioStep {
     init {
@@ -1072,6 +1143,7 @@ public class Atrim @Throws(IllegalArgumentException::class) public constructor(
 
 /** Puts silence before the sound: [delaysMicros] has one delay for each channel, and the last one counts for the rest. */
 public class Adelay @Throws(IllegalArgumentException::class) public constructor(
+    /** Microseconds of silence, one entry for each channel. */
     public val delaysMicros: List<Long>,
 ) : AudioStep {
     /** The same delay for every channel. */
@@ -1102,11 +1174,13 @@ public class Adelay @Throws(IllegalArgumentException::class) public constructor(
  * [autoLevel], FFmpeg's default, it then lifts the sound until the limit lies at full scale.
  */
 public class Alimiter @Throws(IllegalArgumentException::class) public constructor(
+    /** The highest amplitude that comes out, before [autoLevel]. */
     public val limit: Double = 1.0,
     /** How long before a peak the gain starts to fall, 100 to 80,000 microseconds. */
     public val attackMicros: Long = 5_000L,
     /** How long the gain takes to come back, 1,000 to 8,000,000 microseconds. */
     public val releaseMicros: Long = 50_000L,
+    /** True to lift the sound to full scale after the limit. */
     public val autoLevel: Boolean = true,
 ) : AudioStep {
     init {
@@ -1151,6 +1225,8 @@ public class Alimiter @Throws(IllegalArgumentException::class) public constructo
 /**
  * A piece of a filter chain as text, for a filter without a typed step. It goes into the chain unchanged, and
  * [FilterChain.requireAvailable] does not check it.
+ *
+ * @property fragment the text, such as `curves=vintage`. It can hold several filters with a comma between them
  */
 public data class Raw @Throws(IllegalArgumentException::class) public constructor(val fragment: String) : VideoStep, AudioStep {
     init {
@@ -1169,6 +1245,8 @@ public data class Raw @Throws(IllegalArgumentException::class) public constructo
  * A chain of [VideoStep]s goes to `FilterGraph.buildVideo` and to
  * [io.github.yuroyami.kiteffmpeg.TranscodeOptions.videoFilter], and one of [AudioStep]s to `buildAudio` and
  * [io.github.yuroyami.kiteffmpeg.TranscodeOptions.audioFilter]. The other one does not compile.
+ *
+ * @property steps the filters, in the order that a frame goes through them
  */
 public data class FilterChain<out S : FilterStep> @Throws(IllegalArgumentException::class) public constructor(val steps: List<S>) {
     init {

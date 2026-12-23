@@ -11,6 +11,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'scripts/check-docs.py'
+      - 'scripts/check-kdoc.py'
       - 'scripts/members-without-a-guide.txt'
       - 'mkdocs.yml'
       - '**/*.kt'
@@ -51,6 +52,10 @@ jobs:
       # Signatures, field lists and public members against the source, and what the pages may not say.
       - name: Compare the guides with the source
         run: python3 scripts/check-docs.py
+
+      # Every public declaration has KDoc, which says what the code does today.
+      - name: Check the KDoc
+        run: python3 scripts/check-kdoc.py
 
       - name: Build the docs site
         run: mkdocs build --strict --site-dir site

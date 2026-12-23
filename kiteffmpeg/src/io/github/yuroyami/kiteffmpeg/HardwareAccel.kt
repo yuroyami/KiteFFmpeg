@@ -33,6 +33,8 @@ import kotlin.jvm.JvmInline
  * that carries it can still refuse a particular stream at decode time; that refusal arrives as
  * software frames, visible per frame through [FrameInfo.isHardware], which is what a player's
  * fallback logic reads.
+ *
+ * @property name the device type of FFmpeg, such as `videotoolbox`
  */
 @JvmInline
 public value class HardwareAccel(public val name: String) {

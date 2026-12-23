@@ -173,24 +173,40 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
         return value()
     }
 
+    /** The unit of [pts], [dts] and [duration], in seconds. */
     public val timeBase: Rational get() = open { capturedTimeBase }
+    /** The [StreamInfo.index] of the stream that the packet belongs to. */
     public val streamIndex: Int get() = open { capturedStreamIndex }
+    /** When the content shows, in [timeBase] units, or [FrameInfo.NOPTS] when the packet has no time. */
     public val pts: Long get() = open { capturedPts }
+    /** When the packet has to be decoded, in [timeBase] units, or [FrameInfo.NOPTS] when the packet has no time. */
     public val dts: Long get() = open { capturedDts }
+    /** How long the content lasts, in [timeBase] units. 0 means unknown. */
     public val duration: Long get() = open { capturedDuration }
+    /** True when a decoder can start at this packet. */
     public val isKeyframe: Boolean get() = open { capturedKeyframe }
 
     /** True when the reader says that part of this packet is missing. See [Packet.isDamaged]. */
     public val isDamaged: Boolean get() = open { capturedDamaged }
+    /** The size of the compressed payload in bytes. */
     public val sizeBytes: Int get() = open { capturedSize }
+    /** Where the packet lies in the container, in bytes, or -1 when unknown. */
     public val bytePosition: Long get() = open { capturedPosition }
+    /** False when [pts] is [FrameInfo.NOPTS]. */
     public val hasPts: Boolean get() = open { capturedHasPts }
+    /** [pts] in microseconds on the stream's own timeline, or null when absent. */
     public val ptsMicros: Long? get() = open { capturedPtsMicros }
+    /** [dts] in microseconds on the stream's own timeline, or null when absent. */
     public val dtsMicros: Long? get() = open { capturedDtsMicros }
+    /** [duration] in microseconds, or null when the container gave none or one that is not positive. */
     public val durationMicros: Long? get() = open { capturedDurationMicros }
+    /** All tags of the container, on the first packet after they changed, and null on every other. See [Packet.newContainerTags]. */
     public val newContainerTags: Map<String, String>? get() = open { capturedContainerTags }
+    /** All tags of the stream, on its first packet after they changed, and null on every other. See [Packet.newStreamTags]. */
     public val newStreamTags: Map<String, String>? get() = open { capturedStreamTags }
+    /** Every stream, on the first packet after the container added one, and null on every other. See [Packet.newStreams]. */
     public val newStreams: List<StreamInfo>? get() = open { capturedStreams }
+    /** Every programme, on the first packet after one changed, and null on every other. See [Packet.newPrograms]. */
     public val newPrograms: List<Program>? get() = open { capturedPrograms }
 
     /** A second reference to the same data, which the caller owns and closes. */

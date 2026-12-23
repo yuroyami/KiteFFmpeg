@@ -40,8 +40,11 @@ public fun interface FFmpegLogSink {
  * newline, as an [FFmpegLogSink] receives it.
  */
 public data class FFmpegLogLine(
+    /** How serious the line is. */
     val level: FFmpegLogLevel,
+    /** What logged, or an empty string. */
     val component: String,
+    /** The line without its trailing newline. */
     val message: String,
 ) {
     /** `[component] message`, or the message alone when no component is named. */

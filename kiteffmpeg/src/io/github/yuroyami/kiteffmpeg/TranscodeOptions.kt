@@ -79,7 +79,7 @@ public class TranscodeOptions(
      */
     public val subtitleCodec: CodecId? = null,
     /**
-     * The trim start, a position in the input relative to the start of the content (see
+     * The trim start in microseconds, a position in the input relative to the start of the content (see
      * [MediaSource.startTimeMicros]). Re-encoded video keeps the frames that start at or after it, and
      * re-encoded audio keeps the samples from it on. Copied streams keep whole packets: copied video from the
      * keyframe at or before it, without the pictures that show before that keyframe, and copied audio and
@@ -87,7 +87,7 @@ public class TranscodeOptions(
      */
     public val startMicros: Long = 0L,
     /**
-     * The trim end, a position in the input on the same scale. Re-encoded streams exclude it: video keeps the
+     * The trim end in microseconds, a position in the input on the same scale. Re-encoded streams exclude it: video keeps the
      * frames that start before it, and audio is cut to the sample, the way FFmpeg's `atrim` filter cuts it, so
      * a window from 1 s to 2 s holds exactly one second. Copied streams drop the packets whose decode time is
      * at or after it. Each stream ends at its own end, and the read stops once all of them have. The trim selects decoded input before any

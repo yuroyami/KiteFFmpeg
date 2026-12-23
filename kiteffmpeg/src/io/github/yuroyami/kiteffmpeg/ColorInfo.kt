@@ -20,11 +20,15 @@ import kotlin.jvm.JvmInline
  * that these types have no name for is kept as it is, so an output can carry it too.
  */
 public class ColorInfo(
+    /** How the luma and chroma of the picture turn into red, green and blue. */
     public val matrix: ColorMatrix = ColorMatrix.Unspecified,
+    /** Which red, green, blue and white the numbers mean. */
     public val primaries: ColorPrimaries = ColorPrimaries.Unspecified,
+    /** How a number turns into light. [isHdr] reads it. */
     public val transfer: ColorTransfer = ColorTransfer.Unspecified,
     /** True for 0 to 255. False for the 16 to 235 studio range, or when no range was declared. */
     public val fullRange: Boolean = false,
+    /** Where the chroma samples sit, which matters when chroma has fewer samples than luma. */
     public val chromaLocation: ChromaLocation = ChromaLocation.Unspecified,
     /** Distinguishes an explicitly declared studio range from an absent range declaration. */
     public val rangeSpecified: Boolean = false,
@@ -78,6 +82,7 @@ public class ColorInfo(
             chromaLocation == ChromaLocation.Unspecified &&
             !rangeSpecified
 
+    /** [Unspecified] is a picture that states nothing about its colour. */
     public companion object {
         public val Unspecified: ColorInfo = ColorInfo()
 
@@ -174,7 +179,11 @@ public class ColorInfo(
     ): ColorInfo = ColorInfo(matrix, primaries, transfer, fullRange, chromaLocation, rangeSpecified, matrixSpecified, primariesSpecified, transferSpecified, alphaMode)
 }
 
-/** How the alpha plane of a picture relates to its colours. Values match FFmpeg's `AVAlphaMode`. */
+/**
+ * How the alpha plane of a picture relates to its colours. Values match FFmpeg's `AVAlphaMode`.
+ *
+ * @property avValue the number of FFmpeg
+ */
 public enum class AlphaMode(public val avValue: Int) {
     /** The file says nothing, or the picture has no alpha. */
     Unspecified(0),
@@ -184,7 +193,9 @@ public enum class AlphaMode(public val avValue: Int) {
     Straight(2),
     ;
 
+    /** Reads the numbers of FFmpeg. */
     public companion object {
+        /** The mode with FFmpeg's number [value], or [Unspecified] for one without a name here. */
         public fun fromAv(value: Int): AlphaMode = entries.firstOrNull { it.avValue == value } ?: Unspecified
     }
 }
@@ -192,6 +203,8 @@ public enum class AlphaMode(public val avValue: Int) {
 /**
  * The YCbCr to RGB matrix. A value is FFmpeg's `AVColorSpace`, which has the numbers of ITU-T H.273. FFmpeg and
  * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ *
+ * @property avValue the number of FFmpeg, which is the one of H.273 below 256
  */
 @JvmInline
 public value class ColorMatrix(public val avValue: Int) {
@@ -216,6 +229,7 @@ public value class ColorMatrix(public val avValue: Int) {
         else -> "ColorMatrix($avValue)"
     }
 
+    /** The matrices that H.273 names. `Unspecified` means that the file does not say. */
     public companion object {
         public val Rgb: ColorMatrix = ColorMatrix(0)
         public val Bt709: ColorMatrix = ColorMatrix(1)
@@ -244,6 +258,7 @@ public value class ColorMatrix(public val avValue: Int) {
         /** The lossless YCgCo-R with one extra bit of depth, for screen content. */
         public val YCgCoRo: ColorMatrix = ColorMatrix(17)
 
+        /** `ColorMatrix(value)`. */
         @Deprecated("The constructor takes the number.", ReplaceWith("ColorMatrix(value)", "io.github.yuroyami.kiteffmpeg.ColorMatrix"))
         public fun fromAv(value: Int): ColorMatrix = ColorMatrix(value)
     }
@@ -252,6 +267,8 @@ public value class ColorMatrix(public val avValue: Int) {
 /**
  * The colour primaries. A value is FFmpeg's `AVColorPrimaries`, which has the numbers of ITU-T H.273. FFmpeg and
  * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ *
+ * @property avValue the number of FFmpeg, which is the one of H.273 below 256
  */
 @JvmInline
 public value class ColorPrimaries(public val avValue: Int) {
@@ -272,6 +289,7 @@ public value class ColorPrimaries(public val avValue: Int) {
         else -> "ColorPrimaries($avValue)"
     }
 
+    /** The primaries that H.273 names. `Unspecified` means that the file does not say. */
     public companion object {
         public val Bt709: ColorPrimaries = ColorPrimaries(1)
         public val Unspecified: ColorPrimaries = ColorPrimaries(2)
@@ -289,6 +307,7 @@ public value class ColorPrimaries(public val avValue: Int) {
         /** Panasonic V-Gamut. FFmpeg's own number, which no file format carries. */
         public val VGamut: ColorPrimaries = ColorPrimaries(256)
 
+        /** `ColorPrimaries(value)`. */
         @Deprecated("The constructor takes the number.", ReplaceWith("ColorPrimaries(value)", "io.github.yuroyami.kiteffmpeg.ColorPrimaries"))
         public fun fromAv(value: Int): ColorPrimaries = ColorPrimaries(value)
     }
@@ -297,6 +316,8 @@ public value class ColorPrimaries(public val avValue: Int) {
 /**
  * The transfer function, meaning the gamma curve. A value is FFmpeg's `AVColorTransferCharacteristic`, which has the numbers of ITU-T H.273. FFmpeg and
  * H.273 add numbers over time, so a file can carry one without a name here, and [avValue] tells it.
+ *
+ * @property avValue the number of FFmpeg, which is the one of H.273 below 256
  */
 @JvmInline
 public value class ColorTransfer(public val avValue: Int) {
@@ -322,6 +343,7 @@ public value class ColorTransfer(public val avValue: Int) {
         else -> "ColorTransfer($avValue)"
     }
 
+    /** The transfer functions that H.273 names. `Unspecified` means that the file does not say. */
     public companion object {
         public val Bt709: ColorTransfer = ColorTransfer(1)
         public val Unspecified: ColorTransfer = ColorTransfer(2)
@@ -345,25 +367,37 @@ public value class ColorTransfer(public val avValue: Int) {
         /** Panasonic V-Log. FFmpeg's own number, which no file format carries. */
         public val VLog: ColorTransfer = ColorTransfer(256)
 
+        /** `ColorTransfer(value)`. */
         @Deprecated("The constructor takes the number.", ReplaceWith("ColorTransfer(value)", "io.github.yuroyami.kiteffmpeg.ColorTransfer"))
         public fun fromAv(value: Int): ColorTransfer = ColorTransfer(value)
     }
 }
 
-/** Where a chroma sample sits relative to its luma samples. Values match FFmpeg's `AVChromaLocation`. */
+/**
+ * Where a chroma sample sits relative to its luma samples. Values match FFmpeg's `AVChromaLocation`.
+ *
+ * @property avValue the number of FFmpeg
+ */
 public enum class ChromaLocation(public val avValue: Int) {
+    /** The file does not say. Most decoders and players then take [Left]. */
     Unspecified(0),
     /** MPEG-2 and H.264 default. */
     Left(1),
     /** JPEG and MPEG-1 default. */
     Center(2),
+    /** On the top left luma sample, which is what BT.2020 content in 4:2:0 uses. */
     TopLeft(3),
+    /** Between the two upper luma samples. */
     Top(4),
+    /** On the bottom left luma sample. */
     BottomLeft(5),
+    /** Between the two lower luma samples. */
     Bottom(6),
     ;
 
+    /** Reads the numbers of FFmpeg. */
     public companion object {
+        /** The place with FFmpeg's number [value], or [Unspecified] for one without a name here. */
         public fun fromAv(value: Int): ChromaLocation = entries.firstOrNull { it.avValue == value } ?: Unspecified
     }
 }
@@ -380,9 +414,13 @@ public enum class ChromaLocation(public val avValue: Int) {
  * without its dialogue.
  */
 public class Disposition(
+    /** The one to play when the viewer picked nothing. A file can mark several streams, or none. */
     public val default: Boolean = false,
+    /** Subtitles to show even when subtitles are off, such as the translation of one foreign line. */
     public val forced: Boolean = false,
+    /** For viewers who cannot hear well: subtitles that also name the sounds, or sound with clearer speech. */
     public val hearingImpaired: Boolean = false,
+    /** For viewers who cannot see well, as audio description is. See [descriptions]. */
     public val visualImpaired: Boolean = false,
     /**
      * Pictures stored beside the programme, not video, and never the synchronisation master. Cover
@@ -447,6 +485,7 @@ public class Disposition(
         comment: Boolean = false,
     ) : this(default, forced, hearingImpaired, visualImpaired, attachedPicture, descriptions, comment, original = false)
 
+    /** [None] is a stream with no mark at all. */
     public companion object {
         public val None: Disposition = Disposition()
     }

@@ -13,9 +13,13 @@ package io.github.yuroyami.kiteffmpeg
  * before a frame arrives, and it is not here.
  */
 public data class VideoCrop(
+    /** Rows to leave out at the top. */
     val top: Int,
+    /** Rows to leave out at the bottom. */
     val bottom: Int,
+    /** Columns to leave out at the left. */
     val left: Int,
+    /** Columns to leave out at the right. */
     val right: Int,
 )
 

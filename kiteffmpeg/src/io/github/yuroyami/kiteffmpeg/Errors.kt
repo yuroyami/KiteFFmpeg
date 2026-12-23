@@ -27,6 +27,9 @@ package io.github.yuroyami.kiteffmpeg
  * library makes before it calls FFmpeg has 0 there in any class, and [ReadCancelled] has a number of the library.
  * A code without a class of its own arrives as an [AvError]. New classes come in minor releases, so a `when` over the
  * classes needs an `else`.
+ *
+ * @property code the raw `AVERROR_*` value of FFmpeg, or 0 when the library refused the call itself
+ * @property message what failed, with FFmpeg's text for [code] where it has one
  */
 public sealed class FFmpegError(public val code: Int, public val message: String) {
 
@@ -220,6 +223,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
      * [FFmpegIdentity.status] instead.
      */
     public class IncompatibleFFmpegRuntime(
+        /** What was compiled against, what runs, and the verdict. */
         public val identity: FFmpegIdentity,
     ) : FFmpegError(0, identity.describe())
 
@@ -404,6 +408,7 @@ public class FFmpegException : RuntimeException {
     /** The semantic category of the failure. */
     public val error: FFmpegError get() = current
 
+    /** An exception for [error], with its message. */
     public constructor(error: FFmpegError) : super(error.message) {
         this.current = error
     }

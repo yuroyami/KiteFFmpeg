@@ -2,8 +2,11 @@ package io.github.yuroyami.kiteffmpeg
 
 /** A sample rate, a channel count and a sample format: the shape of one audio stream. */
 public class AudioSpec(
+    /** Samples a second, for each channel. */
     public val sampleRate: Int,
+    /** How many channels. */
     public val channels: Int,
+    /** How one sample is stored. */
     public val sampleFormat: SampleFormat,
     /**
      * Which speaker each channel belongs to, as an FFmpeg channel mask. Null means FFmpeg's default

@@ -13,11 +13,20 @@ import kotlinx.coroutines.isActive
 
 /** Per-input description for [FilterGraph.buildVideoMulti]. */
 public class VideoInput(
+    /** The width of the frames in pixels. */
     public val width: Int,
+    /** The height of the frames in pixels. */
     public val height: Int,
+    /** The pixel format of the frames. */
     public val pixelFormat: PixelFormat,
+    /** The unit that the timestamps of the frames count in. */
     public val timeBase: Rational,
+    /**
+     * Pictures a second, as a statement for the filters that ask for it, and for the rate that comes out. It moves no frame:
+     * the timestamps alone say when a picture shows.
+     */
     public val frameRate: Rational,
+    /** The width of one pixel over its height. 1:1 is a square. */
     public val sampleAspectRatio: Rational = Rational(1, 1),
     /**
      * The colour the frames of this input carry (#281), read as the `inputColor` parameter of
@@ -115,9 +124,13 @@ public class VideoInput(
 
 /** Per-input description for [FilterGraph.buildAudioMulti]. */
 public class AudioInput(
+    /** Samples a second, for each channel. */
     public val sampleRate: Int,
+    /** The sample format of the frames. */
     public val sampleFormat: SampleFormat,
+    /** How many channels the frames have. */
     public val channels: Int,
+    /** The unit that the timestamps of the frames count in, for most sound 1 over [sampleRate]. */
     public val timeBase: Rational,
     /**
      * Which speaker each channel belongs to, as an FFmpeg channel mask, such as a decoded frame's
@@ -214,6 +227,8 @@ public sealed interface FeedResult {
      * The graph cannot produce more until input [index] gets a frame or a flush: a filter with
      * several inputs, such as `overlay` or `amix`, waits for every one of them. A frame the graph
      * could not take yet stays with it and goes in first on the next call for its input.
+     *
+     * @property index the input that comes next, counted from 0
      */
     public data class NeedsInput(val index: Int, override val produced: Int) : FeedResult
 }

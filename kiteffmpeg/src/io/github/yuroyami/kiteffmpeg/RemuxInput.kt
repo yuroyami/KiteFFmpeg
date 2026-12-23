@@ -13,7 +13,7 @@ public class RemuxInput(
      */
     public val streamIndices: List<Int>? = null,
     /**
-     * Where the cut starts, relative to the start of the content (see [MediaSource.startTimeMicros]). An input
+     * Where the cut starts, in microseconds, relative to the start of the content (see [MediaSource.startTimeMicros]). An input
      * with a picture starts at the last keyframe at or before it.
      */
     public val startMicros: Long = 0L,

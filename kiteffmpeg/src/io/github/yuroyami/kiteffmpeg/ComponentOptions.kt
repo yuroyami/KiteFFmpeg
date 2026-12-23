@@ -95,9 +95,12 @@ public class FFmpegOptionConstant internal constructor(
  * The kind of value an [FFmpegOption] holds, named as FFmpeg's help output names it (`int`,
  * `string`, `duration`, ...). A type that a later FFmpeg adds and KiteFFmpeg does not know yet is
  * `unknown`.
+ *
+ * @property name the name in the help of FFmpeg, such as `int`
  */
 @JvmInline
 public value class FFmpegOptionType(public val name: String) {
+    /** The types that FFmpeg has. [Unknown] is a type that this version of the library does not know. */
     public companion object {
         public val Flags: FFmpegOptionType = FFmpegOptionType("flags")
         public val Int: FFmpegOptionType = FFmpegOptionType("int")

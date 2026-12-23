@@ -19,6 +19,7 @@ package io.github.yuroyami.kiteffmpeg
 public data class StreamDivergence(
     /** The stream, by its index in the container. */
     val streamIndex: Int,
+    /** What the two disagree about. */
     val field: DivergentField,
     /** What the container said, formatted for reading. */
     val declared: String,

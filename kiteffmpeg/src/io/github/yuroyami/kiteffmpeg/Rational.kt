@@ -5,10 +5,15 @@ package io.github.yuroyami.kiteffmpeg
  * Float conversion is lossy; do all arithmetic on the rational form when possible.
  *
  * Always stored normalized: reduced by gcd, denominator positive. `Rational(2, 4) == Rational(1, 2)`.
+ *
+ * @property num the numerator, which carries the sign
+ * @property den the denominator, which is always positive
  */
 public class Rational private constructor(public val num: Int, public val den: Int) : Comparable<Rational> {
 
+    /** The nearest floating-point number. It is never infinite and never NaN, because [den] is not 0. */
     public val asDouble: Double get() = num.toDouble() / den.toDouble()
+    /** [asDouble] with less precision. */
     public val asFloat: Float   get() = asDouble.toFloat()
 
     /**
@@ -22,20 +27,24 @@ public class Rational private constructor(public val num: Int, public val den: I
             return invoke(den, num)
         }
 
+    /** The exact product. Throws [ArithmeticException] when it does not fit two 32-bit numbers. */
     @Throws(ArithmeticException::class)
     public operator fun times(other: Rational): Rational =
         of(num.toLong() * other.num, den.toLong() * other.den)
 
+    /** The exact quotient. Throws [ArithmeticException] when it does not fit, and [IllegalArgumentException] for a division by 0. */
     @Throws(IllegalArgumentException::class, ArithmeticException::class)
     public operator fun div(other: Rational): Rational {
         require(other.num != 0) { "Division by Rational.Zero" }
         return of(num.toLong() * other.den, den.toLong() * other.num)
     }
 
+    /** The exact sum. Throws [ArithmeticException] when it does not fit two 32-bit numbers. */
     @Throws(ArithmeticException::class)
     public operator fun plus(other: Rational): Rational =
         of(num.toLong() * other.den + other.num.toLong() * den, den.toLong() * other.den)
 
+    /** The exact difference. Throws [ArithmeticException] when it does not fit two 32-bit numbers. */
     @Throws(ArithmeticException::class)
     public operator fun minus(other: Rational): Rational =
         of(num.toLong() * other.den - other.num.toLong() * den, den.toLong() * other.den)
@@ -102,6 +111,7 @@ public class Rational private constructor(public val num: Int, public val den: I
 
     override fun toString(): String = if (den == 1) "$num" else "$num/$den"
 
+    /** Common time bases and frame rates. The rates of NTSC are exact here: [Fps2997] is 30000/1001. */
     public companion object {
         /**
          * Build a normalized rational. All math happens in Long, so `Int.MIN_VALUE`

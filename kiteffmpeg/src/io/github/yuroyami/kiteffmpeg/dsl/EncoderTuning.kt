@@ -108,7 +108,9 @@ public class VideoEncoderTuning @Throws(IllegalArgumentException::class) public 
 
 /** Typed audio encoder settings, which [applyTo] folds into an [AudioEncoderSpec]. */
 public class AudioEncoderTuning @Throws(IllegalArgumentException::class) public constructor(
+    /** The profile by the encoder's own name, such as `aac_low`, or null for the encoder's choice. */
     public val profile: String? = null,
+    /** Bits a second for all channels together, or null to keep the bit rate of the spec. */
     public val bitrateBps: Long? = null,
 ) {
     init {
@@ -180,6 +182,8 @@ public sealed interface RateControl {
      * x265, NVENC, AMF and VA-API count to 51 for H.264 and HEVC, the VP9 and AV1 encoders to 63, and
      * FFmpeg's `mpeg4` and `mjpeg` from 1 to 31. VideoToolbox, MediaCodec and Media Foundation count a
      * percentage, on which 0 is 100 and 63 is 1.
+     *
+     * @property crf the quality on the scale of the encoder
      */
     public data class ConstantQuality @Throws(IllegalArgumentException::class) public constructor(val crf: Int) : RateControl {
         init {
@@ -187,7 +191,11 @@ public sealed interface RateControl {
         }
     }
 
-    /** The spec's plain bitrate field, made explicit. */
+    /**
+     * The spec's plain bitrate field, made explicit.
+     *
+     * @property bitrateBps bits a second
+     */
     public data class AverageBitrate @Throws(IllegalArgumentException::class) public constructor(val bitrateBps: Long) : RateControl {
         init {
             require(bitrateBps > 0) { "bitrateBps must be positive, got $bitrateBps" }
@@ -198,6 +206,8 @@ public sealed interface RateControl {
      * Holds the rate at every moment, for a channel that carries no more and no less. Each encoder has its
      * own switch for it. x264, x265, NVENC, AMF and FFmpeg's `mpeg4` also fill up a quiet scene. The others may
      * stay below the rate there. VideoToolbox needs macOS 13, and refuses to open where it cannot.
+     *
+     * @property bitrateBps bits a second
      */
     public data class ConstantBitrate @Throws(IllegalArgumentException::class) public constructor(val bitrateBps: Long) : RateControl {
         init {

@@ -19,6 +19,7 @@ public expect class Packet : AutoCloseable {
     /** The stream's time base, used by the raw timestamp properties below. */
     public val timeBase: Rational
 
+    /** The [StreamInfo.index] of the stream that the packet belongs to. */
     public val streamIndex: Int
 
     /** Presentation timestamp in [timeBase] units, or [FrameInfo.NOPTS] when absent. */
@@ -30,6 +31,7 @@ public expect class Packet : AutoCloseable {
     /** Duration in [timeBase] units. Zero means unknown. */
     public val duration: Long
 
+    /** True when a decoder can start at this packet. */
     public val isKeyframe: Boolean
 
     /**
@@ -38,11 +40,13 @@ public expect class Packet : AutoCloseable {
      * it. [CorruptData] says what a decode does with it.
      */
     public val isDamaged: Boolean
+    /** The size of the compressed payload in bytes. */
     public val sizeBytes: Int
 
     /** Byte offset in the container, or -1 when unknown. */
     public val bytePosition: Long
 
+    /** False when [pts] is [FrameInfo.NOPTS]. */
     public val hasPts: Boolean
 
     /** [pts] converted to microseconds on the stream's own timeline, or null when absent. */
@@ -198,6 +202,8 @@ public expect class Packet : AutoCloseable {
  * (#260). A value is the number of one of FFmpeg's `AV_PKT_DATA_*` types, so a type without a name here can be
  * read too. The bytes are FFmpeg's own. For many types they are a C structure and not a format of
  * a file, and a later FFmpeg can lay it out in another way or give the type another number.
+ *
+ * @property avValue the number of FFmpeg
  */
 @JvmInline
 public value class PacketSideDataType(public val avValue: Int) {
@@ -417,6 +423,7 @@ internal fun canonicalPacketSelection(
  */
 @KiteFFmpegLowLevelApi
 public expect class StreamDecoder : AutoCloseable {
+    /** The stream that this decoder was opened for. */
     public val stream: StreamInfo
 
     /** True after the decoder reports EOF, until [flush]. */

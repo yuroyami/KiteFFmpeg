@@ -114,17 +114,29 @@ public class AsyncMediaInfo internal constructor(
     /** The stream that [MediaProbe.primaryAudio] of [probe] names. */
     public val primaryAudio: StreamInfo?,
 ) {
+    /** Every stream of the container, in its order. A [StreamInfo.index] is a place in this list. */
     public val streams: List<StreamInfo> get() = probe.streams
+    /** How long the media is, in microseconds, or null when the container does not say, as a live one does not. */
     public val durationMicros: Long? get() = probe.durationMicros
+    /** Where [durationMicros] came from, or null without one. [DurationOrigin.Bitrate] marks a guess. */
     public val durationOrigin: DurationOrigin? get() = probe.durationOrigin
+    /** The demuxer that reads it, for example `mov,mp4,m4a,3gp,3g2,mj2`. */
     public val formatName: String get() = probe.formatName
+    /** The tags of the container, such as `title`. */
     public val metadata: Map<String, String> get() = probe.metadata
+    /** The chapters, or an empty list. */
     public val chapters: List<Chapter> get() = probe.chapters
+    /** What a Matroska file says about its segment and editions, or null for every other container. */
     public val matroska: MatroskaSegment? get() = probe.matroska
+    /** The programmes of a broadcast, each a set of [streams]. Empty for most containers. */
     public val programs: List<Program> get() = probe.programs
+    /** The option keys that no part of FFmpeg took at the open, such as a misspelled one. */
     public val unusedOpenOptions: List<String> get() = probe.unusedOpenOptions
+    /** What the container claims in bits per second, or null when it claims nothing. */
     public val bitrateBps: Long? get() = probe.bitrateBps
+    /** The first timestamp of the media in microseconds. Rarely 0 for a transport stream. */
     public val startTimeMicros: Long get() = probe.startTimeMicros
+    /** Whether a seek can work at all. */
     public val isSeekable: Boolean get() = probe.isSeekable
 
     override fun equals(other: Any?): Boolean = this === other || other is AsyncMediaInfo && probe == other.probe

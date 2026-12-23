@@ -6,15 +6,19 @@ import kotlin.jvm.JvmInline
 public enum class MediaType {
     Video, Audio, Subtitle, Data, Attachment, Unknown;
 
+    /** True for [Video] and [Audio], the two kinds with frames. */
     public val isAv: Boolean get() = this == Video || this == Audio
 }
 
 /**
  * The pixel format of a video frame, named exactly as FFmpeg names it (`yuv420p`, `nv12`, …).
  * The platform bridge translates the name to an `AV_PIX_FMT_*` value.
+ *
+ * @property name the name of FFmpeg, such as `yuv420p`
  */
 @JvmInline
 public value class PixelFormat(public val name: String) {
+    /** The formats that apps meet most. Any other FFmpeg name works too: `PixelFormat("yuva420p")`. */
     public companion object {
         public val Yuv420p : PixelFormat = PixelFormat("yuv420p")
         public val Yuv422p : PixelFormat = PixelFormat("yuv422p")
@@ -40,6 +44,8 @@ public value class PixelFormat(public val name: String) {
  * Audio sample format. Planar variants store each channel in its own plane; packed variants
  * interleave channels. The decoders of AAC, MP3, Opus, Vorbis, AC-3 and E-AC-3 give `fltp`, and those of FLAC and
  * ALAC give integers. Ask [FrameInfo.sampleFormat] rather than expect one of them.
+ *
+ * @property name the name of FFmpeg, such as `fltp`
  */
 @JvmInline
 public value class SampleFormat(public val name: String) {
@@ -49,6 +55,10 @@ public value class SampleFormat(public val name: String) {
      */
     public val isPlanar: Boolean get() = name.endsWith("p")
 
+    /**
+     * Every sample format of FFmpeg. The number is the bits of one sample, [Flt] and [Dbl] are floats of 32 and 64 bits from
+     * -1 to 1, and a `p` at the end means planar. [None] stands for no sound.
+     */
     public companion object {
         public val U8   : SampleFormat = SampleFormat("u8");    public val U8p  : SampleFormat = SampleFormat("u8p")
         public val S16  : SampleFormat = SampleFormat("s16");   public val S16p : SampleFormat = SampleFormat("s16p")
@@ -65,9 +75,12 @@ public value class SampleFormat(public val name: String) {
  * whichever implementation wrote it or reads it. [EncoderId] and [DecoderId] name the
  * implementations, and [FFmpeg.codecOf], [FFmpeg.encodersFor] and [FFmpeg.decodersFor] map
  * between the two.
+ *
+ * @property name the name of FFmpeg, such as `h264`
  */
 @JvmInline
 public value class CodecId(public val name: String) {
+    /** The formats that apps meet most. Any other FFmpeg name works too: `CodecId("prores")`. */
     public companion object {
         public val H264   : CodecId = CodecId("h264");        public val Hevc   : CodecId = CodecId("hevc")
         public val Av1    : CodecId = CodecId("av1");         public val Vp9    : CodecId = CodecId("vp9")

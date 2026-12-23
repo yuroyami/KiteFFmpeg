@@ -46,21 +46,37 @@ public data class MasteringDisplay(
 
 /** Red, green and blue primaries and a white point, as CIE 1931 xy chromaticity coordinates. */
 public data class DisplayPrimaries(
+    /** The x coordinate of red. */
     val redX: Rational,
+    /** The y coordinate of red. */
     val redY: Rational,
+    /** The x coordinate of green. */
     val greenX: Rational,
+    /** The y coordinate of green. */
     val greenY: Rational,
+    /** The x coordinate of blue. */
     val blueX: Rational,
+    /** The y coordinate of blue. */
     val blueY: Rational,
+    /** The x coordinate of the white point. */
     val whiteX: Rational,
+    /** The y coordinate of the white point. */
     val whiteY: Rational,
 )
 
-/** A luminance range in candelas per square metre. */
+/**
+ * A luminance range in candelas per square metre.
+ *
+ * @property min the darkest level
+ * @property max the brightest level
+ */
 public data class LuminanceRange(val min: Rational, val max: Rational)
 
 /**
  * Content light level, as CTA-861.3 describes it: [maxCll] is the brightest single pixel and
  * [maxFall] the brightest frame average, both in candelas per square metre.
+ *
+ * @property maxCll the brightest pixel of the whole video. 0 means that nobody measured it
+ * @property maxFall the brightest picture of the whole video, by the average of its pixels. 0 means that nobody measured it
  */
 public data class ContentLightLevel(val maxCll: Int, val maxFall: Int)

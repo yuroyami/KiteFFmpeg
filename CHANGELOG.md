@@ -174,6 +174,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Every public declaration has KDoc now, so an IDE shows the unit of a value, what null means and whether the end of
+  a range counts (#525). KDoc that was no longer true is corrected (#404): a cut ends each stream at its own end, most
+  decoders of sound give `fltp`, and VideoToolbox decodes AV1 too, and VP9 on macOS.
 - **Breaking:** the lists that FFmpeg keeps extending no longer lose a value that has no name here (#527). Compile
   against this version again.
   - `ColorMatrix`, `ColorPrimaries`, `ColorTransfer` and `PacketSideDataType` are value classes over FFmpeg's own number,

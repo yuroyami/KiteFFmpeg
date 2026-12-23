@@ -29,7 +29,9 @@ public class MediaProbe(
     public val bitrateBps: Long?,
     /** Container-level tags, as the demuxer read them. */
     public val metadata: Map<String, String>,
+    /** The chapters, or an empty list. Their times include [startTimeMicros]. */
     public val chapters: List<Chapter>,
+    /** Every stream, in the order of the container. A [StreamInfo.index] is a place in this list. */
     public val streams: List<StreamInfo>,
     /** The programmes, each a set of [streams] that play together. Empty for most containers; see [Program]. */
     public val programs: List<Program> = emptyList(),

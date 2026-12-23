@@ -92,7 +92,11 @@ public sealed class Stereo3DType {
     /** Two views, packed in a way the container does not say. */
     public data object Unspecified : Stereo3DType()
 
-    /** A packing that has no name here, as FFmpeg's number in [avValue]. */
+    /**
+     * A packing that has no name here, as FFmpeg's number in [avValue].
+     *
+     * @property avValue the value of `AVStereo3DType`
+     */
     public data class Other(val avValue: Int) : Stereo3DType()
 }
 
@@ -110,7 +114,11 @@ public sealed class Stereo3DView {
     /** The container does not say. */
     public data object Unspecified : Stereo3DView()
 
-    /** A view that has no name here, as FFmpeg's number in [avValue]. */
+    /**
+     * A view that has no name here, as FFmpeg's number in [avValue].
+     *
+     * @property avValue the value of `AVStereo3DView`
+     */
     public data class Other(val avValue: Int) : Stereo3DView()
 }
 

@@ -23,6 +23,7 @@ public class Subtitle(
      * authored for. 0 when the stream does not say, and then the video's own size is meant.
      */
     public val canvasWidth: Int,
+    /** The height of that canvas. 0 when the stream does not say. */
     public val canvasHeight: Int,
     /** The images, in canvas pixels. */
     public val images: List<SubtitleImage>,
@@ -77,9 +78,13 @@ public class Subtitle(
 
 /** One positioned image of a [Subtitle], in canvas pixels. */
 public class SubtitleImage(
+    /** The left edge, counted from the left of the canvas. */
     public val x: Int,
+    /** The top edge, counted from the top of the canvas. */
     public val y: Int,
+    /** The width of the image in canvas pixels. */
     public val width: Int,
+    /** The height of the image in canvas pixels. */
     public val height: Int,
     /** Premultiplied RGBA, 4 bytes per pixel, rows top to bottom with no padding between them. */
     public val rgba: ByteArray,
@@ -128,6 +133,7 @@ internal fun FFmpegError.about(characterSet: String?): FFmpegError = when (code)
  */
 @KiteFFmpegLowLevelApi
 public expect class SubtitleDecoder : AutoCloseable {
+    /** The stream that this decoder was opened for. */
     public val stream: StreamInfo
 
     /**

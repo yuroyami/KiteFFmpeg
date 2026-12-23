@@ -10,9 +10,15 @@ import kotlin.jvm.JvmInline
  * Which encoders exist depends on how FFmpeg was built. The published artifacts are LGPL and
  * carry no libx264 or libx265; the software video encoder every build has is [Mpeg4]. The desktop
  * builds also encode VP9 with [LibVpxVp9].
+ *
+ * @property name the name of FFmpeg, such as `libx264`
  */
 @JvmInline
 public value class EncoderId(public val name: String) {
+    /**
+     * FFmpeg's own encoders, which every build with an encoder has, and the libraries and the hardware encoders of some
+     * builds. Any other name works too: `EncoderId("prores_ks")`.
+     */
     public companion object {
         public val Mpeg4: EncoderId = EncoderId("mpeg4")
         public val Mjpeg: EncoderId = EncoderId("mjpeg")
@@ -94,9 +100,12 @@ public value class EncoderId(public val name: String) {
 /**
  * One decoder, by its FFmpeg name (`libdav1d`, `h264_mediacodec`): an implementation that reads a
  * [CodecId]. [MediaSource.openDecoder] takes one to pick a decoder other than FFmpeg's default.
+ *
+ * @property name the name of FFmpeg, such as `libdav1d`
  */
 @JvmInline
 public value class DecoderId(public val name: String) {
+    /** Decoders beside FFmpeg's own ones. Any other name works too: `DecoderId("h264_cuvid")`. */
     public companion object {
         public val LibDav1d: DecoderId = DecoderId("libdav1d")
 

@@ -42,9 +42,13 @@ public sealed class SphericalProjection {
      * over 2^32, exactly.
      */
     public data class EquirectangularTile(
+        /** The share beyond the left edge. */
         val left: Double,
+        /** The share beyond the top edge. */
         val top: Double,
+        /** The share beyond the right edge. */
         val right: Double,
+        /** The share beyond the bottom edge. */
         val bottom: Double,
     ) : SphericalProjection()
 
@@ -53,6 +57,8 @@ public sealed class SphericalProjection {
      * and back in the bottom one, the only layout FFmpeg reads. The front, left, right and back
      * faces stand upright, the top of the up face is toward the front and the top of the down face
      * is toward the back. [padding] is the number of pixels of padding at the edges of each face.
+     *
+     * @property padding the pixels of padding at each edge of each face
      */
     public data class Cubemap(val padding: Long) : SphericalProjection()
 
@@ -68,7 +74,11 @@ public sealed class SphericalProjection {
     /** Apple's parametric immersive projection. */
     public data object ParametricImmersive : SphericalProjection()
 
-    /** A projection that has no name here, as FFmpeg's number in [avValue]. */
+    /**
+     * A projection that has no name here, as FFmpeg's number in [avValue].
+     *
+     * @property avValue the value of `AVSphericalProjection`
+     */
     public data class Other(val avValue: Int) : SphericalProjection()
 }
 

@@ -6,12 +6,16 @@ package io.github.yuroyami.kiteffmpeg
  * the relative timeline that seeks and trims accept.
  */
 public class Chapter(
+    /** The number that the container gives the chapter. It need not start at 0 or count up. */
     public val id: Long,
+    /** The first moment of the chapter, in microseconds. */
     public val startMicros: Long,
+    /** The moment that the chapter ends, in microseconds. It does not belong to the chapter: the next one can start there. */
     public val endMicros: Long,
     /** The chapter's own metadata dictionary. The title, when the container wrote one, is here. */
     public val metadata: Map<String, String> = emptyMap(),
 ) {
+    /** The `title` of [metadata], or null when the container wrote none. */
     public val title: String? get() = metadata["title"]
 
     override fun equals(other: Any?): Boolean {
@@ -51,9 +55,13 @@ public class Chapter(
 @Deprecated("MediaProbe holds the same facts and more.", ReplaceWith("MediaProbe", "io.github.yuroyami.kiteffmpeg.MediaProbe"))
 @Suppress("DEPRECATION")
 public class MediaInfo(
+    /** See [MediaProbe.durationMicros]. */
     public val durationMicros: Long?,
+    /** See [MediaProbe.formatName]. */
     public val formatName: String,
+    /** See [MediaProbe.metadata]. */
     public val metadata: Map<String, String>,
+    /** See [MediaProbe.chapters]. */
     public val chapters: List<Chapter>,
 ) {
     override fun equals(other: Any?): Boolean {

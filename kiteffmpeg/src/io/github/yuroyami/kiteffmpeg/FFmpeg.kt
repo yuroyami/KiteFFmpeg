@@ -307,17 +307,29 @@ public value class FFmpegComponent internal constructor(internal val code: Int) 
 @Deprecated("FFmpegIdentity.libraries holds the same numbers.", ReplaceWith("FFmpegIdentity", "io.github.yuroyami.kiteffmpeg.FFmpegIdentity"))
 @Suppress("DEPRECATION")
 public class Versions(
+    /** The version of libavutil that runs, such as `62.11.100`. */
     public val avutil:     String,
+    /** The version of libavcodec that runs, such as `62.11.100`. */
     public val avcodec:    String,
+    /** The version of libavformat that runs, such as `62.11.100`. */
     public val avformat:   String,
+    /** The version of libavfilter that runs, such as `62.11.100`. */
     public val avfilter:   String,
+    /** The version of libswscale that runs, such as `62.11.100`. */
     public val swscale:    String,
+    /** The version of libswresample that runs, such as `62.11.100`. */
     public val swresample: String,
+    /** The version of libavutil that KiteFFmpeg was compiled against. */
     public val avutilHeader:     String,
+    /** The version of libavcodec that KiteFFmpeg was compiled against. */
     public val avcodecHeader:    String,
+    /** The version of libavformat that KiteFFmpeg was compiled against. */
     public val avformatHeader:   String,
+    /** The version of libavfilter that KiteFFmpeg was compiled against. */
     public val avfilterHeader:   String,
+    /** The version of libswscale that KiteFFmpeg was compiled against. */
     public val swscaleHeader:    String,
+    /** The version of libswresample that KiteFFmpeg was compiled against. */
     public val swresampleHeader: String,
 ) {
     override fun equals(other: Any?): Boolean {
@@ -461,11 +473,17 @@ public class FFmpegIdentity(
 public class FFmpegLibraryIdentity(
     /** `libavutil`, `libavcodec` and so on. */
     public val name: String,
+    /** The major version of the headers that KiteFFmpeg was compiled against. */
     public val headerMajor: Int,
+    /** The minor version of those headers. */
     public val headerMinor: Int,
+    /** The micro version of those headers. */
     public val headerMicro: Int,
+    /** The major version of the library that runs. */
     public val runtimeMajor: Int,
+    /** The minor version of the library that runs. */
     public val runtimeMinor: Int,
+    /** The micro version of the library that runs. */
     public val runtimeMicro: Int,
     /** How the two columns compare. */
     public val compatibility: LibraryCompatibility,
@@ -504,6 +522,7 @@ public class FFmpegLibraryIdentity(
 
 /** How the headers that KiteFFmpeg was compiled against and the FFmpeg library that it runs on compare. */
 public enum class LibraryCompatibility(internal val text: String) {
+    /** The library that runs fits the headers. */
     Compatible("ok"),
 
     /** Another major version, where the fields of a struct can lie elsewhere. */

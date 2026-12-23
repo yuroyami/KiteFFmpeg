@@ -2,13 +2,24 @@ package io.github.yuroyami.kiteffmpeg
 
 /** Read-only snapshot of an input stream's metadata. */
 public class StreamInfo(
+    /** The place of the stream in the container, counted from 0. Every call that takes a stream by number takes this one. */
     public val index: Int,
+    /** What the stream holds. */
     public val type: MediaType,
+    /** The format of the compressed data. */
     public val codec: CodecId,
+    /** The unit of the timestamps of its packets and frames, in seconds. */
     public val timeBase: Rational,
+    /**
+     * How long the stream is, in microseconds, or null when the container does not say so for this stream. Matroska and
+     * live media often say it for the whole file alone, as [MediaProbe.durationMicros].
+     */
     public val durationMicros: Long?,
+    /** Bits a second, or null when neither the container nor the codec says so. */
     public val bitrateBps: Long?,
+    /** What only a picture stream has. Null for every other [type]. */
     public val video: VideoStreamInfo? = null,
+    /** What only a sound stream has. Null for every other [type]. */
     public val audio: AudioStreamInfo? = null,
     /**
      * Per-stream tags: `language` (`eng`, `jpn`, …), `title`, `handler_name`, … as the stream stated
@@ -355,6 +366,7 @@ public class VideoStreamInfo(
 public enum class FieldOrder {
     /** The container did not say. Not a synonym for [Progressive]. */
     Unknown,
+    /** Whole pictures, with nothing to deinterlace. */
     Progressive,
     /** Interlaced, top field shown first. */
     TopFirst,
@@ -382,13 +394,22 @@ public enum class FieldOrder {
  * file: WebM and MP4 can state it, and FFmpeg's readers of both skip it (#536).
  */
 public data class Vp9CodecInfo(
+    /** The profile, or null when the file does not state it. */
     val profile: Vp9Profile?,
+    /** The level, or null when the file does not state it. */
     val level: Vp9Level?,
+    /** The bits per sample, or null when the file does not state it. */
     val bitDepth: Vp9BitDepth?,
+    /** The size of the chroma planes, or null when the file does not state it. */
     val chromaSubsampling: Vp9ChromaSubsampling?,
 )
 
-/** A VP9 profile. [number] is its number in the VP9 bitstream specification. */
+/**
+ * A VP9 profile. [number] is its number in the VP9 bitstream specification.
+ *
+ * @property number 0 to 3. Profiles 0 and 1 have 8 bits, 2 and 3 have 10 or 12. Profiles 1 and 3 also have other chroma
+ *   planes than 4:2:0
+ */
 public enum class Vp9Profile(public val number: Int) {
     Profile0(0),
     Profile1(1),
@@ -403,7 +424,11 @@ public enum class Vp9Profile(public val number: Int) {
     }
 }
 
-/** VP9 level code as carried by FFmpeg (`10` means level 1.0, `41` means level 4.1, etc.). */
+/**
+ * VP9 level code as carried by FFmpeg (`10` means level 1.0, `41` means level 4.1, etc.).
+ *
+ * @property code ten times the level
+ */
 public enum class Vp9Level(public val code: Int) {
     Level1(10),
     Level1_1(11),
@@ -428,7 +453,11 @@ public enum class Vp9Level(public val code: Int) {
     }
 }
 
-/** Bits per sample in a VP9 stream. */
+/**
+ * Bits per sample in a VP9 stream.
+ *
+ * @property bits 8, 10 or 12
+ */
 public enum class Vp9BitDepth(public val bits: Int) {
     Eight(8),
     Ten(10),
@@ -442,14 +471,22 @@ public enum class Vp9BitDepth(public val bits: Int) {
     }
 }
 
-/** VP9 chroma plane resolution. Chroma siting remains in [ColorInfo.chromaLocation]. */
+/**
+ * VP9 chroma plane resolution. Chroma siting remains in [ColorInfo.chromaLocation].
+ *
+ * @property code the three digits of the usual notation, such as 420
+ */
 public enum class Vp9ChromaSubsampling(public val code: Int) {
     /** VP9 has no monochrome pictures, so no file gives this. */
     @Deprecated("VP9 has no monochrome pictures, so no file gives this.")
     Monochrome(400),
+    /** Half the width and half the height. */
     Yuv420(420),
+    /** Half the width. */
     Yuv422(422),
+    /** Half the height. */
     Yuv440(440),
+    /** The full size. */
     Yuv444(444),
     ;
 
@@ -596,22 +633,30 @@ internal fun replayGainOf(ints: IntArray): ReplayGain {
 
 /** Immutable per-frame metadata snapshot: no native handle, safe to hold forever. */
 public class FrameInfo(
+    /** The [StreamInfo.index] of the stream that the frame came from. */
     public val streamIndex: Int,
+    /** [MediaType.Video] or [MediaType.Audio]. */
     public val type: MediaType,
     /**
      * When the frame starts, in units of [timeBase], or [NOPTS] when it has no time. The value includes the
      * start time of the source, which a seek does not count: [positionMicros] gives the time for a seek.
      */
     public val pts: Long,
+    /** The unit of [pts] and [duration], in seconds. */
     public val timeBase: Rational,
     /** The width of the picture in pixels, without the columns that the bitstream crops. 0 for audio. */
     public val width: Int = 0,
     /** The height of the picture in pixels, without the rows that the bitstream crops. 0 for audio. */
     public val height: Int = 0,
+    /** How the pixels are stored. [PixelFormat.None] for audio. */
     public val pixelFormat: PixelFormat = PixelFormat.None,
+    /** Samples in each channel of this frame. 0 for video. */
     public val sampleCount: Int = 0,
+    /** Samples a second, for each channel. 0 for video. */
     public val sampleRate: Int = 0,
+    /** How many channels. 0 for video. */
     public val channelCount: Int = 0,
+    /** How one sample is stored. [SampleFormat.None] for video. */
     public val sampleFormat: SampleFormat = SampleFormat.None,
     /**
      * Which speaker each channel of this audio frame belongs to, as FFmpeg's native order mask.
@@ -647,7 +692,7 @@ public class FrameInfo(
     public val hdr: HdrMetadata? = null,
     /**
      * The column of the hardware surface at which the picture begins. A bitstream can crop its coded
-     * picture at the left, and a surface keeps those columns. Code that shows [Frame.hardwareSurface]
+     * picture at the left, and a surface keeps those columns. Code that shows `Frame.hardwareSurface`
      * shows [width] columns from this one. [Frame.downloadFromHardware] removes them. Always 0 for a
      * software frame.
      */

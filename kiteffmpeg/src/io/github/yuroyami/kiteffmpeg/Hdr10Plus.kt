@@ -71,15 +71,31 @@ public class Hdr10PlusWindow(
     ): Hdr10PlusWindow = Hdr10PlusWindow(bounds, maxScl, averageMaxRgb, percentiles, toneCurve)
 }
 
-/** The first and the last column and row of a part of the picture, in pixels. */
+/**
+ * The first and the last column and row of a part of the picture, in pixels.
+ *
+ * @property left the first column
+ * @property top the first row
+ * @property right the last column, which belongs to the part
+ * @property bottom the last row, which belongs to the part
+ */
 public data class Hdr10PlusBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-/** [percentage] percent of the pixels have no component above [value], which goes from 0 to 1. */
+/**
+ * [percentage] percent of the pixels have no component above [value], which goes from 0 to 1.
+ *
+ * @property percentage the share of the pixels, 0 to 100
+ * @property value the brightest component that they reach, 0 to 1, where 1 is 10,000 candelas per square metre
+ */
 public data class Hdr10PlusPercentile(val percentage: Int, val value: Double)
 
 /**
  * A curve that is a line up to the knee and a Bezier curve after it. The knee and the anchors go from 0 to 1,
  * where 1 is the brightest of the content across and of the target display upwards.
+ *
+ * @property kneeX where the line ends, in the brightness of the content
+ * @property kneeY the brightness of the display there
+ * @property anchors the control points of the Bezier curve between the knee and the top, from dark to bright
  */
 public data class Hdr10PlusToneCurve(val kneeX: Double, val kneeY: Double, val anchors: List<Double>)
 
