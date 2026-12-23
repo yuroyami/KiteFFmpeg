@@ -460,7 +460,6 @@ abstract class DecodeContract : BackendContract() {
         assertTrue("nosuch" in sound.message, sound.message)
     }
 
-    /** The message names the codec of the stream, not the number of its id (#466). */
     /** An empty array is the shortest one, and native threw another type for it (#482). */
     @Test
     fun aFrameOfTooFewBytesIsRefusedAsAnArgument() = contract {
@@ -478,6 +477,7 @@ abstract class DecodeContract : BackendContract() {
         assertFailsWith<IllegalArgumentException> { Frame.ofAudio(ByteArray(4), 0, 48_000, 1, SampleFormat.S16) }
     }
 
+    /** The message names the codec of the stream, not the number of its id (#466). */
     @Test
     fun aDecoderOfAnotherCodecIsRefusedAsAnArgument() = contract {
         open().use { source ->
