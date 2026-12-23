@@ -159,8 +159,8 @@ public class VideoStreamInfo(
      * Whether the stream is interlaced, and which field a deinterlacer must show first.
      *
      * [FieldOrder.Unknown] on most files, because most containers do not say. That is not the same
-     * as progressive and must not be treated as it: a caller deciding whether to deinterlace has
-     * to choose what an unknown answer means for it.
+     * as progressive and must not be treated as it. DV and MPEG-4 always leave it unknown. The first
+     * decoded frame then answers, with [FrameInfo.fieldOrder].
      */
     public val fieldOrder: FieldOrder = FieldOrder.Unknown,
     /**
@@ -556,6 +556,12 @@ public class FrameInfo(
      * Not every decoder says it. HEVC and VP8 report nothing for wrong bytes inside a picture.
      */
     public val isDamaged: Boolean = false,
+    /**
+     * Whether this picture is interlaced, and which of its fields was filmed first (#513). A decoder tells it for each
+     * frame, also when [VideoStreamInfo.fieldOrder] is unknown, and a video can mix both kinds of frames. For
+     * a video frame it is never [FieldOrder.Unknown], which is the answer for audio.
+     */
+    public val fieldOrder: FieldOrder = FieldOrder.Unknown,
 ) {
     /** The constructor before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the constructor with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
@@ -616,7 +622,8 @@ public class FrameInfo(
             cropLeft == other.cropLeft &&
             cropTop == other.cropTop &&
             channelLayout == other.channelLayout &&
-            isDamaged == other.isDamaged
+            isDamaged == other.isDamaged &&
+            fieldOrder == other.fieldOrder
     }
 
     override fun hashCode(): Int {
@@ -642,11 +649,12 @@ public class FrameInfo(
         result = 31 * result + cropTop.hashCode()
         result = 31 * result + channelLayout.hashCode()
         result = 31 * result + isDamaged.hashCode()
+        result = 31 * result + fieldOrder.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout, isDamaged=$isDamaged)"
+        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout, isDamaged=$isDamaged, fieldOrder=$fieldOrder)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -672,7 +680,8 @@ public class FrameInfo(
         cropTop: Int = this.cropTop,
         channelLayout: String? = this.channelLayout,
         isDamaged: Boolean = this.isDamaged,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged)
+        fieldOrder: FieldOrder = this.fieldOrder,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder)
 
     /** The copy before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the copy with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
@@ -695,7 +704,7 @@ public class FrameInfo(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         isHardware: Boolean = this.isHardware,
         hdr: HdrMetadata? = this.hdr,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged)
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder)
 }
 
 /** This rate, or null for the `0/1` that says that nothing knows it. */
