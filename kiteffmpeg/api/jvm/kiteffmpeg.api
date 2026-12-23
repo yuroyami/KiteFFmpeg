@@ -1402,6 +1402,12 @@ public final class io/github/yuroyami/kiteffmpeg/Frame$Companion {
 	public static synthetic fun ofVideo-T97qXyM$default (Lio/github/yuroyami/kiteffmpeg/Frame$Companion;[BIILjava/lang/String;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Frame;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/FrameBuffers {
+	public static final fun copyInto (Lio/github/yuroyami/kiteffmpeg/Packet;Ljava/nio/ByteBuffer;)I
+	public static final fun copyPlanesInto (Lio/github/yuroyami/kiteffmpeg/Frame;Ljava/nio/ByteBuffer;)I
+	public static final fun withPlaneBuffers (Lio/github/yuroyami/kiteffmpeg/Frame;Lkotlin/jvm/functions/Function3;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/FrameExtractor : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun extract (JLio/github/yuroyami/kiteffmpeg/FramePick;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
