@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `VideoEncoder.encode(frame, keyframe = true)` writes that frame as a keyframe, and `Transcoder.transcode`
   takes `keyframesAtMicros` for the times in the output that need one, such as the starts of its chapters
   (#441).
+- `Transcoder.transcode` takes `passes = 2`, which measures the whole video first and then spends the bit
+  rate where the pictures need it (#442). It works with `libvpx-vp9` and FFmpeg's own MPEG-4 encoder, and
+  refuses an encoder that has no second pass before it writes anything.
 
 ### Changed
 

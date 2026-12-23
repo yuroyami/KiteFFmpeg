@@ -205,7 +205,12 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
         c->opaque = NULL;
         av_free(r);
     }
-    if (c) { AVCodecContext *q = c; avcodec_free_context(&q); }
+    if (c) {
+        AVCodecContext *q = c;
+        /* FFmpeg leaves this one to whoever set it: ffkmp_codecctx_set_stats_in. */
+        if (c->codec && av_codec_is_encoder(c->codec)) av_freep(&c->stats_in);
+        avcodec_free_context(&q);
+    }
 }
 KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
@@ -266,6 +271,17 @@ KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame
     int rc = avcodec_send_frame(ctx, own);
     own->pict_type = type;
     return rc;
+}
+KC_API const char* ffkmp_codecctx_stats_out(const kc_codec_ctx *ctx) {
+    return ctx && ctx->stats_out && ctx->stats_out[0] ? ctx->stats_out : NULL;
+}
+KC_API int ffkmp_codecctx_set_stats_in(kc_codec_ctx *ctx, const char *stats) {
+    if (!ctx || !stats || !ctx->codec || !av_codec_is_encoder(ctx->codec)) return AVERROR(EINVAL);
+    char *copy = av_strdup(stats);
+    if (!copy) return AVERROR(ENOMEM);
+    av_freep(&ctx->stats_in);
+    ctx->stats_in = copy;
+    return 0;
 }
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet) {
     return (ctx && packet) ? avcodec_receive_packet(ctx, packet) : AVERROR(EINVAL);

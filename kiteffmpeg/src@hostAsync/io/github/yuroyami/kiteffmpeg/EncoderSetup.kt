@@ -13,12 +13,13 @@ internal class OpenedAudioEncoder(val context: EncoderContext, val sampleFormat:
 
 /**
  * Opens the encoder of [spec]. With [deviceFormat] it is a VideoToolbox encoder that takes hardware
- * frames whose pixels are in that format (#273).
+ * frames whose pixels are in that format (#273). With [pass] it is one pass of two (#442).
  */
 internal fun MuxerBackend.openVideoEncoder(
     spec: VideoEncoderSpec,
     settings: VideoSettings,
     deviceFormat: PixelFormat?,
+    pass: EncodePass?,
 ): OpenedVideoEncoder {
     val name = codecLookups.encoderFor(spec.codec, spec.encoder)
     // An Android encoder must list what a 10-bit spec needs (#274).
@@ -42,6 +43,9 @@ internal fun MuxerBackend.openVideoEncoder(
             impliedProfileOption(spec)?.let { (key, value) -> check0(context.setOption(key, value), "encoder profile") }
             keyframeOption(name)?.let { (key, value) -> check0(context.setOption(key, value), "encoder keyframes") }
             context.setOptions(spec.options)
+            // After the caller's own flags, which this adds to.
+            pass?.let { check0(context.setOption("flags", it.flag), "encoder pass") }
+            pass?.statistics?.let { check0(context.setPassStatistics(it), "first pass statistics") }
             deviceFormat?.let { format -> check0(context.useVideoToolboxFrames(format), "encoder hardware frames") }
             hardwareFramesType(name)?.let { type ->
                 val format = hardwareFramesFormat(spec.pixelFormat) ?: throw noHardwareFramesFormat(name, spec.pixelFormat)

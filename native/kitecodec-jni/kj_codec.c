@@ -264,6 +264,25 @@ JNIEXPORT jint JNICALL kj_codecctx_send_keyframe(JNIEnv *env, jclass cls, jlong 
     (void)cls;
     return f ? ffkmp_codecctx_send_keyframe(c, f) : -1;
 }
+/* What the first pass wrote since the last packet. Plain ASCII, so the JVM's own UTF-8 form is the text. */
+JNIEXPORT jstring JNICALL kj_codecctx_stats_out(JNIEnv *env, jclass cls, jlong token)
+{
+    const kc_codec_ctx *c = (const kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    const char *stats = c ? ffkmp_codecctx_stats_out(c) : NULL;
+    (void)cls;
+    return stats ? (*env)->NewStringUTF(env, stats) : NULL;
+}
+JNIEXPORT jint JNICALL kj_codecctx_set_stats_in(JNIEnv *env, jclass cls, jlong token, jstring stats)
+{
+    kc_codec_ctx *c = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    const char *text = c && stats ? (*env)->GetStringUTFChars(env, stats, NULL) : NULL;
+    int rc;
+    (void)cls;
+    if (!text) return -1;
+    rc = ffkmp_codecctx_set_stats_in(c, text);
+    (*env)->ReleaseStringUTFChars(env, stats, text);
+    return rc;
+}
 /* An empty array when the encoder names none. */
 JNIEXPORT jlongArray JNICALL kj_codec_takes(JNIEnv *env, jclass cls, jlong token, jint what)
 {

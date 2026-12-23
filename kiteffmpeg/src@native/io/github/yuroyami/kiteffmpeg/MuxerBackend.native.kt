@@ -28,7 +28,9 @@ import ffmpeg.ffkmp_codecctx_set_color
 import ffmpeg.ffkmp_codecctx_set_global_header
 import ffmpeg.ffkmp_codecctx_set_opt
 import ffmpeg.ffkmp_codecctx_set_sample_aspect_ratio
+import ffmpeg.ffkmp_codecctx_set_stats_in
 import ffmpeg.ffkmp_codecctx_set_video
+import ffmpeg.ffkmp_codecctx_stats_out
 import ffmpeg.ffkmp_codecctx_time_base
 import ffmpeg.ffkmp_codecctx_use_videotoolbox_frames
 import ffmpeg.ffkmp_codecctx_width
@@ -263,6 +265,8 @@ private class NativeEncoderContext(
         else -> frame.withNative { ffkmp_codecctx_send_frame(context, it) }
     }
 
+    override val passStatistics: String? get() = ffkmp_codecctx_stats_out(context)?.toKString()
+    override fun setPassStatistics(statistics: String): Int = ffkmp_codecctx_set_stats_in(context, statistics.forCArgument())
 
     override fun receive(packet: PacketHandle): Int = ffkmp_codecctx_receive_packet(context, packet.pointer)
 

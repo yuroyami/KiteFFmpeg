@@ -110,12 +110,6 @@ private class HeaderTrial(
         }
     }
 
-    private class Nowhere(override val seekable: Boolean) : MediaByteSink {
-        override fun write(bytes: ByteArray, offset: Int, length: Int): Unit = Unit
-        override fun seek(position: Long): Unit = Unit
-        override fun close(): Unit = Unit
-    }
-
     companion object {
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
         fun of(source: MediaSource, output: OutputEnd): HeaderTrial? {
@@ -133,4 +127,11 @@ private class HeaderTrial(
             }
         }
     }
+}
+
+/** A sink that keeps nothing. */
+internal class Nowhere(override val seekable: Boolean) : MediaByteSink {
+    override fun write(bytes: ByteArray, offset: Int, length: Int): Unit = Unit
+    override fun seek(position: Long): Unit = Unit
+    override fun close(): Unit = Unit
 }

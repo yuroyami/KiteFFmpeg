@@ -1,8 +1,8 @@
 package io.github.yuroyami.kiteffmpeg
 
 /*
- * What a transcode asks of a video encoder that not every encoder can do. FFmpeg has no query for it, so
- * the answer comes from its sources.
+ * What a transcode asks of a video encoder that not every encoder can do. FFmpeg has no query for either,
+ * so the answers come from its sources.
  */
 
 /** False for the encoders that ignore the request for a keyframe: FFmpeg's MediaCodec wrapper does not read it (#441). */
@@ -15,15 +15,51 @@ internal fun keyframeOption(encoder: String): Pair<String, String>? = when {
     else -> null
 }
 
+/**
+ * The encoders whose first pass hands its statistics to FFmpeg, which gives them to the second one
+ * (#442). x264 and x265 write theirs into a file of their own.
+ */
+private val TWO_PASS_ENCODERS = setOf(
+    "libvpx", "libvpx-vp9", "libaom-av1", "libsvtav1", "librav1e", "libtheora", "libxvid",
+    "mpeg4", "mpeg2video", "mpeg1video", "h263", "h263p", "flv", "msmpeg4", "msmpeg4v2", "wmv1", "wmv2",
+)
+
 /** Refuses [request] when an encoder it may use cannot do what it asks, before there is an output. */
-internal fun requireEncoderAbilities(spec: VideoEncoderSpec, placesKeyframes: Boolean, host: HardwareHost) {
-    if (!placesKeyframes) return
+internal fun requireEncoderAbilities(spec: VideoEncoderSpec, passes: Int, placesKeyframes: Boolean, host: HardwareHost) {
+    if (passes < 2 && !placesKeyframes) return
     val encoders = if (spec.encoder != null) emptyList() else encoderCandidates(host, spec.codec).map { it.encoder.name }.distinct()
     for (encoder in encoders.ifEmpty { listOf(codecLookups.encoderFor(spec.codec, spec.encoder)) }) {
-        if (!placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)
+        if (placesKeyframes && !placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)
+        if (passes > 1 && encoder !in TWO_PASS_ENCODERS) {
+            throw FFmpegException(
+                FFmpegError.Unsupported(
+                    0,
+                    "The encoder $encoder has no second pass that this library can run. Encode in one pass, or name another encoder: " +
+                        TWO_PASS_ENCODERS.filter(FFmpeg::hasEncoder).joinToString() + ".",
+                ),
+            )
+        }
     }
 }
 
 internal fun cannotPlaceKeyframes(encoder: String): FFmpegException = FFmpegException(
     FFmpegError.Unsupported(0, "The encoder $encoder does not take a request for a keyframe. Set VideoEncoderSpec.keyframeIntervalFrames instead."),
 )
+
+/** One of the two passes of a video encode, and the statistics that the first hands to the second (#442). */
+internal class EncodePass private constructor(private val log: StringBuilder?, val statistics: String?) {
+    /** What the encoder's `flags` say of this pass. */
+    val flag: String get() = if (statistics == null) "+pass1" else "+pass2"
+
+    /** Adds what the encoder wrote since the last packet. */
+    fun note(statistics: String?) {
+        if (statistics != null) log?.append(statistics)
+    }
+
+    /** The pass that reads what this one wrote. */
+    fun second(): EncodePass = EncodePass(null, log.toString())
+
+    companion object {
+        fun first(): EncodePass = EncodePass(StringBuilder(), null)
+    }
+}

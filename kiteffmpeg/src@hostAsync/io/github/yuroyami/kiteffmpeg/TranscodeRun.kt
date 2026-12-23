@@ -13,10 +13,40 @@ internal suspend fun transcodeHere(
 ) {
     if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
     // Before the input is opened, so a request that an encoder cannot fill costs nothing.
-    request.spec?.let { requireEncoderAbilities(it, request.keyframesAtMicros.isNotEmpty(), platformHardwareHost()) }
+    request.spec?.let { requireEncoderAbilities(it, request.passes, request.keyframesAtMicros.isNotEmpty(), platformHardwareHost()) }
+    if (request.passes == 1) return transcodeOnce(input, output, request, pass = null, publish)
+    if (!input.reopensSafely) {
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(0, "Two passes read the input twice, and ${input.name} can be read only once. Encode in one pass, or from a file."),
+        )
+    }
+    // The first pass measures the video and writes nothing (#442).
+    val first = EncodePass.first()
+    var measured = 0L
+    transcodeOnce(input, nowhere(), request, first) { report ->
+        measured = report.framesEncoded
+        publish?.invoke(report.copy(percent = report.percent?.div(2)))
+    }
+    transcodeOnce(
+        input, output, request, first.second(),
+        publish?.let { report ->
+            { progress -> report(progress.copy(framesEncoded = measured + progress.framesEncoded, percent = progress.percent?.let { 0.5 + it / 2 })) }
+        },
+    )
+}
+
+/** One reading of the input into [output]: the whole transcode, or one [pass] of two. */
+private suspend fun transcodeOnce(
+    input: InputEnd,
+    output: OutputEnd,
+    request: TranscodeRequest,
+    pass: EncodePass?,
+    publish: ((TranscodeProgress) -> Unit)?,
+) {
     input.open().use { source ->
         source.corruptData = request.corruptData
-        val streams = TranscodeStreams.of(source, request, input.name)
+        val measuring = pass != null && pass.statistics == null
+        val streams = TranscodeStreams.of(source, request, input.name).let { if (measuring) it.videoOnly() else it }
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }
         val landed = seekToStart(source, streams, request)
@@ -38,7 +68,7 @@ internal suspend fun transcodeHere(
                 if (request.metadata.isNotEmpty()) sink.setMetadata(request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
-                TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device).use { outputs ->
+                TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device, pass).use { outputs ->
                     outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
                     val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
                     val progress = TranscodeProgressReport(
@@ -73,6 +103,9 @@ internal suspend fun transcodeHere(
         }
     }
 }
+
+/** An output for the pass that only measures. Matroska takes the packets of any codec, and nothing keeps them. */
+private fun nowhere(): OutputEnd = OutputEnd(path = null, opener = { MediaSink.open(Nowhere(seekable = true), "matroska", emptyMap()) })
 
 /** Answers whether the read starts where a seek put it, and not at the first byte of a stream that cannot seek (#362). */
 private fun seekToStart(source: MediaSource, streams: TranscodeStreams, request: TranscodeRequest): Boolean {

@@ -38,12 +38,13 @@ internal class TranscodeOutputs private constructor(
             videoSpec: VideoEncoderSpec?,
             audioSpecs: Map<Int, AudioEncoderSpec>,
             device: DeviceFrames?,
+            pass: EncodePass?,
         ): TranscodeOutputs {
             val opened = videoSpec?.let { spec ->
                 openTranscodeVideoEncoder(
                     spec, platformHardwareHost(), device,
                     openOnDevice = { onDevice, frames -> sink.addDeviceVideoEncoder(onDevice, frames.softwareFormat) },
-                    openInMemory = { sink.addVideoEncoder(it) },
+                    openInMemory = { sink.addVideoEncoder(it, pass) },
                 )
             }
             val video = opened?.encoder

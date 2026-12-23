@@ -481,6 +481,18 @@ KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
  */
 KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame);
 
+/* What the first pass of a two-pass encode wrote since the last packet, as text, or NULL when there is
+ * nothing. The text belongs to the encoder and holds until its next call. Read it after each packet and
+ * once more at the end of the stream, which is where libvpx puts all of it.
+ */
+KC_API const char* ffkmp_codecctx_stats_out(const kc_codec_ctx *ctx);
+
+/* Ownership. Gives an encoder that is not open yet a copy of `stats`, everything the first pass
+ * wrote, for its second pass. The context owns the copy, and ffkmp_codecctx_free frees it. Refused with
+ * AVERROR(EINVAL) for a NULL argument or a decoder.
+ */
+KC_API int ffkmp_codecctx_set_stats_in(kc_codec_ctx *ctx, const char *stats);
+
 /* FFmpeg's own answer as it is. A NULL context or output packet is refused.
  */
 KC_API int ffkmp_codecctx_receive_packet(kc_codec_ctx *ctx, kc_packet *packet);

@@ -17,6 +17,8 @@ internal class EncoderCore(
     private val encoder: String,
     /** The pool that a VA-API encoder takes its pictures from. The encoder uploads each software frame to it (#218). */
     private val device: DeviceFrames? = null,
+    /** Which pass of a two-pass encode this is, or null for an encode in one pass (#442). */
+    private val pass: EncodePass? = null,
 ) {
     /**
      * Read back from the OPENED encoder, never assumed from the spec: avcodec_open2 is free to
@@ -340,6 +342,8 @@ internal class EncoderCore(
     private fun drain(packet: PacketHandle) {
         while (true) {
             val recRc = context.receive(packet)
+            // A first pass has news after each packet, and libvpx has all of it at the end.
+            if (pass != null && (recRc >= 0 || recRc == FFErrors.EOF)) pass.note(context.passStatistics)
             if (recRc == FFErrors.EAGAIN || recRc == FFErrors.EOF) return
             if (recRc < 0) throw FFmpegException(avError(recRc))
             // The muxer may rewrite stream time-bases inside avformat_write_header (mp4 turns

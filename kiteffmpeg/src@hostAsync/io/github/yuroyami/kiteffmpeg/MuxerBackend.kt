@@ -122,6 +122,12 @@ internal interface EncoderContext {
     /** Sends [frame], to be written as a keyframe when [keyframe] says so, or the end of the input when it is null. [frame] stays the caller's. */
     fun send(frame: Frame?, keyframe: Boolean): Int
 
+    /** What a first pass wrote since the last packet, or null when there is nothing. */
+    val passStatistics: String?
+
+    /** Gives an encoder that is not open yet what its first pass wrote. */
+    fun setPassStatistics(statistics: String): Int
+
     /** Fills [packet] with the next packet the encoder has. */
     fun receive(packet: PacketHandle): Int
 

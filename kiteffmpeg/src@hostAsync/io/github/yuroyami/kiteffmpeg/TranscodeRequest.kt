@@ -16,6 +16,7 @@ internal class TranscodeRequest(
     val videoDecoding: VideoDecoding,
     val streamIndices: List<Int>? = null,
     val corruptData: CorruptData = CorruptData.Skip,
+    val passes: Int = 1,
     val keyframesAtMicros: List<Long> = emptyList(),
 ) {
     val wantsVideo: Boolean get() = spec != null || videoCopy
@@ -37,6 +38,8 @@ internal class TranscodeRequest(
         require(wantsVideo || wantsAudio || wantsSubtitles) {
             "Nothing to output: no video spec or copy, no audio, no subtitle copy or conversion"
         }
+        require(passes in 1..2) { "passes is 1 or 2, got $passes" }
+        require(passes == 1 || spec != null) { "A second pass is for video that is encoded, so passes = 2 requires a video encoder spec" }
         require(keyframesAtMicros.isEmpty() || spec != null) { "keyframesAtMicros requires a video encoder spec" }
         require(keyframesAtMicros.none { it < 0 }) { "keyframesAtMicros are times from the start of the output, so none is negative" }
         if (spec?.maxSize != null && (spec.width != null || spec.height != null)) {
@@ -56,6 +59,9 @@ internal class TranscodeStreams(
     /** Named streams that are only ever copied: a cover picture, an attached font, a data track (#459). */
     val copied: List<StreamInfo>,
 ) {
+    /** The video alone, for a pass that writes nothing (#442). */
+    fun videoOnly(): TranscodeStreams = TranscodeStreams(video, emptyList(), emptyList(), emptyList())
+
     internal companion object {
         fun of(source: MediaSource, request: TranscodeRequest, inputName: String): TranscodeStreams {
             val indices = request.streamIndices

@@ -1,5 +1,6 @@
-/* What an encoder is asked for beside its options: which audio it takes (#450) and a keyframe at a chosen
- * frame (#441). Also the frame rate that a stream is taken to have when a caller names none (#454). */
+/* What an encoder is asked for beside its options: which audio it takes (#450), a keyframe at a chosen
+ * frame (#441) and the statistics that a second pass reads (#442). Also the frame rate that a stream
+ * is taken to have when a caller names none (#454). */
 
 #include "harness.h"
 
@@ -51,12 +52,14 @@ static void case_takes(void)
 }
 
 /* An mpeg4 encoder of SIDE x SIDE at 25 frames per second with one keyframe per FRAMES. */
-static kc_codec_ctx *encoder_of(void)
+static kc_codec_ctx *encoder_of(const char *flags, const char *stats)
 {
     const kc_codec *codec = ffkmp_find_encoder_by_name("mpeg4");
     kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
     KC_NOT_NULL(c);
     ffkmp_codecctx_set_video(c, SIDE, SIDE, AV_PIX_FMT_YUV420P, 25, 1, 1, 25, 200000, FRAMES);
+    if (flags) KC_EQ_INT(ffkmp_codecctx_set_opt(c, "flags", flags), 0);
+    if (stats) KC_EQ_INT(ffkmp_codecctx_set_stats_in(c, stats), 0);
     KC_EQ_INT(ffkmp_codecctx_open(c, codec), 0);
     return c;
 }
@@ -74,8 +77,9 @@ static void paint(AVFrame *frame, int index)
     frame->pts = index;
 }
 
-/* Encodes FRAMES frames, with a keyframe asked for at `forced`. Writes the keyframes found to `keys`. */
-static int encode(kc_codec_ctx *c, int forced, int *keys)
+/* Encodes FRAMES frames, with a keyframe asked for at `forced`. Writes the keyframes found to `keys` and
+ * appends the statistics to `stats`, which may be NULL. */
+static int encode(kc_codec_ctx *c, int forced, int *keys, char **stats)
 {
     AVFrame *frame = av_frame_alloc();
     kc_packet *packet = ffkmp_packet_alloc();
@@ -97,7 +101,14 @@ static int encode(kc_codec_ctx *c, int forced, int *keys)
         KC_EQ_INT(rc, 0);
         KC_EQ_INT(frame->pict_type, AV_PICTURE_TYPE_B);
         for (;;) {
+            const char *more;
             rc = ffkmp_codecctx_receive_packet(c, packet);
+            if (stats && (rc >= 0 || rc == AVERROR_EOF) && (more = ffkmp_codecctx_stats_out(c)) != NULL) {
+                size_t have = *stats ? strlen(*stats) : 0;
+                *stats = realloc(*stats, have + strlen(more) + 1);
+                KC_NOT_NULL(*stats);
+                strcpy(*stats + have, more);
+            }
             if (rc < 0) break;
             if (((AVPacket *)packet)->flags & AV_PKT_FLAG_KEY) keys[found++] = (int)((AVPacket *)packet)->pts;
             av_packet_unref((AVPacket *)packet);
@@ -114,20 +125,53 @@ static void case_keyframe(void)
     kc_codec_ctx *c;
 
     kc_case("a keyframe asked for at frame 25 is one, and the frame keeps its own picture type");
-    c = encoder_of();
-    KC_EQ_INT(encode(c, 25, keys), 2);
+    c = encoder_of(NULL, NULL);
+    KC_EQ_INT(encode(c, 25, keys, NULL), 2);
     KC_EQ_INT(keys[0], 0);
     KC_EQ_INT(keys[1], 25);
     ffkmp_codecctx_free(c);
 
     kc_case("without the request there is one keyframe");
-    c = encoder_of();
-    KC_EQ_INT(encode(c, -1, keys), 1);
+    c = encoder_of(NULL, NULL);
+    KC_EQ_INT(encode(c, -1, keys, NULL), 1);
 
     kc_case("a keyframe without a context or a frame is refused");
     KC_EQ_INT(ffkmp_codecctx_send_keyframe(NULL, NULL), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecctx_send_keyframe(c, NULL), AVERROR(EINVAL));
     ffkmp_codecctx_free(c);
+}
+
+static void case_two_passes(void)
+{
+    int keys[FRAMES];
+    char *stats = NULL;
+    kc_codec_ctx *c;
+
+    kc_case("one pass gives no statistics");
+    c = encoder_of(NULL, NULL);
+    encode(c, -1, keys, &stats);
+    KC_CHECK(stats == NULL);
+    ffkmp_codecctx_free(c);
+
+    kc_case("the first pass gives a line for each frame, and the second one opens with them");
+    c = encoder_of("+pass1", NULL);
+    encode(c, -1, keys, &stats);
+    ffkmp_codecctx_free(c);
+    KC_NOT_NULL(stats);
+    kc_detail("%zu characters", strlen(stats));
+    c = encoder_of("+pass2", stats);
+    KC_EQ_INT(encode(c, -1, keys, NULL), 1);
+    ffkmp_codecctx_free(c);
+
+    kc_case("a second set of statistics replaces the first, and a context that never opens frees them");
+    c = ffkmp_codecctx_alloc(ffkmp_find_encoder_by_name("mpeg4"));
+    KC_EQ_INT(ffkmp_codecctx_set_stats_in(c, "one"), 0);
+    KC_EQ_INT(ffkmp_codecctx_set_stats_in(c, "two"), 0);
+    KC_EQ_INT(ffkmp_codecctx_set_stats_in(c, NULL), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
+    KC_EQ_INT(ffkmp_codecctx_set_stats_in(NULL, "one"), AVERROR(EINVAL));
+    KC_CHECK(ffkmp_codecctx_stats_out(NULL) == NULL);
+    free(stats);
 }
 
 static void case_guess_frame_rate(void)
@@ -164,6 +208,7 @@ int main(void)
 
     case_takes();
     case_keyframe();
+    case_two_passes();
     case_guess_frame_rate();
 
     return kc_suite_end();

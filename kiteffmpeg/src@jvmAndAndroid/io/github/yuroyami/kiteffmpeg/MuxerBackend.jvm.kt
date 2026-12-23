@@ -151,6 +151,8 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
         else -> frame.locked { Internals.codecCtxSendFrame(token, it) }
     }
 
+    override val passStatistics: String? get() = Internals.codecCtxStatsOut(token)
+    override fun setPassStatistics(statistics: String): Int = Internals.codecCtxSetStatsIn(token, statistics)
 
     override fun receive(packet: PacketHandle): Int = Internals.codecCtxReceivePacket(token, packet.token)
 

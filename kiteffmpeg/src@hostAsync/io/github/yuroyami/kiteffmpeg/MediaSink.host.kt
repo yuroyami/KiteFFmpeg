@@ -195,20 +195,28 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null) }
+    public actual fun addVideoEncoder(spec: VideoEncoderSpec): VideoEncoder = withLoggedReason { addVideoEncoderLogged(spec, null, null) }
+
+    /** [addVideoEncoder] for one [pass] of two (#442). */
+    internal fun addVideoEncoder(spec: VideoEncoderSpec, pass: EncodePass?): VideoEncoder =
+        withLoggedReason { addVideoEncoderLogged(spec, null, pass) }
 
     /**
      * A VideoToolbox encoder that takes hardware frames whose pixels are in [softwareFormat], for a
      * transcode whose pictures stay on the device (#273). It refuses software frames.
      */
     internal fun addDeviceVideoEncoder(spec: VideoEncoderSpec, softwareFormat: PixelFormat): VideoEncoder =
-        withLoggedReason { addVideoEncoderLogged(spec, softwareFormat) }
+        withLoggedReason { addVideoEncoderLogged(spec, softwareFormat, null) }
 
-    private fun addVideoEncoderLogged(spec: VideoEncoderSpec, deviceFormat: PixelFormat?): VideoEncoder = synchronized(muxLock) {
+    private fun addVideoEncoderLogged(
+        spec: VideoEncoderSpec,
+        deviceFormat: PixelFormat?,
+        pass: EncodePass?,
+    ): VideoEncoder = synchronized(muxLock) {
         requireNoTypedVideoOptionCollision(spec)
         val settings = spec.settings()
         checkOpenForStreams("encoders")
-        val opened = muxer.openVideoEncoder(spec, settings, deviceFormat)
+        val opened = muxer.openVideoEncoder(spec, settings, deviceFormat, pass)
         val stream = try {
             newStreamFor(opened.context, encoded(MediaType.Video, spec.codec), spec.sampleAspectRatio, settings.frameRate)
         } catch (failure: Throwable) {
@@ -216,7 +224,7 @@ public actual class MediaSink internal constructor(
             opened.frames?.close()
             throw failure
         }
-        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.name, opened.frames)).also {
+        VideoEncoder(EncoderCore(this, opened.context, stream, isAudio = false, opened.name, opened.frames, pass)).also {
             adopt(SinkEncoder(it::finishAtClose, it::free))
         }
     }

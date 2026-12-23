@@ -49,6 +49,9 @@ internal external fun ffkmp_codec_id_name(module: JsAny, a0: Int): Int
 @JsFun("(m, a0) => { try { return m._ffkmp_codec_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codec_name(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_codecctx_stats_out(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_stats_out(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_dict_entry_key(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_dict_entry_key(module: JsAny, a0: Int): Int
 
@@ -177,6 +180,9 @@ internal external fun ffkmp_codecctx_set_opt(module: JsAny, a0: Int, a1: Int, a2
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_set_stats_in(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_set_stats_in(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecctx_use_d3d11va(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_use_d3d11va(module: JsAny, a0: Int): Int
