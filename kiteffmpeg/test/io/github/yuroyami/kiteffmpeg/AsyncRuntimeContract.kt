@@ -228,6 +228,9 @@ abstract class AsyncRuntimeContract {
     /** False when the synchronous API of this backend cannot run, which also skips every test. */
     protected open suspend fun backendReady(): Boolean = true
 
+    /** Runs the garbage collector. False when a test cannot force it on this engine. */
+    protected open suspend fun collectGarbage(): Boolean = false
+
     private val clip: ByteArray get() = DecodeContractMedia.bytes
 
     /** Why the live HLS tests skip the runtime [name] on this engine, or null to run them. */
@@ -252,6 +255,69 @@ abstract class AsyncRuntimeContract {
                 }
             }
         }
+    }
+
+    /**
+     * The runtime held every frame and packet that it gave out, so the net of #242 never found a lost
+     * one (#397). A second source reads all the time here, because the net can run while a read waits.
+     */
+    @Test
+    fun aLostFrameOrPacketIsFreedWhileTheRuntimeStaysOpen() = eachRuntime { name, runtime ->
+        if (!collectGarbage()) {
+            println("$name: no way to force a collection here, nothing checked")
+            return@eachRuntime
+        }
+        // A new source each time, because one that has its bytes in the buffer never waits again.
+        val reads = launch {
+            while (true) runtime.open(AsyncBytes(clip, chunk = 512)).useAsync { it.packetFacts() }
+        }
+        try {
+            val before = FFmpeg.nativeObjectCounts()
+            val kept = runtime.loseSome()
+            var rounds = 0
+            fun lost() = FFmpeg.nativeObjectCounts().let { it.leakedFrames - before.leakedFrames to it.leakedPackets - before.leakedPackets }
+            while (rounds++ < 200 && lost().let { it.first < 5 || it.second < 5 }) {
+                collectGarbage()
+                delay(10)
+            }
+            assertTrue(lost().first >= 5, "$name: five frames were lost, and the net found ${lost().first}")
+            assertTrue(lost().second >= 5, "$name: five packets were lost, and the net found ${lost().second}")
+            assertEquals(64, kept.info.width, "$name: a frame that is still held stays open")
+            kept.close()
+        } finally {
+            reads.cancelAndJoin()
+        }
+    }
+
+    /** Ten frames and ten packets, of which half are closed and half are lost. Answers a frame that stays open. */
+    private suspend fun AsyncMediaRuntime.loseSome(): AsyncFrame = open(AsyncBytes(clip)).useAsync { source ->
+        val video = source.info.streams.first { it.type == MediaType.Video }
+        var frames = 0
+        var kept: AsyncFrame? = null
+        source.decodedFrames(video).collect { frame ->
+            val index = frames++
+            if (index == 10) kept = frame else if (index % 2 == 0 || index > 10) frame.close()
+        }
+        source.seekMicros(0)
+        source.openPacketReader(listOf(video)).useAsync { reader ->
+            repeat(10) { index ->
+                val packet = checkNotNull(reader.read())
+                if (index % 2 == 0) packet.close()
+            }
+        }
+        checkNotNull(kept)
+    }
+
+    /** The registry holds a frame weakly, and the close still finds every one that its caller holds. */
+    @Test
+    fun theCloseOfTheRuntimeFreesWhatItsCallerStillHolds() = eachRuntime { name, runtime ->
+        val source = runtime.open(AsyncBytes(clip))
+        val held = source.decodedFrames(source.info.streams.first { it.type == MediaType.Video }).toList()
+        collectGarbage()
+        assertEquals(15, held.size, name)
+        runtime.close()
+        for (frame in held) assertTrue(frame.handle.isClosed, "$name: a frame stayed open")
+        for (frame in held) assertFailsWith<IllegalStateException>(name) { frame.copy() }
     }
 
     @Test

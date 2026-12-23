@@ -65,6 +65,12 @@ class WebAsyncRuntimeTest : AsyncRuntimeContract() {
         return list
     }
 
+    override suspend fun collectGarbage(): Boolean {
+        if (!canForceCollection()) return false
+        forceCollection()
+        return true
+    }
+
     // Safari 26.7 can stall a live HLS stream after a cut, on kite-jspi always and on
     // kite-asyncify now and then (#312). Remove this when both runtimes pass there.
     override fun liveSkipReason(name: String): String? =

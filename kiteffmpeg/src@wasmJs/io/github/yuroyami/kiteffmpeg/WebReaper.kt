@@ -16,7 +16,8 @@ import kotlin.js.toJsString
  * `close()` stays the contract: the collector does not see the module's memory, so it can run long
  * after a leaked frame. This only bounds the damage. One `FinalizationRegistry` watches every owner.
  * Its callback runs between tasks and only after the owner is unreachable, so it never frees under
- * a call that still uses the pointer. The held value names the module that made the pointer,
+ * a call that still uses the pointer. A demux call of an asynchronous runtime can be parked then. The
+ * frees never wait, so they may run beside it, as every close of a frame does (#340). The held value names the module that made the pointer,
  * because a page or a test can switch modules before the callback runs.
  */
 internal object WebReaper {

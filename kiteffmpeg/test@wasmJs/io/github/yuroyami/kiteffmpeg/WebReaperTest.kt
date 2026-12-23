@@ -86,10 +86,10 @@ private external fun countPacketFrees(module: JsAny)
 private external fun packetFrees(module: JsAny): Int
 
 @JsFun("() => typeof globalThis.gc === 'function'")
-private external fun canForceCollection(): Boolean
+internal external fun canForceCollection(): Boolean
 
 @JsFun("() => { globalThis.gc(); }")
-private external fun forceCollection()
+internal external fun forceCollection()
 
 /** A real macrotask, because finalization callbacks never run inside the current one. */
 @JsFun("() => new Promise((resolve) => setTimeout(resolve, 10))")

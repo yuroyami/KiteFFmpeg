@@ -389,7 +389,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
 
     private val leases = ArrayList<ProviderLease>()
     private val inputs = LinkedHashSet<AsyncInput>()
-    private val handles = LinkedHashSet<AsyncHandle>()
+    private val handles = HandleRegistry()
 
     @kotlin.concurrent.Volatile
     private var closing = false
@@ -767,7 +767,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
 
     /** Records a handle the runtime must close with itself. Called with the lane held. */
     fun register(handle: AsyncHandle) {
-        synchronized(lock) { handles += handle }
+        synchronized(lock) { handles.add(handle) }
     }
 
     /**
@@ -811,7 +811,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
 
     /** Forgets [handle], which was released with the lane held. */
     fun released(handle: AsyncHandle) {
-        synchronized(lock) { handles -= handle }
+        synchronized(lock) { handles.remove(handle) }
     }
 
     suspend fun close() {
@@ -822,7 +822,7 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
             val failures = CloseFailures()
             mutex.withLock {
                 // Frames, packets, decoders and readers go before the sources they came from.
-                val owned = synchronized(lock) { handles.toList().asReversed().also { handles.clear() } }
+                val owned = synchronized(lock) { handles.takeAll().asReversed() }
                 for (handle in owned) {
                     try {
                         engine.immediate { handle.releaseNow() }
@@ -1078,16 +1078,62 @@ internal class AsyncLane(val engine: AsyncEngine, context: CoroutineContext = Di
 }
 
 /**
+ * The handles that a runtime gave out and still has to free. Used with the lock of the lane.
+ *
+ * A handle with a net is held weakly. While its caller has it, it is found here and freed with the
+ * runtime. When its caller lost it, nothing here keeps it in memory, so the collector finds the
+ * frame or packet below it, and the safety net of #242 frees, counts and logs that one (#397).
+ */
+internal class HandleRegistry {
+    private class Entry(handle: AsyncHandle) {
+        private val strong: AsyncHandle? = handle.takeUnless { it.hasNet }
+        private val weak: WeakHandle? = if (handle.hasNet) WeakHandle(handle) else null
+
+        fun get(): AsyncHandle? = strong ?: weak?.get()
+    }
+
+    private val entries = LinkedHashMap<Long, Entry>()
+    private var next = 1L
+
+    /** How many entries there may be before the ones of lost handles are removed. */
+    private var sweepAt = SWEEP_FLOOR
+
+    fun add(handle: AsyncHandle) {
+        if (entries.size >= sweepAt) {
+            entries.values.retainAll { it.get() != null }
+            sweepAt = maxOf(SWEEP_FLOOR, entries.size * 2)
+        }
+        handle.number = next++
+        entries[handle.number] = Entry(handle)
+    }
+
+    /** True when [handle] was here, so exactly one caller frees it. */
+    fun remove(handle: AsyncHandle): Boolean = entries.remove(handle.number) != null
+
+    /** Every handle that is still in use, in the order they were made. The registry is empty after it. */
+    fun takeAll(): List<AsyncHandle> = entries.values.mapNotNull(Entry::get).also { entries.clear() }
+
+    private companion object {
+        const val SWEEP_FLOOR = 64
+    }
+}
+
+/**
  * The native resource behind one handle of an [AsyncMediaRuntime]. [free] releases it, once: at the
  * handle's close, or at the runtime's close when that comes first. [touchesContainer] is true when
  * the free uses the source, which a demux call may be reading; such a free waits for the lane.
+ * [hasNet] is true for a [Frame] or a [Packet], which its own safety net frees when it is lost.
  */
 internal class AsyncHandle(
     internal val lane: AsyncLane,
     private val what: String,
     internal val touchesContainer: Boolean = false,
+    internal val hasNet: Boolean = false,
     private val free: () -> Unit,
 ) {
+    /** The place of this handle in the registry of its lane. */
+    internal var number: Long = 0L
+
     private val once = CloseOnce()
     private val stateLock = SynchronizedObject()
     private var released = false

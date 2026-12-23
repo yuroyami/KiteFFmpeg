@@ -162,7 +162,7 @@ public class AsyncPacket internal constructor(private val lane: AsyncLane, inter
     private val capturedStreams: List<StreamInfo>? = packet.newStreams
     private val capturedPrograms: List<Program>? = packet.newPrograms
 
-    internal val handle = AsyncHandle(lane, "AsyncPacket") { packet.close() }
+    internal val handle = AsyncHandle(lane, "AsyncPacket", hasNet = true) { packet.close() }
 
     /** True when the read of this packet changed what the container says about itself. */
     internal val changesContainer: Boolean
@@ -407,7 +407,7 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     private val capturedDurationMicros: Long? =
         if (capturedInfo.duration > 0L) rescaleQ(capturedInfo.duration, capturedInfo.timeBase, Rational.Tb_us) else null
 
-    internal val handle = AsyncHandle(lane, "AsyncFrame") { frame.close() }
+    internal val handle = AsyncHandle(lane, "AsyncFrame", hasNet = true) { frame.close() }
 
     /** The planes as memory reads, on an engine that can read them without the codec (#183). */
     private val planes: FramePlanes? = lane.engine.directPlanes(frame)

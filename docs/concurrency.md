@@ -89,7 +89,7 @@ Frames emitted by `decodedFrames`, `decodeStreams`, and `FilterGraph.process` ar
 
 ### Find a frame or packet that was never closed
 
-A frame or packet collected without `close()` is freed late by a safety net, which logs one warning for it. To find the code that dropped it, count and record:
+A frame or packet collected without `close()` is freed late by a safety net, which logs one warning for it. That holds for an `AsyncFrame` and an `AsyncPacket` too, also while their runtime stays open. To find the code that dropped it, count and record:
 
 ```kotlin
 FFmpeg.recordAllocationSites = true          // each warning now names where the object was made

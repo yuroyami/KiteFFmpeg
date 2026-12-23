@@ -7,4 +7,11 @@ package io.github.yuroyami.kiteffmpeg
 class HostAsyncRuntimeContractTest : AsyncRuntimeContract() {
     override suspend fun runtimes(): List<Pair<String, suspend () -> AsyncMediaRuntime>> =
         listOf("host" to { FFmpeg.createAsyncRuntime() })
+
+    override suspend fun collectGarbage(): Boolean {
+        runGarbageCollector()
+        return true
+    }
 }
+
+internal expect fun runGarbageCollector()

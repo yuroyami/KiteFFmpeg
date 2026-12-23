@@ -435,6 +435,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   presentation time, and the web did not take the one that FFmpeg works out. So `extractFrame` on an AVI file
   with B-frames answered the keyframe before its target. MPEG-4 Part 2 pictures with B-frames need a parser that
   the web build does not have yet.
+- An `AsyncFrame` or `AsyncPacket` that is lost without `close()` is freed, logged and counted while its
+  runtime stays open (#397). The runtime kept each one in memory until its own close, so the safety net
+  never found it.
 
 ## [0.8.0] - 2026-12-18
 
