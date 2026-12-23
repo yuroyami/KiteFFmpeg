@@ -366,8 +366,9 @@ public actual class MediaSource internal constructor(
             val rc = Internals.codecCtxReceiveFrame(decoder.context, frame.checkOpen())
             if (rc == Internals.errorEagain || rc == Internals.errorEof) return
             if (rc == FFmpegError.AVERROR_INVALIDDATA) {
+                // More pictures can wait behind a damaged one (#376).
                 noteCorruptData(rc)
-                return
+                continue
             }
             if (rc < 0) throw FFmpegException(avError(rc))
             Internals.frameUseBestEffort(frame.checkOpen())

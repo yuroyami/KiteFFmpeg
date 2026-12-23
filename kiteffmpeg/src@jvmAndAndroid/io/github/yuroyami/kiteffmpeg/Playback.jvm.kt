@@ -261,19 +261,23 @@ public actual class StreamDecoder internal constructor(
     @Throws(FFmpegException::class)
     public actual fun receive(): Frame? = synchronized(lock) {
         check(codecContext != 0L) { "StreamDecoder is closed" }
-        val rc = Internals.codecCtxReceiveFrame(codecContext, landing)
-        when (rc) {
-            Internals.errorEof -> {
-                isDrained = true
-                return null
+        while (true) {
+            val rc = Internals.codecCtxReceiveFrame(codecContext, landing)
+            when (rc) {
+                Internals.errorEof -> {
+                    isDrained = true
+                    return null
+                }
+                Internals.errorEagain -> return null
+                // More pictures can wait behind a damaged one, and null would say there are none (#376).
+                FFmpegError.AVERROR_INVALIDDATA -> {
+                    noteCorruptData(rc)
+                    continue
+                }
             }
-            Internals.errorEagain -> return null
-            FFmpegError.AVERROR_INVALIDDATA -> {
-                noteCorruptData(rc)
-                return null
-            }
+            if (rc < 0) throw FFmpegException(avError(rc))
+            break
         }
-        if (rc < 0) throw FFmpegException(avError(rc))
         Internals.frameUseBestEffort(landing)
         return Frame(
             token = Internals.frameClone(landing),

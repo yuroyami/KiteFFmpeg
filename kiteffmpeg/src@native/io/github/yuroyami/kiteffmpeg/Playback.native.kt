@@ -526,19 +526,23 @@ public actual class StreamDecoder internal constructor(
     @Throws(FFmpegException::class)
     public actual fun receive(): Frame? = kotlinx.atomicfu.locks.synchronized(lock) {
         check(!closed) { "StreamDecoder is closed" }
-        val rc = ffkmp_codecctx_receive_frame(codecCtx, landing)
-        if (rc == FFErrors.EOF) {
-            isDrained = true
-            return null
+        while (true) {
+            val rc = ffkmp_codecctx_receive_frame(codecCtx, landing)
+            if (rc == FFErrors.EOF) {
+                isDrained = true
+                return null
+            }
+            if (rc == FFErrors.EAGAIN) return null
+            // Same tolerance as the send side: a frame that could not be reconstructed from the packets
+            // seen so far is skipped rather than fatal. More pictures can wait behind it, and null
+            // would say there are none (#376).
+            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
+                noteCorruptData(rc)
+                continue
+            }
+            if (rc < 0) throw FFmpegException(avError(rc))
+            break
         }
-        if (rc == FFErrors.EAGAIN) return null
-        // Same tolerance as the send side: a frame that could not be reconstructed from the packets
-        // seen so far is skipped rather than fatal.
-        if (rc == FFmpegError.AVERROR_INVALIDDATA) {
-            noteCorruptData(rc)
-            return null
-        }
-        if (rc < 0) throw FFmpegException(avError(rc))
 
         // Decoders fill best_effort_timestamp even for files with missing presentation timestamps.
         // Promoting it here means everything downstream sees one usable timestamp field.

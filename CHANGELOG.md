@@ -407,6 +407,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the stream could answer pictures of the old one when the decoder ran without frame threads.
 - `FrameExtractor.extract` answers the right picture after an `extract` that was cancelled or that failed,
   and reads again after `cancelRead()` (#365).
+- A damaged picture near the end of a stream no longer takes the healthy pictures after it away (#376).
+  `StreamDecoder.receive` goes on past the damage under `CorruptData.Skip`, so null means again that the
+  decoder needs input or is drained.
 
 ## [0.8.0] - 2026-12-18
 

@@ -549,10 +549,10 @@ public actual class MediaSource internal constructor(
             val rc = ffkmp_codecctx_receive_frame(decoder.codecCtx, frame.nativeFrame)
             if (rc == eagain || rc == eof) return
             // Same tolerance as the send side: a frame that could not be reconstructed from the
-            // packets seen so far is skipped, not fatal.
+            // packets seen so far is skipped, not fatal. More pictures can wait behind it (#376).
             if (rc == FFmpegError.AVERROR_INVALIDDATA) {
                 noteCorruptData(rc)
-                return
+                continue
             }
             if (rc < 0) throw FFmpegException(avError(rc))
             // Decoders fill best_effort_timestamp even for files with missing pts. Promote it

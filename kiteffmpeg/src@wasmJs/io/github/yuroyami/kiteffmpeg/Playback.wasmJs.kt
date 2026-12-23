@@ -385,19 +385,23 @@ public actual class StreamDecoder internal constructor(
     public actual fun receive(): Frame? {
         alive()
         val m = module()
-        val rc = ffkmp_codecctx_receive_frame(m, context, frame)
-        // Only the codec's own EOF ends the stream, and only here. EAGAIN means "not yet", which
-        // is the opposite answer and used to be indistinguishable from it.
-        if (rc == ffkmp_averror_eof(m)) {
-            isDrained = true
-            return null
+        while (true) {
+            val rc = ffkmp_codecctx_receive_frame(m, context, frame)
+            // Only the codec's own EOF ends the stream, and only here. EAGAIN means "not yet", which
+            // is the opposite answer and used to be indistinguishable from it.
+            if (rc == ffkmp_averror_eof(m)) {
+                isDrained = true
+                return null
+            }
+            if (rc == ffkmp_averror_eagain(m)) return null
+            // More pictures can wait behind a damaged one, and null would say there are none (#376).
+            if (rc == FFmpegError.AVERROR_INVALIDDATA) {
+                noteCorruptData(rc)
+                continue
+            }
+            if (rc < 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
+            break
         }
-        if (rc == ffkmp_averror_eagain(m)) return null
-        if (rc == FFmpegError.AVERROR_INVALIDDATA) {
-            noteCorruptData(rc)
-            return null
-        }
-        if (rc < 0) throw FFmpegException(webAvError(m, rc, "receiving a frame"))
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.
         val owned = allocated(io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame), "a decoded frame")
