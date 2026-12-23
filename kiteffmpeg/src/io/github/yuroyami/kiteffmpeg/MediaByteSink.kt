@@ -63,7 +63,8 @@ private const val AVERROR_EINVAL = -22
  * The error for an output that could not be set up for [format], or, with no format, for the
  * extension of [path]. Once its arguments are checked, FFmpeg's output allocation fails with
  * EINVAL only when no muxer in the build writes that format, so that case is
- * [FFmpegError.MuxerNotFound], as the docs promise (#200). Every other failure is [failure].
+ * [FFmpegError.MuxerNotFound], as the docs promise (#200), and names the formats that the build
+ * writes (#410). Every other failure is [failure].
  */
 internal fun outputAllocFailure(failure: FFmpegException, format: String?, path: String?): FFmpegException {
     if (failure.code != AVERROR_EINVAL) return failure
@@ -72,7 +73,7 @@ internal fun outputAllocFailure(failure: FFmpegException, format: String?, path:
         path != null && '.' in path.substringAfterLast('/') -> "the extension \".${path.substringAfterLast('.')}\""
         else -> "an output with no format and no extension"
     }
-    return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "This build has no muxer for $what"))
+    return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "This build has no muxer for $what. It writes ${FFmpeg.components(FFmpegComponent.Muxers).joinToString()}"))
 }
 
 /**

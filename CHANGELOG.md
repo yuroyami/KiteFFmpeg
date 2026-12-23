@@ -86,6 +86,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- An output with a format that this build does not write fails with a message that names the formats it does
+  write (#410).
 - **Breaking:** the typed filter steps follow the filters they name (#469). Compile against this version again.
   - `Deinterlace()` gives one picture for each frame. It gave one for each field, which is now
     `perField = true`. `onlyInterlaced` leaves the other frames alone.

@@ -158,6 +158,7 @@ internal class MediaByteSinkContractTest {
         val byExtension = assertFailsWith<FFmpegException> { MediaSink.open(path("kiteffmpegnone")).close() }
         assertIs<FFmpegError.MuxerNotFound>(byExtension.error, "was ${byExtension.error}")
         assertTrue(".kiteffmpegnone" in (byExtension.message ?: ""), "the refusal names the extension: ${byExtension.message}")
+        assertTrue("matroska" in (byExtension.message ?: ""), "the refusal names what the build writes: ${byExtension.message}")
         val byName = assertFailsWith<FFmpegException> { MediaSink.open(path("mkv"), "kiteffmpegnone").close() }
         assertIs<FFmpegError.MuxerNotFound>(byName.error, "was ${byName.error}")
         val memory = MemorySink(seekable = false)
