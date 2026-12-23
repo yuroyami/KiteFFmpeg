@@ -1,6 +1,7 @@
 /* The format part of the FFmpeg helper layer: AVFormatContext, input and output. */
 
 #include "kitecodec_helpers.h"
+#include "kc_tiles.h"
 
 #include <pthread.h>
 #include <stddef.h>
@@ -444,6 +445,8 @@ KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
     if (rc >= 0) {
         int titled = kc_title_mov_tracks(c);
         if (titled < 0) rc = titled;
+        int adopted = kc_tiles_adopt(c);
+        if (adopted < 0) rc = adopted;
     }
     /* A probe that works leaves no failure for a later read to answer (#535). */
     kc_io_failed(c);
@@ -834,6 +837,7 @@ static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floo
    one before it, so a byte-position seek, which cannot aim at a keyframe, still lands on the right
    one. */
 static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
+    kc_tiles_follow(ctx);
     kc_held_drop(ctx);
     int rc = kc_seek_once(ctx, si, windowed, floor, target, flags);
     if (rc < 0) return rc;
@@ -994,6 +998,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
     int state = kc_ctx_state(c);
     if (state != KC_READ_STATE_READY) return kc_cell_answer(state);
     if (!c || !p) return AVERROR(EINVAL);
+    kc_tiles_follow(c);
     int rc = kc_held_take(c, p);
     if (rc == 0) rc = kc_io_after_take(c, p);
     if (rc == 0) {
@@ -1018,6 +1023,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
         if (rc >= 0) kc_io_after_keep(c, p);
         return AVERROR(EIO);
     }
+    if (rc >= 0 && (rc = kc_tiles_claim(c, p)) < 0) av_packet_unref(p);
     return rc;
 }
 
@@ -1256,6 +1262,8 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
 }
 
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
+    /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
+    if (kc_tiles_is_part(p)) return AVERROR_PATCHWELCOME;
     return ctx ? av_interleaved_write_frame(ctx, p) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }

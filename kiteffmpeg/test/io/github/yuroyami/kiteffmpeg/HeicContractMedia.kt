@@ -1,0 +1,29 @@
+package io.github.yuroyami.kiteffmpeg
+
+/**
+ * A HEIC photo of 1024 by 512 that is stored as two tiles of 512 by 512, the left one red and the right one blue
+ * (#423). A viewer turns it by 90 degrees. The two pictures come from x265, and a script wrote the boxes around
+ * them. It is the photo of `test_tiles.c`.
+ */
+internal object HeicContractMedia {
+    const val SHA256: String = "45b006a2347d968a3142c37271e710b6d03209019eb6e8197c7d2ede792cd093"
+
+    val bytes: ByteArray by lazy {
+        data().also { check(sha256Hex(it) == SHA256) { "HEIC contract fixture digest changed" } }
+    }
+
+    private fun data(): ByteArray =
+        decodeBase64(
+            "AAAAGGZ0eXBoZWljAAAAAG1pZjFoZWljAAABy21ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAADnBpdG0AAAAAAAMAAABN" +
+            "aWluZgAAAAAAAwAAABVpbmZlAgAAAQABAABodmMxAAAAABVpbmZlAgAAAQACAABodmMxAAAAABVpbmZlAgAAAAADAABncmlkAAAAABxpcmVmAAAAAAAA" +
+            "ABBkaW1nAAMAAgABAAIAAADXaXBycAAAALBpcGNvAAAAd2h2Y0MBBAgAAACfqAAAAABa8AD8/fj4AAAPA6AAAQAXQAEMAf//BAgAAAMAn6gAAAMAAFq6" +
+            "AkChAAEALEIBAQQIAAADAJ+oAAADAABaoAQCAIBZbqSTK8BagQEDAgAAAwACAAADAAIQogABAAZEAcFxgxIAAAAUaXNwZQAAAAAAAAIAAAACAAAAABRp" +
+            "c3BlAAAAAAAABAAAAAIAAAAACWlyb3QBAAAAH2lwbWEAAAAAAAAAAwABAoECAAICgQIAAwIDhAAAABBpZGF0AAAAAQQAAgAAAABAaWxvYwEAAABEAAAD" +
+            "AAEAAAAAAAEAAAHrAAAAxwACAAAAAAABAAACsgAAAMYAAwABAAAAAQAAAAAAAAAIAAABlW1kYXQAAAAXQAEMAf//BAgAAAMAn6gAAAMAAFq6AkAAAAAs" +
+            "QgEBBAgAAAMAn6gAAAMAAFqgBAIAgFlupJMrwFqBAQMCAAADAAIAAAMAAhAAAAAGRAHBcYMSAAAAbigBr1EF01SkoRD5lH/3gj/uBgXVVd2gi62c0wRv" +
+            "AZoRkjgA7ICmpo3gOgLUaQAAAwCCgJME+NIAAAMAAAiYhwAAAwAAAwAAOqAAAAMAAAMAABYQAAADAAADAAHlAAADAAADAAmoAAADAAADAB0QAAAAF0AB" +
+            "DAH//wQIAAADAJ+oAAADAABaugJAAAAALEIBAQQIAAADAJ+oAAADAABaoAQCAIBZbqSTK8BagQEDAgAAAwACAAADAAIQAAAABkQBwXGDEgAAAG0oAa9R" +
+            "BctUpKEQ+ZR/+4Lq/p9p6od2gi62c0wRvAZoRkjgA7Kmpo3gOgLUaQAAAwCCgJME+NIAAAMAAAiYhwAAAwAAAwAAOqAAAAMAAAMAABYQAAADAAADAAHl" +
+            "AAADAAADAAmoAAADAAADAB0Q",
+        )
+}

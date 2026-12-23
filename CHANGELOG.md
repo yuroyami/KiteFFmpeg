@@ -439,6 +439,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   MPEG-4 Part 2 need for their times.
 - A seek in an AVI file with B-frames no longer lands after its target (#335). A keyframe there states only when
   it decodes, and it shows later. So `extractFrame` for a time just before a keyframe answered that keyframe.
+- A photo that is stored as a grid of tiles, as a phone stores a HEIC photo, opens as one picture with its full
+  size and its rotation (#423). It opened as its first tile, the top left corner of 512 by 512 pixels.
+  `TrackSelector` also prefers a whole picture to a stream that is a part of another one.
 - An `AsyncFrame` or `AsyncPacket` that is lost without `close()` is freed, logged and counted while its
   runtime stays open (#397). The runtime kept each one in memory until its own close, so the safety net
   never found it.

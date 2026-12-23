@@ -37,6 +37,14 @@ class TrackSelectorTest {
     }
 
     @Test
+    fun aPartOfAnotherPictureNeverBeatsAWholeOne() {
+        val tile = stream(0, MediaType.Video, disposition = Disposition(dependent = true))
+        val picture = stream(1, MediaType.Video)
+        assertEquals(picture, TrackSelector.Default.selectVideo(listOf(tile, picture)))
+        assertEquals(tile, TrackSelector.Default.selectVideo(listOf(tile, stream(1, MediaType.Audio))))
+    }
+
+    @Test
     fun theFirstAudioStreamWinsWhenNothingElseDecides() {
         val first = stream(1, MediaType.Audio)
         val second = stream(2, MediaType.Audio)

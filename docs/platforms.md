@@ -235,6 +235,10 @@ without an external library is in, plus dav1d for AV1. So a file that FFmpeg can
 can play. The write side, the filters and the protocols are small, and a name that this page does
 not list is not in the build.
 
+A HEIC photo of a phone is a grid of small pictures. KiteFFmpeg opens it as one picture, and puts it together
+in main memory. So a decoder that gives hardware pictures, such as `h264_mediacodec` or `hevc_cuvid`, refuses
+such a photo with `FFmpegError.Unsupported`, and so does a copy of it into another file.
+
 ### Encoders
 
 These lists come from the encoders that each shipped `libavcodec.a` registers. The "Run on" column

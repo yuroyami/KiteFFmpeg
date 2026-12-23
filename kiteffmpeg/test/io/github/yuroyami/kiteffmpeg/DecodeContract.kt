@@ -159,6 +159,33 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** FFmpeg opens each tile as a stream of its own, and the first one stands for the photo (#423). */
+    @Test
+    fun aPhotoOfTwoTilesIsOnePicture() = contract {
+        open(FixtureBytes(HeicContractMedia.bytes)).use { source ->
+            val photo = assertNotNull(source.primaryVideo)
+            val picture = assertNotNull(photo.video)
+            assertEquals(1024 to 512, picture.width to picture.height)
+            assertEquals(270, photo.rotationDegrees)
+            assertEquals(listOf(false, true), source.streams.map { it.disposition.dependent })
+            suspend fun check(frame: Frame) = frame.use {
+                assertEquals(1024 to 512, it.info.width to it.info.height)
+                val pixels = it.copyPlanesToByteArray()
+                val u = 1024 * 512
+                val v = u + 512 * 256
+                val left = 128 * 512 + 128
+                val right = left + 256
+                assertTrue(pixels[v + left].toUByte() > 200u && pixels[u + left].toUByte() < 128u, "red on the left")
+                assertTrue(pixels[u + right].toUByte() > 200u && pixels[v + right].toUByte() < 128u, "blue on the right")
+            }
+            assertEquals(1, source.decodedFrames(photo).toList().onEach { check(it) }.size)
+            check(source.extractFrame(0))
+            source.openFrameExtractor().use { check(it.extract(0)) }
+            assertTrue(source.streamDivergences.isEmpty(), "the stream states the size that the decoder gives")
+            assertEquals(0L, source.corruptDataSkipped)
+        }
+    }
+
     @Test
     fun aSeekLandsOnTheSameKeyframe() = contract {
         open().use { source ->

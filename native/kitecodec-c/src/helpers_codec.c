@@ -2,6 +2,7 @@
 
 #include "kitecodec_helpers.h"
 #include "kc_color.h"
+#include "kc_tiles.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
@@ -136,11 +137,13 @@ static int route_replay_(kc_route_ *r, const AVPacket *p) {
     }
 }
 
-/* Without the flag FFmpeg rounds a left crop down until the planes stay aligned, and the frame
-   shows columns that the bitstream crops (#401). */
-static void kc_crop_in_full(AVCodecContext *c, const AVCodec *codec) {
+/* The flags every video decoder opens with. Without UNALIGNED, FFmpeg rounds a left crop down until the
+   planes stay aligned, and the frame shows columns that the bitstream crops (#401). COPY_OPAQUE brings
+   the tile layout of a photo from its packets to its frames (helpers_tiles.c). */
+static void kc_picture_flags(AVCodecContext *c, const AVCodec *codec) {
     if (!codec) codec = c->codec;
-    if (codec && av_codec_is_decoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO) c->flags |= AV_CODEC_FLAG_UNALIGNED;
+    if (codec && av_codec_is_decoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO)
+        c->flags |= AV_CODEC_FLAG_UNALIGNED | AV_CODEC_FLAG_COPY_OPAQUE;
 }
 
 /* A fallback that does not open leaves the route without a decoder, and every later send and
@@ -148,7 +151,7 @@ static void kc_crop_in_full(AVCodecContext *c, const AVCodec *codec) {
 static int route_fall_back_(kc_route_ *r) {
     int rc;
     r->state = KC_ROUTE_SOFTWARE;
-    kc_crop_in_full(r->fallback, NULL);
+    kc_picture_flags(r->fallback, NULL);
     rc = avcodec_open2(r->fallback, NULL, NULL);
     if (rc < 0) {
         r->failed = rc;
@@ -244,6 +247,7 @@ void kc_test_route_leaves_trial(kc_codec_ctx *c) { route_leave_trial_(route_of_(
 KC_API AVCodecContext* ffkmp_codecctx_alloc(const AVCodec *c) { return KC_GATE_OPEN() ? avcodec_alloc_context3(c) : NULL; }
 KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
     kc_route_ *r = route_of_(c);
+    kc_tiles_drop(c);
     if (r) {
         route_drop_held_(r);
         route_drop_ready_(r);
@@ -262,7 +266,7 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
 KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!c) return AVERROR(EINVAL);
-    kc_crop_in_full(c, codec);
+    kc_picture_flags(c, codec);
     return avcodec_open2(c, codec, NULL);
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
@@ -270,13 +274,19 @@ KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
 }
 KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet) {
     kc_route_ *r = route_of_(ctx);
-    if (r) return route_send_(r, packet);
-    return ctx ? avcodec_send_packet(ctx, packet) : AVERROR(EINVAL);
+    if (!ctx) return AVERROR(EINVAL);
+    /* The wrapper of a platform decoder, such as MediaCodec, does not say which packet a frame came from,
+       so nothing could put the tiles of a photo in their places. */
+    if (ctx->codec && ctx->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID) &&
+        kc_tiles_is_part(packet)) return AVERROR_PATCHWELCOME;
+    return r ? route_send_(r, packet) : avcodec_send_packet(ctx, packet);
+}
+static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
+    kc_route_ *r = route_of_(ctx);
+    return r ? route_receive_(r, frame) : avcodec_receive_frame(ctx, frame);
 }
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
-    kc_route_ *r = route_of_(ctx);
-    if (r && frame) return route_receive_(r, frame);
-    return (ctx && frame) ? avcodec_receive_frame(ctx, frame) : AVERROR(EINVAL);
+    return (ctx && frame) ? kc_tiles_receive(ctx, frame, receive_one_) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code) {
     kc_route_ *r = route_of_(ctx);
@@ -301,6 +311,7 @@ static void flush_decoder_(AVCodecContext *c) {
    trial also drops the packets it held, because they belong to the position left behind. */
 KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
     kc_route_ *r = route_of_(c);
+    kc_tiles_drop(c);
     if (r) {
         if (!r->failed) flush_decoder_(r->active);
         route_drop_ready_(r);

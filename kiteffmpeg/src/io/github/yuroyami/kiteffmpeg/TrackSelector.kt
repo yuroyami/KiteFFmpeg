@@ -9,8 +9,9 @@ package io.github.yuroyami.kiteffmpeg
  *
  * The rules, in order:
  *
- * - Video: the first stream that is not cover art ([Disposition.attachedPicture]). A file whose
- *   only video is its cover art gets that picture, because a picture beats nothing.
+ * - Video: the first stream that is not cover art ([Disposition.attachedPicture]) and not a part of
+ *   another picture ([Disposition.dependent]), such as a tile or the gain map of a photo. A file whose
+ *   only video is one of these gets that picture, because a picture beats nothing.
  * - Audio: a stream for a special audience never beats an ordinary sibling. Special means audio
  *   description ([Disposition.descriptions] or [Disposition.visualImpaired]), commentary
  *   ([Disposition.comment]) or a hearing-impaired mix ([Disposition.hearingImpaired]). So does a
@@ -43,7 +44,8 @@ public data class TrackSelector(
 ) {
     /** The video stream to play from [streams], or null when there is none. */
     public fun selectVideo(streams: List<StreamInfo>): StreamInfo? =
-        streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
+        streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture && !it.disposition.dependent }
+            ?: streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
             ?: streams.firstOrNull { it.type == MediaType.Video }
 
     /**

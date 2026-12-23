@@ -464,7 +464,7 @@ else
 fi
 
 grep 'undefined' "$WORK/symbols.txt" | awk '{print $NF}' | sort -u > "$WORK/undefined.txt"
-grep -v 'undefined' "$WORK/symbols.txt" | grep ' external ' | awk '{print $NF}' | sort -u \
+grep -v 'undefined' "$WORK/symbols.txt" | grep ' external ' | grep -v 'private external' | awk '{print $NF}' | sort -u \
     > "$WORK/external.txt"
 grep -v 'undefined' "$WORK/symbols.txt" \
     | grep -E ' (non-external|was private external|private external) ' \
@@ -490,6 +490,8 @@ while read -r symbol; do
         _av_*|_avcodec_*|_avformat_*|_avfilter_*|_avutil_*|_avio_*|_avsubtitle_*) continue ;;
         _sws_*|_swr_*|_swscale_*|_swresample_*) continue ;;
     esac
+    # Hidden in another unit of this same archive, such as the kc_tiles_* calls of src/kc_tiles.h.
+    grep -qx "$symbol" "$WORK/internal.txt" && continue
     allowed=0
     for name in $ALLOWED_UNDEFINED; do
         [ "$symbol" = "$name" ] && allowed=1 && break
