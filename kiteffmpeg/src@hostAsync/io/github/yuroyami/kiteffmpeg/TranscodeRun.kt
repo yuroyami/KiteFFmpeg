@@ -180,14 +180,21 @@ private class TranscodeRun(
         )
     }
 
-    /** Drains the filter graphs and the held video frame, then flushes the encoders. */
+    /** Drains the subtitle decoders, the filter graphs and the held video frame, then flushes the encoders. */
     fun finish() {
+        outputs.subtitleConversions.values.forEach { it.finish(contentEndMicros()) }
         deviceGraph?.flush(::encodeVideo)
         videoGraph?.flush(::encodeVideo)
         audioGraph?.flush(::encodeAudio)
         videoRate?.finish(::encodeVideoTick)
         outputs.video?.core?.finish(videoPacket)
         outputs.audio?.core?.finish(audioPacket)
+    }
+
+    /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
+    private fun contentEndMicros(): Long? {
+        val end = minOf(request.endMicros, source.durationMicros ?: Long.MAX_VALUE)
+        return if (end == Long.MAX_VALUE) null else source.startTimeMicros + end
     }
 
     override fun close() {

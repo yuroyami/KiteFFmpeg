@@ -762,10 +762,17 @@ typedef struct kc_subtitle_converter kc_subtitle_converter;
 KC_API int ffkmp_subtitle_converter_open(kc_fmt_ctx *ctx, int stream_index, const char *codec,
                                          kc_codec_par *out_par, kc_subtitle_converter **out);
 
+/* What ffkmp_subtitle_converter_convert answers for a packet that the decoder calls invalid data. */
+#define KC_SUBTITLE_DAMAGED 2
+
 /* Decodes packet `in` and encodes the subtitle it completes into `out`, replacing what out held.
  * out's timestamps and duration are on the input stream's time base, so it writes like a copied
- * packet of that stream. Returns 1 when out holds a packet, 0 when `in` completed no subtitle or one
- * with no text, and a negative AVERROR on failure. NULL arguments are refused with AVERROR(EINVAL). */
+ * packet of that stream. An `in` of NULL is the drain at the end of the input, for a decoder that
+ * holds a subtitle back, such as the one of CEA-608 captions: call it until it returns 0. A subtitle
+ * with no known end leaves out's duration at 0. Returns 1 when out holds a packet, 0 when `in`
+ * completed no subtitle or one with no text, KC_SUBTITLE_DAMAGED when `in` is damaged, and a negative
+ * AVERROR on any other failure. The converter stays usable after damage. A NULL converter or out is
+ * refused with AVERROR(EINVAL). */
 KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const kc_packet *in, kc_packet *out);
 
 /* Ownership. Frees *c and writes NULL through the pointer; safe on NULL either way. */

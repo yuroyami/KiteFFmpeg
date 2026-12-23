@@ -130,8 +130,12 @@ internal interface EncoderContext {
 
 /** A text subtitle decoder and an encoder behind it. */
 internal interface SubtitleConverter : AutoCloseable {
-    /** Converts [packet] into [output], and answers whether [output] now holds a subtitle. */
-    fun convert(packet: PacketHandle, output: PacketHandle): Boolean
+    /**
+     * What FFmpeg's helper `ffkmp_subtitle_converter_convert` answers: [SUBTITLE_CONVERTED] when
+     * [output] now holds the subtitle that [packet] completed, 0 when it completed none, and
+     * [SUBTITLE_DAMAGED] when it is damaged. A null [packet] asks for what the decoder still holds.
+     */
+    fun convert(packet: PacketHandle?, output: PacketHandle): Int
 }
 
 /** One stream of an input, as a [MuxerStream] copies from it. It lives as long as [withStream]'s block. */
@@ -139,6 +143,11 @@ internal expect class SourceStream
 
 /** True for the text track in which an MP4 or a MOV file repeats its chapters. */
 internal expect val SourceStream.isChapterText: Boolean
+
+internal const val SUBTITLE_CONVERTED = 1
+
+/** `KC_SUBTITLE_DAMAGED` of `kitecodec_helpers.h`. */
+internal const val SUBTITLE_DAMAGED = 2
 
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
@@ -152,6 +161,9 @@ internal expect fun muxerAnswer(format: String, codec: CodecId): Int
 /**
  * Whether the container that FFmpeg names [format] can hold a stream of [codec], or null when FFmpeg
  * does not say. Fails with [FFmpegError.MuxerNotFound] when this build has no such muxer.
+/** Treats damaged data that this source gave as [MediaSource.corruptData] says: counts it, or throws. */
+internal expect fun MediaSource.noteDamage()
+
  */
 internal fun muxerHolds(format: String, codec: CodecId): Boolean? = when (val answer = muxerAnswer(format, codec)) {
     0 -> false

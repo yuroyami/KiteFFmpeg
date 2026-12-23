@@ -218,6 +218,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `MediaSink.open` with a `MediaByteSink` refuses `cues_to_front`, `movflags=global_sidx` and a muxer that
   opens its files itself, such as `image2` or `hls` (#436). The first two lost the index at close, and the
   third wrote nothing into the byte sink.
+- A subtitle cue that does not decode, such as one in Latin-1, no longer ends a transcode with
+  `subtitleCodec` (#375). The cue is skipped and counted, as damaged video and audio are.
+- A transcode with `subtitleCodec` writes the last closed caption of its input (#443). The decoder holds a
+  caption until the next one, and nothing asked it for the last. A caption that nothing ends lasts until
+  the end of the input.
 
 ## [0.8.0] - 2026-12-18
 

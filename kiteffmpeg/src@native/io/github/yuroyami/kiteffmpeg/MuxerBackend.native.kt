@@ -160,10 +160,10 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
 }
 
 private class NativeSubtitleConverter(private val converter: CPointer<kc_subtitle_converter>) : SubtitleConverter {
-    override fun convert(packet: PacketHandle, output: PacketHandle): Boolean {
-        val rc = ffkmp_subtitle_converter_convert(converter, packet.pointer, output.pointer)
+    override fun convert(packet: PacketHandle?, output: PacketHandle): Int {
+        val rc = ffkmp_subtitle_converter_convert(converter, packet?.pointer, output.pointer)
         if (rc < 0) throw FFmpegException(avError(rc))
-        return rc == 1
+        return rc
     }
 
     override fun close(): Unit = memScoped {
@@ -271,6 +271,8 @@ internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
 }
 
 internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend {
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+
     val state = ByteSinkState(sink)
     val ctx = try {
         allocOutputIo(state, format)

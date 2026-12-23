@@ -296,7 +296,7 @@ public actual class MediaSink internal constructor(
                         throw failure
                     }
                     val copy = CopyStream(this, output, stream.timeBase, stream.index, origin.addLane(awaited = false), sampleRate = 0)
-                    SubtitleConversion(copy, converter)
+                    SubtitleConversion(source, copy, converter)
                 }
             }
         }

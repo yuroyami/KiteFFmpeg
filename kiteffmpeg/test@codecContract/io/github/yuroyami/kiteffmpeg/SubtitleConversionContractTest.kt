@@ -58,6 +58,37 @@ internal class SubtitleConversionContractTest {
         }
     }
 
+    /** An SRT whose second cue is Latin-1, which is damaged data to a decoder that wants UTF-8 (#375). */
+    private fun latin1Cue(): String {
+        val srt = (
+            "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nCaf?\n\n" +
+                "3\n00:00:05,000 --> 00:00:06,000\nBye\n\n"
+            ).encodeToByteArray()
+        srt[srt.indexOf('?'.code.toByte())] = 0xE9.toByte()
+        return materialize(srt)
+    }
+
+    @Test
+    fun aCueThatDoesNotDecodeIsSkippedAndTheOthersAreWritten() = runTest {
+        if (!FFmpeg.hasEncoder("subrip")) return@runTest println("subtitle conversion degraded: this build has no subrip encoder")
+        val output = contractOutputPath("srt").also(paths::add)
+        Transcoder.transcode(latin1Cue(), output, subtitleCodec = CodecId.SubRip)
+        assertEquals(listOf("Hello", "Bye"), cueTexts(output))
+    }
+
+    /** What the last caption of [CAPTIONS] says, which the CEA-608 decoder holds until the input ends (#443). */
+    @Test
+    fun theLastClosedCaptionIsWritten() = runTest {
+        if (!FFmpeg.hasEncoder("subrip")) return@runTest println("subtitle conversion degraded: this build has no subrip encoder")
+        val output = contractOutputPath("srt").also(paths::add)
+        Transcoder.transcode(materialize(CAPTIONS), output, subtitleCodec = CodecId.SubRip)
+        assertEquals(listOf("HELLO", "BYE"), cueTexts(output))
+    }
+
+    private fun cueTexts(path: String): List<String> = MediaSource.open(path).use { source ->
+        decodeAll(source, source.streams.single()).map { it.texts.single().substringAfterLast(',').replace(Regex("\\{[^}]*\\}"), "").trim() }
+    }
+
     /** Every subtitle the [stream] of [source] decodes to, in order. */
     private fun decodeAll(source: MediaSource, stream: StreamInfo): List<Subtitle> =
         source.openSubtitleDecoder(stream).use { decoder ->
@@ -75,6 +106,13 @@ internal class SubtitleConversionContractTest {
         // A first cue at zero, so the remux's shift to the input's start time moves nothing.
         val CUES: ByteArray =
             "1\n00:00:00,000 --> 00:00:00,900\nFirst\n\n2\n00:00:01,000 --> 00:00:02,500\nHello there\n\n".encodeToByteArray()
+
+        /** Two CEA-608 captions, HELLO at one second and BYE at three, that nothing erases. */
+        val CAPTIONS: ByteArray = (
+            "Scenarist_SCC V1.0\n\n" +
+                "00:00:01:00\t9420 9420 94ae 94ae 9440 9440 c845 4c4c 4f80 942f 942f\n\n" +
+                "00:00:03:00\t9420 9420 94ae 94ae 9440 9440 c2d9 4580 942f 942f\n\n"
+            ).encodeToByteArray()
 
         /** The PGS file of SubtitleDecoderContractTest: one image at one second, cleared at two. */
         val PGS: ByteArray = (

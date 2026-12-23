@@ -335,7 +335,7 @@ public actual class MediaSource internal constructor(
 
     public actual val streamDivergences: List<StreamDivergence> get() = divergences.found
 
-    private fun noteCorruptData(rc: Int) {
+    internal fun noteCorruptData(rc: Int) {
         if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
         corruptDataSkipped++
     }

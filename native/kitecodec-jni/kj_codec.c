@@ -533,20 +533,22 @@ JNIEXPORT jlong JNICALL kj_subtitle_converter_open(JNIEnv *env, jclass cls, jlon
     return token;
 }
 
-/* Converts the packet behind in_token into the packet behind out_token: 1 when out holds a
- * packet, 0 when the input completed no subtitle. */
+/* Converts the packet behind in_token into the packet behind out_token, with the answer of the C
+ * helper. An in_token of 0 drains the converter. */
 JNIEXPORT jint JNICALL kj_subtitle_converter_convert(JNIEnv *env, jclass cls, jlong token, jlong in_token,
                                                      jlong out_token)
 {
     kc_subtitle_converter *conv =
         (kc_subtitle_converter *)kj_handle_get(env, token, KJ_KIND_SUBTITLE_CONVERTER);
-    kc_packet *in;
+    kc_packet *in = NULL;
     kc_packet *out;
     int rc;
     (void)cls;
     if (conv == NULL) return 0;
-    in = (kc_packet *)kj_handle_get(env, in_token, KJ_KIND_PACKET);
-    if (in == NULL) return 0;
+    if (in_token != 0) {
+        in = (kc_packet *)kj_handle_get(env, in_token, KJ_KIND_PACKET);
+        if (in == NULL) return 0;
+    }
     out = (kc_packet *)kj_handle_get(env, out_token, KJ_KIND_PACKET);
     if (out == NULL) return 0;
     rc = ffkmp_subtitle_converter_convert(conv, in, out);

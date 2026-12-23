@@ -3,7 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 public actual class CopyStream internal constructor(
     private val sink: MediaSink,
     private val stream: MuxerStream,
-    private val sourceTimeBase: Rational,
+    internal val sourceTimeBase: Rational,
     internal val sourceIndex: Int,
     /** This stream's place in the sink's origin. */
     private val lane: Int,
@@ -132,14 +132,35 @@ public actual class CopyStream internal constructor(
 
 /** One text subtitle stream converted to another codec: see [MediaSink.addSubtitleConversion]. */
 internal class SubtitleConversion(
+    private val source: MediaSource,
     private val output: CopyStream,
     private val converter: SubtitleConverter,
 ) : AutoCloseable {
     val sourceIndex: Int get() = output.sourceIndex
 
-    /** Converts one packet of the input stream, and writes the subtitle it completes, if any. */
+    /**
+     * Converts one packet of the input stream, and writes the subtitle it completes, if any. A
+     * damaged one is skipped and counted, or fails, as [MediaSource.corruptData] says.
+     */
     fun convert(packet: PacketHandle): Unit = withPacket { converted ->
-        if (converter.convert(packet, converted)) output.writeCopyPacket(converted)
+        when (converter.convert(packet, converted)) {
+            SUBTITLE_CONVERTED -> output.writeCopyPacket(converted)
+            SUBTITLE_DAMAGED -> source.noteDamage()
+        }
+    }
+
+    /**
+     * Writes what the decoder still holds at the end of the input (#443). A caption that no later one
+     * ended lasts until [endMicros], the end of the content on the input's clock, when that is known.
+     */
+    fun finish(endMicros: Long?): Unit = withPacket { converted ->
+        while (converter.convert(null, converted) == SUBTITLE_CONVERTED) {
+            if (converted.duration == 0L && endMicros != null) {
+                val end = rescaleQ(endMicros, Rational.Tb_us, output.sourceTimeBase)
+                converted.duration = (end - converted.pts).coerceAtLeast(0)
+            }
+            output.writeCopyPacket(converted)
+        }
     }
 
     override fun close(): Unit = converter.close()

@@ -87,8 +87,9 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
 }
 
 private class JvmSubtitleConverter(private val token: Long) : SubtitleConverter {
-    override fun convert(packet: PacketHandle, output: PacketHandle): Boolean =
-        Internals.subtitleConverterConvert(token, packet.token, output.token) == 1
+    // A packet token of 0 is the drain of the C layer.
+    override fun convert(packet: PacketHandle?, output: PacketHandle): Int =
+        Internals.subtitleConverterConvert(token, packet?.token ?: 0L, output.token)
 
     override fun close(): Unit = Internals.subtitleConverterFree(token)
 }
@@ -178,6 +179,8 @@ private fun muxerOver(format: Long, freeOutput: (Long) -> Int): MuxerBackend {
     Internals.fmtAvoidNegativeTs(format)
     return JvmMuxer(format, freeOutput)
 }
+internal actual fun MediaSource.noteDamage(): Unit = noteCorruptData(FFmpegError.AVERROR_INVALIDDATA)
+
 
 internal actual fun stampFrame(frame: Frame, pts: Long): Unit = frame.locked { Internals.frameSetPts(it, pts) }
 

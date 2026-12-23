@@ -91,6 +91,74 @@ done:
     ffkmp_fmt_close_input(&ctx);
 }
 
+/* Writes text to path, converts every packet of the file to SubRip and joins what comes out with
+ * '|'. Drains at the end, and counts the packets that the converter calls damaged. */
+static int convert_all(const char *path, const char *text, size_t size, char *joined, size_t joined_size)
+{
+    kc_fmt_ctx *ctx = NULL;
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    kc_subtitle_converter *conv = NULL;
+    AVPacket *in = av_packet_alloc();
+    AVPacket *out = av_packet_alloc();
+    FILE *file = fopen(path, "wb");
+    int damaged = 0, draining = 0;
+
+    joined[0] = '\0';
+    KC_NOT_NULL(file);
+    if (file != NULL) {
+        KC_CHECK(fwrite(text, 1, size, file) == size);
+        fclose(file);
+    }
+    KC_EQ_INT(ffkmp_fmt_open_input(&ctx, path), 0);
+    if (ctx == NULL || par == NULL || in == NULL || out == NULL) goto done;
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", par, &conv), 0);
+    while (conv != NULL) {
+        int rc;
+        if (!draining && av_read_frame(ctx, in) < 0) draining = 1;
+        rc = ffkmp_subtitle_converter_convert(conv, draining ? NULL : in, out);
+        KC_CHECKF(rc >= 0, "convert failed with %d", rc);
+        if (rc == KC_SUBTITLE_DAMAGED) damaged++;
+        if (rc == 1) {
+            size_t at = strlen(joined);
+            snprintf(joined + at, joined_size - at, "%.*s|", out->size, (const char *)out->data);
+        }
+        av_packet_unref(in);
+        if (rc < 0 || (draining && rc != 1)) break;
+    }
+done:
+    ffkmp_subtitle_converter_free(&conv);
+    av_packet_free(&in);
+    av_packet_free(&out);
+    avcodec_parameters_free(&par);
+    ffkmp_fmt_close_input(&ctx);
+    remove(path);
+    return damaged;
+}
+
+static void case_damage_and_drain(void)
+{
+    static const char latin1[] =
+        "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\nCaf\xE9\n\n"
+        "3\n00:00:05,000 --> 00:00:06,000\nBye\n\n";
+    static const char captions[] =
+        "Scenarist_SCC V1.0\n\n"
+        "00:00:01:00\t9420 9420 94ae 94ae 9440 9440 c845 4c4c 4f80 942f 942f\n\n"
+        "00:00:03:00\t9420 9420 94ae 94ae 9440 9440 c2d9 4580 942f 942f\n\n";
+    char path[600];
+    char joined[512];
+
+    kc_case("a cue that does not decode is told apart, and the converter goes on (#375)");
+    snprintf(path, sizeof(path), "%s.latin1.srt", srt_path);
+    KC_EQ_INT(convert_all(path, latin1, sizeof latin1 - 1, joined, sizeof joined), 1);
+    KC_EQ_STR(joined, "Hello|Bye|");
+
+    kc_case("the drain gives the caption that the decoder still holds (#443)");
+    snprintf(path, sizeof(path), "%s.scc", srt_path);
+    KC_EQ_INT(convert_all(path, captions, sizeof captions - 1, joined, sizeof joined), 0);
+    KC_CHECKF(strstr(joined, "HELLO") != NULL && strstr(joined, "BYE") != NULL, "converted '%s'", joined);
+}
+
 static void case_refusals(void)
 {
     kc_fmt_ctx *ctx = NULL;
@@ -112,6 +180,8 @@ static void case_refusals(void)
     KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", NULL, &conv), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "mov_text", par, NULL), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_subtitle_converter_convert(NULL, pkt, pkt), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_subtitle_converter_open(ctx, 0, "subrip", par, &conv), 0);
+    KC_EQ_INT(ffkmp_subtitle_converter_convert(conv, pkt, NULL), AVERROR(EINVAL));
     ffkmp_subtitle_converter_free(NULL);
     ffkmp_subtitle_converter_free(&conv);
     KC_NULL(conv);
@@ -133,6 +203,7 @@ int main(void)
     atexit(remove_srt);
 
     case_srt_to_mov_text();
+    case_damage_and_drain();
     case_refusals();
 
     return kc_suite_end();

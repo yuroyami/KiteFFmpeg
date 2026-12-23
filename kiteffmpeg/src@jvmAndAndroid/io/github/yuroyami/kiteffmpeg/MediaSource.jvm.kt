@@ -169,7 +169,7 @@ public actual class MediaSource internal constructor(
      * Under [CorruptData.Fail] it throws; otherwise it counts the loss so a caller can tell a
      * clean decode from an incomplete one, which used to be impossible.
      */
-    private fun noteCorruptData(rc: Int) {
+    internal fun noteCorruptData(rc: Int) {
         if (corruptData == CorruptData.Fail) throw FFmpegException(avError(rc))
         corruptDataSkipped++
     }

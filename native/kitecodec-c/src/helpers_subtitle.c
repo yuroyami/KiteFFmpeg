@@ -352,11 +352,23 @@ fail:
 }
 
 KC_API int ffkmp_subtitle_converter_convert(kc_subtitle_converter *c, const AVPacket *in, AVPacket *out) {
-    if (!c || !in || !out) return AVERROR(EINVAL);
+    if (!c || !out) return AVERROR(EINVAL);
     AVSubtitle sub;
     memset(&sub, 0, sizeof(sub));
     int got = 0;
-    int rc = avcodec_decode_subtitle2(c->dec, &sub, &got, in);
+    int rc;
+    if (in) {
+        rc = avcodec_decode_subtitle2(c->dec, &sub, &got, in);
+    } else {
+        /* The drain of ffkmp_subtitle_decode: an empty packet, which only a decoder that holds
+         * subtitles back is handed (#443). */
+        AVPacket *empty = av_packet_alloc();
+        if (!empty) return AVERROR(ENOMEM);
+        rc = avcodec_decode_subtitle2(c->dec, &sub, &got, empty);
+        av_packet_free(&empty);
+    }
+    /* Told apart from a failure of the encoder below, which is not damaged input (#375). */
+    if (rc == AVERROR_INVALIDDATA) return KC_SUBTITLE_DAMAGED;
     if (rc < 0) return rc;
     if (!got) return 0;
     if (sub.num_rects == 0 || sub.pts == AV_NOPTS_VALUE) {
