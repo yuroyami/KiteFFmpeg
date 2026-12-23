@@ -89,6 +89,9 @@ public actual class Frame internal constructor(
         return address
     }
 
+    public actual val tags: Map<String, String>
+        get() = alive().let { emptyMap() }
+
     public actual val info: FrameInfo
         get() {
             val m = module()

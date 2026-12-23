@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
+import kotlin.math.log10
 
 /**
  * The typed filter DSL: a compilation layer onto the description STRINGS the
@@ -227,21 +228,70 @@ public data class AudioFormat(
 /**
  * EBU R128 loudness normalisation with the filter's own defaults: to an [integrated] loudness of -70 to -5
  * LUFS, below a [truePeak] of -9 to 0 dBTP, and to a loudness [range] of 1 to 50 LU.
+ *
+ * Without [measured] the filter guesses the loudness of what is still to come. It changes the gain as it
+ * goes, works at 192000 Hz and hands out that rate, so name the rate you want on the graph. With [measured]
+ * from a first pass over the same sound, one gain fits the whole of it, and the rate stays. The filter goes
+ * back to the first way when that gain would lift the true peak above [truePeak], when the measured range
+ * is wider than [range] or is 0, and with [linear] set to false.
  */
 public data class Loudnorm(
     val integrated: Double = -24.0,
     val truePeak: Double = -2.0,
     val range: Double = 7.0,
+    /** What a first pass measured. [LoudnessMeasurement.of] reads it from the tags of a frame. */
+    val measured: LoudnessMeasurement? = null,
+    /** A gain in LU on top, for the way without one gain for all: -99 to 99. */
+    val offset: Double = 0.0,
+    val linear: Boolean = true,
 ) : AudioStep {
     init {
         require(integrated in -70.0..-5.0) { "loudnorm accepts an integrated loudness of -70 to -5 LUFS, got $integrated" }
         require(truePeak in -9.0..0.0) { "loudnorm accepts a true peak of -9 to 0 dBTP, got $truePeak" }
         require(range in 1.0..50.0) { "loudnorm accepts a loudness range of 1 to 50 LU, got $range" }
+        require(offset in -99.0..99.0) { "loudnorm accepts an offset of -99 to 99 LU, got $offset" }
     }
 
     override val filterName: String get() = "loudnorm"
     override fun compile(): String =
         "loudnorm=I=${integrated.ffmpegText()}:TP=${truePeak.ffmpegText()}:LRA=${range.ffmpegText()}"
+}
+
+/** The loudness of a whole sound, for the second pass of [Loudnorm]. */
+public data class LoudnessMeasurement(
+    /** The integrated loudness in LUFS, -99 to 0. */
+    val integrated: Double,
+    /** The true peak in dBTP, -99 to 99. */
+    val truePeak: Double,
+    /** The loudness range in LU, 0 to 99. */
+    val range: Double,
+    /** The loudness below which a block does not count, in LUFS: 10 LU under the integrated loudness. */
+    val threshold: Double = (integrated - 10.0).coerceAtLeast(-99.0),
+) {
+    init {
+        require(integrated in -99.0..0.0) { "an integrated loudness is -99 to 0 LUFS, got $integrated" }
+        require(truePeak in -99.0..99.0) { "a true peak is -99 to 99 dBTP, got $truePeak" }
+        require(range in 0.0..99.0) { "a loudness range is 0 to 99 LU, got $range" }
+        require(threshold in -99.0..0.0) { "a loudness threshold is -99 to 0 LUFS, got $threshold" }
+    }
+
+    public companion object {
+        /**
+         * The measurement in the [tags] of a frame behind `ebur128=metadata=1:peak=true`. Each frame counts
+         * all the sound up to its end, so the last one has the measurement of the whole. Null when a tag
+         * is missing or holds no loudness.
+         */
+        public fun of(tags: Map<String, String>): LoudnessMeasurement? {
+            fun number(name: String): Double? = tags["lavfi.r128.$name"]?.toDoubleOrNull()?.takeIf { it.isFinite() }
+            // FFmpeg writes the peak as an amplitude, where 1 is full scale.
+            val peak = number("true_peak")?.let { if (it > 0.0) (20 * log10(it)).coerceIn(-99.0, 99.0) else -99.0 }
+            return LoudnessMeasurement(
+                integrated = number("I")?.takeIf { it in -99.0..0.0 } ?: return null,
+                truePeak = peak ?: return null,
+                range = number("LRA")?.coerceIn(0.0, 99.0) ?: return null,
+            )
+        }
+    }
 }
 
 /**
@@ -378,8 +428,15 @@ public class AudioFilterBuilder internal constructor() {
         channelLayout: String? = null,
     ) { steps += AudioFormat(sampleFormat, sampleRate, channelLayout) }
     /** Adds a [Loudnorm] step. */
-    public fun loudnorm(integrated: Double = -24.0, truePeak: Double = -2.0, range: Double = 7.0) {
-        steps += Loudnorm(integrated, truePeak, range)
+    public fun loudnorm(
+        integrated: Double = -24.0,
+        truePeak: Double = -2.0,
+        range: Double = 7.0,
+        measured: LoudnessMeasurement? = null,
+        offset: Double = 0.0,
+        linear: Boolean = true,
+    ) {
+        steps += Loudnorm(integrated, truePeak, range, measured, offset, linear)
     }
     /** Adds a [Raw] step. */
     public fun raw(fragment: String) { steps += Raw(fragment) }

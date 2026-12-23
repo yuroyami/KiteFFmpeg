@@ -37,6 +37,9 @@ public actual class Frame internal constructor(
     internal inline fun <R> locked(block: (Long) -> R): R = synchronized(lock) { block(checkOpen()) }
 
     private var cachedInfo: FrameInfo? = null
+    public actual val tags: Map<String, String>
+        get() = locked { emptyMap() }
+
     public actual val info: FrameInfo
         get() = locked { open ->
             cachedInfo ?: readInfo(open).also { cachedInfo = it }

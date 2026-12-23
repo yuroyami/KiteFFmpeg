@@ -4,6 +4,9 @@ public actual class Frame private constructor() : AutoCloseable {
     public actual val info: FrameInfo
         get() = placeholderBackendUnavailable("Reading a frame")
 
+    public actual val tags: Map<String, String>
+        get() = placeholderBackendUnavailable("Reading a frame")
+
     public actual fun copyPlanesToByteArray(): ByteArray =
         placeholderBackendUnavailable("Copying frame planes")
 

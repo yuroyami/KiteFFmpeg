@@ -139,6 +139,9 @@ public actual class Frame internal constructor(
 
     private var cachedInfo: FrameInfo? = null
 
+    public actual val tags: Map<String, String>
+        get() = withNative { emptyMap() }
+
     public actual val info: FrameInfo
         get() = withNative {
             // The metadata snapshot may be cached, but the open check must run on every read:

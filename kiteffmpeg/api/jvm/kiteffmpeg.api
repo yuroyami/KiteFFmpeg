@@ -1353,6 +1353,7 @@ public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable
 	public final fun encodeImage-vVKjmHM (Ljava/lang/String;)[B
 	public static synthetic fun encodeImage-vVKjmHM$default (Lio/github/yuroyami/kiteffmpeg/Frame;Ljava/lang/String;ILjava/lang/Object;)[B
 	public final fun getInfo ()Lio/github/yuroyami/kiteffmpeg/FrameInfo;
+	public final fun getTags ()Ljava/util/Map;
 	public final fun planesByteCount ()I
 }
 
@@ -2605,8 +2606,8 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder {
 	public static synthetic fun aformat-v8_MnOo$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun aresample (I)V
 	public final fun atempo (D)V
-	public final fun loudnorm (DDD)V
-	public static synthetic fun loudnorm$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DDDILjava/lang/Object;)V
+	public final fun loudnorm (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZ)V
+	public static synthetic fun loudnorm$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZILjava/lang/Object;)V
 	public final fun pan (Ljava/lang/String;[Ljava/lang/String;)V
 	public final fun raw (Ljava/lang/String;)V
 	public final fun volume (D)V
@@ -2869,19 +2870,48 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Fps : io/github/yuroyami/ki
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteffmpeg/dsl/Loudnorm : io/github/yuroyami/kiteffmpeg/dsl/FilterStep {
+public final class io/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement$Companion;
+	public fun <init> (DDDD)V
+	public synthetic fun <init> (DDDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun copy (DDDD)Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DDDDILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIntegrated ()D
+	public final fun getRange ()D
+	public final fun getThreshold ()D
+	public final fun getTruePeak ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement$Companion {
+	public final fun of (Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Loudnorm : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> ()V
-	public fun <init> (DDD)V
-	public synthetic fun <init> (DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZ)V
+	public synthetic fun <init> (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun compile ()Ljava/lang/String;
 	public final fun component1 ()D
 	public final fun component2 ()D
 	public final fun component3 ()D
-	public final fun copy (DDD)Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;DDDILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;
+	public final fun component4 ()Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;
+	public final fun component5 ()D
+	public final fun component6 ()Z
+	public final fun copy (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZ)Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Loudnorm;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getFilterName ()Ljava/lang/String;
 	public final fun getIntegrated ()D
+	public final fun getLinear ()Z
+	public final fun getMeasured ()Lio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;
+	public final fun getOffset ()D
 	public final fun getRange ()D
 	public final fun getTruePeak ()D
 	public fun hashCode ()I

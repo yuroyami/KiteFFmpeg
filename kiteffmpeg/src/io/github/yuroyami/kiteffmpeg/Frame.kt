@@ -26,6 +26,13 @@ public expect class Frame : AutoCloseable {
     public val info: FrameInfo
 
     /**
+     * What a filter wrote on this frame, by FFmpeg's names. A filter that measures reports this way:
+     * `ebur128=metadata=1` writes `lavfi.r128.I` and more on each block of sound. A decoder writes few
+     * tags or none. Each read asks FFmpeg again, so keep the map rather than the property.
+     */
+    public val tags: Map<String, String>
+
+    /**
      * Copy the frame's pixel planes (video) or samples (audio) into a flat ByteArray.
      * Planar formats stay planar and packed formats stay packed, with **no linesize padding**
      * (`align=1`, tightly packed). For yuv420p at WxH this returns `W*H*3/2` bytes
