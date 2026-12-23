@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 3
+internal const val C_ABI_MINOR: Int = 4
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -993,6 +993,9 @@ internal external fun ffkmp_stream_discard_none(module: JsAny, a0: Int): Unit
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_guess_frame_rate(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_guess_frame_rate(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
+
+@JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_stream_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Unit
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_stream_set_time_base(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_stream_set_time_base(module: JsAny, a0: Int, a1: Int, a2: Int): Unit

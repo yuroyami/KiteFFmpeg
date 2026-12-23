@@ -59,6 +59,31 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** The shape that the container alone states goes before the one in the video data (#364). */
+    @Test
+    fun theContainersPixelShapeReachesTheStreamAndEveryFrame() = contract {
+        MediaSource.open(FixtureBytes(DecodeContractMedia.anamorphic)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            assertEquals(Rational(64, 45), assertNotNull(video.video).sampleAspectRatio, "the stream")
+            val frames = source.decodedFrames(video).toList()
+            assertEquals(setOf(Rational(64, 45)), frames.map { it.info.sampleAspectRatio }.toSet(), "the decoded frames")
+            frames.forEach { it.close() }
+        }
+        MediaSource.open(FixtureBytes(DecodeContractMedia.anamorphic)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            source.openPacketReader(listOf(video)).use { reader ->
+                source.openDecoder(video).use { decoder ->
+                    var frame: Frame? = null
+                    while (frame == null) {
+                        assertNotNull(reader.read()).use { assertTrue(decoder.send(it)) }
+                        frame = decoder.receive()
+                    }
+                    frame.use { assertEquals(Rational(64, 45), it.info.sampleAspectRatio, "a stream decoder's frame") }
+                }
+            }
+        }
+    }
+
     @Test
     fun packetsArriveInTheSameOrderWithTheSameTimes() = contract {
         open().use { source ->

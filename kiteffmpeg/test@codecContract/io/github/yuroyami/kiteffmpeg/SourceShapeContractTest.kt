@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -49,6 +50,22 @@ class SourceShapeContractTest {
         val output = path("mp4")
         Transcoder.transcode(wide, output, spec = codecOnly)
         assertEquals("720,576,16:11,25/1", shapeOf(output))
+    }
+
+    /** The pixel shape that only the container of the source states reaches the output (#364). */
+    @Test
+    fun aTranscodeKeepsThePixelShapeOfTheContainer(): Unit = runBlocking {
+        val input = materializeContractMedia(DecodeContractMedia.anamorphic, sha256Hex(DecodeContractMedia.anamorphic)).also(paths::add)
+        for (extension in listOf("mp4", "mkv")) {
+            val output = path(extension)
+            Transcoder.transcode(input, output, spec = codecOnly)
+            MediaSource.open(output).use { made ->
+                val video = made.primaryVideo!!
+                assertEquals(Rational(64, 45), video.video!!.sampleAspectRatio, extension)
+                assertEquals(setOf(Rational(64, 45)), made.decodedFrames(video).toList().map { frame -> frame.use { it.info.sampleAspectRatio } }.toSet(), extension)
+            }
+            shapeOf(output)?.let { assertEquals("64:45", it.split(',')[2], extension) }
+        }
     }
 
     @Test

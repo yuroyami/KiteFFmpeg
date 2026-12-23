@@ -25,6 +25,17 @@ internal object DecodeContractMedia {
         }
     }
 
+    /** [bytes] with pixels of 64:45 in the container's `pasp` box alone. The video data still says 1:1 (#364). */
+    val anamorphic: ByteArray by lazy {
+        val changed = bytes.copyOf()
+        val tag = "pasp".encodeToByteArray()
+        val at = changed.indices.first { i -> tag.indices.all { changed[i + it] == tag[it] } } + tag.size
+        check(changed[at + 3].toInt() == 1 && changed[at + 7].toInt() == 1) { "The fixture's pasp box is not 1:1" }
+        changed[at + 3] = 64
+        changed[at + 7] = 45
+        changed
+    }
+
     private val DATA: String = """
 AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAd4bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAA
 AAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAA

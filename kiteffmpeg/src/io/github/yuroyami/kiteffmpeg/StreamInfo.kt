@@ -149,7 +149,7 @@ public class VideoStreamInfo(
      * right value.
      */
     public val frameRate: Rational,
-    /** The shape of one pixel, width over height. 1:1 is square. */
+    /** The shape of one pixel, width over height: the container's, or the video data's when it states none. 1:1 is square. */
     public val sampleAspectRatio: Rational,
     /** Owned snapshot of the container/bitstream colour declaration. */
     public val color: ColorInfo = ColorInfo.Unspecified,
@@ -291,6 +291,12 @@ public class VideoStreamInfo(
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
     ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha)
+
+    /**
+     * The pixel shape that the container itself states, or null when it states none. It goes before the
+     * shape that a decoded frame states, as FFmpeg's av_guess_sample_aspect_ratio puts it (#364).
+     */
+    internal var containerPixelShape: Rational? = null
 }
 
 /**

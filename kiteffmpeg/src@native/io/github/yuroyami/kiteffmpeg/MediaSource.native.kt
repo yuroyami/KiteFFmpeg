@@ -45,6 +45,7 @@ import ffmpeg.ffkmp_codecpar_width
 import ffmpeg.ffkmp_find_decoder_by_id
 import ffmpeg.ffkmp_frame_is_damaged
 import ffmpeg.ffkmp_frame_set_pts
+import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_use_best_effort_ts
 import ffmpeg.ffkmp_media_type_attachment
 import ffmpeg.ffkmp_media_type_audio
@@ -115,6 +116,7 @@ import ffmpeg.ffkmp_stream_disposition
 import ffmpeg.ffkmp_stream_mirrored
 import ffmpeg.ffkmp_stream_rotation_degrees
 import ffmpeg.ffkmp_stream_start_time
+import ffmpeg.ffkmp_stream_sample_aspect_ratio
 import ffmpeg.ffkmp_stream_time_base
 import ffmpeg.ffkmp_dict_entry_key
 import ffmpeg.ffkmp_dict_entry_value
@@ -581,6 +583,9 @@ public actual class MediaSource internal constructor(
             // Decoders fill best_effort_timestamp even for files with missing pts. Promote it
             // so everything downstream (filters, encoders) sees a usable timestamp.
             ffkmp_frame_use_best_effort_ts(frame.nativeFrame)
+            decoder.stream.video?.containerPixelShape?.let {
+                check0(ffkmp_frame_set_sample_aspect_ratio(frame.nativeFrame, it.num, it.den), "the sample aspect ratio of a frame")
+            }
             // The wrap'd Frame is reference-only; the callback reads info / pixels and a consumer
             // that needs the data afterwards takes a copy(). The underlying AVFrame pointer is
             // reused for the next iteration, so the wrapper is force-closed here (idempotently):
@@ -1580,7 +1585,8 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
 
     val timeBase = readRational { num, den -> ffkmp_stream_time_base(s, num, den) }
     val avgFr    = readRational { num, den -> ffkmp_stream_avg_frame_rate(s, num, den) }
-    val sar      = readRational { num, den -> ffkmp_codecpar_sample_aspect_ratio(par, num, den) }
+    val containerShape = readRational { num, den -> ffkmp_stream_sample_aspect_ratio(s, num, den) }.takeIf { it.num > 0 }
+    val sar      = containerShape ?: readRational { num, den -> ffkmp_codecpar_sample_aspect_ratio(par, num, den) }
         .let { if (it.num == 0) Rational(1, 1) else it }
 
     return StreamInfo(
@@ -1608,7 +1614,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             spherical = readSphericalMapping(par),
             stereo3d = readStereo3d(par),
             hasAlpha = ffkmp_stream_has_alpha(s) != 0,
-        ) else null,
+        ).also { it.containerPixelShape = containerShape } else null,
         audio = if (type == MediaType.Audio) AudioStreamInfo(
             sampleRate = ffkmp_codecpar_sample_rate(par),
             channels = ffkmp_codecpar_channels(par),

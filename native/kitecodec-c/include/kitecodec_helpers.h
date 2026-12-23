@@ -1403,6 +1403,10 @@ KC_API void ffkmp_stream_avg_frame_rate(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_guess_frame_rate(kc_stream *s, int *n, int *d);
 KC_API void ffkmp_stream_set_time_base(kc_stream *s, int n, int d);
 
+/* The shape of one pixel as the container states it, or 0/1 when it states none and for a NULL stream.
+ * It goes before the shape in the codec parameters and in a decoded frame, the order of
+ * av_guess_sample_aspect_ratio (#364). */
+KC_API void ffkmp_stream_sample_aspect_ratio(kc_stream *s, int *num, int *den);
 /* The stream-level shape of one pixel, which Matroska reads instead of the codec parameters'.
  * A NULL stream, a negative numerator or a denominator that is not positive is refused with
  * AVERROR(EINVAL). */

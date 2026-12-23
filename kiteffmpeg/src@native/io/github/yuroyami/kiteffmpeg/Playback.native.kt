@@ -35,6 +35,7 @@ import ffmpeg.ffkmp_frame_plane
 import ffmpeg.ffkmp_frame_plane_count
 import ffmpeg.ffkmp_frame_plane_height
 import ffmpeg.ffkmp_frame_hw_surface
+import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_use_best_effort_ts
 import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_duration
@@ -556,6 +557,9 @@ public actual class StreamDecoder internal constructor(
         // Decoders fill best_effort_timestamp even for files with missing presentation timestamps.
         // Promoting it here means everything downstream sees one usable timestamp field.
         ffkmp_frame_use_best_effort_ts(landing)
+        stream.video?.containerPixelShape?.let {
+            check0(ffkmp_frame_set_sample_aspect_ratio(landing, it.num, it.den), "the sample aspect ratio of a frame")
+        }
         val cloned = ffkmp_frame_clone(landing)
             ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
         return Frame(

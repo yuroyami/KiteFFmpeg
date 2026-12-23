@@ -246,6 +246,7 @@ internal object Internals {
     private external fun nativeCodecCtxSetStatsIn(context: Long, stats: String): Int
     private external fun nativeCodecTakes(codec: Long, what: Int): LongArray
     private external fun nativeStreamGuessFrameRate(stream: Long): Long
+    private external fun nativeStreamSampleAspectRatio(stream: Long): Long
     private external fun nativeCodecCtxReceivePacket(context: Long, packet: Long): Int
     private external fun nativeCodecCtxSetVideo(context: Long, width: Int, height: Int, format: Int, frn: Int, frd: Int, tbn: Int, tbd: Int, bitrate: Long, gop: Int)
     private external fun nativeCodecCtxSetAudio(context: Long, rate: Int, format: Int, channels: Int, bitrate: Long)
@@ -590,6 +591,7 @@ internal object Internals {
     internal fun fmtMuxerName(token: Long): String? = checked { nativeFmtMuxerName(token) }
     internal fun fmtIsNofile(token: Long): Boolean = checked { nativeFmtIsNofile(token) } == 1
     internal fun fmtSetOutputInterrupt(token: Long, cell: Long): Unit = checked { nativeFmtSetOutputInterrupt(token, cell) }
+    internal fun streamSampleAspectRatio(token: Long): Rational = unpackRational(checked { nativeStreamSampleAspectRatio(token) })
     internal fun streamGuessFrameRate(token: Long): Rational = unpackRational(checked { nativeStreamGuessFrameRate(token) })
     internal fun streamIsChapterText(token: Long): Boolean = checked { nativeStreamIsChapterText(token) } == 1
     internal fun muxerHolds(format: String, codec: String): Int =

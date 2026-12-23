@@ -285,6 +285,7 @@ public actual class StreamDecoder internal constructor(
         }
         if (Internals.frameIsDamaged(landing)) noteCorruptData { damagedFrame(stream.index) }
         Internals.frameUseBestEffort(landing)
+        stream.video?.containerPixelShape?.let { check0(Internals.frameSetSar(landing, it), "the sample aspect ratio of a frame") }
         return Frame(
             token = Internals.frameClone(landing),
             ownsToken = true,

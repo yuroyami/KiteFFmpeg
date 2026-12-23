@@ -196,6 +196,10 @@ internal fun fakePacketReaderCodecModule(): JsAny = installFakePacketReaderSurfa
             m.HEAP32[num >> 2] = 1;
             m.HEAP32[den >> 2] = 1000;
         };
+        m._ffkmp_stream_sample_aspect_ratio = (stream, num, den) => {
+            m.HEAP32[num >> 2] = 0;
+            m.HEAP32[den >> 2] = 1;
+        };
         m._ffkmp_stream_duration_micros = () => 0n;
         m._ffkmp_stream_rotation_degrees = () => 0;
         m._ffkmp_stream_mirrored = () => 0;

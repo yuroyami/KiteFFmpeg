@@ -56,6 +56,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_video
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_avg_frame_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_strerror
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_codecpar
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_all
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_none
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_disposition
@@ -1066,6 +1067,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
         else -> MediaType.Unknown
     }
     val timeBase = readTimeBase(m, native)
+    val containerShape = readRational(m) { n, d -> ffkmp_stream_sample_aspect_ratio(m, native, n, d) }.takeIf { it.num > 0 }
     val codecName = utf8OrNull(m, ffkmp_codec_id_name(m, ffkmp_codecpar_codec_id(m, par))).orEmpty()
     return StreamInfo(
         index = ffkmp_stream_index(m, native),
@@ -1080,9 +1082,9 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 height = ffkmp_codecpar_height(m, par),
                 pixelFormat = pixelFormatOf(m, ffkmp_codecpar_format(m, par)),
                 frameRate = readRational(m) { n, d -> ffkmp_stream_avg_frame_rate(m, native, n, d) },
-                sampleAspectRatio = readRational(m, fallbackNum = 1, fallbackDen = 1) { n, d ->
-                    ffkmp_codecpar_sample_aspect_ratio(m, par, n, d)
-                },
+                sampleAspectRatio = containerShape
+                    ?: readRational(m) { n, d -> ffkmp_codecpar_sample_aspect_ratio(m, par, n, d) }.takeIf { it.num > 0 }
+                    ?: Rational(1, 1),
                 color = readParameterColor(m, par),
                 vp9 = if (codecName == "vp9") readVp9CodecInfo(m, par) else null,
                 fieldOrder = FieldOrder.ofCode(ffkmp_codecpar_field_order(m, par)),
@@ -1096,7 +1098,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 spherical = readSphericalMapping(m, par),
                 stereo3d = readStereo3d(m, par),
                 hasAlpha = ffkmp_stream_has_alpha(m, native) != 0,
-            )
+            ).also { it.containerPixelShape = containerShape }
         } else {
             null
         },

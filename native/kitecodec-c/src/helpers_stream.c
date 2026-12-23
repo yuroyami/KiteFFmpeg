@@ -48,6 +48,13 @@ KC_API void ffkmp_stream_guess_frame_rate(AVStream *s, int *n, int *d) {
     if (rate.num <= 0 || rate.den <= 0) rate = (AVRational){ 0, 1 };
     *n = rate.num; *d = rate.den;
 }
+KC_API void ffkmp_stream_sample_aspect_ratio(AVStream *s, int *num, int *den) {
+    if (!num || !den) return;
+    AVRational shape = s ? s->sample_aspect_ratio : (AVRational){ 0, 1 };
+    av_reduce(&shape.num, &shape.den, shape.num, shape.den, INT_MAX);
+    if (shape.num <= 0 || shape.den <= 0) shape = (AVRational){ 0, 1 };
+    *num = shape.num; *den = shape.den;
+}
 KC_API void ffkmp_stream_set_time_base(AVStream *s, int n, int d) {
     if (s) { s->time_base.num = n; s->time_base.den = d ? d : 1; }
 }

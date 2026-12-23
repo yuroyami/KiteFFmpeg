@@ -159,8 +159,9 @@ static void case_a_stream_takes_and_copies_its_pixel_shape(void)
 {
     kc_fmt_ctx *ctx = NULL;
     kc_stream *src, *dst;
+    int num = 7, den = 7;
 
-    kc_case("the stream-level pixel shape is set, refused when invalid, and copied with the identity");
+    kc_case("the stream-level pixel shape is set, read, refused when invalid, and copied with the identity");
     KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kiteffmpeg-hdr.mkv", "matroska"), 0);
     src = ffkmp_fmt_new_stream(ctx, NULL);
     dst = ffkmp_fmt_new_stream(ctx, NULL);
@@ -170,6 +171,24 @@ static void case_a_stream_takes_and_copies_its_pixel_shape(void)
     KC_EQ_INT(ffkmp_stream_set_sample_aspect_ratio(src, -4, 3), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_stream_set_sample_aspect_ratio(src, 4, 0), AVERROR(EINVAL));
     KC_EQ_INT(((AVStream *)src)->sample_aspect_ratio.num, 4);
+    ffkmp_stream_sample_aspect_ratio(src, &num, &den);
+    KC_EQ_INT(num, 4);
+    KC_EQ_INT(den, 3);
+    ffkmp_stream_sample_aspect_ratio(dst, &num, &den);
+    KC_EQ_INT(num, 0);
+    KC_EQ_INT(den, 1);
+    ((AVStream *)dst)->sample_aspect_ratio = av_make_q(1024 * 576, 720 * 576);
+    ffkmp_stream_sample_aspect_ratio(dst, &num, &den);
+    KC_EQ_INT(num, 64);
+    KC_EQ_INT(den, 45);
+    ((AVStream *)dst)->sample_aspect_ratio = av_make_q(-4, 3);
+    ffkmp_stream_sample_aspect_ratio(dst, &num, &den);
+    KC_EQ_INT(num, 0);
+    KC_EQ_INT(den, 1);
+    num = den = 7;
+    ffkmp_stream_sample_aspect_ratio(NULL, &num, &den);
+    KC_EQ_INT(num, 0);
+    KC_EQ_INT(den, 1);
     KC_EQ_INT(ffkmp_stream_copy_identity(dst, src), 0);
     KC_EQ_INT(((AVStream *)dst)->sample_aspect_ratio.num, 4);
     KC_EQ_INT(((AVStream *)dst)->sample_aspect_ratio.den, 3);

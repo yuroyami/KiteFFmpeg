@@ -392,6 +392,9 @@ public actual class MediaSource internal constructor(
             }
             if (Internals.frameIsDamaged(frame.checkOpen())) noteCorruptData { damagedFrame(decoder.stream.index) }
             Internals.frameUseBestEffort(frame.checkOpen())
+            decoder.stream.video?.containerPixelShape?.let {
+                check0(Internals.frameSetSar(frame.checkOpen(), it), "the sample aspect ratio of a frame")
+            }
             fun wrapped(): Frame =
                 FrameOps.wrap(frame.checkOpen(), decoder.stream.index, decoder.stream.type, decoder.stream.timeBase)
             var callbackFrame = wrapped()
@@ -1003,7 +1006,8 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
         val timeBase = Internals.streamTimeBase(stream)
         val codecId = Internals.codecParId(parameters)
         val codecName = Internals.codecIdName(codecId)
-        val sar = Internals.codecParSar(parameters).let { if (it.num == 0) Rational(1, 1) else it }
+        val containerShape = Internals.streamSampleAspectRatio(stream).takeIf { it.num > 0 }
+        val sar = containerShape ?: Internals.codecParSar(parameters).let { if (it.num == 0) Rational(1, 1) else it }
         return StreamInfo(
             index = Internals.streamIndex(stream),
             type = type,
@@ -1028,7 +1032,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 spherical = Internals.codecParSpherical(parameters),
                 stereo3d = Internals.codecParStereo3d(parameters),
                 hasAlpha = Internals.streamHasAlpha(stream),
-            ) else null,
+            ).also { it.containerPixelShape = containerShape } else null,
             audio = if (type == MediaType.Audio) AudioStreamInfo(
                 sampleRate = Internals.codecParSampleRate(parameters),
                 channels = Internals.codecParChannels(parameters),

@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_flush
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_is_damage
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_receive_frame
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_opt
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_send_packet
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_frame
@@ -413,6 +414,7 @@ public actual class StreamDecoder internal constructor(
         // The decoder reuses its frame, so the caller gets a clone it owns outright. Handing out
         // the shared one would make the next receive() mutate a frame the caller still holds.
         val owned = allocated(io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_clone(m, frame), "a decoded frame")
+        stream.video?.containerPixelShape?.let { ffkmp_frame_set_sample_aspect_ratio(m, owned, it.num, it.den) }
         return Frame(owned, stream.index, stream.type, stream.timeBase)
     }
 

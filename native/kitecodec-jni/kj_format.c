@@ -604,6 +604,15 @@ JNIEXPORT jlong JNICALL kj_stream_guess_frame_rate(JNIEnv *env, jclass cls, jlon
     if (s) ffkmp_stream_guess_frame_rate(s, &n, &d);
     return ((jlong)(uint32_t)n << 32) | (uint32_t)d;
 }
+/* The numerator in the upper half and the denominator in the lower. */
+JNIEXPORT jlong JNICALL kj_stream_sample_aspect_ratio(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
+    int n = 0, d = 1;
+    (void)cls;
+    if (s) ffkmp_stream_sample_aspect_ratio(s, &n, &d);
+    return ((jlong)(uint32_t)n << 32) | (uint32_t)d;
+}
 JNIEXPORT jint JNICALL kj_stream_is_chapter_text(JNIEnv *env, jclass cls, jlong token)
 {
     kc_stream *stream = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);
