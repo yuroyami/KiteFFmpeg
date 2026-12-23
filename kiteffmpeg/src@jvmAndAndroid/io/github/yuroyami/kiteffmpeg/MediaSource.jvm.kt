@@ -94,6 +94,14 @@ public actual class MediaSource internal constructor(
     /** Where the demuxer stands, for the times of a stream that states none (#362). */
     private val cursor = CursorTime()
 
+    /**
+     * Starts one demuxer call. What a call that FFmpeg recovered from threw belongs to that call, so
+     * it is no cause of a failure of this one (#535).
+     */
+    internal fun beginDemuxOperation() {
+        jniIo?.forgetFailures()
+    }
+
     private fun beginDemux(): Long = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
         check(!demuxing) {
@@ -261,6 +269,7 @@ public actual class MediaSource internal constructor(
         val decoderByIndex = decoders.associateBy { it.stream.index }
         while (true) {
             currentCoroutineContext().ensureActive()
+            beginDemuxOperation()
             val rc = Internals.fmtReadFrame(context, packet)
             if (rc == Internals.errorEof) break
             if (rc < 0) throw demuxFailure(rc)
@@ -361,6 +370,7 @@ public actual class MediaSource internal constructor(
     /** Moves the cursor to the stream's first byte (#253): FFmpeg's answer, negative when it cannot. */
     private fun rewindToFirstByte(): Int = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
+        beginDemuxOperation()
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
     }
 
@@ -387,6 +397,7 @@ public actual class MediaSource internal constructor(
                 "Cannot seek this MediaSource while a PacketReader is open: the reader owns the " +
                     "demuxer cursor. Use PacketReader.seek instead."
             }
+            beginDemuxOperation()
             return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
         }
     }
@@ -547,6 +558,7 @@ public actual class MediaSource internal constructor(
 
     @Throws(FFmpegException::class)
     public actual fun pause(): Boolean = synchronized(stateLock) {
+        beginDemuxOperation()
         val rc = Internals.fmtReadPause(checkOpen())
         if (rc < 0) throw demuxFailure(rc)
         if (rc == 1) paused = true
@@ -557,6 +569,7 @@ public actual class MediaSource internal constructor(
     public actual fun resume(): Boolean = synchronized(stateLock) {
         val token = checkOpen()
         if (!paused) return@synchronized false
+        beginDemuxOperation()
         val rc = Internals.fmtReadPlay(token)
         if (rc < 0) throw demuxFailure(rc)
         paused = false

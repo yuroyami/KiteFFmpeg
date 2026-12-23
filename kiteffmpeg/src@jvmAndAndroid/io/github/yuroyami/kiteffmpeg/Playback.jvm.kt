@@ -88,6 +88,7 @@ public actual class PacketReader internal constructor(
             settleWaiting(seeking = false)
             held.next(timeBaseByStream.keys)?.let { (index, packet) -> return deliver(index, packet) }
             while (true) {
+                source.beginDemuxOperation()
                 val rc = Internals.fmtReadFrame(formatToken, scratch)
                 if (rc == Internals.errorEof) return null
                 if (rc < 0) throw source.demuxFailure(rc)
@@ -157,6 +158,7 @@ public actual class PacketReader internal constructor(
             SeekDirection.Forward -> 0
             SeekDirection.Any -> Internals.seekFlagAny
         }
+        source.beginDemuxOperation()
         val rc = Internals.fmtSeekFile(formatToken, -1, min, target, max, flags)
         if (rc < 0) throw source.demuxFailure(rc)
     }
@@ -164,6 +166,7 @@ public actual class PacketReader internal constructor(
     internal actual fun rewindToFirstByte(): Int = synchronized(lock) {
         check(scratch != 0L) { "PacketReader is closed" }
         settleWaiting(seeking = true)
+        source.beginDemuxOperation()
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
     }
 

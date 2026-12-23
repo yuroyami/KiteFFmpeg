@@ -124,6 +124,63 @@ class ByteSourceFailureContractTest {
         }
     }
 
+    /** The reads of [reader] to the end: what each packet is, and every failure a read threw. */
+    private fun drain(reader: PacketReader, into: MutableList<String>): List<FFmpegException> {
+        val failures = mutableListOf<FFmpegException>()
+        while (true) {
+            try {
+                val packet = reader.read() ?: return failures
+                packet.use { into += "${it.streamIndex}:${it.pts}:${sha256Hex(it.copyBytes())}" }
+            } catch (failure: FFmpegException) {
+                failures += failure
+                assertTrue(failures.size < 4, "the failure comes back: $failures")
+            }
+        }
+    }
+
+    /** One failed read is one error, of the read that met it, and the source reads on after it (#535). */
+    @Test
+    fun aReadThatFailsOnceIsOneErrorAndTheEndStaysTheEnd() {
+        for ((name, bytes) in listOf("mpegts" to fixture, "matroska" to matroska)) {
+            val healthy = mutableListOf<String>()
+            val counting = FixtureSource(bytes)
+            val opening = MediaSource.open(counting).use { media ->
+                counting.reads.also {
+                    assertEquals(emptyList(), media.openPacketReader(media.streams).use { drain(it, healthy) })
+                }
+            }
+            assertTrue(counting.reads > opening + 1, "$name: $NO_READ_AFTER_OPEN")
+
+            for (failing in 1..opening) {
+                val source = FixtureSource(bytes).apply { failOneReadWith = SourceFailure("read $failing"); failingRead = failing }
+                // The first reads carry the header, and an open without it may fail.
+                val media = runCatching { MediaSource.open(source) }.getOrNull() ?: continue
+                val packets = mutableListOf<String>()
+                val failures = media.use { media.openPacketReader(media.streams).use { drain(it, packets) } }
+                assertEquals(emptyList(), failures, "$name: read $failing failed in an open that worked")
+                assertEquals(healthy.last(), packets.last(), "$name: the end after read $failing failed in the open")
+            }
+
+            val thrown = SourceFailure("one read failed")
+            val source = FixtureSource(bytes).apply { failOneReadWith = thrown; failingRead = opening + 1 }
+            MediaSource.open(source).use { media ->
+                media.openPacketReader(media.streams).use { reader ->
+                    val packets = mutableListOf<String>()
+                    val failure = drain(reader, packets).single()
+                    assertIs<FFmpegError.Io>(failure.error, "$name: $failure")
+                    assertSame(thrown, failure.cause, name)
+                    assertEquals(emptyList(), packets - healthy.toSet(), "$name: packets that no healthy run has")
+                    assertEquals(healthy.last(), packets.last(), name)
+
+                    reader.seek(0)
+                    val again = mutableListOf<String>()
+                    assertEquals(emptyList(), drain(reader, again), "$name: the reads after a seek")
+                    assertEquals(healthy, again, "$name: the packets after a seek")
+                }
+            }
+        }
+    }
+
     /**
      * Serves [bytes]. Once a failure is set it is thrown from every read or seek, a one-shot seek
      * failure is thrown once, and [readsNothing] breaks the read contract without an exception.
@@ -133,6 +190,11 @@ class ByteSourceFailureContractTest {
         var failReadsWith: Throwable? = null
         var failSeeksWith: Throwable? = null
         var failOneSeekWith: Throwable? = null
+
+        /** Thrown once, from read number [failingRead] counted from 1, after that read took some bytes. */
+        var failOneReadWith: Throwable? = null
+        var failingRead = 0
+        var reads = 0
         var readsNothing = false
         var failedReads = 0
         var failedSeeks = 0
@@ -147,6 +209,14 @@ class ByteSourceFailureContractTest {
                 throw it
             }
             if (readsNothing) return 0
+            if (++reads == failingRead) {
+                failOneReadWith?.let {
+                    failOneReadWith = null
+                    failedReads++
+                    position = minOf(position + 1_000, bytes.size)
+                    throw it
+                }
+            }
             if (position >= bytes.size) return -1
             val count = minOf(length, bytes.size - position)
             bytes.copyInto(into, offset, position, position + count)
@@ -176,8 +246,13 @@ class ByteSourceFailureContractTest {
             "no read reached the source after the open, so the fixture fits in what the open buffered"
 
         /** Six seconds of MPEG-TS video, larger than what the open reads ahead. */
-        val fixture: ByteArray by lazy {
-            val path = contractOutputPath("ts")
+        val fixture: ByteArray by lazy { video("ts") }
+
+        /** The same video in Matroska, whose demuxer looks for the next cluster after a failed read. */
+        val matroska: ByteArray by lazy { video("mkv") }
+
+        private fun video(extension: String): ByteArray {
+            val path = contractOutputPath(extension)
             try {
                 MediaSink.open(path).use { sink ->
                     val encoder = sink.addVideoEncoder(
@@ -197,7 +272,7 @@ class ByteSourceFailureContractTest {
                         )
                     }
                 }
-                readContractBytes(path)
+                return readContractBytes(path)
             } finally {
                 deleteContractPath(path)
             }

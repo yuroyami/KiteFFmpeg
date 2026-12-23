@@ -117,8 +117,16 @@ KC_API int ffkmp_fmt_read_state(AVFormatContext *ctx) {
     return kc_cell_state((const int *)ctx->interrupt_callback.opaque);
 }
 
-/* Frees the packets a checked seek of the context read and still holds (#155); defined with it. */
+/* Frees the packets that the next reads of the context still owe its reader: those a checked seek
+   read (#155), and the one a failed read left behind it (#535); defined with them. */
 static void kc_held_drop(const AVFormatContext *ctx);
+/* Whether a read or a move of the caller's source failed since the last answer; it repairs the input
+   when one did (#535). Defined with the bridge. */
+static int kc_io_failed(AVFormatContext *ctx);
+/* The packet the bridge keeps for the read after a failed one; defined with the bridge. */
+static void kc_io_after_drop(const AVFormatContext *ctx);
+static void kc_io_after_keep(AVFormatContext *ctx, AVPacket *p);
+static int kc_io_after_take(AVFormatContext *ctx, AVPacket *p);
 
 /* The start of a seek entry under the read cell (#284). A CUT cell goes back to READY here, before
    the seek reads anything. FFmpeg keeps the failure the cut caused in the input's AVIOContext and
@@ -150,7 +158,8 @@ static int kc_seek_begin(AVFormatContext *ctx, int *was_cut) {
                 pb->pos = at;
                 int64_t moved = pb->seek(pb->opaque, at, SEEK_SET);
                 if (moved < 0) {
-                    /* The seek fails as a whole, and the cut stays. */
+                    /* The seek fails as a whole, and the cut stays. It has answered the failure. */
+                    kc_io_failed(ctx);
                     kc_cell_move(cell, KC_READ_STATE_READY, KC_READ_STATE_CUT);
                     *was_cut = 0;
                     return kc_cell_state(cell) == KC_READ_STATE_STOP ? AVERROR_EXIT : (int)moved;
@@ -164,8 +173,13 @@ static int kc_seek_begin(AVFormatContext *ctx, int *was_cut) {
 }
 
 /* The end of a seek entry: a cell that left READY while the seek ran answers for it, and a seek
-   that failed after it cleared a cut moves the cell back to CUT. */
+   that failed after it cleared a cut moves the cell back to CUT. A seek that met a failure of the
+   caller's source fails with it, whatever FFmpeg made of it, so nothing after the seek does (#535). */
 static int kc_seek_end(AVFormatContext *ctx, int was_cut, int rc) {
+    if (kc_io_failed(ctx)) {
+        kc_held_drop(ctx);
+        rc = AVERROR(EIO);
+    }
     /* FFmpeg's bare -1 for a seek the format cannot make. It is EPERM's number, and no source of this
        layer answers that one: the bridges answer EIO (#400). */
     if (rc == -1) rc = KC_SEEK_REFUSED;
@@ -410,7 +424,11 @@ KC_API int64_t ffkmp_fmt_layout_stamp(const AVFormatContext *ctx) {
     return (int64_t)h;
 }
 KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
-    return c ? avformat_find_stream_info(c, NULL) : AVERROR(EINVAL);
+    if (!c) return AVERROR(EINVAL);
+    int rc = avformat_find_stream_info(c, NULL);
+    /* A probe that works leaves no failure for a later read to answer (#535). */
+    kc_io_failed(c);
+    return rc;
 }
 
 /* ════════════ Keyframe seeks that land where they promise (#155) ════════════
@@ -502,6 +520,7 @@ static kc_held *kc_held_unlink(const AVFormatContext *ctx) {
 
 /* Frees what ctx still holds: a seek moves past it, and a close takes the context away. */
 static void kc_held_drop(const AVFormatContext *ctx) {
+    kc_io_after_drop(ctx);
     if (!ctx || !__atomic_load_n(&kc_held_contexts, __ATOMIC_ACQUIRE)) return;
     pthread_mutex_lock(&kc_held_lock);
     kc_held *h = kc_held_unlink(ctx);
@@ -880,6 +899,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
     if (state != KC_READ_STATE_READY) return kc_cell_answer(state);
     if (!c || !p) return AVERROR(EINVAL);
     int rc = kc_held_take(c, p);
+    if (rc == 0) rc = kc_io_after_take(c, p);
     if (rc == 0) {
         for (;;) {
             rc = av_read_frame(c, p);
@@ -890,10 +910,17 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
     } else if (rc > 0) {
         rc = 0;
     }
+    int failed = kc_io_failed(c);
     /* A read that finished after the cell left READY is thrown away, even one that worked (#284). */
     if ((state = kc_ctx_state(c)) != KC_READ_STATE_READY) {
         av_packet_unref(p);
         return kc_cell_answer(state);
+    }
+    /* The read that met a failure of the caller's source answers it, also when the demuxer passed
+       over the gap and has a packet from after it, as Matroska's does (#535). */
+    if (failed) {
+        if (rc >= 0) kc_io_after_keep(c, p);
+        return AVERROR(EIO);
     }
     return rc;
 }
@@ -1185,6 +1212,15 @@ typedef struct kc_io_bridge {
        the input's "metadata" option after every packet, merges them into the context's tags and
        clears them, as it does with the titles FFmpeg's own http reads from a station. */
     AVDictionary *metadata;
+    /* Where FFmpeg stands in the caller's bytes: the place of the next byte it reads. */
+    int64_t       position;
+    /* The caller's source may stand somewhere else, so it is moved to position before the next read.
+       A read that failed can have taken bytes, and a seek to the end moves nothing (#535). */
+    int           displaced;
+    /* A read or a move of the source failed, and no call has answered it yet (#535). */
+    int           failed;
+    /* The packet FFmpeg handed out in the read that met a failure, for the read after it. */
+    AVPacket     *after;
 } kc_io_bridge;
 
 /* The probe asks the input's AVIOContext for "mime_type" through AV_OPT_SEARCH_CHILDREN, and only
@@ -1331,12 +1367,40 @@ static int kc_io_answers_size(kc_io_seek_fn seek_fn, int64_t size) {
     return seek_fn != NULL || size >= 0;
 }
 
+/* Whether FFmpeg stands at or past the end the source states now. It states none without a size. */
+static int kc_io_at_end(const kc_io_bridge *b) {
+    int64_t size = kc_io_seek_through(b->seek_fn, b->opaque, b->cell, b->size, 0, AVSEEK_SIZE);
+    return size >= 0 && b->position >= size;
+}
+
+/* One read of the caller's source, which counts where FFmpeg stands. A source that may stand
+   somewhere else is moved first, and a read that failed leaves it so (#535). */
 static int kc_io_read_packet(void *opaque, uint8_t *buf, int len) {
     kc_io_bridge *b = (kc_io_bridge *)opaque;
+    if (b->displaced) {
+        /* Nothing is asked of a source at its end: one that sends range requests cannot answer there. */
+        if (kc_io_at_end(b)) return AVERROR_EOF;
+        int64_t moved = kc_io_seek_through(b->seek_fn, b->opaque, b->cell, b->size, b->position, SEEK_SET);
+        if (moved < 0) {
+            if (moved == AVERROR(EIO)) b->failed = 1;
+            return (int)moved;
+        }
+        b->displaced = 0;
+    }
     int r = kc_io_read_through(b->read_fn, b->opaque, b->cell, buf, len);
     /* The tags these bytes brought belong at their first byte, so they are asked for before the
        demuxer reads any of them, and a tags_fn that fails fails the read (#168). */
-    if (r > 0 && b->tags_fn && b->tags_fn(b->opaque, (kc_io_tags *)b) < 0) return AVERROR(EIO);
+    if (r > 0 && b->tags_fn && b->tags_fn(b->opaque, (kc_io_tags *)b) < 0) r = AVERROR(EIO);
+    if (r > 0) {
+        b->position += r;
+        return r;
+    }
+    if (r == AVERROR_EOF) return r;
+    b->displaced = b->seek_fn != NULL;
+    if (r == AVERROR(EIO)) {
+        if (kc_io_at_end(b)) return AVERROR_EOF;
+        b->failed = 1;
+    }
     return r;
 }
 
@@ -1349,7 +1413,98 @@ KC_API int ffkmp_io_tag(kc_io_tags *tags, const char *key, const char *value) {
 
 static int64_t kc_io_seek(void *opaque, int64_t offset, int whence) {
     kc_io_bridge *b = (kc_io_bridge *)opaque;
-    return kc_io_seek_through(b->seek_fn, b->opaque, b->cell, b->size, offset, whence);
+    if (whence & AVSEEK_SIZE || !b->seek_fn)
+        return kc_io_seek_through(b->seek_fn, b->opaque, b->cell, b->size, offset, whence);
+    whence &= ~AVSEEK_FORCE;
+    if (whence == SEEK_SET && offset >= 0 && b->size >= 0 && offset >= b->size) {
+        /* A move to the end or past it is answered here, as FFmpeg's own http answers it, because a
+           source that sends range requests has nothing to ask for there. The size is asked again,
+           so the part a growing file gained is still reached (#177, #535). */
+        int64_t before = b->position;
+        b->position = offset;
+        if (kc_io_at_end(b)) {
+            b->displaced = 1;
+            return offset;
+        }
+        b->position = before;
+    }
+    int64_t r = kc_io_seek_through(b->seek_fn, b->opaque, b->cell, b->size, offset, whence);
+    if (r >= 0) {
+        b->position = r;
+        b->displaced = 0;
+    } else {
+        b->displaced = 1;
+        if (r == AVERROR(EIO)) {
+            b->failed = 1;
+            if (whence == SEEK_SET && offset >= 0) {
+                /* Some demuxers count on from the place they asked for without a look at the answer,
+                   and would then date the bytes of the old place. So FFmpeg stands at the new one, the
+                   call answers the failure, and the next read makes the move again (#535). */
+                b->position = offset;
+                return offset;
+            }
+        }
+    }
+    return r;
+}
+
+/* The bridge of an input opened over the caller's bytes, or NULL for any other context. */
+static kc_io_bridge *kc_ctx_bridge(const AVFormatContext *ctx) {
+    if (!ctx || !ctx->iformat || !(ctx->flags & AVFMT_FLAG_CUSTOM_IO) || !ctx->pb) return NULL;
+    kc_io_bridge *b = (kc_io_bridge *)ctx->pb->opaque;
+    return b && b->magic == KC_IO_BRIDGE_MAGIC ? b : NULL;
+}
+
+/* FFmpeg keeps a failed read in the AVIOContext and answers it in place of the end, long after the
+   demuxer read on (aviobuf.c, avio_read). So the call that met the failure answers it, and the input
+   is repaired here: the error and the end flag go, and with them the buffer, which the failed read
+   may have written into, and the next read moves the source back to where the reader stands. */
+static int kc_io_failed(AVFormatContext *ctx) {
+    kc_io_bridge *b = kc_ctx_bridge(ctx);
+    if (!b || !b->failed) return 0;
+    b->failed = 0;
+    AVIOContext *pb = ctx->pb;
+    pb->error = 0;
+    pb->eof_reached = 0;
+    if (b->seek_fn) {
+        int64_t at = avio_tell(pb);
+        if (at >= 0) {
+            pb->buf_ptr = pb->buf_end = pb->checksum_ptr = pb->buffer;
+            pb->pos = b->position = at;
+            b->displaced = 1;
+        }
+    }
+    return 1;
+}
+
+static void kc_io_after_drop(const AVFormatContext *ctx) {
+    kc_io_bridge *b = kc_ctx_bridge(ctx);
+    if (b) av_packet_free(&b->after);
+}
+
+/* Keeps the packet of a read that answers a failure for the read after it. One that FFmpeg marks as
+   damaged is dropped, because the failure cut it short. */
+static void kc_io_after_keep(AVFormatContext *ctx, AVPacket *p) {
+    kc_io_bridge *b = kc_ctx_bridge(ctx);
+    if (b && !b->after && !(p->flags & AV_PKT_FLAG_CORRUPT)) {
+        b->after = av_packet_alloc();
+        if (b->after) av_packet_move_ref(b->after, p);
+    }
+    av_packet_unref(p);
+}
+
+/* Moves the packet kept after a failure into p. Returns 1 when it did and 0 when there is none, or
+   when its stream was turned off in the meantime. */
+static int kc_io_after_take(AVFormatContext *ctx, AVPacket *p) {
+    kc_io_bridge *b = kc_ctx_bridge(ctx);
+    if (!b || !b->after) return 0;
+    int on = kc_stream_on(ctx, (unsigned)b->after->stream_index);
+    if (on) {
+        av_packet_unref(p);
+        av_packet_move_ref(p, b->after);
+    }
+    av_packet_free(&b->after);
+    return on;
 }
 
 /* ── Nested sources: the other URLs a demuxer opens, served by the caller's opener ── */
@@ -1773,6 +1928,7 @@ static void kc_io_bridge_free(kc_io_bridge *bridge) {
         bridge->nested = n->next;
         kc_io_nested_free(n);
     }
+    av_packet_free(&bridge->after);
     av_freep(&bridge->mime_type);
     av_freep(&bridge->location);
     av_dict_free(&bridge->metadata);
@@ -1885,6 +2041,8 @@ KC_API int ffkmp_fmt_open_input_io2(AVFormatContext **out,
         kc_io_input_free(pb);
         return rc;
     }
+    /* An open that works leaves no failure for a later read to answer (#535). */
+    kc_io_failed(c);
     /* The demuxer takes the caller's tags only after a packet, so the tags the header's reads
        brought join the context's here, and a source whose first tags came with its first bytes has
        them in the open's tags whether or not the probe reads a packet (#168). */

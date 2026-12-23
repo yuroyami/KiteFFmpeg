@@ -24,9 +24,9 @@ internal class JniByteIo(
     val source: MediaByteSource get() = io
 
     /**
-     * The exception the last [read] or [seek] swallowed, kept for the error it causes. FFmpeg can
-     * report that error one call later, so it waits here until [explain] takes it. A read that
-     * delivers bytes clears it: FFmpeg recovered, so it no longer explains a later error.
+     * The exception the last [read] or [seek] swallowed, kept for the error it causes. A good read
+     * after it clears nothing: the demuxer can read on past a failure, and its call still answers
+     * the failure (#535). [forgetFailures] clears it when the next call starts.
      */
     @Volatile
     private var failure: Throwable? = null
@@ -45,7 +45,6 @@ internal class JniByteIo(
             }
             r > 0 -> {
                 position += r
-                failure = null
                 r
             }
             r < 0 -> -1
@@ -125,6 +124,11 @@ internal class JniByteIo(
     fun explain(error: FFmpegException) {
         val swallowed = takeFailure() ?: nested?.takeFailure() ?: return
         if (error.cause == null) error.initCause(swallowed)
+    }
+
+    /** Drops what an earlier demuxer call left parked. */
+    fun forgetFailures() {
+        failure = null
     }
 
     /** The swallowed exception, once. */

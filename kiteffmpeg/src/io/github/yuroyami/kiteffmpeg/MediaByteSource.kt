@@ -10,6 +10,14 @@ package io.github.yuroyami.kiteffmpeg
  * nothing more to give returns -1. Failures are thrown, not encoded: any exception from these
  * methods surfaces to FFmpeg as an I/O error on the operation that triggered the call.
  *
+ * After a failure. The read or the seek of the media that met the exception fails with it as its
+ * cause, once, and nothing after it does. An open that works in spite of one leaves none behind. A
+ * source that works again can go on: the next read of the media continues after the gap, and a seek
+ * starts afresh. When [seekable], [seek] is called before the next [read], so a [read] that threw may
+ * have taken bytes. A source that cannot seek has to continue at the byte it failed at. With a known
+ * [size], a [read] that throws at the end counts as the end, and [seek] is never called for the end
+ * or a place past it, where a server refuses a range request.
+ *
  * Lifetime. The [MediaSource] opened over this owns it: [close] runs exactly once when that
  * source closes, and the instance must stay valid until then.
  */

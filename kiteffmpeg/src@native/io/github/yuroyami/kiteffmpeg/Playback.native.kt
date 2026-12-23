@@ -279,6 +279,7 @@ public actual class PacketReader internal constructor(
         settleWaiting(seeking = false)
         held.next(timeBaseByStream.keys)?.let { (index, packet) -> return deliver(index, packet) }
         while (true) {
+            source.beginDemuxOperation()
             val rc = ffkmp_fmt_read_frame(ctx, scratch)
             if (rc == FFErrors.EOF) return null
             if (rc < 0) throw source.demuxFailure(rc)
@@ -371,6 +372,7 @@ public actual class PacketReader internal constructor(
             SeekDirection.Forward -> 0
             SeekDirection.Any -> ffkmp_avseek_flag_any()
         }
+        source.beginDemuxOperation()
         val rc = ffkmp_fmt_seek_file(ctx, -1, min, target, max, flags)
         if (rc < 0) throw source.demuxFailure(rc)
     }
@@ -378,6 +380,7 @@ public actual class PacketReader internal constructor(
     internal actual fun rewindToFirstByte(): Int {
         check(!closed) { "PacketReader is closed" }
         settleWaiting(seeking = true)
+        source.beginDemuxOperation()
         return ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE)
     }
 

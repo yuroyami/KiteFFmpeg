@@ -202,6 +202,14 @@ public actual class MediaSource internal constructor(
     public actual val programs: List<Program> get() = table.programs
 
     /**
+     * Starts one demuxer call. What a call that FFmpeg recovered from threw belongs to that call, so
+     * it is no cause of a failure of this one (#535).
+     */
+    internal fun beginDemuxOperation() {
+        ioState?.forgetFailures()
+    }
+
+    /**
      * The exception for a read, seek or probe on this source that failed with [code]. When the
      * source reads a [MediaByteSource], the exception that source threw becomes the cause, because
      * FFmpeg itself only received an error code.
@@ -436,6 +444,7 @@ public actual class MediaSource internal constructor(
             // Honor cancellation between packets: copy-only pipelines (Remuxer) otherwise
             // never hit a suspension point and would run to completion after cancel.
             currentCoroutineContext().ensureActive()
+            beginDemuxOperation()
             val readRc = ffkmp_fmt_read_frame(ctx, packet)
             if (readRc == eof) break
             if (readRc < 0) throw demuxFailure(readRc)
@@ -553,6 +562,7 @@ public actual class MediaSource internal constructor(
 
     /** Moves the cursor to the stream's first byte (#253): FFmpeg's answer, negative when it cannot. */
     private fun rewindToFirstByte(): Int = whileOpen {
+        beginDemuxOperation()
         ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
     }
 
@@ -591,6 +601,7 @@ public actual class MediaSource internal constructor(
             // [micros] is media-relative; av_seek_frame with stream_index = -1 wants an absolute
             // AV_TIME_BASE timestamp. On a container that starts at a nonzero time (MPEG-TS) the
             // two differ by exactly startTimeMicros.
+            beginDemuxOperation()
             return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros)).also { cursor.sought(micros) }
         }
     }
@@ -788,6 +799,7 @@ public actual class MediaSource internal constructor(
     @Throws(FFmpegException::class)
     public actual fun pause(): Boolean = synchronized(stateLock) {
         check(!closed) { "MediaSource is closed" }
+        beginDemuxOperation()
         val rc = ffkmp_fmt_read_pause(ctx)
         if (rc < 0) throw demuxFailure(rc)
         if (rc == 1) paused = true
@@ -798,6 +810,7 @@ public actual class MediaSource internal constructor(
     public actual fun resume(): Boolean = synchronized(stateLock) {
         check(!closed) { "MediaSource is closed" }
         if (!paused) return@synchronized false
+        beginDemuxOperation()
         val rc = ffkmp_fmt_read_play(ctx)
         if (rc < 0) throw demuxFailure(rc)
         paused = false
@@ -1147,14 +1160,19 @@ internal class ByteSourceState(
     val scratch = ByteArray(64 * 1024)
 
     /**
-     * The exception the last read or seek swallowed, kept for the error it causes. FFmpeg can
-     * report that error one call later, so it waits here until [takeFailure] takes it. A read that
-     * delivers bytes clears it: FFmpeg recovered, so it no longer explains a later error.
+     * The exception the last read or seek swallowed, kept for the error it causes. A good read after
+     * it clears nothing: the demuxer can read on past a failure, and its call still answers the
+     * failure (#535). [forgetFailures] clears it when the next call starts.
      */
     var failure: Throwable? = null
 
     /** The parked exception, once; when this source parked none, the nested opener's. */
     fun takeFailure(): Throwable? = failure?.also { failure = null } ?: nested?.takeFailure()
+
+    /** Drops what an earlier demuxer call left parked. */
+    fun forgetFailures() {
+        failure = null
+    }
 
     /** Lets a read that waits return: this source's, and every nested source's open now (#284). */
     fun cancelRead() {
@@ -1205,7 +1223,6 @@ private val byteSourceRead = staticCFunction { opaque: COpaquePointer?, buf: CPo
                 // refuses a commonized declaration whose widths differ.
                 copyInto(buf, state.scratch, 0, r)
                 state.position += r
-                state.failure = null
                 r
             }
             r < 0 -> -1

@@ -282,6 +282,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `IncompatibleFFmpegRuntime`, as the JVM does.
 - A nested byte source that `AsyncMediaByteOpener` returns in the moment of a cancel is closed at
   once (#504). It stayed open until the whole media closed, with its connection.
+- A read of a `MediaByteSource` that fails once is one error, of the read or the seek that met it,
+  and nothing after it (#535). The old failure came back in place of the end of the file, so a decode
+  flow, a transcode or a remux failed after the last packet, and a seek did not help: packets after
+  it could hold bytes from the wrong place. A gap in Matroska was not reported at all. A source that
+  throws for a read or a seek at its end ends normally when its `size` is known.
 
 ## [0.8.0] - 2026-12-18
 
