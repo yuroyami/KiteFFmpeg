@@ -15,10 +15,14 @@ import java.nio.file.Path
  * The configure shape comes from an experiment that built it five ways and measured the result. Three corrections are folded in here and
  * are worth naming, because each one costs an hour to rediscover:
  *  - `--disable-postproc` does NOT exist on n8.0 and configure fails on it.
- *  - `--disable-asm` silently disables SIMD too, so the SIMD variant must not pass it.
+ *  - `--disable-asm` silently disables SIMD too, so this build must not pass it.
  *  - avfilter must stay on, although a bare decode harness never needs it. `libkitecodec.a` DOES need
  *    it: `helpers_filter.c` names `abuffer`, `abuffersink`, `anull`, `buffer` and `buffersink`, and
  *    calls `avfilter_graph_parse_ptr`. A build without it links until the first filter call.
+ *
+ * The build uses SIMD, which every browser with Kotlin/Wasm has and which needs no cross-origin
+ * isolation (#351). It uses no threads, because a module with threads hangs on a page without that
+ * isolation.
  */
 open class BuildFFmpegWasmTask : BuildStep() {
 
@@ -40,28 +44,18 @@ open class BuildFFmpegWasmTask : BuildStep() {
      */
     val sourcePatches = ConfigurableFileCollection()
 
-    /** `base`, `simd` or `mt`. The spike's verdict is that `base` is what v1 ships. */
-    val variant = Property<String>("variant")
-
     /**
      * Emscripten's own llvm `bin`, needed because configure is told `--nm=llvm-nm` and emscripten
      * ships its own. Defaults to the Homebrew layout and is a property so a non-Homebrew emsdk works.
      */
     val emscriptenLlvmBin = Property<String>("emscriptenLlvmBin")
 
-    /**
-     * The single-threaded wasm dav1d from [BuildDav1dWasmTask], `native-libs/deps/wasm32/dav1d`.
-     * Only the `base` variant links it (#211). See [takesDav1d].
-     */
+    /** The single-threaded wasm dav1d from [BuildDav1dWasmTask], `native-libs/deps/wasm32/dav1d` (#211). */
     val dav1dDir = DirectoryProperty()
 
     val outputDir = DirectoryProperty()
 
     fun run() {
-        // The variant is checked before anything else is read, so a typo names itself instead of
-        // surfacing as "property 'sourceDir' has no value", which says nothing about the mistake.
-        val variantName = variant.get()
-        require(variantName in VARIANTS) { "unknown wasm variant '$variantName', expected one of $VARIANTS" }
         val source = sourceDir.get().asFile
         val install = outputDir.get().asFile
         VendoredCheckout.requirePristine(
@@ -70,7 +64,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             BuildFFmpegTask.PATCH_ADVICE,
         )
         val emcc = requireOnPath("emcc")
-        logger.lifecycle("[KiteFFmpeg wasm] emcc at $emcc, variant $variantName")
+        logger.lifecycle("[KiteFFmpeg wasm] emcc at $emcc")
 
         // A hash in the path breaks FFmpeg's configure, and this repository lives under a '#Kite'
         // directory, so the build happens in scratch and is copied back. Same reason as the sibling
@@ -91,27 +85,23 @@ open class BuildFFmpegWasmTask : BuildStep() {
             // The dav1d install rides to the scratch for the '#' reason above: pkg-config escapes
             // it in the -I and -L flags it emits. PKG_CONFIG_LIBDIR makes dav1d the only package
             // configure can find, as in the native bakes.
-            val dav1d = if (takesDav1d(variantName)) {
-                val real = dav1dDir.get().asFile
-                check(real.resolve("lib/libdav1d.a").isFile) {
-                    "$real/lib/libdav1d.a does not exist. Run ./kotlin do buildDav1dForWasm32 first."
-                }
-                workspace.resolve("deps").toFile().also { real.copyRecursively(it, overwrite = true) }
-            } else {
-                null
+            val dav1dTree = dav1dDir.get().asFile
+            check(dav1dTree.resolve("lib/libdav1d.a").isFile) {
+                "$dav1dTree/lib/libdav1d.a does not exist. Run ./kotlin do buildDav1dForWasm32 first."
             }
-            val env = buildMap {
-                put("PATH", "${emscriptenLlvmBin.get()}:${System.getenv("PATH").orEmpty()}")
-                if (dav1d != null) put("PKG_CONFIG_LIBDIR", dav1d.resolve("lib/pkgconfig").absolutePath)
-            }
-            runIn("wasm", build.toFile(), listOf("./configure") + configureArgs(variantName, prefix), env, quiet = true)
+            val dav1d = workspace.resolve("deps").toFile().also { dav1dTree.copyRecursively(it, overwrite = true) }
+            val env = mapOf(
+                "PATH" to "${emscriptenLlvmBin.get()}:${System.getenv("PATH").orEmpty()}",
+                "PKG_CONFIG_LIBDIR" to dav1d.resolve("lib/pkgconfig").absolutePath,
+            )
+            runIn("wasm", build.toFile(), listOf("./configure") + configureArgs(prefix), env, quiet = true)
             runIn("wasm", build.toFile(), listOf("make", "-j", Runtime.getRuntime().availableProcessors().toString()), env, quiet = true)
             runIn("wasm", build.toFile(), listOf("make", "install"), env, quiet = true)
 
             BuildFFmpegTask.writeConfigureEvidence(build.resolve("ffbuild/config.log"), prefix)
             BuildFFmpegTask.writePatchEvidence(patches, prefix)
             writeWebBuildInfo(emcc, prefix)
-            if (dav1d != null) bundleDav1d(dav1d, prefix)
+            bundleDav1d(dav1d, prefix)
             verifyWasmInstall(prefix)
 
             install.deleteRecursively()
@@ -123,10 +113,8 @@ open class BuildFFmpegWasmTask : BuildStep() {
         logger.lifecycle("[KiteFFmpeg wasm] installed to $install")
     }
 
-    internal fun configureArgs(variantName: String, prefix: Path): List<String> {
-        val decoders = if (takesDav1d(variantName)) "$DECODERS,libdav1d" else DECODERS
-        val dav1dArgs = if (takesDav1d(variantName)) listOf("--enable-libdav1d", "--pkg-config=pkg-config") else emptyList()
-        val common = listOf(
+    internal fun configureArgs(prefix: Path): List<String> =
+        listOf(
             // emscripten cross-compile
             "--target-os=none", "--arch=wasm32", "--enable-cross-compile",
             "--cc=emcc", "--cxx=em++", "--ar=emar", "--ranlib=emranlib", "--nm=llvm-nm",
@@ -142,7 +130,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
             "--disable-sdl2", "--disable-xlib",
             "--disable-vaapi", "--disable-vdpau", "--disable-videotoolbox", "--disable-audiotoolbox",
             "--disable-runtime-cpudetect",
-            "--enable-decoder=$decoders",
+            "--enable-decoder=$DECODERS",
             "--enable-demuxer=$DEMUXERS",
             "--enable-parser=$PARSERS",
             "--enable-bsf=$BSFS",
@@ -154,19 +142,10 @@ open class BuildFFmpegWasmTask : BuildStep() {
             // native build (#240). The HLS demuxer does not select it by itself.
             "--enable-protocol=file,data",
             "--prefix=$prefix",
+            "--enable-libdav1d", "--pkg-config=pkg-config",
+            "--disable-pthreads", "--disable-w32threads", "--disable-os2threads",
+            "--extra-cflags=$FLAGS", "--extra-ldflags=$FLAGS",
         )
-        val perVariant = when (variantName) {
-            "simd" -> listOf("--disable-pthreads", "--disable-w32threads", "--disable-os2threads")
-            "mt" -> listOf("--disable-asm", "--enable-pthreads")
-            else -> listOf("--disable-asm", "--disable-pthreads", "--disable-w32threads", "--disable-os2threads")
-        }
-        val flags = when (variantName) {
-            "simd" -> "-O3 -msimd128"
-            "mt" -> "-O3 -pthread"
-            else -> "-O3"
-        }
-        return common + dav1dArgs + perVariant + listOf("--extra-cflags=$flags", "--extra-ldflags=$flags")
-    }
 
     /**
      * Copies `libdav1d.a` into the tree, so the module links from the tree alone, and the record
@@ -239,16 +218,11 @@ open class BuildFFmpegWasmTask : BuildStep() {
     }
 
     companion object {
-        /** What the bake record names of the build of [variant]: its configure line, with a fixed prefix (#455). */
-        fun recipe(variant: String): List<String> = BuildFFmpegWasmTask().configureArgs(variant, Path.of("/install"))
+        /** What the bake record names of the build: its configure line, with a fixed prefix (#455). */
+        fun recipe(): List<String> = BuildFFmpegWasmTask().configureArgs(Path.of("/install"))
 
-        val VARIANTS = listOf("base", "simd", "mt")
-
-        /**
-         * Whether [variant] carries dav1d for AV1 (#211). Only `base`, the variant that ships: the
-         * wasm dav1d is built on one thread, and the `mt` variant shares memory with pthreads.
-         */
-        fun takesDav1d(variant: String): Boolean = variant == "base"
+        /** For the compiler and the linker. The compiler turns FFmpeg's plain C loops into SIMD (#351). */
+        const val FLAGS = "-O3 -msimd128"
 
         /** Homebrew's emscripten layout; overridable for an emsdk checkout. */
         const val DEFAULT_EMSCRIPTEN_LLVM_BIN = "/opt/homebrew/opt/emscripten/libexec/llvm/bin"
@@ -265,15 +239,15 @@ open class BuildFFmpegWasmTask : BuildStep() {
          * rows and silently dropped their sound. vorbis rides along because it is webm's other
          * audio codec and a file using it would fail the same inaudible way.
          *
-         * vp8 and mpeg4 (MPEG-4 Part 2) cover older WebM and AVI files (#211). AV1 is not in this
-         * list: the `base` variant adds `libdav1d`, see [takesDav1d].
+         * vp8 and mpeg4 (MPEG-4 Part 2) cover older WebM and AVI files, and libdav1d decodes AV1 (#211).
          */
         const val DECODERS = "h264,hevc,vp9,vp8,mpeg4,aac,aac_latm,aac_fixed,mp3,mp3float,mp3adu,mp3adufloat,flac," +
             "opus,vorbis,ac3,eac3," +
             "pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_u8,pcm_s8," +
             "pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw," +
             // Picture subtitles and broadcast captions (#211): Blu-ray, DVB, DVD, DivX and CEA-608.
-            "pgssub,dvbsub,dvdsub,xsub,ccaption"
+            "pgssub,dvbsub,dvdsub,xsub,ccaption," +
+            "libdav1d"
 
         /**
          * `mov` covers mp4/mov/m4a; `matroska` covers mkv and webm.

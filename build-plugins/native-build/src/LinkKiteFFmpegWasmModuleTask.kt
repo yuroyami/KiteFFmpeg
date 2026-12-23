@@ -65,7 +65,7 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
 
         /**
          * The archives of the FFmpeg tree in link order: [FFMPEG_LIBS], then `libdav1d.a` when the
-         * tree carries it. Only the `base` tree does, for AV1 (#211), and libavcodec calls into it.
+         * tree carries it. The web tree does, for AV1 (#211), and libavcodec calls into it.
          */
         fun ffmpegArchives(ffmpegLibDir: File): List<String> =
             FFMPEG_LIBS.map { ffmpegLibDir.resolve("lib$it.a").path } +

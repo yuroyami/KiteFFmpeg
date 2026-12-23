@@ -90,10 +90,8 @@ class VideoEncoderRecipeTest {
 
     @Test
     fun theWebRecipeEncodesNoVideo() {
-        listOf("base", "simd", "mt").forEach { variant ->
-            val recipe = BuildFFmpegWasmTask().configureArgs(variant, Path.of("/tmp/prefix"))
-            assertFalse(recipe.any { "libvpx" in it || "libsvtav1" in it || "_mediacodec" in it }, "the $variant web recipe: $recipe")
-        }
+        val recipe = BuildFFmpegWasmTask().configureArgs(Path.of("/tmp/prefix"))
+        assertFalse(recipe.any { "libvpx" in it || "libsvtav1" in it || "_mediacodec" in it }, "the web recipe: $recipe")
     }
 
     @Test

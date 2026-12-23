@@ -286,7 +286,7 @@ object Bakes {
     }
 
     /**
-     * The single-threaded wasm dav1d that the `base` web FFmpeg tree links (#211), with the compiler
+     * The single-threaded wasm dav1d that the web FFmpeg tree links (#211), with the compiler
      * that [emcc] names and [build] as the step that builds it.
      */
     fun dav1dWasm(repoRoot: File, emcc: String = emccVersionLine(), build: (run: () -> Unit) -> Unit = { it() }) {
@@ -314,20 +314,17 @@ object Bakes {
     }
 
     /**
-     * The web FFmpeg tree of one [variant]: `base`, `simd` or `mt`, with the compiler that [emcc] names
-     * and [build] as the step that builds it. A stale `base` tree bakes dav1d first. A current one needs
-     * no dav1d, so a tree restored from a cache links without it.
+     * The web FFmpeg tree, with the compiler that [emcc] names and [build] as the step that builds it. A
+     * stale tree bakes dav1d first. A current one needs no dav1d, so a tree restored from a cache links
+     * without it.
      */
     fun ffmpegWasm(
         repoRoot: File,
-        variant: String,
         emcc: String = emccVersionLine(),
         build: (run: () -> Unit) -> Unit = { it() },
     ) {
-        val takesDav1d = BuildFFmpegWasmTask.takesDav1d(variant)
         val task = BuildFFmpegWasmTask().apply {
-            name = "buildFFmpegForWasm" + if (variant == "base") "" else variant.replaceFirstChar(Char::uppercase)
-            this.variant.set(variant)
+            name = "buildFFmpegForWasm"
             sourceRef.set(BuildFFmpegTask.DEFAULT_SOURCE_REF)
             sourceCommit.set(BuildFFmpegTask.DEFAULT_SOURCE_COMMIT)
             sourcePatches.from(patches(repoRoot, "ffmpeg"))
@@ -336,26 +333,24 @@ object Bakes {
             )
             sourceDir.set(repoRoot.resolve("vendor/ffmpeg"))
             dav1dDir.set(repoRoot.resolve("native-libs/deps/wasm32/dav1d"))
-            outputDir.set(wasmTree(repoRoot, variant))
+            outputDir.set(wasmTree(repoRoot))
         }
         // A new dav1d release, option or patch rebuilds the tree that carries dav1d.
-        val dav1d = if (takesDav1d) dav1dWasmTask(repoRoot) else null
+        val dav1d = dav1dWasmTask(repoRoot)
         val inputs = BakeStamp.inputs(
             task.name,
-            listOf(variant, task.sourceRef.get(), task.sourceCommit.get()) + BuildFFmpegWasmTask.recipe(variant) +
-                dav1d?.let(::dav1dWasmValues).orEmpty() + emccValue(emcc),
-            task.sourcePatches.files + dav1d?.sourcePatches?.files.orEmpty(),
+            listOf(task.sourceRef.get(), task.sourceCommit.get()) + BuildFFmpegWasmTask.recipe() +
+                dav1dWasmValues(dav1d) + emccValue(emcc),
+            task.sourcePatches.files + dav1d.sourcePatches.files,
         )
-        val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" +
-            listOfNotNull("lib/libdav1d.a".takeIf { takesDav1d })
-        bakeDependency(task.outputDir.get().asFile, inputs, required, "the web FFmpeg tree ($variant)") {
-            if (takesDav1d) dav1dWasm(repoRoot, emcc, build)
+        val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" + "lib/libdav1d.a"
+        bakeDependency(task.outputDir.get().asFile, inputs, required, "the web FFmpeg tree") {
+            dav1dWasm(repoRoot, emcc, build)
             build { task.run() }
         }
     }
 
-    fun wasmTree(repoRoot: File, variant: String = "base"): File =
-        repoRoot.resolve("native-libs/lgpl/wasm32" + if (variant == "base") "" else "-$variant")
+    fun wasmTree(repoRoot: File): File = repoRoot.resolve("native-libs/lgpl/wasm32")
 
     /** What `checkFFmpegRecipes` compares: the recipe each LGPL tree would be baked with now. */
     fun ffmpegRecipeExpectations(repoRoot: File): List<FFmpegRecipeExpectation> =

@@ -66,6 +66,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   over its pixels, as the 8-bit path does, so a colour edge can move by half a pixel.
 - Web: the C layer of the codec modules is built with WebAssembly SIMD, which every browser that runs
   Kotlin/Wasm has (#343).
+- Web: the codec modules use SIMD (#351). In Node on one x64 machine, a 1080p HEVC picture now decodes in
+  about 17 ms of CPU time instead of 30, AV1 in 30 ms instead of 47, VP9 in 22 ms instead of 26, and H.264
+  in 17 ms instead of 17.5. The decoded pictures are the same to the byte. `kite.wasm` grows from 1.96 MB
+  to 2.22 MB gzipped. Every browser that runs Kotlin/Wasm has SIMD.
 
 ### Fixed
 

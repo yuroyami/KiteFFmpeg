@@ -2,15 +2,12 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 
 import java.nio.file.Path
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BuildFFmpegWasmTaskTest {
 
-    private fun task() = BuildFFmpegWasmTask()
-
-    private fun args(variant: String) = task().configureArgs(variant, Path.of("/tmp/prefix"))
+    private val args = BuildFFmpegWasmTask().configureArgs(Path.of("/tmp/prefix"))
 
     /**
      * The regression this file exists for.
@@ -22,45 +19,40 @@ class BuildFFmpegWasmTaskTest {
      */
     @Test
     fun everyFilterTheCLibraryNamesIsEnabled() {
-        val enabled = args("base").single { it.startsWith("--enable-filter=") }
+        val enabled = args.single { it.startsWith("--enable-filter=") }
             .removePrefix("--enable-filter=").split(",").toSet()
         listOf("abuffer", "abuffersink", "anull", "buffer", "buffersink").forEach { filter ->
             assertTrue(filter in enabled, "helpers_filter.c names '$filter' but the build disables it")
         }
-        assertTrue(args("base").contains("--enable-avfilter"))
-        assertFalse(args("base").contains("--disable-avfilter"))
+        assertTrue(args.contains("--enable-avfilter"))
+        assertFalse(args.contains("--disable-avfilter"))
     }
 
     /** n8.0 has no `--disable-postproc`, and passing it makes configure exit non-zero. */
     @Test
     fun noArgumentThatFFmpegN8DoesNotHave() {
-        BuildFFmpegWasmTask.VARIANTS.forEach { variant ->
-            assertFalse(
-                args(variant).any { it == "--disable-postproc" },
-                "--disable-postproc does not exist on n8.0 and configure rejects it",
-            )
-        }
+        assertFalse(
+            args.any { it == "--disable-postproc" },
+            "--disable-postproc does not exist on n8.0 and configure rejects it",
+        )
     }
 
     /**
-     * `--disable-asm` turns SIMD off with it, so the SIMD variant must not pass it. Without this
-     * the simd build silently produces the base build and its measurement is a lie.
+     * `--disable-asm` turns SIMD off with it, so the build must not pass it, and the compiler makes SIMD
+     * only with its own flag (#351).
      */
     @Test
-    fun theSimdVariantDoesNotDisableAsmAndTheOthersDo() {
-        assertFalse("--disable-asm" in args("simd"))
-        assertTrue("-O3 -msimd128" in args("simd").single { it.startsWith("--extra-cflags=") })
-        assertTrue("--disable-asm" in args("base"))
-        assertTrue("--disable-asm" in args("mt"))
+    fun theBuildUsesSimd() {
+        assertFalse("--disable-asm" in args)
+        assertTrue("--extra-cflags=-O3 -msimd128" in args)
+        assertTrue("-msimd128" in CompileKiteFFmpegCWasmTask.COMPILER_FLAGS)
     }
 
-    /** Threads are opt-in: the default artifact must not need cross-origin isolation to run. */
+    /** The module must not need cross-origin isolation to run. */
     @Test
-    fun onlyTheThreadedVariantEnablesPthreads() {
-        assertTrue("--disable-pthreads" in args("base"))
-        assertTrue("--disable-pthreads" in args("simd"))
-        assertTrue("--enable-pthreads" in args("mt"))
-        assertFalse("--disable-pthreads" in args("mt"))
+    fun theBuildUsesNoThreads() {
+        assertTrue("--disable-pthreads" in args)
+        assertFalse(args.any { it == "--enable-pthreads" || it.endsWith("-pthread") })
     }
 
     /**
@@ -105,7 +97,7 @@ class BuildFFmpegWasmTaskTest {
      */
     @Test
     fun everyCodecTheMatrixRequiresIsReachable() {
-        val decoders = args("base").single { it.startsWith("--enable-decoder=") }
+        val decoders = args.single { it.startsWith("--enable-decoder=") }
             .substringAfter("=").split(",").toSet()
 
         matrixRowCodecs.forEach { (row, codecs) ->
@@ -131,7 +123,7 @@ class BuildFFmpegWasmTaskTest {
      */
     @Test
     fun everyMatrixRowHasSomethingThatCanOpenIt() {
-        val demuxers = args("base").single { it.startsWith("--enable-demuxer=") }
+        val demuxers = args.single { it.startsWith("--enable-demuxer=") }
             .substringAfter("=").split(",").toSet()
         listOf("mov", "matroska", "mp3", "flac").forEach {
             assertTrue(it in demuxers, "$it demuxer missing: its MustPlay row cannot be opened")
@@ -145,7 +137,7 @@ class BuildFFmpegWasmTaskTest {
      */
     @Test
     fun theHlsDemuxerIsBuiltSoThatAPlaylistOpens() {
-        val demuxers = args("base").single { it.startsWith("--enable-demuxer=") }
+        val demuxers = args.single { it.startsWith("--enable-demuxer=") }
             .substringAfter("=").split(",").toSet()
         assertTrue("hls" in demuxers, "hls demuxer missing: a playlist cannot open on the web")
     }
@@ -156,41 +148,25 @@ class BuildFFmpegWasmTaskTest {
      */
     @Test
     fun everyAudioDecoderTheWebTierCarriesHasItsParser() {
-        val parsers = args("base").single { it.startsWith("--enable-parser=") }
+        val parsers = args.single { it.startsWith("--enable-parser=") }
             .substringAfter("=").split(",").toSet()
         listOf("opus", "vorbis", "aac", "flac").forEach {
             assertTrue(it in parsers, "$it parser missing: its decoder cannot be framed")
         }
     }
 
-    /**
-     * AV1 on the web is dav1d on one thread (#211). Only the base variant takes it, because the
-     * dav1d build is single-threaded and the threaded variant shares memory.
-     */
+    /** AV1 on the web is dav1d on one thread (#211). */
     @Test
-    fun theBaseVariantDecodesAv1WithDav1dAndTheThreadedOneDoesNot() {
-        val base = args("base")
-        assertTrue("--enable-libdav1d" in base)
-        assertTrue("--pkg-config=pkg-config" in base)
-        assertTrue("libdav1d" in base.single { it.startsWith("--enable-decoder=") })
-        assertFalse(args("mt").any { "libdav1d" in it })
+    fun av1DecodesWithDav1d() {
+        assertTrue("--enable-libdav1d" in args)
+        assertTrue("--pkg-config=pkg-config" in args)
+        assertTrue("libdav1d" in args.single { it.startsWith("--enable-decoder=") })
     }
 
     /** VP8 and MPEG-4 Part 2 join the web set beside AV1 (#211). */
     @Test
-    fun everyVariantDecodesVp8AndMpeg4() {
-        BuildFFmpegWasmTask.VARIANTS.forEach { variant ->
-            val decoders = args(variant).single { it.startsWith("--enable-decoder=") }
-                .substringAfter("=").split(",").toSet()
-            assertTrue("vp8" in decoders && "mpeg4" in decoders, "$variant lacks vp8 or mpeg4")
-        }
-    }
-
-    @Test
-    fun anUnknownVariantIsRefusedRatherThanTreatedAsBase() {
-        val task = task()
-        task.sourceRef.set("n8.0")
-        task.variant.set("turbo")
-        assertFailsWith<IllegalArgumentException> { task.run() }
+    fun theBuildDecodesVp8AndMpeg4() {
+        val decoders = args.single { it.startsWith("--enable-decoder=") }.substringAfter("=").split(",").toSet()
+        assertTrue("vp8" in decoders && "mpeg4" in decoders, "the web lacks vp8 or mpeg4")
     }
 }

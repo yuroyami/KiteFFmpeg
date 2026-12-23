@@ -774,21 +774,8 @@ tasks:
 
   bakeFFmpegWasm:
     action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpegWasm
-      variant: base
       repoRoot: ${project.rootDir}
       outputDir: ${project.rootDir}/native-libs/lgpl/wasm32
-
-  bakeFFmpegWasmSimd:
-    action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpegWasm
-      variant: simd
-      repoRoot: ${project.rootDir}
-      outputDir: ${project.rootDir}/native-libs/lgpl/wasm32-simd
-
-  bakeFFmpegWasmMt:
-    action: !io.github.yuroyami.kiteffmpeg.plugin.bakeFFmpegWasm
-      variant: mt
-      repoRoot: ${project.rootDir}
-      outputDir: ${project.rootDir}/native-libs/lgpl/wasm32-mt
 
   # The web codec modules.
   wasmBinding:
@@ -1049,10 +1036,6 @@ commands:
     performedBy: bakeDav1dWasm32
   - name: buildFFmpegForWasm
     performedBy: bakeFFmpegWasm
-  - name: buildFFmpegForWasmSimd
-    performedBy: bakeFFmpegWasmSimd
-  - name: buildFFmpegForWasmMt
-    performedBy: bakeFFmpegWasmMt
   - name: generateWasmBinding
     performedBy: wasmBinding
   - name: compileKiteFFmpegCForWasm

@@ -11,7 +11,8 @@ import java.nio.file.Files
  * meson.build takes the threads dependency on every host but Windows, and with emscripten that
  * compiles every object with `-pthread`, which the single-threaded web module refuses to link. The
  * patches under `native/patches/dav1d` drop it, and they are applied here only: the native dav1d
- * builds take the release as it is. dav1d has no wasm assembly, so the build is plain C.
+ * builds take the release as it is. dav1d has no wasm assembly, so the build is
+ * plain C, which the compiler turns into SIMD where it can (#351).
  */
 open class BuildDav1dWasmTask : BuildStep() {
 
@@ -102,7 +103,7 @@ open class BuildDav1dWasmTask : BuildStep() {
             ranlib = '$emranlib'
 
             [built-in options]
-            c_args = ['-O3']
+            c_args = ['-O3', '-msimd128']
 
             [host_machine]
             system = 'emscripten'

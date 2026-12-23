@@ -99,12 +99,9 @@ class DependencyBakeTest {
         "web libass chain" to RecordedBake("native-libs/deps/wasm32/ass-chain", chainFiles, "freetype -Dzlib=internal") { emcc, build ->
             Bakes.assChainWasm(repoRoot, emcc, build)
         },
-        "web FFmpeg, base" to RecordedBake(
+        "web FFmpeg" to RecordedBake(
             "native-libs/lgpl/wasm32", webTree + "lib/libdav1d.a", "--enable-demuxer=${BuildFFmpegWasmTask.DEMUXERS}",
-        ) { emcc, build -> Bakes.ffmpegWasm(repoRoot, "base", emcc, build) },
-        "web FFmpeg, simd" to RecordedBake("native-libs/lgpl/wasm32-simd", webTree, "--extra-cflags=-O3 -msimd128") { emcc, build ->
-            Bakes.ffmpegWasm(repoRoot, "simd", emcc, build)
-        },
+        ) { emcc, build -> Bakes.ffmpegWasm(repoRoot, emcc, build) },
     )
 
     private val recordedBakes: Map<String, RecordedBake> = mapOf(
@@ -169,7 +166,7 @@ class DependencyBakeTest {
 
     @Test
     fun theWebFFmpegRecordNamesTheRecipeOfItsDav1d() {
-        val record = recorded(webBakes.getValue("web FFmpeg, base")).readText()
+        val record = recorded(webBakes.getValue("web FFmpeg")).readText()
         BuildDav1dWasmTask.RECIPE.forEach { assertTrue("value dav1d $it\n" in record, "the record does not name $it") }
     }
 }

@@ -9,9 +9,9 @@ import java.nio.file.Files
  *
  * Its own task rather than a branch of [BuildAssChainTask], for the reason [BuildFFmpegWasmTask]
  * is separate from its sibling: wasm32 is not a [TargetTriple], has no konan sysroot and no
- * archive-format question, and everything it needs is `emcc` on PATH. The chain is single-threaded
- * and carries no SIMD, matching the codec's shipped `base` variant: a module that hangs on an
- * embedder's site without cross-origin isolation is worse than a slower one.
+ * archive-format question, and everything it needs is `emcc` on PATH. The chain is single-threaded,
+ * as the codec module is: a module that hangs on an embedder's site without cross-origin isolation is
+ * worse than a slower one. It carries no SIMD.
  *
  * No font provider exists here at all: fonts reach the web renderer only as container attachments,
  * application-supplied files, or the script's own `[Fonts]` section, which is what

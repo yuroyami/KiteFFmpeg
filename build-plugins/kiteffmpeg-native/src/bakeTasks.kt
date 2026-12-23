@@ -94,10 +94,10 @@ fun bakeDav1dWasm(repoRoot: String, @Output outputDir: Path) {
     expectTree(outputDir)
 }
 
-/** Bakes one web FFmpeg variant (`base`, `simd` or `mt`) into `native-libs/lgpl/wasm32[-<variant>]`. `base` bakes the web dav1d first. */
+/** Bakes the web FFmpeg into `native-libs/lgpl/wasm32`, and the web dav1d first. */
 @TaskAction(ExecutionAvoidance.Disabled)
-fun bakeFFmpegWasm(variant: String, repoRoot: String, @Output outputDir: Path) {
-    Bakes.ffmpegWasm(File(repoRoot), variant)
+fun bakeFFmpegWasm(repoRoot: String, @Output outputDir: Path) {
+    Bakes.ffmpegWasm(File(repoRoot))
     expectTree(outputDir)
 }
 
