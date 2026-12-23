@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -12,7 +11,6 @@ import kotlin.math.sqrt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -139,20 +137,17 @@ class LibraryAudioEncodersContractTest {
         assertFalse(FFmpeg.hasDecoder("libopus"))
     }
 
+    /** Both take blocks of one size, which kept a change of the rate out until #373. */
     @Test
-    fun aFrameAtAnotherRateIsRefusedByEachLibrary() {
-        // Both take fixed chunks, so a rate change cannot be converted into them.
+    fun soundAtAnotherRateIsConvertedForEachLibrary() {
         cases.forEach { case ->
-            val sink = MediaSink.open(path(case.extension))
-            try {
+            val output = path(case.extension)
+            MediaSink.open(output).use { sink ->
                 val encoder = sink.addAudioEncoder(spec(case))
-                val refusal = assertFailsWith<FFmpegException>(case.encoder.name) {
-                    runBlocking { encoder.drive(flowOf(toneFrame(0, encoder.frameSize, rate = 44_100))) }
-                }
-                assertTrue("sample rate" in refusal.message.orEmpty(), "${case.encoder.name} said: ${refusal.message}")
-            } finally {
-                runCatching { sink.close() }
+                repeat(10) { encoder.encode(toneFrame(it, 4_410, rate = 44_100)) }
             }
+            val samples = TranscodeFixtures.decodedSampleCount(output)
+            assertTrue(samples in 48_000L..50_000L, "one second as ${case.encoder.name} has $samples samples")
         }
     }
 

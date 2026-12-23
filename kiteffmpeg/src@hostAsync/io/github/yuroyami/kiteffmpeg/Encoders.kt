@@ -109,8 +109,7 @@ public actual class AudioEncoder internal constructor(
         try {
             core.beginPush()
             core.ensureHeaderWritten()
-            val input = pushInput
-                ?: AudioEncoderInput(sampleFormat, sampleRate, channels, frameSize, channelLayoutMask).also { pushInput = it }
+            val input = input()
             withPacket { packet ->
                 handed = true
                 deliverAll(input.accept(frame)) { core.encode(packet, it) }
@@ -134,7 +133,18 @@ public actual class AudioEncoder internal constructor(
         }
     }
 
-    /** As [SinkEncoder.finish]. */
+    /** [encode] for a run that holds its own [packet], with [onEncoded] after each block that went in. */
+    internal fun encode(packet: PacketHandle, frame: Frame, onEncoded: () -> Unit): Unit = synchronized(pushLock) {
+        deliverAll(input().accept(frame)) {
+            core.encode(packet, it)
+            onEncoded()
+        }
+    }
+
+    private fun input(): AudioEncoderInput = pushInput
+        ?: AudioEncoderInput(sampleFormat, sampleRate, channels, frameSize, channelLayoutMask).also { pushInput = it }
+
+    /** As [SinkEncoder.finish]. Also the end of a run, after which the sink's close finds nothing left. */
     internal fun finishAtClose(packet: PacketHandle): Unit = synchronized(pushLock) {
         val failures = CloseFailures()
         pushInput?.let { input ->

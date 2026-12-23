@@ -210,41 +210,21 @@ println(audio.channelLayoutMask) // 3, the stereo mask
 println(audio.frameSize)      // 1024 for aac, 0 for codecs taking any chunk size
 ```
 
-### AAC's 1024-sample framing is handled for you
+### Blocks of any length are fine
 
-AAC will not accept arbitrary chunk sizes. It wants exactly 1024 samples per frame, every frame, and the encoder rejects anything else. KiteFFmpeg handles this so you do not have to count samples by hand.
-
-The mechanism is `frameSize`: an opened `AudioEncoder` reports the samples-per-frame the codec demands (1024 for AAC, 0 for codecs that take any chunk size). Route your audio through an [audio filter graph](filtering.md) and pin its output to that size:
+AAC, MP3, Opus and AC-3 take blocks of one size, such as 1024 samples for AAC. You do not have to count samples: an `AudioEncoder` takes frames of any length, joins and cuts them to the size its codec needs, and gives each block the time of its first sample. It converts the sample format, the sample rate and the channels in the same step, so frames straight from a decoder or a microphone go in as they are:
 
 ```kotlin
-import io.github.yuroyami.kiteffmpeg.FilterGraph
 import io.github.yuroyami.kiteffmpeg.MediaSource
 
-val source = MediaSource.open("input.mp4")
+val source = MediaSource.open("input.mp3")
 val audioStream = source.primaryAudio ?: error("no audio track")
-val inAudio = audioStream.audio!!            // AudioStreamInfo: the stream's audio detail block
 
 val audio = sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Aac))
-
-val graph = FilterGraph.buildAudio(
-    description = "anull",
-    sampleRate = inAudio.sampleRate,
-    sampleFormat = inAudio.sampleFormat,
-    channels = inAudio.channels,
-    timeBase = audioStream.timeBase,
-    outputSampleRate = audio.sampleRate,
-    outputSampleFormat = audio.sampleFormat,
-    outputChannels = audio.channels,
-)
-graph.setOutputFrameSize(audio.frameSize)   // 1024: the graph re-chunks to exact AAC frames
-
-audio.drive(graph.process(source.decodedFrames(audioStream)))
+audio.drive(source.decodedFrames(audioStream))   // 1152 samples at a time in, 1024 out
 ```
 
-The graph re-chunks the audio stream into exact 1024-sample frames before they reach the encoder. [Transcoder](transcoding.md) wires this up automatically, reading `frameSize` from the encoder and calling `setOutputFrameSize` for you. When you drive `MediaSink` by hand, this one call is what satisfies AAC's framing requirement.
-
-!!! note "Why a filter graph for plain copy of samples?"
-    Even when you are not changing the audio, the filter graph is doing real work: resampling to the encoder's negotiated format and re-chunking to the codec's frame size. `"anull"` is the no-op filter description; the resampling and chunking happen in the buffer sink regardless.
+`frameSize` reports the block size of the codec, or 0 for a codec that takes blocks of any length, such as PCM. Samples that do not fill a block wait for the next frame, and `finish()`, or the end of `drive`, writes the last short block. To change the sound on the way, put an [audio filter graph](filtering.md) in front of the encoder.
 
 ## Stream copy: `addCopyStream`
 
@@ -422,9 +402,9 @@ MediaSink.open("output.mkv").use { sink ->
 }
 ```
 
-An encoder takes either `drive` or `encode`, never both. `finish()` says that no more frames come, and reports a failure of the last packets where you can handle it. Without it, the close of the encoder or of the sink finishes the encoder too, whichever comes first: it writes what the codec still holds, and the samples that a converter to another sample rate still holds. `encode` blocks while the codec works, so call it from a background dispatcher.
+An encoder takes either `drive` or `encode`, never both. `finish()` says that no more frames come, and reports a failure of the last packets where you can handle it. Without it, the close of the encoder or of the sink finishes the encoder too, whichever comes first: it writes what the codec still holds, and the samples that still wait for a full block. `encode` blocks while the codec works, so call it from a background dispatcher.
 
-For the common case of demux one file, re-encode, and mux, the [Transcoder](transcoding.md) already orchestrates this interleaving for you, including the AAC frame-size wiring and the trim rebasing. Use raw `MediaSink` when your frames come from a source a single input file cannot describe.
+For the common case of demux one file, re-encode, and mux, the [Transcoder](transcoding.md) already orchestrates this interleaving for you, including the trim rebasing. Use raw `MediaSink` when your frames come from a source a single input file cannot describe.
 
 ## Writing into your own bytes
 

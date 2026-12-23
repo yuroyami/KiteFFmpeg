@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -13,7 +12,6 @@ import kotlin.math.sqrt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -168,26 +166,22 @@ class NativeAudioEncodersContractTest {
         }
     }
 
+    /** These encoders take blocks of one size, which kept a change of the rate out until #373. */
     @Test
-    fun aFrameAtAnotherRateIsRefusedByEachNewEncoder() {
+    fun soundAtAnotherRateIsConvertedForEachNewEncoder() {
         cases.forEach { case ->
-            val sink = MediaSink.open(path(case.extension))
-            try {
+            val output = path(case.extension)
+            MediaSink.open(output).use { sink ->
                 val encoder = sink.addAudioEncoder(spec(case))
                 val width = if (encoder.sampleFormat == SampleFormat.S16p) 2 else 4
-                val refused = Frame.ofAudio(
-                    ByteArray(encoder.frameSize * CHANNELS * width),
-                    encoder.frameSize,
-                    44_100,
-                    CHANNELS,
-                    encoder.sampleFormat,
-                    ptsMicros = 0L,
-                )
-                val refusal = assertFailsWith<FFmpegException>(case.codec) { runBlocking { encoder.drive(flowOf(refused)) } }
-                assertTrue("sample rate" in refusal.message.orEmpty(), "${case.codec} said: ${refusal.message}")
-            } finally {
-                runCatching { sink.close() }
+                repeat(10) {
+                    encoder.encode(
+                        Frame.ofAudio(ByteArray(4_410 * CHANNELS * width), 4_410, 44_100, CHANNELS, encoder.sampleFormat, ptsMicros = it * 100_000L),
+                    )
+                }
             }
+            val samples = TranscodeFixtures.decodedSampleCount(output)
+            assertTrue(samples in 48_000L..50_000L, "one second as ${case.codec} has $samples samples")
         }
     }
 

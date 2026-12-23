@@ -146,8 +146,8 @@ private class TranscodeRun(
             }
         }
         if (outputs.audio != null && streams.audio != null) {
-            // Re-encoded audio always runs through a graph: it converts to what the encoder
-            // negotiated and chunks the output to the codec's frame size.
+            // Re-encoded audio always runs through a graph, which converts to what the encoder
+            // negotiated. The encoder cuts the blocks itself.
             audioGraph = transcodeAudioGraph(request.audioFilter, streams.audio, outputs.audio)
         }
     }
@@ -188,7 +188,7 @@ private class TranscodeRun(
         audioGraph?.flush(::encodeAudio)
         videoRate?.finish(::encodeVideoTick)
         outputs.video?.core?.finish(videoPacket)
-        outputs.audio?.core?.finish(audioPacket)
+        outputs.audio?.finishAtClose(audioPacket)
     }
 
     /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
@@ -253,8 +253,7 @@ private class TranscodeRun(
 
     private fun encodeAudio(frame: Frame) {
         context.ensureActive()
-        outputs.audio!!.core.encode(audioPacket, frame)
-        if (outputs.video == null) progress.tick()
+        outputs.audio!!.encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
     }
 
     /**

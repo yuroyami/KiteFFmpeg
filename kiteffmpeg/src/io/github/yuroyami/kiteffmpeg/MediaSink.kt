@@ -411,12 +411,14 @@ public expect class VideoEncoder : AutoCloseable {
 }
 
 /**
- * One configured and opened audio encoder. Some codecs require a fixed input chunk size
- * (AAC: 1024 samples). For those, route frames through [FilterGraph.buildAudio] and call
- * [FilterGraph.setOutputFrameSize] with [frameSize] (Transcoder does this automatically).
+ * One configured and opened audio encoder. It takes frames of any length, at any sample rate and in
+ * any sample format, and converts and cuts them to what the codec needs (#373).
  */
 public expect class AudioEncoder : AutoCloseable {
-    /** Samples the codec wants per frame; 0 when the codec takes arbitrary chunk sizes. */
+    /**
+     * The samples in each block the codec takes, such as 1024 for AAC, or 0 when it takes blocks of any
+     * length. The encoder cuts the frames it is given to this size itself.
+     */
     public val frameSize: Int
     /** The sample format actually negotiated (resolves [AudioEncoderSpec.sampleFormat] = None). */
     public val sampleFormat: SampleFormat
@@ -435,8 +437,8 @@ public expect class AudioEncoder : AutoCloseable {
      * Drain [input] into this encoder + the parent muxer. Returns when the flow completes.
      *
      * A frame in another sample format, with another channel count or with another channel layout
-     * is converted with a [Resampler] first. So is a frame at another sample rate when [frameSize] is 0; a fixed-size
-     * codec refuses it, because a resampled frame no longer has the size the codec takes.
+     * is converted with a [Resampler] first, and so is a frame at another sample rate. Frames of any
+     * length are joined and cut to [frameSize].
      */
     @Throws(FFmpegException::class, CancellationException::class)
     public suspend fun drive(input: Flow<Frame>)
@@ -444,24 +446,23 @@ public expect class AudioEncoder : AutoCloseable {
     /**
      * Encodes one [frame] and writes the packets it gives to the parent muxer. Closes [frame].
      *
-     * The frame is converted as in [drive]. A converter can hold samples back, so call [finish]
-     * after the last frame. Use it to feed this encoder and a [VideoEncoder] of the same sink from
+     * The frame is converted and cut as in [drive]. Samples that do not fill a block wait for the next
+     * frame, so call [finish] after the last one. Use it to feed this encoder and a [VideoEncoder] of the same sink from
      * one coroutine in time order. An encoder takes either [drive] or [encode], never both.
      */
     @Throws(FFmpegException::class)
     public fun encode(frame: Frame)
 
     /**
-     * Encodes the samples a converter still holds, then writes out what the codec still holds. The
+     * Encodes the samples that wait for a full block, then writes out what the codec still holds. The
      * encoder then takes no more frames. A second call does nothing.
      */
     @Throws(FFmpegException::class)
     public fun finish()
 
     /**
-     * Finishes the encoder as [finish] does when it took frames, the samples
-     * of its converter included, and then frees it, so the file
-     * keeps every frame whichever of the encoder and its [MediaSink] is closed first. Closing the
+     * Finishes the encoder as [finish] does when it took frames, and then frees it, so the file keeps
+     * every frame whichever of the encoder and its [MediaSink] is closed first. Closing the
      * sink alone does the same. An encoder whose codec or muxer failed is only freed, because the
      * call that met the failure threw it. A second call does nothing.
      *

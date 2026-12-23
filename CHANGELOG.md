@@ -225,6 +225,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the end of the input.
 - A cancel ends a transcode or a remux to a network output whose receiver stopped reading (#440). The
   write went on until FFmpeg's own timeout, of which there is none by default.
+- An `AudioEncoder` takes frames of any length, and at any sample rate, also for AAC, MP3, Opus and AC-3
+  (#373). It cuts them to the blocks its codec takes. Blocks of 480 or 1152 samples failed with "Invalid
+  argument", and a change of the rate was refused.
 
 ## [0.8.0] - 2026-12-18
 

@@ -102,7 +102,7 @@ internal class SubtitleConversionContractTest {
             }
         }
 
-    private companion object {
+    internal companion object {
         // A first cue at zero, so the remux's shift to the input's start time moves nothing.
         val CUES: ByteArray =
             "1\n00:00:00,000 --> 00:00:00,900\nFirst\n\n2\n00:00:01,000 --> 00:00:02,500\nHello there\n\n".encodeToByteArray()

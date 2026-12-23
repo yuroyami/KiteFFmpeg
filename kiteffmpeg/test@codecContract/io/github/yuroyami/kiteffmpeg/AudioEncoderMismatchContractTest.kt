@@ -12,15 +12,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * An audio frame the encoder cannot read as it is gets converted, or refused, and is never read
- * anyway.
+ * An audio frame the encoder cannot read as it is gets converted, and is never read anyway.
  *
  * This is not a tidiness test. Measured on 2026-08-30, before the guard existed: a frame whose
  * channel count or sample format disagreed with the encoder **crashed the process with SIGSEGV**,
  * because FFmpeg reads `nb_samples * channels * bytes_per_sample` using the ENCODER's idea of both
  * and runs off the end of a narrower or differently-typed buffer. A sample-rate mismatch did not
  * crash: it was accepted silently and encoded at the wrong rate. Such frames now go through a
- * Resampler, except a rate change into an encoder that takes fixed chunks, which is refused.
+ * Resampler.
  */
 class AudioEncoderMismatchContractTest {
 
@@ -94,24 +93,17 @@ class AudioEncoderMismatchContractTest {
     }
 
     @Test
-    fun aFrameAtAnotherRateIsRefusedByAnEncoderThatTakesFixedChunks() = runBlocking<Unit> {
-        // A resampled frame no longer holds the 1024 samples AAC takes, so this is still refused.
-        // Before the guard it was accepted and encoded as if it were 44.1 kHz, so the output
-        // played back at the wrong speed with nothing reporting it.
-        val (sink, encoder) = openEncoder()
-        try {
-            val refused = frame(48_000, CHANNELS, encoder.sampleFormat)
-            val refusal = assertFailsWith<FFmpegException> {
-                encoder.drive(flowOf(refused))
-            }
-            assertTrue(
-                "sample rate" in (refusal.message ?: ""),
-                "the refusal must name what was wrong, said: ${refusal.message}",
-            )
-            assertFailsWith<IllegalStateException>("the refused frame is still open") { refused.info }
-        } finally {
-            runCatching { sink.close() }
+    fun aFrameAtAnotherRateIsResampledForAnEncoderThatTakesFixedChunks() = runBlocking {
+        // A resampled frame no longer holds the 1024 samples AAC takes, so it was refused until the
+        // encoder cut its own blocks (#373).
+        val path = contractOutputPath("mkv").also(paths::add)
+        MediaSink.open(path).use { sink ->
+            val encoder = sink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Aac, sampleRate = RATE, channels = CHANNELS))
+            encoder.drive(flowOf(*Array(20) { frame(48_000, CHANNELS, encoder.sampleFormat) }))
         }
+        // 20 frames of 1024 samples at 48 kHz are 18816 samples at 44.1 kHz. The codec works in whole blocks.
+        val decoded = TranscodeFixtures.decodedSampleCount(path)
+        assertTrue(decoded in 18_800L..20_480L, "20480 samples at 48 kHz decoded to $decoded at 44.1 kHz")
     }
 
     @Test

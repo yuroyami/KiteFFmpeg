@@ -120,7 +120,7 @@ Some audio codecs want a fixed number of samples per frame. AAC, for instance, e
 graph.setOutputFrameSize(1024)   // AAC wants 1024-sample frames
 ```
 
-You rarely call this by hand. The [`AudioEncoder`](encoding-muxing.md) exposes its `frameSize`, and `Transcoder` reads it to chunk the audio graph automatically.
+You do not need it for an [`AudioEncoder`](encoding-muxing.md) of this library, which cuts its own blocks. It is for samples that you hand to another encoder or to a transform that takes blocks of one size.
 
 ## Driving a single-input graph
 

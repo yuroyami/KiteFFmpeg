@@ -150,7 +150,7 @@ Transcoder.transcode(
 )
 ```
 
-Passing `spec = null` runs an audio-only pipeline. AAC's fixed 1024-sample frame chunking is handled for you: the transcoder reads the encoder's `frameSize` and sets the filter graph's output frame size automatically.
+Passing `spec = null` runs an audio-only pipeline. The encoder cuts the sound to the blocks that AAC takes itself.
 
 ## Stream-copy passthrough (audioCopy)
 

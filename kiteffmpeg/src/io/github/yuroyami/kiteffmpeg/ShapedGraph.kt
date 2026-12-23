@@ -148,11 +148,11 @@ internal fun transcodeVideoGraph(description: String, stream: StreamInfo): Shape
 
 /**
  * The audio graph of a transcode: [description], or a plain conversion when it is null, from the
- * frames of [stream] to exactly what [encoder] takes, in chunks of its frame size.
+ * frames of [stream] to what [encoder] takes. The encoder cuts them to its frame size.
  */
 internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encoder: AudioEncoder): ShapedGraph<AudioShape> =
     ShapedGraph(AudioShape.declaredBy(stream), { AudioShape.of(it) }) { shape ->
-        val graph = FilterGraph.buildAudio(
+        FilterGraph.buildAudio(
             description = description ?: "anull",
             sampleRate = shape.sampleRate,
             sampleFormat = shape.sampleFormat,
@@ -165,13 +165,4 @@ internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encod
             channelLayoutMask = shape.channelLayoutMask,
             outputChannelLayoutMask = encoder.channelLayoutMask,
         )
-        if (encoder.frameSize > 0) {
-            try {
-                graph.setOutputFrameSize(encoder.frameSize)
-            } catch (failure: Throwable) {
-                graph.close()
-                throw failure
-            }
-        }
-        graph
     }
