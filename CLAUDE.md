@@ -17,7 +17,9 @@ only what reading the code or running the gate would not teach you.
 - CI is slow, so build and test on this Mac before a push. Push once per batch, then wait until
   that run ends before the next push, because a new push cancels the run in progress. Add
   `[skip ci]` to the last commit of a push that only changes docs, removes files or syncs history.
-  Never re-run a failed job or start a `workflow_dispatch` without the owner's yes.
+  Re-run a job without asking when GitHub cancelled it because no machine was free. A job that
+  failed for any other reason needs a look first, and its re-run needs the owner's yes. So does
+  the start of a `workflow_dispatch`.
 - AI use is stated once, in the README. AI tools, Claude among them, helped build this project,
   and the owner directs and reviews all of the work. A commit does not repeat that statement in
   a `Co-Authored-By` or session line.
