@@ -248,6 +248,26 @@ class WebOnDemandReadTest {
         assertEquals(1, source.closeCount)
     }
 
+    /** The open owns the source from the call on, also when it refuses before FFmpeg starts (#384). */
+    @Test
+    fun anOpenThatRefusesEarlyClosesTheSourceOnce() {
+        useCodecModule(fakePacketReaderCodecModule())
+        val interrupted = RangeSource(ByteArray(1000))
+        val raised = OpenInterrupt().apply { interrupt() }
+        assertFailsWith<FFmpegException> { MediaSource.open(interrupted, emptyMap(), raised) }
+        assertEquals(1, interrupted.closeCount, "a raised interrupt")
+        val refused = RangeSource(ByteArray(1000))
+        assertFailsWith<FFmpegException> { MediaSource.open(refused, mapOf("usetoc" to "1")) }
+        assertEquals(1, refused.closeCount, "a refused option")
+        val probed = RangeSource(ByteArray(1000))
+        assertFailsWith<FFmpegException> { MediaSource.probe(probed, mapOf("usetoc" to "1")) }
+        assertEquals(1, probed.closeCount, "a probe")
+        forgetCodecModule()
+        val early = RangeSource(ByteArray(1000))
+        assertFailsWith<Throwable> { MediaSource.open(early, emptyMap()) }
+        assertEquals(1, early.closeCount, "an open before the codec module loaded")
+    }
+
     @Test
     fun closingTheMediaRemovesBothCallbacks() {
         val (module, media) = openThroughFake(RangeSource(ByteArray(1000)))

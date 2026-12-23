@@ -657,11 +657,12 @@ public actual class MediaSource internal constructor(
             url: String?,
             mimeType: String?,
             nestedOpener: MediaByteOpener?,
-        ): MediaSource {
+        ): MediaSource = openOwning(io) { handOver ->
             Internals.requireCompatible()
             refuseSeekBreakingOptions(options)
-            return openUnder(interrupt, Internals::interruptNew, { Internals.interruptRaise(it) }, { Internals.interruptFree(it) }) { cell ->
-                withLoggedReason { openMediaSourceIo(io, byteSourceOpenOptions(options, nestedOpener), cell ?: 0L, url, mimeType, nestedOpener) }
+            openUnder(interrupt, Internals::interruptNew, { Internals.interruptRaise(it) }, { Internals.interruptFree(it) }) { cell ->
+                val all = byteSourceOpenOptions(options, nestedOpener)
+                withLoggedReason { openMediaSourceIo(handOver(), all, cell ?: 0L, url, mimeType, nestedOpener) }
             }
         }
 

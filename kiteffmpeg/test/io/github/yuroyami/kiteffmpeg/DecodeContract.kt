@@ -267,6 +267,26 @@ abstract class DecodeContract : BackendContract() {
         assertTrue(cause in named.message.orEmpty(), named.message)
     }
 
+    /** The open owns the byte source from the call on, so no failed open leaves it open or closes it twice (#384). */
+    @Test
+    fun anOpenThatFailsClosesTheByteSourceOnceWhereverItFails() = contract {
+        val raised = OpenInterrupt().apply { interrupt() }
+        val refusals = mapOf<String, (FixtureBytes) -> Any>(
+            "a raised interrupt" to { MediaSource.open(it, emptyMap(), raised) },
+            "a refused option" to { MediaSource.open(it, mapOf("usetoc" to "1")) },
+            "a probe with a refused option" to { MediaSource.probe(it, mapOf("usetoc" to "1")) },
+            "a failure inside FFmpeg" to { MediaSource.open(it.apply { failReadsWith = IllegalStateException("read") }) },
+            "a failure inside FFmpeg under an interrupt" to {
+                MediaSource.open(it.apply { failReadsWith = IllegalStateException("read") }, emptyMap(), OpenInterrupt())
+            },
+        )
+        for ((what, attempt) in refusals) {
+            val source = FixtureBytes()
+            assertFailsWith<FFmpegException>(what) { attempt(source) }
+            assertEquals(1, source.closes, "closes after $what")
+        }
+    }
+
     /** Reads every packet, closing each, and describes it as stream:pts:dts:size:key. */
     private fun PacketReader.drain(): List<String> = buildList {
         while (true) {
@@ -370,7 +390,11 @@ abstract class DecodeContract : BackendContract() {
             this.position = position.toInt()
         }
 
-        override fun close(): Unit = Unit
+        var closes = 0
+
+        override fun close() {
+            closes++
+        }
     }
 
     private companion object {

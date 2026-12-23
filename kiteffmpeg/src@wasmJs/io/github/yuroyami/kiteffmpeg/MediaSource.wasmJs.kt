@@ -781,10 +781,14 @@ public actual class MediaSource internal constructor(
             url: String?,
             mimeType: String?,
             nestedOpener: MediaByteOpener?,
-        ): MediaSource {
+        ): MediaSource = openOwning(io) { handOver ->
             refuseSeekBreakingOptions(options)
-            // What FFmpeg logged while it refused rides on the exception (#170).
-            return openUnderSingleThreaded(interrupt) { withLoggedReason { openIo(io, byteSourceOpenOptions(options, nestedOpener), url, mimeType, nestedOpener) } }
+            val all = byteSourceOpenOptions(options, nestedOpener)
+            openUnderSingleThreaded(interrupt) {
+                val m = requireModule()
+                // What FFmpeg logged while it refused rides on the exception (#170).
+                withLoggedReason { openIo(m, handOver(), all, url, mimeType, nestedOpener) }
+            }
         }
 
         @Deprecated("Use the overload with url, mimeType and nestedOpener.", level = DeprecationLevel.HIDDEN)
@@ -794,17 +798,17 @@ public actual class MediaSource internal constructor(
             interrupt: OpenInterrupt?,
         ): MediaSource = open(io, options, interrupt, url = null, mimeType = null, nestedOpener = null)
 
+        /** The open behind the byte-source overload. It owns [io] from the call on. */
         private fun openIo(
+            m: JsAny,
             io: MediaByteSource,
             options: Map<String, String>,
             url: String? = null,
             mimeType: String? = null,
             nestedOpener: MediaByteOpener? = null,
         ): MediaSource {
-            val m = requireModule()
             if (nestedOpener != null && ffkmp_fmt_nested_io_available(m) == 0) {
-                // The open owns io from here, as WebIoBridge.install does. A close that also fails
-                // has nothing to add to the refusal.
+                // A close that also fails has nothing to add to the refusal.
                 runCatching { io.close() }
                 throw nestedOpenerNeedsPatchedFFmpeg()
             }

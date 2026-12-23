@@ -86,6 +86,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   no decoder.
 - The picture is the first stream of a transcode's output when it is copied too (#459). With `videoCopy` and an
   `audioSpec` the sound came first.
+- `MediaSource.open` and `MediaSource.probe` with a `MediaByteSource` own that source from the call on,
+  so an open that refuses before FFmpeg starts, for a raised `OpenInterrupt` or a refused option, now
+  closes it once (#384). Before, nobody closed it. A caller that closes the source in its own `catch`
+  closes it twice, so let a second `MediaByteSource.close` do nothing.
 
 ### Fixed
 

@@ -904,11 +904,12 @@ public actual class MediaSource internal constructor(
             url: String?,
             mimeType: String?,
             nestedOpener: MediaByteOpener?,
-        ): MediaSource {
+        ): MediaSource = openOwning(io) { handOver ->
             requireCompatibleFFmpeg()
             refuseSeekBreakingOptions(options)
-            return openUnder(interrupt, ::newInterruptCell, { ffkmp_interrupt_raise(it) }, ::freeInterruptCell) { cell ->
-                withLoggedReason { openMediaSourceIo(io, byteSourceOpenOptions(options, nestedOpener), cell, url, mimeType, nestedOpener) }
+            openUnder(interrupt, ::newInterruptCell, { ffkmp_interrupt_raise(it) }, ::freeInterruptCell) { cell ->
+                val all = byteSourceOpenOptions(options, nestedOpener)
+                withLoggedReason { openMediaSourceIo(handOver(), all, cell, url, mimeType, nestedOpener) }
             }
         }
 

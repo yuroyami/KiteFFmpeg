@@ -115,8 +115,8 @@ public fun MediaSource.Companion.probe(
 ): MediaProbe = open(path, options).use { it.toProbe() }
 
 /**
- * The same over caller-supplied bytes. The source owns [io] and closes it, so [io] is spent when
- * this returns, exactly as it would be after an [MediaSource.Companion.open] and a close.
+ * The same over caller-supplied bytes. The probe owns [io] from the call on and closes it once, also
+ * when it fails, so [io] is spent when this returns or throws.
  */
 @Throws(FFmpegException::class)
 public fun MediaSource.Companion.probe(

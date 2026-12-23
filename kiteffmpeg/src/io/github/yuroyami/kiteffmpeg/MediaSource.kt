@@ -454,7 +454,9 @@ public expect class MediaSource : AutoCloseable {
 
         /**
          * Open over caller-supplied bytes: FFmpeg demuxes whatever [io] reads, with no path
-         * involved. The returned source OWNS [io] and closes it when it closes. Pre-open
+         * involved. The open owns [io] from the call on. It closes [io] once when it fails, for any
+         * reason, and the returned source closes [io] when it closes. Do not close [io] yourself,
+         * also not after a failed open. Pre-open
          * [options] and [interrupt] behave exactly like the path overload's. Blocking, like every
          * open here: call it off the UI thread, and expect [io]'s own read latency to shape the
          * open time.

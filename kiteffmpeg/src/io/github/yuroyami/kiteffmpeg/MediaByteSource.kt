@@ -193,3 +193,27 @@ internal fun byteSourceOverCount(returned: Int, asked: Int): IllegalStateExcepti
 internal fun byteSourceZeroCount(): IllegalStateException = IllegalStateException(
     "the byte source answered a read with 0, and MediaByteSource.read must wait for a byte or answer -1",
 )
+
+/**
+ * Runs an open that owns [io] from the call on (#384). [open] gets a function that hands [io] on to code
+ * that closes it itself. A failure before that hand-over closes [io] here, and an error of that close
+ * rides on the failure.
+ */
+internal inline fun openOwning(io: MediaByteSource, open: (handOver: () -> MediaByteSource) -> MediaSource): MediaSource {
+    var handedOver = false
+    return try {
+        open {
+            handedOver = true
+            io
+        }
+    } catch (failure: Throwable) {
+        if (!handedOver) {
+            try {
+                io.close()
+            } catch (closing: Throwable) {
+                if (closing !== failure) failure.addSuppressed(closing)
+            }
+        }
+        throw failure
+    }
+}
