@@ -242,6 +242,7 @@ KC_API int ffkmp_frame_hw_download(AVFrame *src, AVFrame *dst) {
     rc = av_hwframe_transfer_data(dst, src, 0);
     if (rc < 0) return rc;
     rc = av_frame_copy_props(dst, src);
+    if (rc >= 0) rc = av_frame_apply_cropping(dst, AV_FRAME_CROP_UNALIGNED);
     if (rc < 0) {
         av_frame_unref(dst);
         return rc;

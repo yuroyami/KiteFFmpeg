@@ -149,6 +149,7 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
     total += read_dovi(frame);
     /* No hardware device is attached, so every frame is in memory. */
     if (ffkmp_frame_is_hardware(frame) || ffkmp_frame_hw_surface(frame) != NULL) abort();
+    if (ffkmp_frame_crop_left(frame) != 0 || ffkmp_frame_crop_top(frame) != 0) abort();
 
     total += read_planes(frame, format, width);
 

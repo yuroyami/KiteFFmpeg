@@ -113,6 +113,7 @@ public actual class Frame internal constructor(
                 sampleAspectRatio = if (type == MediaType.Video) {
                     readRational(m, fallbackNum = 1, fallbackDen = 1) { n, d -> ffkmp_frame_sample_aspect_ratio(m, p, n, d) }
                 } else Rational(1, 1),
+                // cropLeft and cropTop stay 0: they belong to hardware surfaces, and the web has none.
                 isHardware = ffkmp_frame_is_hardware(m, p) != 0,
                 hdr = if (type == MediaType.Video) {
                     readHdr(

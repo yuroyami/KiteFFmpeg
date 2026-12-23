@@ -103,10 +103,18 @@ static int route_replay_(kc_route_ *r, const AVPacket *p) {
     }
 }
 
+/* Without the flag FFmpeg rounds a left crop down until the planes stay aligned, and the frame
+   shows columns that the bitstream crops (#401). */
+static void kc_crop_in_full(AVCodecContext *c, const AVCodec *codec) {
+    if (!codec) codec = c->codec;
+    if (codec && av_codec_is_decoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO) c->flags |= AV_CODEC_FLAG_UNALIGNED;
+}
+
 static int route_fall_back_(kc_route_ *r) {
     int rc;
     r->state = KC_ROUTE_SOFTWARE;
     r->active = r->fallback;
+    kc_crop_in_full(r->fallback, NULL);
     rc = avcodec_open2(r->fallback, NULL, NULL);
     for (int i = 0; rc >= 0 && i < r->held_n; i++) rc = route_replay_(r, r->held[i]);
     if (rc >= 0 && r->draining) rc = route_replay_(r, NULL);
@@ -200,7 +208,9 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
 }
 KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
-    return c ? avcodec_open2(c, codec, NULL) : AVERROR(EINVAL);
+    if (!c) return AVERROR(EINVAL);
+    kc_crop_in_full(c, codec);
+    return avcodec_open2(c, codec, NULL);
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
     return (c && p) ? avcodec_parameters_to_context(c, p) : AVERROR(EINVAL);

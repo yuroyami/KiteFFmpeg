@@ -182,6 +182,70 @@ static void case_an_upload_holds_the_declared_colour(void)
     avcodec_free_context(&enc);
 }
 
+static void case_a_cropped_surface(void)
+{
+    static const char *const types[] = { "videotoolbox", "vaapi", "cuda", "vulkan", "d3d11va" };
+    AVFrame *soft = av_frame_alloc(), *pool = av_frame_alloc(), *up = av_frame_alloc(), *down = av_frame_alloc();
+    AVFrame *fake = av_frame_alloc();
+    size_t t;
+    int x, y, rc = -1;
+
+    kc_case("a hardware frame has the size of its picture and says where it begins");
+    KC_NOT_NULL(fake);
+    fake->width = 336;
+    fake->height = 188;
+    fake->crop_left = 16;
+    fake->crop_top = 8;
+    KC_EQ_INT(ffkmp_frame_width(fake), 336);
+    KC_EQ_INT(ffkmp_frame_crop_left(fake), 0);
+    fake->hw_frames_ctx = av_buffer_alloc(1);
+    KC_NOT_NULL(fake->hw_frames_ctx);
+    KC_EQ_INT(ffkmp_frame_width(fake), 320);
+    KC_EQ_INT(ffkmp_frame_height(fake), 180);
+    KC_EQ_INT(ffkmp_frame_crop_left(fake), 16);
+    KC_EQ_INT(ffkmp_frame_crop_top(fake), 8);
+    fake->crop_left = 400;
+    KC_EQ_INT(ffkmp_frame_width(fake), 336);
+    KC_EQ_INT(ffkmp_frame_crop_left(NULL) + ffkmp_frame_crop_top(NULL), 0);
+    av_frame_free(&fake);
+
+    kc_case("a download leaves out the columns and rows that the bitstream crops");
+    KC_NOT_NULL(soft);
+    KC_NOT_NULL(pool);
+    KC_NOT_NULL(up);
+    KC_NOT_NULL(down);
+    for (t = 0; t < sizeof(types) / sizeof(types[0]) && rc != 0; t++)
+        rc = ffkmp_frame_hw_pool(pool, types[t], AV_PIX_FMT_NV12, 336, 188);
+    if (rc != 0) {
+        kc_note("no hardware frame pool opens on this machine, so the case is skipped");
+    } else {
+        soft->width = 336;
+        soft->height = 188;
+        soft->format = AV_PIX_FMT_NV12;
+        KC_EQ_INT(av_frame_get_buffer(soft, 0), 0);
+        for (y = 0; y < 188; y++)
+            for (x = 0; x < 336; x++) {
+                soft->data[0][y * soft->linesize[0] + x] = (uint8_t)(x + y);
+                if (y < 94) soft->data[1][y * soft->linesize[1] + x] = (uint8_t)(x + 3 * y);
+            }
+        KC_EQ_INT(ffkmp_frame_hw_upload(pool, soft, up), 0);
+        up->crop_left = 16;
+        up->crop_top = 8;
+        KC_EQ_INT(ffkmp_frame_hw_download(up, down), 0);
+        KC_EQ_INT(ffkmp_frame_width(down), 320);
+        KC_EQ_INT(ffkmp_frame_height(down), 180);
+        for (y = 0; y < 180; y++)
+            for (x = 0; x < 320; x++) {
+                KC_EQ_INT(down->data[0][y * down->linesize[0] + x], (uint8_t)(x + 16 + y + 8));
+                if (y < 90) KC_EQ_INT(down->data[1][y * down->linesize[1] + x], (uint8_t)(x + 16 + 3 * (y + 4)));
+            }
+    }
+    av_frame_free(&soft);
+    av_frame_free(&pool);
+    av_frame_free(&up);
+    av_frame_free(&down);
+}
+
 static void case_scale_vt_scales_hardware_frames(void)
 {
     AVFrame *soft = software_picture(64, 48);
@@ -269,6 +333,7 @@ int main(void)
     case_refusals();
     case_an_upload_comes_back_byte_for_byte();
     case_an_upload_holds_the_declared_colour();
+    case_a_cropped_surface();
     case_scale_vt_scales_hardware_frames();
     case_a_pool_of_any_device_type();
 

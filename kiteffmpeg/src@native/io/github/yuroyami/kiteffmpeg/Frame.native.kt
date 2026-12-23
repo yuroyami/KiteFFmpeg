@@ -24,6 +24,8 @@ import ffmpeg.ffkmp_frame_fill_video
 import ffmpeg.ffkmp_frame_format
 import ffmpeg.ffkmp_frame_free
 import ffmpeg.ffkmp_frame_get_buffer
+import ffmpeg.ffkmp_frame_crop_left
+import ffmpeg.ffkmp_frame_crop_top
 import ffmpeg.ffkmp_frame_height
 import ffmpeg.ffkmp_frame_hw_download
 import ffmpeg.ffkmp_frame_is_hardware
@@ -168,6 +170,8 @@ public actual class Frame internal constructor(
                     light = { maxCll, maxFall -> ffkmp_frame_content_light(nativeFrame, maxCll, maxFall) },
                 )
             } else null,
+            cropLeft      = ffkmp_frame_crop_left(nativeFrame),
+            cropTop       = ffkmp_frame_crop_top(nativeFrame),
         )
 
     private fun readColorInfo(): ColorInfo {

@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Frame.encodeImage(codec, ImageOptions)` makes a thumbnail: a picture that fits into `maxWidth` and
   `maxHeight` with square pixels, turned upright by the display matrix, at a JPEG `quality` from 1 to
   100 (#481). `encodeImage(codec)` keeps the size and the orientation of the frame.
+- `FrameInfo.cropLeft` and `FrameInfo.cropTop` say where the picture begins in a hardware surface whose
+  bitstream crops at the left or the top (#401).
 
 ### Changed
 
@@ -164,6 +166,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a 10-bit one (#379). The PNG of a 10-bit frame has 16 bits a component and is about twice as large.
 - A conversion of 10-bit 4:2:0 video to packed 16-bit RGB, such as `rgb48`, no longer adds blue to a
   saturated red.
+- A decoded frame has the size of its stream when the bitstream crops at the left or the top (#401). A
+  software frame kept up to 63 of the cropped columns, a download from the hardware kept the cropped
+  columns and rows, and a transcode at the size of the stream was refused.
 
 ## [0.8.0] - 2026-12-18
 

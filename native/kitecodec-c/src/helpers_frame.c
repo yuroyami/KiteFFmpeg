@@ -24,8 +24,16 @@ KC_API void     ffkmp_frame_unref(AVFrame *f)  { if (f) av_frame_unref(f); }
 KC_API int64_t  ffkmp_frame_pts(AVFrame *f)         { return f ? f->pts : AV_NOPTS_VALUE; }
 KC_API int64_t  ffkmp_frame_duration(AVFrame *f)    { return f ? f->duration : 0; }
 KC_API int      ffkmp_frame_format(AVFrame *f)      { return f ? f->format : -1; }
-KC_API int      ffkmp_frame_width(AVFrame *f)       { return f ? f->width : 0; }
-KC_API int      ffkmp_frame_height(AVFrame *f)      { return f ? f->height : 0; }
+/* FFmpeg takes the right and the bottom crop off a hardware frame and leaves the left and the top
+   ones in it, still counted in its size. */
+KC_API int ffkmp_frame_crop_left(AVFrame *f) {
+    return f && f->hw_frames_ctx && f->crop_left < (size_t)FFMAX(f->width, 0) ? (int)f->crop_left : 0;
+}
+KC_API int ffkmp_frame_crop_top(AVFrame *f) {
+    return f && f->hw_frames_ctx && f->crop_top < (size_t)FFMAX(f->height, 0) ? (int)f->crop_top : 0;
+}
+KC_API int      ffkmp_frame_width(AVFrame *f)       { return f ? f->width - ffkmp_frame_crop_left(f) : 0; }
+KC_API int      ffkmp_frame_height(AVFrame *f)      { return f ? f->height - ffkmp_frame_crop_top(f) : 0; }
 KC_API int      ffkmp_frame_nb_samples(AVFrame *f)  { return f ? f->nb_samples : 0; }
 KC_API int      ffkmp_frame_sample_rate(AVFrame *f) { return f ? f->sample_rate : 0; }
 KC_API int      ffkmp_frame_channels(AVFrame *f)    { return f ? f->ch_layout.nb_channels : 0; }

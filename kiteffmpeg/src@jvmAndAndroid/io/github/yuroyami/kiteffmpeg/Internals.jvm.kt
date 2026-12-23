@@ -293,6 +293,8 @@ internal object Internals {
     private external fun nativeFrameChromaLocation(token: Long): Int
     private external fun nativeFrameSampleAspectRatio(token: Long): Long
     private external fun nativeFrameIsHardware(token: Long): Boolean
+    private external fun nativeFrameCropLeft(token: Long): Int
+    private external fun nativeFrameCropTop(token: Long): Int
     private external fun nativeFrameHwDownload(source: Long, destination: Long): Int
     private external fun nativeFrameHwUpload(like: Long, source: Long, destination: Long): Int
     private external fun nativeFrameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int): Int
@@ -715,6 +717,8 @@ internal object Internals {
     internal fun frameChromaLocation(token: Long) = checked { nativeFrameChromaLocation(token) }
     internal fun frameSampleAspectRatio(token: Long) = unpackRational(checked { nativeFrameSampleAspectRatio(token) })
     internal fun frameIsHardware(token: Long) = checked { nativeFrameIsHardware(token) }
+    internal fun frameCropLeft(token: Long) = checked { nativeFrameCropLeft(token) }
+    internal fun frameCropTop(token: Long) = checked { nativeFrameCropTop(token) }
     internal fun frameHwDownload(source: Long, destination: Long) = checked { nativeFrameHwDownload(source, destination) }
     internal fun frameHwUpload(like: Long, source: Long, destination: Long) = checked { nativeFrameHwUpload(like, source, destination) }
     internal fun frameHwPool(destination: Long, type: String, swFormat: Int, width: Int, height: Int) =

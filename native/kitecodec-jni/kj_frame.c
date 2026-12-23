@@ -361,6 +361,20 @@ JNIEXPORT jlong JNICALL kj_frame_sample_aspect_ratio(JNIEnv *env, jclass cls, jl
     return ((jlong)(uint32_t)n << 32) | (uint32_t)d;
 }
 
+JNIEXPORT jint JNICALL kj_frame_crop_left(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? (jint)ffkmp_frame_crop_left(frame) : 0;
+}
+
+JNIEXPORT jint JNICALL kj_frame_crop_top(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame ? (jint)ffkmp_frame_crop_top(frame) : 0;
+}
+
 JNIEXPORT jboolean JNICALL kj_frame_is_hardware(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

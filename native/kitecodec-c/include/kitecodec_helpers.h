@@ -139,8 +139,13 @@ KC_API void     ffkmp_frame_unref(kc_frame *f);
 KC_API int64_t  ffkmp_frame_pts(kc_frame *f);
 KC_API int64_t  ffkmp_frame_duration(kc_frame *f);
 KC_API int      ffkmp_frame_format(kc_frame *f);
+/* The size of the picture. A hardware surface can hold columns and rows that the bitstream crops at
+ * the left and the top; they are not counted here, and ffkmp_frame_crop_left and _top say how many
+ * there are. The decoder and the download take them off a software frame, so both are 0 there. */
 KC_API int      ffkmp_frame_width(kc_frame *f);
 KC_API int      ffkmp_frame_height(kc_frame *f);
+KC_API int      ffkmp_frame_crop_left(kc_frame *f);
+KC_API int      ffkmp_frame_crop_top(kc_frame *f);
 KC_API int      ffkmp_frame_nb_samples(kc_frame *f);
 KC_API int      ffkmp_frame_sample_rate(kc_frame *f);
 KC_API int      ffkmp_frame_channels(kc_frame *f);
@@ -429,7 +434,9 @@ KC_API void  ffkmp_codecctx_free(kc_codec_ctx *c);
 /* Ownership. Allocates the codec's internal state onto the context. Failure leaves nothing
  * extra to undo, because ffkmp_codecctx_free releases the context either way. Never call
  * it twice on one context. A NULL context is refused with AVERROR(EINVAL), while a NULL codec
- * is passed through so a context that remembers its codec can be opened.
+ * is passed through so a context that remembers its codec can be opened. A video decoder gets
+ * AV_CODEC_FLAG_UNALIGNED first, so a left crop of the bitstream is applied in full (#401): the
+ * planes of a frame can then begin at any address, as they do with the ffmpeg command.
  */
 KC_API int   ffkmp_codecctx_open(kc_codec_ctx *c, const kc_codec *codec);
 
@@ -1491,7 +1498,8 @@ KC_API int ffkmp_frame_is_hardware(kc_frame *f);
  * negotiation that prefers hardware output and falls back to the default negotiation when the
  * offer is withdrawn. A build without VideoToolbox answers AVERROR(ENOSYS) at attach time,
  * from FFmpeg's own list of the device types it carries. ffkmp_frame_hw_download copies a hardware frame's pixels and
- * presentation properties into a blank allocated dst and leaves dst blank on failure; a
+ * presentation properties into a blank allocated dst, without the columns and rows that the
+ * bitstream crops at the left and the top, and leaves dst blank on failure; a
  * software src is refused, because reaching the download on one means the caller's bookkeeping
  * is wrong. */
 KC_API int ffkmp_codecctx_use_videotoolbox(kc_codec_ctx *c);

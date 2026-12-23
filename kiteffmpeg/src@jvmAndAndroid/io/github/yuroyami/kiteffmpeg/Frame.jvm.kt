@@ -69,6 +69,8 @@ public actual class Frame internal constructor(
         } else Rational(1, 1),
         isHardware = Internals.frameIsHardware(open),
         hdr = if (streamType == MediaType.Video) Internals.frameHdr(open) else null,
+        cropLeft = Internals.frameCropLeft(open),
+        cropTop = Internals.frameCropTop(open),
     )
 
     private fun readColorInfo(open: Long): ColorInfo {
