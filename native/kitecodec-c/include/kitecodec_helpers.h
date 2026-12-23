@@ -817,6 +817,10 @@ KC_API int ffkmp_subtitle_rect(const kc_subtitle *s, int i, int *type, int *x, i
  * a dst that is too small is refused with AVERROR(EINVAL). */
 KC_API int ffkmp_subtitle_rect_rgba(const kc_subtitle *s, int i, uint8_t *dst, int dst_size);
 
+/* The ASS script header with the styles that belongs to the text of this decoder, owned by the decoder and the
+ * same for its whole life (#522). NULL for a decoder of images, one that wrote none, and NULL. */
+KC_API const char *ffkmp_subtitle_header(const kc_codec_ctx *c);
+
 /* The text of text or ASS rectangle i, owned by the subtitle; NULL for an image rectangle, an
  * index outside the subtitle or NULL. */
 KC_API const char *ffkmp_subtitle_rect_text(const kc_subtitle *s, int i);

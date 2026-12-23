@@ -5,7 +5,7 @@ public actual class SubtitleDecoder internal constructor(
     public actual val stream: StreamInfo,
     private var codecContext: Long,
 ) : AutoCloseable {
-    public actual val header: String? = TODO("declared, and not built yet")
+    public actual val header: String? = Internals.subtitleHeader(codecContext)
 
     // Excludes close() while a decode is inside native code; lock order is decoder → packet.
     private val lock = Any()

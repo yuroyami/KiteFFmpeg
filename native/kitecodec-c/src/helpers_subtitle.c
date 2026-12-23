@@ -332,6 +332,11 @@ KC_API int ffkmp_subtitle_rect_rgba(const AVSubtitle *s, int i, uint8_t *dst, in
     return 0;
 }
 
+/* FFmpeg's decoders end the header with a NUL that its size does not count. */
+KC_API const char *ffkmp_subtitle_header(const AVCodecContext *c) {
+    return c && c->subtitle_header && c->subtitle_header_size > 0 ? (const char *)c->subtitle_header : NULL;
+}
+
 KC_API const char *ffkmp_subtitle_rect_text(const AVSubtitle *s, int i) {
     const AVSubtitleRect *r = kc_rect_at_(s, i);
     if (!r) return NULL;

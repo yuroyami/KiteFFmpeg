@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Subtitle.plainText` gives the words of a text subtitle with real line breaks and no style codes, and
+  `SubtitleDecoder.header` the ASS header with the styles that belong to `Subtitle.texts` (#522).
 - `StreamInfo.containerId` tells the number that the container gives a stream: the PID in MPEG-TS, the track id in
   MP4 (#521). `VideoEncoderSpec`, `AudioEncoderSpec` and `MediaSink.addCopyStream` take one for the output.
   `StreamInfo.declaredFrameCount` tells how many frames the container says that a stream has.

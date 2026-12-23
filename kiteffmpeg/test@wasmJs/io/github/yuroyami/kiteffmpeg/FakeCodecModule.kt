@@ -1133,6 +1133,7 @@ internal fun fakeSubtitleCodecModule(): JsAny = installFakeSubtitleSurface(fakeP
             m.HEAPU8.set([255, 0, 0, 255, 0, 0, 255, 128], dst);
             return 0;
         };
+        m._ffkmp_subtitle_header = () => 0;
         m._ffkmp_subtitle_rect_text = (s, i) => i === 1 ? text : 0;
         m._ffkmp_subtitle_free = (slot) => {
             if (m.HEAP32[slot >> 2] === SUBTITLE) subtitleFrees++;

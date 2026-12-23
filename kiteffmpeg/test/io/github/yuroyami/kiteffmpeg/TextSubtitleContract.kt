@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -27,6 +28,19 @@ abstract class TextSubtitleContract : BackendContract() {
     fun aTimedTextTrackInMp4DecodesToItsText() =
         // FFmpeg's decoder of timed text ends a style at the end of the cue without a tag.
         check(TEXT_IN_MP4, CodecId.MovText, "Hello {\\i1}there")
+
+    /** The header has the font that the file states, here one that no default of FFmpeg has (#522). */
+    @Test
+    fun theHeaderNamesTheFontOfATimedTextTrack() = contract {
+        val media = TEXT_IN_MP4.copyOf()
+        val font = (0..media.size - 5).single { media.decodeToString(it, it + 5) == "Arial" }
+        "Khmer".encodeToByteArray().copyInto(media, font)
+        assertTrue("Style: Default,Khmer," in assertNotNull(header(media)), header(media))
+        assertTrue("Style: Default,Arial,16," in assertNotNull(header(ASS_IN_MKV)))
+    }
+
+    private suspend fun header(media: ByteArray): String? =
+        MediaSource.open(SyncBytes(media)).use { source -> source.openSubtitleDecoder(source.streams.single()).use { it.header } }
 
     @Test
     fun aWebVttFileDecodesToItsText() = check(WEBVTT.encodeToByteArray(), CodecId("webvtt"))
@@ -85,6 +99,7 @@ abstract class TextSubtitleContract : BackendContract() {
             val cue = cues.single()
             assertEquals(1_000_000L to 2_500_000L, cue.startMicros to cue.endMicros)
             assertEquals(listOf("0,0,Default,,0,0,0,,$text"), cue.texts)
+            assertEquals("Hello there", cue.plainText)
         }
     }
 

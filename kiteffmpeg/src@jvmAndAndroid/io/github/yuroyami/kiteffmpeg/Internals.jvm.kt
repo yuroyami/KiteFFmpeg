@@ -268,6 +268,7 @@ internal object Internals {
     private external fun nativeSubtitleInfo(token: Long): LongArray
     private external fun nativeSubtitleRect(token: Long, index: Int): IntArray
     private external fun nativeSubtitleRectRgba(token: Long, index: Int): ByteArray
+    private external fun nativeSubtitleHeader(token: Long): String?
     private external fun nativeSubtitleRectText(token: Long, index: Int): String?
     private external fun nativeSubtitleFree(token: Long)
     private external fun nativeSubtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, characterSet: String?, parToken: Long): Long
@@ -734,6 +735,7 @@ internal object Internals {
     internal fun subtitleInfo(token: Long) = checked { nativeSubtitleInfo(token) }
     internal fun subtitleRect(token: Long, index: Int) = checked { nativeSubtitleRect(token, index) }
     internal fun subtitleRectRgba(token: Long, index: Int) = checked { nativeSubtitleRectRgba(token, index) }
+    internal fun subtitleHeader(token: Long) = checked { nativeSubtitleHeader(token) }
     internal fun subtitleRectText(token: Long, index: Int) = checked { nativeSubtitleRectText(token, index) }
     internal fun subtitleFree(token: Long) = checked { nativeSubtitleFree(token) }
     internal fun subtitleConverterOpen(fmtToken: Long, streamIndex: Int, codec: String, characterSet: String?, parToken: Long) =

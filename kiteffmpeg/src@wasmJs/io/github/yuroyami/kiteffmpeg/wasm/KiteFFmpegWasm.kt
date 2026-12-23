@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 8
-internal const val C_ABI_MINOR: Int = 8
+internal const val C_ABI_MINOR: Int = 9
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -30,6 +30,9 @@ internal external fun ffkmp_log_capture_component(module: JsAny, a0: Int, a1: In
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_log_capture_message(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_log_capture_message(module: JsAny, a0: Int, a1: Int): Int
+
+@JsFun("(m, a0) => { try { return m._ffkmp_subtitle_header(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_subtitle_header(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_subtitle_rect_text(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_subtitle_rect_text(module: JsAny, a0: Int, a1: Int): Int

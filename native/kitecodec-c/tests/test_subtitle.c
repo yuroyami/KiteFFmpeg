@@ -275,6 +275,9 @@ static void case_a_held_caption_comes_out_of_the_drain(void)
     KC_NOT_NULL(text);
     KC_CHECKF(strstr(text, "HELLO") != NULL, "the drained caption reads %s", text);
     ffkmp_subtitle_free(&s);
+    KC_NULL(ffkmp_subtitle_header(NULL));
+    KC_NOT_NULL(ffkmp_subtitle_header(c));
+    KC_CHECKF(strstr(ffkmp_subtitle_header(c), "Monospace") != NULL, "the header has no caption font");
 
     /* It was given once: a second drain finds nothing left. */
     KC_EQ_INT(ffkmp_subtitle_decode(c, NULL, &s), 0);

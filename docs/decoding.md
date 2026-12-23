@@ -703,6 +703,31 @@ fun showSubtitles(path: String) = MediaSource.open(path).use { source ->
 }
 ```
 
+An SRT, WebVTT, MP4 text or ASS track has no images, so that sample draws nothing for it. Its words are in `plainText`:
+
+```kotlin
+val lines = subtitle.plainText?.lines()       // ["Hello, world", "Second, line"]
+```
+
+This prints every cue of the first text track:
+
+```kotlin
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun printSubtitles(path: String) = MediaSource.open(path).use { source ->
+    val stream = source.streams.first { it.type == MediaType.Subtitle }
+    source.openSubtitleDecoder(stream).use { decoder ->
+        source.openPacketReader(listOf(stream)).use { reader ->
+            while (true) {
+                val cue = (reader.read() ?: break).use { decoder.decode(it) } ?: continue
+                println("${cue.startMicros} ${cue.plainText}")
+            }
+        }
+    }
+}
+```
+
+An ASS renderer takes `texts` and `decoder.header`, the script header with the styles.
+
 A `Subtitle` holds:
 
 | Field | Meaning |
@@ -712,6 +737,7 @@ A `Subtitle` holds:
 | `canvasWidth`, `canvasHeight` | The picture the subtitle was authored for. 0 means the video's own size. |
 | `images` | Positioned images in canvas pixels, as premultiplied RGBA with no row padding. |
 | `texts` | For a text format, each rectangle as an ASS event: ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text. |
+| `plainText` | The words of `texts` with real line breaks and no style codes. Null for images. |
 
 Four rules to know:
 

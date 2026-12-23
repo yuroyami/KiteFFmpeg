@@ -30,6 +30,7 @@
 #include <libavutil/error.h>
 
 #include <stdint.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -193,6 +194,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             decoders[i] = decoder;
             if (decoder == NULL) continue;
             opened++;
+            const char *header = ffkmp_subtitle_header(decoder);
+            if (header != NULL && strlen(header) > (size_t)INT_MAX) abort();
             for (int k = 0; k < KC_FUZZ_CONVERTERS; k++) {
                 converters[i][k] = open_converter(ctx, (int)i, KC_FUZZ_CONVERTER_CODECS[k], k ? "ISO-8859-1" : NULL);
             }

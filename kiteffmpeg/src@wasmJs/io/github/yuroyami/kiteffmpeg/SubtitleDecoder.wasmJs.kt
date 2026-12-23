@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_width
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decode
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_free
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_header
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_rect_rgba
@@ -29,7 +30,7 @@ public actual class SubtitleDecoder internal constructor(
         owner?.let { countOpen(it, 1) }
     }
 
-    public actual val header: String? = TODO("declared, and not built yet")
+    public actual val header: String? = utf8OrNull(module(), ffkmp_subtitle_header(module(), context))
 
     private var closed = false
 

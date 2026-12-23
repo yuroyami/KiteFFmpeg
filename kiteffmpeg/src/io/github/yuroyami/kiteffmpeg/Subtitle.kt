@@ -38,7 +38,7 @@ public class Subtitle(
      * of [texts], one below the other, without the fields before it, the style codes and the drawings. Empty
      * for a text subtitle that clears the screen, and null for one that has no [texts], such as a subtitle of images.
      */
-    public val plainText: String? get() = TODO("declared, and not built yet")
+    public val plainText: String? get() = if (texts.isEmpty()) null else texts.joinToString("\n", transform = ::wordsOfAssEvent)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

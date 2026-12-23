@@ -528,6 +528,13 @@ JNIEXPORT jbyteArray JNICALL kj_subtitle_rect_rgba(JNIEnv *env, jclass cls, jlon
 }
 
 /* The text of text or ASS rectangle i, or null for an image. */
+JNIEXPORT jstring JNICALL kj_subtitle_header(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_ctx *c = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    (void)cls;
+    return c ? kj_string_new(env, ffkmp_subtitle_header(c)) : NULL;
+}
+
 JNIEXPORT jstring JNICALL kj_subtitle_rect_text(JNIEnv *env, jclass cls, jlong token, jint i)
 {
     kc_subtitle *s = (kc_subtitle *)kj_handle_get(env, token, KJ_KIND_SUBTITLE);

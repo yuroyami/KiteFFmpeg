@@ -6,6 +6,7 @@ import ffmpeg.ffkmp_codecctx_height
 import ffmpeg.ffkmp_codecctx_width
 import ffmpeg.ffkmp_subtitle_decode
 import ffmpeg.ffkmp_subtitle_free
+import ffmpeg.ffkmp_subtitle_header
 import ffmpeg.ffkmp_subtitle_rect
 import ffmpeg.ffkmp_subtitle_rect_count
 import ffmpeg.ffkmp_subtitle_rect_rgba
@@ -33,7 +34,7 @@ public actual class SubtitleDecoder internal constructor(
     public actual val stream: StreamInfo,
     private val codecCtx: CPointer<kc_codec_ctx>,
 ) : AutoCloseable {
-    public actual val header: String? = TODO("declared, and not built yet")
+    public actual val header: String? = ffkmp_subtitle_header(codecCtx)?.toKString()
 
     private val lock = kotlinx.atomicfu.locks.SynchronizedObject()
     private var closed = false
