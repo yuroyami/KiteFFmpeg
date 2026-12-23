@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSink.addCopyStream` takes `atMicros`, where the start of the source lies in the output (#356).
 - `MediaSink.discard()` gives an output up (#402): it drains no encoder and writes no trailer, so it
   returns sooner than `close()`. An output that holds nothing yet stays as it was.
 - Web: `KiteFFmpegWeb.unload()` drops the codec module, so the browser can take its memory back, and the
@@ -124,6 +125,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Streams copied from several files into one `MediaSink` count each from the start of its own file, so the
+  picture of an MPEG-TS and the sound of an MP4 start together (#356). Before, the output kept the
+  difference between the clocks of the files, 1.4 s for that pair and hours for a broadcast.
 - A remux and a transcode go on where an input starts its clock again part way, as two joined TS files, a
   recording across a programme change or HLS with an advertising break do (#361). Before, a remux
   stopped there with `Invalid argument`, and a transcode went on without the picture. A copied packet

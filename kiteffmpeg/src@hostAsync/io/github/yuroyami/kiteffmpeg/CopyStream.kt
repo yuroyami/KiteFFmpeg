@@ -15,6 +15,8 @@ public actual class CopyStream internal constructor(
     private val isCover: Boolean = false,
     /** What the muxer asks of decode times: see [MuxerBackend.dtsStep]. */
     dtsStep: Int,
+    /** How far the times of this stream's source are moved to count on the clock of the sink's first source (#356). */
+    private val placedMicros: Long = 0L,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -94,17 +96,17 @@ public actual class CopyStream internal constructor(
         if (sampleRate > 0) {
             if (audioStarted) return OutputOrigin.NOTHING
             audioStarted = true
-            return audioShownMicros(time, sourceTimeBase, packet.skippedAtStart, sampleRate)
+            return audioShownMicros(time, sourceTimeBase, packet.skippedAtStart, sampleRate) + placedMicros
         }
         if (packet.isDiscard) return OutputOrigin.NOTHING
-        return rescaleQ(time, sourceTimeBase, Rational.Tb_us)
+        return rescaleQ(time, sourceTimeBase, Rational.Tb_us) + placedMicros
     }
 
     /** When [packet] decodes, in microseconds, or nothing when no time says. */
     private fun decodedMicros(packet: PacketHandle): Long {
         val dts = packet.dts
         val time = if (dts != FrameInfo.NOPTS) dts else packet.pts
-        return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Tb_us)
+        return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Tb_us) + placedMicros
     }
 
     /**
@@ -115,7 +117,7 @@ public actual class CopyStream internal constructor(
         val pts = packet.pts
         val dts = packet.dts
         if (baseTs == FrameInfo.NOPTS) {
-            baseTs = rescaleQ(sink.originMicros, Rational.Tb_us, sourceTimeBase)
+            baseTs = rescaleQ(sink.originMicros - placedMicros, Rational.Tb_us, sourceTimeBase)
         }
         // Before the stream time base is read below, because avformat_write_header may rewrite it.
         sink.ensureHeaderWritten()
@@ -127,7 +129,7 @@ public actual class CopyStream internal constructor(
             skipSamples = packet.skippedAtStart,
             frameSamples = stream.audioSamplesIn(packet.size),
             duration = packet.duration,
-            originMicros = sink.originMicros,
+            originMicros = sink.originMicros - placedMicros,
         ) ?: AudioCopyTimeline.NOTHING
         if (position == AudioCopyTimeline.NOTHING) {
             if (pts != FrameInfo.NOPTS) packet.pts = pts - baseTs

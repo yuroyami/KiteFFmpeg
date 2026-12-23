@@ -29,6 +29,12 @@ public actual class MediaSink internal constructor(
 
     private val encoders = mutableListOf<SinkEncoder>()
 
+    /**
+     * Where the first source that a copy came from starts. The origin counts on that source's clock,
+     * and every other source is moved so that its start falls there (#356).
+     */
+    private var firstSourceStart: Long? = null
+
     /** The copied streams, which can hold packets of their own until the close. */
     private val copies = mutableListOf<CopyStream>()
 
@@ -318,16 +324,14 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream {
-        if (atMicros != 0L) TODO("the next commits place each source")
-        return withLoggedReason { addCopyStreamLogged(source, stream) }
-    }
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream =
+        withLoggedReason { addCopyStreamLogged(source, stream, atMicros) }
 
     @Deprecated("Kept for callers compiled before atMicros existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L)
 
-    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo): CopyStream = synchronized(muxLock) {
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
@@ -344,6 +348,7 @@ public actual class MediaSink internal constructor(
                 // counted (#154); the muxer may still rewrite it when it writes the header, which is
                 // why the copy re-reads it per packet.
                 output.timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, stream.audio?.sampleRate ?: 0)
+                val firstStart = firstSourceStart ?: source.startTimeMicros.also { firstSourceStart = it }
                 val isCover = stream.disposition.attachedPicture
                 CopyStream(
                     sink = this,
@@ -358,6 +363,7 @@ public actual class MediaSink internal constructor(
                     },
                     isCover = isCover,
                     dtsStep = muxer.dtsStep,
+                    placedMicros = firstStart - source.startTimeMicros + atMicros,
                 ).also { copies += it }
             }
         }
