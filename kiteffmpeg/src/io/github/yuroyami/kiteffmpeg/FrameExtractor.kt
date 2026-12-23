@@ -4,10 +4,9 @@ import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
 
@@ -105,7 +104,7 @@ public class FrameExtractor internal constructor(
     internal suspend fun extractHere(atMicros: Long, pick: FramePick): Frame = try {
         walk.extract(atMicros, pick)
     } catch (failure: Throwable) {
-        withContext(NonCancellable) { walk.lose() }
+        nonCancellable { walk.lose() }
         throw failure
     }
 

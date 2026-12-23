@@ -5,10 +5,9 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.nonCancellable
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -304,7 +303,7 @@ public class AsyncMediaSource internal constructor(
             }
         } finally {
             countDamage()
-            withContext(NonCancellable) {
+            nonCancellable {
                 try {
                     reader?.close()
                 } catch (ignored: Throwable) {
@@ -379,7 +378,7 @@ public class AsyncMediaSource internal constructor(
             val decoder = openDecoder { source.openDecoder(target, decode, threadCount, policy) }
             return AsyncFrameExtractor(this, target, reader, decoder, decode)
         } catch (failure: Throwable) {
-            withContext(NonCancellable) { reader.close() }
+            nonCancellable { reader.close() }
             throw failure
         }
     }
