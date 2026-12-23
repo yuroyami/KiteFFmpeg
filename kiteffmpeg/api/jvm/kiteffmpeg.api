@@ -86,6 +86,8 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncMediaRuntime : io/github/y
 	public final fun getIdentity ()Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;
 	public final fun open (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun probe (Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaRuntime;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AsyncMediaByteOpener;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncMediaSource : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
@@ -1629,11 +1631,13 @@ public final class io/github/yuroyami/kiteffmpeg/MatroskaSkipType : java/lang/En
 }
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/MediaByteOpener {
+	public fun cancelOpen ()V
 	public abstract fun open (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
 	public fun open (Ljava/lang/String;JLjava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaByteOpener$DefaultImpls {
+	public static fun cancelOpen (Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;)V
 	public static fun open (Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;Ljava/lang/String;JLjava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
 }
 
@@ -1679,14 +1683,19 @@ public final class io/github/yuroyami/kiteffmpeg/MediaInfo {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaProbe {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public fun <init> (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;Lio/github/yuroyami/kiteffmpeg/DurationOrigin;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;Lio/github/yuroyami/kiteffmpeg/DurationOrigin;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;Lio/github/yuroyami/kiteffmpeg/DurationOrigin;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/MediaProbe;Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/MediaProbe;Ljava/lang/String;Ljava/lang/Long;JZLjava/lang/Long;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;Lio/github/yuroyami/kiteffmpeg/DurationOrigin;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBitrateBps ()Ljava/lang/Long;
 	public final fun getChapters ()Ljava/util/List;
 	public final fun getDurationMicros ()Ljava/lang/Long;
+	public final fun getDurationOrigin ()Lio/github/yuroyami/kiteffmpeg/DurationOrigin;
 	public final fun getFormatName ()Ljava/lang/String;
 	public final fun getMatroska ()Lio/github/yuroyami/kiteffmpeg/MatroskaSegment;
 	public final fun getMetadata ()Ljava/util/Map;
@@ -1695,16 +1704,21 @@ public final class io/github/yuroyami/kiteffmpeg/MediaProbe {
 	public final fun getPrograms ()Ljava/util/List;
 	public final fun getStartTimeMicros ()J
 	public final fun getStreams ()Ljava/util/List;
+	public final fun getUnusedOpenOptions ()Ljava/util/List;
 	public fun hashCode ()I
 	public final fun isSeekable ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaProbeKt {
-	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
-	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static final synthetic fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static final synthetic fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static final fun probe (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSource;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/MediaByteOpener;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
+	public static synthetic fun probe$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaProbe;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaSink : java/lang/AutoCloseable {
@@ -1803,6 +1817,13 @@ public final class io/github/yuroyami/kiteffmpeg/NativeObjectCounts {
 	public final fun getLivePackets ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/OpenInKt {
+	public static final fun openIn (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openIn$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun probeIn (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun probeIn$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/OpenInterrupt {

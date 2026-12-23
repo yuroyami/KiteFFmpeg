@@ -35,18 +35,46 @@ public class MediaProbe(
     public val programs: List<Program> = emptyList(),
     /** What a Matroska file says about its segment and editions, or null; see [MediaSource.matroska]. */
     public val matroska: MatroskaSegment? = null,
-) {
     /**
-     * The first video stream that is not cover art, which is what a thumbnail or a size wants. A file
-     * whose only video is its cover art returns that picture, as [MediaSource.primaryVideo] does.
+     * Where [durationMicros] came from, or null when there is no duration; see
+     * [MediaSource.durationOrigin]. [DurationOrigin.Bitrate] marks a length that FFmpeg guessed, which
+     * can be wrong by minutes.
+     */
+    public val durationOrigin: DurationOrigin? = null,
+    /** The option keys that the probe's open did not use; see [MediaSource.unusedOpenOptions]. */
+    public val unusedOpenOptions: List<String> = emptyList(),
+) {
+    /** The constructor before [durationOrigin] and [unusedOpenOptions], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with durationOrigin and unusedOpenOptions.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        formatName: String,
+        durationMicros: Long?,
+        startTimeMicros: Long,
+        isSeekable: Boolean,
+        bitrateBps: Long?,
+        metadata: Map<String, String>,
+        chapters: List<Chapter>,
+        streams: List<StreamInfo>,
+        programs: List<Program> = emptyList(),
+        matroska: MatroskaSegment? = null,
+    ) : this(
+        formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska,
+        durationOrigin = null,
+    )
+
+    /**
+     * The video stream that [MediaSource.primaryVideo] names for this file: the first one that is not
+     * cover art, or the cover art of a file with no other picture.
      */
     public val primaryVideo: StreamInfo?
-        get() = streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
-            ?: streams.firstOrNull { it.type == MediaType.Video }
+        get() = TrackSelector.Default.selectVideo(streams)
 
-    /** The first audio stream, which is what a duration or a language usually means. */
+    /**
+     * The audio stream that [MediaSource.primaryAudio] names for this file, which passes over a
+     * commentary and an audio description, or null when there is none.
+     */
     public val primaryAudio: StreamInfo?
-        get() = streams.firstOrNull { it.type == MediaType.Audio }
+        get() = TrackSelector.Default.selectAudio(streams, programs, primaryVideo)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -60,7 +88,9 @@ public class MediaProbe(
             chapters == other.chapters &&
             streams == other.streams &&
             programs == other.programs &&
-            matroska == other.matroska
+            matroska == other.matroska &&
+            durationOrigin == other.durationOrigin &&
+            unusedOpenOptions == other.unusedOpenOptions
     }
 
     override fun hashCode(): Int {
@@ -74,11 +104,13 @@ public class MediaProbe(
         result = 31 * result + streams.hashCode()
         result = 31 * result + programs.hashCode()
         result = 31 * result + matroska.hashCode()
+        result = 31 * result + durationOrigin.hashCode()
+        result = 31 * result + unusedOpenOptions.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "MediaProbe(formatName=$formatName, durationMicros=$durationMicros, startTimeMicros=$startTimeMicros, isSeekable=$isSeekable, bitrateBps=$bitrateBps, metadata=$metadata, chapters=$chapters, streams=$streams, programs=$programs, matroska=$matroska)"
+        "MediaProbe(formatName=$formatName, durationMicros=$durationMicros, startTimeMicros=$startTimeMicros, isSeekable=$isSeekable, bitrateBps=$bitrateBps, metadata=$metadata, chapters=$chapters, streams=$streams, programs=$programs, matroska=$matroska, durationOrigin=$durationOrigin, unusedOpenOptions=$unusedOpenOptions)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -92,7 +124,24 @@ public class MediaProbe(
         streams: List<StreamInfo> = this.streams,
         programs: List<Program> = this.programs,
         matroska: MatroskaSegment? = this.matroska,
-    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska)
+        durationOrigin: DurationOrigin? = this.durationOrigin,
+        unusedOpenOptions: List<String> = this.unusedOpenOptions,
+    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions)
+
+    /** The [copy] before [durationOrigin] and [unusedOpenOptions], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with durationOrigin and unusedOpenOptions.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        formatName: String = this.formatName,
+        durationMicros: Long? = this.durationMicros,
+        startTimeMicros: Long = this.startTimeMicros,
+        isSeekable: Boolean = this.isSeekable,
+        bitrateBps: Long? = this.bitrateBps,
+        metadata: Map<String, String> = this.metadata,
+        chapters: List<Chapter> = this.chapters,
+        streams: List<StreamInfo> = this.streams,
+        programs: List<Program> = this.programs,
+        matroska: MatroskaSegment? = this.matroska,
+    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions)
 }
 
 /**
@@ -100,7 +149,11 @@ public class MediaProbe(
  *
  * Blocking, exactly like [MediaSource.Companion.open], which it is: a probe is an open, a read of
  * already-parsed fields, and a close. Call it off the UI thread, and expect a network URL to cost
- * what opening one costs.
+ * what opening one costs. [probeIn] does that from a coroutine, and stops the probe with it.
+ *
+ * [options] are the pairs of the options open, and the ones that FFmpeg did not use come back in
+ * [MediaProbe.unusedOpenOptions]. [interrupt] lets another thread stop the probe while it waits, for
+ * example for a server that never answers; the probe then fails with [FFmpegError.Interrupted].
  *
  * An extension on the companion rather than a member of it: [MediaSource] is an expect class, so a
  * member would owe an actual in four platform source sets for a body that is the same everywhere
@@ -112,17 +165,42 @@ public class MediaProbe(
 public fun MediaSource.Companion.probe(
     path: String,
     options: Map<String, String> = emptyMap(),
-): MediaProbe = open(path, options).use { it.toProbe() }
+    interrupt: OpenInterrupt? = null,
+): MediaProbe = open(path, options, interrupt).use { it.toProbe() }
+
+/** The probe of a path before `interrupt`, kept so that compiled callers still link. */
+@Deprecated("Use the overload with interrupt.", level = DeprecationLevel.HIDDEN)
+@Throws(FFmpegException::class)
+public fun MediaSource.Companion.probe(
+    path: String,
+    options: Map<String, String> = emptyMap(),
+): MediaProbe = probe(path, options, interrupt = null)
 
 /**
  * The same over caller-supplied bytes. The probe owns [io] from the call on and closes it once, also
  * when it fails, so [io] is spent when this returns or throws.
+ *
+ * [url], [mimeType] and [nestedOpener] say where the bytes come from, as they do in the byte-source
+ * [MediaSource.Companion.open]. An HLS playlist needs them for its segments, because a probe reads
+ * the start of the first one.
  */
 @Throws(FFmpegException::class)
 public fun MediaSource.Companion.probe(
     io: MediaByteSource,
     options: Map<String, String> = emptyMap(),
-): MediaProbe = open(io, options).use { it.toProbe() }
+    interrupt: OpenInterrupt? = null,
+    url: String? = null,
+    mimeType: String? = null,
+    nestedOpener: MediaByteOpener? = null,
+): MediaProbe = open(io, options, interrupt, url, mimeType, nestedOpener).use { it.toProbe() }
+
+/** The probe of bytes before `interrupt`, `url`, `mimeType` and `nestedOpener`, kept so that compiled callers still link. */
+@Deprecated("Use the overload with interrupt, url, mimeType and nestedOpener.", level = DeprecationLevel.HIDDEN)
+@Throws(FFmpegException::class)
+public fun MediaSource.Companion.probe(
+    io: MediaByteSource,
+    options: Map<String, String> = emptyMap(),
+): MediaProbe = probe(io, options, interrupt = null)
 
 private fun MediaSource.toProbe(): MediaProbe = MediaProbe(
     formatName = formatName,
@@ -135,4 +213,22 @@ private fun MediaSource.toProbe(): MediaProbe = MediaProbe(
     streams = streams,
     programs = programs,
     matroska = matroska,
+    durationOrigin = durationOrigin,
+    unusedOpenOptions = unusedOpenOptions,
+)
+
+/** What a [MediaProbe] of the same media holds. */
+internal fun AsyncMediaInfo.toProbe(): MediaProbe = MediaProbe(
+    formatName = formatName,
+    durationMicros = durationMicros,
+    startTimeMicros = startTimeMicros,
+    isSeekable = isSeekable,
+    bitrateBps = bitrateBps,
+    metadata = metadata,
+    chapters = chapters,
+    streams = streams,
+    programs = programs,
+    matroska = matroska,
+    durationOrigin = durationOrigin,
+    unusedOpenOptions = unusedOpenOptions,
 )

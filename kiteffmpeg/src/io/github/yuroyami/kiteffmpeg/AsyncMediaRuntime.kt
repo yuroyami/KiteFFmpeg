@@ -55,6 +55,21 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
     ): AsyncMediaSource = lane.open(io, options, interrupt, url, mimeType, nestedOpener)
 
     /**
+     * Opens media from [io], reads what it says about itself, and closes it again: the suspending
+     * form of [MediaSource.Companion.probe]. The parameters and the ownership of [io] are those of
+     * [open]. A cancelled caller stops the probe.
+     */
+    @Throws(FFmpegException::class, CancellationException::class)
+    public suspend fun probe(
+        io: AsyncMediaByteSource,
+        options: Map<String, String> = emptyMap(),
+        interrupt: OpenInterrupt? = null,
+        url: String? = null,
+        mimeType: String? = null,
+        nestedOpener: AsyncMediaByteOpener? = null,
+    ): MediaProbe = open(io, options, interrupt, url, mimeType, nestedOpener).useAsync { it.info.toProbe() }
+
+    /**
      * Stops every source, waits for the work in the lane, then closes every handle and source.
      * The runtime refuses every operation from this call on.
      */

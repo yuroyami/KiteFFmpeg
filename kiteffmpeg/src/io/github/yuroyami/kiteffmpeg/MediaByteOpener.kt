@@ -67,6 +67,22 @@ public fun interface MediaByteOpener {
      * The default calls [open] with [url].
      */
     public fun open(url: String, offset: Long, length: Long?): MediaByteSource? = open(url)
+
+    /**
+     * Makes an [open] that waits return soon, because nobody needs its answer any more (#381):
+     * [MediaSource.cancelRead], [MediaSource.interrupt] or an [OpenInterrupt] ended the read, the
+     * seek or the open of the media that asked for the address.
+     *
+     * It is called only while an [open] runs, on the thread that asked for the stop, so it must be
+     * safe to call from another thread than the one inside [open]. It must not wait, and a second
+     * call must change nothing. The [open] it cuts may throw or return null. When it still returns a
+     * source, KiteFFmpeg closes that source and reads nothing from it. An address that FFmpeg asks
+     * for after a later seek is a new [open], and it is to be answered as usual.
+     *
+     * The default does nothing, and the [open] in flight then ends when it has its answer. On the web
+     * it is never called, because nothing else runs there while an [open] runs.
+     */
+    public fun cancelOpen() {}
 }
 
 /**
