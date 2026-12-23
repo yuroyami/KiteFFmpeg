@@ -92,15 +92,16 @@ internal object HardwareRouteState {
 }
 
 /**
- * Logs once which decoder of the AV1 route a transcode runs, so the software fallback is never
- * silent: the hardware path at Info, the fallback as a warning.
+ * Logs which decoder of the AV1 route a transcode runs, and once more when a stream that changes
+ * later goes to the software (#447), so the software fallback is never silent: the hardware path at
+ * Info, the fallback as a warning.
  * kiteffmpeg-android-check fails on a warning that starts with "The hardware decoder" (#293).
  */
 internal class RouteReport(private val stream: StreamInfo, private val accel: HardwareAccel) {
-    private var told = false
+    private var told = HardwareRouteState.NONE
 
     fun observe(state: Int) {
-        if (told) return
+        if (state == told) return
         when (state) {
             HardwareRouteState.HARDWARE -> FFmpegLog.deliver(
                 FFmpegLogLevel.Info.code,
@@ -109,12 +110,12 @@ internal class RouteReport(private val stream: StreamInfo, private val accel: Ha
             )
             HardwareRouteState.SOFTWARE -> FFmpegLog.warn(
                 "kiteffmpeg",
-                "The hardware decoder gave no picture for video stream ${stream.index} (${stream.codec.name}) " +
-                    "through ${accel.name}. The transcode decodes it with ${Av1Route.FALLBACK_DECODER}.",
+                (if (told == HardwareRouteState.HARDWARE) "The hardware decoder refused a later part of" else "The hardware decoder gave no picture for") +
+                    " video stream ${stream.index} (${stream.codec.name}) through ${accel.name}. The transcode decodes it with ${Av1Route.FALLBACK_DECODER}.",
             )
             else -> return
         }
-        told = true
+        told = state
     }
 }
 

@@ -542,7 +542,7 @@ echo "3. exported symbols are exactly the KC_API declarations of the two headers
 # Test-only seams. build-host.sh compiles them under KC_TESTING into the host test archive and into
 # nothing else, so a host audit sets them aside by name before check 3. The same name in a
 # shipped archive is a failure: it would mean KC_TESTING reached a real build.
-TEST_SEAMS="_kc_test_force_gate_status _kc_test_held_contexts _kc_test_crypt_read_all _kc_test_look"
+TEST_SEAMS="_kc_test_force_gate_status _kc_test_held_contexts _kc_test_crypt_read_all _kc_test_look _kc_test_route_leaves_trial"
 for seam in $TEST_SEAMS; do
     grep -qx "$seam" "$WORK/external.txt" || continue
     if [ "$HOST" = 1 ]; then

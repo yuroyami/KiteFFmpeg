@@ -25,10 +25,12 @@ typedef struct {
     AVCodecContext *active;    /* the context that decodes now */
     enum AVPixelFormat (*pick)(AVCodecContext *, const enum AVPixelFormat *);
     int state;
-    int negotiated;            /* the format negotiation of the hardware context ran */
+    int failed;                /* why the fallback did not open, or 0 */
+    int negotiated;            /* the format negotiation of the hardware context ran: at any time on
+                                  trial, and after the trial in the call at hand */
     int key_sent;              /* a keyframe reached the hardware context on trial */
     int draining;              /* the caller sent the drain on trial */
-    int held_n;
+    int held_n;                /* every packet of the trial, and after it the last one alone */
     AVPacket *held[KC_ROUTE_HELD_MAX];
     int ready_n;               /* pictures the fallback gave while it took the held packets */
     int ready_cap;
@@ -55,18 +57,33 @@ static void route_drop_held_(kc_route_ *r) {
     r->held_n = 0;
 }
 
+/* The hardware context gave its first picture. libavcodec takes a packet only when it is done with
+   the one before, so from here on it can refuse no other packet than the last one it took. */
+static void route_leave_trial_(kc_route_ *r) {
+    r->state = KC_ROUTE_HARDWARE;
+    if (r->held_n < 2) return;
+    AVPacket *last = r->held[--r->held_n];
+    route_drop_held_(r);
+    r->held[r->held_n++] = last;
+}
+
 static void route_drop_ready_(kc_route_ *r) {
     for (int i = 0; i < r->ready_n; i++) av_frame_free(&r->ready[i]);
     r->ready_n = 0;
 }
 
-/* Whether the hardware context on trial has shown that it will not decode this stream: the
+/* Whether the hardware context has shown that it will not decode this stream. On trial: the
    negotiation ran and attached no hwaccel (no hardware format was offered, or the hardware
-   refused it), or a hwaccel is attached and the decode failed, or a keyframe gave no picture. */
+   refused it), or a hwaccel is attached and the decode failed, or a keyframe gave no picture.
+   After the trial, only a negotiation in the call at hand counts, which a new sequence in the
+   stream causes: it attached no hwaccel, or the decode then failed for another reason than
+   damage (#447). */
 static int route_refused_(const kc_route_ *r, int rc, int receiving) {
-    if (r->state != KC_ROUTE_TRYING || !r->negotiated) return 0;
-    if (!r->active->hwaccel) return 1;
-    if (rc < 0 && rc != AVERROR(EAGAIN) && rc != AVERROR_EOF) return 1;
+    int broke = rc < 0 && rc != AVERROR(EAGAIN) && rc != AVERROR_EOF;
+    if (!r->negotiated) return 0;
+    if (r->state == KC_ROUTE_HARDWARE) return broke && (!r->active->hwaccel || rc != AVERROR_INVALIDDATA);
+    if (r->state != KC_ROUTE_TRYING) return 0;
+    if (!r->active->hwaccel || broke) return 1;
     return receiving && rc == AVERROR(EAGAIN) && r->key_sent;
 }
 
@@ -111,12 +128,19 @@ static void kc_crop_in_full(AVCodecContext *c, const AVCodec *codec) {
     if (codec && av_codec_is_decoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO) c->flags |= AV_CODEC_FLAG_UNALIGNED;
 }
 
+/* A fallback that does not open leaves the route without a decoder, and every later send and
+   receive answers why. */
 static int route_fall_back_(kc_route_ *r) {
     int rc;
     r->state = KC_ROUTE_SOFTWARE;
-    r->active = r->fallback;
     kc_crop_in_full(r->fallback, NULL);
     rc = avcodec_open2(r->fallback, NULL, NULL);
+    if (rc < 0) {
+        r->failed = rc;
+        route_drop_held_(r);
+        return rc;
+    }
+    r->active = r->fallback;
     for (int i = 0; rc >= 0 && i < r->held_n; i++) rc = route_replay_(r, r->held[i]);
     if (rc >= 0 && r->draining) rc = route_replay_(r, NULL);
     route_drop_held_(r);
@@ -124,23 +148,28 @@ static int route_fall_back_(kc_route_ *r) {
 }
 
 static int route_send_(kc_route_ *r, const AVPacket *p) {
-    int rc, held = 0;
-    if (r->state != KC_ROUTE_TRYING) return avcodec_send_packet(r->active, p);
-    if (p) {
-        if (r->held_n == KC_ROUTE_HELD_MAX) {
-            rc = route_fall_back_(r);
-            return rc < 0 ? rc : avcodec_send_packet(r->active, p);
-        }
-        r->held[r->held_n] = av_packet_clone(p);
-        if (!r->held[r->held_n]) return AVERROR(ENOMEM);
-        r->held_n++;
-        held = 1;
+    AVPacket *own = NULL;
+    int rc;
+    if (r->failed) return r->failed;
+    if (r->state == KC_ROUTE_SOFTWARE) return avcodec_send_packet(r->active, p);
+    if (p && r->state == KC_ROUTE_TRYING && r->held_n == KC_ROUTE_HELD_MAX) {
+        rc = route_fall_back_(r);
+        return rc < 0 ? rc : avcodec_send_packet(r->active, p);
     }
+    if (p) {
+        own = av_packet_clone(p);
+        if (!own) return AVERROR(ENOMEM);
+    }
+    if (r->state == KC_ROUTE_HARDWARE) r->negotiated = 0;
     rc = avcodec_send_packet(r->active, p);
     if (rc == AVERROR(EAGAIN)) {
         /* Not taken: the caller offers the same packet again. */
-        if (held) av_packet_free(&r->held[--r->held_n]);
+        av_packet_free(&own);
         return rc;
+    }
+    if (own) {
+        if (r->state == KC_ROUTE_HARDWARE) route_drop_held_(r);
+        r->held[r->held_n++] = own;
     }
     if (!p) r->draining = 1;
     if (p && rc >= 0 && (p->flags & AV_PKT_FLAG_KEY)) r->key_sent = 1;
@@ -157,14 +186,11 @@ static int route_receive_(kc_route_ *r, AVFrame *f) {
         r->ready_n--;
         return 0;
     }
+    if (r->failed) return r->failed;
+    if (r->state == KC_ROUTE_HARDWARE) r->negotiated = 0;
     rc = avcodec_receive_frame(r->active, f);
-    if (r->state != KC_ROUTE_TRYING) return rc;
-    if (rc >= 0) {
-        r->state = KC_ROUTE_HARDWARE;
-        route_drop_held_(r);
-        return rc;
-    }
-    if (!route_refused_(r, rc, 1)) return rc;
+    if (rc >= 0 && r->state == KC_ROUTE_TRYING) route_leave_trial_(r);
+    if (rc >= 0 || !route_refused_(r, rc, 1)) return rc;
     rc = route_fall_back_(r);
     return rc < 0 ? rc : route_receive_(r, f);
 }
@@ -191,6 +217,12 @@ KC_API int ffkmp_codecctx_route_state(const kc_codec_ctx *c) {
     const kc_route_ *r = route_of_(c);
     return r ? r->state : KC_ROUTE_NONE;
 }
+
+#ifdef KC_TESTING
+/* The route as it stands after a first hardware picture, on a machine without the hardware. */
+void kc_test_route_leaves_trial(kc_codec_ctx *c);
+void kc_test_route_leaves_trial(kc_codec_ctx *c) { route_leave_trial_(route_of_(c)); }
+#endif
 
 /* ════════════ AVCodec / AVCodecContext ════════════ */
 
@@ -237,13 +269,11 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
 KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
     kc_route_ *r = route_of_(c);
     if (r) {
-        avcodec_flush_buffers(r->active);
+        if (!r->failed) avcodec_flush_buffers(r->active);
         route_drop_ready_(r);
-        if (r->state == KC_ROUTE_TRYING) {
-            route_drop_held_(r);
-            r->key_sent = 0;
-            r->draining = 0;
-        }
+        route_drop_held_(r);
+        r->key_sent = 0;
+        r->draining = 0;
         return;
     }
     if (c) avcodec_flush_buffers(c);
@@ -365,7 +395,7 @@ KC_API int   ffkmp_codecctx_set_opt(AVCodecContext *c, const char *key, const ch
     if (!r) return av_opt_set(c, key, value, AV_OPT_SEARCH_CHILDREN);
     rc = av_opt_set(r->active, key, value, AV_OPT_SEARCH_CHILDREN);
     /* The fallback opens later with the option; one it does not know stays the hardware's own. */
-    if (rc >= 0 && r->state == KC_ROUTE_TRYING) (void)av_opt_set(r->fallback, key, value, AV_OPT_SEARCH_CHILDREN);
+    if (rc >= 0 && r->state != KC_ROUTE_SOFTWARE) (void)av_opt_set(r->fallback, key, value, AV_OPT_SEARCH_CHILDREN);
     return rc;
 }
 KC_API const AVCodec* ffkmp_find_decoder_by_id(int id) { return KC_GATE_OPEN() ? avcodec_find_decoder((enum AVCodecID)id) : NULL; }

@@ -109,4 +109,28 @@ class HardwareDecodeOrderTest {
             assertEquals(true, it.message.startsWith("The hardware decoder"), it.message)
         }
     }
+
+    @Test
+    fun aStreamThatLeavesTheHardwareLaterIsReportedOnceMore() {
+        val stream = StreamInfo(
+            index = 0,
+            type = MediaType.Video,
+            codec = CodecId.Av1,
+            timeBase = Rational(1, 1000),
+            durationMicros = 1_000_000,
+            bitrateBps = 1_000,
+        )
+        val warnings = mutableListOf<String>()
+        val receiver = FFmpegLog.addListener(FFmpegLogLevel.Warning) { _, _, message -> warnings += message }
+        try {
+            val report = RouteReport(stream, HardwareAccel.Vaapi)
+            listOf(HardwareRouteState.TRYING, HardwareRouteState.HARDWARE, HardwareRouteState.HARDWARE).forEach(report::observe)
+            assertEquals(0, warnings.size, warnings.toString())
+            repeat(3) { report.observe(HardwareRouteState.SOFTWARE) }
+        } finally {
+            FFmpegLog.removeListener(receiver)
+        }
+        assertEquals(1, warnings.size, warnings.toString())
+        assertEquals(true, "a later part" in warnings.single(), warnings.single())
+    }
 }

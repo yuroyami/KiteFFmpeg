@@ -41,6 +41,11 @@ int kc_test_crypt_read_all(const uint8_t *key, const uint8_t *iv, const uint8_t 
 struct AVFormatContext;
 int kc_test_look(struct AVFormatContext *ctx, int si, int64_t target, int *held);
 
+/* Puts the fallback route of c (an AVCodecContext) where a first hardware picture puts it. No CI
+ * machine decodes AV1 in hardware. Defined in src/helpers_codec.c (#447). */
+struct AVCodecContext;
+void kc_test_route_leaves_trial(struct AVCodecContext *c);
+
 #ifdef __cplusplus
 }
 #endif

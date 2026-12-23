@@ -13,6 +13,7 @@
 
 #include "harness.h"
 
+#include "kc_test_seams.h"
 #include "kitecodec_helpers.h"
 
 #include <stdint.h>
@@ -296,6 +297,70 @@ static void case_a_flush_after_the_fallback_decodes_again(void)
     free_packets(p);
 }
 
+static void case_a_fallback_that_does_not_open_answers_its_error(void)
+{
+    AVPacket *p[PICTURES] = {0};
+    AVCodecContext *c, *fallback;
+    AVFrame *f = av_frame_alloc();
+    kc_case("a fallback that does not open answers its error to every send and receive, and a flush is harmless");
+    KC_NOT_NULL(f);
+    if (!both_decoders()) { av_frame_free(&f); return; }
+    KC_EQ_INT(packets(p), PICTURES);
+    c = routed(&fallback);
+    KC_EQ_INT(ffkmp_codecctx_set_opt(fallback, "codec_whitelist", "none"), 0);
+    KC_EQ_INT(ffkmp_codecctx_add_fallback(c, fallback), 0);
+    KC_EQ_INT(ffkmp_codecctx_send_packet(c, p[0]), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_receive_frame(c, f), AVERROR(EINVAL));
+    ffkmp_codecctx_flush(c);
+    KC_EQ_INT(ffkmp_codecctx_send_packet(c, p[0]), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_send_packet(c, NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_receive_frame(c, f), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
+    av_frame_free(&f);
+    free_packets(p);
+}
+
+/* The native decoder without a device refuses the first sequence it meets. After the trial, that is
+   what a hardware decoder does when a new sequence has a size or a depth it cannot decode. */
+static void case_a_sequence_refused_after_the_trial_falls_back(void)
+{
+    AVPacket *p[PICTURES] = {0};
+    picture want[PICTURES * 2], got[PICTURES * 2];
+    AVCodecContext *c, *fallback;
+    int nw, ng;
+    kc_case("a sequence that the hardware refuses after its first picture goes to the fallback, and no picture is lost");
+    if (!both_decoders()) return;
+    KC_EQ_INT(packets(p), PICTURES);
+    nw = dav1d_reference(p, want, NULL);
+    c = routed(&fallback);
+    KC_EQ_INT(ffkmp_codecctx_add_fallback(c, fallback), 0);
+    kc_test_route_leaves_trial(c);
+    KC_EQ_INT(ffkmp_codecctx_route_state(c), KC_ROUTE_HARDWARE);
+    ng = decode_all(c, p, got);
+    KC_EQ_INT(ffkmp_codecctx_route_state(c), KC_ROUTE_SOFTWARE);
+    assert_same(got, ng, want, nw);
+    ffkmp_codecctx_free(c);
+    free_packets(p);
+}
+
+static void case_damage_after_the_trial_stays_with_the_hardware(void)
+{
+    AVPacket *p[PICTURES] = {0};
+    AVCodecContext *c, *fallback;
+    int rc;
+    kc_case("after the trial a packet that fails without a new sequence leaves the hardware decoder running");
+    if (!both_decoders()) return;
+    KC_EQ_INT(packets(p), PICTURES);
+    c = routed(&fallback);
+    KC_EQ_INT(ffkmp_codecctx_add_fallback(c, fallback), 0);
+    kc_test_route_leaves_trial(c);
+    rc = ffkmp_codecctx_send_packet(c, p[2]);
+    KC_CHECKF(rc >= 0 || rc == AVERROR_INVALIDDATA, "send answered %d", rc);
+    KC_EQ_INT(ffkmp_codecctx_route_state(c), KC_ROUTE_HARDWARE);
+    ffkmp_codecctx_free(c);
+    free_packets(p);
+}
+
 static void case_a_route_freed_on_trial_frees_what_it_holds(void)
 {
     AVPacket *p[PICTURES] = {0};
@@ -363,6 +428,9 @@ int main(void)
     case_no_hardware_format_falls_back_with_every_picture();
     case_an_option_set_on_trial_reaches_the_fallback();
     case_a_flush_after_the_fallback_decodes_again();
+    case_a_fallback_that_does_not_open_answers_its_error();
+    case_a_sequence_refused_after_the_trial_falls_back();
+    case_damage_after_the_trial_stays_with_the_hardware();
     case_a_route_freed_on_trial_frees_what_it_holds();
     case_videotoolbox_gives_hardware_frames_or_falls_back();
 

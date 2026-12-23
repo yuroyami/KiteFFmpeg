@@ -1720,8 +1720,10 @@ KC_API int ffkmp_codecctx_use_hw_frames(kc_codec_ctx *c, const kc_frame *like);
  * packet sent meanwhile. When the format negotiation of c attaches no hwaccel, or c fails before
  * its first picture, or a keyframe gives no picture, the route opens the fallback and sends it
  * the held packets, so no picture is lost. After 64 held packets with no picture it falls back
- * too. The send, receive, flush, set_opt and free calls of c follow the route; an option set on
- * trial is set on the fallback as well. A NULL argument, c == fallback, an unopened c, an opened
+ * too. After the trial it falls back when the hardware refuses a new sequence of the stream, and
+ * the fallback starts with the packet that was refused (#447). When the fallback does not open, every
+ * later send and receive answers the error of that open, and flush does nothing. The send, receive, flush, set_opt and free calls of c follow the route; an option set
+ * before the fallback runs is set on the fallback as well. A NULL argument, c == fallback, an unopened c, an opened
  * fallback, two codecs of different ids or a c that has a route already answer AVERROR(EINVAL).
  *
  * ffkmp_codecctx_route_state answers which decoder runs: KC_ROUTE_NONE for a context without a

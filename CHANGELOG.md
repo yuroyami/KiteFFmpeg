@@ -396,6 +396,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   do, fails with `FFmpegError.Unsupported`.
 - VA-API without a device name goes on to the next render node when the chip of the first one has no
   VA-API driver. Before, it was refused although a second chip had a driver (#506).
+- Hardware AV1 decode falls back to libdav1d also when the stream changes to a size, a bit depth or a
+  profile that the hardware refuses, and `flush()` no longer ends the process when libdav1d could not
+  open (#447).
 
 ## [0.8.0] - 2026-12-18
 

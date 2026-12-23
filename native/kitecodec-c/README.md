@@ -269,7 +269,7 @@ cover the core contracts:
 | `test_jni_bridge.c` | The JNI units on paths no JVM test can reach, against a stand-in `jni.h`. |
 | `test_interrupt.c` | The caller-owned interrupt cell. |
 | `test_read_cut.c` | A cut read that a seek recovers from, a stop that wins over the cut, and a cut from a second thread. |
-| `test_av1_route.c` | The fallback route of a hardware decoder: every picture of a plain libdav1d decode when the native AV1 decoder gets no hardware format, and the options, flush and free that follow it. |
+| `test_av1_route.c` | The fallback route of a hardware decoder: every picture of a plain libdav1d decode when the native AV1 decoder gets no hardware format, a fallback after the first picture or one that does not open, and the options, flush and free that follow it. |
 | `test_device_frames.c` | Frames that stay on the device: a VideoToolbox upload that downloads byte for byte, a scale_vt graph over hardware frames, and the refusals of both. |
 | `test_output_io.c` | The output bridge that writes a container into application-owned bytes. |
 | `test_subtitle.c` | The subtitle decoder, on a Blu-ray file written byte by byte. |
