@@ -33,7 +33,7 @@ that you build yourself. [Platform support](platforms.md) lists what each build 
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg:0.9.0")
+    implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
 }
 ```
 
