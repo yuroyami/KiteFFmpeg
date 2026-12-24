@@ -24,9 +24,11 @@ class EncryptedHlsFileContractTest {
                 val iv = ByteArray(16).also { it[15] = index.toByte() }
                 file("ts", encryptAes128Cbc(clearSegment(index), key, iv))
             }
+            // A backslash in a quoted value of a playlist starts an escape, so a Windows path needs the other slash.
+            val keyUri = file("key", key).replace('\\', '/')
             val playlist = buildString {
                 append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n")
-                append("#EXT-X-KEY:METHOD=AES-128,URI=\"${file("key", key)}\"\n")
+                append("#EXT-X-KEY:METHOD=AES-128,URI=\"$keyUri\"\n")
                 segments.forEach { append("#EXTINF:1.0,\n$it\n") }
                 append("#EXT-X-ENDLIST\n")
             }
