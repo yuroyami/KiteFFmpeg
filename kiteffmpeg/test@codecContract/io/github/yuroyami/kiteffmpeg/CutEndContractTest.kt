@@ -109,22 +109,63 @@ internal class CutEndContractTest {
     }
 
     /**
-     * A decoder holds pictures back to put them in order. This film stores its sound about four
-     * seconds ahead of its pictures, so the sound ends the read while the last picture of the cut
-     * is still in the decoder.
+     * [film] again, with its sound stored [lead] ahead of its pictures. The order in which the
+     * `ffmpeg` command stores two streams depends on its threads, so this writes each packet itself.
+     */
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun withSoundAhead(film: String, lead: Double): String {
+        val output = path("mkv")
+        MediaSource.open(film).use { pictures ->
+            MediaSource.open(film).use { sound ->
+                MediaSink.open(output, options = mapOf("max_interleave_delta" to "1")).use { sink ->
+                    val video = pictures.primaryVideo!!
+                    val audio = sound.primaryAudio!!
+                    val videoCopy = sink.addCopyStream(pictures, video)
+                    val audioCopy = sink.addCopyStream(sound, audio)
+                    pictures.openPacketReader(listOf(video)).use { videoPackets ->
+                        sound.openPacketReader(listOf(audio)).use { audioPackets ->
+                            var next = audioPackets.read()
+                            fun soundUntil(seconds: Double) {
+                                while (true) {
+                                    val packet = next ?: return
+                                    if (packet.pts * audio.timeBase.num.toDouble() / audio.timeBase.den > seconds) return
+                                    packet.use(audioCopy::write)
+                                    next = audioPackets.read()
+                                }
+                            }
+                            var at = 0.0
+                            while (true) {
+                                val packet = videoPackets.read() ?: break
+                                soundUntil(at + lead)
+                                packet.use(videoCopy::write)
+                                at += 0.8
+                            }
+                            soundUntil(Double.MAX_VALUE)
+                        }
+                    }
+                }
+            }
+        }
+        return output
+    }
+
+    /**
+     * A decoder holds pictures back to put them in order. In this film the sound passes the end of
+     * the cut by a second right after the fifth picture, while the decoder still holds the last
+     * picture of the cut, and that ends the read.
      */
     @Test
     fun aPictureThatTheDecoderHoldsWhenTheReadStopsIsStillWritten() {
-        val film = path("mkv")
+        val made = path("mkv")
         MediaOracle.generate(
             listOf(
                 "-itsoffset", "1.6", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5/4:duration=24",
                 "-f", "lavfi", "-i", "sine=duration=26",
                 "-c:v", "libx264", "-x264-params", "b-adapt=0:rc-lookahead=0:threads=1", "-bf", "3", "-c:a", "aac",
-                "-max_interleave_delta", "1",
             ),
-            film,
+            made,
         )
+        val film = withSoundAhead(made, lead = 2.8)
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(
