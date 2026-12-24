@@ -1,0 +1,24 @@
+Decrypt a SAMPLE-AES part of an HLS playlist that starts with a clear part.
+
+FFmpeg made the AES context only when the first segment was encrypted with SAMPLE-AES. When a clear
+segment came first, such as an advertisement, the first encrypted packet went to a context that did
+not exist, and that ended the whole process.
+
+The context is now made at the first packet that needs it.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index 7d637d0..9b5250f 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -3607,6 +3607,9 @@ again:
+                 seg = current_segment(pls);
+                 if (seg && seg->key_type == KEY_SAMPLE_AES && !strstr(pls->ctx->iformat->name, "mov")) {
+                     enum AVCodecID codec_id = pls->ctx->streams[pls->pkt->stream_index]->codecpar->codec_id;
++                    /* The first segment can be clear, and then no context exists yet. */
++                    if (!c->crypto_ctx.aes_ctx && !(c->crypto_ctx.aes_ctx = av_aes_alloc()))
++                        return AVERROR(ENOMEM);
+                     memcpy(c->crypto_ctx.iv, seg->iv, sizeof(seg->iv));
+                     memcpy(c->crypto_ctx.key, pls->key, sizeof(pls->key));
+                     ff_hls_senc_decrypt_frame(codec_id, &c->crypto_ctx, pls->pkt);
