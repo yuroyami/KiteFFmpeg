@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
 ### Added
 
 - `VideoInput.of(stream)` and `AudioInput.of(stream)` read a filter input from a stream, and
@@ -183,6 +185,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking:** a library that was compiled against 0.8.0 needs a new build, also where its source stays the same.
+  `MediaSource.openDecoder` and `AsyncMediaSource.openDecoder`, for example, gained an optional last parameter for the
+  hardware device.
 - Every public declaration has KDoc now, so an IDE shows the unit of a value, what null means and whether the end of
   a range counts (#525). KDoc that was no longer true is corrected (#404): a cut ends each stream at its own end, most
   decoders of sound give `fltp`, and VideoToolbox decodes AV1 too, and VP9 on macOS.
@@ -2547,7 +2552,8 @@ Everything below grew from `0.0.1` and is listed for orientation rather than as 
 
 Initial development baseline: project structure, consolidated FFmpeg cinterop binding (`ffmpeg.def` + `ffkmp_*` helpers), and the first working decode/encode paths on macOS arm64. Everything listed under [Unreleased] grew from here; treat 0.0.1 as the "it exists and transcodes" milestone rather than a supported release.
 
-[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.8.0...HEAD
+[Unreleased]: https://github.com/yuroyami/KiteFFmpeg/compare/kiteffmpeg-v0.9.0...HEAD
+[0.9.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.9.0
 [0.8.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.8.0
 [0.7.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.7.0
 [0.6.0]: https://github.com/yuroyami/KiteFFmpeg/releases/tag/kiteffmpeg-v0.6.0

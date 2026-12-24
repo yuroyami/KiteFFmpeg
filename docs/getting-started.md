@@ -11,7 +11,7 @@ most targets. There is nothing to install and no Gradle plugin:
 
 ```kotlin
 sourceSets.commonMain.dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
+    implementation("io.github.yuroyami:kiteffmpeg:0.9.0")
 }
 ```
 
