@@ -58,7 +58,27 @@ public class DemuxOptions(
      * format, this chooses one.
      */
     public val format: String? = null,
+    /**
+     * The keys of an encrypted MP4 or MOV, or of an HLS stream whose segments are encrypted MP4: one [EncryptionKey]
+     * without an id for the whole input, or one for each id that the file names. The schemes `cenc`, `cens`, `cbc1` and
+     * `cbcs` decrypt. A wrong key gives damaged pictures and sound and no error, because the file does not say what is right.
+     */
+    public val decryptionKeys: List<EncryptionKey> = emptyList(),
 ) {
+    /** The constructor before [decryptionKeys], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with decryptionKeys.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        probeSizeBytes: Long? = null,
+        analyzeDurationMicros: Long? = null,
+        fpsProbeFrames: Int? = null,
+        flags: Set<DemuxFlag> = emptySet(),
+        formatWhitelist: Set<String> = emptySet(),
+        protocolWhitelist: Set<String> = emptySet(),
+        ioTimeoutMicros: Long? = null,
+        options: Map<String, String> = emptyMap(),
+        format: String? = null,
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, emptyList())
+
     /**
      * The exact option pairs, in a stable order: typed knobs first, the raw pairs after. Here
      * [ioTimeoutMicros] is always `rw_timeout`; an open by address routes it by scheme instead.
@@ -93,7 +113,8 @@ public class DemuxOptions(
         if (formatWhitelist.isNotEmpty()) add("format_whitelist" to formatWhitelist.joinToString(","))
         if (protocolWhitelist.isNotEmpty()) add("protocol_whitelist" to protocolWhitelist.joinToString(","))
         ioTimeoutMicros?.let { timeout(it.toString()) }
-        options.forEach { (key, value) -> add(key to value) }
+        addAll(decryptionKeys.decryptionOptions(options[SEGMENT_OPTIONS]))
+        options.forEach { (key, value) -> if (key != SEGMENT_OPTIONS || decryptionKeys.isEmpty()) add(key to value) }
         // Not an FFmpeg option: the C open takes this key out and passes the demuxer it names.
         format?.let { add(FORCED_FORMAT_KEY to it) }
     }
@@ -119,7 +140,8 @@ public class DemuxOptions(
             protocolWhitelist == other.protocolWhitelist &&
             ioTimeoutMicros == other.ioTimeoutMicros &&
             options == other.options &&
-            format == other.format
+            format == other.format &&
+            decryptionKeys == other.decryptionKeys
     }
 
     override fun hashCode(): Int {
@@ -132,11 +154,12 @@ public class DemuxOptions(
         result = 31 * result + ioTimeoutMicros.hashCode()
         result = 31 * result + options.hashCode()
         result = 31 * result + format.hashCode()
+        result = 31 * result + decryptionKeys.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format)"
+        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format, decryptionKeys=$decryptionKeys)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -149,7 +172,22 @@ public class DemuxOptions(
         ioTimeoutMicros: Long? = this.ioTimeoutMicros,
         options: Map<String, String> = this.options,
         format: String? = this.format,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format)
+        decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys)
+
+    /** The [copy] before [decryptionKeys], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with decryptionKeys.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        probeSizeBytes: Long? = this.probeSizeBytes,
+        analyzeDurationMicros: Long? = this.analyzeDurationMicros,
+        fpsProbeFrames: Int? = this.fpsProbeFrames,
+        flags: Set<DemuxFlag> = this.flags,
+        formatWhitelist: Set<String> = this.formatWhitelist,
+        protocolWhitelist: Set<String> = this.protocolWhitelist,
+        ioTimeoutMicros: Long? = this.ioTimeoutMicros,
+        options: Map<String, String> = this.options,
+        format: String? = this.format,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys)
 }
 
 /** The lower-case scheme of [address], or `file` when it has none, as FFmpeg reads a protocol name. */

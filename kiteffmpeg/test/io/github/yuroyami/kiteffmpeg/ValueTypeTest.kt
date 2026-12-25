@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.Deinterlace
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxFlag
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+import io.github.yuroyami.kiteffmpeg.dsl.EncryptionKey
 import io.github.yuroyami.kiteffmpeg.dsl.Loudnorm
 import io.github.yuroyami.kiteffmpeg.dsl.Scale
 import io.github.yuroyami.kiteffmpeg.dsl.Volume
@@ -46,7 +47,7 @@ class ValueTypeTest {
         val text = DemuxOptions(probeSizeBytes = 5).toString()
         assertEquals(
             "DemuxOptions(probeSizeBytes=5, analyzeDurationMicros=null, fpsProbeFrames=null, flags=[], " +
-                "formatWhitelist=[], protocolWhitelist=[], ioTimeoutMicros=null, options={}, format=null)",
+                "formatWhitelist=[], protocolWhitelist=[], ioTimeoutMicros=null, options={}, format=null, decryptionKeys=[])",
             text,
         )
     }
@@ -64,6 +65,7 @@ class ValueTypeTest {
             base.copy(ioTimeoutMicros = 1),
             base.copy(options = mapOf("a" to "b")),
             base.copy(format = "mp4"),
+            base.copy(decryptionKeys = listOf(EncryptionKey(ByteArray(16)))),
         )
         for (value in changed) {
             assertNotEquals(base, value, "$value")

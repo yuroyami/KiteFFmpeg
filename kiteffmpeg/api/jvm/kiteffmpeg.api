@@ -1989,9 +1989,12 @@ public final class io/github/yuroyami/kiteffmpeg/MediaOutput {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaOutput$Companion {
+	public final fun bytes (Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public final fun bytes (Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public static synthetic fun bytes$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public final fun path (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public final fun path (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public static synthetic fun path$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public static synthetic fun path$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 }
 
@@ -2131,6 +2134,12 @@ public final class io/github/yuroyami/kiteffmpeg/MediaType : java/lang/Enum {
 	public final fun isAv ()Z
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaType;
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/MediaType;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/MuxOpenKt {
+	public static final fun open (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public static final fun open (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/NativeObjectCounts {
@@ -3474,13 +3483,18 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DemuxFlag : java/lang/Enum 
 public final class io/github/yuroyami/kiteffmpeg/dsl/DemuxOptions {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun compile ()Ljava/util/List;
-	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public final synthetic fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnalyzeDurationMicros ()Ljava/lang/Long;
+	public final fun getDecryptionKeys ()Ljava/util/List;
 	public final fun getFlags ()Ljava/util/Set;
 	public final fun getFormat ()Ljava/lang/String;
 	public final fun getFormatWhitelist ()Ljava/util/Set;
@@ -3529,6 +3543,14 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/EncoderPreset : java/lang/E
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/EncoderPreset;
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/dsl/EncoderPreset;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/EncryptionKey {
+	public fun <init> ([B[B)V
+	public synthetic fun <init> ([B[BILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/dsl/ErrorDetection : java/lang/Enum {
@@ -3694,6 +3716,30 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Loudnorm : io/github/yuroya
 	public final fun getOffset ()D
 	public final fun getRange ()D
 	public final fun getTruePeak ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/Mp4Layout : java/lang/Enum {
+	public static final field CrashSafe Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+	public static final field Fragmented Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+	public static final field IndexFirst Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/MuxOptions {
+	public fun <init> ()V
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;Lio/github/yuroyami/kiteffmpeg/dsl/EncryptionKey;Ljava/util/Map;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;Lio/github/yuroyami/kiteffmpeg/dsl/EncryptionKey;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun compile ()Ljava/util/List;
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;Lio/github/yuroyami/kiteffmpeg/dsl/EncryptionKey;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;Lio/github/yuroyami/kiteffmpeg/dsl/EncryptionKey;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncryption ()Lio/github/yuroyami/kiteffmpeg/dsl/EncryptionKey;
+	public final fun getMp4Layout ()Lio/github/yuroyami/kiteffmpeg/dsl/Mp4Layout;
+	public final fun getOptions ()Ljava/util/Map;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

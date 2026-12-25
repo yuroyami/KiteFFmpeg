@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
 
 /**
  * Where a [Remuxer.remux] or a [Transcoder.transcode] reads: anything that [MediaSource.open] opens.
@@ -84,6 +85,11 @@ public class MediaOutput private constructor(
         public fun path(path: String, format: String? = null, options: Map<String, String> = emptyMap()): MediaOutput =
             MediaOutput { outputAt(path, format, options) }
 
+        /** The file or the URL at [path], with typed [options]. */
+        @Throws(FFmpegException::class)
+        public fun path(path: String, options: MuxOptions, format: String? = null): MediaOutput =
+            path(path, format, options.compile().toMap())
+
         /**
          * The bytes that [sink] receives. The call that takes this output owns [sink] and closes it, also
          * when the call fails, so one value serves one call.
@@ -96,5 +102,10 @@ public class MediaOutput private constructor(
          */
         public fun bytes(sink: MediaByteSink, format: String, options: Map<String, String> = emptyMap()): MediaOutput =
             MediaOutput { outputInto(sink, format, options) }
+
+        /** The bytes that [sink] receives, with typed [options]. [sink] stays the caller's when the options are refused. */
+        @Throws(FFmpegException::class)
+        public fun bytes(sink: MediaByteSink, format: String, options: MuxOptions): MediaOutput =
+            bytes(sink, format, options.compile().toMap())
     }
 }
