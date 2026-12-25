@@ -457,6 +457,8 @@ internal class Composition(
     /** What [picture] says about its colours. Red, green and blue samples get a matrix and limited range on their way into another format. */
     private fun colorOf(track: VideoTrack, picture: FrameInfo): ColorInfo? {
         val color = picture.color.withoutGuesses()
+        // A JPEG has no field for its matrix, and every reader takes BT.601.
+        if (track.spec.codec == CodecId.Mjpeg) return color.copy(matrix = ColorMatrix.Bt470bg, matrixSpecified = true)
         if (isRgb(track.spec.pixelFormat) || (color.matrix != ColorMatrix.Rgb && !isRgb(picture.pixelFormat))) return color.takeUnless { it.isUnspecified }
         val matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(track.spec.width ?: picture.width, track.spec.height ?: picture.height).matrix
         return color.copy(matrix = matrix, fullRange = false, rangeSpecified = true, matrixSpecified = true)

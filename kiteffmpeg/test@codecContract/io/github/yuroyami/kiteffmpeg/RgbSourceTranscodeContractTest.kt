@@ -41,6 +41,24 @@ class RgbSourceTranscodeContractTest {
         return path
     }
 
+    /** Every reader of a JPEG takes BT.601 in full range, so the green of an HD picture has to be made with it. */
+    @Test
+    fun aJpegIsMadeWithTheMatrixItsReadersTake() {
+        val rgba = ByteArray(1280 * 720 * 4) { if (it % 4 == 1 || it % 4 == 3) 0xFF.toByte() else 0 }
+        val still = path("mkv")
+        val output = path("mkv")
+        MediaSink.open(still).use { sink ->
+            val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Png, 1280, 720, pixelFormat = PixelFormat.Rgba, frameRate = Rational(25, 1)))
+            runBlocking { encoder.drive(listOf(Frame.ofVideo(rgba, 1280, 720, PixelFormat.Rgba, ptsMicros = 0L)).asFlow()) }
+        }
+        runBlocking { Transcoder.transcode(still, output, spec = VideoEncoderSpec(CodecId.Mjpeg, pixelFormat = PixelFormat("yuvj420p"))) }
+        MediaSource.open(output).use { source ->
+            val planes = runBlocking { source.decodedFrames(checkNotNull(source.primaryVideo)).toList() }.first().use { it.copyPlanesToByteArray() }
+            // BT.601 gives 150 for pure green, and BT.709 gives 182.
+            assertTrue(abs((planes[0].toInt() and 0xFF) - 150) <= 1, "the luma of green is ${planes[0].toInt() and 0xFF}")
+        }
+    }
+
     private fun transcodeRed(codec: CodecId, extension: String) {
         val output = path(extension)
         runBlocking {

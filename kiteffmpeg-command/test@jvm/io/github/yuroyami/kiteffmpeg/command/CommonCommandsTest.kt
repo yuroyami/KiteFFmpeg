@@ -344,6 +344,59 @@ class CommonCommandsTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
+    /** The rate and the channels that a filter makes are those of the file. */
+    @Test
+    fun aSoundFilterSetsTheRateAndTheChannels() = checkAll(
+        "-i {film} -af aresample=16000 -vn {out}.wav",
+        "-i {film} -af pan=mono|c0=0.5*c0+0.5*c1 -c:v copy -c:a aac {out}.mp4",
+        "-i {film} -af aformat=channel_layouts=mono:sample_rates=22050 -vn {out}.wav",
+        "-i {voice} -af pan=stereo|c0=c0|c1=c0 {out}.wav",
+        "-i {film} -vf scale=160:-2 -af volume=0.5,aresample=osr=32000 -ss 1 -c:v mpeg4 -c:a aac {out}.mp4",
+        "-i {film} -af aresample=16000 -ar 48000 -vn {out}.wav",
+    )
+
+    /** Six pictures become one, so the rate is a sixth too. */
+    @Test
+    fun aSheetOfPicturesIsWrittenOnce() {
+        for (command in listOf("-i {film} -vf scale=80:60,tile=3x2 -c:v mpeg4 -an {out}.mp4", "-i {film} -filter_complex [0:v]scale=80:60,tile=3x2[v] -map [v] -c:v mpeg4 {out}.mp4")) {
+            check(command, tolerance = 0.3)
+            val (theirs, ours) = outputs.takeLast(2).map { runBlocking { pictures(it.path) } }
+            assertEquals(theirs, ours, 1.0, command)
+        }
+    }
+
+    /** A broadcast can change the size of its pictures. The guide says what then helps. */
+    @Test
+    fun aFilmThatChangesItsSizeTakesOneSizeFromAFilter() {
+        val changing = path("h264")
+        for (size in listOf("320x240", "640x480")) {
+            val part = path("h264")
+            CommandFiles.ffmpeg(with(CommandFiles) { "-f lavfi -i testsrc=d=1:s=$size:r=25 -c:v libx264 -pix_fmt yuv420p".words() } + part)
+            File(changing).appendBytes(File(part).readBytes())
+        }
+        for (filter in listOf(listOf("-vf", "scale=320:240"), listOf("-filter_complex", "[0:v]scale=320:240[v]", "-map", "[v]"))) {
+            val scaled = path("mp4")
+            runBlocking {
+                FFmpegCommand.parse(listOf("-i", changing) + filter + listOf("-c:v", "mpeg4", scaled)).run()
+                assertEquals(50.0, pictures(scaled), 2.0, "$filter")
+            }
+        }
+    }
+
+    /** A JPEG has no field for its matrix, and every reader takes BT.601. */
+    @Test
+    fun aJpegOfAnHdPictureKeepsItsColours() {
+        val shot = path("png")
+        CommandFiles.ffmpeg(with(CommandFiles) { "-f lavfi -i color=0x00ff00:s=1280x720,format=rgb24 -frames:v 1".words() } + shot)
+        for (command in listOf(listOf("-i", shot), listOf("-i", shot, "-filter_complex", "[0:v]null[v]", "-map", "[v]"))) {
+            val jpeg = path("jpg")
+            runBlocking { FFmpegCommand.parse(command + jpeg).run() }
+            val picture = javax.imageio.ImageIO.read(File(jpeg)).getRGB(640, 360)
+            val parts = listOf(16, 8, 0).map { picture shr it and 0xFF }
+            assertTrue(parts[0] <= 3 && parts[1] >= 252 && parts[2] <= 3, "$command: $parts")
+        }
+    }
+
     /** The last picture shows no later than the sound ends, and none is missing before it. */
     @Test
     fun aCopiedFilmWithReorderedPicturesEndsWithTheSound() {

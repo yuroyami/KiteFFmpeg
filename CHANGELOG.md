@@ -74,6 +74,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A JPEG that `Transcoder` writes is made with BT.601, the one matrix that its readers take. A picture of HD size got BT.709, and
+  its colours shifted.
 - `FilterGraph` converts the time and the length of a frame that counts on another clock than its input. It read both as they
   were, so the frame came out at a wrong time.
 - A filter graph that a filter such as `trim` ended kept every later frame in memory, and `Transcoder` read the rest of the input

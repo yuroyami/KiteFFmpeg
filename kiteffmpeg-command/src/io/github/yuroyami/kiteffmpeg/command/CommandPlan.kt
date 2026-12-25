@@ -103,14 +103,17 @@ internal class CommandPlan(private val line: CommandLine) {
         val onlySubtitles = treatments.filterValues { it is Treatment.Encode }.keys == setOf(MediaType.Subtitle)
         // The other streams have to end with the last picture that -frames:v lets through.
         val endsWithPictures = output.pictures != null && treatments.any { (kind, treatment) -> kind != MediaType.Video && treatment !is Treatment.None }
-        // One picture for each field is another rate than that of the input, which only a composition looks at.
-        val isDoubled = output.rate == null && treatments[MediaType.Video] is Treatment.Encode &&
-            output.setting("filter", MediaType.Video, 0)?.let { rateChangeOf(it.value) }?.let { it.isDoubled && it.fixed == null } == true
+        // One picture for each field, or one sheet for many, is another rate than that of the input, which only a composition looks at.
+        val changesRate = output.rate == null && treatments[MediaType.Video] is Treatment.Encode &&
+            output.setting("filter", MediaType.Video, 0)?.let { rateChangeOf(it.value) }?.isRelative == true
+        // A layout that the text of the filter does not say comes out of the graph only.
+        val hasOpenSound = treatments[MediaType.Audio] is Treatment.Encode &&
+            output.setting("filter", MediaType.Audio, 0)?.let { !soundShapeOf(it.value).isCertain } == true
         // Fonts and other files beside encoded streams.
         val keepsFiles = encodes && treatments[MediaType.Subtitle] !is Treatment.Encode && output.container in WITH_FILES &&
             output.maps.any { it.stream!!.type == null && it.stream.number == null }
         return when {
-            !isUniform || !isInOrder || (encodes && (endsWithPictures || isDoubled || keepsFiles)) -> composed(output)
+            !isUniform || !isInOrder || (encodes && (endsWithPictures || changesRate || hasOpenSound || keepsFiles)) -> composed(output)
             output.isShortest && one != null && line.inputs.size == 1 && !encodes -> refuse("-shortest", "a copy of one input cannot end with its shortest stream. Use -t")
             (!encodes || onlySubtitles) && (one != null || used.isNotEmpty()) && !output.isShortest -> remuxed(output, used, treatments)
             one != null && pictures <= 1 && !output.isShortest -> transcoded(output, one, treatments)
@@ -214,7 +217,7 @@ internal class CommandPlan(private val line: CommandLine) {
         return CommandJob.Transcode(
             output, partOf(output, number, if (isSoundAlone) null else picksOf(output, number, treatments), cutsOutput = !movesTime),
             (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty()) }, videoFilter, picture is Treatment.Copy,
-            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0) }, audioFilter, sound is Treatment.Copy,
+            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, audioFilter, sound is Treatment.Copy,
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
         )
     }
@@ -378,13 +381,13 @@ internal class CommandPlan(private val line: CommandLine) {
         else -> PixelFormat.Yuv420p
     }
 
-    private fun audioSpec(output: OutputLine, codec: NamedCodec, number: Int): AudioEncoderSpec {
+    private fun audioSpec(output: OutputLine, codec: NamedCodec, number: Int, shape: SoundShape? = null): AudioEncoderSpec {
         fun setting(name: String) = output.setting(name, MediaType.Audio, number)
         return AudioEncoderSpec(
             codec.codec,
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) },
-            sampleRate = setting("ar")?.let { countOf(it.option, it.value) },
-            channels = setting("ac")?.let { countOf(it.option, it.value) },
+            sampleRate = setting("ar")?.let { countOf(it.option, it.value) } ?: shape?.sampleRate,
+            channels = setting("ac")?.let { countOf(it.option, it.value) } ?: shape?.channels,
             sampleFormat = setting("sample_fmt")?.let { SampleFormat(it.value) } ?: SampleFormat.None,
             options = optionsOf(output, MediaType.Audio, number, listOf("profile", "vbr", "application", "compression_level", "strict")),
             encoder = codec.encoder,

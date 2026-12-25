@@ -104,7 +104,8 @@ internal suspend fun firstEncodedFrameInfo(
  * first frame the encoder receives, or from [stream] when there is no such frame. The size is set by
  * then. Only what the source declares is copied: a guessed colour field stays unset, and so does a
  * square pixel. A field a raw option already sets is left alone, because the option guard would refuse both. The
- * colour of an RGB picture is changed to what its samples become in a YUV encoder: see [asEncoded].
+ * colour of an RGB picture is changed to what its samples become in a YUV encoder: see [asEncoded]. A JPEG
+ * has no field for its matrix, and every reader takes BT.601, so its pictures get that one.
  */
 internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo): VideoEncoderSpec {
     val video = stream.video
@@ -112,6 +113,7 @@ internal fun VideoEncoderSpec.inheriting(first: FrameInfo?, stream: StreamInfo):
         ?.let { withDolbyVisionBaseLayer(it, video?.dolbyVision) }
         ?.takeUnless { it.isUnspecified }
         ?.let { asEncoded(it, first?.pixelFormat ?: video?.pixelFormat ?: PixelFormat.None) }
+        .let { if (codec == CodecId.Mjpeg) (it ?: ColorInfo()).copy(matrix = ColorMatrix.Bt470bg, matrixSpecified = true) else it }
     val sourceShape = (first?.sampleAspectRatio ?: video?.sampleAspectRatio)?.takeUnless { it == Rational(1, 1) }
     // A frame is the authority once there is one: a filter that drops the HDR metadata, such as
     // a tone mapper, must not have it put back from the container.
