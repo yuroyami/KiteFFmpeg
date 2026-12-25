@@ -1,0 +1,55 @@
+# Reads an ffmpeg command line in Kotlin and does its work with kiteffmpeg (#546). Apart, so that an app without commands does
+# not carry it.
+product:
+  type: kmp/lib
+  platforms:
+    - jvm
+    - android
+    - js
+    - wasmJs
+    - macosArm64
+    - iosArm64
+    - iosSimulatorArm64
+    - iosX64
+    - tvosArm64
+    - tvosSimulatorArm64
+    - linuxX64
+    - linuxArm64
+    - mingwX64
+    - androidNativeArm64
+    - androidNativeArm32
+    - androidNativeX64
+
+description: >-
+  Runs ffmpeg command lines with KiteFFmpeg: a parser in Kotlin that turns a command into typed calls, refuses what it does not
+  know by name, and prints the Kotlin code of the same work.
+
+apply:
+  - ../library.module-template.yaml
+
+dependencies:
+  - //kiteffmpeg: exported
+  - $libs.kotlinx.coroutines.core
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
+settings:
+  kotlin:
+    explicitApi: strict
+  android:
+    namespace: io.github.yuroyami.kiteffmpeg.command
+    compileSdk:
+      apiLevel: 37
+      minorApiLevel: 2
+    minSdk: 26
+  publishing:
+    pom:
+      name: KiteFFmpeg commands
+      licenses:
+        - name: The Apache License, Version 2.0
+          url: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+plugins:
+  abi-check:
+    enabled: true

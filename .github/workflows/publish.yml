@@ -1,5 +1,5 @@
 # Publishes kiteffmpeg, kiteffmpeg-android-natives, the desktop JNI artifacts (kiteffmpeg-desktop-natives
-# and the five kiteffmpeg-natives-<platform>), kiteffmpeg-web, kiteffmpeg-web-async and kiteffmpeg-java to Maven
+# and the five kiteffmpeg-natives-<platform>), kiteffmpeg-web, kiteffmpeg-web-async, kiteffmpeg-java and kiteffmpeg-command to Maven
 # Central (Central Portal, with the Kotlin Toolchain). Since 2026-08-22 there is no Gradle plugin:
 # FFmpeg is embedded INSIDE the native klibs, so the fetch step below unpacks ALL 13 triples' zips
 # (dav1d inside every one) into native-libs/ before publishing, and cinterop embeds them.
@@ -9,7 +9,7 @@
 # kiteffmpeg-v<version> afterwards. The repository secrets below are set. Publishing from the
 # maintainer's machine is equally valid, with the same credentials in the four KOTLIN_TOOLCHAIN_*
 # variables:
-#   ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java
+#   ./kotlin publish mavenCentral -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java -m kiteffmpeg-command
 # Either path releases the deployment once the Central Portal has validated it (publishingMode: auto
 # in library.module-template.yaml). A workflow run with the release input off stays staged instead,
 # for a human Publish click.
@@ -326,7 +326,7 @@ jobs:
           source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
           export KITEFFMPEG_EMSCRIPTEN_LLVM_BIN="${EMSDK}/upstream/bin"
           . scripts/test-signing-key.sh
-          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java
+          ./kotlin publish mavenLocal -m kiteffmpeg -m kiteffmpeg-android-natives -m kiteffmpeg-desktop-natives -m kiteffmpeg-natives-macos-arm64 -m kiteffmpeg-natives-macos-x64 -m kiteffmpeg-natives-linux-x64 -m kiteffmpeg-natives-linux-arm64 -m kiteffmpeg-natives-windows-x64 -m kiteffmpeg-web -m kiteffmpeg-web-async -m kiteffmpeg-java -m kiteffmpeg-command
           mkdir -p build/attest
           ./scripts/attestation-subjects.sh maven > build/attest/maven.sha256
           ./scripts/attestation-subjects.sh release > build/attest/release.sha256
@@ -411,7 +411,7 @@ jobs:
       contents: read
       attestations: read
     env:
-      KITE_MODULES: kiteffmpeg kiteffmpeg-android-natives kiteffmpeg-desktop-natives kiteffmpeg-natives-macos-arm64 kiteffmpeg-natives-macos-x64 kiteffmpeg-natives-linux-x64 kiteffmpeg-natives-linux-arm64 kiteffmpeg-natives-windows-x64 kiteffmpeg-web kiteffmpeg-web-async kiteffmpeg-java
+      KITE_MODULES: kiteffmpeg kiteffmpeg-android-natives kiteffmpeg-desktop-natives kiteffmpeg-natives-macos-arm64 kiteffmpeg-natives-macos-x64 kiteffmpeg-natives-linux-x64 kiteffmpeg-natives-linux-arm64 kiteffmpeg-natives-windows-x64 kiteffmpeg-web kiteffmpeg-web-async kiteffmpeg-java kiteffmpeg-command
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6

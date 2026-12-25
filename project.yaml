@@ -10,6 +10,7 @@ modules:
   - kiteffmpeg
   - kiteffmpeg-android-check
   - kiteffmpeg-android-natives
+  - kiteffmpeg-command
   - kiteffmpeg-desktop-natives
   - kiteffmpeg-docs-samples
   - kiteffmpeg-java

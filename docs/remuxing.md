@@ -252,7 +252,7 @@ TagEditor.write(
 )
 ```
 
-`null` or an empty text removes a tag, an empty array removes the cover and an empty list the chapters. What you do not name stays. It works for MP3, FLAC, Ogg with Opus, Vorbis, FLAC or Speex, MP4 and M4A, Matroska, WebM and WAV, and any other format fails with `FFmpegError.Unsupported`.
+`read` gives a `MediaTags` with the tags, the cover and the chapters. In a `TagUpdate`, `null` or an empty text removes a tag, an empty array removes the cover and an empty list the chapters. What you do not name stays. It works for MP3, FLAC, Ogg with Opus, Vorbis, FLAC or Speex, MP4 and M4A, Matroska, WebM and WAV, and any other format fails with `FFmpegError.Unsupported`.
 
 `write` answers `TagWrite.InPlace` when the change fitted into the file, which takes a few writes however long the film is. Without room it copies the media to a new file beside the old one, which it replaces in one step, and answers `TagWrite.NewFile`. The new file leaves room for the next change. A failure or a cancel leaves the old file as it was. Only a crash in the middle of a change in place can leave half of a tag, and `inPlace = false` rules that out too, because the file is then always replaced.
 

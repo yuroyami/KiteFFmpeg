@@ -100,6 +100,7 @@ nav:
       - Cancelling a read: read-cancel.md
   - Reference:
       - Recipes: recipes.md
+      - ffmpeg commands: commands.md
       - Platform support: platforms.md
       - Licensing: licensing.md
       - Troubleshooting: troubleshooting.md

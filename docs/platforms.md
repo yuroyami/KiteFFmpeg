@@ -445,6 +445,7 @@ The API is made for Kotlin: its one-call operations are `suspend` functions, and
 classes, which Java source cannot name. `io.github.yuroyami:kiteffmpeg-java` puts builders with plain names around them, for
 the JVM and Android. It comes with the release after 0.9.0 and brings `kiteffmpeg` with it:
 
+<!-- not compiled: a Gradle build file -->
 ```kotlin
 dependencies {
     implementation("io.github.yuroyami:kiteffmpeg-java:<version>")

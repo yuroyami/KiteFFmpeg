@@ -24,6 +24,8 @@ src="$root/build-plugins/native-build/src"
 workflow_value() { sed -n "s/^  $1: *//p" "$repo/.github/workflows/publish.yml"; }
 ffmpeg="$(workflow_value FFMPEG_VERSION)"
 modules="$(sed -n 's/^ *KITE_MODULES: *//p' "$repo/.github/workflows/publish.yml")"
+# These two hold Kotlin alone, so the document about native code has no package for them.
+modules="$(tr ' ' '\n' <<< "$modules" | grep -vx -e kiteffmpeg-java -e kiteffmpeg-command | xargs)"
 [ -n "$ffmpeg" ] && [ -n "$modules" ] || fail "publish.yml names no FFMPEG_VERSION or no KITE_MODULES"
 version="$(awk '/^  publishing:/ { inside = 1; next } /^  [a-z]/ { inside = 0 }
     inside && /^    version:/ { print $2 }' "$repo/library.module-template.yaml")"

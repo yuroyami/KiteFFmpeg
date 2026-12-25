@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `kiteffmpeg-command`, a new artifact that runs `ffmpeg` command lines. `FFmpegCommand.parse` reads one, `run()` does its work
+  with typed calls and `toKotlin()` prints them. An option that it does not know is an error with the name of the option.
+  `MediaComposer` writes one output from several inputs with filter graphs across them (#546).
 - `kiteffmpeg-java`, a new artifact for Java source on the JVM and Android. `KiteMedia` transcodes, remuxes, joins, filters, saves
   thumbnails and edits tags with builders, a blocking `run()` and a `CompletableFuture` from `start()` (#558).
 - `TagEditor` reads and changes the tags, the cover and the chapters of an MP3, FLAC, Ogg, MP4, M4A, Matroska, WebM or WAV file, in

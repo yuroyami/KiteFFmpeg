@@ -91,6 +91,9 @@ The API is for Kotlin. A Java app adds `io.github.yuroyami:kiteffmpeg-java`, whi
 builders with a blocking call and a `CompletableFuture`
 ([Java callers](https://yuroyami.github.io/KiteFFmpeg/platforms/#java-callers)).
 
+An app that has its work as `ffmpeg` command lines adds `io.github.yuroyami:kiteffmpeg-command`, which runs them and
+prints the Kotlin code of the same work ([ffmpeg commands](https://yuroyami.github.io/KiteFFmpeg/commands/)).
+
 ### What else you need
 
 > [!IMPORTANT]

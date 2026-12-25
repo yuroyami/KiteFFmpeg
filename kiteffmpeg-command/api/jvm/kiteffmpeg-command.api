@@ -1,0 +1,78 @@
+public final class io/github/yuroyami/kiteffmpeg/command/AudioTrack : io/github/yuroyami/kiteffmpeg/command/ComposedTrack {
+	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)V
+	public final fun getGraph ()Ljava/lang/String;
+	public final fun getSpec ()Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/CommandException : java/lang/IllegalArgumentException {
+	public final fun getOption ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/CommandProgress {
+	public final fun getFraction ()Ljava/lang/Double;
+	public final fun getOutputMicros ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/ComposeInput {
+	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;JJJLio/github/yuroyami/kiteffmpeg/VideoDecoding;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;JJJLio/github/yuroyami/kiteffmpeg/VideoDecoding;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getAtMicros ()J
+	public final fun getEndMicros ()J
+	public final fun getOptions ()Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public final fun getStartMicros ()J
+	public final fun getVideoDecoding ()Lio/github/yuroyami/kiteffmpeg/VideoDecoding;
+	public final fun isTurned ()Z
+}
+
+public abstract class io/github/yuroyami/kiteffmpeg/command/ComposedTrack {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/CopiedTrack : io/github/yuroyami/kiteffmpeg/command/ComposedTrack {
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/command/StreamPick;)V
+	public final fun getFrom ()Lio/github/yuroyami/kiteffmpeg/command/StreamPick;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/FFmpegCommand {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/command/FFmpegCommand$Companion;
+	public final fun run (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun run$default (Lio/github/yuroyami/kiteffmpeg/command/FFmpegCommand;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun toKotlin (Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun toKotlin$default (Lio/github/yuroyami/kiteffmpeg/command/FFmpegCommand;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/FFmpegCommand$Companion {
+	public final fun parse (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/command/FFmpegCommand;
+	public final fun parse (Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/command/FFmpegCommand;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/MediaComposer {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/command/MediaComposer;
+	public final fun compose (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Long;ZILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun compose$default (Lio/github/yuroyami/kiteffmpeg/command/MediaComposer;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Long;ZILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/StreamPick {
+	public static final field BEST I
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/command/StreamPick$Companion;
+	public fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;Ljava/lang/Integer;Z)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteffmpeg/MediaType;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInput ()I
+	public final fun getNumber ()Ljava/lang/Integer;
+	public final fun getType ()Lio/github/yuroyami/kiteffmpeg/MediaType;
+	public fun hashCode ()I
+	public final fun isOptional ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/StreamPick$Companion {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/command/VideoTrack : io/github/yuroyami/kiteffmpeg/command/ComposedTrack {
+	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;)V
+	public final fun getGraph ()Ljava/lang/String;
+	public final fun getSpec ()Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
+}
+

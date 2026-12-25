@@ -1,0 +1,73 @@
+# ffmpeg commands
+
+Run a command line that was written for the `ffmpeg` program, and print the Kotlin code that does the same work.
+
+An app that kept its media work as commands, for example for FFmpegKit, can move to KiteFFmpeg one command at a time. The reader of the commands is an artifact of its own, `io.github.yuroyami:kiteffmpeg-command`, so an app without commands does not carry it. It comes with the release after 0.9.0:
+
+<!-- not compiled: a Gradle build file -->
+```kotlin
+dependencies {
+    implementation("io.github.yuroyami:kiteffmpeg-command:<version>")
+}
+```
+
+## Run a command
+
+<!-- not compiled: the samples have no dependency on kiteffmpeg-command, whose own tests run these calls -->
+```kotlin
+import io.github.yuroyami.kiteffmpeg.command.FFmpegCommand
+
+val command = FFmpegCommand.parse("-ss 5 -i film.mkv -t 10 -vf scale=640:-2 -c:v mpeg4 -c:a aac clip.mp4")
+command.run { progress -> println(progress.fraction) }
+```
+
+`FFmpegCommand.parse` takes one text, with quotes and backslashes as in a shell, or a list of words, which is safer for paths that a user chose. A `ffmpeg` in front is fine and not needed. Nothing starts a process: the command becomes the typed calls of the other guides, such as `Remuxer.remux` and `Transcoder.transcode`, and `run` is a `suspend` function that a cancel stops. The calls work where those do, which is everywhere except the web.
+
+## Print the Kotlin code
+
+<!-- not compiled: as above -->
+```kotlin
+println(FFmpegCommand.parse("-i film.mov -c:v mpeg4 -b:v 2M -c:a copy film.mp4").toKotlin("convertFilm"))
+```
+
+`toKotlin` prints a file with one `suspend fun` that makes the same calls. Paste it into the app, replace the paths, and the command can go.
+
+## What a command can say
+
+| Part | Options |
+|---|---|
+| Inputs | several `-i`, each with `-ss`, `-t`, `-to`, `-itsoffset`, `-f`, `-hwaccel`, `-noautorotate`, `-loop`, `-framerate` and the usual options of demuxers |
+| Streams | `-map` with `0`, `0:1`, `0:v`, `0:a:1`, a `?` behind it or a `[label]`, and `-vn`, `-an`, `-sn`, `-dn` |
+| Encoders | `-c`, `-b`, `-q`, `-crf`, `-preset`, `-g`, `-pix_fmt`, `-profile`, `-ar`, `-ac` and more, with `:v`, `:a`, `:s` and a number |
+| Filters | `-vf`, `-af`, `-filter_complex` with one output for each graph, and `concat` of whole inputs |
+| Output | several outputs, `-f`, `-ss`, `-t`, `-to`, `-shortest`, `-frames:v`, `-r`, `-s`, `-metadata`, `-movflags`, `-threads` |
+
+Any other option fails with a `CommandException`, whose `option` is the name of the option as the command has it. Nothing is left out in silence. A few options that are about the program alone, such as `-y` and `-loglevel`, have no effect.
+
+An encoder or a filter has to be in the FFmpeg that is built in. The builds that KiteFFmpeg ships have no `libx264`, because it is GPL, so write `-c:v h264` instead of `-c:v libx264`, which takes the encoder of the device ([Platform support](platforms.md)).
+
+## What differs from the program
+
+- An output is always overwritten, as with `-y`.
+- A picture that is encoded gets a constant frame rate.
+- Without `-map`, an output for sound such as `.m4a` gets no picture except the cover of a song, and a command with several inputs or a `-filter_complex` gets no subtitles.
+- Without `-c`, the formats are those that the program usually takes: H.264 and AAC for MP4, VP9 and Opus for WebM. The sound of an MKV has no usual one here, so name it.
+- A graph cannot take pictures and sound together, except for a `concat` of whole inputs, which becomes a `Transcoder.join`.
+
+## Several inputs in Kotlin
+
+What a command with `-filter_complex` runs is there as a typed call too. `MediaComposer.compose` takes the inputs, each with its part and its place in the output, and a track for each stream of the output:
+
+<!-- not compiled: as above -->
+```kotlin
+MediaComposer.compose(
+    inputs = listOf(ComposeInput("film.mp4"), ComposeInput("logo.png"), ComposeInput("voice.wav", atMicros = 2_000_000)),
+    tracks = listOf(
+        VideoTrack("[0:v][1:v]overlay=W-w-10:10[out]", VideoEncoderSpec(CodecId.H264)),
+        AudioTrack("[0:a][2:a]amix=inputs=2:duration=first[out]", AudioEncoderSpec(CodecId.Aac)),
+    ),
+    output = "with-voice.mp4",
+)
+```
+
+A `CopiedTrack` keeps the streams that a `StreamPick` names as they are. A failure or a cancel throws, and can leave a part of the output behind.
