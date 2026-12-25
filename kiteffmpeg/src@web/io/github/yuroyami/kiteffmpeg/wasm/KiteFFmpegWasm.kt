@@ -1028,6 +1028,9 @@ internal fun ffkmp_stream_metadata(module: JsAny, a0: Int): Int =
 internal fun ffkmp_dict_get(module: JsAny, a0: Int, a1: Int): Int =
     js("{ try { return module._ffkmp_dict_get(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_frame_apply_gain_map(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int =
+    js("{ try { return module._ffkmp_frame_apply_gain_map(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_frame_alloc(module: JsAny): Int =
     js("{ try { return module._ffkmp_frame_alloc(); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 

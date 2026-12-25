@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSource.gainMap` reads the gain map of an HDR photo, in HEIC, AVIF and JPEG, and `MediaSource.hdrPicture` joins it with the
+  picture for the brightness that a screen can show (#569).
 - `FilterGraph.outputFrameRate` says how many pictures a second leave a graph.
 - `MediaSource.streamGroups` says which streams belong together, and gives the parts, the mixes and the loudness of an immersive
   IAMF track as types. `MediaSource.decodedMix` plays one mix for the speakers that the caller names (#545).
@@ -75,6 +77,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- One damaged length in an IAMF track of an MP4 made every read of the file go on for ever, with more memory each second. It ends
+  with `FFmpegError.InvalidData` now.
+- A seek in a bare `.iamf` file said that it worked, and the reads after it gave wrong sound or none. It is refused with
+  `FFmpegError.SeekRefused` now, and `isSeekable` is false there.
 - A JPEG of a film that states no colour range has black and white again, where it had 16 and 235, and one of an HD film has its
   colours from BT.709.
 - A JPEG that `Transcoder` writes is made with BT.601, the one matrix that its readers take. A picture of HD size got BT.709, and

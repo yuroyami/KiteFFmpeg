@@ -202,6 +202,14 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
         }
     }
 
+    if ((int64_t)width * height <= KC_FUZZ_MAX_CONVERT_PIXELS) {
+        /* The picture is its own gain map: weight 1, no change of colour, and gains from 1 to 4. */
+        static const float numbers[25] = { 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1, 0, 0, 0, 2, 1, 0, 0, 0, 2, 1, 0, 0 };
+        kc_frame *joined = ffkmp_frame_apply_gain_map(frame, frame, (const uint8_t *)numbers, (int)sizeof(numbers));
+        if (joined != NULL && (ffkmp_frame_width(joined) != width || ffkmp_frame_height(joined) != height)) abort();
+        ffkmp_frame_free(joined);
+    }
+
     if ((int64_t)width * height <= KC_FUZZ_MAX_CONVERT_PIXELS && rgba >= 0) {
         kc_frame *converted = ffkmp_frame_convert_pixfmt(frame, rgba);
         if (converted != NULL) {

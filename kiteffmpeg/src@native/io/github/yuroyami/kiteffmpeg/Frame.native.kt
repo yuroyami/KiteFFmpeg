@@ -15,6 +15,7 @@ import ffmpeg.ffkmp_frame_color_primaries
 import ffmpeg.ffkmp_frame_color_range
 import ffmpeg.ffkmp_frame_color_trc
 import ffmpeg.ffkmp_frame_colorspace
+import ffmpeg.ffkmp_frame_apply_gain_map
 import ffmpeg.ffkmp_frame_content_light
 import ffmpeg.ffkmp_frame_convert_display_size
 import ffmpeg.ffkmp_frame_convert_pixfmt
@@ -578,6 +579,11 @@ internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = withNat
 internal actual fun Frame.setTimes(pts: Long, duration: Long): Unit = withNative { frame ->
     ffkmp_frame_set_pts(frame, pts)
     ffkmp_frame_set_duration(frame, duration)
+}
+
+internal actual fun Frame.applyGainMap(map: Frame, numbers: ByteArray): Frame? = withNative { frame ->
+    map.withNative { gains -> numbers.usePinned { ffkmp_frame_apply_gain_map(frame, gains, it.addressOf(0).reinterpret(), numbers.size) } }
+        ?.let { Frame(it, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase) }
 }
 
 internal actual fun Frame.converted(format: PixelFormat): Frame =

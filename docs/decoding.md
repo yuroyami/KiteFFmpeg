@@ -483,7 +483,7 @@ source.decodedFrames(stream, both).collect { frame ->
 }
 ```
 
-Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection. `Transcoder` always encodes the first view, and `Remuxer` copies the stream with all of its layers.
+Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection. `Transcoder` always encodes the first view, and `Remuxer` copies the stream with all of its layers. Only MP4 and MOV keep the second view of such a copy playable: FFmpeg writes no parameters of the second layer into Matroska, and can split the pictures of an MPEG-TS in the wrong place.
 
 ### Immersive sound (IAMF)
 
@@ -499,9 +499,23 @@ if (mix != null) {
 }
 ```
 
-The frames hold planar floats. A part that has a layer for these speakers is played as that layer, and any other is mixed with the levels that FFmpeg's resampler uses. Samples can go above full scale, because `decodedMix` neither limits the sound nor brings it to a loudness: `IamfSubmix.loudness` has the numbers for that. It renders nothing for headphones, so `binaural` is refused and headphones get `stereo`. The web modules open such a track in an MP4, and not as a bare `.iamf` file. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes several at the same time loses all but the last.
+The frames hold planar floats. A part that has a layer for these speakers is played as that layer, and any other is mixed with the levels that FFmpeg's resampler uses. Samples can go above full scale, because `decodedMix` neither limits the sound nor brings it to a loudness: `IamfSubmix.loudness` has the numbers for that. It renders nothing for headphones, so `binaural` is refused and headphones get `stereo`. The web modules open such a track in an MP4, and not as a bare `.iamf` file. A bare file cannot be sought, on any platform. `Remuxer` copies the streams one by one, without the groups, so its output has no scene. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes several at the same time loses all but the last, and of two layered parts with demixing parameters of their own one plays with some speakers too loud or too quiet. `Transcoder` takes such a track as its first stream alone, as ffmpeg does, so encode the frames of `decodedMix` instead.
 
 Other files have groups too: the tiles of an HEIC photo, a picture with its gain map, or the two layers of a Dolby Vision video. `StreamGroup.kind` names what the streams make up as a `StreamGroupKind`, such as `TileGrid` or `GainMap`, and most files have no group at all.
+
+### HDR photos with a gain map
+
+Photos of current phones hold a normal picture and a small second one beside it, the gain map, which says how much brighter each place is on an HDR screen. The normal picture is the one that `primaryVideo` names, and it decodes as in any other photo. `gainMap` reads what the map does as a `GainMap`, with the stream of the picture (`pictureStreamIndex`) and of the map, and a `GainMapChannel` for each colour (`ratioMin` and `ratioMax` for black and white in the map, its `gamma`, and the small `pictureOffset` and `hdrOffset` around the gain), and `hdrPicture` joins the two for the headroom of your screen, which is how many times brighter than the white of a normal picture it can be. Both answer null for a photo without a map:
+
+```kotlin
+val map = source.gainMap()
+if (map != null) println("Stream ${map.streamIndex} makes the photo up to ${map.channels[0].ratioMax} times brighter")
+source.hdrPicture(headroom = 4.0)?.use { photo ->
+    println("${photo.info.width} by ${photo.info.height} in ${photo.info.color.transfer}")
+}
+```
+
+On Android the headroom comes from `Display.getHdrSdrRatio`, and on Apple's systems from the EDR headroom of the screen. The frame has 16 bits for each colour (`rgb48le`), in PQ with the colours of BT.2020, and the white of a normal picture lies at 203 cd/m². The map works between `GainMap.baseHeadroom` and `GainMap.fullHeadroom`, and a headroom outside of them counts as the nearer one. The maps can be those of ISO 21496-1 in HEIC, AVIF and JPEG, those of older iPhones in HEIC, and those of the first Ultra HDR phones in JPEG, which state their numbers as XMP text. The web modules open a JPEG as its first picture only, so there a JPEG has no map. A photo is not turned, so show it with the `rotationDegrees` of its stream.
 
 ### The loudness that a file states
 
@@ -1255,7 +1269,7 @@ Seeking affects the shared demuxer position, so it influences every flow you col
 
 The keyframe is the last one that shows at or before the target, in the first video stream that is not a cover picture. That takes a check, because FFmpeg finds a keyframe by when it decodes. In video with B-frames a keyframe decodes before it shows, and in an open group of pictures the B-frames after it show before it. So FFmpeg's own seek can land on a keyframe that shows after the target: in MP4 with an open group of pictures, in FLV with any B-frames, and in MPEG-TS, which has no index and seeks by searching byte positions. KiteFFmpeg reads on to the keyframe that FFmpeg landed on, and aims earlier when that one shows too late. The packets it read on the way are handed to the reads after it, so a seek FFmpeg landed right costs no extra reading. Keyframes more than 32 MB of input apart are not checked, and the seek then stays where FFmpeg put it. The audio and the other streams start where the container puts them beside the keyframe, which can be a little before it.
 
-A seek that the input cannot make throws `FFmpegException` with `FFmpegError.SeekRefused`. A file of pictures without times, such as raw H.264, HEVC or a row of JPEG pictures, has nothing to seek by: `isSeekable` is false there, every seek by time is refused at once, and the reader goes on where it stood. `extractFrame` and the cuts of `Transcoder` still work, because they read such a file from its first byte. A `SeekDirection.Forward` seek of a `PacketReader` is refused when no keyframe lies after its target, which in a normal file is any target after the last keyframe.
+A seek that the input cannot make throws `FFmpegException` with `FFmpegError.SeekRefused`. A file of pictures without times, such as raw H.264, HEVC or a row of JPEG pictures, has nothing to seek by, and neither has a bare `.iamf` file: `isSeekable` is false there, every seek by time is refused at once, and the reader goes on where it stood. `extractFrame` and the cuts of `Transcoder` still work, because they read such a file from its first byte. A `SeekDirection.Forward` seek of a `PacketReader` is refused when no keyframe lies after its target, which in a normal file is any target after the last keyframe.
 
 Most lossy sound needs a run-up: a decoder that starts in the middle gives silence or a level that is too low at first.
 `AudioStreamInfo.seekPrerollMicros` says how much, 80 ms for Opus and more for an MP3 with a low bit rate. Seek that much

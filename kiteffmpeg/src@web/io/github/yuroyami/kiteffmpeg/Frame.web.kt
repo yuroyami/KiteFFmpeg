@@ -30,6 +30,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_hdr10plus
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_apply_gain_map
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_hdr_message
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_hardware
@@ -504,6 +505,18 @@ internal actual fun composeDolbyVisionRows(source: Frame, output: Frame, startRo
         throw FFmpegException(
             webAvError(source.module(), rc, "Dolby Vision composition of rows $startRow until $endRowExclusive"),
         )
+    }
+}
+
+internal actual fun Frame.applyGainMap(map: Frame, numbers: ByteArray): Frame? {
+    val m = module()
+    val room = wasmAlloc(m, numbers.size)
+    try {
+        writeBytes(m, room, numbers, numbers.size)
+        val joined = ffkmp_frame_apply_gain_map(m, pointerIn(m), map.pointerIn(m), room, numbers.size)
+        return if (joined == 0) null else Frame(joined, streamIndex, type, timeBase)
+    } finally {
+        wasmFree(m, room)
     }
 }
 

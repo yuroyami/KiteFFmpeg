@@ -19,6 +19,7 @@
 #include <libavutil/common.h>
 #include <libavutil/dict.h>
 #include <libavutil/error.h>
+#include <libavutil/gain_map.h>
 #include <libavutil/iamf.h>
 #include <libavutil/mathematics.h>
 #include <libavutil/mem.h>
@@ -155,6 +156,29 @@ static void put_mix(kc_bytes *b, const AVIAMFMixPresentation *m) {
     }
 }
 
+/* The stream of an entry, which for a picture of tiles is the one that stands for all of them (#423). */
+static const AVStream *stream_of(const AVStreamGroupEntry *e) {
+    if (e->type != AV_STREAM_GROUP_ENTRY_STREAM_GROUP) return e->stream;
+    if (!e->stream_group->nb_entries || e->stream_group->entries[0]->type != AV_STREAM_GROUP_ENTRY_STREAM) return NULL;
+    return e->stream_group->entries[0]->stream;
+}
+
+/* The picture, its gain map (#569) and the numbers of the map as ISO 21496-1 writes them, whose size is 0 where
+ * the container does not have them. A JPEG has them inside its second picture. */
+static void put_gain_map(kc_bytes *b, const AVStreamGroup *g) {
+    const unsigned at = g->params.layered_video ? g->params.layered_video->el_index : 0;
+    const AVStream *map = at < g->nb_entries ? stream_of(g->entries[at]) : NULL;
+    const AVStream *picture = g->nb_entries == 2 && at < 2 ? stream_of(g->entries[!at]) : NULL;
+    const AVPacketSideData *sd = map ? av_packet_side_data_get(map->codecpar->coded_side_data, map->codecpar->nb_coded_side_data,
+                                                               AV_PKT_DATA_GAIN_MAP_PARAMS) : NULL;
+    uint8_t payload[AV_GAIN_MAP_MAX_PAYLOAD_SIZE];
+    int size = sd ? av_gain_map_params_to_iso21496((const AVGainMapParams *)sd->data, payload) : 0;
+    put_int(b, picture ? picture->index : -1);
+    put_int(b, map ? map->index : -1);
+    put_int(b, size > 0 ? size : 0);
+    for (int i = 0; i < size; i++) put_int(b, payload[i]);
+}
+
 static int finish(const kc_bytes *b) {
     return b->size > INT32_MAX ? AVERROR(ENOMEM) : (int)b->size;
 }
@@ -179,6 +203,8 @@ KC_API int ffkmp_fmt_stream_groups(const kc_fmt_ctx *ctx, uint8_t *out, int size
             put_element(&b, g->params.iamf_audio_element);
         } else if (g->type == AV_STREAM_GROUP_PARAMS_IAMF_MIX_PRESENTATION && g->params.iamf_mix_presentation) {
             put_mix(&b, g->params.iamf_mix_presentation);
+        } else if (g->type == AV_STREAM_GROUP_PARAMS_GAIN_MAP) {
+            put_gain_map(&b, g);
         }
     }
     return finish(&b);

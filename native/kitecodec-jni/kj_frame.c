@@ -622,6 +622,26 @@ JNIEXPORT jbyteArray JNICALL kj_frame_hdr_message(JNIEnv *env, jclass cls, jlong
     return out;
 }
 
+/* The picture with its gain map applied (#569), or 0 when the two cannot be joined. */
+JNIEXPORT jlong JNICALL kj_frame_apply_gain_map(JNIEnv *env, jclass cls, jlong token, jlong map_token, jbyteArray numbers)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    kc_frame *map, *joined;
+    jbyte bytes[100];
+    jlong joined_token;
+    (void)cls;
+    if (frame == NULL) return 0;
+    map = (kc_frame *)kj_handle_get(env, map_token, KJ_KIND_FRAME);
+    if (map == NULL || numbers == NULL || (*env)->GetArrayLength(env, numbers) != (jsize)sizeof(bytes)) return 0;
+    (*env)->GetByteArrayRegion(env, numbers, 0, (jsize)sizeof(bytes), bytes);
+    if ((*env)->ExceptionCheck(env)) return 0;
+    joined = ffkmp_frame_apply_gain_map(frame, map, (const uint8_t *)bytes, (int)sizeof(bytes));
+    if (joined == NULL) return 0;
+    joined_token = kj_handle_put_checked(env, KJ_KIND_FRAME, joined);
+    if (joined_token == 0) ffkmp_frame_free(joined);
+    return joined_token;
+}
+
 /* The frame's Dolby Vision metadata as eight ints, or NULL when it carries none. */
 JNIEXPORT jintArray JNICALL kj_frame_dovi_metadata(JNIEnv *env, jclass cls, jlong token)
 {

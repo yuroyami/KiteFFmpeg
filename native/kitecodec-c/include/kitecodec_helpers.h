@@ -835,6 +835,8 @@ KC_API int ffkmp_frame_set_ch_layout_mask(kc_frame *f, int64_t mask);
  * headphones mode, annotations) and the counted layouts (type, layout, and five times 1 and a loudness in
  * 1/256, or 0 and 0: integrated, digital peak, true peak, dialogue, album). A layout is its number of
  * channels, the low and the high half of its mask, which is 0 when no mask describes it, and its name.
+ * For a gain map, the index of the stream with the picture and of the one with the map, or -1, and the numbers
+ * of the map in the counted bytes of ISO 21496-1, or 0 bytes where the container does not state them.
  * Answers the size of all of it, and writes what fits into size bytes at out, which may be NULL with size 0.
  * AVERROR(EINVAL) for a NULL context. */
 KC_API int ffkmp_fmt_stream_groups(const kc_fmt_ctx *ctx, uint8_t *out, int size);
@@ -1928,6 +1930,13 @@ KC_API int ffkmp_frame_hdr10plus(const kc_frame *f, int *out, int capacity);
 #define KC_HDR_MESSAGE_HDR10_PLUS 0
 #define KC_HDR_MESSAGE_ST2094_50 1
 KC_API int ffkmp_frame_hdr_message(const kc_frame *f, int message, uint8_t *dst, int dst_size);
+/* The picture with its gain map applied, as an RGB48 frame in PQ and BT.2020 that the caller frees (#569).
+ * numbers holds 25 little-endian floats, so size is 100: the weight of the map, from -1 to 1; the nine numbers
+ * that bring linear red, green and blue of the picture to BT.2020, row by row; and for each of the three
+ * channels the lowest and the highest gain in powers of two, the gamma of the map, and what is added to the
+ * picture before the gain and taken away after it. The white of a normal picture comes out at 203 cd/m2.
+ * NULL when a picture cannot be converted, for numbers that make no sense, and when memory runs out. */
+KC_API kc_frame *ffkmp_frame_apply_gain_map(const kc_frame *picture, const kc_frame *map, const uint8_t *numbers, int size);
 
 /* The closed captions a video frame carries: the cc_data of its ATSC A/53 part 4 side data, three
  * bytes per caption pair. Returns their byte count, and 0 when the frame carries none. Copies them

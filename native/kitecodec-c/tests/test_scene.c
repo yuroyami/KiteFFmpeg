@@ -11,7 +11,9 @@
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
 #include <libavutil/iamf.h>
+#include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int int_at(const uint8_t *bytes, int index)
@@ -98,6 +100,40 @@ static void case_the_parameters_of_a_packet(void)
     av_packet_free(&packet);
 }
 
+static void case_a_picture_and_its_gain_map(void)
+{
+    kc_case("a picture and its gain map");
+    /* Weight 1, the colours as they are, up to one stop brighter, and no offsets. */
+    float numbers[25] = { 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0 };
+    const uint8_t *bytes = (const uint8_t *)numbers;
+    AVFrame *picture = av_frame_alloc(), *map = av_frame_alloc(), *joined;
+    picture->format = map->format = AV_PIX_FMT_GRAY8;
+    picture->width = 5;
+    picture->height = 3;
+    map->width = map->height = 1;
+    KC_EQ_INT(av_frame_get_buffer(picture, 0), 0);
+    KC_EQ_INT(av_frame_get_buffer(map, 0), 0);
+    for (int y = 0; y < 3; y++) memset(picture->data[0] + y * picture->linesize[0], 255, 5);
+    map->data[0][0] = 255;
+    picture->pts = 7;
+    joined = ffkmp_frame_apply_gain_map(picture, map, bytes, sizeof(numbers));
+    KC_NOT_NULL(joined);
+    KC_EQ_INT(joined->format, AV_PIX_FMT_RGB48);
+    KC_EQ_I64(joined->pts, 7);
+    /* PQ has 406 cd/m2 at 0.65418. */
+    for (int i = 0; i < 15; i++) KC_CHECK(abs(((const uint16_t *)(joined->data[0] + 2 * joined->linesize[0]))[i] - 42871) < 8);
+    av_frame_free(&joined);
+    KC_NULL(ffkmp_frame_apply_gain_map(NULL, map, bytes, sizeof(numbers)));
+    KC_NULL(ffkmp_frame_apply_gain_map(picture, NULL, bytes, sizeof(numbers)));
+    KC_NULL(ffkmp_frame_apply_gain_map(picture, map, bytes, sizeof(numbers) - 4));
+    numbers[12] = 0;
+    KC_NULL(ffkmp_frame_apply_gain_map(picture, map, bytes, sizeof(numbers)));
+    numbers[12] = NAN;
+    KC_NULL(ffkmp_frame_apply_gain_map(picture, map, bytes, sizeof(numbers)));
+    av_frame_free(&picture);
+    av_frame_free(&map);
+}
+
 int main(void)
 {
     kc_suite_begin("test_scene");
@@ -105,5 +141,6 @@ int main(void)
     case_the_levels_between_speakers();
     case_the_channels_of_a_frame();
     case_the_parameters_of_a_packet();
+    case_a_picture_and_its_gain_map();
     return kc_suite_end();
 }

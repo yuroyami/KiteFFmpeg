@@ -310,6 +310,7 @@ KC_API kc_dict* ffkmp_fmt_program_metadata(const kc_fmt_ctx *ctx, int index);
 KC_API kc_dict* ffkmp_frame_metadata(kc_frame *f);
 KC_API kc_dict* ffkmp_stream_metadata(kc_stream *s);
 KC_API kc_dict_entry* ffkmp_dict_get(kc_dict *d, kc_dict_entry *prev);
+KC_API kc_frame *ffkmp_frame_apply_gain_map(const kc_frame *picture, const kc_frame *map, const uint8_t *numbers, int size);
 KC_API kc_frame* ffkmp_frame_alloc(void);
 KC_API kc_frame* ffkmp_frame_clone(const kc_frame *f);
 KC_API kc_frame* ffkmp_frame_convert_display(const kc_frame *src, int dst_fmt);

@@ -370,6 +370,7 @@ internal object Internals {
     private external fun nativeFrameHwUpload(like: Long, source: Long, destination: Long): Int
     private external fun nativeFrameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int): Int
     private external fun nativeFrameHdrMessage(token: Long, message: Int): ByteArray?
+    private external fun nativeFrameApplyGainMap(token: Long, map: Long, numbers: ByteArray): Long
     private external fun nativeFrameHdr10Plus(token: Long): IntArray?
     private external fun nativeFrameDoviMetadata(token: Long): IntArray?
     private external fun nativeFrameDoviRpu(token: Long): IntArray?
@@ -896,6 +897,9 @@ internal object Internals {
     internal fun frameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int) =
         checked { nativeFrameHwPool(destination, type, device?.forCArgument(), swFormat, width, height) }
     internal fun frameHdrMessage(token: Long, message: Int): ByteArray? = checked { nativeFrameHdrMessage(token, message) }
+
+    /** 0 when the two cannot be joined. */
+    internal fun frameApplyGainMap(token: Long, map: Long, numbers: ByteArray): Long = checked { nativeFrameApplyGainMap(token, map, numbers) }
     internal fun frameHdr10Plus(token: Long): Hdr10PlusMetadata? = checked { nativeFrameHdr10Plus(token) }?.let(::hdr10PlusMetadataOf)
     internal fun frameDolbyVision(token: Long): DolbyVisionMetadata? =
         checked { nativeFrameDoviMetadata(token) }?.let(::dolbyVisionMetadataOf)

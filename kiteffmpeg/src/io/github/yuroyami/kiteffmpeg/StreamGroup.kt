@@ -16,14 +16,15 @@ public class StreamGroup internal constructor(
     public val kind: StreamGroupKind,
     /** The [StreamInfo.index] of each stream of the group, in the order that the container lists them. */
     public val streamIndices: List<Int>,
-    /** The [index] of each group that this group is made of, as a mix is made of audio elements. */
+    /** The [index] of each group that this group is made of. Empty for a mix, whose elements name their parts by [id]. */
     public val groupIndices: List<Int>,
     /** The part of the sound scene that the streams hold, for [StreamGroupKind.AudioElement], and null otherwise. */
     public val audioElement: IamfAudioElement?,
     /** The mix, for [StreamGroupKind.MixPresentation], and null otherwise. [MediaSource.decodedMix] plays it. */
     public val mixPresentation: IamfMixPresentation?,
+    internal val gainMapLink: GainMapLink?,
 ) {
-    private val parts get() = listOf(index, id, kind, streamIndices, groupIndices, audioElement, mixPresentation)
+    private val parts get() = listOf(index, id, kind, streamIndices, groupIndices, audioElement, mixPresentation, gainMapLink)
 
     override fun equals(other: Any?): Boolean = other is StreamGroup && parts == other.parts
 
@@ -54,7 +55,7 @@ public enum class StreamGroupKind {
     /** The two layers of a Dolby Vision picture. */
     DolbyVision,
 
-    /** A picture and the map that raises its brightness on an HDR screen. */
+    /** A picture and the map that raises its brightness on an HDR screen. [MediaSource.gainMap] reads it. */
     GainMap,
 
     /** A picture and the stream that holds its transparency. */
@@ -232,6 +233,7 @@ internal fun streamGroupsOf(bytes: ByteArray?): List<StreamGroup> {
             groupIndices = entries.filter { it.first }.map { it.second },
             audioElement = if (type == 1) from.element() else null,
             mixPresentation = if (type == 2) from.mix() else null,
+            gainMapLink = if (type == 7) GainMapLink(from.int(), from.int(), from.list { from.int().toByte() }) else null,
         )
     }
 }

@@ -344,6 +344,11 @@ internal actual fun Frame.setTimes(pts: Long, duration: Long): Unit = locked { o
     Internals.frameSetDuration(open, duration)
 }
 
+internal actual fun Frame.applyGainMap(map: Frame, numbers: ByteArray): Frame? = locked { open ->
+    val joined = map.locked { Internals.frameApplyGainMap(open, it, numbers) }
+    if (joined == 0L) null else Frame(joined, ownsToken = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = streamTimeBase)
+}
+
 internal actual fun Frame.converted(format: PixelFormat): Frame =
     convertedBy(format) { open, code -> Internals.frameConvertPixfmt(open, code) }
 

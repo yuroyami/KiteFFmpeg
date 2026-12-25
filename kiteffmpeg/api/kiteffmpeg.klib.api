@@ -2689,6 +2689,40 @@ final class io.github.yuroyami.kiteffmpeg/FrameInfo { // io.github.yuroyami.kite
     }
 }
 
+final class io.github.yuroyami.kiteffmpeg/GainMap { // io.github.yuroyami.kiteffmpeg/GainMap|null[0]
+    final val baseHeadroom // io.github.yuroyami.kiteffmpeg/GainMap.baseHeadroom|{}baseHeadroom[0]
+        final fun <get-baseHeadroom>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMap.baseHeadroom.<get-baseHeadroom>|<get-baseHeadroom>(){}[0]
+    final val channels // io.github.yuroyami.kiteffmpeg/GainMap.channels|{}channels[0]
+        final fun <get-channels>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/GainMapChannel> // io.github.yuroyami.kiteffmpeg/GainMap.channels.<get-channels>|<get-channels>(){}[0]
+    final val fullHeadroom // io.github.yuroyami.kiteffmpeg/GainMap.fullHeadroom|{}fullHeadroom[0]
+        final fun <get-fullHeadroom>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMap.fullHeadroom.<get-fullHeadroom>|<get-fullHeadroom>(){}[0]
+    final val pictureStreamIndex // io.github.yuroyami.kiteffmpeg/GainMap.pictureStreamIndex|{}pictureStreamIndex[0]
+        final fun <get-pictureStreamIndex>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/GainMap.pictureStreamIndex.<get-pictureStreamIndex>|<get-pictureStreamIndex>(){}[0]
+    final val streamIndex // io.github.yuroyami.kiteffmpeg/GainMap.streamIndex|{}streamIndex[0]
+        final fun <get-streamIndex>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/GainMap.streamIndex.<get-streamIndex>|<get-streamIndex>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/GainMap.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/GainMap.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/GainMap.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/GainMapChannel { // io.github.yuroyami.kiteffmpeg/GainMapChannel|null[0]
+    final val gamma // io.github.yuroyami.kiteffmpeg/GainMapChannel.gamma|{}gamma[0]
+        final fun <get-gamma>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMapChannel.gamma.<get-gamma>|<get-gamma>(){}[0]
+    final val hdrOffset // io.github.yuroyami.kiteffmpeg/GainMapChannel.hdrOffset|{}hdrOffset[0]
+        final fun <get-hdrOffset>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMapChannel.hdrOffset.<get-hdrOffset>|<get-hdrOffset>(){}[0]
+    final val pictureOffset // io.github.yuroyami.kiteffmpeg/GainMapChannel.pictureOffset|{}pictureOffset[0]
+        final fun <get-pictureOffset>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMapChannel.pictureOffset.<get-pictureOffset>|<get-pictureOffset>(){}[0]
+    final val ratioMax // io.github.yuroyami.kiteffmpeg/GainMapChannel.ratioMax|{}ratioMax[0]
+        final fun <get-ratioMax>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMapChannel.ratioMax.<get-ratioMax>|<get-ratioMax>(){}[0]
+    final val ratioMin // io.github.yuroyami.kiteffmpeg/GainMapChannel.ratioMin|{}ratioMin[0]
+        final fun <get-ratioMin>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/GainMapChannel.ratioMin.<get-ratioMin>|<get-ratioMin>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/GainMapChannel.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/GainMapChannel.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/GainMapChannel.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg/GainPoint { // io.github.yuroyami.kiteffmpeg/GainPoint|null[0]
     constructor <init>(kotlin/Double, kotlin/Double, kotlin/Double?) // io.github.yuroyami.kiteffmpeg/GainPoint.<init>|<init>(kotlin.Double;kotlin.Double;kotlin.Double?){}[0]
 
@@ -5449,6 +5483,8 @@ final fun io.github.yuroyami.kiteffmpeg.dsl/audioFilters(kotlin/Function1<io.git
 final fun io.github.yuroyami.kiteffmpeg.dsl/escapeFilterValue(kotlin/String): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/escapeFilterValue|escapeFilterValue(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteffmpeg.dsl/videoFilters(kotlin/Function1<io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder, kotlin/Unit>): io.github.yuroyami.kiteffmpeg.dsl/FilterChain<io.github.yuroyami.kiteffmpeg.dsl/VideoStep> // io.github.yuroyami.kiteffmpeg.dsl/videoFilters|videoFilters(kotlin.Function1<io.github.yuroyami.kiteffmpeg.dsl.VideoFilterBuilder,kotlin.Unit>){}[0]
 final suspend fun (io.github.yuroyami.kiteffmpeg/AsyncPacket).io.github.yuroyami.kiteffmpeg/encryption(): io.github.yuroyami.kiteffmpeg/PacketEncryption? // io.github.yuroyami.kiteffmpeg/encryption|encryption@io.github.yuroyami.kiteffmpeg.AsyncPacket(){}[0]
+final suspend fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/gainMap(): io.github.yuroyami.kiteffmpeg/GainMap? // io.github.yuroyami.kiteffmpeg/gainMap|gainMap@io.github.yuroyami.kiteffmpeg.MediaSource(){}[0]
+final suspend fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/hdrPicture(kotlin/Double): io.github.yuroyami.kiteffmpeg/Frame? // io.github.yuroyami.kiteffmpeg/hdrPicture|hdrPicture@io.github.yuroyami.kiteffmpeg.MediaSource(kotlin.Double){}[0]
 final suspend fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/keyframes(io.github.yuroyami.kiteffmpeg/StreamInfo? = ..., kotlin/Boolean = ..., kotlinx.coroutines/CoroutineDispatcher? = ...): io.github.yuroyami.kiteffmpeg/KeyframeList // io.github.yuroyami.kiteffmpeg/keyframes|keyframes@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.StreamInfo?;kotlin.Boolean;kotlinx.coroutines.CoroutineDispatcher?){}[0]
 final suspend fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/protectionOf(io.github.yuroyami.kiteffmpeg/StreamInfo, kotlinx.coroutines/CoroutineDispatcher? = ...): io.github.yuroyami.kiteffmpeg/StreamProtection? // io.github.yuroyami.kiteffmpeg/protectionOf|protectionOf@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.StreamInfo;kotlinx.coroutines.CoroutineDispatcher?){}[0]
 final suspend fun (io.github.yuroyami.kiteffmpeg/MediaSource.Companion).io.github.yuroyami.kiteffmpeg/openIn(kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/OpenInterrupt, io.github.yuroyami.kiteffmpeg/MediaSource>): io.github.yuroyami.kiteffmpeg/MediaSource // io.github.yuroyami.kiteffmpeg/openIn|openIn@io.github.yuroyami.kiteffmpeg.MediaSource.Companion(kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.OpenInterrupt,io.github.yuroyami.kiteffmpeg.MediaSource>){}[0]
