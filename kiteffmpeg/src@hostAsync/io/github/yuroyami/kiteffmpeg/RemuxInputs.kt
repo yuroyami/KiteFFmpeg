@@ -40,7 +40,7 @@ internal suspend fun remuxInputs(
 ): List<LeftOutStream> {
     val choices = sources.mapIndexed { number, source ->
         val asked = inputs[number]
-        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, isCut = asked.startMicros > 0)
+        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, replacesTimecode = asked.startMicros > 0 || metadata.timecodeText != null)
     }
     val merged = sources.mapIndexed { number, source -> MergedInput(inputs[number], source, ends[number].name) }
     // Before the choice of the streams, which asks what each of them is.
@@ -61,8 +61,7 @@ internal suspend fun remuxInputs(
     output.open(interrupt).useForRun { sink ->
         sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
         sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
-        reading.firstOrNull { it.streams.leadingPicture != null && it.startMicros > 0 }
-            ?.let { sink.moveTimecode(it.source, metadata, chapterClock + it.aheadMicros + reading.first().source.startTimeMicros - it.source.startTimeMicros) }
+        reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata) }
         val report = RemuxReport()
         val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
         val copies = ArrayList<InputCopy>()

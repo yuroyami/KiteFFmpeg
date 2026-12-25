@@ -64,6 +64,85 @@ class TimecodeContractTest {
         }
     }
 
+    private fun remux(input: String, extension: String, startMicros: Long, streams: List<Int>? = null, metadata: Map<String, String> = emptyMap()): String =
+        path(extension).also { runBlocking { Remuxer.remux(input, it, streams, startMicros, metadata = metadata) } }
+
+    private fun picturesOf(file: String): List<Timecode?> =
+        MediaSource.open(file).use { source -> source.streams.filter { it.type == MediaType.Video }.map { it.startTimecode } }
+
+    /** The header waits for the picture whose timecode it states. */
+    @Test
+    fun aPictureThatBeginsLateKeepsItsTimecode() {
+        val input = path("mov")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "sine=d=8", "-itsoffset", "4", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=4",
+                "-fps_mode", "passthrough", "-c:v", "mpeg4", "-g", "25", "-c:a", "aac", "-timecode", "10:00:00:00",
+            ),
+            input,
+        )
+        assertEquals(4_000_000L, MediaSource.open(input).use { checkNotNull(it.primaryVideo).startTimeMicros })
+        for (extension in listOf("mov", "mkv")) assertEquals("10:00:00:00", startOf(remux(input, extension, 1_000_000L)).toString(), extension)
+    }
+
+    @Test
+    fun eachCameraKeepsItsOwnTimecode() {
+        val input = path("mov")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-f", "lavfi", "-i", "testsrc=s=160x120:r=25:d=6", "-map", "0", "-map", "1",
+                "-c:v", "mpeg4", "-g", "25", "-metadata:s:v:0", "timecode=01:00:00:00", "-metadata:s:v:1", "timecode=02:00:00:00",
+            ),
+            input,
+        )
+        assertEquals(listOf("01:00:00:00", "02:00:00:00"), picturesOf(input).map { it.toString() })
+        for (extension in listOf("mov", "mkv")) {
+            assertEquals(listOf("02:00:03:00"), picturesOf(remux(input, extension, 3_000_000L, listOf(1))).map { it.toString() }, extension)
+            assertEquals(listOf("01:00:03:00", "02:00:03:00"), picturesOf(remux(input, extension, 3_000_000L, listOf(0, 1))).map { it.toString() }, extension)
+        }
+    }
+
+    @Test
+    fun aNamedTimecodeWinsInAWholeCopyToo() {
+        val input = path("mov")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=1", "-c:v", "mpeg4", "-timecode", "01:02:03:12"), input)
+        for (extension in listOf("mov", "mkv")) {
+            assertEquals("05:00:00:00", startOf(remux(input, extension, 0L, metadata = mapOf("timecode" to "05:00:00:00"))).toString(), extension)
+            assertNull(startOf(remux(input, extension, 0L, metadata = mapOf("timecode" to ""))), extension)
+        }
+    }
+
+    /** At another rate the same second has other numbers. */
+    @Test
+    fun anotherFrameRateHasOtherNumbers() {
+        val input = path("mov")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=5", "-c:v", "mpeg4", "-g", "25", "-timecode", "10:00:00:00"), input)
+        for (start in listOf(0L to "10:00:00:00", 3_800_000L to "10:00:03:40")) {
+            val output = path("mov")
+            runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4, frameRate = Rational(50, 1)), startMicros = start.first) }
+            assertEquals(start.second, startOf(output).toString())
+        }
+        val drop = path("mov")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=30000/1001:d=2", "-c:v", "mpeg4", "-timecode", "01:02:03;12"), drop)
+        val slower = path("mov")
+        runBlocking { Transcoder.transcode(drop, slower, spec = VideoEncoderSpec(codec = CodecId.Mpeg4, frameRate = Rational.Fps25)) }
+        assertEquals("01:02:03:10", startOf(slower).toString())
+    }
+
+    /** FFmpeg's reader states the clock of the file as the rate of its pictures. */
+    @Test
+    fun rawDvHasATimecode() {
+        val input = path("dv")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=720x576:r=25:d=2", "-pix_fmt", "yuv420p", "-c:v", "dvvideo", "-timecode", "10:00:00:00"), input)
+        MediaSource.open(input).use { source ->
+            assertEquals(Rational.Fps25, source.primaryVideo?.video?.frameRate)
+            assertEquals("10:00:00:00", source.startTimecode.toString())
+        }
+        val output = path("mp4")
+        runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4), startMicros = 1_000_000L) }
+        assertEquals("10:00:01:00", startOf(output).toString())
+    }
+
     /** MXF states it for the file, and at ten pictures a second FFmpeg writes one digit. */
     @Test
     fun aTimecodeIsFoundWhereverTheFileKeepsIt() {

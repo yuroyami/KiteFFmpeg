@@ -122,6 +122,9 @@ public class Timecode private constructor(
 
         private val TEXT = Regex("(\\d\\d):(\\d\\d):(\\d\\d)([:;.])(\\d{1,3})")
 
+        /** How many numbers a second has at [rate]. */
+        internal fun numbersIn(rate: Rational): Int = nominal(rate)
+
         private fun nominal(rate: Rational): Int = ((rate.num.toLong() + rate.den / 2) / rate.den).toInt().coerceAtLeast(1)
 
         /** How many numbers a minute skips: two of thirty. */
@@ -146,11 +149,15 @@ public class Timecode private constructor(
 
         private fun requireRate(rate: Rational, dropFrame: Boolean) {
             require(rate.num > 0 && rate.den > 0) { "A timecode counts at a rate above zero, not $rate" }
-            // Files state 29.97 in more than one way, such as 2997/100.
-            val nominal = nominal(rate)
-            require(!dropFrame || (nominal % 30 == 0 && abs(rate.num * 1001.0 / rate.den - nominal * 1000.0) < nominal * 0.1)) {
+            require(!dropFrame || takesDropFrame(rate)) {
                 "A drop frame timecode needs a rate of 29.97 pictures a second or a multiple of it, not $rate"
             }
+        }
+
+        /** Whether [rate] is 29.97 or a multiple of it. Files state that in more than one way, such as 2997/100. */
+        internal fun takesDropFrame(rate: Rational): Boolean {
+            val nominal = nominal(rate)
+            return nominal % 30 == 0 && abs(rate.num * 1001.0 / rate.den - nominal * 1000.0) < nominal * 0.1
         }
     }
 }
@@ -176,6 +183,18 @@ public val MediaSource.startTimecode: Timecode?
         val texts = sequenceOf(video.metadata, metadata) + streams.asSequence().filter { it.type == MediaType.Data }.map { it.metadata }
         return texts.mapNotNull { it.timecodeText }.firstNotNullOfOrNull(video::startTimecode)
     }
+
+/** The timecode of [stream] itself, or the one of the whole file. */
+internal fun MediaSource.timecodeOf(stream: StreamInfo): Timecode? = stream.startTimecode ?: startTimecode
+
+/** This timecode in a film with [rate] pictures a second: the same second, and the picture at the same part of it. */
+internal fun Timecode.at(rate: Rational): Timecode {
+    val isDropFrame = isDropFrame && Timecode.takesDropFrame(rate)
+    val numbers = Timecode.numbersIn(rate)
+    val own = Timecode.numbersIn(this.rate)
+    if (numbers == own && isDropFrame == this.isDropFrame) return this
+    return Timecode.of(hours, minutes, seconds, frames * numbers / own, rate, isDropFrame)
+}
 
 /** FFmpeg compares the names of tags without regard to case, and Matroska gives them in capitals. */
 internal val Map<String, String>.timecodeText: String?

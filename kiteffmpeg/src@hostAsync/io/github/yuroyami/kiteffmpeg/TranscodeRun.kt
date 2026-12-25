@@ -69,7 +69,7 @@ private suspend fun transcodeOnce(
                 sink.waitsForPictures = true
                 val encoded = setOfNotNull(MediaType.Video.takeIf { request.spec != null }, MediaType.Audio.takeIf { audioSpecs.isNotEmpty() })
                 sink.setMetadata(carriedFileTags(source.metadata, request.metadata, encoded, isCut = request.endMicros != Long.MAX_VALUE))
-                if (request.startMicros > 0) sink.moveTimecode(source, request.metadata)
+                sink.carryTimecode(source, startsInside = request.startMicros > 0, request.metadata)
                 // Placed when the header is written, against the origin the copied or encoded media takes.
                 sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
                 TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device, pass).use { outputs ->

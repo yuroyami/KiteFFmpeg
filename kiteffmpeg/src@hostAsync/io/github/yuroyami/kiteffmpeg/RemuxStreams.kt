@@ -21,9 +21,9 @@ internal class RemuxChoice(
             indices: List<Int>?,
             subtitleCodec: CodecId? = null,
             characterSet: String? = null,
-            isCut: Boolean = false,
+            replacesTimecode: Boolean = false,
         ): RemuxChoice {
-            val wanted = if (indices == null) everyStream(source).filterNot { isCut && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
+            val wanted = if (indices == null) everyStream(source).filterNot { replacesTimecode && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
             if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $name"))
             return RemuxChoice(source, name, wanted, isStrict = indices != null, subtitleCodec, characterSet)
         }

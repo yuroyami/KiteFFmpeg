@@ -11,7 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
-  `MediaSource.startTimecode` reads the one of a recording, a cut states the one of its own first picture, and `MediaSink.setStartTimecode` writes one (#567).
+  `MediaSource.startTimecode` reads the one of a recording, and `MediaSink.setStartTimecode` writes one. A cut states
+  the one of its own first picture, for each camera of a file, and a transcode to another frame rate counts at the
+  new rate. A `timecode` in the metadata of a remux or a transcode wins, and an empty one removes it (#567).
 - `AudioStreamInfo.bitsPerSample` says how many bits a sample of the file holds, and `StreamInfo.codecProfileName` names
   the profile, such as `Main 10` (#579).
 - `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the
@@ -35,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Each video stream of a cut ends without a hole, and not only the first one (#597).
 - A cut from MPEG-TS or MPEG-PS leaves out the sound that ends before its first picture. A join of such clips
   stood still for about two seconds at each joint (#597).
+- Raw DV states the frame rate of its pictures. It once was 60000 pictures a second (#567).
+- A join compares the sound of a clip that begins late, which said nothing of its sample rate before (#590).
 - A seek to the largest time there is goes to the last keyframe also where the content does not begin at 0.
 
 - A remux to MPEG-TS or MOV leaves out a track that the file could not name, and reports it (#589). It once wrote

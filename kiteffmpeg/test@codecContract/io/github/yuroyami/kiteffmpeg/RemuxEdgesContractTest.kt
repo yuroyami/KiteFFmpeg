@@ -136,6 +136,15 @@ class RemuxEdgesContractTest {
         val joined = path("ts")
         runBlocking { Remuxer.join(listOf(RemuxInput(MediaInput.path(other)), RemuxInput(MediaInput.path(input), startMicros = 15_000_000L)), MediaOutput.path(joined)) }
         assertTrue(packetsOf(joined, MediaType.Audio) > 700)
+        // What the late sound is counts as soon as it is known.
+        val slower = generated(
+            "ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-f", "lavfi", "-i", "sine=r=44100:d=2",
+            "-c:v", "mpeg2video", "-b:v", "1M", "-bf", "2", "-g", "50", "-c:a", "aac", "-ar", "44100",
+        )
+        for (clips in listOf(listOf(slower, input), listOf(input, slower))) {
+            val refusal = assertFailsWith<FFmpegException> { runBlocking { Remuxer.join(clips.map { RemuxInput(it) }, MediaOutput.path(path("mkv"))) } }
+            assertTrue(assertIs<FFmpegError.InputsDiffer>(refusal.error).differences.any { "44100" in it && "48000" in it }, refusal.message)
+        }
     }
 
     /** The clips after the first one, and the sound beside a film, are read when the output is there already. */

@@ -148,8 +148,9 @@ public actual object Remuxer {
             require(inputs.all { it.subtitleCodec == null }) { "A join copies its subtitles, so subtitleCodec has to be null" }
         },
     ) { ends, sources, end, interrupt, publish ->
-        // Before the choice of the streams, which asks what each of them is.
-        if (inputs[0].startMicros > 0) sources[0].seekToCut(inputs[0].startMicros, ends[0].name, sources[0].streams) else sources[0].learnLateSound(sources[0].streams)
+        // Before the choice of the streams, which compares what each of them is. A clip is read from its own start later.
+        sources.forEach { it.learnLateSound(it.streams) }
+        if (inputs[0].startMicros > 0) sources[0].seekToCut(inputs[0].startMicros, ends[0].name, sources[0].streams)
         val streams = JoinedStreams.of(sources, ends.map { it.name }, inputs, end)
         for (number in 1 until sources.size) sources[number].requireContentAt(inputs[number].startMicros, "input $number", streams.clips[number])
         joinClips(inputs, sources, streams.clips, end, interrupt, options.metadata, publish)
@@ -252,7 +253,7 @@ public actual object Remuxer {
         publish: ((RemuxProgress) -> Unit)?,
     ): List<LeftOutStream> {
         input.open().use { source ->
-            val choice = RemuxChoice.of(source, input.name, streamIndices, isCut = startMicros > 0)
+            val choice = RemuxChoice.of(source, input.name, streamIndices, replacesTimecode = startMicros > 0 || metadata.timecodeText != null)
             // Before the choice of the streams, which asks what each of them is.
             val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, choice.wanted)
             if (startMicros <= 0) source.learnLateSound(choice.wanted)
@@ -261,7 +262,7 @@ public actual object Remuxer {
 
             output.open(input.interrupt).useForRun { sink ->
                 sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
-                if (startMicros > 0) sink.moveTimecode(source, metadata)
+                sink.carryTimecode(source, startsInside = startMicros > 0, metadata)
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }

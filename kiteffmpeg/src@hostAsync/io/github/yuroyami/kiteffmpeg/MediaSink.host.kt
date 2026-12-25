@@ -305,7 +305,7 @@ public actual class MediaSink internal constructor(
             throw failure
         }
         val lane = origin.addLane(awaited = true, if (waitsForPictures) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS)
-        if (picture == null) picture = stream to lane
+        noteTimecode(stream, lane, timecodeSources.keys.firstOrNull(), source, 0L, settings.frameRate)
         VideoEncoder(EncoderCore(this, opened.context, stream, lane, isAudio = false, opened.name, opened.frames, pass)).also {
             encoders += SinkEncoder(it::finishAtClose, it::free)
         }
@@ -377,9 +377,13 @@ public actual class MediaSink internal constructor(
                     check0(output.describe(stream.copy(codecExtradata = sharedHeaders(stream.codec, stream.codecExtradata))), "stream description")
                 }
                 // Subtitle and data streams are sparse, so the origin does not wait for them.
-                val lane = origin.addLane(awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video)
-                if (picture == null && stream.type == MediaType.Video && !stream.disposition.attachedPicture) picture = output to lane
-                copyOf(source, stream, from, output, lane, placedMicros(source) + atMicros, joined, before = null)
+                val lane = origin.addLane(
+                    awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
+                    if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
+                )
+                val placed = placedMicros(source) + atMicros
+                noteTimecode(output, lane, source, stream, placed, rate = null)
+                copyOf(source, stream, from, output, lane, placed, joined, before = null)
             }
         }
     }
@@ -659,37 +663,67 @@ public actual class MediaSink internal constructor(
         // av_dict_set mutates the format context.
         checkUsable()
         val tags = metadata.ffmpegTagPairs().orEmpty()
+        if (metadata.timecodeText != null) fileStatesTimecode = true
         for (index in tags.indices step 2) {
             check0(muxer.setMetadata(tags[index], tags[index + 1]), "av_dict_set (metadata '${tags[index]}')")
         }
     }
 
-    /** The first stream of moving pictures, with its lane. */
-    private var picture: Pair<MuxerStream, Int>? = null
+    /**
+     * What a stream of moving pictures says of its timecode: [start] is the one of its source's first picture, which has
+     * the time [startMicros] on the sink's clock, or null when the output has all of the source.
+     */
+    private class PictureTimecode(val stream: MuxerStream, val lane: Int, val start: Timecode?, val startMicros: Long?, val rate: Rational?)
 
-    /** The timecode of a source whose cut this sink writes, and when that names a picture, in microseconds of the sink's clock. */
-    private var movedTimecode: Pair<Timecode, Long>? = null
+    private val timecodes = ArrayList<PictureTimecode>()
+
+    /** The sources whose timecodes travel, and whether the output starts inside each. */
+    private val timecodeSources = LinkedHashMap<MediaSource, Boolean>()
     private var namedTimecode: String? = null
 
+    /** Whether the tags of the file itself state a timecode. A MOV then gives it to all of its pictures. */
+    private var fileStatesTimecode = false
+
     /**
-     * Says that the output starts inside [source], [placedMicros] ahead of its clock, so the timecode that travels with the
-     * tags has to name the first picture of the cut (#567). One that the caller [added] wins, over the tag of the stream too.
+     * Has the pictures of [source] state the timecode of the first one that the output shows (#567). It is another one
+     * than in the source when the output [startsInside] it. One that the caller [added] wins, and an empty one removes it.
+     * Call it before the streams are added.
      */
-    internal fun moveTimecode(source: MediaSource, added: Map<String, String>, placedMicros: Long = 0L): Unit = synchronized(muxLock) {
+    internal fun carryTimecode(source: MediaSource, startsInside: Boolean, added: Map<String, String>): Unit = synchronized(muxLock) {
         namedTimecode = added.timecodeText
-        val start = source.startTimecode ?: return@synchronized
-        movedTimecode = start to checkNotNull(source.primaryVideo).startTimeMicros + placedMicros
+        timecodeSources[source] = startsInside
     }
 
-    private fun writeMovedTimecode() {
-        val (start, micros) = movedTimecode ?: return
-        val (stream, lane) = picture ?: return
-        namedTimecode?.let { return check0(stream.setTag("timecode", it), "the timecode of the cut") }
-        val shown = origin.shownFrom(lane) ?: if (origin.isSettled) origin.micros else return
-        // The clock of a container rounds the time of a picture, by half a millisecond at most.
-        val text = start.afterMicros(shown - micros + 1_000L).toString()
-        check0(muxer.setMetadata("timecode", text), "the timecode of the cut")
-        check0(stream.setTag("timecode", text), "the timecode of the cut")
+    /** Whether the timecode of [stream] waits for the time of its first picture. */
+    private fun movesTimecode(source: MediaSource?, stream: StreamInfo?): Boolean =
+        source != null && stream?.isMoving == true && namedTimecode == null && timecodeSources[source] == true && source.timecodeOf(stream) != null
+
+    /** Notes [output] of [stream], whose times [source] counts [placedMicros] behind the sink. [rate] is the one that it is encoded at. */
+    private fun noteTimecode(output: MuxerStream, lane: Int, source: MediaSource?, stream: StreamInfo?, placedMicros: Long, rate: Rational?) {
+        if (source == null || stream?.isMoving != true) return
+        val startsInside = timecodeSources[source] ?: return
+        // A copy of the whole stream has its tags already.
+        if (!startsInside && rate == null && namedTimecode == null) return
+        timecodes += PictureTimecode(output, lane, source.timecodeOf(stream), if (startsInside) stream.startTimeMicros + placedMicros else null, rate)
+    }
+
+    private val StreamInfo.isMoving: Boolean get() = type == MediaType.Video && !disposition.attachedPicture
+
+    private fun writeTimecodes() {
+        namedTimecode?.let { named -> return timecodes.forEach { check0(it.stream.setTag("timecode", named), "the timecode") } }
+        var ofFile: String? = null
+        for (picture in timecodes) {
+            var timecode = picture.start ?: continue
+            if (picture.startMicros != null) {
+                val shown = origin.shownFrom(picture.lane) ?: if (origin.isSettled) origin.micros else continue
+                // The clock of a container rounds the time of a picture, by half a millisecond at most.
+                timecode = timecode.afterMicros(shown - picture.startMicros + 1_000L)
+            }
+            val text = (picture.rate?.let(timecode::at) ?: timecode).toString()
+            check0(picture.stream.setTag("timecode", text), "the timecode")
+            if (ofFile == null) ofFile = text
+        }
+        if (fileStatesTimecode && ofFile != null) check0(muxer.setMetadata("timecode", ofFile), "the timecode")
     }
 
     /** The packet of an attached picture, which is written as soon as the header is. */
@@ -779,7 +813,7 @@ public actual class MediaSink internal constructor(
         // behavior in FFmpeg). Only a successful write_header reaches Written.
         headerState = HeaderState.Failed
         requireTrackIds()
-        writeMovedTimecode()
+        writeTimecodes()
         sourceChapters?.let { pending ->
             sourceChapters = null
             addChapters(pending.placedAt(origin.micros))

@@ -453,6 +453,11 @@ public actual class MediaSource internal constructor(
         val rc = seekResult(micros)
         if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
         if (rc < 0) throw demuxFailure(rc)
+        // The seek read packets, which can tell what a stream is that said nothing at the open (#590).
+        synchronized(stateLock) {
+            check(formatToken != 0L) { "MediaSource is closed" }
+            table.settleRead()
+        }
         return true
     }
 

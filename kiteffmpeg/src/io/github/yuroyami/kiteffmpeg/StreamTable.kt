@@ -85,6 +85,14 @@ internal class StreamTable(
         return (known.size until count).toList()
     }
 
+    /** Reads the entries again that were read before their first packet, after a seek that read some of them. */
+    fun settleRead() {
+        for (index in unsettled.toList()) {
+            settle(index)
+            if (!streams[index].readBeforeItsPackets()) unsettled -= index
+        }
+    }
+
     private fun settle(index: Int) {
         val list = streams
         val old = list.getOrNull(index) ?: return

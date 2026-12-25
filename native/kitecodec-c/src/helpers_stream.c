@@ -41,9 +41,17 @@ KC_API void ffkmp_stream_time_base(AVStream *s, int *n, int *d) {
     if (!s || !n || !d) { if (n) *n = 0; if (d) *d = 1; return; }
     *n = s->time_base.num; *d = s->time_base.den ? s->time_base.den : 1;
 }
+/* The average rate of the pictures. FFmpeg's reader of raw DV states the clock of the file there, 60000 pictures a
+   second, and only r_frame_rate is right (#567). */
+static AVRational kc_average_rate(const AVStream *s) {
+    AVRational average = s->avg_frame_rate, real = s->r_frame_rate;
+    int is_clock = average.den > 0 && average.num / average.den > 1000;
+    return is_clock && real.num > 0 && real.den > 0 && real.num / real.den <= 1000 ? real : average;
+}
 KC_API void ffkmp_stream_avg_frame_rate(AVStream *s, int *n, int *d) {
     if (!s || !n || !d) { if (n) *n = 0; if (d) *d = 1; return; }
-    *n = s->avg_frame_rate.num; *d = s->avg_frame_rate.den ? s->avg_frame_rate.den : 1;
+    AVRational rate = kc_average_rate(s);
+    *n = rate.num; *d = rate.den ? rate.den : 1;
 }
 KC_API void ffkmp_stream_guess_frame_rate(AVStream *s, int *n, int *d) {
     if (!n || !d) return;
@@ -84,7 +92,7 @@ KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     if (rc < 0) return rc;
     dst->disposition = src->disposition;
     dst->sample_aspect_ratio = src->sample_aspect_ratio;
-    dst->avg_frame_rate = src->avg_frame_rate;
+    dst->avg_frame_rate = kc_average_rate(src);
     dst->r_frame_rate = src->r_frame_rate;
     return 0;
 }
