@@ -45,9 +45,14 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
 
 /** Filters that make another rate of the one that comes in, or can. */
 private val RELATIVE = setOf(
-    "yadif", "bwdif", "w3fdif", "estdif", "separatefields", "tile", "framestep", "decimate", "telecine", "detelecine", "pullup", "tinterlace",
+    "separatefields", "tile", "framestep", "decimate", "telecine", "detelecine", "pullup", "tinterlace",
     "weave", "doubleweave",
 )
+
+/** The filters that make a film of whole pictures out of fields, and whether each gives a picture for every field unless told otherwise. */
+private val DEINTERLACERS = mapOf("yadif" to false, "bwdif" to true, "w3fdif" to true, "estdif" to true)
+private val PICTURE_PER_FIELD = setOf("1", "3", "send_field", "send_field_nospatial", "field")
+
 /** Filters that wait for several pictures at one time, whose end FFmpeg 9.1 counts on the wrong clock. */
 private val SEVERAL_AT_ONCE = Regex("(?:^|[,;\\]])\\s*(overlay|hstack|vstack|xstack|blend|paletteuse|alphamerge|lut2|maskedmerge|haldclut)\\b")
 
@@ -110,6 +115,11 @@ internal fun rateChangeOf(graph: String): RateChange {
             "zoompan" -> value("fps") ?: if (filter.options.size > 5) null else "25"
             in SOURCES -> value("rate") ?: value("r") ?: "25"
             in RELATIVE -> null
+            in DEINTERLACERS -> {
+                // The mode stands first, but behind the coefficients of w3fdif.
+                val mode = value("mode") ?: filter.options.getOrNull(if (filter.name == "w3fdif") 1 else 0)?.trim()?.takeIf { it.isNotEmpty() && '=' !in it }
+                if (if (mode == null) DEINTERLACERS.getValue(filter.name) else mode in PICTURE_PER_FIELD) null else continue
+            }
             else -> continue
         }
         rate = stated?.let { rateOf(filter.name, it) }
@@ -135,17 +145,16 @@ internal fun filtersOf(graph: String): List<FilterCall> = buildList {
     end()
 }
 
-/** Hands out [graph] in pieces: a label with its brackets, or one character. */
+/** Hands out [graph] in pieces: a label with its brackets, a quoted stretch, or one character. */
 private inline fun eachPiece(graph: String, give: (piece: String, isLabel: Boolean) -> Unit) {
     var at = 0
-    var isQuoted = false
     while (at < graph.length) {
         val char = graph[at]
         when {
-            isQuoted || char == '\'' -> {
-                if (char == '\'') isQuoted = !isQuoted
-                give(char.toString(), false)
-                at++
+            char == '\'' -> {
+                val end = graph.indexOf('\'', at + 1).let { if (it < 0) graph.length else it + 1 }
+                give(graph.substring(at, end), false)
+                at = end
             }
             char == '\\' && at + 1 < graph.length -> {
                 give(graph.substring(at, at + 2), false)

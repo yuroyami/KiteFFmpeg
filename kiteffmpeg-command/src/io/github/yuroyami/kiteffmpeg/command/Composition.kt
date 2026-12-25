@@ -337,21 +337,76 @@ internal class Composition(
     private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<ReceiveChannel<Frame>>, take: suspend (Frame) -> Unit) {
         val last = LongArray(pads.size) { Long.MIN_VALUE }
         val isOpen = BooleanArray(pads.size) { true }
+        val held = pads.mapIndexed { index, pad -> if (pad.stream.type == MediaType.Video && pad.input.startMicros > 0) ShownAtCut(pad, sources[index].startTimeMicros) else null }.toMutableList()
         var at = 0
-        while (isOpen.any { it } && !graph.hasEnded) {
-            val frame = next(inputs[at])
-            val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
-            val result = if (frame == null || micros!! >= pads[at].input.endMicros) {
-                frame?.close()
-                inputs[at].cancel()
-                isOpen[at] = false
-                graph.feed(at, null, take)
-            } else {
-                last[at] = micros
-                graph.feed(at, frame, take)
+        try {
+            while (isOpen.any { it } && !graph.hasEnded) {
+                val frame = next(inputs[at])
+                val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
+                val shown = held[at]
+                if (frame != null && shown != null && micros!! < pads[at].input.startMicros) {
+                    shown.keep(frame)
+                    last[at] = micros
+                    continue
+                }
+                if (shown != null) {
+                    val before = shown.shownBefore(frame, micros)
+                    shown.close()
+                    held[at] = null
+                    try {
+                        if (before != null) graph.feed(at, before, take)
+                    } catch (failure: Throwable) {
+                        frame?.close()
+                        throw failure
+                    }
+                }
+                val result = if (frame == null || micros!! >= pads[at].input.endMicros) {
+                    frame?.close()
+                    inputs[at].cancel()
+                    isOpen[at] = false
+                    graph.feed(at, null, take)
+                } else {
+                    last[at] = micros
+                    graph.feed(at, frame, take)
+                }
+                val wanted = (result as? FeedResult.NeedsInput)?.index?.takeIf { isOpen[it] }
+                at = wanted ?: isOpen.indices.filter { isOpen[it] }.minByOrNull { last[it] } ?: break
             }
-            val wanted = (result as? FeedResult.NeedsInput)?.index?.takeIf { isOpen[it] }
-            at = wanted ?: isOpen.indices.filter { isOpen[it] }.minByOrNull { last[it] } ?: break
+        } finally {
+            held.forEach { it?.close() }
+        }
+    }
+
+    /**
+     * The picture of [pad] that is on screen where its cut starts. In a screen recording it can begin seconds before the cut. The graph
+     * moves a picture from before the cut to its start, so it gets this one only, and only when the next one comes a whole
+     * picture later or more. A smaller gap is there in every film that is cut between two pictures.
+     */
+    private class ShownAtCut(private val pad: Pad, private val originMicros: Long) : AutoCloseable {
+        private var kept: Frame? = null
+
+        fun keep(frame: Frame) {
+            kept?.close()
+            kept = frame
+        }
+
+        /** The kept picture where it lasts into the cut. [next] is the one behind it, at [micros], or null at the end of the input. */
+        fun shownBefore(next: Frame?, micros: Long?): Frame? {
+            val frame = kept ?: return null
+            val start = pad.input.startMicros
+            val rate = pad.stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
+            val lasts = if (next != null) micros!! - start >= 1_000_000L * rate.den / rate.num else {
+                val info = frame.info
+                info.micros() - originMicros + info.duration * info.timeBase.num * 1_000_000 / info.timeBase.den > start
+            }
+            if (!lasts) return null
+            kept = null
+            return frame
+        }
+
+        override fun close() {
+            kept?.close()
+            kept = null
         }
     }
 
@@ -378,7 +433,10 @@ internal class Composition(
                 "end=${seconds(at + pad.input.endMicros - pad.input.startMicros)}".takeIf { pad.input.endMicros != Long.MAX_VALUE },
             )
             val steps = listOfNotNull(
-                "${letter}setpts=round(PTS+(${seconds(at - from)})/TB)",
+                "round(PTS+(${seconds(at - from)})/TB)".let { moved ->
+                    // The picture that is on screen at a cut can begin before it.
+                    if (isSound || pad.input.startMicros == 0L) "${letter}setpts=$moved" else "setpts='max($moved,round(${seconds(at)}/TB))'"
+                },
                 "${letter}trim=${window.joinToString(":")}".takeIf { window.isNotEmpty() },
                 turnOf(pad.stream).takeIf { !isSound && pad.input.isTurned },
             )

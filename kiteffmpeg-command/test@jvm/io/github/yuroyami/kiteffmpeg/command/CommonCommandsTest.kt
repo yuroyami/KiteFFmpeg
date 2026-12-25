@@ -69,7 +69,10 @@ internal object CommandFiles {
         ffmpeg("-f lavfi -i testsrc=d=3:s=320x240:r=50 -f lavfi -i sine=440:d=3:r=44100 -c:v mpeg4 -bf 2 -g 25 -pix_fmt yuv420p -c:a aac".words() + fast)
         val stills = file("still%02d.png")
         ffmpeg("-f lavfi -i nullsrc=d=1:s=64x48:r=25,geq=lum=16+8*N:cb=100:cr=150,format=rgb24".words() + stills)
-        mapOf("fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        // A recording of a screen on which nothing moves for a while.
+        val still = file("still.mkv")
+        ffmpeg("-f lavfi -i testsrc=d=4:s=320x240:r=25 -f lavfi -i sine=440:d=4:r=44100 -vf select='lt(t,1.2)+gte(t,2.8)' -fps_mode vfr -c:v mpeg4 -g 12 -pix_fmt yuv420p -c:a aac".words() + still)
+        mapOf("still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -331,6 +334,35 @@ class CommonCommandsTest {
         }
     }
 
+    /** What stands on the screen at a cut can have begun long before it. */
+    @Test
+    fun aCutWhereNothingMovesShowsWhatIsOnTheScreen() {
+        for (filter in listOf("-filter_complex [0:v]hflip[v] -map [v] -map 0:a", "-i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a", "-vf yadif=1")) {
+            for ((cut, length) in listOf("-ss 1.5 -t 1" to null, "-ss 1.5" to 2.5)) {
+                val output = path("mp4")
+                runBlocking {
+                    FFmpegCommand.parse(CommandFiles.words("$cut -i {still} $filter -c:v mpeg4 -c:a aac -r 25", "") + output).run()
+                    MediaSource.open(output).use { source ->
+                        val times = source.decodedFrames(source.primaryVideo!!).toList().map { frame -> frame.use { source.positionMicros(it)!! } }
+                        assertEquals(0L, times.first(), "$cut $filter")
+                        // The first cut ends before the next picture comes, and ffmpeg also writes the one that there is.
+                        if (length != null) assertTrue(times.size / 25.0 in length - 0.09..length + 0.05, "$cut $filter: ${times.size}")
+                    }
+                }
+            }
+        }
+    }
+
+    /** A filter that gives a picture for a picture leaves a film to the plain way, which also converts its subtitles. */
+    @Test
+    fun aDeinterlacerThatKeepsTheRateChangesNothingElse() {
+        assertEquals(true, rateChangeOf("yadif=1").isRelative)
+        assertEquals(true, rateChangeOf("bwdif").isRelative)
+        assertEquals(true, rateChangeOf("w3fdif=complex:field").isRelative)
+        for (graph in listOf("yadif", "yadif=0:1", "bwdif=0", "bwdif=mode=send_frame", "estdif=frame")) assertEquals(false, rateChangeOf(graph).isRelative, graph)
+        check("-i {many} -vf yadif -c:v mpeg4 -c:a aac -c:s mov_text {out}.mp4")
+    }
+
     /** The name that a filter gets and the spaces around it change nothing. */
     @Test
     fun aRateIsReadInEverySpelling() {
@@ -350,6 +382,8 @@ class CommonCommandsTest {
             "-i {film} -filter_complex [0:v]zoompan=z=1.2:d=1:s=320x240:fps=25[v] -map [v] -c:v mpeg4 {out}.mp4",
             "-i {late} -filter_complex [0:v]zoompan=z=1.2:d=1:s=320x240:fps=25[v] -map [v] -c:v mpeg4 {out}.mp4",
             "-i {logo} -filter_complex [0:v]zoompan=d=100:s=320x240:fps=50[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {logo} -vf zoompan=z='min(zoom+0.0015,1.5)':d=60:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=320x240:fps=30 -c:v mpeg4 {out}.mp4",
+            "-i {film} -filter_complex [0:v]hue=h='st(0,t);ld(0)*20'[v] -map [v] -c:v mpeg4 {out}.mp4",
             "-i {film} -filter_complex [0:v]loop=2:25[v] -map [v] -c:v mpeg4 {out}.mp4",
             "-i {film} -filter_complex [0:v]trim=0:1,loop=2:25[v] -map [v] -c:v mpeg4 {out}.mp4",
             "-i {logo} -filter_complex [0:v]loop=49:size=1[v] -map [v] -c:v mpeg4 {out}.mp4",

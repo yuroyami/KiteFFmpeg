@@ -133,7 +133,7 @@ private class KotlinText {
         val open = name("MediaSource") + ".probeIn { " + call("MediaSource.probe", null to string(input.line.address), null to demuxText(input.line), "interrupt" to "it") + " }"
         name("probeIn")
         val picks = input.picks!!
-        if (demuxText(input.line) != null) name("probe")
+        name("probe")
         val streams = if (inputs.size == 1) "streams" else "streams${at + 1}"
         "val $streams = $open.streams\nval ${streamsName(at, inputs.size)} = buildList {\n" + picks.joinToString("") { "    ${pickText(it, streams)}\n" } + "}.distinct()\n"
     }

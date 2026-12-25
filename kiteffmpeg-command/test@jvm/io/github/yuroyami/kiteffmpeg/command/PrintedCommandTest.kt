@@ -29,6 +29,8 @@ class PrintedCommandTest {
     @Test
     fun thePrintedCodeIsTheOneThatCompiles() {
         val texts = printed.map { (name, command, _) -> FFmpegCommand.parse(command).toKotlin(name) }
+        // The file below has the imports of all together, so what one text lacks another can bring.
+        for (text in texts) assertEquals("MediaSource.probe(" in text, "import io.github.yuroyami.kiteffmpeg.probe\n" in text, text)
         val imports = texts.flatMap { it.lines().filter { line -> line.startsWith("import ") } }.toSortedSet()
         val whole = "// Written by PrintedCommandTest. Do not edit.\npackage io.github.yuroyami.kiteffmpeg.command\n\n" + imports.joinToString("\n") + "\n\n" +
             texts.joinToString("\n") { it.substring(it.indexOf("suspend fun")) }
