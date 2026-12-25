@@ -58,6 +58,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   not up to a second and a half earlier. The cover of a song stays in it.
 - On the web, a short tag that is not UTF-8 is read as on every other target, with U+FFFD in place of what is damaged. It gave wrong letters.
 - A seek to the start of an MP4 keeps the first packet of AAC, which only primes the decoder. Without it the sound faded in (#572).
+- A cut of HLS sound in MPEG-TS works, which failed for want of times, and starts on time. So does a cut of FLAC or Speex in
+  Ogg, and each clip of a join of sound.
+- A cut of an input that cannot seek is read from its first byte. It once lost seconds of its start, or failed.
+- A `BitstreamFilter` that can read no packet of a stream fails the remux, and `RemuxProgress.corruptDataSkipped` counts the
+  packets that were left out.
 - A copy into FLV of a sound that FLV has no form for, such as PCM with six channels, and of Opus or FLAC without a codec header, is refused. FFmpeg ended the whole process on it (#589).
 - A sound that begins late in an MPEG-TS or an HLS stream stays in a copy, by a remux or a transcode. The choice of the streams asked before the sound had said its sample rate (#590).
 - AAC from MPEG-TS and AC-3 go into a fragmented MP4, which failed on them (#570).

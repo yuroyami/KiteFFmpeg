@@ -54,8 +54,8 @@ class CutEdgesContractTest {
     /** The decoder is at its full level where the caller asked the sound to start, and the file starts no earlier than that takes. */
     @Test
     fun aCutOfSoundIsHeardFromItsStart() {
-        for ((extension, codec) in listOf("mka" to "libopus", "mka" to "libmp3lame", "mp3" to "libmp3lame", "mka" to "aac", "ogg" to "libvorbis", "ogg" to "libopus")) {
-            val song = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=6", "-c:a", codec, "-b:a", "96k")
+        for ((extension, codec) in listOf("mka" to "libopus", "mka" to "libmp3lame", "mp3" to "libmp3lame", "mka" to "aac", "ogg" to "vorbis", "ogg" to "libopus")) {
+            val song = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=6", "-ac", "2", "-c:a", codec, "-strict", "-2", "-b:a", "96k")
             val runUp = MediaSource.open(song).use { checkNotNull(it.streams[0].audio?.seekPrerollMicros) }
             val output = path(extension)
             runBlocking { Remuxer.remux(song, output, startMicros = 3_000_000L) }

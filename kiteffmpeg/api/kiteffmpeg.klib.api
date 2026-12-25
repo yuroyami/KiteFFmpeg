@@ -3419,7 +3419,10 @@ final class io.github.yuroyami.kiteffmpeg/RemuxOptions { // io.github.yuroyami.k
 
 final class io.github.yuroyami.kiteffmpeg/RemuxProgress { // io.github.yuroyami.kiteffmpeg/RemuxProgress|null[0]
     constructor <init>(kotlin/Long, kotlin/Long, kotlin/Double?) // io.github.yuroyami.kiteffmpeg/RemuxProgress.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Double?){}[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Double?, kotlin/Long = ...) // io.github.yuroyami.kiteffmpeg/RemuxProgress.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Double?;kotlin.Long){}[0]
 
+    final val corruptDataSkipped // io.github.yuroyami.kiteffmpeg/RemuxProgress.corruptDataSkipped|{}corruptDataSkipped[0]
+        final fun <get-corruptDataSkipped>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/RemuxProgress.corruptDataSkipped.<get-corruptDataSkipped>|<get-corruptDataSkipped>(){}[0]
     final val fraction // io.github.yuroyami.kiteffmpeg/RemuxProgress.fraction|{}fraction[0]
         final fun <get-fraction>(): kotlin/Double? // io.github.yuroyami.kiteffmpeg/RemuxProgress.fraction.<get-fraction>|<get-fraction>(){}[0]
     final val outputMicros // io.github.yuroyami.kiteffmpeg/RemuxProgress.outputMicros|{}outputMicros[0]
@@ -3428,6 +3431,7 @@ final class io.github.yuroyami.kiteffmpeg/RemuxProgress { // io.github.yuroyami.
         final fun <get-packetsWritten>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/RemuxProgress.packetsWritten.<get-packetsWritten>|<get-packetsWritten>(){}[0]
 
     final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Double? = ...): io.github.yuroyami.kiteffmpeg/RemuxProgress // io.github.yuroyami.kiteffmpeg/RemuxProgress.copy|copy(kotlin.Long;kotlin.Long;kotlin.Double?){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Double? = ..., kotlin/Long = ...): io.github.yuroyami.kiteffmpeg/RemuxProgress // io.github.yuroyami.kiteffmpeg/RemuxProgress.copy|copy(kotlin.Long;kotlin.Long;kotlin.Double?;kotlin.Long){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/RemuxProgress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/RemuxProgress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/RemuxProgress.toString|toString(){}[0]

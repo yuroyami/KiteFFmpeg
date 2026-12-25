@@ -13,19 +13,33 @@ internal class AheadPacket(val packet: PacketHandle, val stream: StreamInfo, val
  * The packets of the streams [selected] of one source, read by a coroutine of its own that stays one packet
  * ahead. A run over several inputs takes from each of them in turn (#529). A failed read comes out of [next].
  */
-internal class PacketsAhead(scope: CoroutineScope, source: MediaSource, selected: List<StreamInfo>) {
+internal class PacketsAhead(scope: CoroutineScope, source: MediaSource, selected: List<StreamInfo>, startsInside: Boolean) {
     private val packets = Channel<AheadPacket>(Channel.RENDEZVOUS) { it.packet.free() }
 
     init {
         val times = CopyTimes(source)
         scope.launch {
             try {
-                source.demux(
-                    decode = emptyList(),
-                    copy = selected,
-                    onFrame = { it.close() },  // unreachable: nothing decodes
-                    onPacket = { packet, stream -> packets.send(AheadPacket(packet.reference(), stream, times.of(packet, stream))) },
-                )
+                val ready = ArrayDeque<AheadPacket>()
+                try {
+                    val hold = { packet: PacketHandle, stream: StreamInfo, time: CopyTime -> ready.addLast(AheadPacket(packet.reference(), stream, time)) }
+                    SoundWithoutTimes(times).use { sound ->
+                        source.demux(
+                            decode = emptyList(),
+                            copy = selected,
+                            onFrame = { it.close() },  // unreachable: nothing decodes
+                            onPacket = { packet, stream ->
+                                val time = times.of(packet, stream)
+                                if (startsInside) sound.accept(packet, stream, time, hold) else hold(packet, stream, time)
+                                while (ready.isNotEmpty()) packets.send(ready.removeFirst())
+                            },
+                        )
+                        sound.finish(hold)
+                        while (ready.isNotEmpty()) packets.send(ready.removeFirst())
+                    }
+                } finally {
+                    ready.forEach { it.packet.free() }
+                }
                 packets.close()
             } catch (failure: Throwable) {
                 packets.close(failure)

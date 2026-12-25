@@ -16,11 +16,13 @@ internal interface PacketFilter : AutoCloseable {
 internal class PacketFilters private constructor(
     private val asked: List<BitstreamFilter>,
     private val filters: List<PacketFilter>,
-    private val streamTimeBase: Rational,
+    private val stream: StreamInfo,
     /** Hears of each packet that a filter could not read, and throws when the caller wants no damage. */
     private val onDamage: () -> Unit,
 ) : AutoCloseable {
     private var hasEnded = false
+    private var hadDamage = false
+    private var hasDelivered = false
 
     /** Describes [output] as what comes out. */
     fun describe(output: MuxerStream): Int = output.takeParameters(filters.last())
@@ -33,17 +35,22 @@ internal class PacketFilters private constructor(
         if (hasEnded) return
         hasEnded = true
         filters.indices.forEach { pass(it, null, deliver) }
+        if (hadDamage && !hasDelivered) {
+            val names = asked.joinToString { it.name }
+            throw FFmpegException(FFmpegError.InvalidData(FFmpegError.AVERROR_INVALIDDATA, "Nothing of stream ${stream.index} (${stream.codec.name}) is left, because $names could not read its packets"))
+        }
     }
 
     private fun pass(at: Int, packet: PacketHandle?, deliver: (PacketHandle) -> Unit) {
         val filter = filters[at]
         check0(filter.send(packet), "the bitstream filter ${asked[at].name}")
         withPacket { filtered ->
-            var hadDamage = false
+            var isDamaged = false
             while (true) {
                 val code = filter.receive(filtered)
-                if (code == FFmpegError.AVERROR_INVALIDDATA && !hadDamage) {
+                if (code == FFmpegError.AVERROR_INVALIDDATA && !isDamaged) {
                     // As FFmpeg's command line does it: a packet that the filter cannot read is left out.
+                    isDamaged = true
                     hadDamage = true
                     onDamage()
                     continue
@@ -53,7 +60,8 @@ internal class PacketFilters private constructor(
                 if (at + 1 < filters.size) {
                     pass(at + 1, filtered, deliver)
                 } else {
-                    if (filter.timeBase != streamTimeBase) filtered.rescale(filter.timeBase, streamTimeBase)
+                    if (filter.timeBase != stream.timeBase) filtered.rescale(filter.timeBase, stream.timeBase)
+                    hasDelivered = true
                     deliver(filtered)
                 }
                 filtered.clear()
@@ -81,7 +89,7 @@ internal class PacketFilters private constructor(
                         throw FFmpegException(error, failure.cause).also { it.attachLogged(failure.logged) }
                     }
                 }
-                return PacketFilters(asked, opened, stream.timeBase, onDamage)
+                return PacketFilters(asked, opened, stream, onDamage)
             } catch (failure: Throwable) {
                 opened.forEach(PacketFilter::close)
                 throw failure

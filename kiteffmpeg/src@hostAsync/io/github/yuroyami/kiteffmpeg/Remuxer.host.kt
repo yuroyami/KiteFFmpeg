@@ -269,7 +269,7 @@ public actual object Remuxer {
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
                 if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)
                 if (startMicros > 0 || endMicros != Long.MAX_VALUE) copies.values.forEach(CopyStream::holdsAPart)
-                val report = RemuxReport()
+                val report = RemuxReport(listOf(source))
                 val times = CopyTimes(source)
                 lateinit var copy: InputCopy
                 copy = InputCopy(
@@ -279,12 +279,18 @@ public actual object Remuxer {
                     afterWrite = reporting(report, publish) { copy.fraction },
                 )
                 copy.use {
-                    source.demux(
-                        decode = emptyList(),
-                        copy = selected,
-                        onFrame = { it.close() },  // unreachable: nothing decodes
-                        onPacket = { packet, info -> copy.accept(packet, info, times.of(packet, info)) },
-                    )
+                    SoundWithoutTimes(times).use { sound ->
+                        source.demux(
+                            decode = emptyList(),
+                            copy = selected,
+                            onFrame = { it.close() },  // unreachable: nothing decodes
+                            onPacket = { packet, info ->
+                                val time = times.of(packet, info)
+                                if (startMicros > 0) sound.accept(packet, info, time, copy::accept) else copy.accept(packet, info, time)
+                            },
+                        )
+                        sound.finish(copy::accept)
+                    }
                     copy.finish()
                 }
                 // The packets a short source still holds go out here.

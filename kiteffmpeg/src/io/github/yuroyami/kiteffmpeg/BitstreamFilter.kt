@@ -4,7 +4,8 @@ package io.github.yuroyami.kiteffmpeg
  * A filter of FFmpeg that changes compressed packets without decoding them, for [RemuxInput.bitstreamFilters] and
  * [MediaSink.addCopyStream]. It corrects a wrong colour tag or takes something out of a stream in the time of a copy.
  * A packet that is too damaged for a filter to read is left out and counted in [MediaSource.corruptDataSkipped], and with
- * [CorruptData.Fail] it ends the copy.
+ * [CorruptData.Fail] it ends the copy. A remux says the number in [RemuxProgress.corruptDataSkipped]. A stream of which
+ * nothing is left fails with [FFmpegError.InvalidData].
  * FFmpeg puts in the filters that a container needs by itself, so name only what you want to change.
  * [FFmpeg.components] of [FFmpegComponent.BitstreamFilters] lists the ones of this build, and
  * [FFmpeg.componentOptions] what each of them takes.

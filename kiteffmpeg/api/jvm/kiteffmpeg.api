@@ -2604,10 +2604,15 @@ public final class io/github/yuroyami/kiteffmpeg/RemuxOptions {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/RemuxProgress {
-	public fun <init> (JJLjava/lang/Double;)V
-	public final fun copy (JJLjava/lang/Double;)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
+	public synthetic fun <init> (JJLjava/lang/Double;)V
+	public fun <init> (JJLjava/lang/Double;J)V
+	public synthetic fun <init> (JJLjava/lang/Double;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (JJLjava/lang/Double;)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
+	public final fun copy (JJLjava/lang/Double;J)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/RemuxProgress;JJLjava/lang/Double;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/RemuxProgress;JJLjava/lang/Double;JILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/RemuxProgress;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCorruptDataSkipped ()J
 	public final fun getFraction ()Ljava/lang/Double;
 	public final fun getOutputMicros ()J
 	public final fun getPacketsWritten ()J

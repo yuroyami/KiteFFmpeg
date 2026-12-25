@@ -16,26 +16,43 @@ public class RemuxProgress(
      * of the input.
      */
     public val fraction: Double?,
+    /**
+     * How many damaged packets of the input were left out so far, such as those that a [BitstreamFilter] could not read.
+     * The last report always arrives, so it holds the number of the whole run.
+     */
+    public val corruptDataSkipped: Long = 0L,
 ) {
+    @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(packetsWritten: Long, outputMicros: Long, fraction: Double?) : this(packetsWritten, outputMicros, fraction, 0L)
+
     override fun equals(other: Any?): Boolean =
         this === other || (
             other is RemuxProgress &&
                 packetsWritten == other.packetsWritten &&
                 outputMicros == other.outputMicros &&
-                fraction == other.fraction
+                fraction == other.fraction &&
+                corruptDataSkipped == other.corruptDataSkipped
         )
 
-    override fun hashCode(): Int = 31 * (31 * packetsWritten.hashCode() + outputMicros.hashCode()) + fraction.hashCode()
+    override fun hashCode(): Int = 31 * (31 * (31 * packetsWritten.hashCode() + outputMicros.hashCode()) + fraction.hashCode()) + corruptDataSkipped.hashCode()
 
     override fun toString(): String =
-        "RemuxProgress(packetsWritten=$packetsWritten, outputMicros=$outputMicros, fraction=$fraction)"
+        "RemuxProgress(packetsWritten=$packetsWritten, outputMicros=$outputMicros, fraction=$fraction, corruptDataSkipped=$corruptDataSkipped)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         packetsWritten: Long = this.packetsWritten,
         outputMicros: Long = this.outputMicros,
         fraction: Double? = this.fraction,
-    ): RemuxProgress = RemuxProgress(packetsWritten, outputMicros, fraction)
+        corruptDataSkipped: Long = this.corruptDataSkipped,
+    ): RemuxProgress = RemuxProgress(packetsWritten, outputMicros, fraction, corruptDataSkipped)
+
+    @Deprecated("Kept for callers compiled before corruptDataSkipped existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        packetsWritten: Long = this.packetsWritten,
+        outputMicros: Long = this.outputMicros,
+        fraction: Double? = this.fraction,
+    ): RemuxProgress = RemuxProgress(packetsWritten, outputMicros, fraction, corruptDataSkipped)
 }
 
 /**

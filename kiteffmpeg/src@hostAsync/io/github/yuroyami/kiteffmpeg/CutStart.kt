@@ -74,13 +74,34 @@ internal fun List<StreamInfo>.soundStartsAt(startMicros: Long, isAlone: Boolean)
 }
 
 /**
+ * How much earlier a seek for sound aims. HLS lands on the first packet behind the time that says when it shows, and in
+ * MPEG-TS that can be most of a second late.
+ */
+private const val LATE_LANDING_MICROS = 1_000_000L
+
+/**
+ * Whether the times behind a seek are wrong. For FLAC and Speex in Ogg FFmpeg counts them from where it takes the first
+ * packet to be, which is up to a page of them away, and never looks again.
+ */
+private val MediaSource.countsFromSeek: Boolean
+    get() = "ogg" in formatName && streams.any { it.codec.name == "flac" || it.codec.name == "speex" }
+
+/** Whether this is a file of subtitles. It is in memory since the open, and refuses a seek before its first line. */
+private val MediaSource.isLinesOnly: Boolean get() = streams.all { it.type == MediaType.Subtitle }
+
+/**
  * [seekOrRewindMicros] to the start of a cut of which [copied] are copied. [aimMicros] lies before [startMicros] when
  * the read has to begin earlier. An input that refuses a seek past its end, as HLS does, fails as every other one (#592).
+ *
+ * An input that cannot seek is read from its first byte. FFmpeg answers some seeks there with success, and stands
+ * anywhere afterwards. The same goes for one whose times would be wrong behind a seek.
  */
 internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Boolean = try {
     // Before the seek, which reads the first packets.
     if (copied.copiesPictures) fillTimes()
-    seekOrRewindMicros(aimMicros)
+    // What comes too early is left out, but only where no keyframe comes first.
+    val early = if (copied.isNotEmpty() && copied.leadingPicture == null) LATE_LANDING_MICROS else 0L
+    if (isSeekable && !countsFromSeek && !isLinesOnly) seekOrRewindMicros((aimMicros - early).coerceAtLeast(0L)) else false
 } catch (refusal: FFmpegException) {
     val end = durationMicros
     if (refusal.error is FFmpegError.SeekRefused && end != null && startMicros >= end) throw startsPastEnd(startMicros, inputName, end)

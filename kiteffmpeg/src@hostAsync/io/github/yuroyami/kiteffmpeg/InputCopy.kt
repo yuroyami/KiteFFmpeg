@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 /** What a remux wrote so far: how many packets, and the times that they cover. */
-internal class RemuxReport {
+internal class RemuxReport(private val sources: List<MediaSource>) {
     var packets = 0L
         private set
     private var firstMicros = Long.MAX_VALUE
@@ -16,7 +16,7 @@ internal class RemuxReport {
     }
 
     fun at(fraction: Double?): RemuxProgress =
-        RemuxProgress(packets, if (endMicros == Long.MIN_VALUE) 0L else endMicros - firstMicros, fraction)
+        RemuxProgress(packets, if (endMicros == Long.MIN_VALUE) 0L else endMicros - firstMicros, fraction, sources.sumOf(MediaSource::corruptDataSkipped))
 }
 
 /**
@@ -54,7 +54,10 @@ internal class InputCopy(
         selected.filter { it.type == MediaType.Video && !it.disposition.attachedPicture }.associate { it.index to EvenEnd(it, endMicros, ::put) }
     }
 
-    private val untilReached = reach?.takeIf { landed }?.let { HeldUntilReached(it, ::write) }
+    private val untilReached = reach?.takeIf { landed || picture == null }?.let { HeldUntilReached(it, ::write) }
+
+    /** The streams of which something is in the output. Their clock may start again from there on. */
+    private val begun = HashSet<Int>()
 
     private val leadIn = LeadIn(picture, startMicros) { packet, stream, time ->
         untilReached?.accept(packet, stream, time) ?: write(packet, stream, time)
@@ -67,7 +70,12 @@ internal class InputCopy(
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
-        if (landed) leadIn.accept(packet, stream, time) else fromFirstByte.accept(packet, stream, time)
+        when {
+            landed -> leadIn.accept(packet, stream, time)
+            picture != null -> fromFirstByte.accept(packet, stream, time)
+            // Sound starts anywhere, so what comes before the cut need not wait for it.
+            stream.type == MediaType.Subtitle || !isBeforeStart(packet, stream, time.shows) -> leadIn.accept(packet, stream, time)
+        }
     }
 
     private fun write(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
@@ -88,6 +96,7 @@ internal class InputCopy(
         if (startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
         // Read before the write, which moves the packet to the clock of the output.
         val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
+        if (time.shows != CopyTime.UNKNOWN && stream.type != MediaType.Subtitle) begun += stream.index
         if (outputs.getValue(stream.index)(packet)) {
             report.wrote(if (time.shows == CopyTime.UNKNOWN) CopyTime.UNKNOWN else time.shows + placedMicros, lasts)
             afterWrite()
@@ -96,7 +105,7 @@ internal class InputCopy(
 
     /** Whether [packet] ends before the cut starts. A subtitle that is on the screen by then is shortened to its rest. A cover belongs to the whole content. */
     private fun isBeforeStart(packet: PacketHandle, stream: StreamInfo, shows: Long): Boolean {
-        if (shows == CopyTime.UNKNOWN || shows >= trimsBefore || stream.disposition.attachedPicture) return false
+        if (stream.index in begun || shows == CopyTime.UNKNOWN || shows >= trimsBefore || stream.disposition.attachedPicture) return false
         val before = rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)
         if (packet.duration <= before) return true
         if (stream.type == MediaType.Subtitle && packet.pts != FrameInfo.NOPTS) {

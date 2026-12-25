@@ -23,7 +23,7 @@ internal suspend fun joinClips(
     sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
     sink.carryTimecode(sources[0], startsInside = inputs[0].startMicros > 0, metadata)
     val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
-    val report = RemuxReport()
+    val report = RemuxReport(sources)
     var copies = clips[0].map { sink.addJoinedStream(sources[0], it) }
     for ((number, source) in sources.withIndex()) {
         currentCoroutineContext().ensureActive()
@@ -36,7 +36,7 @@ internal suspend fun joinClips(
         }
         if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
         readingAhead(interrupt) {
-            val clip = ClipPackets(PacketsAhead(this, source, streams), streams, copies, cut.startMicros, followsAnother = number > 0)
+            val clip = ClipPackets(PacketsAhead(this, source, streams, startsInside = cut.startMicros > 0), streams, copies, cut.startMicros, followsAnother = number > 0)
             try {
                 clip.readStart()
                 val placed = if (number == 0) 0L else sink.placeClip(source, streams, copies, clip) + sink.originMicros - sources[0].startTimeMicros
@@ -44,6 +44,7 @@ internal suspend fun joinClips(
                 lateinit var copy: InputCopy
                 copy = InputCopy(
                     source, streams, cut.startMicros, cut.endMicros, outputs, landed = true, report, placed,
+                    trimsBefore = streams.soundStartsAt(cut.startMicros, isAlone = false) ?: Long.MIN_VALUE,
                     reach = CutReach.of(source, streams, cut.startMicros, "input $number"),
                     afterWrite = reporting(report, publish) { joinedFraction(lengths, number, copy.fraction) },
                 )
@@ -82,13 +83,16 @@ private fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
     return if (end == Long.MAX_VALUE) null else (end - cut.startMicros).coerceAtLeast(0L)
 }
 
-/** A clip that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. */
+/**
+ * A film that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. Sound
+ * is read from its first byte then.
+ */
 private fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>) {
-    if (seekToCut(micros, "input $number", streams)) return
+    if (seekToCut(micros, "input $number", streams) || streams.leadingPicture == null) return
     throw FFmpegException(
         FFmpegError.SeekRefused(
             FFmpegError.KC_SEEK_REFUSED,
-            "Input $number has no way to seek by time, as a raw stream has none, so a join cannot start inside it. Remux it into a container first.",
+            "Input $number has no way to seek by time, as a raw stream or a pipe has none, so a join cannot start inside it. Remux it into a container first.",
         ),
     )
 }
@@ -119,7 +123,8 @@ private class ClipPackets(
     private val leading = streams.leadingPicture
     private var pictureCame = false
     private var pictureMicros: Long? = null
-    private var keepsFrom = CopyTime.UNKNOWN
+    /** Before the first picture shows, no sound is kept. A clip without one starts on its time. */
+    private var keepsFrom = if (leading == null && startMicros > 0) startMicros else CopyTime.UNKNOWN
 
     /** Where the clip starts to show, from the start of the content. */
     val shownMicros: Long
@@ -133,6 +138,10 @@ private class ClipPackets(
         if (!followsAnother) return
         while (isWaiting && !limit.isReached) {
             val packet = packets.next() ?: break
+            if (endsBefore(keepsFrom, packet.packet, packet.stream, packet.time)) {
+                packet.packet.free()
+                continue
+            }
             limit.note(packet.packet, packet.time)
             if (leading != null && startMicros > 0 && !pictureCame) {
                 // Sound that is over before the first picture shows is no part of the clip, as [LeadIn] says.

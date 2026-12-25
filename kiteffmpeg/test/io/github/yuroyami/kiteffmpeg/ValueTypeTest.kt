@@ -115,13 +115,13 @@ class ValueTypeTest {
     @Test
     fun remuxProgressIsAValue() {
         val base = RemuxProgress(packetsWritten = 100, outputMicros = 1_200_000, fraction = 0.5)
-        val changed = listOf(base.copy(packetsWritten = 200), base.copy(outputMicros = 0), base.copy(fraction = null))
+        val changed = listOf(base.copy(packetsWritten = 200), base.copy(outputMicros = 0), base.copy(fraction = null), base.copy(corruptDataSkipped = 1))
         for (value in changed) {
             assertNotEquals(base, value, "$value")
             assertEquals(value, value.copy())
             assertEquals(value.hashCode(), value.copy().hashCode())
         }
-        assertEquals("RemuxProgress(packetsWritten=100, outputMicros=1200000, fraction=0.5)", base.toString())
+        assertEquals("RemuxProgress(packetsWritten=100, outputMicros=1200000, fraction=0.5, corruptDataSkipped=0)", base.toString())
     }
 
     @Test

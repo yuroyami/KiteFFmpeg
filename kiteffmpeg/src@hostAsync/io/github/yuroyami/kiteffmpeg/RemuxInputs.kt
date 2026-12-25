@@ -63,7 +63,7 @@ internal suspend fun remuxInputs(
         sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
         sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
         reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata) }
-        val report = RemuxReport()
+        val report = RemuxReport(sources)
         val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
         val copies = ArrayList<InputCopy>()
         // The picture leads, or the first input without one.
@@ -96,7 +96,7 @@ internal suspend fun remuxInputs(
                 )
             }
             readingAhead(interrupt) {
-                copyInTurn(reading.mapIndexed { at, input -> Turn(PacketsAhead(this, input.source, input.streams), copies[at], input.aheadMicros) })
+                copyInTurn(reading.mapIndexed { at, input -> Turn(PacketsAhead(this, input.source, input.streams, startsInside = input.startMicros > 0), copies[at], input.aheadMicros) })
             }
             conversions.forEach { (input, conversion) -> conversion.finish(input.source.contentEndMicros(input.endMicros)) }
         } finally {
