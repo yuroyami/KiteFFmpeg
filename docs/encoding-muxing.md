@@ -567,7 +567,8 @@ frame rate of the video:
 sink.setStartTimecode(Timecode.of(10, 0, 0, 0, Rational.Fps25))
 ```
 
-`Timecode.parse` reads one from text. A copy with `Remuxer` keeps the timecode of its input.
+`Timecode.parse` reads one from text. A copy with `Remuxer` keeps the timecode of its input, and a cut
+states the one of its own first picture.
 
 ## Closing is not optional
 

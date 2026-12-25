@@ -21,6 +21,7 @@ internal suspend fun joinClips(
     publish: ((RemuxProgress) -> Unit)?,
 ): Unit = output.open(interrupt).useForRun { sink ->
     sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
+    if (inputs[0].startMicros > 0) sink.moveTimecode(sources[0], metadata)
     val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
     val report = RemuxReport()
     var copies = clips[0].map { sink.addJoinedStream(sources[0], it) }

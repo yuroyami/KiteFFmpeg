@@ -21,8 +21,9 @@ internal class RemuxChoice(
             indices: List<Int>?,
             subtitleCodec: CodecId? = null,
             characterSet: String? = null,
+            isCut: Boolean = false,
         ): RemuxChoice {
-            val wanted = if (indices == null) everyStream(source) else namedStreams(source, indices, name)
+            val wanted = if (indices == null) everyStream(source).filterNot { isCut && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
             if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $name"))
             return RemuxChoice(source, name, wanted, isStrict = indices != null, subtitleCodec, characterSet)
         }
@@ -37,6 +38,10 @@ internal class RemuxChoice(
 /** True for the text track in which this source repeats its chapters. */
 internal fun MediaSource.repeatsChapters(stream: StreamInfo): Boolean =
     chapters.isNotEmpty() && withStream(stream) { it.isChapterText }
+
+/** True for the data track that states the timecode of the pictures. Its one packet names the first picture of the whole file. */
+internal fun MediaSource.repeatsTimecode(stream: StreamInfo): Boolean =
+    stream.type == MediaType.Data && stream.metadata.timecodeText != null && startTimecode != null
 
 /** One stream of the output: [stream] of input number [input], which is [source]. */
 internal class RemuxTrack(

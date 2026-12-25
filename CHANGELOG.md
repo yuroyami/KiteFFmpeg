@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
-  `StreamInfo.startTimecode` reads the one of a recording and `MediaSink.setStartTimecode` writes it (#567).
+  `MediaSource.startTimecode` reads the one of a recording, a cut states the one of its own first picture, and `MediaSink.setStartTimecode` writes one (#567).
 - `AudioStreamInfo.bitsPerSample` says how many bits a sample of the file holds, and `StreamInfo.codecProfileName` names
   the profile, such as `Main 10` (#579).
 - `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the

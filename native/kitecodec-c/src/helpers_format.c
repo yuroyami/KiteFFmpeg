@@ -1045,8 +1045,10 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         }
         if (looked < 0) { kc_run_free(&run); return looked; }
         if (best >= 0 && below) {
-            const AVPacket *k = run.packets[best];
-            if (k->pts == AV_NOPTS_VALUE || av_compare_ts(k->pts, st->time_base, floor, tb) < 0) {
+            /* MPEG-PS dates only the first picture of a pack, so a keyframe can have no time of its own. */
+            int64_t best_shows;
+            if ((rc = kc_key_shows(ctx, st, &run, best, &best_shows)) < 0) { kc_run_free(&run); return rc; }
+            if (best_shows == AV_NOPTS_VALUE || av_compare_ts(best_shows, st->time_base, floor, tb) < 0) {
                 kc_run_free(&run);
                 return kc_seek_once(ctx, si, windowed, floor, allowed, flags);
             }

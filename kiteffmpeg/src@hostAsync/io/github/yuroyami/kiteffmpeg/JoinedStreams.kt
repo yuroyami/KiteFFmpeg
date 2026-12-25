@@ -72,10 +72,13 @@ internal fun differencesOf(first: StreamInfo, next: StreamInfo): List<String> = 
     val sound = first.audio
     val nextSound = next.audio
     if (sound != null && nextSound != null) {
-        compare("sample rate", sound.sampleRate, nextSound.sampleRate)
-        compare("channels", sound.channels, nextSound.channels)
-        compare("channel layout", sound.channelLayoutMask, nextSound.channelLayoutMask)
-        compare("sample format", sound.sampleFormat.name, nextSound.sampleFormat.name)
+        // A sound that begins after the open has looked says nothing of itself yet.
+        if (sound.sampleRate > 0 && nextSound.sampleRate > 0) {
+            compare("sample rate", sound.sampleRate, nextSound.sampleRate)
+            compare("channels", sound.channels, nextSound.channels)
+            compare("channel layout", sound.channelLayoutMask, nextSound.channelLayoutMask)
+            compare("sample format", sound.sampleFormat.name, nextSound.sampleFormat.name)
+        }
     }
     // Only when nothing above says it better: the headers hold the same facts and more.
     if (isEmpty() && !sharedHeaders(first.codec, first.codecExtradata).contentEquals(sharedHeaders(next.codec, next.codecExtradata))) {

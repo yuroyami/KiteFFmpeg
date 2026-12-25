@@ -129,6 +129,13 @@ class RemuxEdgesContractTest {
         val merged = path("mkv")
         runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(input), startMicros = 15_000_000L, endMicros = 20_000_000L)), MediaOutput.path(merged)) }
         assertTrue(packetsOf(merged, MediaType.Audio) > 100)
+        val other = generated(
+            "ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-f", "lavfi", "-i", "sine=r=48000:d=2",
+            "-c:v", "mpeg2video", "-b:v", "1M", "-bf", "2", "-g", "50", "-c:a", "aac",
+        )
+        val joined = path("ts")
+        runBlocking { Remuxer.join(listOf(RemuxInput(MediaInput.path(other)), RemuxInput(MediaInput.path(input), startMicros = 15_000_000L)), MediaOutput.path(joined)) }
+        assertTrue(packetsOf(joined, MediaType.Audio) > 700)
     }
 
     /** The clips after the first one, and the sound beside a film, are read when the output is there already. */

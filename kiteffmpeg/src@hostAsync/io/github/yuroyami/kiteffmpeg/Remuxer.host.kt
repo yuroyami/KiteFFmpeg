@@ -252,7 +252,7 @@ public actual object Remuxer {
         publish: ((RemuxProgress) -> Unit)?,
     ): List<LeftOutStream> {
         input.open().use { source ->
-            val choice = RemuxChoice.of(source, input.name, streamIndices)
+            val choice = RemuxChoice.of(source, input.name, streamIndices, isCut = startMicros > 0)
             // Before the choice of the streams, which asks what each of them is.
             val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, choice.wanted)
             if (startMicros <= 0) source.learnLateSound(choice.wanted)
@@ -261,6 +261,7 @@ public actual object Remuxer {
 
             output.open(input.interrupt).useForRun { sink ->
                 sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
+                if (startMicros > 0) sink.moveTimecode(source, metadata)
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }

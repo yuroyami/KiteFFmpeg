@@ -51,6 +51,9 @@ internal class OutputOrigin<P : Any>(private val free: (P) -> Unit) {
     var micros: Long = UNSET
         private set
 
+    /** The earliest time that [lane] has shown so far, or null when it has shown nothing. */
+    fun shownFrom(lane: Int): Long? = lanes[lane].earliest.takeIf { it != Long.MAX_VALUE }
+
     val isSettled: Boolean get() = micros != UNSET
 
     val isHolding: Boolean get() = held.isNotEmpty()
