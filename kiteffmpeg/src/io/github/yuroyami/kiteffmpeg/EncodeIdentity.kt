@@ -71,17 +71,22 @@ internal suspend fun firstEncodedFrameInfo(
                     found != null
                 }
                 else -> {
-                    val filter = graph ?: FilterGraph.buildVideo(
-                        description = videoFilter,
-                        width = info.width,
-                        height = info.height,
-                        pixelFormat = info.pixelFormat,
-                        timeBase = video.timeBase,
-                        frameRate = video.frameRateOr25,
-                        sampleAspectRatio = info.sampleAspectRatio,
-                        // As the transcode's own graph is built, so the peek sees its colour (#214).
-                        color = GraphColor.of(info.color),
-                    ).also { graph = it }
+                    val filter = graph ?: try {
+                        FilterGraph.buildVideo(
+                            description = videoFilter,
+                            width = info.width,
+                            height = info.height,
+                            pixelFormat = info.pixelFormat,
+                            timeBase = video.timeBase,
+                            frameRate = video.frameRateOr25,
+                            sampleAspectRatio = info.sampleAspectRatio,
+                            // As the transcode's own graph is built, so the peek sees its colour (#214).
+                            color = GraphColor.of(info.color),
+                        )
+                    } catch (failure: Throwable) {
+                        frame.close()
+                        throw failure
+                    }.also { graph = it }
                     filter.feedInput(0, frame) { out -> if (found == null) found = out.info }
                     found != null
                 }

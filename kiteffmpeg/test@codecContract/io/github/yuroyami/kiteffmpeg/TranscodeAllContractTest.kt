@@ -106,6 +106,86 @@ class TranscodeAllContractTest {
         assertEquals(100, packetsOf(good).count { it.first == 0 })
     }
 
+    /** The decoders hold the last pictures when the sound shows that the cut is over. */
+    @Test
+    fun aPictureThatEndsBeforeTheCutKeepsItsLastFrames() {
+        val input = path("mkv")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=3", "-f", "lavfi", "-i", "sine=r=48000:d=10", "-c:v", "mpeg4", "-bf", "2", "-c:a", "aac"), input)
+        val alone = path("mp4")
+        val shared = path("mp4")
+        runBlocking {
+            Transcoder.transcode(MediaInput.path(input), MediaOutput.path(alone), sized(160, endMicros = 6_000_000))
+            Transcoder.transcodeAll(MediaInput.path(input), listOf(TranscodeTarget(MediaOutput.path(shared), sized(160, endMicros = 6_000_000))))
+        }
+        assertEquals(packetsOf(alone), packetsOf(shared))
+    }
+
+    /** Two picture tracks with keyframes in other places: 2 s apart in the first, and 5 s apart in the second. */
+    private fun twoPictures(extension: String): String = path(extension).also {
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=10", "-f", "lavfi", "-i", "testsrc=s=160x120:r=25:d=10", "-f", "lavfi", "-i", "sine=r=48000:d=10",
+                "-map", "0", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-g:v:0", "50", "-g:v:1", "125", "-sc_threshold", "1000000000", "-c:a", "aac",
+            ), it,
+        )
+    }
+
+    @Test
+    fun aCutOfAnotherPictureTrackStartsAtItsOwnKeyframe() {
+        for (extension in listOf("mkv", "ts", "mp4")) {
+            val input = twoPictures(extension)
+            for ((start, pictures) in listOf(3_300_000L to 250, 6_100_000L to 125)) {
+                val copy = path("mkv")
+                runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(input), streamIndices = listOf(1), startMicros = start)), MediaOutput.path(copy)) }
+                assertEquals(pictures, packetsOf(copy).size, "$extension from $start")
+            }
+        }
+    }
+
+    @Test
+    fun targetsOfOtherPictureTracksAreCutAsAlone() {
+        val input = twoPictures("mkv")
+        for (start in listOf(3_300_000L, 6_100_000L)) {
+            val options = listOf(TranscodeOptions(videoCopy = true, streamIndices = listOf(0), startMicros = start), sized(160, start).copy(audioSpec = null, streamIndices = listOf(1)))
+            val alone = options.map { one -> path("mkv").also { runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(it), one) } } }
+            val shared = options.map { path("mkv") }
+            val outcomes = runBlocking { Transcoder.transcodeAll(MediaInput.path(input), options.mapIndexed { number, one -> TranscodeTarget(MediaOutput.path(shared[number]), one) }) }
+            assertEquals(listOf<FFmpegException?>(null, null), outcomes.map { it.failure })
+            for (number in options.indices) assertEquals(packetsOf(alone[number]), packetsOf(shared[number]), "output $number from $start")
+        }
+    }
+
+    @Test
+    fun aFilterThatCannotBeBuiltLeavesNoFrame() {
+        val input = film()
+        val before = FFmpeg.nativeObjectCounts().liveFrames
+        assertFailsWith<FFmpegException> { runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(path("mp4")), sized(160).copy(videoFilter = videoFilters { raw("nosuch") })) } }
+        assertEquals(before, FFmpeg.nativeObjectCounts().liveFrames)
+    }
+
+    @Test
+    fun aCoverOfAnotherSizeLeavesNoFrame() {
+        val input = path("mp3").also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=1", "-f", "lavfi", "-i", "color=red:s=600x600:d=0.04", "-map", "0", "-map", "1", "-c:v", "png", "-frames:v", "1", "-disposition:v", "attached_pic"), it)
+        }
+        val before = FFmpeg.nativeObjectCounts().liveFrames
+        val options = TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4, 128, 128), audioSpec = AudioEncoderSpec(CodecId.Aac))
+        assertFailsWith<FFmpegException> { runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(path("mp4")), options) } }
+        assertEquals(before, FFmpeg.nativeObjectCounts().liveFrames)
+    }
+
+    @Test
+    fun oneFileUnderTwoNamesIsRefused() {
+        val input = film()
+        val output = path("mp4")
+        val other = output.replaceAfterLast('/', "./" + output.substringAfterLast('/'))
+        if (other == output) return
+        val failure = assertFailsWith<FFmpegException> {
+            runBlocking { Transcoder.transcodeAll(MediaInput.path(input), listOf(TranscodeTarget(MediaOutput.path(output), sized(160)), TranscodeTarget(MediaOutput.path(other), sized(96)))) }
+        }
+        assertTrue(failure.error is FFmpegError.InvalidArgument)
+    }
+
     @Test
     fun whenAllFailTheCallFails() {
         val input = film()

@@ -107,7 +107,8 @@ internal fun planForSize(clip: FittedClip, maxBytes: Long, codec: CodecId?, mayS
     val smallest = if (mayShrink) minOf(shortSide, SHORT_SIDES.last()) else shortSide
     if (left < needed(smallest) / 2) throw cannotFit(maxBytes, clip)
     val rate = maxOf(left, 1_000.0)
-    val side = if (!mayShrink || rate >= needed(shortSide)) shortSide else SHORT_SIDES.firstOrNull { it < shortSide && rate >= needed(it) } ?: smallest
+    // An input that is under the limit already keeps its picture.
+    val side = if (!mayShrink || rate >= needed(shortSide) || clip.sourceBytes?.let { it <= maxBytes } == true) shortSide else SHORT_SIDES.firstOrNull { it < shortSide && rate >= needed(it) } ?: smallest
     val largest = if (side == shortSide) null else side.toDouble().div(shortSide).let { VideoSize(evenSide(clip.picture.width * it), evenSide(clip.picture.height * it)) }
     val ample = needed(shortSide) * 10
     val most = minOf(rate, ample)

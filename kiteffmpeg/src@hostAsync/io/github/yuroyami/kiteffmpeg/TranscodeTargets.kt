@@ -111,6 +111,7 @@ internal class SharedRead(private val source: MediaSource) {
 
     /** Gives each of [takers] a step of its own, and waits until all of them are done. */
     private suspend fun hand(takers: List<Share>, step: () -> Step) {
+        val isRead = shares.any { it.reads }
         val given = takers.mapNotNull { taker ->
             val next = step()
             try {
@@ -124,7 +125,8 @@ internal class SharedRead(private val source: MediaSource) {
             }
         }
         given.awaitAll()
-        if (shares.none { it.reads }) throw StopDemux(drainsDecoders = shares.any { it.takesFrames })
+        // Once only: the decoders give what they still hold after it, one frame after the other.
+        if (isRead && shares.none { it.reads }) throw StopDemux(drainsDecoders = shares.any { it.takesFrames })
     }
 }
 
@@ -167,13 +169,33 @@ internal suspend fun transcodeTargets(
     val requests = targets.map { it.options.request().also(TranscodeRequest::validate) }
     val paths = outputs.mapNotNull { it.path }
     require(paths.distinct().size == paths.size) { "Two targets have the same path" }
+    val sinks = outputs.mapNotNull { it.sink }
+    require(sinks.indices.none { number -> sinks.drop(number + 1).any { it === sinks[number] } }) { "Two targets have the same byte sink" }
     var failures: List<FFmpegException?> = emptyList()
     runTranscode<TranscodeAllProgress>(targets.first().options.dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
+        requireOwnFiles(paths)
         requests.forEachIndexed { number, request -> requireTranscode(input, outputs[number], request) }
         failures = transcodeShared(input, outputs, requests, publish)
         failures.firstOrNull()?.let { first -> if (null !in failures) throw first }
     }
     return targets.mapIndexed { number, target -> TranscodeOutcome(target, failures[number]) }
+}
+
+/** Fails when two of [paths] lead to one file, as `film.mp4` and `./film.mp4` do. */
+private fun requireOwnFiles(paths: List<String>) {
+    val files = paths.mapNotNull(::localFileOf)
+    val places = files.map(::placeOf)
+    for (one in files.indices) for (other in 0 until one) {
+        if (places[one] == places[other]) throw FFmpegException(FFmpegError.InvalidArgument(0, "two targets write the same file: ${files[one]}"))
+        refuseSameFile(files[other], files[one])
+    }
+}
+
+/** Where [path] leads, also when nothing is there yet. */
+private fun placeOf(path: String): String {
+    val name = path.substringAfterLast('/')
+    val folder = path.dropLast(name.length)
+    return resolvedPath(path).takeIf { it != path } ?: (resolvedPath(folder.ifEmpty { "." }).trimEnd('/') + "/" + name)
 }
 
 /** Writes each of [outputs] as [requests] says it. Answers what failed for each, or null. */

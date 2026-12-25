@@ -467,8 +467,8 @@ public actual class MediaSource internal constructor(
      * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
      * H.264 has none (#362). Answers whether it landed by time.
      */
-    internal fun seekOrRewind(micros: Long): Boolean {
-        val rc = seekResult(micros)
+    internal fun seekOrRewind(micros: Long, reference: Int = -1): Boolean {
+        val rc = seekResult(micros, reference)
         if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
         if (rc < 0) throw demuxFailure(rc)
         // The seek read packets, which can tell what a stream is that said nothing at the open (#590).
@@ -480,7 +480,7 @@ public actual class MediaSource internal constructor(
     }
 
     /** [seekMicros] without the throw: FFmpeg's answer, negative on a failure. */
-    private fun seekResult(micros: Long): Int {
+    private fun seekResult(micros: Long, reference: Int = -1): Int {
         // The native seek runs while stateLock is held: releasing it after the token read would
         // let a concurrent close() free the format context mid-seek. A close arriving during the
         // seek now blocks until the seek returns, which is the safe ordering.
@@ -492,7 +492,7 @@ public actual class MediaSource internal constructor(
                     "demuxer cursor. Use PacketReader.seek instead."
             }
             beginDemuxOperation()
-            return Internals.fmtSeekMicros(formatToken, -1, toAbsoluteMicros(micros)).also {
+            return Internals.fmtSeekMicros(formatToken, reference, toAbsoluteMicros(micros)).also {
                 cursor.sought(micros)
                 duration.refresh()
             }

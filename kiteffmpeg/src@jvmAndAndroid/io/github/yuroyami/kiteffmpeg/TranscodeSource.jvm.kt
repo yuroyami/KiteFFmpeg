@@ -2,7 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 internal actual fun requireCompatibleFFmpeg(): Unit = Internals.requireCompatible()
 
-internal actual fun MediaSource.seekOrRewindMicros(micros: Long): Boolean = seekOrRewind(micros)
+internal actual fun MediaSource.seekOrRewindMicros(micros: Long, reference: Int): Boolean = seekOrRewind(micros, reference)
 
 internal actual fun MediaSource.fillTimes(): Unit = generatePts()
 

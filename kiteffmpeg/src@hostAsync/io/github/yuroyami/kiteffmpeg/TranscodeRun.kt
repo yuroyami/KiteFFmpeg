@@ -193,6 +193,11 @@ internal fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair
         .maxOfOrNull { (_, streams) -> streams.audio.maxOfOrNull { it.audio?.seekPrerollMicros ?: 0L } ?: 0L } ?: 0L
     val video = runs.firstNotNullOfOrNull { (_, streams) -> streams.video }
     val copied = listOfNotNull(video)
+    // Each picture track has its keyframes in other places, so every copy looks for its own.
+    if (copiesVideo && runs.mapNotNull { (_, streams) -> streams.video?.index }.distinct().size > 1) {
+        source.seekToCut(startMicros, inputName, copied, aimMicros = 0L)
+        return false
+    }
     // The read stands at the start already, and a seek there can land behind the first packet.
     if (!copiesVideo && startMicros <= preroll) return true
     return if (copiesVideo && preroll > 0L) {
@@ -205,6 +210,8 @@ internal fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair
         // so seeking extra-early would put that pre-roll in the output as real content. Take the
         // exact keyframe seek and its documented keyframe snap.
         source.seekToCut(startMicros, inputName, copied)
+    } else if (video == null && runs.any { (request, _) -> request.audioCopy }) {
+        source.seekToCut(startMicros, inputName, runs.flatMap { (_, streams) -> streams.audio }, (startMicros - preroll).coerceAtLeast(0L))
     } else {
         // Decoding paths discard forward to the exact start, so landing early is free. Landing late
         // (which indexless containers do) would silently cut content the caller asked for. Copied
@@ -492,7 +499,13 @@ private class TranscodeRun(
                 if (kept !== frame) frame.close()
                 if (kept != null) {
                     if (request.audioFilter == null && decoded.hasPts && decoded.sampleRate > 0) {
-                        noteSound(minOf(endMicros, trim.relativeMicros(decoded) + decoded.sampleCount * 1_000_000L / decoded.sampleRate))
+                        try {
+                            noteSound(minOf(endMicros, trim.relativeMicros(decoded) + decoded.sampleCount * 1_000_000L / decoded.sampleRate))
+                        } catch (failure: Throwable) {
+                            // The cover that goes on beside the sound did not encode.
+                            kept.close()
+                            throw failure
+                        }
                     }
                     audioGraphs.getValue(index).feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
                 }

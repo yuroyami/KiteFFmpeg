@@ -678,8 +678,8 @@ public actual class MediaSource internal constructor(
      * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
      * H.264 has none (#362). Answers whether it landed by time.
      */
-    internal fun seekOrRewind(micros: Long): Boolean {
-        val rc = seekResult(micros)
+    internal fun seekOrRewind(micros: Long, reference: Int = -1): Boolean {
+        val rc = seekResult(micros, reference)
         if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
         if (rc < 0) throw demuxFailure(rc)
         // The seek read packets, which can tell what a stream is that said nothing at the open (#590).
@@ -691,7 +691,7 @@ public actual class MediaSource internal constructor(
     }
 
     /** [seekMicros] without the throw: FFmpeg's answer, negative on a failure. */
-    private fun seekResult(micros: Long): Int {
+    private fun seekResult(micros: Long, reference: Int = -1): Int {
         synchronized(stateLock) {
             check(!closed) { "MediaSource is closed" }
             // A batch decode flow owns the cursor for its whole run, so seeking under it would make
@@ -715,7 +715,7 @@ public actual class MediaSource internal constructor(
             // AV_TIME_BASE timestamp. On a container that starts at a nonzero time (MPEG-TS) the
             // two differ by exactly startTimeMicros.
             beginDemuxOperation()
-            return ffkmp_fmt_seek_micros(ctx, -1, toAbsoluteMicros(micros)).also {
+            return ffkmp_fmt_seek_micros(ctx, reference, toAbsoluteMicros(micros)).also {
                 cursor.sought(micros)
                 duration.refresh()
             }

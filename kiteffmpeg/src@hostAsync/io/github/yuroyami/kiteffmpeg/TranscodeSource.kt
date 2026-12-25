@@ -44,9 +44,10 @@ internal class StopDemux(
 
 /**
  * [MediaSource.seekMicros], or a return to the first byte when the stream has no way to seek by time,
- * as raw H.264 has none (#362). Answers whether it landed by time.
+ * as raw H.264 has none (#362). Answers whether it landed by time. It lands on a keyframe of the stream [reference], and -1 leaves
+ * the choice of that to FFmpeg.
  */
-internal expect fun MediaSource.seekOrRewindMicros(micros: Long): Boolean
+internal expect fun MediaSource.seekOrRewindMicros(micros: Long, reference: Int = -1): Boolean
 
 /** Has FFmpeg work out the presentation times that the container leaves out (#396), for every packet read from now on. */
 internal expect fun MediaSource.fillTimes()

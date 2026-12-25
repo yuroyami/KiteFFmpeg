@@ -50,12 +50,27 @@ class CutSoundContractTest {
         }
     }
 
+    /** A copy of the sound alone starts on time through [Transcoder] too: with the first packet at or after the cut. */
+    @Test
+    fun aTranscodeThatCopiesTheSoundAloneStartsAtItsCut() {
+        for (extension in listOf("ts", "mkv", "mp4")) {
+            val input = generated(extension, "-f", "lavfi", "-i", "testsrc=s=64x64:r=25:d=8", "-f", "lavfi", "-i", "sine=r=48000:d=8", "-c:v", "mpeg4", "-c:a", "aac")
+            for (start in listOf(500_000L, 3_337_000L)) {
+                val output = path("mka")
+                runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), TranscodeOptions(audioCopy = true, startMicros = start)) }
+                val length = lengthOf(output)
+                // The cut starts with a whole packet of 21 ms, and Matroska rounds its times.
+                assertTrue(length in 7_975 - start / 1000..8_070 - start / 1000, "$extension from $start lasts $length")
+            }
+        }
+    }
+
     /** A usual sound rendition of a live stream: MPEG-TS states a time only at the start of each group of packets. */
     @Test
     fun aCutOfHlsSoundInMpegTs() {
         val sound = generated("ts", "-f", "lavfi", "-i", "sine=r=48000:d=8", "-c:a", "aac")
         val list = path("m3u8")
-        writeContractBytes(list, "#EXTM3U\n#EXT-X-TARGETDURATION:8\n#EXTINF:8.0,\n${sound.substringAfterLast('/')}\n#EXT-X-ENDLIST\n".encodeToByteArray())
+        writeContractBytes(list, "#EXTM3U\n#EXT-X-TARGETDURATION:8\n#EXTINF:8.0,\n${sound.substringAfterLast('/').substringAfterLast('\\')}\n#EXT-X-ENDLIST\n".encodeToByteArray())
         for (start in listOf(500L, 3_337L)) {
             val output = path("mka")
             runBlocking { Remuxer.remux(list, output, startMicros = start * 1000) }

@@ -107,11 +107,20 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
     if (copied.copiesPictures) fillTimes()
     // What comes too early is left out, but only where no keyframe comes first.
     val early = if (copied.isNotEmpty() && copied.leadingPicture == null && formatName !in EXACT_SEEK) LATE_LANDING_MICROS else 0L
-    if (isSeekable && !countsFromSeek && !isLinesOnly) seekOrRewindMicros((aimMicros - early).coerceAtLeast(0L)) else false
+    if (isSeekable && !countsFromSeek && !isLinesOnly) seekOrRewindMicros((aimMicros - early).coerceAtLeast(0L), referenceFor(copied)) else false
 } catch (refusal: FFmpegException) {
     val end = durationMicros
     if (refusal.error is FFmpegError.SeekRefused && end != null && startMicros >= end) throw startsPastEnd(startMicros, inputName, end)
     throw refusal
+}
+
+/**
+ * The stream whose keyframes a seek for a copy of [copied] goes by, or -1 for the one that FFmpeg picks. It picks the largest
+ * picture, which is not always the one that is copied. HLS starts every segment with a keyframe, and seeks by segments.
+ */
+private fun MediaSource.referenceFor(copied: List<StreamInfo>): Int {
+    val pictures = streams.count { it.type == MediaType.Video && !it.disposition.attachedPicture }
+    return copied.leadingPicture?.index?.takeIf { pictures > 1 && "hls" !in formatName.split(',') } ?: -1
 }
 
 /**

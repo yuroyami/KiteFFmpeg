@@ -60,8 +60,10 @@ class CutEdgesContractTest {
             val output = path(extension)
             runBlocking { Remuxer.remux(song, output, startMicros = 3_000_000L) }
             MediaSource.open(output).use { source ->
+                // Matroska rounds the length of each packet, so a sum of them can lack a frame.
                 val length = source.openPacketReader(source.streams).use { reader ->
-                    generateSequence(reader::read).sumOf { packet -> packet.use { it.durationMicros ?: 0L } }
+                    val times = generateSequence(reader::read).map { packet -> packet.use { checkNotNull(it.ptsMicros) to (it.durationMicros ?: 0L) } }.toList()
+                    times.maxOf { it.first + it.second } - times.first().first
                 }
                 // The end of the song holds up to 50 ms that the encoder filled up.
                 assertTrue(length in 3_000_000L + runUp - 30_000L..3_000_000L + runUp + 120_000L, "$codec in $extension lasts $length, with a run-up of $runUp")

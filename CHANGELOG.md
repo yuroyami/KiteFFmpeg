@@ -61,6 +61,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A cut copy of a picture track that FFmpeg would not pick itself starts at a keyframe of that track. In Matroska and MPEG-TS it
+  started too late, or came out without a packet.
+- A transcode that copies the sound alone starts its cut on time. It lost up to 81 ms.
+- A transcode whose filter cannot be built leaves no frame in memory.
 - `Remuxer.join` takes clips that differ in packaging only, such as one stream from an MP4 and from an MPEG-TS (#598).
 - A stream of `MediaSink.addPacketStream` states the priming of its sound, so AAC, MP3 and Opus packets of an encoder give the same
   Matroska and Ogg files as an encoder in the sink. The sound was up to 23 ms late.

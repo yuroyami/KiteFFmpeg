@@ -75,7 +75,7 @@ private fun rateByPackets(input: InputEnd, stream: StreamInfo): Rational {
     if (steps.isEmpty()) return usual
     // The clock counts whole milliseconds, so 30 pictures a second lie 33 and 34 apart.
     val middle = steps.subList(steps.size / 4, steps.size - steps.size / 4).average()
-    return Rational((1e6 / middle).roundToInt().coerceIn(1, 240), 1)
+    return Rational((1e6 / middle).roundToInt().coerceIn(1, 1_000), 1)
 }
 
 /** The fewest pictures a second that a cut or a cover picture gets when the caller asked for no rate. */
