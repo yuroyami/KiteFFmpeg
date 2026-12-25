@@ -56,6 +56,10 @@ internal class InputCopy(
 
     private val untilReached = reach?.takeIf { landed }?.let { HeldUntilReached(it, ::write) }
 
+    private val leadIn = LeadIn(picture, startMicros) { packet, stream, time ->
+        untilReached?.accept(packet, stream, time) ?: write(packet, stream, time)
+    }
+
     /** How much of this input is read, from 0.0 to 1.0, or null when nothing states its length. */
     val fraction: Double? get() = progress.fraction
 
@@ -63,7 +67,7 @@ internal class InputCopy(
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
-        if (landed) untilReached?.accept(packet, stream, time) ?: write(packet, stream, time) else fromFirstByte.accept(packet, stream, time)
+        if (landed) leadIn.accept(packet, stream, time) else fromFirstByte.accept(packet, stream, time)
     }
 
     private fun write(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
@@ -107,6 +111,7 @@ internal class InputCopy(
     fun finish() {
         try {
             reach?.requireReached()
+            leadIn.finish()
             untilReached?.open()
             fromFirstByte.flush()
         } catch (_: StopDemux) {
@@ -117,6 +122,7 @@ internal class InputCopy(
 
     override fun close() {
         evenEnds.values.forEach(EvenEnd::close)
+        leadIn.close()
         untilReached?.close()
         fromFirstByte.close()
     }

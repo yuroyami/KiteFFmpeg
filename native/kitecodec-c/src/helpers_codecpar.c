@@ -50,7 +50,10 @@ KC_API int ffkmp_codecpar_bits_per_sample(const AVCodecParameters *p) {
         return 0;
     if (p->bits_per_raw_sample > 0) return p->bits_per_raw_sample;
     int bits = av_get_exact_bits_per_sample(p->codec_id);
-    return bits > 0 ? bits : 0;
+    if (bits > 0) return bits;
+    /* Blu-ray PCM and WMA Lossless leave it out at 16 bits. 32 bits can hold 24, so they say nothing. */
+    bits = av_get_bytes_per_sample((enum AVSampleFormat)p->format) * 8;
+    return bits > 0 && bits <= 16 ? bits : 0;
 }
 
 /* The bit reservoir of MP3 (ISO/IEC 11172-3 and 13818-3, main_data_begin): a frame may take its data from the frames

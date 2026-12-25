@@ -62,6 +62,27 @@ class JoinedClipsContractTest {
         }
     }
 
+    /** These containers keep sound of up to two seconds before a picture beside it, which froze the picture at each joint (#597). */
+    @Test
+    fun soundFromBeforeTheFirstPictureIsLeftOut() {
+        for ((extension, sound) in listOf("ts" to "aac", "m2ts" to "ac3", "mpg" to "mp2", "vob" to "ac3")) {
+            val clip = generated(
+                extension, "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=12", "-f", "lavfi", "-i", "sine=440:r=48000:d=12",
+                "-c:v", "mpeg2video", "-b:v", "400k", "-maxrate", "400k", "-bufsize", "1M", "-g", "50", "-bf", "2", "-c:a", sound, "-b:a", "64k",
+            )
+            val cut = path("mkv")
+            runBlocking { Remuxer.remux(clip, cut, startMicros = 5_100_000L) }
+            val lead = pieces(cut, MediaType.Video).minOf { it.shows } - pieces(cut, MediaType.Audio).minOf { it.shows }
+            assertTrue(lead <= 60_000L, "$extension: $lead us of sound before the first picture")
+            for (output in listOf("mkv", "mp4")) {
+                val joined = path(output)
+                join(listOf(RemuxInput(clip, endMicros = 3_000_000L), RemuxInput(clip, startMicros = 5_100_000L, endMicros = 9_000_000L), RemuxInput(clip, startMicros = 7_100_000L)), joined)
+                val gap = pieces(joined, MediaType.Video).map { it.shows }.sorted().zipWithNext { a, b -> b - a }.max()
+                assertTrue(gap <= 200_000L, "$extension into $output: a picture stands for $gap us")
+            }
+        }
+    }
+
     /** The last packet of a cut in order of decoding can show long after the end, with pictures missing before it (#597). */
     @Test
     fun cutClipsAreJoinedWithoutAHole() {

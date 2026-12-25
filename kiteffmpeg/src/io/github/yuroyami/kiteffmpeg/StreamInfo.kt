@@ -595,7 +595,7 @@ public class AudioStreamInfo(
     public val seekPrerollMicros: Long? = null,
     /**
      * How many samples at the start of the stream are the encoder's own and no part of the sound. Decoding drops them
-     * already. 0 when the file states none.
+     * already. 0 when FFmpeg states none, as for an MP3, whose own padding it drops without a word.
      */
     public val initialPaddingSamples: Int = 0,
 ) {

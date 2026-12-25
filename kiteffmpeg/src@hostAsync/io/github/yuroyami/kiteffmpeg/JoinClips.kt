@@ -36,7 +36,7 @@ internal suspend fun joinClips(
         }
         if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
         readingAhead(interrupt) {
-            val clip = ClipPackets(PacketsAhead(this, source, streams), streams, copies, followsAnother = number > 0)
+            val clip = ClipPackets(PacketsAhead(this, source, streams), streams, copies, cut.startMicros, followsAnother = number > 0)
             try {
                 clip.readStart()
                 val placed = if (number == 0) 0L else sink.placeClip(source, streams, copies, clip) + sink.originMicros - sources[0].startTimeMicros
@@ -105,6 +105,7 @@ private class ClipPackets(
     private val packets: PacketsAhead,
     private val streams: List<StreamInfo>,
     private val copies: List<CopyStream>,
+    private val startMicros: Long,
     private val followsAnother: Boolean,
 ) {
     private val held = ArrayDeque<AheadPacket>()
@@ -117,6 +118,7 @@ private class ClipPackets(
     private val leading = streams.leadingPicture
     private var pictureCame = false
     private var pictureMicros: Long? = null
+    private var keepsFrom = CopyTime.UNKNOWN
 
     /** Where the clip starts to show, from the start of the content. */
     val shownMicros: Long
@@ -129,9 +131,27 @@ private class ClipPackets(
     suspend fun readStart() {
         if (!followsAnother) return
         while (isWaiting && held.size < MAX_HELD) {
-            val packet = packets.next() ?: return
-            if (hears(packet)) held.addLast(packet) else packet.packet.free()
+            val packet = packets.next() ?: break
+            if (leading != null && startMicros > 0 && !pictureCame) {
+                // Sound that is over before the first picture shows is no part of the clip, as [LeadIn] says.
+                held.addLast(packet)
+                if (packet.stream.index != leading.index) continue
+                keepsFrom = leadInEnd(packet.time, startMicros)
+                settle()
+            } else {
+                keep(packet)
+            }
         }
+        if (!pictureCame) settle()
+    }
+
+    /** Looks at what came before the first picture, now that it is known when that shows. */
+    private fun settle() {
+        repeat(held.size) { keep(held.removeFirst()) }
+    }
+
+    private fun keep(packet: AheadPacket) {
+        if (!endsBefore(keepsFrom, packet.packet, packet.stream, packet.time) && hears(packet)) held.addLast(packet) else packet.packet.free()
     }
 
     /** Hands every packet of the clip to [copy]. */

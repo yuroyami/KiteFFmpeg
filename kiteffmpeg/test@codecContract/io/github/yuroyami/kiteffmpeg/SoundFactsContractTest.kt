@@ -33,6 +33,7 @@ class SoundFactsContractTest {
             tone("flac", "-c:a", "flac", "-sample_fmt", "s16") to 16,
             tone("flac", "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24") to 24,
             tone("wav", "-c:a", "pcm_s24le") to 24,
+            tone("m2ts", "-c:a", "pcm_bluray", "-sample_fmt", "s16") to 16,
             tone("m4a", "-c:a", "alac", "-sample_fmt", "s16p") to 16,
             tone("mp3", "-c:a", "libmp3lame") to null,
             tone("m4a", "-c:a", "aac") to null,

@@ -440,15 +440,15 @@ public actual class MediaSource internal constructor(
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
     }
 
-    /**
-     * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
-     * H.264 has none (#362). Answers whether it landed by time.
-     */
     internal fun generatePts(): Unit = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
         Internals.fmtGeneratePts(formatToken)
     }
 
+    /**
+     * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
+     * H.264 has none (#362). Answers whether it landed by time.
+     */
     internal fun seekOrRewind(micros: Long): Boolean {
         val rc = seekResult(micros)
         if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
