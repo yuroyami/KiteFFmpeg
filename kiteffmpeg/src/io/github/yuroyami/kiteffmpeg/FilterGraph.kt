@@ -22,7 +22,7 @@ public class VideoInput(
     public val height: Int,
     /** The pixel format of the frames. */
     public val pixelFormat: PixelFormat,
-    /** The unit that the timestamps of the frames count in. */
+    /** The unit that the graph counts the timestamps of this input in. A frame with another [Frame.timeBase] is converted. */
     public val timeBase: Rational,
     /**
      * Pictures a second, as a statement for the filters that ask for it, and for the rate that comes out. It moves no frame:
@@ -250,7 +250,11 @@ public sealed interface FeedResult {
  * Multi-input descriptions reference pads by label: inputs are `[in0]`…`[inN-1]`, the output is
  * `[out]`, e.g. `"[in0][in1]overlay=10:10[out]"` or `"[in0][in1]amix=inputs=2[out]"`.
  */
-public class FilterGraph internal constructor(private val backend: FilterBackend) : AutoCloseable {
+public class FilterGraph internal constructor(
+    private val backend: FilterBackend,
+    /** What the timestamps of each input count in, or empty when nothing says so. */
+    private val clocks: List<Rational> = emptyList(),
+) : AutoCloseable {
 
     /**
      * Serializes every native call on this graph against every other and against [close]. A
@@ -530,7 +534,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             }
             // An input already at its end is done, not broken. A filter such as `trim` ends it once it has all it
             // wants, and what comes later is dropped, as FFmpeg's own command line does.
-            val rc = backend.send(call.index, next).let { rc -> if (backend.isEof(rc)) 0 else rc }
+            val rc = sendOnItsClock(call.index, next).let { rc -> if (backend.isEof(rc)) 0 else rc }
             if (rc >= 0) {
                 if (queued) queue.removeFirst()?.close() else call.frame = null
                 continue
@@ -550,6 +554,20 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             call.sending = false
         }
         return backend.receive()
+    }
+
+    /** Sends [frame] with its time and its length on the clock of input [index]. A graph reads both as counts of that clock. */
+    private fun sendOnItsClock(index: Int, frame: Frame?): Int {
+        val clock = clocks.getOrNull(index)
+        val own = frame?.info?.timeBase
+        if (frame == null || own == null || clock == null || own.num <= 0 || own.den <= 0 || own.num.toLong() * clock.den == clock.num.toLong() * own.den) {
+            return backend.send(index, frame)
+        }
+        return frame.copy().use { copy ->
+            val info = frame.info
+            copy.setTimes(if (info.hasPts) rescaleQ(info.pts, own, clock) else info.pts, rescaleQ(info.duration, own, clock))
+            backend.send(index, copy)
+        }
     }
 
     /**
@@ -717,6 +735,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             withLoggedReason {
                 buildVideoBackend(description.forCArgument(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio)
             },
+            listOf(timeBase),
         )
 
         /**
@@ -775,6 +794,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             withLoggedReason {
                 buildVideoBackend(description.forCArgument(), width, height, pixelFormat, timeBase, frameRate, sampleAspectRatio, color)
             },
+            listOf(timeBase),
         )
 
         /**
@@ -824,6 +844,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                     )
                 }
             },
+            listOf(timeBase),
         )
 
         /** [buildAudio] for the frames of [input], which [AudioInput.of] reads from a stream. */
@@ -866,7 +887,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         @Throws(FFmpegException::class, IllegalArgumentException::class)
         public fun buildVideoMulti(description: String, inputs: List<VideoInput>): FilterGraph {
             require(inputs.isNotEmpty()) { "Need at least one input" }
-            return FilterGraph(withLoggedReason { buildVideoMultiBackend(description.forCArgument(), inputs) })
+            return FilterGraph(withLoggedReason { buildVideoMultiBackend(description.forCArgument(), inputs) }, inputs.map { it.timeBase })
         }
 
         /**
@@ -891,6 +912,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                         buildAudioMultiBackend(description.forCArgument(), inputs, outputSampleRate, outputSampleFormat, outputChannels, outputChannelLayoutMask)
                     }
                 },
+                inputs.map { it.timeBase },
             )
         }
     }
@@ -906,6 +928,9 @@ private inline fun <T> mixing(layout: String?, build: () -> T): T = try {
 
 private const val SPENT_MESSAGE = "This FilterGraph is spent: process() took it to the end of its stream, and " +
     "a graph that has seen its end cannot take more. Build a new graph."
+
+/** Writes the time and the length of this frame, which the caller owns, as counts of a clock that the frame does not note. */
+internal expect fun Frame.setTimes(pts: Long, duration: Long)
 
 /**
  * The native half of a [FilterGraph], one per backend: the graph's own calls and nothing that

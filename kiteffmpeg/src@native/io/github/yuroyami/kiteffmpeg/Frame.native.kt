@@ -53,6 +53,7 @@ import ffmpeg.ffkmp_frame_set_color
 import ffmpeg.ffkmp_frame_set_format
 import ffmpeg.ffkmp_frame_set_height
 import ffmpeg.ffkmp_frame_set_nb_samples
+import ffmpeg.ffkmp_frame_set_duration
 import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_set_sample_rate
@@ -572,6 +573,11 @@ internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = withNat
         ?: throw FFmpegException(FFmpegError.OutOfMemory(0, "av_frame_clone returned NULL"))
     ffkmp_frame_set_pts(cloned, pts)
     Frame(cloned, ownsPointer = true, streamIndex = streamIndex, streamType = streamType, streamTimeBase = timeBase)
+}
+
+internal actual fun Frame.setTimes(pts: Long, duration: Long): Unit = withNative { frame ->
+    ffkmp_frame_set_pts(frame, pts)
+    ffkmp_frame_set_duration(frame, duration)
 }
 
 internal actual fun Frame.converted(format: PixelFormat): Frame =

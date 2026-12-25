@@ -24,7 +24,7 @@ import kotlin.js.toLong
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 11
+internal const val C_ABI_MINOR: Int = 12
 
 internal fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_profile_name(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -1156,6 +1156,12 @@ internal fun ffkmp_frame_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2
 
 internal fun ffkmp_frame_set_ch_layout_default(module: JsAny, a0: Int, a1: Int): Unit =
     js("{ try { return module._ffkmp_frame_set_ch_layout_default(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_frame_set_duration(module: JsAny, a0: Int, a1: Long): Unit =
+    ffkmp_frame_set_duration_js(module, a0, a1.toJsBigInt())
+
+private fun ffkmp_frame_set_duration_js(module: JsAny, a0: Int, a1: JsBigInt): Unit =
+    js("{ try { return module._ffkmp_frame_set_duration(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_frame_set_format(module: JsAny, a0: Int, a1: Int): Unit =
     js("{ try { return module._ffkmp_frame_set_format(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")

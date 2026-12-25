@@ -708,6 +708,13 @@ JNIEXPORT void JNICALL kj_frame_set_pts(JNIEnv *env, jclass cls, jlong token, jl
     if (frame != NULL) ffkmp_frame_set_pts(frame, (int64_t)value);
 }
 
+JNIEXPORT void JNICALL kj_frame_set_duration(JNIEnv *env, jclass cls, jlong token, jlong value)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    if (frame != NULL) ffkmp_frame_set_duration(frame, (int64_t)value);
+}
+
 JNIEXPORT void JNICALL kj_frame_set_format(JNIEnv *env, jclass cls, jlong token, jint value)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

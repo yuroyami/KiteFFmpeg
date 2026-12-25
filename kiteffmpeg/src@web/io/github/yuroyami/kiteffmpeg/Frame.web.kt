@@ -52,6 +52,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_color
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_nb_samples
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_rate
@@ -558,4 +559,10 @@ internal actual fun Frame.samplesAsFloats(channel: Int, destination: FloatArray,
     } finally {
         wasmFree(m, floats)
     }
+}
+
+internal actual fun Frame.setTimes(pts: Long, duration: Long) {
+    val m = module()
+    ffkmp_frame_set_pts(m, pointerIn(m), pts)
+    ffkmp_frame_set_duration(m, pointerIn(m), duration)
 }

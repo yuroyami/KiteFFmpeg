@@ -74,6 +74,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `FilterGraph` converts the time and the length of a frame that counts on another clock than its input. It read both as they
+  were, so the frame came out at a wrong time.
 - A filter graph that a filter such as `trim` ended kept every later frame in memory, and `Transcoder` read the rest of the input
   for nothing. The graph closes those frames now, `FilterGraph.hasEnded` says that it has ended, `FilterGraph.process` ends its
   flow, and a transcode stops reading once the filters of all its streams have ended.

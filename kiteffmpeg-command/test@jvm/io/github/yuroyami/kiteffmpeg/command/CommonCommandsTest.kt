@@ -319,6 +319,31 @@ class CommonCommandsTest {
         "-i {logo} -filter_complex [0:v]zoompan=d=100:s=320x240:fps=50[v] -map [v] -c:v mpeg4 {out}.mp4",
     )
 
+    /** A filter that makes pictures of its own ends where ffmpeg ends it, to the picture, and soon. */
+    @Test
+    fun aFilterThatRepeatsPicturesEnds() {
+        val failures = listOf(
+            "-i {film} -filter_complex [0:v]zoompan=z=1.2:d=1:s=320x240:fps=25[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {late} -filter_complex [0:v]zoompan=z=1.2:d=1:s=320x240:fps=25[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {logo} -filter_complex [0:v]zoompan=d=100:s=320x240:fps=50[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {film} -filter_complex [0:v]loop=2:25[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {film} -filter_complex [0:v]trim=0:1,loop=2:25[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {logo} -filter_complex [0:v]loop=49:size=1[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {film} -filter_complex [0:v]tpad=start=10[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {film} -i {logo} -filter_complex [1:v]loop=loop=-1:size=1[l];[0:v][l]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {film} -i {logo} -filter_complex [0:v]loop=2:25[a];[a][1:v]overlay[v] -map [v] -c:v mpeg4 {out}.mp4",
+        ).mapNotNull { command ->
+            val theirs = path("mp4")
+            val ours = path("mp4")
+            CommandFiles.ffmpeg(CommandFiles.words(command, theirs.removeSuffix(".mp4")))
+            runBlocking {
+                val ended = kotlinx.coroutines.withTimeoutOrNull(20_000) { FFmpegCommand.parse(CommandFiles.words(command, ours.removeSuffix(".mp4"))).run() }
+                if (ended == null) "$command: no end" else "$command: ${pictures(theirs)} for ffmpeg, ${pictures(ours)} here".takeIf { pictures(theirs) != pictures(ours) }
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
+
     /** The last picture shows no later than the sound ends, and none is missing before it. */
     @Test
     fun aCopiedFilmWithReorderedPicturesEndsWithTheSound() {

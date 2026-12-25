@@ -72,6 +72,20 @@ abstract class FilterContract : BackendContract() {
         timeBase = MICROS,
     )
 
+    /** The frames count in microseconds, and the graph in samples. */
+    @Test
+    fun aFrameOnAnotherClockKeepsItsTime() = contract {
+        FilterGraph.buildAudio("anull", SAMPLE_RATE, SampleFormat.S16, 1, Rational(1, SAMPLE_RATE)).use { graph ->
+            val seen = mutableListOf<Long>()
+            for (index in 0L until 3L) {
+                frame(samples(480, 7), ptsMicros = index * 10_000 + 1_000_000).use { given ->
+                    graph.feedInput(0, given) { out -> seen += rescaleQ(out.info.pts, out.info.timeBase, MICROS) }
+                }
+            }
+            assertEquals(listOf(1_000_000L, 1_010_000L, 1_020_000L), seen)
+        }
+    }
+
     private fun assertRefusesAfterCallback(retained: Frame?, which: String) {
         val frame = requireNotNull(retained) { "$which never delivered a frame to its callback" }
         val refusal = assertFailsWith<IllegalStateException>(

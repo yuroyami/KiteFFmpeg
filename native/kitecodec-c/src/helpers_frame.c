@@ -45,6 +45,7 @@ KC_API int      ffkmp_frame_sample_rate(AVFrame *f) { return f ? f->sample_rate 
 KC_API int      ffkmp_frame_channels(AVFrame *f)    { return f ? f->ch_layout.nb_channels : 0; }
 KC_API int      ffkmp_frame_linesize(AVFrame *f, int p) { return (f && p>=0 && p<AV_NUM_DATA_POINTERS) ? f->linesize[p] : 0; }
 KC_API void     ffkmp_frame_set_pts(AVFrame *f, int64_t pts)     { if (f) f->pts = pts; }
+KC_API void     ffkmp_frame_set_duration(AVFrame *f, int64_t duration) { if (f) f->duration = duration; }
 KC_API int ffkmp_frame_set_color(AVFrame *f, int primaries, int transfer, int matrix, int range, int chroma_location) {
     if (!f || !kc_color_is_known(primaries, transfer, matrix, range, chroma_location)) return AVERROR(EINVAL);
     f->color_primaries = (enum AVColorPrimaries)primaries;

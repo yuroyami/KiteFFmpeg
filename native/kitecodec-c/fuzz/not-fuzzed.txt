@@ -36,6 +36,7 @@ ffkmp_frame_set_color sets a value that the caller gives
 ffkmp_frame_set_format sets a value that the caller gives
 ffkmp_frame_set_height sets a value that the caller gives
 ffkmp_frame_set_nb_samples sets a value that the caller gives
+ffkmp_frame_set_duration sets a value that the caller gives
 ffkmp_frame_set_pts sets a value that the caller gives
 ffkmp_frame_set_sample_aspect_ratio sets a value that the caller gives
 ffkmp_frame_set_sample_rate sets a value that the caller gives

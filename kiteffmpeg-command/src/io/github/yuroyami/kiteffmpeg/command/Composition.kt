@@ -94,7 +94,7 @@ internal class Composition(
         val rate: Rational = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
 
         /**
-         * Whether all pictures come into the graph on one clock, in microseconds, and get their constant rate in a graph behind it.
+         * Whether all pictures come into the graph on one clock, in microseconds.
          * FFmpeg 9.1 counts the end of an input of `overlay`, `hstack` and their kind on the clock of that input and reads it on the
          * clock of the output, so with two clocks a filter behind them goes on for hours or loses the last picture.
          */
@@ -271,7 +271,7 @@ internal class Composition(
             coroutineScope {
                 graphOf(run, sources).use { graph ->
                     val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
-                    if (run.hasOneClock) {
+                    if (run.track is VideoTrack) {
                         Pacer(run).use { pacer ->
                             feed(graph, run.pads, sources, inputs, pacer::take)
                             pacer.finish()
@@ -292,7 +292,10 @@ internal class Composition(
         }
     }
 
-    /** Gives the pictures of a graph the constant rate of [run]. */
+    /**
+     * Gives the pictures of a graph the constant rate of [run], in a graph of its own. The end that `zoompan`, `overlay` and other
+     * filters of FFmpeg 9.1 hand on can be hours late, so the last picture says where the film ends.
+     */
     private class Pacer(private val run: Run) : AutoCloseable {
         private var graph: FilterGraph? = null
         private var endMicros = 0L
@@ -373,9 +376,8 @@ internal class Composition(
                 "start=${seconds(at)}".takeIf { pad.input.startMicros > 0 },
                 "end=${seconds(at + pad.input.endMicros - pad.input.startMicros)}".takeIf { pad.input.endMicros != Long.MAX_VALUE },
             )
-            val clock = sources[index].streams[pad.stream.index].timeBase
             val steps = listOfNotNull(
-                if (run.hasOneClock) "setpts=round(PTS*${clock.num}*1000000/${clock.den}+(${at - from}))" else "${letter}setpts=round(PTS+(${seconds(at - from)})/TB)",
+                "${letter}setpts=round(PTS+(${seconds(at - from)})/TB)",
                 "${letter}trim=${window.joinToString(":")}".takeIf { window.isNotEmpty() },
                 turnOf(pad.stream).takeIf { !isSound && pad.input.isTurned },
             )
@@ -384,7 +386,7 @@ internal class Composition(
         var pad = 0
         val inside = relabelled(graph) { label -> if (label == "out") "made" else if (streamPickOf(label) != null) "read${pad++}" else null }
         val after = when (val track = run.track) {
-            is VideoTrack -> if (run.hasOneClock) "null" else "fps=${run.rate}"
+            is VideoTrack -> "null"
             is AudioTrack -> listOfNotNull(
                 (track.spec.sampleRate ?: 48_000.takeIf { track.spec.codec == CodecId.Opus })?.let { "aresample=$it" },
                 "atrim=end=${seconds(durationMicros)}".takeIf { durationMicros != Long.MAX_VALUE },

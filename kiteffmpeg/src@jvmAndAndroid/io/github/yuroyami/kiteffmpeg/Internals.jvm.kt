@@ -377,6 +377,7 @@ internal object Internals {
     private external fun nativeFrameDoviComposeRows(source: Long, destination: Long, rowStart: Int, rowEnd: Int): Int
     private external fun nativeFrameUseBestEffort(token: Long)
     private external fun nativeFrameSetPts(token: Long, value: Long)
+    private external fun nativeFrameSetDuration(token: Long, value: Long)
     private external fun nativeFrameSetColor(token: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int): Int
     private external fun nativeFrameSetSar(token: Long, num: Int, den: Int): Int
     private external fun nativeFrameSetFormat(token: Long, value: Int)
@@ -904,6 +905,7 @@ internal object Internals {
         checked { nativeFrameDoviComposeRows(source, destination, rowStart, rowEnd) }
     internal fun frameUseBestEffort(token: Long) = checked { nativeFrameUseBestEffort(token) }
     internal fun frameSetPts(token: Long, value: Long) = checked { nativeFrameSetPts(token, value) }
+    internal fun frameSetDuration(token: Long, value: Long) = checked { nativeFrameSetDuration(token, value) }
     /** [values] are those of [encoderValues]. */
     internal fun frameSetColor(token: Long, values: IntArray): Int {
         val (primaries, transfer, matrix, range, chroma) = values

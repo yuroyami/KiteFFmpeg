@@ -339,6 +339,11 @@ internal actual fun Frame.copyAt(pts: Long, timeBase: Rational): Frame = locked 
     )
 }
 
+internal actual fun Frame.setTimes(pts: Long, duration: Long): Unit = locked { open ->
+    Internals.frameSetPts(open, pts)
+    Internals.frameSetDuration(open, duration)
+}
+
 internal actual fun Frame.converted(format: PixelFormat): Frame =
     convertedBy(format) { open, code -> Internals.frameConvertPixfmt(open, code) }
 
