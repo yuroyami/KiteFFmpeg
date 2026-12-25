@@ -164,7 +164,8 @@ On Android there is nothing to do. R8 finds the rules in the jar.
 #### A GraalVM native image
 
 `native-image` keeps what the code names, and the native library finds some classes by name and is a file inside a jar. The
-jars carry the metadata for both, at `META-INF/native-image/`, so there is nothing to configure:
+jars carry the metadata for both, at `META-INF/native-image/`, so with GraalVM 25 or later there is nothing to configure. An
+older GraalVM does not read this form of it:
 
 ```sh
 native-image --no-fallback -cp "app.jar:lib/*" com.example.MainKt

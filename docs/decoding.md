@@ -164,7 +164,8 @@ source.openPacketReader(listOf(stream)).use { reader ->
 
 Some inputs name their systems between the packets, as a live stream does that changes its keys on the way. For those, and
 for a pipe or a playlist, whose header `protectionOf` cannot read, call `protectionSystems` after the packets you read. It
-gives every system that the input has named by then:
+gives every system that the input has named by then. An HLS playlist gives only those of its first segments, so for a later
+key read the `EXT-X-KEY` lines of the playlist yourself:
 
 ```kotlin
 source.protectionSystems().forEach { println("${it.systemId.toHexString()} opens ${it.keyIds.map { id -> id.toHexString() }}") }

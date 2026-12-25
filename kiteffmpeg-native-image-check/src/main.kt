@@ -57,6 +57,10 @@ fun main(arguments: Array<String>): Unit = runBlocking {
     Remuxer.remux(MediaInput.path(film.path), MediaOutput.bytes(FileSink(copy), "matroska"))
     check(frames(MediaSource.open(copy.path)) == 25) { "a byte sink" }
 
+    // The native library makes this exception itself, by its name.
+    val refusal = runCatching { MediaSource.open("a\u0000b").close() }.exceptionOrNull()
+    check(refusal != null && refusal !is LinkageError) { "a path that C cannot hold, got $refusal" }
+
     val failure = try {
         MediaSource.open(File(folder, "missing.mp4").path).close()
         null

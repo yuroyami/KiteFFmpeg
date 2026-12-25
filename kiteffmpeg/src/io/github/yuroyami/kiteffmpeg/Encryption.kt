@@ -41,8 +41,11 @@ public class StreamProtection(public val systems: List<ProtectionSystem>) {
 
 /**
  * The protection systems that this input has named by now: the content of every `pssh` box that was read, each one once.
- * A pipe, an HLS or a DASH playlist and a file that changes its keys on the way have such boxes between the packets, so
- * ask again after a packet whose [PacketEncryption.keyId] is new. Do not call it while another thread reads this source.
+ * A pipe and a file that changes its keys on the way have such boxes between the packets, so ask again after a packet
+ * whose [PacketEncryption.keyId] is new. Do not call it while another thread reads this source.
+ *
+ * An HLS playlist gives only the boxes of its first segments, because FFmpeg passes on nothing of a later one. A new key
+ * still shows in [PacketEncryption.keyId], and the app takes its box from the `EXT-X-KEY` line of the playlist.
  *
  * It does not say which streams are encrypted, which [protectionOf] and [Packet.encryption] do.
  */
