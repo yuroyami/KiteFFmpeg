@@ -77,6 +77,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Surround sound goes into Opus. A source whose rear speakers are at the side, as in nearly every AC-3 track, was refused, and
+  5.0 and 6.1 sound came out with its channels in each other's place.
 - One damaged length in an IAMF track of an MP4 made every read of the file go on for ever, with more memory each second. It ends
   with `FFmpegError.InvalidData` now.
 - A seek in a bare `.iamf` file said that it worked, and the reads after it gave wrong sound or none. It is refused with

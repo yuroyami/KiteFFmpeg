@@ -45,6 +45,35 @@ class LibraryAudioEncodersContractTest {
         encoder = case.encoder,
     )
 
+    /** The sound of nearly every disc and broadcast has its rear speakers at the side, and Opus knows them at the back only. */
+    @Test
+    fun surroundWithSideSpeakersGoesIntoOpus() {
+        for ((layout, channels) in listOf("5.1(side)" to 6, "5.0(side)" to 5, "quad(side)" to 4, "3.0" to 3, "6.1" to 7, "7.1" to 8)) {
+            val source = path("wav")
+            val levels = List(channels) { 0.02 * (it + 1) }
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "aevalsrc=" + levels.joinToString("|") { "$it*sin(2*PI*80*t)" } + ":c=$layout:s=48000:d=1", "-c:a", "pcm_s16le"), source)
+            val output = path("opus")
+            runBlocking {
+                Transcoder.transcode(source, output, audioSpec = AudioEncoderSpec(CodecId.Opus))
+                MediaSource.open(output).use { opened ->
+                    val energy = DoubleArray(channels)
+                    var count = 0
+                    opened.decodedFrames(opened.primaryAudio!!).collect { frame ->
+                        frame.use {
+                            val samples = FloatArray(it.info.sampleCount)
+                            for (channel in 0 until channels) {
+                                it.copyChannelInto(channel, samples)
+                                energy[channel] += samples.sumOf { sample -> sample * sample.toDouble() }
+                            }
+                            count += samples.size
+                        }
+                    }
+                    levels.forEachIndexed { channel, level -> assertEquals(level, sqrt(2 * energy[channel] / count), 0.15 * level, "$layout, channel $channel") }
+                }
+            }
+        }
+    }
+
     /** Frame [index] of a 440 Hz tone at half scale, [size] samples of planar float. */
     private fun toneFrame(index: Int, size: Int, rate: Int = RATE): Frame {
         val bytes = ByteArray(size * CHANNELS * 4)

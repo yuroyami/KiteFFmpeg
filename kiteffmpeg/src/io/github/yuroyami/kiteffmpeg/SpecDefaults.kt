@@ -72,6 +72,14 @@ internal class AudioEncoderTakes(
     val channelMasks: List<Long> = emptyList(),
 )
 
+/** The layouts of the Vorbis order, the only ones that libopus takes. It says so when it opens, and lists none before. */
+private val OPUS_LAYOUTS = listOf(0x4L, 0x3L, 0x7L, 0x33L, 0x37L, 0x3FL, 0x70FL, 0x63FL)
+
+/** What encoder [name] takes that FFmpeg does not [listed]. A `mapping_family` of the caller changes the rule. */
+internal fun AudioEncoderSpec.takesOf(name: String, listed: AudioEncoderTakes): AudioEncoderTakes =
+    if (name != "libopus" || listed.channelMasks.isNotEmpty() || "mapping_family" in options) listed
+    else AudioEncoderTakes(listed.sampleRates, listed.sampleFormats, OPUS_LAYOUTS)
+
 /** The rate and the channels of sound that comes from no source (#450). */
 private const val DEFAULT_SAMPLE_RATE = 48_000
 private const val DEFAULT_CHANNELS = 2

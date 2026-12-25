@@ -106,7 +106,8 @@ internal suspend fun writeTranscode(
     // encoder will receive, the sound from its stream.
     val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
     val audioSpecs = request.audioSpec?.let { spec ->
-        val takes = audioEncoderTakes(codecLookups.encoderFor(spec.codec, spec.encoder))
+        val encoder = codecLookups.encoderFor(spec.codec, spec.encoder)
+        val takes = spec.takesOf(encoder, audioEncoderTakes(encoder))
         streams.audio.filter { it.audio != null }.associate { it.index to spec.completed(it.audio, takes) }
     }.orEmpty()
 

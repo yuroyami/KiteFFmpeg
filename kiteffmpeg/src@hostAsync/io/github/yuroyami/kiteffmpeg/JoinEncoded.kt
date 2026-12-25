@@ -101,7 +101,10 @@ internal suspend fun joinEncoded(
     val soundSpec = options.audioSpec?.let { spec ->
         val lead = clips.firstNotNullOfOrNull { it.streams.audio.firstOrNull() }
         if (lead == null && look == null) throw FFmpegException(FFmpegError.StreamNotFound(0, "No clip has sound"))
-        lead?.let { it to spec.completed(it.audio, audioEncoderTakes(codecLookups.encoderFor(spec.codec, spec.encoder))) }
+        lead?.let {
+            val encoder = codecLookups.encoderFor(spec.codec, spec.encoder)
+            it to spec.completed(it.audio, spec.takesOf(encoder, audioEncoderTakes(encoder)))
+        }
     }
     val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
     lengths.forEachIndexed { number, length -> if (length != null && length < options.crossFadeMicros) throw tooShort(number, options) }
