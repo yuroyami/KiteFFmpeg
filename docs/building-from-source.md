@@ -271,7 +271,7 @@ Then add `mavenLocal()` to the repositories of your project and use the version 
 kotlin {
     macosArm64()
     sourceSets.commonMain.dependencies {
-        implementation("io.github.yuroyami:kiteffmpeg:0.8.0")
+        implementation("io.github.yuroyami:kiteffmpeg:0.9.0")
     }
 }
 ```
