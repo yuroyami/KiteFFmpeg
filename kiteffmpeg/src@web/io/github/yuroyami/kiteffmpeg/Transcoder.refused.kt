@@ -225,4 +225,12 @@ public actual object Transcoder {
         options: TranscodeOptions,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Transcoding media")
+
+    public actual suspend fun transcodeToSize(
+        input: MediaInput,
+        output: MediaOutput,
+        maxBytes: Long,
+        options: TranscodeOptions,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): FittedTranscode = placeholderBackendUnavailable("Transcoding media")
 }

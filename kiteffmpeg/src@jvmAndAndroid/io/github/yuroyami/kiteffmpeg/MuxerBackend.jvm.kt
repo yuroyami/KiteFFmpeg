@@ -202,6 +202,8 @@ internal actual class SourceStream(val stream: Long, val parameters: Long)
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { token, parameters -> block(SourceStream(token, parameters)) }
 
+internal actual fun MediaSource.sizeInBytes(): Long? = size()
+
 internal actual fun MediaSource.decodedTags(from: SourceStream): Map<String, String>? =
     tagDecoder?.let { readMetadata(Internals.streamMetadata(from.stream), it) }
 

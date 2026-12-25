@@ -215,6 +215,9 @@ internal expect val SourceStream.isChapterText: Boolean
 /** Runs [block] with [stream] of this source, which stays open until [block] ends. */
 internal expect fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T
 
+/** How many bytes the input has, or null when it does not say. */
+internal expect fun MediaSource.sizeInBytes(): Long?
+
 /** The tags that [from] has now, as the caller's [TagDecoder] reads them, or null when this source has none. */
 internal expect fun MediaSource.decodedTags(from: SourceStream): Map<String, String>?
 

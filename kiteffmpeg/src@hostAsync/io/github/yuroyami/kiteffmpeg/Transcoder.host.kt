@@ -270,6 +270,18 @@ public actual object Transcoder {
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): Unit = transcodeEnds(input.end(OpenInterrupt()), output.end(), { options.request() }, options.dispatcher, onProgress)
 
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun transcodeToSize(
+        input: MediaInput,
+        output: MediaOutput,
+        maxBytes: Long,
+        options: TranscodeOptions,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): FittedTranscode {
+        val end = output.end()
+        return end.owning { transcodeFitting(input, output, end, maxBytes, options, onProgress) }
+    }
+
     /**
      * The overloads, once they have said where the input and the output are. [output] is owned from here on (#85),
      * so what [asked] throws closes it too.

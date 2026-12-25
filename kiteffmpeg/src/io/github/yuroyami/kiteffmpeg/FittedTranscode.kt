@@ -1,0 +1,158 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlin.math.sqrt
+
+/**
+ * What [Transcoder.transcodeToSize] wrote.
+ *
+ * @property sizeBytes the size of the output
+ * @property videoSize the size of the picture, which can be smaller than the one of the source. Null without a video
+ * @property videoBitrateBps the bits per second that the picture takes, or null without a video
+ * @property audioBitrateBps the bits per second that all the sound tracks take together, or null without sound
+ * @property attempts how often the input was encoded until the output had the right size
+ */
+public class FittedTranscode(
+    public val sizeBytes: Long,
+    public val videoSize: VideoSize?,
+    public val videoBitrateBps: Long?,
+    public val audioBitrateBps: Long?,
+    public val attempts: Int,
+) {
+    override fun equals(other: Any?): Boolean = this === other || other is FittedTranscode && sizeBytes == other.sizeBytes &&
+        videoSize == other.videoSize && videoBitrateBps == other.videoBitrateBps && audioBitrateBps == other.audioBitrateBps &&
+        attempts == other.attempts
+
+    override fun hashCode(): Int {
+        var result = sizeBytes.hashCode()
+        result = 31 * result + videoSize.hashCode()
+        result = 31 * result + videoBitrateBps.hashCode()
+        result = 31 * result + audioBitrateBps.hashCode()
+        return 31 * result + attempts
+    }
+
+    override fun toString(): String = "FittedTranscode(sizeBytes=$sizeBytes, videoSize=$videoSize, " +
+        "videoBitrateBps=$videoBitrateBps, audioBitrateBps=$audioBitrateBps, attempts=$attempts)"
+}
+
+/** What is known of a clip before the encode that has to fit a size (#575). */
+internal class FittedClip(
+    val seconds: Double,
+    /** The picture as it is stored, or null when the output has none. */
+    val picture: VideoSize?,
+    val framesPerSecond: Double,
+    val soundTracks: Int,
+    /** What a copied sound takes, or what the caller asked for each track. Null leaves the rate to the plan. */
+    val soundBps: Long?,
+    /** The bytes of the part of the input that is read, or null when nothing states them. */
+    val sourceBytes: Long?,
+)
+
+/**
+ * The rates and the picture that should give [target] bytes. [soundBps] is that of one track, and null when it was given.
+ * [isAmple] says that a higher rate brings nothing, so the output may stay far below [target].
+ */
+internal class SizePlan(val target: Long, val videoBps: Long?, val soundBps: Long?, val largest: VideoSize?, val isAmple: Boolean) {
+    /** The picture one step below [largest], for an encoder that cannot go as low as the rate. Null when there is none. */
+    fun smaller(than: VideoSize): VideoSize? {
+        val side = minOf(than.width, than.height)
+        val next = SHORT_SIDES.firstOrNull { it < side } ?: return null
+        return VideoSize(evenSide(than.width * next.toDouble() / side), evenSide(than.height * next.toDouble() / side))
+    }
+}
+
+/** How many bits a pixel needs at least before a smaller picture looks better, by how good the format is. */
+private fun leastBitsPerPixel(codec: CodecId): Double = when (codec) {
+    CodecId.Av1, CodecId.Hevc, CodecId.Vp9 -> 0.035
+    CodecId.H264 -> 0.05
+    else -> 0.08
+}
+
+private val SHORT_SIDES = listOf(1440, 1080, 720, 540, 480, 360, 240, 144)
+private val SOUND_RATES = listOf(128_000L, 96_000L, 64_000L, 48_000L, 32_000L)
+
+/**
+ * Shares [maxBytes] between the picture, the sound and the container. [mayShrink] is false when the caller chose the size
+ * of the picture. Fails when not even a small picture with thin sound fits.
+ */
+internal fun planForSize(clip: FittedClip, maxBytes: Long, codec: CodecId?, mayShrink: Boolean): SizePlan {
+    // A source that is small already keeps its size, but it sets no floor: a thin one stays thin.
+    val target = minOf(maxBytes, clip.sourceBytes ?: maxBytes)
+    val frames = if (clip.picture == null) 0.0 else clip.framesPerSecond
+    // What the container adds: a head, some bytes for each picture, and for each packet of sound.
+    fun bits(bytes: Long): Double = (bytes * 0.97 - 2_500) * 8 / clip.seconds - (frames * 14 + clip.soundTracks * 47 * 10) * 8
+    fun rates(total: Double): Pair<Double, Long?> {
+        if (clip.soundTracks == 0) return total to null
+        if (clip.soundBps != null) return total - clip.soundBps * clip.soundTracks to null
+        val share = if (clip.picture == null) 1.0 else 0.15
+        val each = SOUND_RATES.firstOrNull { it * clip.soundTracks <= total * share } ?: SOUND_RATES.last()
+        return total - each * clip.soundTracks to each
+    }
+    val (left, _) = rates(bits(maxBytes))
+    if (clip.picture == null || codec == null) {
+        if (left < 0) throw cannotFit(maxBytes, clip)
+        return SizePlan(target, null, rates(bits(target)).second, null, isAmple = true)
+    }
+    val pixels = clip.picture.width.toDouble() * clip.picture.height
+    val shortSide = minOf(clip.picture.width, clip.picture.height)
+    fun needed(side: Int): Double = pixels * (side.toDouble() / shortSide).let { it * it } * clip.framesPerSecond * leastBitsPerPixel(codec)
+    val smallest = if (mayShrink) minOf(shortSide, SHORT_SIDES.last()) else shortSide
+    if (left < needed(smallest) / 2) throw cannotFit(maxBytes, clip)
+    val (video, sound) = rates(bits(target))
+    val rate = maxOf(video, needed(smallest) / 4, 1_000.0)
+    val side = if (!mayShrink || rate >= needed(shortSide)) shortSide else SHORT_SIDES.firstOrNull { it < shortSide && rate >= needed(it) } ?: smallest
+    val largest = if (side == shortSide) null else side.toDouble().div(shortSide).let { VideoSize(evenSide(clip.picture.width * it), evenSide(clip.picture.height * it)) }
+    val ample = needed(shortSide) * 10
+    return SizePlan(target, minOf(rate, ample).toLong(), sound, largest, isAmple = rate >= ample)
+}
+
+private fun evenSide(pixels: Double): Int = maxOf(2, (pixels / 2 + 0.5).toInt() * 2)
+
+private fun cannotFit(maxBytes: Long, clip: FittedClip): FFmpegException = FFmpegException(
+    FFmpegError.InvalidArgument(0, "$maxBytes bytes are too few for ${(clip.seconds * 10).toLong() / 10.0} seconds. Raise the limit, or cut the clip."),
+)
+
+/** How many times the input is encoded at most. */
+internal const val MOST_ATTEMPTS = 6
+
+/** The rate of the picture for the next attempt, from what the last ones wrote. */
+internal class RateSearch(private val target: Long, first: Long, mayRaise: Boolean) {
+    var rate: Long = first
+        private set
+    private var fits: Long? = null
+    private var attempts = 0
+    private var raised = !mayRaise
+
+    /** Whether the encoder went over although the rate was corrected already, which a smaller picture cures. */
+    var isStuck: Boolean = false
+        private set
+
+    /** Counts an attempt that the encoder refused, and answers whether another one is due. */
+    fun refused(): Boolean = ++attempts < MOST_ATTEMPTS
+
+    /**
+     * Takes the size of an attempt, [videoBytes] of which are the picture, and answers whether another one is due.
+     * One attempt goes for more when less than 80 percent are used, and the last one is sure to fit when one did.
+     */
+    fun next(size: Long, videoBytes: Long): Boolean {
+        attempts++
+        if (attempts == MOST_ATTEMPTS) return false
+        val room = (target * AIM - (size - videoBytes)).coerceAtLeast(1.0)
+        val change = room / videoBytes.coerceAtLeast(1)
+        isStuck = size > target && fits == null && attempts > 1
+        if (size > target) {
+            val lower = maxOf(1_000L, (rate * change * if (attempts > 2) sqrt(change) else 1.0).toLong())
+            val known = fits
+            rate = if (known != null && (lower < known * 11 / 10 || attempts == MOST_ATTEMPTS - 1)) known else lower
+            return true
+        }
+        if (size >= target * 8 / 10 || raised || attempts >= MOST_ATTEMPTS - 1) return false
+        raised = true
+        fits = rate
+        rate = (rate * minOf(change, 4.0)).toLong()
+        return true
+    }
+
+    private companion object {
+        const val AIM = 0.96
+    }
+}

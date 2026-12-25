@@ -24,11 +24,18 @@ private val TWO_PASS_ENCODERS = setOf(
     "mpeg4", "mpeg2video", "mpeg1video", "h263", "h263p", "flv", "msmpeg4", "msmpeg4v2", "wmv1", "wmv2",
 )
 
+/** Whether every encoder that [spec] may use has a second pass (#575). libvpx has none in its real-time mode. */
+internal fun hasTwoPasses(spec: VideoEncoderSpec, host: HardwareHost): Boolean =
+    encodersOf(spec, host).all { it in TWO_PASS_ENCODERS } && spec.options.none { it.key in setOf("deadline", "quality") && it.value in setOf("realtime", "1") }
+
+private fun encodersOf(spec: VideoEncoderSpec, host: HardwareHost): List<String> =
+    (if (spec.encoder != null) emptyList() else encoderCandidates(host, spec.codec).map { it.encoder.name }.distinct())
+        .ifEmpty { listOf(codecLookups.encoderFor(spec.codec, spec.encoder)) }
+
 /** Refuses [request] when an encoder it may use cannot do what it asks, before there is an output. */
 internal fun requireEncoderAbilities(spec: VideoEncoderSpec, passes: Int, placesKeyframes: Boolean, host: HardwareHost) {
     if (passes < 2 && !placesKeyframes) return
-    val encoders = if (spec.encoder != null) emptyList() else encoderCandidates(host, spec.codec).map { it.encoder.name }.distinct()
-    for (encoder in encoders.ifEmpty { listOf(codecLookups.encoderFor(spec.codec, spec.encoder)) }) {
+    for (encoder in encodersOf(spec, host)) {
         if (placesKeyframes && !placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)
         if (passes > 1 && encoder !in TWO_PASS_ENCODERS) {
             throw FFmpegException(

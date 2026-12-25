@@ -55,7 +55,7 @@ public suspend fun MediaSource.Companion.probeIn(
  * made. When the caller was cancelled meanwhile, what [work] made still goes to [release], once and
  * before this throws.
  */
-private suspend fun <T : Any> runOpen(
+internal suspend fun <T : Any> runOpen(
     dispatcher: CoroutineDispatcher,
     work: (OpenInterrupt) -> T,
     release: (T) -> Unit,

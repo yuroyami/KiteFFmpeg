@@ -423,6 +423,34 @@ public expect object Transcoder {
         options: TranscodeOptions = TranscodeOptions(),
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     )
+
+    /**
+     * [transcode] into a file of [maxBytes] at most, for an upload form or a mail server that takes no more. It works
+     * out the bit rates of the picture and the sound from the length of the input. When the rate is too low for the
+     * picture, it writes a smaller one, unless [VideoEncoderSpec.width] or [VideoEncoderSpec.height] says which.
+     *
+     * It uses two passes where the encoder has them. Then it looks at the size of the output, and encodes again when it
+     * is too large, or when it uses less than 80 percent, six times at most. An input that is smaller than
+     * [maxBytes] is not made larger.
+     *
+     * [options] has to encode the video, the sound or both, and [VideoEncoderSpec.bitrateBps] has to be null. The sound
+     * can state its rate or be copied. The input opens several times, so a pipe or a descriptor is refused. An output that
+     * is a path has to be a file, and a byte sink receives the bytes in one piece at the end, so they stay in memory
+     * until then.
+     *
+     * @param onProgress as in [transcode]. It starts again with each attempt.
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] before the encode starts when [maxBytes] is too little
+     *   for the length, when nothing states the length, or when [options] or the ends do not allow it. An encoder that
+     *   still writes too much after the last attempt fails with [FFmpegError.External], and what it wrote stays.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun transcodeToSize(
+        input: MediaInput,
+        output: MediaOutput,
+        maxBytes: Long,
+        options: TranscodeOptions,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    ): FittedTranscode
 }
 
 /**

@@ -330,6 +330,8 @@ internal actual class SourceStream(val stream: CPointer<kc_stream>, val paramete
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
 
+internal actual fun MediaSource.sizeInBytes(): Long? = size()
+
 internal actual fun MediaSource.decodedTags(from: SourceStream): Map<String, String>? =
     tagDecoder?.let { readMetadata(ffkmp_stream_metadata(from.stream), it) }
 

@@ -1584,6 +1584,18 @@ public final class io/github/yuroyami/kiteffmpeg/FilterGraphKt {
 	public static final fun buildVideoMulti (Lio/github/yuroyami/kiteffmpeg/FilterGraph$Companion;Lio/github/yuroyami/kiteffmpeg/dsl/FilterChain;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/FilterGraph;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/FittedTranscode {
+	public fun <init> (JLio/github/yuroyami/kiteffmpeg/VideoSize;Ljava/lang/Long;Ljava/lang/Long;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getAudioBitrateBps ()Ljava/lang/Long;
+	public final fun getSizeBytes ()J
+	public final fun getVideoBitrateBps ()Ljava/lang/Long;
+	public final fun getVideoSize ()Lio/github/yuroyami/kiteffmpeg/VideoSize;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Frame$Companion;
 	public final fun allSideData-truJRvc (I)Ljava/util/List;
@@ -3188,6 +3200,8 @@ public final class io/github/yuroyami/kiteffmpeg/Transcoder {
 	public static synthetic fun transcode-uwkcHvI$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;Ljava/lang/String;Ljava/util/Map;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final synthetic fun transcode-xu9yb-E (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transcode-xu9yb-E$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun transcodeToSize (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;JLio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun transcodeToSize$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;JLio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Versions {

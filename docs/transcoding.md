@@ -175,12 +175,28 @@ Slow sources get a faster rate when you leave `frameRate` null. The cover of a s
 
 The `options` map passes settings that have no typed field to the encoder (`preset`, `crf`, `allow_sw`, and so on). KiteFFmpeg does not check those keys, and they reach the encoder unchanged. A key that sets the same thing as a typed field is refused with an `FFmpegException` that names both, for example `b` beside `bitrateBps` or `pix_fmt` beside `pixelFormat`, because the option would silently win over the field.
 
-### Two passes
+### A file of a given size
 
-When a file must have a certain size, an encoder does best when it knows the whole video before it starts. With `passes = 2` the first pass measures the video and writes nothing, and the second one spends `bitrateBps` where the pictures need it:
+Chat apps, mail servers and upload forms take files up to a limit. `transcodeToSize` takes that limit in place of a bit rate:
 
 ```kotlin
-// Ten megabytes for a clip of 60 seconds: 80 Mbit less the sound, over 60 s.
+val fitted = Transcoder.transcodeToSize(
+    MediaInput.path("clip.mp4"), MediaOutput.path("mail.mp4"), maxBytes = 25_000_000,
+    TranscodeOptions(spec = VideoEncoderSpec(codec = CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac)),
+)
+println("${fitted.sizeBytes} bytes, ${fitted.videoSize} at ${fitted.videoBitrateBps} bit/s, sound at ${fitted.audioBitrateBps} bit/s")
+```
+
+It shares the bytes between the picture and the sound by the length of the clip, and takes a smaller picture when the rate is too low for the one of the source. A `width`, a `height` or a rate of the sound that you set stays. It uses [two passes](#two-passes) where the encoder has them, looks at the size it got, and encodes again when that is over the limit or below 80 percent of it, six times at most. The `FittedTranscode` that it returns says how often it did in `attempts`, and what it chose. An input that is already small is not made larger.
+
+A limit that is too low for the length fails with `FFmpegError.InvalidArgument` before the encode starts. An encoder that ignores its bit rate, such as FLAC for sound alone or one with a constant quality in its `options`, can end with `FFmpegError.External`. The input opens several times, so a pipe or a descriptor is refused, and an output that goes to a `MediaByteSink` stays in memory until it fits.
+
+### Two passes
+
+When you set the bit rate yourself, an encoder does best when it knows the whole video before it starts. With `passes = 2` the first pass measures the video and writes nothing, and the second one spends `bitrateBps` where the pictures need it:
+
+```kotlin
+// About ten megabytes for a clip of 60 seconds: 80 Mbit less the sound, over 60 s.
 val spec = VideoEncoderSpec(codec = CodecId.Vp9, bitrateBps = 1_200_000)
 Transcoder.transcode("clip.mp4", "clip.webm", spec = spec, audioSpec = AudioEncoderSpec(CodecId.Opus), passes = 2)
 ```
