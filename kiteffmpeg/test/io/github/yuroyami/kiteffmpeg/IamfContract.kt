@@ -111,7 +111,6 @@ abstract class IamfContract : BackendContract() {
         assertSounds({ channel, at -> IamfContractMedia.tone(channel, level, at) }, play(IamfContractMedia.single, "5.1.4"), 5e-5)
     }
 
-    /** 600 ticks a second cannot say where a unit of 1024 samples ends, and no sample gets lost there. */
     /** FFmpeg gives the first streams of the unit again after every failure, and reading must not go on for ever. */
     @Test
     @OptIn(KiteFFmpegLowLevelApi::class)
@@ -140,6 +139,7 @@ abstract class IamfContract : BackendContract() {
         }
     }
 
+    /** 600 ticks a second cannot say where a unit of 1024 samples ends, and no sample gets lost there. */
     @Test
     fun aCoarseClockLosesNoSound() = contract {
         val bytes = IamfContractMedia.single.copyOf()
