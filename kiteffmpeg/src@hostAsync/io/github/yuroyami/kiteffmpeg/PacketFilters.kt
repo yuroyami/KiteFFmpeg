@@ -16,9 +16,6 @@ internal interface PacketFilter : AutoCloseable {
 internal class PacketFilters private constructor(private val asked: List<BitstreamFilter>, private val filters: List<PacketFilter>, private val streamTimeBase: Rational) : AutoCloseable {
     private var hasEnded = false
 
-    /** True when the packets of AAC lose their ADTS header here. */
-    val takesAdtsOff: Boolean get() = asked.any { it.name == "aac_adtstoasc" }
-
     /** Describes [output] as what comes out. */
     fun describe(output: MuxerStream): Int = output.takeParameters(filters.last())
 

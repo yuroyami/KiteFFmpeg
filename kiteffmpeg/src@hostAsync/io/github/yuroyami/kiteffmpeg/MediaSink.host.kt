@@ -380,7 +380,8 @@ public actual class MediaSink internal constructor(
         requireContainerId(containerId)
         source.withStream(stream) { from ->
             // Before the stream goes in too, so a filter that refuses it leaves the sink usable (#552).
-            val filters = PacketFilters.open(from, stream, bitstreamFilters)
+            // The copy takes the ADTS headers off itself, and knows what they say before the header of the file goes out.
+            val filters = PacketFilters.open(from, stream, bitstreamFilters.filterNot { stream.takesAdtsOff && it.name == "aac_adtstoasc" })
             var isTaken = false
             try {
                 configureNewStream(DeclaredStream(stream, containerId = containerId)) { output ->
@@ -406,7 +407,7 @@ public actual class MediaSink internal constructor(
                         awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
                         if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
                     )
-                    if (stream.takesAdtsOff && filters?.takesAdtsOff != true) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
+                    if (stream.takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
                     val placed = placedMicros(source) + atMicros
                     noteTimecode(output, lane, source, stream, placed, rate = null)
                     copyOf(source, stream, from, output, lane, placed, joined, before = null, filters).also { isTaken = true }
@@ -461,7 +462,7 @@ public actual class MediaSink internal constructor(
             videoDelay = from.videoDelay,
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
-            takesAdtsOff = stream.takesAdtsOff && filters?.takesAdtsOff != true,
+            takesAdtsOff = stream.takesAdtsOff,
             filters = filters,
         ).also { copies += it }
     }

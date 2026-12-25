@@ -14,6 +14,7 @@
 
 struct kc_packet_filter {
     AVBSFContext *bsf;
+    AVRational shape; /* of a pixel, before the first filter of the row */
 };
 
 KC_API void ffkmp_packet_filter_free(kc_packet_filter **f) {
@@ -83,6 +84,7 @@ KC_API int ffkmp_packet_filter_open(const AVCodecParameters *par, int tb_num, in
     int rc = av_bsf_alloc(filter, &f->bsf);
     if (rc < 0) goto fail;
     if ((rc = avcodec_parameters_copy(f->bsf->par_in, after ? after->bsf->par_out : par)) < 0) goto fail;
+    f->shape = after ? after->shape : par->sample_aspect_ratio;
     f->bsf->time_base_in = after ? after->bsf->time_base_out : (AVRational){ tb_num, tb_den };
     if (options && *options) {
         /* A filter without options of its own refuses them here, as an unknown one does. */
@@ -125,8 +127,11 @@ KC_API void ffkmp_packet_filter_time_base(const kc_packet_filter *f, int *num, i
 
 KC_API int ffkmp_packet_filter_describe(const kc_packet_filter *f, AVStream *st) {
     if (!f || !st) return AVERROR(EINVAL);
+    AVRational now = f->bsf->par_out->sample_aspect_ratio;
     int rc = ffkmp_codecpar_copy_for_mux(st->codecpar, f->bsf->par_out);
     if (rc < 0) return rc;
-    if (f->bsf->par_out->sample_aspect_ratio.num > 0) st->sample_aspect_ratio = f->bsf->par_out->sample_aspect_ratio;
+    /* A shape that no filter changed is the one of the container, which can differ from the stream's. */
+    if (now.num > 0 && av_cmp_q(now, f->shape) != 0) st->sample_aspect_ratio = now;
+    st->codecpar->sample_aspect_ratio = st->sample_aspect_ratio;
     return 0;
 }

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
+import io.github.yuroyami.kiteffmpeg.dsl.Mp4Layout
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -84,6 +86,20 @@ class BitstreamFilterContractTest {
                 }
                 assertSamePictures(input, output, name)
             }
+        }
+    }
+
+    /** Recipes for the ffmpeg command name this filter, and the copy does its work already. */
+    @Test
+    fun aacFromATransportStreamKeepsItsConfigurationWithTheFilterOfTheRecipes() {
+        val input = path("ts").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=1", "-c:a", "aac"), it) }
+        val plain = path("mp4").also { runBlocking { Remuxer.remux(input, it) } }
+        fun config(file: String) = MediaSource.open(file).use { checkNotNull(it.streams[0].codecExtradata).toList() }
+        for (layout in listOf(null, Mp4Layout.Fragmented)) {
+            val output = path("mp4")
+            val end = if (layout == null) MediaOutput.path(output) else MediaOutput.path(output, MuxOptions(layout))
+            runBlocking { Remuxer.remux(RemuxInput(input, bitstreamFilters = mapOf(0 to listOf(BitstreamFilter("aac_adtstoasc")))), end) }
+            assertEquals(config(plain), config(output), "$layout")
         }
     }
 

@@ -91,7 +91,11 @@ KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     int rc = av_dict_copy(&dst->metadata, src->metadata, 0);
     if (rc < 0) return rc;
     dst->disposition = src->disposition;
-    dst->sample_aspect_ratio = src->sample_aspect_ratio;
+    /* The two can differ, because a container corrects the shape that the stream states. The muxers refuse a file that says
+     * both, so the container's goes to both places, as FFmpeg's command line does it. */
+    AVRational shape = src->sample_aspect_ratio.num > 0 ? src->sample_aspect_ratio : src->codecpar->sample_aspect_ratio;
+    dst->sample_aspect_ratio = shape;
+    dst->codecpar->sample_aspect_ratio = shape;
     dst->avg_frame_rate = kc_average_rate(src);
     dst->r_frame_rate = src->r_frame_rate;
     return 0;

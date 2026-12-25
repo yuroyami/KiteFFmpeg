@@ -48,6 +48,32 @@ internal class RemuxIdentityContractTest {
         const val VIDEO_START = "streams.stream.0.start_time"
     }
 
+    /**
+     * The container corrects the pixel shape that the stream states, as an editor writes it. Both used to go into the
+     * output, which FFmpeg refuses, and the picture stayed behind.
+     */
+    @Test
+    fun aPixelShapeThatTheContainerCorrectsTravels(): Unit = runBlocking {
+        for (codec in listOf("libx264", "mpeg2video")) {
+            val square = path("mp4")
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=1", "-f", "lavfi", "-i", "sine=d=1", "-pix_fmt", "yuv420p", "-c:v", codec), square)
+            for (from in listOf("mp4", "mkv")) {
+                val wide = path(from).also { MediaOracle.generate(listOf("-i", square, "-c", "copy", "-aspect", "16:9"), it) }
+                fun shape(file: String) = MediaSource.open(file).use { it.primaryVideo?.video?.sampleAspectRatio }
+                assertEquals(Rational(4, 3), shape(wide), "$codec in $from")
+                val copies = mutableMapOf<String, String>()
+                for (to in listOf("mp4", "mkv", "mov")) copies[to] = path(to).also { Remuxer.remux(wide, it) }
+                copies["transcode"] = path("mp4").also { Transcoder.transcode(wide, it, videoCopy = true, audioCopy = true) }
+                copies["join"] = path("mp4").also { Remuxer.join(listOf(RemuxInput(wide), RemuxInput(wide)), MediaOutput.path(it)) }
+                if (codec == "libx264") {
+                    val filter = BitstreamFilter.colorTags(CodecId.H264, ColorInfo(matrix = ColorMatrix.Bt709))
+                    copies["filter"] = path("mp4").also { Remuxer.remux(RemuxInput(wide, bitstreamFilters = mapOf(0 to listOf(filter))), MediaOutput.path(it)) }
+                }
+                for ((name, copy) in copies) assertEquals(Rational(4, 3), shape(copy), "$codec in $from: $name")
+            }
+        }
+    }
+
     /** ffprobe's flat description of [file], restricted to [COMPARED]. */
     private fun probe(file: String): Map<String, String> = runMediaOracle(
         "ffprobe",
