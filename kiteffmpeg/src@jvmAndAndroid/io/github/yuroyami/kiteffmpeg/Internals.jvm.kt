@@ -169,6 +169,7 @@ internal object Internals {
     @JvmStatic private external fun nativeFmtClockRestarts(token: Long): Boolean
     @JvmStatic private external fun nativeFmtGeneratePts(token: Long)
     private external fun nativeCodecParSetExtradata(token: Long, bytes: ByteArray): Int
+    @JvmStatic private external fun nativeCodecParSetInitialPadding(token: Long, samples: Int): Int
     private external fun nativeStreamSetCover(token: Long, codec: String, width: Int, height: Int): Int
     private external fun nativeStreamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray): Int
     private external fun nativeStreamCover(token: Long): ByteArray?
@@ -657,6 +658,7 @@ internal object Internals {
     internal fun fmtDtsStep(token: Long) = checked { nativeFmtDtsStep(token) }
     internal fun fmtClockRestarts(token: Long) = checked { nativeFmtClockRestarts(token) }
     internal fun fmtGeneratePts(token: Long) = checked { nativeFmtGeneratePts(token) }
+    internal fun codecParSetInitialPadding(token: Long, samples: Int) = checked { nativeCodecParSetInitialPadding(token, samples) }
     internal fun codecParSetExtradata(token: Long, bytes: ByteArray) = checked { nativeCodecParSetExtradata(token, bytes) }
     internal fun streamSetCover(token: Long, codec: String, width: Int, height: Int) = checked { nativeStreamSetCover(token, codec, width, height) }
     internal fun streamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray) =

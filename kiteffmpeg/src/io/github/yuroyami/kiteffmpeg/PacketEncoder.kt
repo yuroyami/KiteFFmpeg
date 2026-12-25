@@ -72,6 +72,9 @@ public expect class PacketEncoder : AutoCloseable {
     /** Frees the encoder. What it still holds is lost, so call [finish] first. A second call does nothing. */
     override fun close()
 
+    /** Whether [encode] takes a request for a keyframe. */
+    internal val placesKeyframes: Boolean
+
     public companion object {
         /**
          * Opens an encoder of pictures. [spec] needs a size and a frame rate, as [MediaSink.addVideoEncoder] does.

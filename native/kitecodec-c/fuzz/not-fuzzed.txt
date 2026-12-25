@@ -3,6 +3,7 @@
 ffkmp_codecpar_describe only the muxer side uses it
 ffkmp_codecpar_from_context only the muxer side uses it
 ffkmp_codecpar_set_extradata only the muxer side uses it
+ffkmp_codecpar_set_initial_padding only the muxer side uses it
 ffkmp_fmt_add_chapter only the muxer side uses it
 ffkmp_fmt_avoid_negative_ts only the muxer side uses it
 ffkmp_fmt_cut the state of the reader, not data from the file

@@ -3490,6 +3490,38 @@ final class io.github.yuroyami.kiteffmpeg/SphericalMapping { // io.github.yuroya
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SphericalMapping.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg/SplitFile { // io.github.yuroyami.kiteffmpeg/SplitFile|null[0]
+    final val durationMicros // io.github.yuroyami.kiteffmpeg/SplitFile.durationMicros|{}durationMicros[0]
+        final fun <get-durationMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/SplitFile.durationMicros.<get-durationMicros>|<get-durationMicros>(){}[0]
+    final val number // io.github.yuroyami.kiteffmpeg/SplitFile.number|{}number[0]
+        final fun <get-number>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SplitFile.number.<get-number>|<get-number>(){}[0]
+    final val sizeBytes // io.github.yuroyami.kiteffmpeg/SplitFile.sizeBytes|{}sizeBytes[0]
+        final fun <get-sizeBytes>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/SplitFile.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+    final val startMicros // io.github.yuroyami.kiteffmpeg/SplitFile.startMicros|{}startMicros[0]
+        final fun <get-startMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/SplitFile.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
+
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SplitFile.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/SplitSink : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/SplitSink|null[0]
+    final fun addAudioEncoder(io.github.yuroyami.kiteffmpeg/AudioEncoderSpec): io.github.yuroyami.kiteffmpeg/SplitTrack // io.github.yuroyami.kiteffmpeg/SplitSink.addAudioEncoder|addAudioEncoder(io.github.yuroyami.kiteffmpeg.AudioEncoderSpec){}[0]
+    final fun addCopyStream(io.github.yuroyami.kiteffmpeg/MediaSource, io.github.yuroyami.kiteffmpeg/StreamInfo): io.github.yuroyami.kiteffmpeg/SplitTrack // io.github.yuroyami.kiteffmpeg/SplitSink.addCopyStream|addCopyStream(io.github.yuroyami.kiteffmpeg.MediaSource;io.github.yuroyami.kiteffmpeg.StreamInfo){}[0]
+    final fun addVideoEncoder(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec): io.github.yuroyami.kiteffmpeg/SplitTrack // io.github.yuroyami.kiteffmpeg/SplitSink.addVideoEncoder|addVideoEncoder(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+    final fun close() // io.github.yuroyami.kiteffmpeg/SplitSink.close|close(){}[0]
+    final fun startNewFile() // io.github.yuroyami.kiteffmpeg/SplitSink.startNewFile|startNewFile(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/SplitSink.Companion|null[0]
+        final fun open(kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/SplitFile, kotlin/Unit>? = ..., kotlin/Function1<kotlin/Int, io.github.yuroyami.kiteffmpeg/MediaOutput>): io.github.yuroyami.kiteffmpeg/SplitSink // io.github.yuroyami.kiteffmpeg/SplitSink.Companion.open|open(kotlin.Long?;kotlin.Long?;kotlin.Boolean;kotlin.Function1<io.github.yuroyami.kiteffmpeg.SplitFile,kotlin.Unit>?;kotlin.Function1<kotlin.Int,io.github.yuroyami.kiteffmpeg.MediaOutput>){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteffmpeg/SplitTrack { // io.github.yuroyami.kiteffmpeg/SplitTrack|null[0]
+    final fun encode(io.github.yuroyami.kiteffmpeg/Frame) // io.github.yuroyami.kiteffmpeg/SplitTrack.encode|encode(io.github.yuroyami.kiteffmpeg.Frame){}[0]
+    final fun finish() // io.github.yuroyami.kiteffmpeg/SplitTrack.finish|finish(){}[0]
+    final fun write(io.github.yuroyami.kiteffmpeg/Packet) // io.github.yuroyami.kiteffmpeg/SplitTrack.write|write(io.github.yuroyami.kiteffmpeg.Packet){}[0]
+    final suspend fun drive(kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/Frame>) // io.github.yuroyami.kiteffmpeg/SplitTrack.drive|drive(kotlinx.coroutines.flow.Flow<io.github.yuroyami.kiteffmpeg.Frame>){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg/Stereo3D { // io.github.yuroyami.kiteffmpeg/Stereo3D|null[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/Stereo3DType, kotlin/Boolean, io.github.yuroyami.kiteffmpeg/Stereo3DView, io.github.yuroyami.kiteffmpeg/StereoEye?, kotlin/Long?, io.github.yuroyami.kiteffmpeg/Rational, io.github.yuroyami.kiteffmpeg/Rational?) // io.github.yuroyami.kiteffmpeg/Stereo3D.<init>|<init>(io.github.yuroyami.kiteffmpeg.Stereo3DType;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.Stereo3DView;io.github.yuroyami.kiteffmpeg.StereoEye?;kotlin.Long?;io.github.yuroyami.kiteffmpeg.Rational;io.github.yuroyami.kiteffmpeg.Rational?){}[0]
 

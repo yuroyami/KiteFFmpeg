@@ -343,6 +343,34 @@ suspend fun recordTwice(frames: Flow<Frame>) {
 - `setBitrate` changes the rate while the encoder runs. `aac` and the `*_nvenc` encoders do that, and `libx264` when the spec has the options `maxrate` and `bufsize`. Every other encoder refuses it with `FFmpegError.Unsupported`.
 - `close()` drops what the encoder still holds, so call `finish()` first.
 
+## A recording in many files: `SplitSink`
+
+A security camera or a voice logger writes one file per hour, or per size. `SplitSink` changes the files while the encoders run on, so no picture and no sound is lost between two of them:
+
+```kotlin
+suspend fun record(pictures: Flow<Frame>, voice: Flow<Frame>) {
+    SplitSink.open(
+        everyMicros = 3_600_000_000,                           // an hour
+        everyBytes = 2_000_000_000,                            // or two gigabytes
+        onFileFinished = { file -> println("${file.number}: ${file.durationMicros} us, ${file.sizeBytes} bytes from ${file.startMicros} us on") },
+    ) { number -> MediaOutput.path("recording-$number.mp4") }.use { sink ->
+        val picture = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, width = 1280, height = 720, frameRate = Rational(30, 1)))
+        val sound = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000, channels = 2))
+        coroutineScope {
+            launch { picture.drive(pictures) }                 // or picture.encode(frame) for each one
+            launch { sound.drive(voice) }
+        }
+    }
+}
+```
+
+- A file starts on a keyframe of the first video track. The encoder is asked for one when the time has come. A file that ends for its size ends at the next frame, so it is a little larger than `everyBytes`.
+- `startNewFile()` starts one when you want it, such as when a sensor sees a car.
+- Each file starts at zero. With `keepRunningTime = true` its times go on from the file before it, in Matroska and MPEG-TS.
+- `addCopyStream(source, stream)` adds a stream of a network camera without an encode, and you `write` its packets. Its files change at its own keyframes, so they can get longer by one keyframe interval.
+- Each `add` call gives a `SplitTrack`, and the callback a `SplitFile`. `finish()` on a track says that nothing more comes from it. A track that is silent for ten seconds holds no file open.
+- `Remuxer.join` puts the files together again, with every packet in its place. See [Join clips](remuxing.md#join-clips).
+
 ## Stream copy: `addCopyStream`
 
 When a stream should pass through untouched, do not decode and re-encode it. `addCopyStream` declares a verbatim copy of one input stream into the output. This is FFmpeg's `-c copy`: no decode, no encode, only timestamp rescaling into the output's time-base.

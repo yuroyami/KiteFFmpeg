@@ -14,6 +14,7 @@ public actual class PacketEncoder private constructor() : AutoCloseable {
     public actual fun finish(): List<Packet> = placeholderBackendUnavailable("Encoding packets")
     public actual fun packets(frames: Flow<Frame>): Flow<Packet> = placeholderBackendUnavailable("Encoding packets")
     public actual fun setBitrate(bitrateBps: Long): Unit = placeholderBackendUnavailable("Encoding packets")
+    internal actual val placesKeyframes: Boolean get() = false
     actual override fun close(): Unit = Unit
 
     public actual companion object {

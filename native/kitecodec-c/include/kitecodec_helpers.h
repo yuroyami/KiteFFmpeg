@@ -438,6 +438,8 @@ KC_API int     ffkmp_codecpar_bits_per_sample(const kc_codec_par *p);
 KC_API int     ffkmp_codecpar_seek_preroll(const kc_codec_par *p);
 /* How many samples at the start of the stream are the encoder's own, or 0. */
 KC_API int     ffkmp_codecpar_initial_padding(const kc_codec_par *p);
+/* Says how many it is, 0 for a stream that does not start with them. AVERROR(EINVAL) for NULL and a negative number. */
+KC_API int     ffkmp_codecpar_set_initial_padding(kc_codec_par *p, int samples);
 /* FFmpeg's name of the profile, or NULL. The text is static. */
 KC_API const char *ffkmp_codecpar_profile_name(const kc_codec_par *p);
 KC_API int     ffkmp_codecpar_channels(kc_codec_par *p);

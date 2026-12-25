@@ -68,6 +68,10 @@ public actual class MediaSink internal constructor(
      * the writes of an encode that started before the close, which the close waits for.
      */
     private var closeBegun = false
+
+    /** How many bytes the finished output has, when it can tell. */
+    internal var finishedSize: Long? = null
+        private set
     private var closed = false
 
     /** Held for a whole close, so a second close returns only once the first one has finished. */
@@ -498,13 +502,17 @@ public actual class MediaSink internal constructor(
         streamIndex: Int,
     ): CopyStream {
         val described = describedStream(codec, codecExtradata, video, audio, timeBase, streamIndex)
-        return withLoggedReason { addPacketStreamLogged(described) }
+        return withLoggedReason { addPacketStreamLogged(described, null) }
     }
 
-    private fun addPacketStreamLogged(described: StreamInfo): CopyStream = synchronized(muxLock) {
+    /** A stream for the packets of an encoder that wrote [described] into the container of [written] (#541). */
+    internal fun addEncodedStream(described: StreamInfo, written: MuxerStream): CopyStream =
+        withLoggedReason { addPacketStreamLogged(described, written) }
+
+    private fun addPacketStreamLogged(described: StreamInfo, written: MuxerStream?): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         configureNewStream(DeclaredStream("the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})", described.type, described.codec)) { output ->
-            val code = output.describe(described)
+            val code = if (written == null) output.describe(described) else output.describeAs(written)
             if (code < 0) throw refusedDescription(described, code)
             // Matroska reads the pixel shape and the rate of the stream, and not those of its codec parameters.
             described.video?.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setSampleAspectRatio(it), "stream sample aspect ratio") }
@@ -979,6 +987,7 @@ public actual class MediaSink internal constructor(
                 }
                 if (headerState == HeaderState.Written) {
                     rc = muxer.writeTrailer()
+                    finishedSize = muxer.size.takeIf { rc >= 0 && it >= 0 }
                 }
             } finally {
                 origin.discard()

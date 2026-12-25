@@ -169,9 +169,11 @@ internal class EncoderCore(
         check0(context.changeBitrate(bitrateBps), "another bit rate for $encoder")
     }
 
+    val takesKeyframes: Boolean get() = placesKeyframes(encoder)
+
     /** Refuses a keyframe that this encoder would not write (#441). */
     fun requireKeyframes() {
-        if (!placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)
+        if (!takesKeyframes) throw cannotPlaceKeyframes(encoder)
     }
 
     /**

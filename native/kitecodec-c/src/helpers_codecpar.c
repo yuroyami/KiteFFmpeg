@@ -95,6 +95,11 @@ KC_API int ffkmp_codecpar_seek_preroll(const AVCodecParameters *p) {
 KC_API int ffkmp_codecpar_initial_padding(const AVCodecParameters *p) {
     return p && p->initial_padding > 0 ? p->initial_padding : 0;
 }
+KC_API int ffkmp_codecpar_set_initial_padding(AVCodecParameters *p, int samples) {
+    if (!p || samples < 0) return AVERROR(EINVAL);
+    p->initial_padding = samples;
+    return 0;
+}
 KC_API int     ffkmp_codecpar_level(AVCodecParameters *p)      { return p ? p->level : -99; }
 KC_API int     ffkmp_codecpar_color_space(AVCodecParameters *p){ return p ? (int)p->color_space : AVCOL_SPC_UNSPECIFIED; }
 KC_API int     ffkmp_codecpar_color_primaries(AVCodecParameters *p) { return p ? (int)p->color_primaries : AVCOL_PRI_UNSPECIFIED; }

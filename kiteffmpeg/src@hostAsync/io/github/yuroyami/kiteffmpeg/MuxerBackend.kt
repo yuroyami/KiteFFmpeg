@@ -56,6 +56,9 @@ internal interface MuxerBackend {
     fun writePacket(packet: PacketHandle): Int
     fun writeTrailer(): Int
 
+    /** How many bytes the output has, or -1 when it cannot tell. Behind the trailer. */
+    val size: Long
+
     /** Closes the output and frees the container with its streams. Called once. */
     fun free(): Int
 }
@@ -88,6 +91,9 @@ internal interface MuxerStream {
     /** Describes the stream as what comes out of [filter]. */
     fun takeParameters(filter: PacketFilter): Int
 
+    /** Describes the stream as [other] is, with its tags, its disposition flags, its pixel shape and its rates. */
+    fun describeAs(other: MuxerStream): Int
+
     /** Describes the stream as a copy of [source]. */
     fun copyParameters(source: SourceStream): Int
 
@@ -99,6 +105,9 @@ internal interface MuxerStream {
 
     /** Replaces the configuration of the codec with [headers]. */
     fun setCodecHeaders(headers: ByteArray): Int
+
+    /** Says how many samples at the start are the encoder's own. Matroska has its players leave out as many. */
+    fun setInitialPadding(samples: Int): Int
 
     /** Copies the tags, the disposition flags, the pixel shape and the frame rates of [source]. */
     fun copyIdentity(source: SourceStream): Int

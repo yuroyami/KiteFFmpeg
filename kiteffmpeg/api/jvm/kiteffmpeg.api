@@ -2807,6 +2807,35 @@ public final class io/github/yuroyami/kiteffmpeg/SphericalProjection$Rectilinear
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/SplitFile {
+	public final fun getDurationMicros ()J
+	public final fun getNumber ()I
+	public final fun getSizeBytes ()Ljava/lang/Long;
+	public final fun getStartMicros ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/SplitSink : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/SplitSink$Companion;
+	public final fun addAudioEncoder (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/SplitTrack;
+	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/SplitTrack;
+	public final fun addVideoEncoder (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/SplitTrack;
+	public fun close ()V
+	public final fun startNewFile ()V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/SplitSink$Companion {
+	public final fun open (Ljava/lang/Long;Ljava/lang/Long;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteffmpeg/SplitSink;
+	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/SplitSink$Companion;Ljava/lang/Long;Ljava/lang/Long;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/SplitSink;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/SplitTrack {
+	public final fun drive (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun encode (Lio/github/yuroyami/kiteffmpeg/Frame;)V
+	public final fun finish ()V
+	public final fun write (Lio/github/yuroyami/kiteffmpeg/Packet;)V
+}
+
 public final class io/github/yuroyami/kiteffmpeg/Stereo3D {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/Stereo3DType;ZLio/github/yuroyami/kiteffmpeg/Stereo3DView;Lio/github/yuroyami/kiteffmpeg/StereoEye;Ljava/lang/Long;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;)V
 	public final fun copy (Lio/github/yuroyami/kiteffmpeg/Stereo3DType;ZLio/github/yuroyami/kiteffmpeg/Stereo3DView;Lio/github/yuroyami/kiteffmpeg/StereoEye;Ljava/lang/Long;Lio/github/yuroyami/kiteffmpeg/Rational;Lio/github/yuroyami/kiteffmpeg/Rational;)Lio/github/yuroyami/kiteffmpeg/Stereo3D;

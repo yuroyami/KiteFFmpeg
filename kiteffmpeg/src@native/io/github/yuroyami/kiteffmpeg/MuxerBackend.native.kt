@@ -42,6 +42,7 @@ import ffmpeg.ffkmp_codecpar_copy_display_matrix
 import ffmpeg.ffkmp_codecpar_copy_for_mux
 import ffmpeg.ffkmp_codecpar_from_context
 import ffmpeg.ffkmp_codecpar_set_extradata
+import ffmpeg.ffkmp_codecpar_set_initial_padding
 import ffmpeg.ffkmp_codecpar_video_delay
 import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_fmt_add_chapter
@@ -57,6 +58,7 @@ import ffmpeg.ffkmp_fmt_set_opt
 import ffmpeg.ffkmp_fmt_set_output_interrupt
 import ffmpeg.ffkmp_fmt_write_frame
 import ffmpeg.ffkmp_fmt_write_header
+import ffmpeg.ffkmp_fmt_size
 import ffmpeg.ffkmp_fmt_write_trailer
 import ffmpeg.ffkmp_frame_convert_for_encoder
 import ffmpeg.ffkmp_frame_set_pts
@@ -159,6 +161,7 @@ private class NativeMuxer(
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
+    override val size: Long get() = ffkmp_fmt_size(ctx)
 
     private var interruptCell: BoundInterruptCell<CPointer<kc_interrupt>>? = null
 
@@ -203,8 +206,15 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
 
     override fun takeParameters(filter: PacketFilter): Int = ffkmp_packet_filter_describe((filter as NativePacketFilter).filter, stream)
 
+    override fun describeAs(other: MuxerStream): Int {
+        val from = other as NativeMuxerStream
+        val rc = ffkmp_codecpar_copy_for_mux(parameters, from.parameters)
+        return if (rc < 0) rc else ffkmp_stream_copy_identity(stream, from.stream)
+    }
+
     override fun copyParameters(source: SourceStream): Int = ffkmp_codecpar_copy_for_mux(parameters, source.parameters)
     override fun setCodecHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_codecpar_set_extradata(parameters, data, size) }
+    override fun setInitialPadding(samples: Int): Int = ffkmp_codecpar_set_initial_padding(parameters, samples)
     override fun copyIdentity(source: SourceStream): Int = ffkmp_stream_copy_identity(stream, source.stream)
     override fun copyDisplayMatrix(source: SourceStream): Int = ffkmp_codecpar_copy_display_matrix(parameters, source.parameters)
     override fun describeCover(image: CoverImage): Int = ffkmp_stream_set_cover(stream, image.codec.name, image.width, image.height)

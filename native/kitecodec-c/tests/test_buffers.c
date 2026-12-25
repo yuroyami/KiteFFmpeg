@@ -204,6 +204,10 @@ static void case_codecpar_extradata_is_replaced(void)
     KC_EQ_INT(ffkmp_codecpar_set_extradata(par, NULL, 3), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecpar_set_extradata(par, first, 0), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_codecpar_set_extradata(par, first, INT_MAX), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_set_initial_padding(par, 1024), 0);
+    KC_EQ_INT(ffkmp_codecpar_initial_padding(par), 1024);
+    KC_EQ_INT(ffkmp_codecpar_set_initial_padding(par, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_set_initial_padding(NULL, 0), AVERROR(EINVAL));
     KC_EQ_INT(par->extradata_size, 2);
     avcodec_parameters_free(&par);
 }

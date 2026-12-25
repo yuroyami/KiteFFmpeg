@@ -176,6 +176,13 @@ JNIEXPORT jint JNICALL kj_codecpar_set_extradata(JNIEnv *env, jclass cls, jlong 
     return rc;
 }
 
+JNIEXPORT jint JNICALL kj_codecpar_set_initial_padding(JNIEnv *env, jclass cls, jlong token, jint samples)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    (void)cls;
+    return par == NULL ? -22 : ffkmp_codecpar_set_initial_padding(par, (int)samples);
+}
+
 JNIEXPORT jint JNICALL kj_codecctx_describe(JNIEnv *env, jclass cls, jlong token, jstring codec, jbyteArray extradata, jintArray facts)
 {
     kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);

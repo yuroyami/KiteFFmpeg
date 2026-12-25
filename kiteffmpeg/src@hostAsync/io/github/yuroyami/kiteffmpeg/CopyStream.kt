@@ -107,6 +107,14 @@ public actual class CopyStream internal constructor(
     /** Leaves out the pictures of a cut that show before the keyframe it starts on, or null when the copy starts with its stream. */
     private var leading: LeadingPictures? = null
 
+    /**
+     * Says that the packets which only prime the decoder are not in the output, before its header. Matroska would have its
+     * players leave out as much of the sound that is there. The headers of Opus state it too, and stay as they are.
+     */
+    internal fun leavesPriming(codec: CodecId) {
+        if (type == MediaType.Audio && codec != CodecId.Opus) check0(stream.setInitialPadding(0), "the priming of the sound")
+    }
+
     /** Says that this copy starts inside its stream, so the pictures before its keyframe are not there (#153). */
     internal fun startsAtCut() {
         if (type == MediaType.Video && leading == null) leading = LeadingPictures()

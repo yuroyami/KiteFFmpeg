@@ -40,6 +40,7 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
+    override val size: Long get() = Internals.fmtSize(format)
 
     private var interruptCell: BoundInterruptCell<Long>? = null
 
@@ -79,8 +80,14 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
 
     override fun takeParameters(filter: PacketFilter): Int = Internals.packetFilterDescribe((filter as JvmPacketFilter).token, token)
 
+    override fun describeAs(other: MuxerStream): Int {
+        val from = other as JvmMuxerStream
+        return from.withParameters { copyParameters(SourceStream(from.token, it)) }.let { if (it < 0) it else Internals.streamCopyIdentity(token, from.token) }
+    }
+
     override fun copyParameters(source: SourceStream): Int = withParameters { Internals.codecParCopy(it, source.parameters) }
     override fun setCodecHeaders(headers: ByteArray): Int = withParameters { Internals.codecParSetExtradata(it, headers) }
+    override fun setInitialPadding(samples: Int): Int = withParameters { Internals.codecParSetInitialPadding(it, samples) }
     override fun copyIdentity(source: SourceStream): Int = Internals.streamCopyIdentity(token, source.stream)
     override fun copyDisplayMatrix(source: SourceStream): Int =
         withParameters { Internals.codecParCopyDisplayMatrix(it, source.parameters) }

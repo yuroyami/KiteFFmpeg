@@ -19,6 +19,11 @@ private class PacketTap(private val real: MuxerBackend, override val wantsGlobal
     /** What the times of the packets count in. */
     lateinit var timeBase: Rational
 
+    /** The stream that the encoder described. */
+    lateinit var described: MuxerStream
+        private set
+
+    override fun newStream(): MuxerStream = real.newStream().also { described = it }
     override fun writeHeader(): Int = 0
     override fun writeTrailer(): Int = 0
 
@@ -105,6 +110,11 @@ public actual class PacketEncoder private constructor(
     @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public actual fun setBitrate(bitrateBps: Long): Unit =
         checkNotNull(video?.core ?: audio?.core).changeBitrate(bitrateBps, options)
+
+    internal actual val placesKeyframes: Boolean get() = video?.core?.takesKeyframes == true
+
+    /** Adds a stream to [output] that is described as this one, for its packets. */
+    internal fun describeIn(output: MediaSink): CopyStream = synchronized(lock) { output.addEncodedStream(stream, tap.described) }
 
     actual override fun close(): Unit = synchronized(lock) {
         sink.discard()
