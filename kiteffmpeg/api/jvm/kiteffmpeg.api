@@ -2402,6 +2402,23 @@ public final class io/github/yuroyami/kiteffmpeg/Packet$Companion {
 	public static synthetic fun of$default (Lio/github/yuroyami/kiteffmpeg/Packet$Companion;[BLio/github/yuroyami/kiteffmpeg/Rational;JJZJIILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Packet;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/PacketEncoder : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/PacketEncoder$Companion;
+	public fun close ()V
+	public final fun encode (Lio/github/yuroyami/kiteffmpeg/Frame;Z)Ljava/util/List;
+	public static synthetic fun encode$default (Lio/github/yuroyami/kiteffmpeg/PacketEncoder;Lio/github/yuroyami/kiteffmpeg/Frame;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun finish ()Ljava/util/List;
+	public final fun getStream ()Lio/github/yuroyami/kiteffmpeg/StreamInfo;
+	public final fun packets (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
+	public final fun setBitrate (J)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/PacketEncoder$Companion {
+	public final fun open (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/PacketEncoder;
+	public final fun open (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Z)Lio/github/yuroyami/kiteffmpeg/PacketEncoder;
+	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/PacketEncoder$Companion;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;ZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/PacketEncoder;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/PacketEncryption {
 	public fun <init> (Ljava/lang/String;[B[BIILjava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z

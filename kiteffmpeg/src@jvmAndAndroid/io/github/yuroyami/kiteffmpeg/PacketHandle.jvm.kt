@@ -16,6 +16,7 @@ internal actual class PacketHandle(val token: Long) {
     actual val isDiscard: Boolean get() = Internals.packetIsDiscard(token)
     actual val skippedAtStart: Long get() = Internals.packetSkipStart(token)
 
+    actual fun setSkippedAtStart(samples: Int): Int = Internals.packetSetSkipStart(token, samples)
     actual fun setStreamIndex(index: Int): Unit = Internals.packetSetStreamIndex(token, index)
     actual fun setKeyframe(keyframe: Boolean): Unit = Internals.packetSetKeyframe(token, keyframe)
     actual fun setData(bytes: ByteArray): Int = Internals.packetSetData(token, bytes)

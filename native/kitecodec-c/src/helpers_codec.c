@@ -454,6 +454,16 @@ KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame
     own->pict_type = type;
     return rc;
 }
+KC_API int ffkmp_codecctx_change_bit_rate(kc_codec_ctx *ctx, int64_t bits_per_second) {
+    if (!ctx || !avcodec_is_open(ctx) || !av_codec_is_encoder(ctx->codec) || ctx->bit_rate <= 0 || bits_per_second <= 0) return AVERROR(EINVAL);
+    /* The limits belong to the rate, so a peak of twice the average stays twice the average. */
+    int64_t peak = av_rescale(ctx->rc_max_rate, bits_per_second, ctx->bit_rate);
+    int64_t buffer = av_rescale(ctx->rc_buffer_size, bits_per_second, ctx->bit_rate);
+    ctx->rc_max_rate = peak;
+    ctx->rc_buffer_size = (int)FFMIN(buffer, INT_MAX);
+    ctx->bit_rate = bits_per_second;
+    return 0;
+}
 KC_API const char* ffkmp_codecctx_stats_out(const kc_codec_ctx *ctx) {
     return ctx && ctx->stats_out && ctx->stats_out[0] ? ctx->stats_out : NULL;
 }

@@ -3235,6 +3235,22 @@ final class io.github.yuroyami.kiteffmpeg/Packet : kotlin/AutoCloseable { // io.
     }
 }
 
+final class io.github.yuroyami.kiteffmpeg/PacketEncoder : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/PacketEncoder|null[0]
+    final val stream // io.github.yuroyami.kiteffmpeg/PacketEncoder.stream|{}stream[0]
+        final fun <get-stream>(): io.github.yuroyami.kiteffmpeg/StreamInfo // io.github.yuroyami.kiteffmpeg/PacketEncoder.stream.<get-stream>|<get-stream>(){}[0]
+
+    final fun close() // io.github.yuroyami.kiteffmpeg/PacketEncoder.close|close(){}[0]
+    final fun encode(io.github.yuroyami.kiteffmpeg/Frame, kotlin/Boolean = ...): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Packet> // io.github.yuroyami.kiteffmpeg/PacketEncoder.encode|encode(io.github.yuroyami.kiteffmpeg.Frame;kotlin.Boolean){}[0]
+    final fun finish(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Packet> // io.github.yuroyami.kiteffmpeg/PacketEncoder.finish|finish(){}[0]
+    final fun packets(kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/Frame>): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/Packet> // io.github.yuroyami.kiteffmpeg/PacketEncoder.packets|packets(kotlinx.coroutines.flow.Flow<io.github.yuroyami.kiteffmpeg.Frame>){}[0]
+    final fun setBitrate(kotlin/Long) // io.github.yuroyami.kiteffmpeg/PacketEncoder.setBitrate|setBitrate(kotlin.Long){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/PacketEncoder.Companion|null[0]
+        final fun open(io.github.yuroyami.kiteffmpeg/AudioEncoderSpec): io.github.yuroyami.kiteffmpeg/PacketEncoder // io.github.yuroyami.kiteffmpeg/PacketEncoder.Companion.open|open(io.github.yuroyami.kiteffmpeg.AudioEncoderSpec){}[0]
+        final fun open(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec, kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/PacketEncoder // io.github.yuroyami.kiteffmpeg/PacketEncoder.Companion.open|open(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec;kotlin.Boolean){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteffmpeg/PacketEncryption { // io.github.yuroyami.kiteffmpeg/PacketEncryption|null[0]
     constructor <init>(kotlin/String, kotlin/ByteArray, kotlin/ByteArray, kotlin/Int, kotlin/Int, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/EncryptedRange>) // io.github.yuroyami.kiteffmpeg/PacketEncryption.<init>|<init>(kotlin.String;kotlin.ByteArray;kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.EncryptedRange>){}[0]
 

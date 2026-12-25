@@ -1005,7 +1005,7 @@ private fun buildStreams(format: Long, tagDecoder: TagDecoder?): List<StreamInfo
     List(Internals.fmtNbStreams(format)) { index -> readStreamEntry(format, index, tagDecoder) }
 
 /** The entry of the stream at [index], as the open reads it and as a read reads a stream it added (#151). */
-private fun readStreamEntry(format: Long, index: Int, tagDecoder: TagDecoder?): StreamInfo {
+internal fun readStreamEntry(format: Long, index: Int, tagDecoder: TagDecoder?): StreamInfo {
     val stream = Internals.fmtStream(format, index)
     var parameters = 0L
     try {

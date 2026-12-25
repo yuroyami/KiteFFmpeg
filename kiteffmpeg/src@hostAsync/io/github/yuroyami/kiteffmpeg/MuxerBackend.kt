@@ -49,6 +49,9 @@ internal interface MuxerBackend {
     /** Writes the header. It opens the output file first when there is one, and keeps the old file when it fails. */
     fun writeHeader(): Int
 
+    /** The stream at [index] as an open of the output would list it. */
+    fun readStream(index: Int): StreamInfo
+
     /** Writes [packet] and takes its payload. */
     fun writePacket(packet: PacketHandle): Int
     fun writeTrailer(): Int
@@ -167,6 +170,9 @@ internal interface EncoderContext {
     /** Sends [frame], to be written as a keyframe when [keyframe] says so, or the end of the input when it is null. [frame] stays the caller's. */
     fun send(frame: Frame?, keyframe: Boolean): Int
 
+    /** Gives the open encoder another bit rate, which only some encoders follow. FFmpeg's return code. */
+    fun changeBitrate(bitrateBps: Long): Int
+
     /** What a first pass wrote since the last packet, or null when there is nothing. */
     val passStatistics: String?
 
@@ -279,6 +285,10 @@ internal expect fun allocateMuxer(path: String, format: String?): MuxerBackend
 
 /** A container of [format] that writes into [sink]. */
 internal expect fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend
+
+/** [packet] as one that the caller owns, whose times count in [timeBase]. */
+@KiteFFmpegLowLevelApi
+internal expect fun ownedPacket(packet: PacketHandle, timeBase: Rational): Packet
 
 /** Restamps [frame] with [pts] on its encoder's time base. */
 internal expect fun stampFrame(frame: Frame, pts: Long)

@@ -22,6 +22,7 @@ import ffmpeg.ffkmp_codecctx_pix_fmt
 import ffmpeg.ffkmp_codecctx_receive_packet
 import ffmpeg.ffkmp_codecctx_sample_rate
 import ffmpeg.ffkmp_codecctx_send_frame
+import ffmpeg.ffkmp_codecctx_change_bit_rate
 import ffmpeg.ffkmp_codecctx_send_keyframe
 import ffmpeg.ffkmp_codecctx_set_audio
 import ffmpeg.ffkmp_codecctx_set_ch_layout_mask
@@ -154,6 +155,7 @@ private class NativeMuxer(
 
     override val name: String get() = ffkmp_fmt_muxer_name(ctx)?.toKString().orEmpty()
     override val opensItsFiles: Boolean get() = ffkmp_fmt_is_nofile(ctx) == 1
+    override fun readStream(index: Int): StreamInfo = readStreamEntry(ctx, index, tagDecoder = null)
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
@@ -308,6 +310,7 @@ private class NativeEncoderContext(
         else -> frame.withNative { ffkmp_codecctx_send_frame(context, it) }
     }
 
+    override fun changeBitrate(bitrateBps: Long): Int = ffkmp_codecctx_change_bit_rate(context, bitrateBps)
     override val passStatistics: String? get() = ffkmp_codecctx_stats_out(context)?.toKString()
     override fun setPassStatistics(statistics: String): Int = ffkmp_codecctx_set_stats_in(context, statistics.forCArgument())
 
@@ -452,6 +455,9 @@ private fun muxerOver(ctx: CPointer<kc_fmt_ctx>, byteSink: ByteSinkState?): Muxe
     ffkmp_fmt_avoid_negative_ts(ctx)
     return NativeMuxer(ctx, byteSink)
 }
+
+@KiteFFmpegLowLevelApi
+internal actual fun ownedPacket(packet: PacketHandle, timeBase: Rational): Packet = Packet(packet.pointer, timeBase)
 
 internal actual fun stampFrame(frame: Frame, pts: Long): Unit = frame.withNative { ffkmp_frame_set_pts(it, pts) }
 

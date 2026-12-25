@@ -52,6 +52,23 @@ static void case_a_count_past_a_signed_int_stays_positive(void)
     ffkmp_packet_free(p);
 }
 
+static void case_the_skip_at_the_start_is_written(void)
+{
+    AVPacket *p = ffkmp_packet_alloc(), *ends = with_skip(0, 512, 10);
+    size_t size = 0;
+    kc_case("a skip that is set reads back, and leaves the skip at the end as it was");
+    KC_NOT_NULL(p);
+    KC_EQ_INT(ffkmp_packet_set_skip_start(p, 1024), 0);
+    KC_EQ_I64(ffkmp_packet_skip_start(p), 1024);
+    KC_EQ_INT(ffkmp_packet_set_skip_start(ends, 7), 0);
+    KC_EQ_I64(ffkmp_packet_skip_start(ends), 7);
+    KC_EQ_INT((int)AV_RL32(av_packet_get_side_data(ends, AV_PKT_DATA_SKIP_SAMPLES, &size) + 4), 512);
+    KC_EQ_INT(ffkmp_packet_set_skip_start(p, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_set_skip_start(NULL, 1), AVERROR(EINVAL));
+    ffkmp_packet_free(ends);
+    ffkmp_packet_free(p);
+}
+
 static void case_no_side_data_and_no_packet_skip_nothing(void)
 {
     AVPacket *p = ffkmp_packet_alloc();
@@ -156,6 +173,7 @@ int main(void)
     case_the_skip_at_the_start_is_read();
     case_the_skip_at_the_end_is_not_the_start();
     case_a_count_past_a_signed_int_stays_positive();
+    case_the_skip_at_the_start_is_written();
     case_no_side_data_and_no_packet_skip_nothing();
     case_the_discard_flag_is_read();
     case_the_damage_flag_is_read();

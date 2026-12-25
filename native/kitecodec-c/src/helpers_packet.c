@@ -57,6 +57,17 @@ KC_API int64_t   ffkmp_packet_skip_start(const AVPacket *p) {
     const uint8_t *skip = p ? av_packet_get_side_data(p, AV_PKT_DATA_SKIP_SAMPLES, &size) : NULL;
     return (skip && size >= 4) ? (int64_t)AV_RL32(skip) : 0;
 }
+KC_API int       ffkmp_packet_set_skip_start(AVPacket *p, int samples) {
+    if (!p || samples < 0) return AVERROR(EINVAL);
+    size_t size = 0;
+    uint8_t *skip = av_packet_get_side_data(p, AV_PKT_DATA_SKIP_SAMPLES, &size);
+    if (!skip || size < 10) {
+        if (!(skip = av_packet_new_side_data(p, AV_PKT_DATA_SKIP_SAMPLES, 10))) return AVERROR(ENOMEM);
+        memset(skip, 0, 10);
+    }
+    AV_WL32(skip, (uint32_t)samples);
+    return 0;
+}
 KC_API void      ffkmp_packet_set_stream_index(AVPacket *p, int i) { if (p) p->stream_index = i; }
 KC_API void      ffkmp_packet_set_pts(AVPacket *p, int64_t v) { if (p) p->pts = v; }
 KC_API void      ffkmp_packet_set_dts(AVPacket *p, int64_t v) { if (p) p->dts = v; }

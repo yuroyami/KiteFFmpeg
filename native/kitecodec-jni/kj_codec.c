@@ -336,6 +336,12 @@ JNIEXPORT jint JNICALL kj_codecctx_send_keyframe(JNIEnv *env, jclass cls, jlong 
     (void)cls;
     return f ? ffkmp_codecctx_send_keyframe(c, f) : -1;
 }
+JNIEXPORT jint JNICALL kj_codecctx_change_bit_rate(JNIEnv *env, jclass cls, jlong token, jlong bits_per_second)
+{
+    kc_codec_ctx *c = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);
+    (void)cls;
+    return c ? ffkmp_codecctx_change_bit_rate(c, bits_per_second) : -1;
+}
 /* What the first pass wrote since the last packet. Plain ASCII, so the JVM's own UTF-8 form is the text. */
 JNIEXPORT jstring JNICALL kj_codecctx_stats_out(JNIEnv *env, jclass cls, jlong token)
 {

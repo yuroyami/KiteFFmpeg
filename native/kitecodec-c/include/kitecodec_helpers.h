@@ -361,6 +361,10 @@ KC_API int       ffkmp_packet_is_discard(const kc_packet *p);
  * 0 when the packet carries no such data, and for a NULL packet. */
 KC_API int64_t   ffkmp_packet_skip_start(const kc_packet *p);
 
+/* Marks `samples` at the start of what this packet decodes to as not to be heard, as a demuxer marks an encoder's priming.
+ * What the packet says of its end stays. */
+KC_API int       ffkmp_packet_set_skip_start(kc_packet *p, int samples);
+
 KC_API void      ffkmp_packet_set_stream_index(kc_packet *p, int i);
 KC_API void      ffkmp_packet_set_pts(kc_packet *p, int64_t v);
 KC_API void      ffkmp_packet_set_dts(kc_packet *p, int64_t v);
@@ -561,6 +565,12 @@ KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
  * is refused with AVERROR(EINVAL).
  */
 KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame);
+
+/* Gives an open encoder another bit rate, and scales its peak rate and its rate buffer with it (#542). Only an encoder that
+ * reads these fields before each frame follows, such as libx264, NVENC and FFmpeg's own AAC encoder; every other goes on as
+ * it opened, and nothing here says so. AVERROR(EINVAL) for a context that is no open encoder with a bit rate.
+ */
+KC_API int ffkmp_codecctx_change_bit_rate(kc_codec_ctx *ctx, int64_t bits_per_second);
 
 /* What the first pass of a two-pass encode wrote since the last packet, as text, or NULL when there is
  * nothing. The text belongs to the encoder and holds until its next call. Read it after each packet and

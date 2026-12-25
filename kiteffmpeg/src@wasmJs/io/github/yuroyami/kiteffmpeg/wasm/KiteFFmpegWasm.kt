@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 7
+internal const val C_ABI_MINOR: Int = 8
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int
@@ -135,6 +135,9 @@ internal external fun ffkmp_codecctx_add_fallback(module: JsAny, a0: Int, a1: In
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecctx_add_mastering_display(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_add_mastering_display(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_codecctx_change_bit_rate(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecctx_change_bit_rate(module: JsAny, a0: Int, a1: Long): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecctx_channels(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecctx_channels(module: JsAny, a0: Int): Int
@@ -687,6 +690,9 @@ internal external fun ffkmp_packet_set_data(module: JsAny, a0: Int, a1: Int, a2:
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_packet_set_headers(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_set_headers(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_packet_set_skip_start(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_packet_set_skip_start(module: JsAny, a0: Int, a1: Int): Int
 
 @JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_packet_side_data(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_packet_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int

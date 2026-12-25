@@ -312,6 +312,37 @@ fun save(units: List<EncodedUnit>, headers: ByteArray) {
 
 `StreamDecoder.open` takes the same description and decodes such packets: see [Decoding](decoding.md#a-decoder-without-a-file).
 
+## Packets without a file: `PacketEncoder`
+
+A call or a camera server sends the encoded packets over a protocol of its own, and some programs write one encode to two places. `PacketEncoder.open` opens an encoder from a spec alone, and gives its packets to you:
+
+```kotlin
+@OptIn(KiteFFmpegLowLevelApi::class)
+suspend fun recordTwice(frames: Flow<Frame>) {
+    val spec = VideoEncoderSpec(CodecId.Mpeg4, width = 1280, height = 720, frameRate = Rational(30, 1))
+    PacketEncoder.open(spec).use { encoder ->
+        val made = encoder.stream                              // the codec, its headers and the time base
+        MediaSink.open("recording.mkv").use { recording ->
+            MediaSink.open("preview.mp4").use { preview ->
+                val tracks = listOf(recording, preview).map {
+                    it.addPacketStream(made.codec, made.codecExtradata, made.video, made.audio, made.timeBase)
+                }
+                encoder.packets(frames).collect { packet ->
+                    packet.use { tracks.forEach { track -> track.write(it) } }
+                }
+            }
+        }
+    }
+}
+```
+
+- `encode(frame)` returns the packets that are ready, for a program that has no flow, and `finish()` returns the rest. `encode(frame, keyframe = true)` starts a picture that a new viewer can join at.
+- Each packet has its times, `isKeyframe`, and its bytes in `copyBytes()`. You close it.
+- The packets keep the times of the frames, so those of a picture encoder and of a sound encoder fit together.
+- `encoder.stream.codecExtradata` holds the headers of the codec. With `headersInPackets = true` they are in the packets of the keyframes instead, which RTP and MPEG-TS want.
+- `setBitrate` changes the rate while the encoder runs. `aac` and the `*_nvenc` encoders do that, and `libx264` when the spec has the options `maxrate` and `bufsize`. Every other encoder refuses it with `FFmpegError.Unsupported`.
+- `close()` drops what the encoder still holds, so call `finish()` first.
+
 ## Stream copy: `addCopyStream`
 
 When a stream should pass through untouched, do not decode and re-encode it. `addCopyStream` declares a verbatim copy of one input stream into the output. This is FFmpeg's `-c copy`: no decode, no encode, only timestamp rescaling into the output's time-base.

@@ -1587,7 +1587,7 @@ private fun buildStreams(ctx: CPointer<kc_fmt_ctx>, tagDecoder: TagDecoder?): Li
     List(ffkmp_fmt_nb_streams(ctx).toInt()) { index -> readStreamEntry(ctx, index, tagDecoder) }
 
 /** The entry of the stream at [i], as the open reads it and as a read reads a stream it added (#151). */
-private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int, tagDecoder: TagDecoder?): StreamInfo {
+internal fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int, tagDecoder: TagDecoder?): StreamInfo {
     val s = ffkmp_fmt_stream(ctx, i.toUInt())
         ?: throw FFmpegException(FFmpegError.Internal("FFmpeg lost stream index $i from this MediaSource"))
     val par = ffkmp_stream_codecpar(s)

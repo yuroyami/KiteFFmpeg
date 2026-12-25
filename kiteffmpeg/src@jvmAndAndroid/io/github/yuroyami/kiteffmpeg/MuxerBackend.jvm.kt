@@ -36,6 +36,7 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
 
     override val name: String get() = Internals.fmtMuxerName(format).orEmpty()
     override val opensItsFiles: Boolean get() = Internals.fmtIsNofile(format)
+    override fun readStream(index: Int): StreamInfo = readStreamEntry(format, index, tagDecoder = null)
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
@@ -173,6 +174,7 @@ private class JvmEncoderContext(private var codec: Long, val token: Long) : Enco
         else -> frame.locked { Internals.codecCtxSendFrame(token, it) }
     }
 
+    override fun changeBitrate(bitrateBps: Long): Int = Internals.codecCtxChangeBitRate(token, bitrateBps)
     override val passStatistics: String? get() = Internals.codecCtxStatsOut(token)
     override fun setPassStatistics(statistics: String): Int = Internals.codecCtxSetStatsIn(token, statistics)
 
@@ -273,6 +275,9 @@ private fun muxerOver(format: Long, freeOutput: (Long) -> Int): MuxerBackend {
     Internals.fmtAvoidNegativeTs(format)
     return JvmMuxer(format, freeOutput)
 }
+
+@KiteFFmpegLowLevelApi
+internal actual fun ownedPacket(packet: PacketHandle, timeBase: Rational): Packet = Packet(packet.token, timeBase)
 
 internal actual fun stampFrame(frame: Frame, pts: Long): Unit = frame.locked { Internals.frameSetPts(it, pts) }
 

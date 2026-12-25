@@ -70,3 +70,15 @@ internal class EncodePass private constructor(private val log: StringBuilder?, v
         fun first(): EncodePass = EncodePass(StringBuilder(), null)
     }
 }
+
+/**
+ * Why [encoder], opened with [options], cannot take another bit rate while it runs, or null when it can (#542). The others
+ * read the bit rate once, when they open.
+ */
+internal fun bitrateRefusal(encoder: String, options: Map<String, String>): String? = when {
+    encoder == "aac" || encoder.endsWith("_nvenc") -> null
+    // x264 changes the average only together with the limits, and takes no limits that it did not open with.
+    encoder.startsWith("libx264") -> if (options.keys.containsAll(listOf("maxrate", "bufsize"))) null else
+        "libx264 changes its bit rate only when it was opened with a limit. Give the spec the options maxrate and bufsize"
+    else -> "The encoder $encoder keeps the bit rate that it was opened with. Close it and open another one"
+}

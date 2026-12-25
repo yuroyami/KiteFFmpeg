@@ -160,6 +160,15 @@ internal class EncoderCore(
         return due
     }
 
+    /** Gives the open encoder another bit rate from the next frame on, or refuses with why it cannot (#542). */
+    fun changeBitrate(bitrateBps: Long, options: Map<String, String>): Unit = synchronized(lock) {
+        require(bitrateBps > 0) { "A bit rate must be positive, got $bitrateBps" }
+        check(!closed) { "Encoder is closed" }
+        check(!drained) { "This encoder was already finished" }
+        bitrateRefusal(encoder, options)?.let { throw FFmpegException(FFmpegError.Unsupported(0, it)) }
+        check0(context.changeBitrate(bitrateBps), "another bit rate for $encoder")
+    }
+
     /** Refuses a keyframe that this encoder would not write (#441). */
     fun requireKeyframes() {
         if (!placesKeyframes(encoder)) throw cannotPlaceKeyframes(encoder)

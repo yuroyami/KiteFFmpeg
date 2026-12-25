@@ -17,6 +17,7 @@ import ffmpeg.ffkmp_packet_set_dts
 import ffmpeg.ffkmp_packet_set_duration
 import ffmpeg.ffkmp_packet_set_keyframe
 import ffmpeg.ffkmp_packet_set_pts
+import ffmpeg.ffkmp_packet_set_skip_start
 import ffmpeg.ffkmp_packet_set_stream_index
 import ffmpeg.ffkmp_packet_size
 import ffmpeg.ffkmp_packet_skip_start
@@ -44,6 +45,7 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual val isDiscard: Boolean get() = ffkmp_packet_is_discard(pointer) != 0
     actual val skippedAtStart: Long get() = ffkmp_packet_skip_start(pointer)
 
+    actual fun setSkippedAtStart(samples: Int): Int = ffkmp_packet_set_skip_start(pointer, samples)
     actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
     actual fun setKeyframe(keyframe: Boolean): Unit = ffkmp_packet_set_keyframe(pointer, if (keyframe) 1 else 0)
     actual fun setData(bytes: ByteArray): Int = bytes.pinnedBytes { data, size -> ffkmp_packet_set_data(pointer, data, size) }

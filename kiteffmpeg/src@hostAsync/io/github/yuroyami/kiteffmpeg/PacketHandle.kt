@@ -26,6 +26,9 @@ internal expect class PacketHandle {
     /** How many samples FFmpeg marks to be skipped at the packet's start. */
     val skippedAtStart: Long
 
+    /** Marks [samples] at the packet's start to be skipped. FFmpeg's return code. */
+    fun setSkippedAtStart(samples: Int): Int
+
     fun setStreamIndex(index: Int)
 
     /** Marks the packet as a keyframe, or as none. */

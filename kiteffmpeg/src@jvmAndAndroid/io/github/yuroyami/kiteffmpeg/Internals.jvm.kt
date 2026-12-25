@@ -44,6 +44,7 @@ internal object Internals {
     private external fun nativePacketIsDiscard(token: Long): Boolean
     private external fun nativePacketIsDamaged(token: Long): Boolean
     private external fun nativePacketSkipStart(token: Long): Long
+    private external fun nativePacketSetSkipStart(token: Long, samples: Int): Int
     private external fun nativePacketPosition(token: Long): Long
     private external fun nativePacketCaptureTime(token: Long): Long
     private external fun nativePacketUnref(token: Long)
@@ -266,6 +267,7 @@ internal object Internals {
     private external fun nativeCodecCtxSetLowDelay(context: Long, enabled: Boolean)
     private external fun nativeCodecCtxSendFrame(context: Long, frame: Long): Int
     private external fun nativeCodecCtxSendKeyframe(context: Long, frame: Long): Int
+    private external fun nativeCodecCtxChangeBitRate(context: Long, bitsPerSecond: Long): Int
     private external fun nativeCodecCtxStatsOut(context: Long): String?
     private external fun nativeCodecCtxSetStatsIn(context: Long, stats: String): Int
     private external fun nativeCodecTakes(codec: Long, what: Int): LongArray
@@ -520,6 +522,7 @@ internal object Internals {
     internal fun packetIsDiscard(token: Long) = checked { nativePacketIsDiscard(token) }
     internal fun packetIsDamaged(token: Long) = checked { nativePacketIsDamaged(token) }
     internal fun packetSkipStart(token: Long) = checked { nativePacketSkipStart(token) }
+    internal fun packetSetSkipStart(token: Long, samples: Int) = checked { nativePacketSetSkipStart(token, samples) }
     internal fun packetPosition(token: Long) = checked { nativePacketPosition(token) }
     internal fun packetCaptureTime(token: Long) = checked { nativePacketCaptureTime(token) }
     internal fun packetUnref(token: Long) = checked { nativePacketUnref(token) }
@@ -757,6 +760,7 @@ internal object Internals {
     internal fun codecCtxSetThreads(context: Long, count: Int, frameLevel: Boolean) = checked { nativeCodecCtxSetThreads(context, count, frameLevel) }
     internal fun codecCtxSetLowDelay(context: Long, enabled: Boolean) = checked { nativeCodecCtxSetLowDelay(context, enabled) }
     internal fun codecCtxSendFrame(context: Long, frame: Long) = checked { nativeCodecCtxSendFrame(context, frame) }
+    internal fun codecCtxChangeBitRate(context: Long, bitsPerSecond: Long) = checked { nativeCodecCtxChangeBitRate(context, bitsPerSecond) }
     internal fun codecCtxSendKeyframe(context: Long, frame: Long) = checked { nativeCodecCtxSendKeyframe(context, frame) }
     internal fun codecCtxStatsOut(context: Long): String? = checked { nativeCodecCtxStatsOut(context) }
     internal fun codecCtxSetStatsIn(context: Long, stats: String): Int = checked { nativeCodecCtxSetStatsIn(context, stats) }

@@ -141,6 +141,23 @@ static void case_keyframe(void)
     ffkmp_codecctx_free(c);
 }
 
+static void case_another_bit_rate(void)
+{
+    kc_codec_ctx *c = encoder_of(NULL, NULL);
+    AVCodecContext *av = (AVCodecContext *)c;
+
+    kc_case("another bit rate takes the limits with it, and only an open encoder has one");
+    av->rc_max_rate = 400000;
+    av->rc_buffer_size = 800000;
+    KC_EQ_INT(ffkmp_codecctx_change_bit_rate(c, 100000), 0);
+    KC_EQ_I64(av->bit_rate, 100000);
+    KC_EQ_I64(av->rc_max_rate, 200000);
+    KC_EQ_INT(av->rc_buffer_size, 400000);
+    KC_EQ_INT(ffkmp_codecctx_change_bit_rate(c, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_change_bit_rate(NULL, 1), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
+}
+
 static void case_two_passes(void)
 {
     int keys[FRAMES];
@@ -208,6 +225,7 @@ int main(void)
 
     case_takes();
     case_keyframe();
+    case_another_bit_rate();
     case_two_passes();
     case_guess_frame_rate();
 

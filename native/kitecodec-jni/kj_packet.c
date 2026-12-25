@@ -93,6 +93,13 @@ JNIEXPORT jboolean JNICALL kj_packet_is_discard(JNIEnv *env, jclass cls, jlong t
     return (p && ffkmp_packet_is_discard(p)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL kj_packet_set_skip_start(JNIEnv *env, jclass cls, jlong token, jint samples)
+{
+    kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    (void)cls;
+    return p ? ffkmp_packet_set_skip_start(p, samples) : -1;
+}
+
 JNIEXPORT jlong JNICALL kj_packet_skip_start(JNIEnv *env, jclass cls, jlong token)
 {
     kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);

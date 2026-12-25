@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `PacketEncoder` encodes pictures or sound without a file and gives the packets to the caller, with their times, their
+  keyframe marks and the headers of the codec. It takes a request for a keyframe, and another bit rate where the encoder
+  follows one (#542).
 - `RemuxInput.bitstreamFilters` and `MediaSink.addCopyStream` put FFmpeg's bitstream filters on a copied stream.
   `BitstreamFilter` has ready ones for the colour tags, the pixel shape and the removal of Dolby Vision, and the
   container says the same as the changed stream (#552).

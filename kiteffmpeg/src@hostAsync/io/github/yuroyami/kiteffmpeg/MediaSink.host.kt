@@ -177,6 +177,9 @@ public actual class MediaSink internal constructor(
         origin.micros
     }
 
+    /** Makes the output keep the times of the input as they are, before the first stream goes in (#542). */
+    internal fun keepInputTimes(): Unit = withMuxLockOpen { origin.settle(atMost = 0L) }
+
     /** True once the origin is decided and copied packets are written as they come. Under [muxLock]. */
     internal val isOriginSettled: Boolean get() = origin.isSettled
 
