@@ -1282,6 +1282,28 @@ source.openFrameExtractor(decode = DecodeOptions(video = VideoDecoding.Hardware)
 
 With `VideoDecoding.Hardware` the library tries the hardware decoders of the platform, as a transcode does, and decodes in software when none of them takes the stream. A warning in the log then says why. The frames can stay in the memory of the device, so check `isHardware` before you read pixels. `DecodeOptions` also takes a decoder by name, a thread count, `DecoderOptions` such as `skipFrame`, and the `hardwareDevice` of a computer with several.
 
+## The shape of a sound
+
+A view that draws a sound needs one number for each pixel, not the samples. `waveform` reads the sound once and gives
+as many slices as you ask for:
+
+```kotlin
+MediaSource.open("music.m4a").use { source ->
+    source.waveform(points = 300).collect { point ->
+        val level = point.levels[0]
+        println("${point.index}: from ${level.lowest} to ${level.highest}, ${level.mean} on average")
+    }
+}
+```
+
+- Each `WaveformPoint` comes as soon as it is read, so the view can fill from the left. `take` or a cancelled scope stops the
+  reading.
+- `levels` holds one `WaveformLevel` for the mix of all channels. With `mix = false` it holds one for each channel.
+- Only the sound is decoded, and the memory does not grow with the length of the file.
+- A file that does not state its length is read twice. An input that states none and cannot seek fails with
+  `FFmpegError.Unsupported`.
+- `AsyncMediaSource` has the same function.
+
 ## A decoder without a file
 
 Packets from the network or from a camera need no container. `StreamDecoder.open` takes a description of the stream, and `Packet.of` makes a packet of the bytes. Nothing is probed or read ahead, so a live picture comes as soon as its packet does:

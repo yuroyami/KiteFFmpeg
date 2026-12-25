@@ -3246,6 +3246,32 @@ public final class io/github/yuroyami/kiteffmpeg/Vp9Profile$Companion {
 	public final fun fromNumber (I)Lio/github/yuroyami/kiteffmpeg/Vp9Profile;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/WaveformKt {
+	public static final fun waveform (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;ILio/github/yuroyami/kiteffmpeg/StreamInfo;Z)Lkotlinx/coroutines/flow/Flow;
+	public static final fun waveform (Lio/github/yuroyami/kiteffmpeg/MediaSource;ILio/github/yuroyami/kiteffmpeg/StreamInfo;Z)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun waveform$default (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;ILio/github/yuroyami/kiteffmpeg/StreamInfo;ZILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun waveform$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;ILio/github/yuroyami/kiteffmpeg/StreamInfo;ZILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/WaveformLevel {
+	public fun <init> (FFF)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHighest ()F
+	public final fun getLowest ()F
+	public final fun getMean ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/WaveformPoint {
+	public fun <init> (ILjava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public final fun getLevels ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/Adelay : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
 	public fun <init> (J)V
 	public fun <init> (Ljava/util/List;)V

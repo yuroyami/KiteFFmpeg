@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   says whether the format can. `AsyncPacketReader` has both (#583).
 - `Frame.sideData` and `allSideData` read every kind of data that comes with a frame, such as the user data messages of
   a drone, the timecode, the film grain or the motion vectors. `AsyncFrame` has both (#568).
+- `MediaSource.waveform` gives the shape of a sound as a number of slices, each as soon as it is read (#572).
 
 ### Changed
 
