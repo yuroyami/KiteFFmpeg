@@ -1,6 +1,6 @@
 /* Stream groups, and the sound scene that an IAMF track describes with them (#545).
  *
- * FFmpeg reads the audio elements and the mix presentations of a track into stream groups, and puts the
+ * FFmpeg reads the audio elements and the mix presentations of a track into stream groups, and hands the
  * parameters that change with the time beside the packets. It does not put a scene together. This file hands
  * over what it read, and Kotlin does the rest. All of it leaves as bytes, little endian, so that the layout is
  * the same for every binding: an int takes four bytes, and a text is its length and its UTF-8 bytes. */
@@ -232,21 +232,28 @@ KC_API int64_t ffkmp_ch_layout_mask_of(const char *layout) {
     return mask;
 }
 
+/* swr_build_matrix2 multiplies this many columns of this many rows by the volume, however few the layouts have. */
+#define KC_SWR_CHANNELS 64
+
 KC_API int ffkmp_ch_layout_mix(int64_t from, int64_t to, uint8_t *out, int size) {
     AVChannelLayout in = { 0 }, wanted = { 0 };
     kc_bytes b = { out, size, 0 };
     double *matrix;
-    int rc, total;
+    int rc;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (size < 0) return AVERROR(EINVAL);
     if ((rc = av_channel_layout_from_mask(&in, (uint64_t)from)) < 0) return rc;
     if ((rc = av_channel_layout_from_mask(&wanted, (uint64_t)to)) < 0) return rc;
-    total = in.nb_channels * wanted.nb_channels;
-    matrix = av_calloc((size_t)total, sizeof(*matrix));
+    matrix = av_calloc(KC_SWR_CHANNELS * KC_SWR_CHANNELS, sizeof(*matrix));
     if (!matrix) return AVERROR(ENOMEM);
     /* The levels are the defaults of a resampler. Floats keep what goes above full scale, so nothing is turned down. */
-    rc = swr_build_matrix2(&in, &wanted, M_SQRT1_2, M_SQRT1_2, 0.0, INT32_MAX, 1.0, matrix, in.nb_channels, AV_MATRIX_ENCODING_NONE, NULL);
-    for (int i = 0; rc >= 0 && i < total; i++) put_int(&b, llrint(matrix[i] * (1 << 24)));
+    rc = swr_build_matrix2(&in, &wanted, M_SQRT1_2, M_SQRT1_2, 0.0, INT32_MAX, 1.0, matrix, KC_SWR_CHANNELS, AV_MATRIX_ENCODING_NONE, NULL);
+    for (int o = 0; rc >= 0 && o < wanted.nb_channels; o++) {
+        for (int i = 0; i < in.nb_channels; i++) {
+            const double level = matrix[o * KC_SWR_CHANNELS + i] * (1 << 24);
+            put_int(&b, (int64_t)(level < 0 ? level - 0.5 : level + 0.5));
+        }
+    }
     av_free(matrix);
     return rc < 0 ? rc : finish(&b);
 }

@@ -198,10 +198,12 @@ class JavaCallerTest {
         String output = path("late.mkv");
         String film = film("film.mp4", "640x480", 20);
         CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
         CompletableFuture<Void> future = KiteMedia.transcode(film, output).video(VideoCodec.MPEG4).onProgress(progress -> {
             started.countDown();
             try {
-                Thread.sleep(20);
+                // The work cannot end before the limit does, however fast the machine is.
+                goOn.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException interrupt) {
                 Thread.currentThread().interrupt();
             }
@@ -209,6 +211,7 @@ class JavaCallerTest {
         assertTrue(started.await(30, TimeUnit.SECONDS));
         future.orTimeout(1, TimeUnit.MILLISECONDS);
         assertThrows(CompletionException.class, future::join);
+        goOn.countDown();
         for (int tries = 0; tries < 300 && new File(output).exists(); tries++) Thread.sleep(50);
         assertFalse(new File(output).exists());
     }

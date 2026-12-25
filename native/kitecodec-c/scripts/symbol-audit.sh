@@ -393,13 +393,15 @@ command -v "$READER" >/dev/null 2>&1 || {
 # and VideoToolbox what the machine decodes, and finds them at run time so that none of them is linked.
 # _memset joined 2026-12-23 with src/kc_alpha_layer.h, which fills an 8-bit plane with 0xff. clang on Apple
 # writes _bzero for a clear to zero, and has only memset for another value.
+# _memset_pattern16 joined 2026-12-25 with the list of views in src/helpers_playback.c: clang on Apple turns the
+# loop that fills an int array with one value into it. It is libSystem's memset for a wider value and has no state.
 # _ffkmp_codecpar_copy_for_mux joined 2026-12-25 with src/helpers_packet_filter.c (#552), and is defined in the same archive.
 ALLOWED_UNDEFINED="_memcpy _snprintf _bzero ___stack_chk_fail ___stack_chk_guard __tlv_bootstrap
 _pthread_once _getenv _fputs ___stderrp _strcmp _strlen ___memcpy_chk _kc_init
 _pthread_key_create _pthread_getspecific _pthread_setspecific _pow _exp _ffkmp_frame_convert_pixfmt
 _ffkmp_codecpar_copy_for_mux _ffkmp_frame_convert_display _ffkmp_frame_dovi_compose_prepare _ffkmp_frame_dovi_compose_rows
 _memmove _pthread_mutex_lock _pthread_mutex_unlock _strtoll ___chkstk_darwin _stat _memcmp _bcmp
-_newlocale _uselocale _dlopen _dlsym _dlclose _memset"
+_newlocale _uselocale _dlopen _dlsym _dlclose _memset _memset_pattern16"
 
 # The ELF archives draw a few more, all from libc and libm and none from a new call in the source.
 # _stderr is the glibc name of ___stderrp. ___tls_get_addr resolves the `static __thread` buffer, as
