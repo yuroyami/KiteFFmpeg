@@ -17,10 +17,12 @@ import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
 import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import io.github.yuroyami.kiteffmpeg.probe
+import io.github.yuroyami.kiteffmpeg.probeIn
 
 internal suspend fun runJob(job: CommandJob, tell: (fraction: Double?, outputMicros: Long) -> Unit) {
     val line = job.output
     val output = MediaOutput.path(line.path, line.format, line.options)
+    job.lines.forEach { it.requireOptionsTaken() }
     when (job) {
         is CommandJob.Remux -> {
             val inputs = job.inputs.map { it.remuxInput(job.subtitles) }
@@ -35,6 +37,23 @@ internal suspend fun runJob(job: CommandJob, tell: (fraction: Double?, outputMic
             job.inputs.map(InputLine::composeInput), job.tracks, line.path, line.format, line.options, line.tags, line.durationMicros, line.isShortest, line.threadCount,
         ) { tell(it.fraction, it.outputMicros) }
     }
+}
+
+private val CommandJob.lines: List<InputLine>
+    get() = when (this) {
+        is CommandJob.Remux -> inputs.map { it.line }
+        is CommandJob.Transcode -> listOf(input.line)
+        is CommandJob.Join -> inputs.map { it.line }
+        is CommandJob.Compose -> inputs
+    }
+
+/** Options about raw media and lists. A demuxer that has no use for one ignores it, and the output would be another one. */
+private val SHAPING = setOf("framerate", "video_size", "pixel_format", "sample_rate", "loop", "start_number")
+
+private suspend fun InputLine.requireOptionsTaken() {
+    if (options.keys.none { it in SHAPING }) return
+    val unused = MediaSource.probeIn { MediaSource.probe(address, demuxOptions, it) }.unusedOpenOptions.firstOrNull { it in SHAPING } ?: return
+    refuse(words[unused] ?: "-$unused", "the format of $address does not take it")
 }
 
 private suspend fun CommandJob.Transcode.options() = TranscodeOptions(
@@ -69,7 +88,7 @@ private suspend fun InputPart.remuxInput(subtitles: io.github.yuroyami.kiteffmpe
 
 private suspend fun InputPart.streamIndices(): List<Int>? {
     val picks = picks ?: return null
-    val streams = MediaSource.probe(line.address, line.demuxOptions).streams
+    val streams = MediaSource.probeIn { MediaSource.probe(line.address, line.demuxOptions, it) }.streams
     return picks.flatMap { pick ->
         val found = pick.of(streams)
         if (found.isEmpty() && !pick.isOptional) refuse("-map", "${line.address} has no such stream: ${pick.text}")

@@ -66,6 +66,17 @@ class RefusedCommandTest {
     }
 
     @Test
+    fun nothingBesideACopyIsLeftOut() {
+        for (option in listOf("-r 5", "-s 10x10", "-g 5", "-pix_fmt yuv420p", "-profile:v 1", "-preset slow", "-frames:v 5", "-metadata:s:v:0 language=ger")) {
+            assertEquals(option.substringBefore(' '), refused("-i in.mp4 -c:v copy -c:a aac $option out.mp4").option, option)
+        }
+        assertEquals("-metadata:s:s:0", refused("-i in.mkv -c:v copy -c:a aac -c:s srt -metadata:s:s:0 language=ger out.mkv").option)
+        assertEquals("-c:a:1", refused("-i in.mkv -map 0 -c copy -c:a:1 flac out.mkv").option)
+        assertEquals("-itsoffset", refused("-itsoffset 1 -i a.mp4 -i b.wav -map 0:v -c:v mpeg4 out.mp4").option)
+        assertEquals("-c:s", refused("-i a.mp4 -i b.mp4 -filter_complex [0:v][1:v]concat=n=2:v=1[v] -map [v] -c:v mpeg4 -c:s mov_text out.mp4").option)
+    }
+
+    @Test
     fun graphsThatAreNotTakenAreRefused() {
         for (graph in listOf(
             "[0:v]split[a][b]", "[0:v]scale=1:1[a];[0:a]volume=1[a]", "[0:v][0:a]concat=n=1:v=1:a=1,null[v]", "[1:v][0:v]concat=n=2[v]", "color=red[v]", "[9:v]null[v]",

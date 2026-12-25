@@ -13,7 +13,12 @@ internal class InputLine(
     val offsetMicros: Long,
     val isHardware: Boolean,
     val isTurned: Boolean,
-)
+    /** The word of the command for each of [options]. */
+    val words: Map<String, String>,
+) {
+    /** The same input from [micros] later on. */
+    fun from(micros: Long): InputLine = InputLine(address, format, options, startMicros + micros, endMicros, offsetMicros, isHardware, isTurned, words)
+}
 
 /** A `-map`: streams of an input, or the output [label] of a filter graph. */
 internal class MapLine(val stream: StreamPick?, val label: String?)
@@ -52,7 +57,7 @@ internal class OutputLine(
     fun numbered(type: MediaType): StreamSetting? = settings.values.flatten().filter { it.type == type && it.number != null }.maxByOrNull { it.number!! }
 
     /** The container by its FFmpeg name or by the ending of the file. */
-    val container: String get() = format ?: path.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+    val container: String get() = format?.takeIf { it != "image2" } ?: path.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
 }
 
 internal class CommandLine(val inputs: List<InputLine>, val graph: String?, val outputs: List<OutputLine>)
@@ -100,6 +105,7 @@ internal class CommandReader(words: List<String>) {
     private fun input(address: String): InputLine {
         var format: String? = null
         val options = mutableMapOf<String, String>()
+        val names = mutableMapOf<String, String>()
         var start = 0L
         var end = Long.MAX_VALUE
         var length: Long? = null
@@ -107,6 +113,7 @@ internal class CommandReader(words: List<String>) {
         var isHardware = false
         var isTurned = true
         for ((name, value) in taken()) {
+            val known = options.keys.toSet()
             when (name) {
                 "-f" -> format = value.also { if (it == "lavfi") refuse(name, "the library has no lavfi input. Name a file") }
                 "-ss" -> start = timeOf(name, value)
@@ -123,11 +130,12 @@ internal class CommandReader(words: List<String>) {
                     options[name.drop(1)] = value
                 else -> refuse(name, "this option is not supported before an input")
             }
+            (options.keys - known).forEach { names[it] = name }
         }
         // ffmpeg takes -t over -to, and counts it from the start.
         length?.let { end = start + it }
         if (end <= start) refuse("-to", "the input ends before it starts")
-        return InputLine(address, format, options, start, end, offset, isHardware, isTurned)
+        return InputLine(address, format, options, start, end, offset, isHardware, isTurned, names)
     }
 
     private fun output(path: String): OutputLine {
@@ -185,7 +193,7 @@ internal class CommandReader(words: List<String>) {
         }
         end?.let { if (length == null) length = (it - start).also { left -> if (left <= 0) refuse("-to", "the output ends before it starts") } }
         // One file for all pictures, as ffmpeg writes it after a warning.
-        if (format == null && path.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png") && '%' !in path && "update" !in options) options["update"] = "1"
+        if ((format == null || format == "image2") && path.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png") && '%' !in path && "update" !in options) options["update"] = "1"
         return OutputLine(path, format, options, maps, without, start, length, tags, settings, rate, size, pictures, isShortest, threads)
     }
 

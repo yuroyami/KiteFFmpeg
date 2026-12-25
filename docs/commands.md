@@ -50,8 +50,12 @@ An encoder or a filter has to be in the FFmpeg that is built in. The builds that
 
 - An output is always overwritten, as with `-y`.
 - A picture that is encoded gets a constant frame rate.
-- Without `-map`, an output for sound such as `.m4a` gets no picture except the cover of a song, and a command with several inputs or a `-filter_complex` gets no subtitles, unless `-c copy` or `-c:s copy` says so. To convert them, name every stream, as in `-map 0:v -map 0:a -map 1:s`.
+- Without `-map`, an output for sound such as `.m4a` gets no picture except the cover of a song, and a command with several inputs or a `-filter_complex` gets no subtitles, unless `-c copy` or `-c:s copy` says so. The same holds with `-shortest`, and with `-frames:v` when the output has sound. To convert them, name every stream, as in `-map 0:v -map 0:a -map 1:s`.
 - Without `-c`, the formats are those that the program usually takes: H.264 and AAC for MP4, VP9 and Opus for WebM. The sound of an MKV has no usual one here, so name it.
+- A picture is encoded as `yuv420p` when `-pix_fmt` says nothing, also one with more bits or more colour, except that a PNG keeps its transparency and a GIF the palette that `paletteuse` made.
+- With one input that is encoded, the picture is the first track and the sound the second one, whatever the order of the `-map` options is, and the tags of the file are those of the input that is mapped.
+- `-map 0` keeps the fonts of an MKV beside encoded tracks only while the subtitles are copied, as with `-c:s copy`.
+- An option about raw media before an input, such as `-r`, `-s` or `-loop`, is refused when the format of the file has no use for it. `ffmpeg` lets `-r` change the speed of any file, and here `-vf setpts` does that.
 - A graph cannot take pictures and sound together, except for a `concat` of whole inputs, which becomes a `Transcoder.join`.
 
 ## Several inputs in Kotlin

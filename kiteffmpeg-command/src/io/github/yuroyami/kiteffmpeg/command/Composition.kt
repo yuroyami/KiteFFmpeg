@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.command
 
 import io.github.yuroyami.kiteffmpeg.AudioInput
+import io.github.yuroyami.kiteffmpeg.Chapter
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.CopyStream
 import io.github.yuroyami.kiteffmpeg.DecodeOptions
@@ -17,6 +18,7 @@ import io.github.yuroyami.kiteffmpeg.MediaOutput
 import io.github.yuroyami.kiteffmpeg.MediaSink
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.MediaType
+import io.github.yuroyami.kiteffmpeg.OpenInterrupt
 import io.github.yuroyami.kiteffmpeg.Packet
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.StreamInfo
@@ -24,24 +26,28 @@ import io.github.yuroyami.kiteffmpeg.VideoInput
 import io.github.yuroyami.kiteffmpeg.open
 import io.github.yuroyami.kiteffmpeg.probe
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
 /** The tags that describe the file they stand in, and are wrong in another one. */
 private val OLD_FILE_TAGS = setOf("major_brand", "minor_version", "compatible_brands", "creation_time", "encoder", "duration")
+
+/** Filters whose output is as long as all their inputs together, or nearly so. */
+private val ONE_BEHIND_THE_OTHER = Regex("(^|[,;\\]])\\s*(concat|xfade|acrossfade)\\b")
 
 /** How far one track may be ahead of the slowest one. The muxer keeps in memory what is ahead. */
 private const val AHEAD_MICROS = 2_000_000L
@@ -64,55 +70,138 @@ internal class Composition(
     }
 
     /** A stream of the output. */
-    private inner class Run(val track: ComposedTrack, val pads: List<Pad>) {
+    private class Run(val track: ComposedTrack, val pads: List<Pad>) {
         val frames = Channel<Frame>(1, onUndeliveredElement = { it.close() })
         var first: Frame? = null
 
-        /** A picture beside a film does not say how long the result is, so the longest input counts. */
-        val lengthMicros: Long? = pads.map { it.lengthMicros }.let { all -> if (all.any { it == null }) null else all.maxOf { it!! } }
-    }
+        private val graph = when (track) {
+            is VideoTrack -> track.graph
+            is AudioTrack -> track.graph
+            is CopiedTrack -> ""
+        }
 
-    private var limitMicros = durationMicros
-    private var expectedMicros: Long? = null
-    private lateinit var times: MutableStateFlow<List<Long>>
+        /** How often the graph gives a picture. */
+        val graphRate: Rational = rateChangeOf(graph).of(rateOf(pads.first().stream))
 
-    suspend fun run(output: String, format: String?, outputOptions: Map<String, String>, metadata: Map<String, String>): Unit =
-        withContext(Dispatchers.Default) {
-            MediaOutput.path(output, format).requireApartFrom(inputs.map { MediaInput.path(it.address, it.options) })
-            val probes = inputs.map { MediaSource.probe(it.address, it.options) }
-            val runs = tracks.flatMap { runsOf(it, probes) }
-            if (runs.isEmpty()) nothing("the inputs have none of the streams")
-            val lengths = runs.map { it.lengthMicros }
-            if (isShortest) lengths.filterNotNull().minOrNull()?.let { limitMicros = min(limitMicros, it) }
-            expectedMicros = if (lengths.any { it == null }) null else min(limitMicros, lengths.maxOf { it!! })
-            times = MutableStateFlow(runs.map { 0L })
-            val tags = probes.first().metadata.filterKeys { it.lowercase() !in OLD_FILE_TAGS } + metadata
-            try {
-                coroutineScope {
-                    val producers = runs.filter { it.track !is CopiedTrack }.map { run -> launch { produce(run) } }
-                    // The encoders open with the shape of the first picture and the first samples.
-                    for (run in runs) if (run.track !is CopiedTrack) {
-                        run.first = next(run.frames) ?: nothing("a filter graph gave no picture and no sound")
-                    }
-                    MediaSink.open(output, format, outputOptions).let { sink ->
-                        try {
-                            write(sink, runs, tags.filterValues { it.isNotEmpty() })
-                        } catch (failure: Throwable) {
-                            runCatching { sink.discard() }
-                            throw failure
-                        }
-                        sink.close()
-                    }
-                    // A graph can have more to give than the output takes.
-                    producers.forEach { it.cancelAndJoin() }
-                }
-            } finally {
-                runs.forEach { run ->
-                    run.first?.close()
-                    run.frames.cancel()
-                }
+        /** The rate of an encoded picture. */
+        val rate: Rational = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
+
+        /**
+         * Whether all pictures come into the graph on one clock, in microseconds, and get their constant rate in a graph behind it.
+         * FFmpeg 9.1 counts the end of an input of `overlay`, `hstack` and their kind on the clock of that input and reads it on the
+         * clock of the output, so with two clocks a filter behind them goes on for hours or loses the last picture.
+         */
+        val hasOneClock: Boolean = track is VideoTrack && pads.size > 1
+
+        /** An estimate. A picture beside a film states no length, and says nothing about the result. */
+        val lengthMicros: Long? = pads.mapNotNull { it.lengthMicros }.let { all ->
+            when {
+                all.isEmpty() -> null
+                ONE_BEHIND_THE_OTHER.containsMatchIn(graph) -> all.sum()
+                else -> all.max()
             }
         }
+
+        /** Whether the output ends with this track under `-shortest`. Subtitles have gaps, and a cover has no length. */
+        val isMain: Boolean = pads.first().stream.let { it.type == MediaType.Video && !it.disposition.attachedPicture || it.type == MediaType.Audio } || track !is CopiedTrack
+    }
+
+    /** How far each track is, and where the output ends. */
+    private class Pace(val times: List<Long>, val limitMicros: Long, val endMicros: Long)
+
+    private var expectedMicros: Long? = null
+    private lateinit var pace: MutableStateFlow<Pace>
+    private val reports = Channel<CommandProgress>(Channel.CONFLATED)
+
+    /** Stops every read when the work ends or is cancelled, also one that waits for a server. */
+    private val interrupt = OpenInterrupt()
+
+    /** Where one track can end the others, nothing may be written behind that end, so all of them go in step. */
+    private val aheadMicros = if (isShortest || tracks.any { it is VideoTrack && it.maxPictures != null }) 0L else AHEAD_MICROS
+
+    suspend fun run(output: String, format: String?, outputOptions: Map<String, String>, metadata: Map<String, String>): Unit = coroutineScope {
+        launch(Dispatchers.Default) {
+            val watch = watch()
+            try {
+                compose(output, format, outputOptions, metadata)
+            } catch (failure: FFmpegException) {
+                // A cancel arrives as an interrupted read.
+                ensureActive()
+                throw failure
+            } finally {
+                watch.cancel()
+                reports.close()
+            }
+        }
+        var last = 0L
+        for (report in reports) if (report.outputMicros >= last) {
+            last = report.outputMicros
+            onProgress?.invoke(report)
+        }
+    }
+
+    /** Raises [interrupt] as soon as this scope fails or is cancelled, or when the returned job is. */
+    private fun CoroutineScope.watch(): Job = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            interrupt.interrupt()
+        }
+    }
+
+    private suspend fun compose(output: String, format: String?, outputOptions: Map<String, String>, metadata: Map<String, String>) {
+        MediaOutput.path(output, format).requireApartFrom(inputs.map { MediaInput.path(it.address, it.options) })
+        val probes = inputs.map { MediaSource.probe(it.address, it.options, interrupt) }
+        val runs = tracks.flatMap { runsOf(it, probes) }
+        if (runs.isEmpty()) nothing("the inputs have none of the streams")
+        val lengths = runs.map { it.lengthMicros }
+        expectedMicros = lengths.filterNotNull().let { if (isShortest) it.minOrNull() else it.maxOrNull() }?.let { min(durationMicros, it) }
+        pace = MutableStateFlow(Pace(runs.map { 0L }, durationMicros, 0L))
+        val tags = probes.first().metadata.filterKeys { it.lowercase() !in OLD_FILE_TAGS } + metadata
+        try {
+            coroutineScope {
+                val watch = watch()
+                val producers = runs.filter { it.track !is CopiedTrack }.map { run -> launch { produce(run) } }
+                // The encoders open with the shape of the first picture and the first samples.
+                for (run in runs) if (run.track !is CopiedTrack) {
+                    run.first = next(run.frames) ?: nothing("a filter graph gave no picture and no sound")
+                }
+                MediaSink.open(output, format, outputOptions).let { sink ->
+                    try {
+                        write(sink, runs, tags.filterValues { it.isNotEmpty() }, chaptersOf(probes))
+                    } catch (failure: Throwable) {
+                        runCatching { sink.discard() }
+                        throw failure
+                    }
+                    sink.close()
+                }
+                // A graph can have more to give than the output takes.
+                producers.forEach { it.cancel() }
+                watch.cancel()
+                producers.joinAll()
+            }
+        } finally {
+            runs.forEach { run ->
+                run.first?.close()
+                run.frames.cancel()
+            }
+        }
+        reports.trySend(CommandProgress(1.0, pace.value.endMicros))
+    }
+
+    /** The chapters of the first input that has some, on the clock of the output. */
+    private fun chaptersOf(probes: List<MediaProbe>): List<Chapter> {
+        val number = probes.indexOfFirst { it.chapters.isNotEmpty() }
+        if (number < 0) return emptyList()
+        val input = inputs[number]
+        val shift = input.atMicros - input.startMicros - probes[number].startTimeMicros
+        val end = min(durationMicros, if (input.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else input.endMicros - input.startMicros + input.atMicros)
+        return probes[number].chapters.mapNotNull { chapter ->
+            val from = max(max(0L, input.atMicros), chapter.startMicros + shift)
+            val to = min(end, chapter.endMicros + shift)
+            if (from < to) Chapter(chapter.id, from, to, chapter.metadata) else null
+        }
+    }
 
     private fun runsOf(track: ComposedTrack, probes: List<MediaProbe>): List<Run> = when (track) {
         is CopiedTrack -> streamsOf(track.from, probes).map { Run(track, listOf(it)) }
@@ -169,18 +258,56 @@ internal class Composition(
     private suspend fun produce(run: Run) {
         val sources = mutableListOf<MediaSource>()
         try {
-            run.pads.forEach { sources += MediaSource.open(it.input.address, it.input.options) }
+            run.pads.forEach { sources += MediaSource.open(it.input.address, it.input.options, interrupt) }
             // The scope ends when its decoders have ended, so nothing reads from a source that closes.
             coroutineScope {
                 graphOf(run, sources).use { graph ->
                     val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
-                    feed(graph, run.pads, sources, inputs, run.frames)
+                    if (run.hasOneClock) {
+                        Pacer(run).use { pacer ->
+                            feed(graph, run.pads, sources, inputs, pacer::take)
+                            pacer.finish()
+                        }
+                    } else {
+                        feed(graph, run.pads, sources, inputs, run.frames::send)
+                    }
                     inputs.forEach { it.cancel() }
                 }
             }
             run.frames.close()
+        } catch (failure: FFmpegException) {
+            // The output needed no more, and a read was interrupted.
+            currentCoroutineContext().ensureActive()
+            throw failure
         } finally {
             sources.forEach { it.close() }
+        }
+    }
+
+    /** Gives the pictures of a graph the constant rate of [run]. */
+    private class Pacer(private val run: Run) : AutoCloseable {
+        private var graph: FilterGraph? = null
+        private var endMicros = 0L
+
+        suspend fun take(frame: Frame) {
+            val info = frame.info
+            // tpad gives the last picture its length, which fps would take from it.
+            val graph = graph ?: try {
+                FilterGraph.buildVideo("tpad=stop=1,fps=${run.rate}", VideoInput(info.width, info.height, info.pixelFormat, info.timeBase, run.graphRate, info.sampleAspectRatio, info.color))
+            } catch (failure: Throwable) {
+                frame.close()
+                throw failure
+            }.also { graph = it }
+            endMicros = info.micros() + 1_000_000L * run.graphRate.den / run.graphRate.num
+            graph.feed(0, frame, run.frames::send)
+        }
+
+        suspend fun finish() {
+            graph?.feed(0, null) { if (it.info.micros() >= endMicros - 500) it.close() else run.frames.send(it) }
+        }
+
+        override fun close() {
+            graph?.close()
         }
     }
 
@@ -195,7 +322,7 @@ internal class Composition(
         return frames
     }
 
-    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<ReceiveChannel<Frame>>, out: SendChannel<Frame>) {
+    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<ReceiveChannel<Frame>>, take: suspend (Frame) -> Unit) {
         val last = LongArray(pads.size) { Long.MIN_VALUE }
         val isOpen = BooleanArray(pads.size) { true }
         var at = 0
@@ -206,10 +333,10 @@ internal class Composition(
                 frame?.close()
                 inputs[at].cancel()
                 isOpen[at] = false
-                graph.feed(at, null, out::send)
+                graph.feed(at, null, take)
             } else {
                 last[at] = micros
-                graph.feed(at, frame, out::send)
+                graph.feed(at, frame, take)
             }
             val wanted = (result as? FeedResult.NeedsInput)?.index?.takeIf { isOpen[it] }
             at = wanted ?: isOpen.indices.filter { isOpen[it] }.minByOrNull { last[it] } ?: break
@@ -233,13 +360,15 @@ internal class Composition(
         val before = run.pads.mapIndexed { index, pad ->
             val origin = sources[index].startTimeMicros
             val from = origin + pad.input.startMicros
+            val at = pad.input.atMicros
             val window = listOfNotNull(
-                "start=${seconds(from)}".takeIf { pad.input.startMicros > 0 },
-                "end=${seconds(origin + pad.input.endMicros)}".takeIf { pad.input.endMicros != Long.MAX_VALUE },
+                "start=${seconds(at)}".takeIf { pad.input.startMicros > 0 },
+                "end=${seconds(at + pad.input.endMicros - pad.input.startMicros)}".takeIf { pad.input.endMicros != Long.MAX_VALUE },
             )
+            val clock = sources[index].streams[pad.stream.index].timeBase
             val steps = listOfNotNull(
+                if (run.hasOneClock) "setpts=PTS*${clock.num}*1000000/${clock.den}+(${at - from})" else "${letter}setpts=PTS+(${seconds(at - from)})/TB",
                 "${letter}trim=${window.joinToString(":")}".takeIf { window.isNotEmpty() },
-                "${letter}setpts=PTS+(${seconds(pad.input.atMicros - from)})/TB",
                 turnOf(pad.stream).takeIf { !isSound && pad.input.isTurned },
             )
             "[in$index]${steps.joinToString(",")}[read$index]"
@@ -247,10 +376,10 @@ internal class Composition(
         var pad = 0
         val inside = relabelled(graph) { label -> if (label == "out") "made" else if (streamPickOf(label) != null) "read${pad++}" else null }
         val after = when (val track = run.track) {
-            is VideoTrack -> "fps=${track.spec.frameRate ?: rateOf(run.pads.first().stream)}"
+            is VideoTrack -> if (run.hasOneClock) "null" else "fps=${run.rate}"
             is AudioTrack -> listOfNotNull(
                 (track.spec.sampleRate ?: 48_000.takeIf { track.spec.codec == CodecId.Opus })?.let { "aresample=$it" },
-                "atrim=end=${seconds(limitMicros)}".takeIf { limitMicros != Long.MAX_VALUE },
+                "atrim=end=${seconds(durationMicros)}".takeIf { durationMicros != Long.MAX_VALUE },
             ).joinToString(",").ifEmpty { "anull" }
             is CopiedTrack -> "null"
         }
@@ -258,11 +387,9 @@ internal class Composition(
         return if (isSound) {
             FilterGraph.buildAudioMulti(description, run.pads.mapIndexed { index, one -> AudioInput.of(sources[index].streams[one.stream.index]) })
         } else {
-            FilterGraph.buildVideoMulti(description, run.pads.mapIndexed { index, one -> VideoInput.of(sources[index].streams[one.stream.index]) })
+            FilterGraph.buildVideoMulti(description, run.pads.mapIndexed { index, one -> VideoInput.of(sources[index].streams[one.stream.index]).let { if (run.hasOneClock) it.copy(timeBase = Rational.Microseconds) else it } })
         }
     }
-
-    private fun rateOf(stream: StreamInfo): Rational = stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
     /** The filters that turn a picture upright: a renderer mirrors it first and turns it then. */
     private fun turnOf(stream: StreamInfo): String? = listOfNotNull(
@@ -278,17 +405,19 @@ internal class Composition(
 
     // The output.
 
-    private suspend fun write(sink: MediaSink, runs: List<Run>, tags: Map<String, String>) {
+    private suspend fun write(sink: MediaSink, runs: List<Run>, tags: Map<String, String>, chapters: List<Chapter>) {
         val sources = mutableListOf<MediaSource>()
         try {
             sink.setMetadata(tags)
+            sink.setChapters(chapters)
             val writers: List<suspend () -> Unit> = runs.mapIndexed { index, run ->
                 when (val track = run.track) {
                     is CopiedTrack -> {
                         val pad = run.pads.single()
-                        val source = MediaSource.open(pad.input.address, pad.input.options).also { sources += it }
-                        val copy = sink.addCopyStream(source, source.streams[pad.stream.index], atMicros = pad.input.atMicros - pad.input.startMicros)
-                        suspend { copy(index, source, pad, copy) }
+                        val source = MediaSource.open(pad.input.address, pad.input.options, interrupt).also { sources += it }
+                        // The sink counts on the clock of the first source that it copies, and encoded frames count from 0.
+                        val copy = sink.addCopyStream(source, source.streams[pad.stream.index], atMicros = pad.input.atMicros - pad.input.startMicros - sources.first().startTimeMicros)
+                        suspend { copy(index, run, source, copy) }
                     }
                     is VideoTrack -> sink.addVideoEncoder(specOf(track, run)).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
                     is AudioTrack -> sink.addAudioEncoder(specOf(track, run)).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
@@ -305,7 +434,7 @@ internal class Composition(
         track.spec.copy(
             width = track.spec.width ?: picture.width,
             height = track.spec.height ?: picture.height,
-            frameRate = track.spec.frameRate ?: rateOf(run.pads.first().stream),
+            frameRate = run.rate,
             color = track.spec.color ?: picture.color,
             sampleAspectRatio = track.spec.sampleAspectRatio ?: picture.sampleAspectRatio,
             options = withThreads(track.spec.options),
@@ -332,32 +461,37 @@ internal class Composition(
     private suspend fun encode(index: Int, run: Run, write: (Frame) -> Unit, finish: () -> Unit) {
         var frame = run.first
         run.first = null
+        val most = (run.track as? VideoTrack)?.maxPictures ?: Int.MAX_VALUE
+        var count = 0
+        var end = 0L
         while (frame != null) {
-            val micros = frame.info.micros()
-            if (micros >= limitMicros) {
-                frame.close()
-                break
-            }
-            try {
+            val info = frame.info
+            val micros = info.micros()
+            val isWanted = try {
                 keepPace(index, micros)
             } catch (failure: Throwable) {
                 frame.close()
                 throw failure
             }
+            if (!isWanted) {
+                frame.close()
+                break
+            }
+            end = micros + if (info.sampleRate > 0) info.sampleCount * 1_000_000L / info.sampleRate else 1_000_000L * run.rate.den / run.rate.num
             write(frame)
-            frame = next(run.frames)
+            frame = if (++count < most) next(run.frames) else null
         }
+        done(index, end, isLast = isShortest || count >= most)
         finish()
-        done(index)
     }
 
     @OptIn(KiteFFmpegLowLevelApi::class)
-    private suspend fun copy(index: Int, source: MediaSource, pad: Pad, copy: CopyStream) {
+    private suspend fun copy(index: Int, run: Run, source: MediaSource, copy: CopyStream) {
+        val pad = run.pads.single()
         val input = pad.input
         if (input.startMicros > 0) source.seekMicros(input.startMicros)
         val isPicture = pad.stream.type == MediaType.Video && !pad.stream.disposition.attachedPicture
-        val limit = if (limitMicros == Long.MAX_VALUE) Long.MAX_VALUE else limitMicros - input.atMicros + input.startMicros
-        val end = min(input.endMicros, limit)
+        var end = 0L
         var shownFrom: Long? = null
         source.openPacketReader(listOf(source.streams[pad.stream.index])).use { reader ->
             while (true) {
@@ -365,18 +499,21 @@ internal class Composition(
                 val isLast = packet.use {
                     val shown = (it.ptsMicros ?: it.dtsMicros ?: 0L) - source.startTimeMicros
                     val decoded = (it.dtsMicros ?: it.ptsMicros ?: 0L) - source.startTimeMicros
-                    if (decoded >= end) return@use true
+                    if (decoded >= input.endMicros) return@use true
                     if (isPicture && shownFrom == null && it.isKeyframe) shownFrom = shown
                     if (isWanted(it, isPicture, shown, input.startMicros, shownFrom)) {
-                        keepPace(index, shown - input.startMicros + input.atMicros)
+                        val shift = input.atMicros - input.startMicros
+                        // A picture that shows late can come before one that shows early, so the output ends by the time of decoding.
+                        if (!keepPace(index, decoded + shift)) return@use true
                         copy.write(it)
+                        end = max(end, shown + shift + (it.durationMicros ?: 0L))
                     }
                     false
                 }
                 if (isLast) break
             }
         }
-        done(index)
+        done(index, end, isLast = isShortest && run.isMain)
     }
 
     /** A copied picture needs its keyframe, and what shows before that cannot decode. Other packets start at the cut. */
@@ -387,27 +524,24 @@ internal class Composition(
         else -> shown >= start
     }
 
-    /** Waits while track [index] would be too far ahead at [micros], so that the muxer holds little. */
-    private suspend fun keepPace(index: Int, micros: Long) {
-        currentCoroutineScopeIsActive()
-        val before = times.value.min()
-        times.update { all -> all.toMutableList().also { it[index] = max(it[index], micros) } }
-        times.first { all -> all.min() >= micros - AHEAD_MICROS }
-        val slowest = times.value.min()
-        if (slowest != Long.MAX_VALUE && slowest > before) report(slowest)
+    /** Waits while track [index] would be too far ahead at [micros], so that the muxer holds little. False when the output ends before that. */
+    private suspend fun keepPace(index: Int, micros: Long): Boolean {
+        currentCoroutineContext().ensureActive()
+        val before = pace.value.times.min()
+        pace.update { now -> Pace(now.times.toMutableList().also { it[index] = max(it[index], micros) }, now.limitMicros, now.endMicros) }
+        val now = pace.first { it.limitMicros <= micros || it.times.min() >= micros - aheadMicros }
+        val slowest = now.times.min()
+        if (slowest != Long.MAX_VALUE && slowest > before) reports.trySend(CommandProgress(expectedMicros?.takeIf { it > 0 }?.let { (slowest.toDouble() / it).coerceIn(0.0, 0.99) }, slowest))
+        return micros < now.limitMicros
     }
 
-    private suspend fun currentCoroutineScopeIsActive() = kotlin.coroutines.coroutineContext.ensureActive()
-
-    private fun done(index: Int) {
-        times.update { all -> all.toMutableList().also { it[index] = Long.MAX_VALUE } }
-        if (times.value.all { it == Long.MAX_VALUE }) onProgress?.invoke(CommandProgress(1.0, expectedMicros ?: 0L))
-    }
-
-    private fun report(micros: Long) {
-        onProgress?.invoke(CommandProgress(expectedMicros?.takeIf { it > 0 }?.let { (micros.toDouble() / it).coerceIn(0.0, 1.0) }, micros))
+    /** Track [index] has no more and ended at [endMicros]. With [isLast] the others end there too. */
+    private fun done(index: Int, endMicros: Long, isLast: Boolean) = pace.update { now ->
+        Pace(now.times.toMutableList().also { it[index] = Long.MAX_VALUE }, if (isLast) min(now.limitMicros, endMicros) else now.limitMicros, max(now.endMicros, endMicros))
     }
 }
+
+private fun rateOf(stream: StreamInfo): Rational = stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
 /** When a frame shows, in microseconds. */
 private fun FrameInfo.micros(): Long = if (hasPts) (pts.toDouble() * timeBase.num * 1_000_000 / timeBase.den).toLong() else 0L

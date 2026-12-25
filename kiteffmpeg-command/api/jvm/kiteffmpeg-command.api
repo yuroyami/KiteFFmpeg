@@ -71,8 +71,10 @@ public final class io/github/yuroyami/kiteffmpeg/command/StreamPick$Companion {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/command/VideoTrack : io/github/yuroyami/kiteffmpeg/command/ComposedTrack {
-	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;)V
+	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getGraph ()Ljava/lang/String;
+	public final fun getMaxPictures ()Ljava/lang/Integer;
 	public final fun getSpec ()Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
 }
 

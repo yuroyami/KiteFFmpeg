@@ -88,10 +88,12 @@ final class io.github.yuroyami.kiteffmpeg.command/StreamPick { // io.github.yuro
 }
 
 final class io.github.yuroyami.kiteffmpeg.command/VideoTrack : io.github.yuroyami.kiteffmpeg.command/ComposedTrack { // io.github.yuroyami.kiteffmpeg.command/VideoTrack|null[0]
-    constructor <init>(kotlin/String, io.github.yuroyami.kiteffmpeg/VideoEncoderSpec) // io.github.yuroyami.kiteffmpeg.command/VideoTrack.<init>|<init>(kotlin.String;io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+    constructor <init>(kotlin/String, io.github.yuroyami.kiteffmpeg/VideoEncoderSpec, kotlin/Int? = ...) // io.github.yuroyami.kiteffmpeg.command/VideoTrack.<init>|<init>(kotlin.String;io.github.yuroyami.kiteffmpeg.VideoEncoderSpec;kotlin.Int?){}[0]
 
     final val graph // io.github.yuroyami.kiteffmpeg.command/VideoTrack.graph|{}graph[0]
         final fun <get-graph>(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/VideoTrack.graph.<get-graph>|<get-graph>(){}[0]
+    final val maxPictures // io.github.yuroyami.kiteffmpeg.command/VideoTrack.maxPictures|{}maxPictures[0]
+        final fun <get-maxPictures>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.command/VideoTrack.maxPictures.<get-maxPictures>|<get-maxPictures>(){}[0]
     final val spec // io.github.yuroyami.kiteffmpeg.command/VideoTrack.spec|{}spec[0]
         final fun <get-spec>(): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.command/VideoTrack.spec.<get-spec>|<get-spec>(){}[0]
 }

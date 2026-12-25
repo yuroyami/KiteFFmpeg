@@ -49,7 +49,20 @@ internal object CommandFiles {
         ffmpeg("-i".words() + film + "-an -c copy".words() + silent)
         val listed = file("list.txt")
         File(listed).writeText("file 'film.mp4'\nfile 'second.mp4'\n")
-        mapOf("film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        // A recording starts where the clock of its camera stood.
+        val late = file("late.ts")
+        ffmpeg("-i".words() + film + "-c:v mpeg4 -g 12 -c:a aac -output_ts_offset 40".words() + late)
+        val song2 = file("song.aac")
+        ffmpeg("-f lavfi -i anoisesrc=d=3:a=0.001:r=44100 -f lavfi -i anoisesrc=d=2:r=44100 -filter_complex [0][1]concat=n=2:v=0:a=1 -c:a aac".words() + song2)
+        val short = file("short.mp4")
+        ffmpeg("-i".words() + film + "-af atrim=end=1 -c:v copy -c:a aac".words() + short)
+        val clear = file("clear.png")
+        ffmpeg("-f lavfi -i color=red@0.3:s=64x48,format=rgba -frames:v 1".words() + clear)
+        val chapters = file("chapters.txt")
+        File(chapters).writeText(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=3000\ntitle=Two\n")
+        val book = file("book.mkv")
+        ffmpeg("-i".words() + film + "-i" + chapters + "-map_chapters 1 -c copy -attach".words() + text + "-metadata:s:t mimetype=application/x-truetype-font".words() + book)
+        mapOf("late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -60,7 +73,7 @@ internal object CommandFiles {
     fun ffmpeg(arguments: List<String>) {
         val process = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-y", "-nostdin") + arguments).redirectErrorStream(true).start()
         val said = process.inputStream.readBytes().decodeToString()
-        if (process.waitFor() != 0) fail("ffmpeg ${arguments.joinToString(" ")}: $said")
+        if (process.waitFor() != 0) fail("ffmpeg ${arguments.joinToString(" ")}: ${said.take(600)}")
     }
 
     fun String.words(): List<String> = trim().split(' ')
@@ -254,5 +267,106 @@ class CommonCommandsTest {
         assertTrue("-map" in refusal.message.orEmpty(), refusal.message)
         check("-i {film} -i {text} -map 0 -map 1 -c copy -c:s mov_text {out}.mp4")
         check("-i {film} -i {text} -c copy {out}.mkv")
+    }
+
+    /** The clocks of the inputs differ, and the film still ends where ffmpeg ends it. */
+    @Test
+    fun inputsWithOtherClocks() = checkAll(
+        "-loop 1 -t 2 -i {logo} -i {film} -filter_complex [0:v]scale=320:240[bg];[bg][1:v]overlay[v] -map [v] -c:v mpeg4 {out}.mp4",
+        "-i {second} -i {late} -filter_complex [0:v][1:v]overlay[v] -map [v] -c:v mpeg4 {out}.mp4",
+        "-i {many} -i {film} -filter_complex [0:v][1:v]hstack[v] -map [v] -c:v mpeg4 {out}.mp4",
+        "-i {film} -i {second} -filter_complex [0:v]fps=10[a];[a][1:v]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
+    )
+
+    /** Copied packets count on the clock of their file, and encoded frames from 0. */
+    @Test
+    fun copiedAndEncodedTracksStartTogether() {
+        for (command in listOf(
+            "-i {late} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a copy {out}.mkv",
+            "-i {late} -map 0:v -map 0:a -c:v copy -c:a aac -shortest {out}.mkv",
+            "-ss 1 -i {late} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a copy {out}.mkv",
+        )) {
+            check(command, 0.15)
+            val probe = MediaSource.probe(outputs.last().path)
+            val starts = probe.streams.map { it.startTimeMicros ?: 0L }
+            assertTrue(starts.max() - starts.min() < 100_000L, "$command: $starts")
+        }
+    }
+
+    @Test
+    fun theShortestTrackEndsTheOthers() = checkAll(
+        "-loop 1 -i {logo} -i {noise} -c:v mpeg4 -c:a aac -shortest {out}.mp4",
+        "-i {short} -c:v mpeg4 -c:a aac -shortest {out}.mp4",
+        "-i {film} -i {voice} -filter_complex [1:a]atempo=2.0[a] -map 0:v -map [a] -c:v copy -c:a aac -shortest {out}.mp4",
+    )
+
+    @Test
+    fun countedPicturesEndTheOutput() {
+        checkAll(
+            "-i {film} -c:v mpeg4 -c:a aac -frames:v 25 {out}.mp4",
+            "-i {film} -an -c:v mpeg4 -r 5 -frames:v 4 {out}.mp4",
+            "-i {film} -ss 1 -c:v mpeg4 -c:a aac -frames:v 10 {out}.mp4",
+        )
+        val pattern = File(CommandFiles.folder, "still-%03d.jpg").path
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {film} -r 1 -frames:v 3 {out}", pattern)).run() }
+        val written = CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("still-") }.onEach { outputs += it }
+        assertEquals(3, written.size)
+    }
+
+    @Test
+    fun everythingOfAnInputIsKept() {
+        check("-i {book} -map 0 -c copy -c:a aac {out}.mkv")
+        assertEquals(listOf("One", "Two"), MediaSource.probe(outputs.last().path).chapters.map { it.title })
+        check("-i {book} -i {logo} -filter_complex overlay -c:v mpeg4 -c:a aac {out}.mp4")
+        assertEquals(listOf(0L to 1_000_000L, 1_000_000L to 3_000_000L), MediaSource.probe(outputs.last().path).chapters.map { it.startMicros to it.endMicros })
+        check("-i {clear} -vf scale=32:24 {out}.png")
+        assertTrue("a" in MediaSource.probe(outputs.last().path).streams.single().video!!.pixelFormat.name)
+    }
+
+    @Test
+    fun filtersThatChangeTheTimeOrTheRate() = checkAll(
+        "-i {film} -vf yadif=1 -c:v mpeg4 -an {out}.mp4",
+        "-i {film} -vf bwdif -c:v mpeg4 -c:a aac {out}.mp4",
+        "-i {film} -filter_complex [0:v]fps=10,scale=160:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse {out}.gif",
+        "-i {film} -lavfi fps=10,split[a][b];[a]palettegen[p];[b][p]paletteuse {out}.gif",
+        "-i {film} -ss 1 -vf setpts=0.5*PTS -af atempo=2.0 -c:v mpeg4 -c:a aac {out}.mp4",
+        "-i {film} -vf fps='10' -c:v mpeg4 -an {out}.mp4",
+    )
+
+    /** A server that says nothing holds neither the caller nor a cancel. */
+    @Test
+    fun aSilentServerStopsWithTheCaller() {
+        java.net.ServerSocket(0).use { server ->
+            val address = "http://127.0.0.1:${server.localPort}/film.mp4"
+            for (command in listOf("-i $address -map 0:v -c copy {out}.mp4", "-i $address -map 0:v -c:v mpeg4 {out}.mp4", "-i $address -i {logo} -filter_complex overlay -c:v mpeg4 {out}.mp4")) {
+                val started = System.nanoTime()
+                val ended = runBlocking { kotlinx.coroutines.withTimeoutOrNull(1_000) { FFmpegCommand.parse(CommandFiles.words(command, path("x"))).run() } }
+                assertEquals(null, ended, command)
+                assertTrue(System.nanoTime() - started < 4_000_000_000L, command)
+            }
+        }
+    }
+
+    @Test
+    fun progressComesToTheCallerAndOnlyGoesForward() {
+        val threads = mutableSetOf<Thread>()
+        val seen = mutableListOf<CommandProgress>()
+        runBlocking {
+            FFmpegCommand.parse(CommandFiles.words("-i {film} -i {logo} -filter_complex overlay -c:v mpeg4 -c:a aac {out}", path("mp4"))).run {
+                threads += Thread.currentThread()
+                seen += it
+            }
+        }
+        assertEquals(setOf(Thread.currentThread()), threads)
+        assertEquals(seen.map { it.outputMicros }.sorted(), seen.map { it.outputMicros })
+        assertEquals(1, seen.count { it.fraction == 1.0 }, "$seen")
+        assertTrue(seen.last().outputMicros in 2_900_000L..3_100_000L, "$seen")
+    }
+
+    @Test
+    fun anOptionThatTheInputHasNoUseForIsNamed() {
+        for ((option, command) in listOf("-r" to "-r 10 -i {film} -c:v mpeg4 -an {out}", "-s" to "-s 100x100 -i {film} -c copy {out}")) {
+            assertEquals(option, assertFailsWith<CommandException> { runBlocking { FFmpegCommand.parse(CommandFiles.words(command, path("mp4"))).run() } }.option)
+        }
     }
 }

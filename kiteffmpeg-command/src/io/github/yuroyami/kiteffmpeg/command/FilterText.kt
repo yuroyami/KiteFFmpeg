@@ -1,9 +1,10 @@
 package io.github.yuroyami.kiteffmpeg.command
 
 import io.github.yuroyami.kiteffmpeg.MediaType
+import io.github.yuroyami.kiteffmpeg.Rational
 
-/** One chain of a filter graph: its text, and the labels in it. */
-internal class ChainText(val text: String, val labels: List<String>) {
+/** One chain of a filter graph: its text, and the labels in it, of which the first [inputCount] stand in front of its filters. */
+internal class ChainText(val text: String, val labels: List<String>, val inputCount: Int) {
     /** The name of the first filter, without its values. */
     val firstFilter: String = LABEL_AT_START.replace(text.trim(), "").trim().takeWhile { it.isLetterOrDigit() || it == '_' }
 }
@@ -15,13 +16,22 @@ internal fun chainsOf(graph: String): List<ChainText> {
     val chains = mutableListOf<ChainText>()
     val text = StringBuilder()
     var labels = mutableListOf<String>()
+    var inputCount = 0
+    var hasFilter = false
     fun end() {
-        if (text.isNotBlank()) chains += ChainText(text.toString().trim(), labels)
+        if (text.isNotBlank()) chains += ChainText(text.toString().trim(), labels, inputCount)
         text.clear()
         labels = mutableListOf()
+        inputCount = 0
+        hasFilter = false
     }
     eachPiece(graph) { piece, isLabel ->
-        if (isLabel) labels += piece.substring(1, piece.length - 1)
+        if (isLabel) {
+            labels += piece.substring(1, piece.length - 1)
+            if (!hasFilter) inputCount++
+        } else if (piece.isNotBlank()) {
+            hasFilter = true
+        }
         if (piece == ";") end() else text.append(piece)
     }
     end()
@@ -31,6 +41,48 @@ internal fun chainsOf(graph: String): List<ChainText> {
 /** [graph] with every label that [name] answers under the name it gives. */
 internal fun relabelled(graph: String, name: (String) -> String?): String = buildString {
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
+}
+
+private val RATE_FILTER = Regex("(?:^|[,\\]])\\s*(fps|framerate|minterpolate|yadif|bwdif|w3fdif|estdif|separatefields)(?:=([^,\\[]*))?")
+private val FIELDS = setOf("1", "3", "send_field", "send_field_nospatial", "field")
+
+/** What a graph does to the frame rate: it sets [rate], or leaves that of its first input when it is null, [times] over. */
+internal class RateChange(private val rate: Rational?, private val times: Int) {
+    /** The rate, or null when only the input can say it. */
+    val fixed: Rational? get() = rate?.let { Rational(it.num * times, it.den) }
+
+    /** Whether each field becomes a picture. */
+    val isDoubled: Boolean get() = times > 1
+
+    fun of(input: Rational): Rational = fixed ?: Rational(input.num * times, input.den)
+}
+
+/** Follows [graph] from its output back through the first input of each chain, which is the one that gives a rate. */
+internal fun rateChangeOf(graph: String): RateChange {
+    val chains = chainsOf(graph)
+    var chain = chains.firstOrNull { "out" in it.labels } ?: chains.lastOrNull()
+    val way = mutableListOf<ChainText>()
+    while (chain != null && chain !in way) {
+        way += chain
+        val from = chain.labels.firstOrNull()?.takeIf { chain!!.inputCount > 0 }
+        chain = chains.firstOrNull { from != null && from in it.labels.drop(it.inputCount) }
+    }
+    var rate: Rational? = null
+    var times = 1
+    for (one in way.asReversed()) for (found in RATE_FILTER.findAll(one.text)) {
+        val name = found.groupValues[1]
+        val values = found.groupValues[2].filter { it != '\'' }.trim().split(':')
+        fun value(key: String) = values.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: values.first().takeIf { it.isNotEmpty() && '=' !in it }
+        when (name) {
+            "fps", "framerate", "minterpolate" -> {
+                rate = value("fps")?.let { rateOf(name, it) } ?: Rational(mapOf("fps" to 25, "framerate" to 50, "minterpolate" to 60).getValue(name), 1)
+                times = 1
+            }
+            "separatefields" -> times *= 2
+            else -> if ((value("mode") ?: if (name == "yadif") "0" else "1") in FIELDS) times *= 2
+        }
+    }
+    return RateChange(rate, times)
 }
 
 /** Hands out [graph] in pieces: a label with its brackets, or one character. */
@@ -75,6 +127,25 @@ private val PICTURES = setOf("avgblur", "alphaextract", "alphamerge", "addroi", 
 /** Filters that take two streams when the graph does not say which. */
 private val TWO_INPUTS = setOf("overlay", "hstack", "vstack", "xfade", "amix", "amerge", "acrossfade")
 
+/** Filters that need no input. */
+private val SOURCES = setOf(
+    "color", "colorspectrum", "gradients", "testsrc", "testsrc2", "smptebars", "smptehdbars", "rgbtestsrc", "yuvtestsrc", "nullsrc", "haldclutsrc", "allrgb", "allyuv",
+    "mandelbrot", "life", "cellauto", "mptestsrc", "movie", "amovie", "sine", "anullsrc", "aevalsrc", "anoisesrc", "zoneplate",
+)
+
+/** [chains] with a stream in front of each that names none but needs one: the first of its kind that the graph does not name yet. */
+private fun withInputs(chains: List<ChainText>): List<ChainText> {
+    val taken = chains.flatMap { it.labels }.mapNotNull(::streamPickOf).map { it.input to it.type }.toMutableSet()
+    return chains.map { chain ->
+        if (chain.inputCount > 0 || chain.firstFilter in SOURCES) return@map chain
+        val kind = kindOf(chain.firstFilter)
+        val input = generateSequence(0) { it + 1 }.first { (it to kind) !in taken && (it to null) !in taken }
+        taken += input to kind
+        val label = "$input:${if (kind == MediaType.Audio) "a" else "v"}"
+        ChainText("[$label]${chain.text}", listOf(label) + chain.labels, 1)
+    }
+}
+
 internal fun kindOf(filter: String): MediaType =
     if (filter in SOUND || (filter.startsWith("a") && filter !in PICTURES)) MediaType.Audio else MediaType.Video
 
@@ -88,15 +159,16 @@ internal fun graphParts(option: String, graph: String): List<GraphPart> {
         val count = if (filter in TWO_INPUTS) Regex("inputs=(\\d+)").find(chains[0].text)?.groupValues?.get(1)?.toIntOrNull() ?: 2 else 1
         return listOf(GraphPart((0 until count).joinToString("") { "[$it:$letter]" } + chains[0].text + "[out]", kind, null))
     }
+    val whole = withInputs(chains)
     // Chains that share a label belong together.
     val groups = mutableListOf<MutableList<ChainText>>()
-    for (chain in chains) {
+    for (chain in whole) {
         val inner = chain.labels.filter { streamPickOf(it) == null }
         val near = groups.filter { group -> group.any { other -> other.labels.any { it in inner } } }
         groups.removeAll(near)
         groups += (near.flatten() + chain).toMutableList()
     }
-    return groups.map { group -> partOf(option, chains.filter { it in group }) }
+    return groups.map { group -> partOf(option, whole.filter { it in group }) }
 }
 
 private fun partOf(option: String, chains: List<ChainText>): GraphPart {

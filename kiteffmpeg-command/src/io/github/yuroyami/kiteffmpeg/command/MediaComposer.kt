@@ -68,8 +68,10 @@ public class VideoTrack(
      * output, `[out]`. A label that names no single stream takes the first of its kind.
      */
     public val graph: String,
-    /** How to encode it. The size and the frame rate that it leaves open are those of the graph and of its first input. */
+    /** How to encode it. The size and the frame rate that it leaves open are those of the graph. */
     public val spec: VideoEncoderSpec,
+    /** After how many pictures the output ends, with its other tracks, or null for all of them. */
+    public val maxPictures: Int? = null,
 ) : ComposedTrack()
 
 /** Encoded sound. */
@@ -96,15 +98,16 @@ public object MediaComposer {
      * Writes [tracks] of [inputs] into [output], in their order.
      *
      * Every input starts at 0 in the output, or at its [ComposeInput.atMicros]. The output has the tags of the first input,
-     * and [metadata] adds to them or replaces them. An empty value removes a tag. A picture gets a constant frame rate.
+     * and [metadata] adds to them or replaces them. An empty value removes a tag. The chapters are those of the first input that has
+     * some. A picture gets a constant frame rate.
      *
      * @param output the file to write
      * @param format the container, such as `mp4`, or null to take it from the name of [output]
      * @param outputOptions muxer options, as [io.github.yuroyami.kiteffmpeg.MediaSink.open] takes them
      * @param durationMicros where the output ends at the latest, in microseconds, or null for the end of the longest track
-     * @param isShortest ends the output where its shortest input ends
+     * @param isShortest ends the output where the first of its pictures and sounds ends
      * @param threadCount how many threads each decoder and encoder may use, or 0 to let FFmpeg choose
-     * @param onProgress is called while the work runs. An exception from it stops the work
+     * @param onProgress is called in the context of the caller while the work runs. An exception from it stops the work
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when an input, the graph or an encoder fails
      */
     public suspend fun compose(
@@ -121,6 +124,7 @@ public object MediaComposer {
     ) {
         require(inputs.isNotEmpty()) { "A composition needs an input" }
         require(tracks.isNotEmpty()) { "A composition needs a track" }
+        tracks.forEach { require(it !is VideoTrack || it.maxPictures == null || it.maxPictures > 0) { "maxPictures has to be more than 0" } }
         Composition(inputs, tracks, durationMicros ?: Long.MAX_VALUE, isShortest, threadCount, onProgress).run(output, format, outputOptions, metadata)
     }
 }

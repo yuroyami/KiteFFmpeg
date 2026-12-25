@@ -26,9 +26,10 @@ import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
 import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import io.github.yuroyami.kiteffmpeg.probe
+import io.github.yuroyami.kiteffmpeg.probeIn
 
 suspend fun copyAll() {
-    val streams = MediaSource.probe("build/printed-commands/in/film.mp4").streams
+    val streams = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/film.mp4", interrupt = it) }.streams
     val streamIndices = buildList {
         // The largest picture, or the default one, as ffmpeg picks it.
         streams.filter { it.type == MediaType.Video }
@@ -53,7 +54,7 @@ suspend fun copyAll() {
 }
 
 suspend fun pickStreams() {
-    val streams = MediaSource.probe("build/printed-commands/in/many.mkv").streams
+    val streams = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/many.mkv", interrupt = it) }.streams
     val streamIndices = buildList {
         addAll(streams.filter { it.type == MediaType.Video }.map { it.index })
         add(streams.filter { it.type == MediaType.Audio }[1].index)
@@ -70,11 +71,11 @@ suspend fun pickStreams() {
 }
 
 suspend fun twoInputs() {
-    val streams1 = MediaSource.probe("build/printed-commands/in/film.mp4").streams
+    val streams1 = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/film.mp4", interrupt = it) }.streams
     val streamIndices1 = buildList {
         addAll(streams1.filter { it.type == MediaType.Video }.map { it.index })
     }.distinct()
-    val streams2 = MediaSource.probe("build/printed-commands/in/voice.wav").streams
+    val streams2 = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/voice.wav", interrupt = it) }.streams
     val streamIndices2 = buildList {
         addAll(streams2.filter { it.type == MediaType.Audio }.map { it.index })
     }.distinct()
@@ -88,7 +89,7 @@ suspend fun twoInputs() {
 }
 
 suspend fun encode() {
-    val streams = MediaSource.probe("build/printed-commands/in/film.mp4").streams
+    val streams = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/film.mp4", interrupt = it) }.streams
     val streamIndices = buildList {
         // The largest picture, or the default one, as ffmpeg picks it.
         streams.filter { it.type == MediaType.Video }
@@ -131,7 +132,7 @@ suspend fun soundOnly() {
 }
 
 suspend fun subtitles() {
-    val streams = MediaSource.probe("build/printed-commands/in/many.mkv").streams
+    val streams = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/many.mkv", interrupt = it) }.streams
     val streamIndices = buildList {
         // The largest picture, or the default one, as ffmpeg picks it.
         streams.filter { it.type == MediaType.Video }
@@ -182,10 +183,11 @@ suspend fun overlay() {
 }
 
 suspend fun listed() {
-    val streams = MediaSource.probe(
+    val streams = MediaSource.probeIn { MediaSource.probe(
         "build/printed-commands/in/list.txt",
         DemuxOptions(options = mapOf("safe" to "0"), format = "concat"),
-    ).streams
+        interrupt = it,
+    ) }.streams
     val streamIndices = buildList {
         // The largest picture, or the default one, as ffmpeg picks it.
         streams.filter { it.type == MediaType.Video }
@@ -210,7 +212,7 @@ suspend fun listed() {
 
 suspend fun twoOutputs() {
     run {
-        val streams = MediaSource.probe("build/printed-commands/in/film.mp4").streams
+        val streams = MediaSource.probeIn { MediaSource.probe("build/printed-commands/in/film.mp4", interrupt = it) }.streams
         val streamIndices = buildList {
             // The largest picture, or the default one, as ffmpeg picks it.
             streams.filter { it.type == MediaType.Video }

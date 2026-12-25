@@ -56,12 +56,13 @@ private val USUAL_AUDIO = mapOf(
 )
 private val USUAL_SUBTITLES = mapOf("srt" to "subrip", "vtt" to "webvtt", "webvtt" to "webvtt", "ass" to "ass", "ssa" to "ass")
 private val WITH_SUBTITLES = setOf("mkv", "matroska", "webm")
+private val WITH_FILES = setOf("mkv", "matroska")
 private val WITH_COVER = setOf("mp3", "m4a", "flac")
 private val SOUND_ONLY = setOf("m4a", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3")
 private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png")
 
 /** Filters that change how long the output is, so that a cut of the output is not a cut of the input. */
-private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loop|tpad|apad|a?trim|a?select|adelay|framestep|silenceremove)\\b")
+private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loop|tpad|apad|zoompan|a?trim|a?select|adelay|framestep|silenceremove)\\b")
 
 /** Turns the lines of a command into the calls that do it. */
 internal class CommandPlan(private val line: CommandLine) {
@@ -82,18 +83,26 @@ internal class CommandPlan(private val line: CommandLine) {
         output.maps.firstOrNull { it.label != null }?.let { refuse("-map", "the command has no graph with the output [${it.label}]") }
         for (map in output.maps) if (map.stream!!.input >= line.inputs.size) refuse("-map", "there is no input ${map.stream.input}")
         val kinds = listOf(MediaType.Video, MediaType.Audio, MediaType.Subtitle)
-        if (line.inputs.any { it.offsetMicros != 0L } && line.inputs.size == 1) refuse("-itsoffset", "it needs a second input to be moved against")
+        val used = output.maps.map { it.stream!!.input }
+        val one = if (line.inputs.size == 1) 0 else used.distinct().singleOrNull()
+        if (one != null && line.inputs[one].offsetMicros != 0L) refuse("-itsoffset", "the output takes one input only, so there is nothing to move it against")
         val treatments = kinds.associateWith { kind -> if (hasKind(output, kind)) treatmentOf(output, kind, 0) else Treatment.None }
         if (treatments.values.all { it is Treatment.None }) refuse(null, "The output ${output.path} has no streams")
-        val used = output.maps.map { it.stream!!.input }
         val isInOrder = used.zipWithNext().all { (a, b) -> a <= b }
         val isUniform = kinds.none(output::tellsApart)
         val encodes = treatments.values.any { it is Treatment.Encode }
         val pictures = output.maps.count { it.stream!!.type == MediaType.Video }
         val onlySubtitles = treatments.filterValues { it is Treatment.Encode }.keys == setOf(MediaType.Subtitle)
-        val one = if (line.inputs.size == 1) 0 else used.distinct().singleOrNull()
+        // The other streams have to end with the last picture that -frames:v lets through.
+        val endsWithPictures = output.pictures != null && treatments.any { (kind, treatment) -> kind != MediaType.Video && treatment !is Treatment.None }
+        // One picture for each field is another rate than that of the input, which only a composition looks at.
+        val isDoubled = output.rate == null && treatments[MediaType.Video] is Treatment.Encode &&
+            output.setting("filter", MediaType.Video, 0)?.let { rateChangeOf(it.value) }?.let { it.isDoubled && it.fixed == null } == true
+        // Fonts and other files beside encoded streams.
+        val keepsFiles = encodes && treatments[MediaType.Subtitle] !is Treatment.Encode && output.container in WITH_FILES &&
+            output.maps.any { it.stream!!.type == null && it.stream.number == null }
         return when {
-            !isUniform || !isInOrder -> composed(output)
+            !isUniform || !isInOrder || (encodes && (endsWithPictures || isDoubled || keepsFiles)) -> composed(output)
             output.isShortest && one != null && line.inputs.size == 1 && !encodes -> refuse("-shortest", "a copy of one input cannot end with its shortest stream. Use -t")
             (!encodes || onlySubtitles) && (one != null || used.isNotEmpty()) && !output.isShortest -> remuxed(output, used, treatments)
             one != null && pictures <= 1 && !output.isShortest -> transcoded(output, one, treatments)
@@ -116,8 +125,12 @@ internal class CommandPlan(private val line: CommandLine) {
     private fun treatmentOf(output: OutputLine, kind: MediaType, number: Int): Treatment {
         val setting = output.setting("codec", kind, number)
         if (setting?.value == "copy") {
-            if (kind == MediaType.Video) for (name in listOf("filter", "b", "crf", "q")) output.setting(name, kind, number)?.takeIf { it.type == kind }?.let { refuse(it.option, "a copied stream cannot change") }
-            if (kind == MediaType.Audio) for (name in listOf("filter", "b", "ar", "ac", "q")) output.setting(name, kind, number)?.takeIf { it.type == kind }?.let { refuse(it.option, "a copied stream cannot change") }
+            for (name in output.settings.keys - "codec") output.setting(name, kind, number)?.takeIf { it.type == kind }?.let { refuse(it.option, "a copied stream cannot change") }
+            if (kind == MediaType.Video) {
+                output.rate?.let { refuse("-r", "a copied stream cannot change") }
+                output.size?.let { refuse("-s", "a copied stream cannot change") }
+                output.pictures?.let { refuse("-frames:v", "a copy cannot count its pictures. Use -t") }
+            }
             return Treatment.Copy
         }
         val usual = when (kind) {
@@ -126,6 +139,7 @@ internal class CommandPlan(private val line: CommandLine) {
             else -> USUAL_SUBTITLES + mapOf("mp4" to "mov_text", "mov" to "mov_text", "mkv" to "ass", "matroska" to "ass", "webm" to "webvtt")
         }
         val letter = if (kind == MediaType.Video) "v" else if (kind == MediaType.Audio) "a" else "s"
+        if (kind == MediaType.Subtitle) for (name in listOf("language", "title")) output.setting(name, kind, number)?.takeIf { it.type == kind }?.let { refuse(it.option, "the tags of subtitles stay as they are") }
         val name = setting?.value ?: usual[output.container]
             ?: refuse("-c:$letter", "say the format of the ${kind.name.lowercase()}, because \"${output.path}\" has no usual one here")
         return Treatment.Encode(codecNamed(name))
@@ -136,7 +150,7 @@ internal class CommandPlan(private val line: CommandLine) {
     /** The part of input [number] that [output] takes: a cut of the output lies inside the cut of the input. */
     private fun partOf(output: OutputLine, number: Int, picks: List<PartPick>?, cutsOutput: Boolean = true): InputPart {
         val input = line.inputs[number]
-        val start = input.startMicros + output.startMicros
+        val start = input.startMicros + if (cutsOutput) output.startMicros else 0L
         val end = output.durationMicros?.takeIf { cutsOutput }?.let { min(input.endMicros, start + it) } ?: input.endMicros
         if (end <= start) refuse("-ss", "the output starts behind the end of the input")
         return InputPart(input, number, start, end, picks)
@@ -162,9 +176,6 @@ internal class CommandPlan(private val line: CommandLine) {
     private fun remuxed(output: OutputLine, used: List<Int>, treatments: Map<MediaType, Treatment>): CommandJob {
         output.settings["language"]?.first()?.let { refuse(it.option, "the tags of a copied stream cannot change") }
         output.settings["title"]?.first()?.let { refuse(it.option, "the tags of a copied stream cannot change") }
-        output.pictures?.let { refuse("-frames:v", "a copy cannot count its pictures. Use -t") }
-        output.rate?.let { refuse("-r", "a copied stream cannot change") }
-        output.size?.let { refuse("-s", "a copied stream cannot change") }
         val inputs = used.distinct().ifEmpty { listOf(0) }.map { number ->
             partOf(output, number, picksOf(output, number, treatments))
         }
@@ -179,11 +190,16 @@ internal class CommandPlan(private val line: CommandLine) {
         var audioFilter = output.setting("filter", MediaType.Audio, 0)?.value.takeIf { sound is Treatment.Encode }
         // A filter that changes the time makes a cut of the output another one than a cut of the input.
         val movesTime = listOfNotNull(videoFilter, audioFilter).any { TIME_FILTERS.containsMatchIn(it) }
-        val length = output.durationMicros
-        if (movesTime && length != null) {
-            if (picture is Treatment.Copy || sound is Treatment.Copy) refuse("-t", "a filter that changes the time and a copied stream need the cut before the input")
-            if (picture is Treatment.Encode) videoFilter = listOfNotNull(videoFilter, "trim=end=${seconds(length)}").joinToString(",")
-            if (sound is Treatment.Encode) audioFilter = listOfNotNull(audioFilter, "atrim=end=${seconds(length)}").joinToString(",")
+        val start = output.startMicros
+        val end = output.durationMicros?.let { start + it }
+        if (movesTime && (start > 0 || end != null)) {
+            if (picture is Treatment.Copy || sound is Treatment.Copy) refuse(if (end != null) "-t" else "-ss", "a filter that changes the time and a copied stream need the cut before the input")
+            fun cut(letter: String) = listOfNotNull(
+                "${letter}trim=" + listOfNotNull("start=${seconds(start)}".takeIf { start > 0 }, end?.let { "end=${seconds(it)}" }).joinToString(":"),
+                "${letter}setpts=PTS-${seconds(start)}/TB".takeIf { start > 0 },
+            ).joinToString(",")
+            if (picture is Treatment.Encode) videoFilter = listOfNotNull(videoFilter, cut("")).joinToString(",")
+            if (sound is Treatment.Encode) audioFilter = listOfNotNull(audioFilter, cut("a")).joinToString(",")
         }
         // The call keeps the cover beside the sound only when it picks the streams.
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
@@ -213,6 +229,8 @@ internal class CommandPlan(private val line: CommandLine) {
         if (mapped != outputs && !(mapped.isEmpty() && outputs.isEmpty())) refuse("-map", "a concat needs a -map for each of its outputs ${outputs.joinToString { "[$it]" }}, and nothing else")
         line.inputs.forEach { if (!it.isTurned) refuse("-noautorotate", "a concat always turns its pictures upright") }
         line.inputs.forEach { if (it.offsetMicros != 0L) refuse("-itsoffset", "a concat places its inputs itself") }
+        line.inputs.firstOrNull { it.isHardware != line.inputs[0].isHardware }?.let { refuse("-hwaccel", "a concat decodes all its inputs in one way, so give it to each of them or to none") }
+        output.settings["codec"]?.firstOrNull { it.type == MediaType.Subtitle }?.let { refuse(it.option, "a concat has no subtitles") }
         if (output.isShortest) refuse("-shortest", "a concat has one length")
         if (output.pictures != null) refuse("-frames:v", "a concat goes to its end")
         if (output.startMicros > 0 || output.durationMicros != null) refuse("-t", "a cut of a concat is supported before its inputs only")
@@ -228,7 +246,13 @@ internal class CommandPlan(private val line: CommandLine) {
     }
 
     private fun composed(output: OutputLine): CommandJob {
-        if (output.startMicros > 0) refuse("-ss", "with several inputs or a graph, put it before the input that it cuts")
+        val cut = output.startMicros
+        if (cut > 0) {
+            if (line.inputs.size > 1 || line.graph != null || output.settings["filter"].orEmpty().any { TIME_FILTERS.containsMatchIn(it.value) }) {
+                refuse("-ss", "with several inputs or a filter that changes the time, put it before the input that it cuts")
+            }
+            if (line.inputs[0].startMicros + cut >= line.inputs[0].endMicros) refuse("-ss", "the output starts behind the end of the input")
+        }
         val tracks = mutableListOf<ComposedTrack>()
         val numbers = mutableMapOf<MediaType, Int>()
         fun count(kind: MediaType) = (numbers[kind] ?: 0).also { numbers[kind] = it + 1 }
@@ -249,9 +273,17 @@ internal class CommandPlan(private val line: CommandLine) {
             val kinds = pick.type?.let(::listOf) ?: listOf(MediaType.Video, MediaType.Audio, MediaType.Subtitle)
             if (kinds.all { it in output.without }) continue
             if (pick.type == null) {
-                val isCopy = kinds.filter { it !in output.without }.all { treatmentOf(output, it, 0) is Treatment.Copy }
-                if (!isCopy || output.without.isNotEmpty()) refuse("-map", "with several inputs, say the kind of the stream, such as ${pick.input}:v or ${pick.input}:a")
-                tracks += CopiedTrack(pick)
+                val wanted = kinds.filter { it !in output.without }
+                wanted.firstNotNullOfOrNull(output::numbered)?.let { refuse(it.option, "name the stream in its -map too, as in ${pick.input}:a:0") }
+                val isCopy = wanted.all { treatmentOf(output, it, 0) is Treatment.Copy }
+                when {
+                    isCopy && output.without.isEmpty() -> tracks += CopiedTrack(pick)
+                    pick.number != null -> refuse("-map", "say the kind of the stream, such as ${pick.input}:v:0 or ${pick.input}:a:0")
+                    else -> {
+                        for (kind in wanted) add(output, StreamPick(pick.input, kind, isOptional = true), kind, count(kind), tracks)
+                        if (output.container in WITH_FILES) tracks += CopiedTrack(StreamPick(pick.input, MediaType.Attachment, isOptional = true))
+                    }
+                }
                 continue
             }
             if (pick.number == null) output.numbered(pick.type)?.let { refuse(it.option, "name the stream in its -map too, as in ${pick.input}:a:0") }
@@ -271,7 +303,7 @@ internal class CommandPlan(private val line: CommandLine) {
             }
         }
         if (tracks.isEmpty()) refuse(null, "The output ${output.path} has no streams")
-        return CommandJob.Compose(output, line.inputs, tracks)
+        return CommandJob.Compose(output, if (cut > 0) line.inputs.map { it.from(cut) } else line.inputs, tracks)
     }
 
     private fun kindOf(track: ComposedTrack): MediaType? = when (track) {
@@ -296,16 +328,17 @@ internal class CommandPlan(private val line: CommandLine) {
     /** [graph] and the filter of the output behind it, with its encoder. */
     private fun encoded(output: OutputLine, kind: MediaType, number: Int, graph: String): ComposedTrack {
         val treatment = treatmentOf(output, kind, number) as? Treatment.Encode ?: refuse("-c", "what comes out of a graph cannot be copied")
-        val filter = if (kind == MediaType.Video) videoFilterOf(output, number) else output.setting("filter", kind, number)?.value
+        val filter = if (kind == MediaType.Video) videoFilterOf(output, number, isCounted = false) else output.setting("filter", kind, number)?.value
         val whole = if (filter == null) graph else relabelled(graph) { if (it == "out") "graph" else null } + ";[graph]$filter[out]"
-        return if (kind == MediaType.Video) VideoTrack(whole, videoSpec(output, treatment.codec, number, chainsOf(whole).first { "out" in it.labels }.text)) else AudioTrack(whole, audioSpec(output, treatment.codec, number))
+        return if (kind == MediaType.Video) VideoTrack(whole, videoSpec(output, treatment.codec, number, whole), output.pictures) else AudioTrack(whole, audioSpec(output, treatment.codec, number))
     }
 
     /** The filter of a picture, with what `-s` and `-frames:v` add behind it. */
-    private fun videoFilterOf(output: OutputLine, number: Int): String? = listOfNotNull(
+    private fun videoFilterOf(output: OutputLine, number: Int, isCounted: Boolean = true): String? = listOfNotNull(
         output.setting("filter", MediaType.Video, number)?.value,
         output.size?.let { (width, height) -> "scale=$width:$height" },
-        output.pictures?.let { "trim=end_frame=$it" },
+        // The pictures that count are those of the output, so the rate comes first.
+        output.pictures?.takeIf { isCounted }?.let { count -> listOfNotNull(output.rate?.let { "fps=${it.num}/${it.den}" }, "trim=end_frame=$count").joinToString(",") },
     ).joinToString(",").ifEmpty { null }
 
     private fun videoSpec(output: OutputLine, codec: NamedCodec, number: Int, filter: String = ""): VideoEncoderSpec {
@@ -319,8 +352,8 @@ internal class CommandPlan(private val line: CommandLine) {
             codec.codec,
             // An encoder that is told a quality takes no rate from the library.
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) } ?: 0L.takeIf { hasQuality },
-            pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec),
-            frameRate = output.rate ?: rateBehind(filter),
+            pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec, filter),
+            frameRate = output.rate ?: rateChangeOf(filter).fixed,
             keyframeIntervalFrames = setting("g")?.let { countOf(it.option, it.value) },
             options = options,
             encoder = codec.encoder,
@@ -329,19 +362,11 @@ internal class CommandPlan(private val line: CommandLine) {
         )
     }
 
-    /** The frame rate that the last filter with one gives the picture, or null when none does. */
-    private fun rateBehind(filter: String): Rational? {
-        val last = RATE_FILTER.findAll(filter).lastOrNull() ?: return null
-        val name = last.groupValues[1]
-        val values = last.groupValues[2].split(':')
-        val rate = values.firstOrNull { it.startsWith("fps=") }?.substringAfter('=') ?: values.first().takeIf { it.isNotEmpty() && '=' !in it }
-        return if (rate != null) rateOf(name, rate) else Rational(mapOf("fps" to 25, "framerate" to 50, "minterpolate" to 60).getValue(name), 1)
-    }
-
-    private fun usualFormat(codec: CodecId): PixelFormat = when (codec.name) {
-        "png" -> PixelFormat("rgb24")
+    /** A picture file keeps what shows through, and a film keeps the palette that its graph made. */
+    private fun usualFormat(codec: CodecId, filter: String): PixelFormat = when (codec.name) {
+        "png" -> PixelFormat("rgba")
         "mjpeg" -> PixelFormat("yuvj420p")
-        "gif" -> PixelFormat("rgb8")
+        "gif" -> PixelFormat(if ("paletteuse" in filter) "pal8" else "rgb8")
         else -> PixelFormat.Yuv420p
     }
 
@@ -374,7 +399,6 @@ internal class CommandPlan(private val line: CommandLine) {
 
     private companion object {
         val CONCAT = Regex("((?:\\[[^\\]]*\\])*)concat=?([^\\[]*)((?:\\[[^\\]]*\\])*)")
-        val RATE_FILTER = Regex("(?:^|[,\\]])\\s*(fps|framerate|minterpolate)(?:=([^,\\[]*))?")
         val LABEL = Regex("\\[([^\\]]*)\\]")
     }
 }

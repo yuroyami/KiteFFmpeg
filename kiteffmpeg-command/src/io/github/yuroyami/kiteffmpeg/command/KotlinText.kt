@@ -117,7 +117,7 @@ private class KotlinText {
                 "isOptional" to "true".takeIf { from.isOptional },
             )
         })
-        is VideoTrack -> call(name("VideoTrack", COMMAND), null to string(track.graph), null to specText(track.spec))
+        is VideoTrack -> call(name("VideoTrack", COMMAND), null to string(track.graph), null to specText(track.spec), "maxPictures" to track.maxPictures?.toString())
         is AudioTrack -> call(name("AudioTrack", COMMAND), null to string(track.graph), null to specText(track.spec))
     }
 
@@ -127,9 +127,10 @@ private class KotlinText {
 
     /** The lines that look for the streams of each input, in front of the call. */
     private fun streamsText(inputs: List<InputPart>): String = inputs.withIndex().filter { it.value.picks != null }.joinToString("") { (at, input) ->
-        val open = call(name("MediaSource") + ".probe", null to string(input.line.address), null to demuxText(input.line))
+        val open = name("MediaSource") + ".probeIn { " + call("MediaSource.probe", null to string(input.line.address), null to demuxText(input.line), "interrupt" to "it") + " }"
+        name("probeIn")
         val picks = input.picks!!
-        name("probe")
+        if (demuxText(input.line) != null) name("probe")
         val streams = if (inputs.size == 1) "streams" else "streams${at + 1}"
         "val $streams = $open.streams\nval ${streamsName(at, inputs.size)} = buildList {\n" + picks.joinToString("") { "    ${pickText(it, streams)}\n" } + "}.distinct()\n"
     }
