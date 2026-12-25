@@ -47,26 +47,26 @@ public class Timecode private constructor(
     public val frames: Int get() = (counted % nominal).toInt()
 
     /** How long after `00:00:00:00` the picture shows, in microseconds, at the true [rate]. */
-    public fun toMicros(): Long = rescaleQ(frameNumber, rate.inverse, Rational.Microseconds)
+    public fun toMicros(): Long = frameNumber.rescale(rate.inverse, Rational.Microseconds)
 
     /** The timecode [frames] pictures later, or earlier when it is negative. */
-    public operator fun plus(frames: Long): Timecode = ofFrame(frameNumber + frames, rate, isDropFrame)
+    public operator fun plus(frames: Long): Timecode = ofFrame(frameNumber + frames.mod(framesInDay(rate, isDropFrame)), rate, isDropFrame)
 
     /** The timecode [frames] pictures earlier. */
-    public operator fun minus(frames: Long): Timecode = ofFrame(frameNumber - frames, rate, isDropFrame)
+    public operator fun minus(frames: Long): Timecode = ofFrame(frameNumber - frames.mod(framesInDay(rate, isDropFrame)), rate, isDropFrame)
 
     /**
      * The timecode of the picture that shows [micros] after this one, for the start of a file and a time in it. A
      * time between two pictures names the one that is on the screen.
      */
     public fun afterMicros(micros: Long): Timecode {
-        val nearest = rescaleQ(micros, Rational.Microseconds, rate.inverse)
+        val nearest = micros.rescale(Rational.Microseconds, rate.inverse)
         // The time of a picture is rounded to microseconds, so its own time has to name it and not the one before.
-        return this + if (rescaleQ(nearest, rate.inverse, Rational.Microseconds) > micros) nearest - 1 else nearest
+        return this + if (nearest.rescale(rate.inverse, Rational.Microseconds) > micros) nearest - 1 else nearest
     }
 
-    /** Compares by [frameNumber]. */
-    override fun compareTo(other: Timecode): Int = frameNumber.compareTo(other.frameNumber)
+    /** Compares by [frameNumber], and two of one number by [rate], the slower one first. */
+    override fun compareTo(other: Timecode): Int = compareValuesBy(this, other, { it.frameNumber }, { it.rate }, { it.isDropFrame })
 
     override fun equals(other: Any?): Boolean =
         other is Timecode && frameNumber == other.frameNumber && rate == other.rate && isDropFrame == other.isDropFrame
@@ -84,7 +84,7 @@ public class Timecode private constructor(
          * The timecode with these numbers.
          *
          * @throws IllegalArgumentException when a number is outside its range or is one that [dropFrame] skips, when
-         *   [rate] is not above zero, or when [dropFrame] is asked for at another rate than 29.97, 59.94 or 119.88.
+         *   [rate] is not above zero, or when [dropFrame] is asked for at another rate than 29.97 or a multiple of it.
          */
         public fun of(hours: Int, minutes: Int, seconds: Int, frames: Int, rate: Rational, dropFrame: Boolean = false): Timecode {
             requireRate(rate, dropFrame)
@@ -103,8 +103,7 @@ public class Timecode private constructor(
         /** The timecode of the picture [frameNumber] pictures after `00:00:00:00`. The day starts again after its last one. */
         public fun ofFrame(frameNumber: Long, rate: Rational, dropFrame: Boolean = false): Timecode {
             requireRate(rate, dropFrame)
-            val nominal = nominal(rate)
-            return Timecode(frameNumber.mod(if (dropFrame) tenMinutes(nominal) * 6 * 24 else nominal * 86_400L), rate, dropFrame)
+            return Timecode(frameNumber.mod(framesInDay(rate, dropFrame)), rate, dropFrame)
         }
 
         /**
@@ -127,6 +126,9 @@ public class Timecode private constructor(
         /** How many numbers a minute skips: two of thirty. */
         private fun skippedIn(nominal: Int): Long = nominal / 30 * 2L
 
+        private fun framesInDay(rate: Rational, dropFrame: Boolean): Long =
+            nominal(rate).let { if (dropFrame) tenMinutes(it) * 6 * 24 else it * 86_400L }
+
         /** How many pictures ten minutes of a drop frame timecode have. */
         private fun tenMinutes(nominal: Int): Long = nominal * 600L - 9 * skippedIn(nominal)
 
@@ -135,7 +137,7 @@ public class Timecode private constructor(
             // Files state 29.97 in more than one way, such as 2997/100.
             val nominal = nominal(rate)
             require(!dropFrame || (nominal % 30 == 0 && abs(rate.num * 1001.0 / rate.den - nominal * 1000.0) < nominal * 0.1)) {
-                "A drop frame timecode needs a rate of 29.97, 59.94 or 119.88 pictures a second, not $rate"
+                "A drop frame timecode needs a rate of 29.97 pictures a second or a multiple of it, not $rate"
             }
         }
     }

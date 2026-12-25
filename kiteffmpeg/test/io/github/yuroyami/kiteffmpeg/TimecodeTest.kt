@@ -51,6 +51,17 @@ class TimecodeTest {
         assertEquals("00:00:00;00", (last + 1).toString())
         assertEquals("23:59:59;29", (Timecode.ofFrame(0, ntsc, dropFrame = true) - 1).toString())
         assertEquals("00:00:00:00", (Timecode.of(23, 59, 59, 24, Rational.Fps25) + 1).toString())
+        // A day has 2,160,000 pictures at 25, and the step alone is more than a Long holds.
+        assertEquals(1000 + Long.MAX_VALUE % 2_160_000, (Timecode.ofFrame(1000, Rational.Fps25) + Long.MAX_VALUE).frameNumber)
+        assertEquals((1000 - Long.MIN_VALUE.mod(2_160_000L)).mod(2_160_000L), (Timecode.ofFrame(1000, Rational.Fps25) - Long.MIN_VALUE).frameNumber)
+    }
+
+    @Test
+    fun theOrderAgreesWithEquality() {
+        val one = Timecode.of(0, 0, 10, 0, Rational.Fps25)
+        val other = Timecode.of(0, 0, 5, 0, Rational.Fps50)
+        assertTrue(one != other && one < other)
+        assertEquals(0, one.compareTo(Timecode.of(0, 0, 10, 0, Rational.Fps25)))
     }
 
     @Test
@@ -58,7 +69,7 @@ class TimecodeTest {
         for (rate in listOf(Rational.Fps2398, Rational.Fps25, ntsc, Rational.Fps60)) {
             val start = Timecode.of(10, 0, 0, 0, rate)
             for (picture in 0L..5_000L) {
-                val shows = rescaleQ(picture, rate.inverse, Rational.Microseconds)
+                val shows = picture.rescale(rate.inverse, Rational.Microseconds)
                 if (start.afterMicros(shows) != start + picture) error("picture $picture at $rate is ${start.afterMicros(shows)}")
                 if (start.afterMicros(shows + 10_000) != start + picture) error("behind picture $picture at $rate")
             }
