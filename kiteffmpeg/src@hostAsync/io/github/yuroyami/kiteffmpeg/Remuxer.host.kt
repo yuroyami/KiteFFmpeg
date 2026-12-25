@@ -264,6 +264,7 @@ public actual object Remuxer {
                 lateinit var copy: InputCopy
                 copy = InputCopy(
                     source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landed, report,
+                    reach = CutReach.of(source, selected, startMicros, input.name),
                     afterWrite = reporting(report, publish) { copy.fraction },
                 )
                 copy.use {

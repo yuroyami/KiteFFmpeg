@@ -483,6 +483,92 @@ static void case_a_seek_the_format_cannot_make_is_refused(void)
     av_packet_free(&packet);
 }
 
+/* A floor is about when a keyframe shows, and MPEG-TS is searched by when one decodes (#580). */
+static void check_a_seek_with_a_floor(const char *path, const char *name)
+{
+    kc_fmt_ctx *ctx = NULL;
+    picture whole[FRAMES + 8], first;
+    kc_case("a seek of %s with a floor finds the keyframe between the floor and the target", name);
+    KC_EQ_INT(open_fixture(path, &ctx), 0);
+    if (!ctx) return;
+    AVFormatContext *c = (AVFormatContext *)ctx;
+    int count = rest_of(ctx, whole, FRAMES + 8);
+    for (int i = 0; i < count; i++) {
+        if (!whole[i].key) continue;
+        for (int64_t after = 0; after <= 300000; after += 100000) {
+            int64_t floor = c->start_time + whole[i].shows, target = floor + after;
+            int rc = ffkmp_fmt_seek_file(ctx, -1, floor, target, target, ffkmp_avseek_flag_backward());
+            KC_CHECKF(rc >= 0, "the seek to %lld us from a floor of %lld us answered %d",
+                      (long long)(whole[i].shows + after), (long long)whole[i].shows, rc);
+            KC_CHECKF(next_picture(ctx, &first) && first.key && first.shows == whole[i].shows,
+                      "the seek to %lld us landed on %lld us, not on the keyframe at its floor of %lld us",
+                      (long long)(whole[i].shows + after), (long long)first.shows, (long long)whole[i].shows);
+        }
+    }
+    ffkmp_fmt_close_input(&ctx);
+}
+
+static void case_a_seek_with_a_floor(void)
+{
+    check_a_seek_with_a_floor(mp4_path, "MP4");
+    check_a_seek_with_a_floor(ts_path, "MPEG-TS");
+}
+
+/* FFmpeg looked for a time in a file without times by reading all of it, and left the reader at its end (#581). */
+static void case_a_file_without_times_refuses_a_seek_and_reads_on(void)
+{
+    kc_case("a raw JPEG stream refuses a seek by time, and the read goes on where it stood");
+    const AVCodec *codec = avcodec_find_encoder(AV_CODEC_ID_MJPEG);
+    AVCodecContext *enc = codec ? avcodec_alloc_context3(codec) : NULL;
+    AVFrame *frame = av_frame_alloc();
+    AVPacket *pkt = av_packet_alloc();
+    FILE *f = fopen(tiny_path, "wb");
+    if (!enc) {
+        kc_note("this FFmpeg has no MJPEG encoder");
+        goto done;
+    }
+    enc->width = frame->width = 64;
+    enc->height = frame->height = 48;
+    enc->pix_fmt = AV_PIX_FMT_YUVJ420P;
+    frame->format = enc->pix_fmt;
+    enc->time_base = (AVRational){ 1, 25 };
+    KC_EQ_INT(avcodec_open2(enc, codec, NULL), 0);
+    KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+    for (int p = 0; p < 3; p++) memset(frame->data[p], 128, (size_t)frame->linesize[p] * (p ? 24 : 48));
+    for (int i = 0; i < 50; i++) {
+        frame->pts = i;
+        KC_EQ_INT(avcodec_send_frame(enc, frame), 0);
+        while (avcodec_receive_packet(enc, pkt) == 0) {
+            fwrite(pkt->data, 1, (size_t)pkt->size, f);
+            av_packet_unref(pkt);
+        }
+    }
+    fclose(f);
+    f = NULL;
+    kc_fmt_ctx *ctx = NULL;
+    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_read_frame(ctx, pkt), 0);
+    av_packet_unref(pkt);
+    KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, 1000000), KC_SEEK_REFUSED);
+    KC_EQ_INT(ffkmp_fmt_seek_file(ctx, -1, INT64_MIN, 1000000, 1000000, ffkmp_avseek_flag_backward()), KC_SEEK_REFUSED);
+    int left = 0;
+    while (ffkmp_fmt_read_frame(ctx, pkt) >= 0) {
+        left++;
+        av_packet_unref(pkt);
+    }
+    KC_EQ_INT(left, 49);
+    /* A seek by bytes still works, and it is how a caller starts over. */
+    KC_EQ_INT(ffkmp_fmt_seek_file(ctx, -1, 0, 0, 0, AVSEEK_FLAG_BYTE) >= 0, 1);
+    KC_EQ_INT(ffkmp_fmt_read_frame(ctx, pkt), 0);
+    ffkmp_fmt_close_input(&ctx);
+done:
+    if (f) fclose(f);
+    av_packet_free(&pkt);
+    av_frame_free(&frame);
+    avcodec_free_context(&enc);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -506,6 +592,8 @@ int main(void)
     case_a_selection_changed_after_a_seek();
     case_a_look_stops_on_many_tiny_packets();
     case_a_seek_the_format_cannot_make_is_refused();
+    case_a_seek_with_a_floor();
+    case_a_file_without_times_refuses_a_seek_and_reads_on();
 
     return kc_suite_end();
 }

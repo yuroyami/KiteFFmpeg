@@ -65,6 +65,7 @@ internal class LongPictureCutContractTest {
     fun aCutOfAConstantRateHoldsTheSamePictures() {
         val constant = path().also { TranscodeFixtures.writeConstantRateVideo(it, Rational(25, 1), 50) }
         assertEquals((10..34).toList(), cut(400_000L, 1_400_000L, input = constant))
-        assertEquals((11..35).toList(), cut(410_000L, 1_410_000L, input = constant))
+        // Picture 10 is on screen at 410 ms, and picture 35 comes 10 ms before the end.
+        assertEquals((10..34).toList(), cut(410_000L, 1_410_000L, input = constant))
     }
 }

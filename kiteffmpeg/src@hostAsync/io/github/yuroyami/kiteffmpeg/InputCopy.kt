@@ -27,6 +27,7 @@ internal class RemuxReport {
  * @param placedMicros how far the clock of [report] is ahead of the start of this input's content.
  * @param trimsStart whether nothing may show before [startMicros]: the start of an input without a picture need
  *                   not wait for a keyframe.
+ * @param reach says whether the input reaches into its cut, or is null for an input that may give nothing.
  * @param afterWrite runs after each packet that the output got.
  */
 internal class InputCopy(
@@ -39,6 +40,7 @@ internal class InputCopy(
     private val report: RemuxReport,
     private val placedMicros: Long = 0L,
     private val trimsStart: Boolean = false,
+    private val reach: CutReach? = null,
     private val afterWrite: () -> Unit,
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
@@ -46,13 +48,16 @@ internal class InputCopy(
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(selected.leadingPicture?.index, startMicros, ::write)
 
+    private val untilReached = reach?.takeIf { landed }?.let { HeldUntilReached(it, ::write) }
+
     /** How much of this input is read, from 0.0 to 1.0, or null when nothing states its length. */
     val fraction: Double? get() = progress.fraction
 
     /** Takes the next [packet], valid only during the call. Throws [StopDemux] when the rest of the input is past its end. */
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
-        if (landed) write(packet, stream, time) else fromFirstByte.accept(packet, stream, time)
+        reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
+        if (landed) untilReached?.accept(packet, stream, time) ?: write(packet, stream, time) else fromFirstByte.accept(packet, stream, time)
     }
 
     private fun write(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
@@ -85,14 +90,19 @@ internal class InputCopy(
         return false
     }
 
-    /** Writes what still waits, at the end of the input. */
+    /** Writes what still waits, at the end of the input. Fails when the input ended before its cut. */
     fun finish(): Unit = try {
+        reach?.requireReached()
+        untilReached?.open()
         fromFirstByte.flush()
     } catch (_: StopDemux) {
         // The input ended past the end of its cut.
     }
 
-    override fun close(): Unit = fromFirstByte.close()
+    override fun close() {
+        untilReached?.close()
+        fromFirstByte.close()
+    }
 }
 
 /** The first of these streams whose pictures move, or null. */

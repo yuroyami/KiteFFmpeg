@@ -47,6 +47,12 @@ internal class EncoderCore(
     /** The same in microseconds, for the place of this stream in the output, or null when the output's zero is this encoder's. */
     private var baseMicros: Long? = null
 
+    /**
+     * How far the zero of the times of this encoder's frames lies on the input's clock, in microseconds. A
+     * cut counts its pictures from its own start, which need not lie on a whole tick of the input (#587).
+     */
+    internal var clockZeroMicros: Long = 0L
+
     /** True once the stream declares what the first picture says of all of them. */
     private var described = isAudio
 
@@ -288,19 +294,19 @@ internal class EncoderCore(
         } else {
             val rescaled = rescaleQ(raw, info.timeBase, codecTimeBase)
             if (basePts == Long.MIN_VALUE) {
-                val rawMicros = rescaleQ(raw, info.timeBase, Rational.Microseconds)
+                val rawMicros = rescaleQ(raw, info.timeBase, Rational.Microseconds) + clockZeroMicros
                 if (lastPts == Long.MIN_VALUE) {
                     baseMicros = rawMicros
                     basePts = rescaled
                 } else {
                     // The frames before had no time and took the output's zero.
-                    basePts = rescaleQ(sink.claimBaseMicros(rawMicros), Rational.Microseconds, codecTimeBase)
+                    basePts = rescaleQ(sink.claimBaseMicros(rawMicros) - clockZeroMicros, Rational.Microseconds, codecTimeBase)
                 }
             }
             rescaled - basePts
         }
         if (!originDecided) {
-            val shown = if (raw == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(raw, info.timeBase, Rational.Microseconds)
+            val shown = if (raw == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(raw, info.timeBase, Rational.Microseconds) + clockZeroMicros
             originDecided = sink.noteFrame(lane, shown)
         }
         // Force strictly increasing output. The step matters: the codec time-base is 1/sample_rate

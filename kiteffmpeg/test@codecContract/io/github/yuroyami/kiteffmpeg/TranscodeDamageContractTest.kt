@@ -93,11 +93,16 @@ class TranscodeDamageContractTest {
 
     /** The frames come out of the decoder and the window drops them, so it is not damage. */
     @Test
-    fun aWindowThatSelectsNothingStaysASuccess(): Unit = runBlocking {
-        Transcoder.transcode(
-            { Bytes(clip(from = 1.0)) }, Nowhere, "matroska",
-            spec = TranscodeFixtures.videoSpec(Rational.Fps25), startMicros = 60_000_000L, corruptData = CorruptData.Fail,
-        )
+    fun aWindowPastTheEndIsNoDamage() {
+        val failure = assertFailsWith<FFmpegException> {
+            runBlocking {
+                Transcoder.transcode(
+                    { Bytes(clip(from = 1.0)) }, Nowhere, "matroska",
+                    spec = TranscodeFixtures.videoSpec(Rational.Fps25), startMicros = 60_000_000L, corruptData = CorruptData.Fail,
+                )
+            }
+        }
+        assertIs<FFmpegError.InvalidArgument>(failure.error, "it failed with ${failure.error}")
     }
 
     @Test

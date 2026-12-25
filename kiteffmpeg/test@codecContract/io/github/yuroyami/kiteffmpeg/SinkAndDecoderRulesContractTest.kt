@@ -233,16 +233,15 @@ class SinkAndDecoderRulesContractTest {
     }
 
     /**
-     * A trim window that selects nothing must still leave a valid container behind. The header is
-     * only written lazily on the first packet, so without an eager write the call used to return
-     * cleanly having created no file at all.
+     * A trim window past the end of the media fails and creates no file (#592). It once returned
+     * cleanly without a file, and later with an empty container that no player opens.
      */
     @Test
-    fun transcodeWithAnEmptyTrimWindowStillWritesAValidFile() {
+    fun transcodeWithATrimWindowPastTheEndFailsAndCreatesNoFile() {
         val src = path("mp4")
         val dst = path("mp4")
         writeMedia(src, frames = 30)   // 1 second of content
-        runBlocking {
+        val failure = assertFailsWith<FFmpegException> { runBlocking {
             Transcoder.transcode(
                 input = src,
                 output = dst,
@@ -256,14 +255,10 @@ class SinkAndDecoderRulesContractTest {
                 startMicros = 10_000_000L,
                 endMicros = 11_000_000L,
             )
-        }
-        // The file must exist and be a readable container. The muxer decides whether a track
-        // with zero samples survives (mp4 drops empty tracks in av_write_trailer). Asserting
-        // on the stream list would assert on libavformat's policy, not on this fix. The
-        // regression being guarded is "no file at all, and no error".
-        MediaSource.open(dst).use { out ->
-            assertTrue(out.formatName.isNotEmpty(), "empty-window output is not a readable container")
-        }
+        } }
+        assertTrue(failure.error is FFmpegError.InvalidArgument, "was ${failure.error}")
+        assertTrue("ends at 1.0" in failure.error.message, failure.error.message)
+        assertTrue(runCatching { MediaSource.open(dst).close() }.isFailure, "a file appeared")
     }
 
     /**

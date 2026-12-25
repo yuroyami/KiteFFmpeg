@@ -171,6 +171,8 @@ Rational(30000, 1001)  // 29.97 fps, exact
 
 The output video has a constant rate: exactly `frameRate` frames per second. When the input has another rate, or no constant rate at all, frames are dropped or repeated against the input timeline, the way FFmpeg's `fps` filter does. Each output frame shows the latest input frame that starts at or before it, so the duration stays the same. A 60 fps clip encoded at 25 fps keeps its length and loses frames. A 24 fps clip encoded at 60 fps shows each frame two or three times.
 
+Slow sources get a faster rate when you leave `frameRate` null. The cover of a song becomes a film of 10 frames per second that is as long as the song. A cut of a source below 10 frames per second takes the smallest multiple of its rate that reaches 10, so that the cut starts and ends close to the times that you asked for.
+
 The `options` map passes settings that have no typed field to the encoder (`preset`, `crf`, `allow_sw`, and so on). KiteFFmpeg does not check those keys, and they reach the encoder unchanged. A key that sets the same thing as a typed field is refused with an `FFmpegException` that names both, for example `b` beside `bitrateBps` or `pix_fmt` beside `pixelFormat`, because the option would silently win over the field.
 
 ### Two passes
@@ -569,6 +571,8 @@ What the trim keeps depends on how a stream is written. Re-encoded streams exclu
 | Re-encoded audio | Every sample from `startMicros` up to `endMicros`. The first and last decoded blocks are cut to the sample, the way FFmpeg's `atrim` filter cuts them. |
 | Copied video (`videoCopy`) | Whole packets, from the keyframe at or before `startMicros`, because a copy cannot make a new keyframe. |
 | Copied audio and subtitles | Whole packets that start at or after `startMicros`. |
+
+A `startMicros` after the end of the content fails with `FFmpegError.InvalidArgument`, which names both times, and no file is made.
 
 Copied streams drop the packets whose decode time is at or after `endMicros`, and each stream stops at its own end. The demuxing stops when every stream has reached it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
 

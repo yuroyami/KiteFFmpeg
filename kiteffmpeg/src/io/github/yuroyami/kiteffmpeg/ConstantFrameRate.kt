@@ -20,13 +20,23 @@ package io.github.yuroyami.kiteffmpeg
  * a filtered frame is taken to last as long as the gap before it. Either way, a frame with
  * neither lasts one tick.
  *
+ * With [startsAtMicros], a time on the input's timeline, tick 0 starts there and not at the time zero
+ * of the input. A cut needs that: with one picture every 5 s, a cut that begins at 1 s would otherwise
+ * have no tick before 5 s (#587). The ticks of the input's own rate then lie a constant distance beside
+ * its frames. That distance is taken once, from the first two frames, so that times which a container
+ * rounded cannot fall now on this side of the middle of a tick and now on the other.
+ *
  * The caller keeps every frame it pushes. This class holds its own copy of the latest one, and
  * hands that copy to `emit` once for every tick it fills; `emit` must not close it.
  *
  * The input's timing decides how many ticks one push or [finish] fills, with no upper limit: two
  * frames a day apart fill a day of ticks. `emit` is where the caller checks for cancellation.
  */
-internal class ConstantFrameRate(rate: Rational, private val durationsHold: Boolean) : AutoCloseable {
+internal class ConstantFrameRate(
+    rate: Rational,
+    private val durationsHold: Boolean,
+    private val startsAtMicros: Long? = null,
+) : AutoCloseable {
     init {
         require(rate.num > 0) { "the output frame rate must be positive, not $rate" }
     }
@@ -44,6 +54,34 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
 
     /** True when frames came and none of them said when it shows, so the output has no picture (#362). */
     val placedNone: Boolean get() = droppedAny && !started
+
+    /** With [startsAtMicros], a frame whose tick is known, from which the others are counted. */
+    private var anchor: Anchor? = null
+    private var anchors = 0
+
+    private class Anchor(val pts: Long, val timeBase: Rational, val tick: Long)
+
+    /** The tick of [pts], or the no-timestamp value where FFmpeg cannot represent it. */
+    private fun tickOf(pts: Long, timeBase: Rational): Long {
+        val zero = startsAtMicros ?: return rescaleQ(pts, timeBase, tickBase)
+        anchor?.takeIf { it.timeBase == timeBase }?.let { return it.tick + rescaleQ(pts - it.pts, timeBase, tickBase) }
+        return rescaleQ(pts - rescaleQ(zero, Rational.Microseconds, timeBase), timeBase, tickBase)
+    }
+
+    /**
+     * Counts the frames after this one from it. The second frame decides again, because the first one of
+     * a cut can be a picture from before it that was moved to its start.
+     */
+    private fun anchorAt(info: FrameInfo): Long {
+        if (startsAtMicros != null && anchors < 2) anchor = null
+        val tick = tickOf(info.pts, info.timeBase)
+        if (startsAtMicros != null && anchors < 2) {
+            anchors += 1
+            anchor = Anchor(info.pts, info.timeBase, tick)
+        }
+        return tick
+    }
+
     private var previousPts = FrameInfo.NOPTS
     private var previousTimeBase: Rational? = null
 
@@ -51,7 +89,7 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
     fun push(frame: Frame, emit: (Frame, Long) -> Unit) {
         val info = frame.info
         // FFmpeg answers a rescale it cannot represent with the no-timestamp value.
-        val tick = if (info.hasPts) rescaleQ(info.pts, info.timeBase, tickBase) else FrameInfo.NOPTS
+        val tick = if (info.hasPts) anchorAt(info) else FrameInfo.NOPTS
         if (tick == FrameInfo.NOPTS) {
             // Nothing can place it. It takes the held frame's place and keeps its end.
             if (held != null) hold(frame, heldEnd) else droppedAny = true
@@ -71,6 +109,16 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
         heldTick = tick
         previousPts = info.pts
         previousTimeBase = info.timeBase
+    }
+
+    /** Emits every tick that ends by [micros] on the input's timeline, for a frame that stays until another comes. */
+    fun fillUntil(micros: Long, emit: (Frame, Long) -> Unit) {
+        val current = held ?: return
+        val until = tickOf(micros, Rational.Microseconds)
+        while (nextTick < until) {
+            emitted = true
+            emit(current, nextTick++)
+        }
     }
 
     /** Ends the input: the held frame repeats up to the tick where it ends, or to [cut] when one is given. */
@@ -100,13 +148,14 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
     private fun endTick(cut: RateEnd): Long {
         val next = cut.next
         val shown = when {
-            next != null && next.hasPts -> rescaleQ(next.pts, next.timeBase, tickBase)
+            next != null && next.hasPts -> tickOf(next.pts, next.timeBase)
             cut.lasts -> Long.MAX_VALUE
             else -> heldEnd
         }
-        val end = atOrAfter(cut.micros, tickBase)
-        // A frame from inside the cut that rounds onto the end keeps the tick it has without a cut.
-        return minOf(shown, maxOf(end, heldTick + 1))
+        val end = atOrAfter(cut.micros - (startsAtMicros ?: 0L), tickBase)
+        // A frame from inside the cut that rounds onto the end keeps the tick it has without a cut, except
+        // where the ticks lie on the cut's own start: there the end is a place that no picture may pass.
+        return minOf(shown, if (startsAtMicros == null) maxOf(end, heldTick + 1) else end)
     }
 
     private fun endTick(info: FrameInfo, tick: Long): Long {
@@ -119,7 +168,7 @@ internal class ConstantFrameRate(rate: Rational, private val durationsHold: Bool
             else -> info.duration
         }
         val end = if (length > 0L && info.pts <= Long.MAX_VALUE - length) {
-            rescaleQ(info.pts + length, info.timeBase, tickBase)
+            tickOf(info.pts + length, info.timeBase)
         } else {
             FrameInfo.NOPTS
         }

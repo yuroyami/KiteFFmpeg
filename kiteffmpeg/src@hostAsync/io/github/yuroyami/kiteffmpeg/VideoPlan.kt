@@ -24,7 +24,7 @@ internal suspend fun videoPlan(
     } else {
         null
     }
-    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream))
+    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = request.startMicros > 0L || request.endMicros != Long.MAX_VALUE))
     if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
 
     val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
@@ -40,9 +40,23 @@ internal suspend fun videoPlan(
     return VideoPlan(complete, chained(filter, scaler))
 }
 
-/** The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures. */
-private fun frameRateOf(source: MediaSource, stream: StreamInfo): Rational =
-    source.withStream(stream) { it.guessedFrameRate } ?: stream.frameRateOr25
+/**
+ * The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures.
+ *
+ * A cover picture has no rate, and FFmpeg's guess for it is the time base, 90000 (#588). It gets
+ * [SLOWEST]. So does a cut of a slide video, times the least whole number that keeps its own rate:
+ * with one picture every 5 s, a cut of 2 s cannot begin and end where it should (#587).
+ */
+private fun frameRateOf(source: MediaSource, stream: StreamInfo, isCut: Boolean): Rational {
+    if (stream.disposition.attachedPicture) return Rational(SLOWEST, 1)
+    val rate = source.withStream(stream) { it.guessedFrameRate } ?: stream.frameRateOr25
+    if (!isCut || rate.num <= 0 || rate.num >= SLOWEST.toLong() * rate.den) return rate
+    val times = (SLOWEST.toLong() * rate.den + rate.num - 1) / rate.num
+    return if (rate.num * times > Int.MAX_VALUE) rate else Rational((rate.num * times).toInt(), rate.den)
+}
+
+/** The fewest pictures a second that a cut or a cover picture gets when the caller asked for no rate. */
+private const val SLOWEST = 10
 
 /**
  * The size that a picture of [stream] has behind [filter], for an input that cannot be opened twice

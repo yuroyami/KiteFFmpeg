@@ -43,6 +43,7 @@ internal suspend fun joinClips(
                 lateinit var copy: InputCopy
                 copy = InputCopy(
                     source, streams, cut.startMicros, cut.endMicros, outputs, landed = true, report, placed,
+                    reach = CutReach.of(source, streams, cut.startMicros, "input $number"),
                     afterWrite = reporting(report, publish) { joinedFraction(lengths, number, copy.fraction) },
                 )
                 copy.use { clip.copyInto(it) }

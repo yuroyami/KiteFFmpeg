@@ -1263,7 +1263,9 @@ KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
  * when it shows too late; ffkmp_fmt_read_frame hands out what it read first (#155). In HLS, where
  * FFmpeg finds only the segment, it reads on to the last keyframe in time (#366). While the input is
  * paused it reads nothing, and FFmpeg asks for the place at the next play (#411). A seek the format
- * cannot make answers KC_SEEK_REFUSED.
+ * cannot make answers KC_SEEK_REFUSED. A file without times is refused before anything moves, so the
+ * reader goes on where it stood (#581). Of a file that starts with sound alone, a seek to before the
+ * first keyframe lands on the sound of that time (#586).
  */
 KC_API int  ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 
@@ -1652,14 +1654,15 @@ KC_API void ffkmp_codecctx_set_low_delay(kc_codec_ctx *c, int on);
 KC_API int ffkmp_avseek_flag_backward(void);
 KC_API int ffkmp_avseek_flag_any(void);
 /* avformat_seek_file. A window that ends at its target, without AVSEEK_FLAG_BYTE, ANY or FRAME,
- * lands as ffkmp_fmt_seek_micros does, no earlier than min_ts, and a seek the format cannot make
+ * lands as ffkmp_fmt_seek_micros does, on a keyframe that shows no earlier than min_ts, and a seek the format cannot make
  * answers KC_SEEK_REFUSED. A stream_index outside -1 to
  * nb_streams-1 is refused with AVERROR(EINVAL).
  */
 KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,
                                      int64_t min_ts, int64_t ts, int64_t max_ts, int flags);
 /* 1 when the input can seek: its demuxer does not say that it cannot, and its byte stream can move.
- * An HLS stream answers by its demuxer alone, because a seek there opens another segment (#425). */
+ * An HLS stream answers by its demuxer alone, because a seek there opens another segment (#425). A plain
+ * row of pictures without times, as a raw H.264 file is, answers 0, although its bytes can move (#581). */
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);

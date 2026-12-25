@@ -50,7 +50,7 @@ The older overloads with `inputOptions` or with byte sources still work, and are
 | `input` | Path to the source media file. |
 | `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`), unless `format` names it. |
 | `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
-| `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. |
+| `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. A start after the end of the content fails with `FFmpegError.InvalidArgument`. |
 | `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Defaults to no upper bound. |
 | `metadata` | Container-level tags to add or to replace, for example `mapOf("title" to "Episode 1")`. An empty value removes a tag. The other tags of the input travel. |
 | `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |

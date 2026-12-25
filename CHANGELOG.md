@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A cut that starts after the end of the content fails with `FFmpegError.InvalidArgument`, which names both times, and
+  leaves no file (#592). It once ended well with a file that no player opens.
+- `MediaSource.isSeekable` is false for a file of pictures without times, such as raw H.264, HEVC or a row of JPEG
+  pictures, because no seek by time can work there (#581).
+
 ### Fixed
 
 - A remux to MPEG-TS or MOV leaves out a track that the file could not name, and reports it (#589). It once wrote
@@ -16,6 +23,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   with "invalid argument" (#590).
 - Sound that states how many channels it has and not where they go, as many WAV files do, copies into MP4 and MOV with
   the usual layout (#591). With no usual layout the error says so.
+- A cut before the first picture of a recording that starts with sound alone keeps that sound (#586).
+- A re-encoded cut of a slide video or a time lapse starts with the picture that is on screen, and ends where the sound
+  does, at every frame rate (#587).
+- A song with a cover becomes a film that is as long as the song (#588).
+- A thumbnail of an AVI at `FramePick.Keyframe` no longer shows the keyframe after the time (#593).
+- Thumbnails and cuts work in a file of JPEG pictures without times (#594).
+- A seek by time in a file without times is refused at once, and the reader goes on where it stood (#581). It once read
+  the whole file and stayed at its end.
+- `PacketReader.seek` with `notEarlierThan` finds a keyframe that decodes before the limit and shows after it (#580).
 
 ## [0.9.0] - 2026-12-24
 

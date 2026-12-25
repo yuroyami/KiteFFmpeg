@@ -358,6 +358,20 @@ fun withCover(input: String, image: ByteArray, output: String) {
 
 `addAttachment(name, mimeType, bytes)` puts any file into a Matroska, such as the font of its styled subtitles.
 
+## Turn a song with a cover into a film
+
+A site that takes only films can take a song, when its cover is the picture. The film is as long as the song:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.Transcoder
+import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
+
+suspend fun songToFilm(input: String, output: String) {
+    Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4), audioCopy = true)
+}
+```
+
 ## Replace the sound of a clip
 
 ```kotlin

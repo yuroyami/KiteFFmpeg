@@ -5,13 +5,14 @@ package io.github.yuroyami.kiteffmpeg
  * before the cut, so the trim window leaves it out, and the cut starts with nothing to show.
  *
  * This keeps the latest picture from before the cut. It is shown from the start of the cut when the
- * first picture inside comes more than one output tick later. With a picture closer than that, the
- * cut starts on it, as a cut of a constant rate does.
+ * first picture inside comes half an output tick later or more. A picture closer than that takes the
+ * first tick itself.
  */
 internal class ShownAtStart(
     private val startMicros: Long,
-    /** One output tick in microseconds. */
-    private val tickMicros: Long,
+    /** The time base of the output's ticks, which count from [zeroMicros] on the input's clock. */
+    private val tickBase: Rational,
+    private val zeroMicros: Long,
     /** Answers the kept picture moved to the start of the cut. */
     private val moved: (Frame) -> Frame,
     private val trim: TrimWindow,
@@ -30,7 +31,8 @@ internal class ShownAtStart(
      * after it, comes late enough.
      */
     fun show(next: FrameInfo, emit: (Frame) -> Unit) {
-        take(emit) { !next.hasPts || trim.relativeMicros(next) - startMicros > tickMicros }
+        // The rounding of ConstantFrameRate, so that exactly one of the two pictures takes the first tick.
+        take(emit) { !next.hasPts || rescaleQ(next.pts - rescaleQ(zeroMicros, Rational.Microseconds, next.timeBase), next.timeBase, tickBase) > 0 }
     }
 
     /**

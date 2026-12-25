@@ -3,6 +3,7 @@
 #include "kitecodec_helpers.h"
 #include "kc_color.h"
 #include "kc_display.h"
+#include "kc_times.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
@@ -70,6 +71,7 @@ KC_API int ffkmp_fmt_is_seekable(AVFormatContext *c) {
     if (!c) return 0;
     if (c->ctx_flags & AVFMTCTX_UNSEEKABLE) return 0;
     if (c->iformat && !strcmp(c->iformat->name, "hls")) return 1;
+    if (kc_has_no_times(c)) return 0;
     if (!c->pb) return 0;
     return (c->pb->seekable & AVIO_SEEKABLE_NORMAL) ? 1 : 0;
 }

@@ -4,6 +4,7 @@
 
 #include "kitecodec_helpers.h"
 #include "kc_tiles.h"
+#include "kc_times.h"
 
 #include <pthread.h>
 #include <stddef.h>
@@ -862,7 +863,8 @@ typedef struct kc_packet_id {
 } kc_packet_id;
 
 /* Whether a seek to aim, in time base tb, landed at the start of what ctx can reach: on the packet
-   that the seek before it, aimed later, landed on too, and which comes after aim. *last is the packet
+   that the seek before it, aimed later, landed on too, and which comes more than its own length after
+   aim: AVI rounds a time to the nearest picture, so two aims can round up to one (#593). *last is the packet
    before and becomes this one. The place alone says too little: two aims in one HLS segment land on
    the same packet, and an earlier segment can still hold the keyframe (#382). */
 static int kc_at_the_start(const AVFormatContext *ctx, const kc_run *run, int64_t aim, AVRational tb,
@@ -874,7 +876,101 @@ static int kc_at_the_start(const AVFormatContext *ctx, const kc_run *run, int64_
                now.dts == last->dts && now.pos == last->pos;
     *last = now;
     return same && p->dts != AV_NOPTS_VALUE &&
-           av_compare_ts(p->dts, ctx->streams[p->stream_index]->time_base, aim, tb) > 0;
+           av_compare_ts(p->dts - kc_packet_ticks(ctx->streams[p->stream_index], p), ctx->streams[p->stream_index]->time_base, aim, tb) > 0;
+}
+
+/* Whether FFmpeg searches the bytes of ctx for the time a packet decodes at, having no index of it. */
+static int kc_searches_by_dts(const AVFormatContext *ctx) {
+    return !strcmp(ctx->iformat->name, "mpegts") || !strcmp(ctx->iformat->name, "mpeg");
+}
+
+/* The sound that starts first of those that ctx delivers, when it starts before the time shows of
+   stream st, or NULL. */
+static AVStream *kc_sound_before(const AVFormatContext *ctx, const AVStream *st, int64_t shows) {
+    AVStream *first = NULL;
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        AVStream *s = ctx->streams[i];
+        if (s->codecpar->codec_type != AVMEDIA_TYPE_AUDIO || !kc_stream_on(ctx, i) || s->start_time == AV_NOPTS_VALUE) continue;
+        if (av_compare_ts(s->start_time, s->time_base, shows, st->time_base) >= 0) continue;
+        if (!first || av_compare_ts(s->start_time, s->time_base, first->start_time, first->time_base) < 0) first = s;
+    }
+    return first;
+}
+
+/* What a decoder of sound needs from before the first sample that it is to give, in microseconds. Opus
+   asks for the most, 80 ms. */
+#define KC_SOUND_PREROLL 100000
+
+/* Drops the sound of run that ends before target, in time base tb, less that preroll. */
+static void kc_run_drop_sound_before(const AVFormatContext *ctx, kc_run *run, int64_t target, AVRational tb) {
+    const int64_t from = av_rescale_q(target, tb, AV_TIME_BASE_Q) - KC_SOUND_PREROLL;
+    int kept = 0;
+    for (int i = 0; i < run->count; i++) {
+        AVPacket *p = run->packets[i];
+        const AVStream *s = ctx->streams[p->stream_index];
+        if (s->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && p->pts != AV_NOPTS_VALUE &&
+            av_compare_ts(kc_time_later(p->pts, FFMAX(p->duration, 0)), s->time_base, from, AV_TIME_BASE_Q) < 0) {
+            av_packet_free(&run->packets[i]);
+            continue;
+        }
+        run->packets[kept++] = p;
+    }
+    run->count = kept;
+}
+
+/* How much sound a seek may pass over so as not to seek twice, in microseconds. Most files with B-frames
+   start their sound a few pictures before the first keyframe shows. */
+#define KC_SOUND_PASSED 200000
+
+/* Whether run, read from where a seek landed, already has the sound of the time target, or the first
+   sound of all when that comes later, or very nearly so. */
+static int kc_run_has_sound_at(const kc_run *run, const AVStream *st, const AVStream *sound, int64_t target, AVRational tb) {
+    const int64_t from = FFMAX(av_rescale_q(target, tb, sound->time_base), sound->start_time) +
+                         av_rescale_q(KC_SOUND_PASSED, AV_TIME_BASE_Q, sound->time_base);
+    for (int i = 0; i < run->count; i++) {
+        const AVPacket *p = run->packets[i];
+        if (p->stream_index == sound->index && p->pts != AV_NOPTS_VALUE) return p->pts <= from;
+    }
+    /* None before the keyframe, so what the landing passed over is what lies before that. */
+    const AVPacket *key = run->packets[run->count - 1];
+    return key->dts != AV_NOPTS_VALUE &&
+           av_compare_ts(key->dts, st->time_base, from, sound->time_base) <= 0;
+}
+
+/* A seek to a time before the first keyframe of stream st, which shows at shows, for a recording that
+   starts with sound alone (#586). A landing on the keyframe would pass over that sound, so the read
+   starts at the sound of the time, or at the first byte where a seek searches the file for a place.
+   Answers 1 when the reader stands there with that keyframe still to come, 0 when the input cannot
+   do it and stands anywhere, or a negative AVERROR. */
+static int kc_seek_before_pictures(AVFormatContext *ctx, const AVStream *st, int64_t shows, int64_t target,
+                                   AVRational tb, const kc_seek_args *seek) {
+    const AVStream *sound = kc_sound_before(ctx, st, shows);
+    if (!sound) return 0;
+    const int64_t start = sound->start_time;
+    const int64_t aim = FFMAX(av_rescale_q(target, tb, sound->time_base), start);
+    for (int by_byte = kc_searches_by_dts(ctx); by_byte >= 0; by_byte--) {
+        for (int again = 0; ; again++) {
+            int rc = by_byte ? av_seek_frame(ctx, -1, 0, AVSEEK_FLAG_BYTE)
+                             : av_seek_frame(ctx, sound->index, aim, AVSEEK_FLAG_BACKWARD);
+            if (kc_ctx_state(ctx) != KC_READ_STATE_READY) return kc_cell_answer(kc_ctx_state(ctx));
+            if (rc < 0) break;
+            /* The second time the reader stands where the look found nothing wrong. */
+            if (again) return 1;
+            kc_run run = { 0 };
+            int best = -1, late = -1;
+            int64_t found = AV_NOPTS_VALUE;
+            int looked = kc_look(ctx, st, target, tb, 1, &run, &best, &late, &found);
+            if (looked == KC_LOOK_LATE && best < 0 && found == shows) {
+                kc_run_drop_sound_before(ctx, &run, target, tb);
+                rc = kc_held_put(ctx, &run, seek);
+                return rc < 0 ? rc : 1;
+            }
+            kc_run_free(&run);
+            if (looked < 0 && looked != AVERROR_INVALIDDATA) return looked;
+            if (looked != KC_LOOK_TOO_FAR) break;
+        }
+    }
+    return 0;
 }
 
 /* The backward keyframe seek both entry points share. target and floor are in stream si's time
@@ -892,29 +988,47 @@ static int kc_at_the_start(const AVFormatContext *ctx, const kc_run *run, int64_
    segment of HLS chosen for a time at or before the start, or a landing that kc_at_the_start knows.
    A time at the start is not enough elsewhere, because the first keyframe can decode before it.
 
+   With sound before that first keyframe, the reader starts at the sound instead (#586).
+
+   floor is about when a keyframe shows, and MPEG-TS and MPEG-PS are searched by when one decodes. So
+   when nothing from floor on shows in time there, the search goes on below it, for a keyframe that
+   decodes before floor and shows after it (#580). With floor at the target it does so in every
+   format, because FFmpeg turns a window of one time into a search forward.
+
    A paused input sends nothing, so a look would wait for ever. The seek is FFmpeg's own there: its
    RTSP reader asks the server for the place at the next play, and the server picks the keyframe
    (#411). */
 static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
+    /* Before anything moves, so that the reader goes on where it stands. */
+    if (kc_has_no_times(ctx)) return KC_SEEK_REFUSED;
     kc_tiles_follow(ctx);
     kc_held_drop(ctx);
-    int rc = kc_seek_once(ctx, si, windowed, floor, target, flags);
-    if (rc < 0) return rc;
     int ref = si >= 0 ? si : av_find_default_stream_index(ctx);
-    if (ref < 0 || (unsigned)ref >= ctx->nb_streams) return rc;
-    if (kc_is_paused(ctx)) return rc;
-    AVStream *st = ctx->streams[ref];
+    AVStream *st = ref >= 0 && (unsigned)ref < ctx->nb_streams ? ctx->streams[ref] : NULL;
     /* Only pictures reorder, a cover picture is not a stream of them, and a stream the reader has
        turned off delivers nothing to look at. */
-    if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || (st->disposition & AV_DISPOSITION_ATTACHED_PIC) ||
-        st->discard >= AVDISCARD_ALL) return rc;
+    const int looks = st && !kc_is_paused(ctx) && st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
+                      !(st->disposition & AV_DISPOSITION_ATTACHED_PIC) && st->discard < AVDISCARD_ALL;
+    int rc = kc_seek_once(ctx, si, windowed, floor, target, flags);
+    /* Whether the search went on below floor. */
+    int below = 0;
+    if (rc < 0 && looks && windowed && floor == target && kc_ctx_state(ctx) == KC_READ_STATE_READY) {
+        const int refused = rc;
+        below = 1;
+        rc = kc_seek_once(ctx, si, 0, floor, target, flags);
+        if (rc < 0) return refused;
+    }
+    if (rc < 0 || !looks) return rc;
     AVRational tb = si >= 0 ? st->time_base : AV_TIME_BASE_Q;
     const kc_seek_args seek = { si, windowed, flags, floor, target };
     int64_t aim = target;
     int64_t step = 0;
     const int64_t starts = st->start_time;
     const int by_segment = !strcmp(ctx->iformat->name, "hls");
+    const int may_go_below = kc_searches_by_dts(ctx) || floor == target;
     kc_packet_id landed = { .stream = -1 };
+    /* The last aim that floor allowed. */
+    int64_t allowed = aim;
     for (int tries = 1;; tries++) {
         kc_run run = { 0 };
         int best = -1, late = -1;
@@ -927,6 +1041,13 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
             return kc_seek_once(ctx, si, windowed, floor, aim, flags);
         }
         if (looked < 0) { kc_run_free(&run); return looked; }
+        if (best >= 0 && below) {
+            const AVPacket *k = run.packets[best];
+            if (k->pts == AV_NOPTS_VALUE || av_compare_ts(k->pts, st->time_base, floor, tb) < 0) {
+                kc_run_free(&run);
+                return kc_seek_once(ctx, si, windowed, floor, allowed, flags);
+            }
+        }
         if (best >= 0) {
             kc_run_drop_before_key(&run, ref, best);
             return kc_held_put(ctx, &run, &seek);
@@ -941,7 +1062,17 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
             at_the_start |= looked == KC_LOOK_LATE && shows <= starts;
             at_the_start |= by_segment && av_compare_ts(aim, tb, starts, st->time_base) <= 0;
         }
-        if (tries == KC_SEEK_TRIES || aim <= floor || at_the_start)
+        const AVStream *sound = NULL;
+        if (at_the_start && looked == KC_LOOK_LATE && !by_segment && floor == INT64_MIN &&
+            run.packets[late]->dts != AV_NOPTS_VALUE &&
+            av_compare_ts(run.packets[late]->dts, st->time_base, target, tb) > 0 && (sound = kc_sound_before(ctx, st, shows)) &&
+            !kc_run_has_sound_at(&run, st, sound, target, tb)) {
+            kc_run_free(&run);
+            rc = kc_seek_before_pictures(ctx, st, shows, target, tb, &seek);
+            if (rc) return FFMIN(rc, 0);
+            return kc_seek_once(ctx, si, windowed, floor, aim, flags);
+        }
+        if (tries == KC_SEEK_TRIES || at_the_start || (aim <= floor && !may_go_below))
             return kc_held_put(ctx, &run, &seek);
         /* Nothing in time: aim before the keyframe that showed late, by its reorder delay or by how
            late it showed, whichever is more, and four times as far as the last try after that. With
@@ -960,14 +1091,19 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         }
         kc_run_free(&run);
         step = step ? (step > INT64_MAX / 4 ? INT64_MAX : step * 4) : FFMAX(first_step, 1);
-        aim = from <= floor || (uint64_t)from - (uint64_t)floor <= (uint64_t)step ? floor : from - step;
-        rc = kc_seek_once(ctx, si, windowed, floor, aim, flags);
+        if (aim <= floor && !below) {
+            below = 1;
+            allowed = aim;
+        }
+        const int64_t least = below ? INT64_MIN : floor;
+        aim = from <= least || (uint64_t)from - (uint64_t)least <= (uint64_t)step ? least : from - step;
+        rc = kc_seek_once(ctx, si, windowed && !below, floor, aim, flags);
         if (rc < 0 && st->start_time != AV_NOPTS_VALUE) {
             /* This demuxer cannot go that early, and the stream's own start is as early as it gets. */
-            int64_t start = FFMAX(av_rescale_q(st->start_time, st->time_base, tb), floor);
+            int64_t start = FFMAX(av_rescale_q(st->start_time, st->time_base, tb), least);
             if (start > aim) {
                 aim = start;
-                rc = kc_seek_once(ctx, si, windowed, floor, aim, flags);
+                rc = kc_seek_once(ctx, si, windowed && !below, floor, aim, flags);
             }
         }
         if (rc < 0) return kc_seek_once(ctx, si, windowed, floor, target, flags);
