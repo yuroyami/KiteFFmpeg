@@ -195,7 +195,10 @@ private class JoinRun(
             checkNotNull(encoder).core.encode(picturePacket, frame.use { it.copyAt(tick, tickBase) })
         }
     }
-    private val sound = audio?.let { track -> JoinedSound(track.sampleRate, track.channels) { block, _ -> track.encode(soundPacket, block) {} } }
+    private val sound = audio?.let { track -> JoinedSound(track.sampleRate, track.channels) { block, _ -> encodeSound(track, block) } }
+
+    /** Gives the channels of a block the speakers of the encoder, where the two differ. */
+    private var speakers: FilterGraph? = null
 
     /** The tick that the clip starts on, and the one after its end where that is known. */
     private var start = 0L
@@ -208,6 +211,24 @@ private class JoinRun(
 
     private fun ticksOfSound(): Long = if (sound == null) 0L else rescaleQ(sound.filled, checkNotNull(sampleBase), tickBase)
 
+    /** A block of samples says nothing about its speakers, so it has the usual ones for its number of channels. */
+    private fun encodeSound(track: AudioEncoder, block: Frame) {
+        val wanted = track.channelLayoutMask
+        if (wanted == null || block.info.channelLayoutMask == wanted) return track.encode(soundPacket, block) {}
+        val graph = try {
+            speakers ?: FilterGraph.buildAudio(
+                // Moves the samples as they are. A `pan` that only moves channels mixes them by their old speakers first.
+                "join=inputs=1:channel_layout=0x${wanted.toULong().toString(16)}:map=" +
+                    (0..63).filter { wanted shr it and 1L != 0L }.withIndex().joinToString("|") { (from, speaker) -> "0.$from-USR$speaker" },
+                AudioInput(track.sampleRate, JoinedSound.FORMAT, track.channels, checkNotNull(sampleBase), block.info.channelLayoutMask),
+            ).also { speakers = it }
+        } catch (failure: Throwable) {
+            block.close()
+            throw failure
+        }
+        graph.feedInput(0, block) { track.encode(soundPacket, it.copy()) {} }
+    }
+
     suspend fun run() {
         for ((number, clip) in clips.withIndex()) {
             currentCoroutineContext().ensureActive()
@@ -217,11 +238,15 @@ private class JoinRun(
         }
         encoder?.core?.finish(picturePacket)
         audio?.finishAtClose(soundPacket)
+        report(1.0)
+    }
+
+    private fun report(fraction: Double?) {
         publish?.invoke(
             TranscodeProgress(
                 framesEncoded = encoder?.core?.framesEncoded ?: 0L,
                 outputMicros = (encoder?.core ?: audio?.core)?.outputMicros ?: 0L,
-                fraction = 1.0,
+                fraction = fraction,
                 videoFramePath = VideoFramePath.Memory,
                 videoEncoder = encoderId,
                 corruptDataSkipped = clips.sumOf { it.source.corruptDataSkipped },
@@ -247,6 +272,8 @@ private class JoinRun(
             },
             onSound = { block, sample ->
                 checkNotNull(sound).add(block, sample)
+                // A picture that stays for long lets no other come, and the sound would fill the memory.
+                sound.releaseTo(sound.filled - PATIENCE_SECONDS * checkNotNull(audio).sampleRate)
                 if (pictures == null || picture == null) {
                     pictures?.fillTo(ticksOfSound())
                     sound.releaseTo(sampleAt(ticksOfSound() - fadeTicks))
@@ -257,7 +284,7 @@ private class JoinRun(
     }
 
     /** Ends clip [number] with its picture, or with its sound when that goes on or there is no picture. */
-    private fun endClip(number: Int) {
+    private suspend fun endClip(number: Int) {
         val isLast = number == clips.lastIndex
         val heard = ticksOfSound()
         val loose = rescaleQ(LOOSE_END_MICROS, Rational.Microseconds, tickBase)
@@ -268,7 +295,13 @@ private class JoinRun(
         if (pictures == null) {
             start += length - if (isLast) 0 else fadeTicks
         } else {
-            pictures.fillTo(length)
+            // The last picture of a clip can stay for minutes, so a cancel and the progress have to reach these too.
+            val step = rescaleQ(1L, Rational(1, 1), tickBase).coerceAtLeast(1L)
+            while (pictures.filled < length) {
+                currentCoroutineContext().ensureActive()
+                pictures.fillTo(minOf(length, pictures.filled + step))
+                report(joinedFraction(lengths, number, 1.0))
+            }
             pictures.endClip(isLast)
             start = pictures.start
         }
@@ -276,5 +309,6 @@ private class JoinRun(
 
     override fun close() {
         pictures?.close()
+        speakers?.close()
     }
 }

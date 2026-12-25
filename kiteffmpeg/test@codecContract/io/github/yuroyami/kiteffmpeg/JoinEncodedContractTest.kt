@@ -188,6 +188,71 @@ class JoinEncodedContractTest {
         assertTrue(dimmed in 115..165, "SDR white in PQ: $dimmed")
     }
 
+    /** The samples of the first sound of [file], one list for each channel, from -1 to 1. */
+    private fun samples(file: String): List<List<Double>> = MediaSource.open(file).use { source ->
+        val sound = assertNotNull(source.primaryAudio)
+        val channels = List(assertNotNull(sound.audio).channels) { mutableListOf<Double>() }
+        FilterGraph.buildAudio("aformat=sample_fmts=flt", AudioInput.of(sound)).use { graph ->
+            fun take(frame: Frame) = frame.use {
+                val bytes = it.copyPlanesToByteArray()
+                for (at in 0 until it.info.sampleCount * channels.size) {
+                    channels[at % channels.size] += Float.fromBits((0..3).fold(0) { bits, byte -> bits or ((bytes[at * 4 + byte].toInt() and 0xFF) shl (8 * byte)) }).toDouble()
+                }
+            }
+            runBlocking { source.decodedFrames(sound).collect { graph.feedInput(0, it, ::take) } }
+            graph.flushInput(0, ::take)
+        }
+        channels
+    }
+
+    private val pcm = JoinOptions(audioSpec = AudioEncoderSpec(CodecId.PcmF32))
+
+    /** Phones and browsers write times that are off by a few samples. A sine has no steps, and holes in it do. */
+    @Test
+    fun timesThatAreALittleOffMakeNoClicks() {
+        val clean = made("m4a", "-f", "lavfi", "-i", "sine=440:r=48000:d=4", "-c:a", "aac")
+        val shaky = made("m4a", "-i", clean, "-c", "copy", "-bsf:a", "setts=ts=TS+mod(N*7919\\,41)-20")
+        val slow = made("m4a", "-i", clean, "-c", "copy", "-bsf:a", "setts=ts=TS*1.002")
+        for ((what, clip) in listOf("clean" to clean, "shaky" to shaky, "slow" to slow)) {
+            val heard = samples(join(listOf(clip, clip).map(::RemuxInput), pcm, "wav")).single()
+            // The ends of the clips are left out: the sine starts anew there.
+            val steps = (1 until heard.size).filter { at -> abs(heard[at] - heard[at - 1]) > 0.012 && listOf(0, heard.size / 2, heard.size).none { abs(it - at) < 3_000 } }
+            assertTrue(steps.isEmpty(), "$what: ${steps.size} steps, first at ${steps.take(5)}")
+            assertEquals(8.0, heard.size / 48_000.0, 0.1, what)
+        }
+    }
+
+    @Test
+    fun aRealGapStaysSilent() {
+        val gap = made("m4a", "-i", made("m4a", "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-c:a", "aac"), "-c", "copy", "-bsf:a", "setts=ts=TS+gt(N\\,46)*14400")
+        val heard = samples(join(listOf(RemuxInput(gap)), pcm, "wav")).single()
+        assertEquals(2.3, heard.size / 48_000.0, 0.03)
+        assertTrue(heard.subList(50_000, 60_000).all { abs(it) < 0.001 })
+    }
+
+    /** Each channel is louder than the one before it, so a channel in a wrong place shows. */
+    @Test
+    fun everyChannelKeepsItsSpeaker() {
+        for ((layout, count) in listOf("3.0" to 3, "quad" to 4, "quad(side)" to 4, "5.1" to 6, "5.1(side)" to 6, "7.1(wide)" to 8)) {
+            val tones = (1..count).joinToString("|") { "0.1*$it*sin(880*t)" }
+            val clip = made("wav", "-f", "lavfi", "-i", "aevalsrc=exprs=$tones:s=48000:d=0.5:c=$layout", "-c:a", "pcm_f32le")
+            val heard = samples(join(listOf(clip, clip).map(::RemuxInput), pcm, "wav"))
+            val peaks = heard.map { channel -> (channel.maxOf { abs(it) } * 10).roundToInt() }
+            assertEquals((1..count).toList(), peaks, layout)
+        }
+    }
+
+    /** One picture and long sound: the clip goes on with it, and a cancel stops that too. */
+    @Test
+    fun aClipWithOnePictureReportsAndStops() {
+        val clip = made("mkv", "-f", "lavfi", "-i", "color=red:s=64x64:r=25:d=0.04", "-f", "lavfi", "-i", "sine=r=8000:d=120", "-pix_fmt", "yuv420p", "-c:v", "mpeg4", "-c:a", "pcm_s16le")
+        val reports = mutableListOf<TranscodeProgress>()
+        val output = join(listOf(RemuxInput(clip))) { reports += it }
+        assertEquals(120.0, MediaSource.open(output).use { assertNotNull(it.durationMicros) } / 1e6, 0.2)
+        assertTrue(reports.count { it.framesEncoded in 1..2_999 } > 50, "${reports.size} reports")
+        assertFailsWith<CancellationException> { join(listOf(RemuxInput(clip))) { if (it.framesEncoded > 500) throw CancellationException("enough") } }
+    }
+
     @Test
     fun whatHasNoPlaceIsRefused() {
         val silent = made("mp4", *picture("red", "64x64", 25, 0.4), "-pix_fmt", "yuv420p", "-c:v", "mpeg4")

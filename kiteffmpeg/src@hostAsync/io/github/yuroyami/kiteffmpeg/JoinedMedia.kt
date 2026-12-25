@@ -119,8 +119,21 @@ internal class JoinedSound(private val sampleRate: Int, private val channels: In
     var filled = 0L
         private set
 
-    /** Puts the sound of [frame] on [sample] of the clip. What lies before the clip or on sound that came already is left out. */
+    /** Whether the clip gave a block already. */
+    private var isPlaced = false
+
+    /**
+     * Puts the sound of [frame] on [sample] of the clip. What lies before the clip or on sound that came already is left out.
+     * The times of a container are rounded, and its clock can be a little off, so a block behind another one follows it
+     * without a gap unless its time is off by more than [GAP_PARTS] allows.
+     */
     fun add(frame: Frame, sample: Long) {
+        val isNear = isPlaced && kotlin.math.abs(sample - filled) <= sampleRate / GAP_PARTS
+        place(frame, if (isNear) filled else sample)
+        if (filled > 0L) isPlaced = true
+    }
+
+    private fun place(frame: Frame, sample: Long) {
         val skipped = (filled - sample).coerceAtLeast(0L)
         val length = frame.info.sampleCount
         if (skipped >= length) return
@@ -192,11 +205,15 @@ internal class JoinedSound(private val sampleRate: Int, private val channels: In
         count = 0
         released = 0L
         filled = 0L
+        isPlaced = false
     }
 
     internal companion object {
         /** What the blocks hold: numbers from -1 to 1, one channel beside the other. */
         val FORMAT: SampleFormat = SampleFormat.Flt
         private const val BLOCK = 4_096L
+
+        /** A tenth of a second is a gap, as in [ResampleTimeline.GAP_MICROS]. */
+        private const val GAP_PARTS = 10
     }
 }
