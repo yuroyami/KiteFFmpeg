@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
+  `StreamInfo.startTimecode` reads the one of a recording and `MediaSink.setStartTimecode` writes it (#567).
+
 ### Changed
 
 - A cut that starts after the end of the content fails with `FFmpegError.InvalidArgument`, which names both times, and

@@ -442,6 +442,26 @@ val title = source.metadata["title"]
 val artist = source.metadata["artist"]
 ```
 
+### The timecode of a recording
+
+Cameras and editors name each picture with a timecode, such as `01:02:03:12`. `startTimecode` of a video stream is the
+one of its first picture, or null when the file states none. Count from there with whole pictures or with a time in the
+file:
+
+```kotlin
+val start = source.primaryVideo?.startTimecode
+if (start != null) {
+    println(start + 100)                       // a hundred pictures later
+    println(start.afterMicros(2_000_000L))     // the picture on the screen after two seconds
+}
+```
+
+At 29.97 and 59.94 pictures a second many cameras use drop frame, whose text has a `;` before the last number. It skips
+some numbers, never pictures, so that the timecode follows the clock. `isDropFrame` says which kind it is.
+
+`frameNumber` counts the pictures from `00:00:00:00`, and `Timecode.ofFrame` turns such a number back into a timecode.
+`minus` steps back as `plus` steps forward, and `toMicros` says how long after `00:00:00:00` a picture shows.
+
 ### Tags that change during playback
 
 A radio station, a chained Ogg and a live HLS stream change their tags while they play. The read

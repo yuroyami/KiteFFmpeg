@@ -558,6 +558,17 @@ sink.setMetadata(
 
 These are written into the container header, so the call has to come before any frame is written, alongside the encoder declarations.
 
+### A start timecode
+
+`setStartTimecode` names the first picture of a MOV or an MP4 for an editor. The rate of the timecode has to be the
+frame rate of the video:
+
+```kotlin
+sink.setStartTimecode(Timecode.of(10, 0, 0, 0, Rational.Fps25))
+```
+
+`Timecode.parse` reads one from text. A copy with `Remuxer` keeps the timecode of its input.
+
 ## Closing is not optional
 
 `close()` of the sink does three things: it finishes every encoder that is not finished yet (draining the packets still buffered inside the codec), it writes the container trailer (the index that makes the file seekable), and it frees the native handles. A file that is never closed is truncated and usually unplayable.
