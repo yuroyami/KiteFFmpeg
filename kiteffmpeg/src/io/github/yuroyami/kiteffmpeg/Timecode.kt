@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The name of one picture of a recording, such as `01:02:03:12`: hours, minutes, seconds and the number of the
@@ -119,7 +120,7 @@ public class Timecode private constructor(
             }
         }
 
-        private val TEXT = Regex("(\\d\\d):(\\d\\d):(\\d\\d)([:;.])(\\d{2,3})")
+        private val TEXT = Regex("(\\d\\d):(\\d\\d):(\\d\\d)([:;.])(\\d{1,3})")
 
         private fun nominal(rate: Rational): Int = ((rate.num.toLong() + rate.den / 2) / rate.den).toInt().coerceAtLeast(1)
 
@@ -131,6 +132,17 @@ public class Timecode private constructor(
 
         /** How many pictures ten minutes of a drop frame timecode have. */
         private fun tenMinutes(nominal: Int): Long = nominal * 600L - 9 * skippedIn(nominal)
+
+        /**
+         * The drop frame rate that a measured [rate] stands for, or null when none is near. The average over a short or a
+         * joined file is a few hundredths off.
+         */
+        internal fun dropFrameRateNear(rate: Rational): Rational? {
+            val measured = rate.num.toDouble() / rate.den
+            val multiple = (measured * 1.001 / 30).roundToInt()
+            val exact = Rational(multiple.coerceAtLeast(1) * 30_000, 1001)
+            return exact.takeIf { abs(measured / (exact.num / 1001.0) - 1) < 0.05 }
+        }
 
         private fun requireRate(rate: Rational, dropFrame: Boolean) {
             require(rate.num > 0 && rate.den > 0) { "A timecode counts at a rate above zero, not $rate" }
@@ -144,17 +156,40 @@ public class Timecode private constructor(
 }
 
 /**
- * The timecode of the first picture of this stream, or null when the file states none. Cameras store one in MOV, MP4
- * and MXF files. It is the `timecode` tag of [StreamInfo.metadata], read at the frame rate of the stream.
+ * The timecode of the first picture of this stream, or null when the stream states none. Cameras store one in MOV and
+ * MP4 files. It is the `timecode` tag of [StreamInfo.metadata], read at the frame rate of the stream. Some files keep it
+ * elsewhere, which [MediaSource.startTimecode] looks at too.
+ *
+ * A camera can count pairs of pictures at 50 or 59.94 pictures a second. The tag does not say so, and the
+ * numbers are then read as those of single pictures.
  */
 public val StreamInfo.startTimecode: Timecode?
+    get() = metadata.timecodeText?.let { startTimecode(it) }
+
+/**
+ * The timecode of the first picture of this file, or null when it states none: the one of [MediaSource.primaryVideo], or the
+ * one of the whole file, as MXF, DV and AVI keep it, or the one of a data track beside the video.
+ */
+public val MediaSource.startTimecode: Timecode?
     get() {
-        val rate = video?.frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: return null
-        return metadata["timecode"]?.let { Timecode.parse(it, rate) }
+        val video = primaryVideo ?: return null
+        val texts = sequenceOf(video.metadata, metadata) + streams.asSequence().filter { it.type == MediaType.Data }.map { it.metadata }
+        return texts.mapNotNull { it.timecodeText }.firstNotNullOfOrNull(video::startTimecode)
     }
+
+/** FFmpeg compares the names of tags without regard to case, and Matroska gives them in capitals. */
+internal val Map<String, String>.timecodeText: String?
+    get() = entries.firstOrNull { it.key.equals("timecode", ignoreCase = true) }?.value
+
+/** [text] at the frame rate of this stream. */
+private fun StreamInfo.startTimecode(text: String): Timecode? {
+    val rate = video?.frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: return null
+    return Timecode.parse(text, rate) ?: Timecode.dropFrameRateNear(rate)?.let { Timecode.parse(text, it) }?.takeIf { it.isDropFrame }
+}
 
 /**
  * Writes [timecode] as the one of the first picture, into a MOV or an MP4. Call it before any frame or packet is
- * written. The writer counts at the frame rate of the video, which has to be the [Timecode.rate].
+ * written. The writer counts at the frame rate of the video, which has to be the [Timecode.rate]: a timecode of
+ * another rate gives a wrong one or none.
  */
 public fun MediaSink.setStartTimecode(timecode: Timecode): Unit = setMetadata(mapOf("timecode" to timecode.toString()))

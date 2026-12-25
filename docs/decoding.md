@@ -449,12 +449,12 @@ val artist = source.metadata["artist"]
 
 ### The timecode of a recording
 
-Cameras and editors name each picture with a timecode, such as `01:02:03:12`. `startTimecode` of a video stream is the
-one of its first picture, or null when the file states none. Count from there with whole pictures or with a time in the
+Cameras and editors name each picture with a timecode, such as `01:02:03:12`. `startTimecode` of the source is the
+one of the first picture, or null when the file states none. Count from there with whole pictures or with a time in the
 file:
 
 ```kotlin
-val start = source.primaryVideo?.startTimecode
+val start = source.startTimecode
 if (start != null) {
     println(start + 100)                       // a hundred pictures later
     println(start.afterMicros(2_000_000L))     // the picture on the screen after two seconds

@@ -4692,6 +4692,8 @@ final val io.github.yuroyami.kiteffmpeg/mediaInfo // io.github.yuroyami.kiteffmp
     final fun (io.github.yuroyami.kiteffmpeg/MediaSource).<get-mediaInfo>(): io.github.yuroyami.kiteffmpeg/MediaInfo // io.github.yuroyami.kiteffmpeg/mediaInfo.<get-mediaInfo>|<get-mediaInfo>@io.github.yuroyami.kiteffmpeg.MediaSource(){}[0]
 final val io.github.yuroyami.kiteffmpeg/ptsMicros // io.github.yuroyami.kiteffmpeg/ptsMicros|@io.github.yuroyami.kiteffmpeg.Frame{}ptsMicros[0]
     final fun (io.github.yuroyami.kiteffmpeg/Frame).<get-ptsMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/ptsMicros.<get-ptsMicros>|<get-ptsMicros>@io.github.yuroyami.kiteffmpeg.Frame(){}[0]
+final val io.github.yuroyami.kiteffmpeg/startTimecode // io.github.yuroyami.kiteffmpeg/startTimecode|@io.github.yuroyami.kiteffmpeg.MediaSource{}startTimecode[0]
+    final fun (io.github.yuroyami.kiteffmpeg/MediaSource).<get-startTimecode>(): io.github.yuroyami.kiteffmpeg/Timecode? // io.github.yuroyami.kiteffmpeg/startTimecode.<get-startTimecode>|<get-startTimecode>@io.github.yuroyami.kiteffmpeg.MediaSource(){}[0]
 final val io.github.yuroyami.kiteffmpeg/startTimecode // io.github.yuroyami.kiteffmpeg/startTimecode|@io.github.yuroyami.kiteffmpeg.StreamInfo{}startTimecode[0]
     final fun (io.github.yuroyami.kiteffmpeg/StreamInfo).<get-startTimecode>(): io.github.yuroyami.kiteffmpeg/Timecode? // io.github.yuroyami.kiteffmpeg/startTimecode.<get-startTimecode>|<get-startTimecode>@io.github.yuroyami.kiteffmpeg.StreamInfo(){}[0]
 

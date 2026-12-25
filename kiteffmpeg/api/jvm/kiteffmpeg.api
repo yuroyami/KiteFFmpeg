@@ -2831,6 +2831,7 @@ public final class io/github/yuroyami/kiteffmpeg/Timecode$Companion {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/TimecodeKt {
+	public static final fun getStartTimecode (Lio/github/yuroyami/kiteffmpeg/MediaSource;)Lio/github/yuroyami/kiteffmpeg/Timecode;
 	public static final fun getStartTimecode (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/Timecode;
 	public static final fun setStartTimecode (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/Timecode;)V
 }
