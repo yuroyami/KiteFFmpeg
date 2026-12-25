@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -128,10 +130,11 @@ private fun cannotFit(maxBytes: Long, clip: FittedClip): FFmpegException = FFmpe
 internal const val MOST_ATTEMPTS = 6
 
 /** The rate of the picture for the next attempt, from what the last ones wrote. It never goes over [most] for a refusal. */
-internal class RateSearch(private val target: Long, first: Long, mayRaise: Boolean, private val most: Long = first) {
+internal class RateSearch(private val target: Long, first: Long, private val mayRaise: Boolean, private val most: Long = first) {
     var rate: Long = first
         private set
-    private var fits: Long? = null
+    private var fits: Attempt? = null
+    private var over: Attempt? = null
     private var attempts = 0
     private var raised = !mayRaise
 
@@ -151,26 +154,43 @@ internal class RateSearch(private val target: Long, first: Long, mayRaise: Boole
 
     /**
      * Takes the size of an attempt, [videoBytes] of which are the picture, and answers whether another one is due.
-     * One attempt goes for more when less than 80 percent are used, and the last one is sure to fit when one did.
+     * One goes for more when less than 80 percent are used, and so do others between it and an attempt that was too large.
+     * The last one is sure to fit when one did.
      */
     fun next(size: Long, videoBytes: Long): Boolean {
         attempts++
         if (attempts == MOST_ATTEMPTS) return false
         val room = (target * AIM - (size - videoBytes)).coerceAtLeast(1.0)
         val change = room / videoBytes.coerceAtLeast(1)
-        isStuck = size > target && fits == null && attempts > 1
+        val known = fits
+        isStuck = size > target && known == null && attempts > 1
         if (size > target) {
-            val lower = maxOf(1_000L, (rate * change * if (attempts > 2) sqrt(change) else 1.0).toLong())
-            val known = fits
-            rate = if (known != null && (lower < known * 11 / 10 || attempts == MOST_ATTEMPTS - 1)) known else lower
+            val tooMuch = Attempt(rate, videoBytes)
+            over = tooMuch
+            rate = when {
+                known == null -> maxOf(1_000L, (rate * change * if (attempts > 2) sqrt(change) else 1.0).toLong())
+                attempts == MOST_ATTEMPTS - 1 -> known.rate
+                else -> between(known, tooMuch, room)
+            }
             return true
         }
-        if (size >= target * 8 / 10 || raised || attempts >= MOST_ATTEMPTS - 1) return false
+        if (size >= target * 8 / 10 || raised && (over == null || !mayRaise) || attempts >= MOST_ATTEMPTS - 1) return false
         raised = true
-        fits = rate
-        rate = (rate * minOf(change, 4.0)).toLong()
+        val fitting = Attempt(rate, videoBytes)
+        fits = fitting
+        // The sizes of some encoders jump, so the last free attempt does not trust the one that was too large.
+        val upper = over.takeIf { attempts < MOST_ATTEMPTS - 2 }
+        rate = if (upper == null) (rate * minOf(change, 4.0)).toLong() else between(fitting, upper, room)
         return true
     }
+
+    /** The rate for [room] bytes between two attempts, for an encoder whose bytes grow with a power of the rate. */
+    private fun between(low: Attempt, high: Attempt, room: Double): Long {
+        val share = ln(room / low.bytes.coerceAtLeast(1)) / ln(high.bytes.toDouble() / low.bytes.coerceAtLeast(1))
+        return (low.rate * (high.rate.toDouble() / low.rate).pow(if (share.isNaN()) 0.5 else share.coerceIn(0.1, 0.9))).toLong()
+    }
+
+    private class Attempt(val rate: Long, val bytes: Long)
 
     private companion object {
         const val AIM = 0.96

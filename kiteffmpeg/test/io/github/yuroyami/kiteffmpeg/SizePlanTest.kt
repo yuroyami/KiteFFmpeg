@@ -76,6 +76,8 @@ class SizePlanTest {
         assertTrue(run(100_000) { it * 14 }.last() in 800_000..1_000_000)
         assertTrue(run(100_000) { it * 33 / 10 }.last() in 800_000..1_000_000)
         assertEquals(MOST_ATTEMPTS, run(100_000) { 2_000_000 }.size)
+        // One that writes eight times as much at twice the rate.
+        for (first in listOf(60_000L, 100_000L, 190_000L)) assertTrue(run(first) { it * it / 100_000 * it / 300_000 * 2 }.last() in 800_000..1_000_000)
         // More was too much, so the last one is the first one again.
         val jumpy = run(100_000) { if (it > 100_000) 1_200_000 else 500_000 }
         assertEquals(550_000L, jumpy.last())
