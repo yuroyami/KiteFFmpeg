@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 3
+internal const val C_ABI_MINOR: Int = 4
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int
@@ -364,6 +364,9 @@ internal external fun ffkmp_fmt_free_output(module: JsAny, a0: Int): Int
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_free_output_io(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_free_output_io(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_index_count(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_index_count(module: JsAny, a0: Int, a1: Int): Int
+
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_io_open(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_io_open(module: JsAny, a0: Int, a1: Int): Int
 
@@ -375,6 +378,9 @@ internal external fun ffkmp_fmt_is_seekable(module: JsAny, a0: Int): Int
 
 @JsFun("(m) => { try { return m._ffkmp_fmt_nested_io_available(); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_nested_io_available(module: JsAny): Int
+
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_next_keyframe(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_next_keyframe(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_open_input(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_open_input(module: JsAny, a0: Int, a1: Int): Int
@@ -393,6 +399,9 @@ internal external fun ffkmp_fmt_program_get(module: JsAny, a0: Int, a1: Int, a2:
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_fmt_program_stream(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_program_stream(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_fmt_read_at(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_read_at(module: JsAny, a0: Int, a1: Long, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_fmt_read_frame(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_read_frame(module: JsAny, a0: Int, a1: Int): Int

@@ -195,6 +195,18 @@ The result keeps the start on a keyframe boundary, so the clip may begin slightl
 !!! warning "Start lands on a keyframe, not your exact timestamp"
     With stream copy there is no way to begin in the middle of a GOP, so `startMicros` is snapped to the keyframe at or before it. The first frames of the clip are the frames between that keyframe and your requested start. If you need the clip to start on the exact frame, [transcode the range](transcoding.md) instead.
 
+`keyframes` lists the places where such a cut can start, for the marks on a timeline or the segments of a stream:
+
+```kotlin
+val cuts = MediaSource.open("input.mp4").use { source -> source.keyframes() }
+val start = cuts.keyframes.lastOrNull { (it.timeMicros ?: 0) <= 60_000_000 }
+println("the cut starts at ${start?.timeMicros}, byte ${start?.bytePosition}")
+```
+
+The list comes from the index of an MP4, MOV, Matroska or WebM file, which takes a moment for a film of any size. `KeyframeList.isFromIndex`
+says so, because the program that wrote the file can leave keyframes out of it. Without an index every packet is read.
+Pass `readPackets = false` to get `FFmpegError.Unsupported` instead of a long read.
+
 `endMicros` defaults to `Long.MAX_VALUE`, meaning "to the end of the file". To copy from a point to the end, set only `startMicros`:
 
 ```kotlin

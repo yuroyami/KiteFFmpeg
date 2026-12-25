@@ -251,6 +251,12 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     total += (size_t)ffkmp_fmt_duration(ctx) + (size_t)ffkmp_fmt_start_time(ctx);
     total += (size_t)ffkmp_fmt_bit_rate(ctx) + (size_t)ffkmp_fmt_is_seekable(ctx);
     total += (size_t)ffkmp_fmt_can_seek_to_byte(ctx);
+    uint8_t piece[64];
+    int64_t at = 0, place = 0;
+    if (ffkmp_fmt_read_at(ctx, (int64_t)(total & 0xffff), piece, (int)sizeof piece) > (int)sizeof piece) abort();
+    for (int i = ffkmp_fmt_next_keyframe(ctx, 0, 0, &at, &place); i >= 0; i = ffkmp_fmt_next_keyframe(ctx, 0, i + 1, &at, &place)) {
+        if (i >= ffkmp_fmt_index_count(ctx, 0)) abort();
+    }
     /* An open input always has the demuxer that opened it. */
     if (ffkmp_fmt_iformat_name(ctx) == NULL) abort();
     total += (size_t)ffkmp_fmt_clock_restarts(ctx);

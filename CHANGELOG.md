@@ -28,6 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a drone, the timecode, the film grain or the motion vectors. `AsyncFrame` has both (#568).
 - `MediaSource.waveform` gives the shape of a sound as a number of slices, each as soon as it is read (#572).
 
+- `MediaSource.keyframes` lists where a cut without re-encoding can start, from the index of an MP4 or Matroska file, or from
+  its packets (#551).
 - `DemuxOptions.tagDecoder` reads the tags that are not UTF-8, such as an old song title in windows-1251, with a function
   of the caller (#582).
 

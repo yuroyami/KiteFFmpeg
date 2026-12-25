@@ -4,6 +4,9 @@ import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_index_count
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_next_keyframe
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_at
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
@@ -643,6 +646,33 @@ public actual class MediaSource internal constructor(
     public actual fun cancelRead() {
         if (closed || moduleFailed(module())) return
         if (recoversFromCancel) cutRead() else interrupt()
+    }
+
+    internal actual fun indexCount(streamIndex: Int): Int = ffkmp_fmt_index_count(module(), alive(), streamIndex)
+
+    internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int {
+        val m = module()
+        val slots = wasmAlloc(m, 16)
+        try {
+            return ffkmp_fmt_next_keyframe(m, alive(), streamIndex, from, slots, slots + 8).also {
+                into[0] = readInt64(m, slots)
+                into[1] = readInt64(m, slots + 8)
+            }
+        } finally {
+            wasmFree(m, slots)
+        }
+    }
+
+    internal actual fun readAt(position: Long, size: Int): ByteArray {
+        val m = module()
+        val room = wasmAlloc(m, size)
+        try {
+            val count = ffkmp_fmt_read_at(m, alive(), position, room, size)
+            if (count < 0) throw demuxFailure(count, "reading the index")
+            return readBytes(m, room, count)
+        } finally {
+            wasmFree(m, room)
+        }
     }
 
     /* Single-threaded runtime: nothing reads while this runs, so the cut only marks the next read. */

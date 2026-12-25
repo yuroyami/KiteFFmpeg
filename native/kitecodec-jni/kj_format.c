@@ -465,6 +465,52 @@ JNIEXPORT jboolean JNICALL kj_fmt_is_seekable(JNIEnv *env, jclass cls, jlong tok
     (void)cls; return (ctx && ffkmp_fmt_is_seekable(ctx)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL kj_fmt_index_count(JNIEnv *env, jclass cls, jlong token, jint stream)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls;
+    return ctx ? (jint)ffkmp_fmt_index_count(ctx, (int)stream) : 0;
+}
+
+JNIEXPORT jint JNICALL kj_fmt_next_keyframe(JNIEnv *env, jclass cls, jlong token, jint stream, jint from, jlongArray out_fields)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    int64_t timestamp = 0, position = 0;
+    jlong fields[2];
+    int entry;
+    (void)cls;
+    if (ctx == NULL) return -1;
+    if (out_fields == NULL || (*env)->GetArrayLength(env, out_fields) < 2) {
+        kj_throw_handle(env, "next_keyframe needs a two-slot output array");
+        return -1;
+    }
+    entry = ffkmp_fmt_next_keyframe(ctx, (int)stream, (int)from, &timestamp, &position);
+    if (entry < 0) return -1;
+    fields[0] = (jlong)timestamp; fields[1] = (jlong)position;
+    (*env)->SetLongArrayRegion(env, out_fields, 0, 2, fields);
+    return (jint)entry;
+}
+
+JNIEXPORT jbyteArray JNICALL kj_fmt_read_at(JNIEnv *env, jclass cls, jlong token, jlong position, jint size)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    uint8_t *bytes;
+    jbyteArray out = NULL;
+    int rc;
+    (void)cls;
+    if (ctx == NULL) return NULL;
+    bytes = (uint8_t *)malloc(size > 0 ? (size_t)size : 1);
+    if (bytes == NULL) {
+        kj_throw_ffmpeg(env, -12, "read_at");
+        return NULL;
+    }
+    rc = ffkmp_fmt_read_at(ctx, (int64_t)position, bytes, (int)size);
+    if (rc < 0) kj_throw_ffmpeg(env, rc, "read_at");
+    else out = kj_bytes_new(env, bytes, rc);
+    free(bytes);
+    return out;
+}
+
 JNIEXPORT jboolean JNICALL kj_fmt_can_seek_to_byte(JNIEnv *env, jclass cls, jlong token)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);

@@ -3,6 +3,9 @@ package io.github.yuroyami.kiteffmpeg
 import cnames.structs.kc_interrupt
 import cnames.structs.kc_io_tags
 import cnames.structs.kc_subtitle_converter
+import ffmpeg.ffkmp_fmt_index_count
+import ffmpeg.ffkmp_fmt_next_keyframe
+import ffmpeg.ffkmp_fmt_read_at
 import ffmpeg.ffkmp_subtitle_converter_open
 import ffmpeg.ffkmp_subtitle_decoder_open2
 import ffmpeg.ffkmp_codec_id_name
@@ -638,6 +641,19 @@ public actual class MediaSource internal constructor(
     private fun rewindToFirstByte(): Int = whileOpen {
         beginDemuxOperation()
         ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+    }
+
+    internal actual fun indexCount(streamIndex: Int): Int = whileOpen { ffkmp_fmt_index_count(ctx, streamIndex) }
+
+    internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int = whileOpen {
+        into.usePinned { ffkmp_fmt_next_keyframe(ctx, streamIndex, from, it.addressOf(0), it.addressOf(1)) }
+    }
+
+    internal actual fun readAt(position: Long, size: Int): ByteArray = whileOpen {
+        val room = ByteArray(maxOf(size, 1))
+        val count = room.usePinned { ffkmp_fmt_read_at(ctx, position, it.addressOf(0).reinterpret(), size) }
+        if (count < 0) throw demuxFailure(count)
+        room.copyOf(count)
     }
 
     internal fun generatePts(): Unit = synchronized(stateLock) {

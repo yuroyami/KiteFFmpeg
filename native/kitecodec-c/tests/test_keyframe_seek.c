@@ -585,6 +585,41 @@ done:
     avcodec_free_context(&enc);
 }
 
+static void case_the_index_and_a_look_at_the_bytes(void)
+{
+    kc_case("the index names its keyframes, and a look at the bytes moves nothing");
+    kc_fmt_ctx *ctx = NULL;
+    picture first, second, plain;
+    uint8_t bytes[8];
+    int64_t at = 0, place = -1;
+    KC_EQ_INT(open_fixture(mp4_path, &ctx) >= 0, 1);
+    KC_EQ_INT(next_picture(ctx, &first), 1);
+    KC_EQ_INT(next_picture(ctx, &plain), 1);
+    ffkmp_fmt_close_input(&ctx);
+
+    KC_EQ_INT(open_fixture(mp4_path, &ctx) >= 0, 1);
+    const int count = ffkmp_fmt_index_count(ctx, 0);
+    KC_CHECK(count > 0);
+    KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 0, 0, &at, &place), 0);
+    KC_CHECK(place > 0);
+    const int next = ffkmp_fmt_next_keyframe(ctx, 0, 1, &at, &place);
+    KC_CHECK(next > 1 && next < count);
+    KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 0, count, &at, &place), -1);
+    KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 9, 0, &at, &place), -1);
+    KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 0, -1, &at, &place), -1);
+    KC_EQ_INT(ffkmp_fmt_index_count(NULL, 0), 0);
+
+    KC_EQ_INT(next_picture(ctx, &first), 1);
+    KC_EQ_INT(ffkmp_fmt_read_at(ctx, 0, bytes, 8), 8);
+    KC_EQ_INT(memcmp(bytes + 4, "ftyp", 4), 0);
+    KC_EQ_INT(ffkmp_fmt_read_at(ctx, INT64_C(1) << 40, bytes, 8), 0);
+    KC_EQ_INT(ffkmp_fmt_read_at(ctx, -1, bytes, 8), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_read_at(NULL, 0, bytes, 8), AVERROR(EINVAL));
+    KC_EQ_INT(next_picture(ctx, &second), 1);
+    KC_CHECK(same_pictures(&second, 1, &plain, 1));
+    ffkmp_fmt_close_input(&ctx);
+}
+
 int main(void)
 {
     const char *tmp = getenv("TMPDIR");
@@ -610,6 +645,7 @@ int main(void)
     case_a_seek_the_format_cannot_make_is_refused();
     case_a_seek_with_a_floor();
     case_a_file_without_times_refuses_a_seek_and_reads_on();
+    case_the_index_and_a_look_at_the_bytes();
 
     return kc_suite_end();
 }

@@ -91,6 +91,36 @@ KC_API int ffkmp_fmt_can_seek_to_byte(AVFormatContext *c) {
     return c->nb_streams == 0;
 }
 
+KC_API int ffkmp_fmt_index_count(const AVFormatContext *c, int stream) {
+    if (!c || stream < 0 || (unsigned)stream >= c->nb_streams) return 0;
+    return avformat_index_get_entries_count(c->streams[stream]);
+}
+
+KC_API int ffkmp_fmt_next_keyframe(AVFormatContext *c, int stream, int from, int64_t *timestamp, int64_t *position) {
+    const int count = ffkmp_fmt_index_count(c, stream);
+    if (!timestamp || !position || from < 0) return -1;
+    for (int i = from; i < count; i++) {
+        const AVIndexEntry *entry = avformat_index_get_entry(c->streams[stream], i);
+        if (!entry || !(entry->flags & AVINDEX_KEYFRAME)) continue;
+        *timestamp = entry->timestamp;
+        *position = entry->pos;
+        return i;
+    }
+    return -1;
+}
+
+KC_API int ffkmp_fmt_read_at(AVFormatContext *c, int64_t position, uint8_t *dst, int size) {
+    if (!c || !dst || size < 0 || position < 0) return AVERROR(EINVAL);
+    if (!c->pb || !(c->pb->seekable & AVIO_SEEKABLE_NORMAL)) return AVERROR(ENOSYS);
+    const int64_t here = avio_tell(c->pb);
+    if (here < 0) return (int)here;
+    int64_t rc = avio_seek(c->pb, position, SEEK_SET);
+    if (rc >= 0) rc = avio_read(c->pb, dst, size);
+    if (rc == AVERROR_EOF) rc = 0;
+    const int64_t back = avio_seek(c->pb, here, SEEK_SET);
+    return (int)(back < 0 ? back : rc);
+}
+
 /* --- Stream selection at the demuxer --- */
 
 /* AVDISCARD_ALL on an unselected stream makes libavformat skip its packets instead of the caller

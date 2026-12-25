@@ -1757,6 +1757,29 @@ public final class io/github/yuroyami/kiteffmpeg/ImageOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/Keyframe {
+	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytePosition ()Ljava/lang/Long;
+	public final fun getTimeMicros ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/KeyframeList {
+	public fun <init> (Ljava/util/List;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeyframes ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isFromIndex ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/KeyframesKt {
+	public static final fun keyframes (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;ZLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun keyframes$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;ZLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface annotation class io/github/yuroyami/kiteffmpeg/KiteFFmpegLowLevelApi : java/lang/annotation/Annotation {
 }
 

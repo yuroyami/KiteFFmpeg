@@ -442,6 +442,18 @@ public actual class MediaSource internal constructor(
         Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
     }
 
+    internal actual fun indexCount(streamIndex: Int): Int = whileOpen { Internals.fmtIndexCount(formatToken, streamIndex) }
+
+    internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int =
+        whileOpen { Internals.fmtNextKeyframe(formatToken, streamIndex, from, into) }
+
+    internal actual fun readAt(position: Long, size: Int): ByteArray = whileOpen { Internals.fmtReadAt(formatToken, position, size) }
+
+    private inline fun <T> whileOpen(block: () -> T): T = synchronized(stateLock) {
+        check(formatToken != 0L) { "MediaSource is closed" }
+        block()
+    }
+
     internal fun generatePts(): Unit = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
         Internals.fmtGeneratePts(formatToken)

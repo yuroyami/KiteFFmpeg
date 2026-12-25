@@ -529,6 +529,15 @@ public expect class MediaSource : AutoCloseable {
     /** The cut of [cancelRead] whatever the demuxer, for the test that decides which demuxers recover (#284). */
     internal fun cutRead()
 
+    /** How many entries the demuxer has in its index of the stream with this [streamIndex] (#551). */
+    internal fun indexCount(streamIndex: Int): Int
+
+    /** The first keyframe entry of that index at or after [from], or -1. [into] gets its time in ticks and its byte position. */
+    internal fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int
+
+    /** Up to [size] bytes of the input at [position], fewer at its end. The demuxer stays where it was. */
+    internal fun readAt(position: Long, size: Int): ByteArray
+
     /** Runs [release] once, after [close] has freed the container context. */
     internal fun releaseAtClose(release: () -> Unit)
 

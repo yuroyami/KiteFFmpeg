@@ -1683,6 +1683,15 @@ KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
  * its demuxer finds the next packet from any byte (#583). 0 for MP4, HLS and every other format that reads
  * by an index, and for a file of subtitles, which is read whole at the open. */
 KC_API int ffkmp_fmt_can_seek_to_byte(kc_fmt_ctx *c);
+/* The entries of the index of stream that the demuxer has now, and 0 for a NULL or a stream that is not there
+ * (#551). MP4 has one for each sample from the open on. Many others add one for each keyframe they read. */
+KC_API int ffkmp_fmt_index_count(const kc_fmt_ctx *c, int stream);
+/* The first keyframe entry of that index at or after the entry from: its number, or -1 when there is none. timestamp is
+ * in the time base of the stream, and what it means is the choice of the demuxer: MP4 has the decode time. */
+KC_API int ffkmp_fmt_next_keyframe(kc_fmt_ctx *c, int stream, int from, int64_t *timestamp, int64_t *position);
+/* Copies up to size bytes of the input at position, and leaves the demuxer where it was. Answers the count, which is
+ * less than size only at the end of the input, or a negative FFmpeg code. An input that cannot seek is refused. */
+KC_API int ffkmp_fmt_read_at(kc_fmt_ctx *c, int64_t position, uint8_t *dst, int size);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);
 /* What the container says the stream is for: KC_DISPOSITION_* bits, 0 for none and for NULL. The bits
