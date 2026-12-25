@@ -189,6 +189,7 @@ internal object Internals {
     private external fun nativeDictNext(token: Long, previous: Long): Long
     private external fun nativeDictKey(token: Long): String?
     private external fun nativeDictValue(token: Long): String?
+    private external fun nativeDictValueBytes(token: Long): ByteArray?
     private external fun nativeCodecParType(token: Long): Int
     private external fun nativeCodecParId(token: Long): Int
     private external fun nativeCodecParBitrate(token: Long): Long
@@ -663,6 +664,7 @@ internal object Internals {
     internal fun streamMirrored(token: Long) = checked { nativeStreamMirrored(token) } != 0
     internal fun dictNext(token: Long, previous: Long) = checked { nativeDictNext(token, previous) }
     internal fun dictKey(token: Long) = checked { nativeDictKey(token) ?: "" }
+    internal fun dictValueBytes(token: Long) = checked { nativeDictValueBytes(token) ?: ByteArray(0) }
     internal fun dictValue(token: Long) = checked { nativeDictValue(token) ?: "" }
     internal fun codecParType(token: Long) = checked { nativeCodecParType(token) }
     internal fun codecParId(token: Long) = checked { nativeCodecParId(token) }

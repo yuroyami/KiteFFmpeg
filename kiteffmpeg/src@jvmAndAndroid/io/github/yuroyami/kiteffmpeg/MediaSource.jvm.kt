@@ -24,6 +24,7 @@ public actual class MediaSource internal constructor(
     private val jniIo: JniByteIo? = null,
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
+    private val tagDecoder: TagDecoder? = null,
 ) : AutoCloseable {
     private val stateLock = Any()
 
@@ -33,8 +34,8 @@ public actual class MediaSource internal constructor(
         openPrograms,
         readStamp = { Internals.fmtLayoutStamp(formatToken) },
         readCount = { Internals.fmtNbStreams(formatToken) },
-        readEntry = { index -> readStreamEntry(formatToken, index) },
-        readPrograms = { streams -> readPrograms(formatToken, streams) },
+        readEntry = { index -> readStreamEntry(formatToken, index, tagDecoder) },
+        readPrograms = { streams -> readPrograms(formatToken, streams, tagDecoder) },
     )
 
     /** The length as reads change it (#471). Read only while the source is open. */
@@ -70,12 +71,12 @@ public actual class MediaSource internal constructor(
         val changes = Internals.fmtTakeTagChanges(context, streamIndex)
         if (changes == 0) return null
         val container = if (changes and Internals.TAGS_CONTAINER != 0) {
-            readMetadata(Internals.fmtMetadata(context)).also { tags = it }
+            readMetadata(Internals.fmtMetadata(context), tagDecoder).also { tags = it }
         } else null
         val stream = if (changes and Internals.TAGS_STREAM != 0 && streamIndex >= 0) {
             val token = Internals.fmtStream(context, streamIndex)
             try {
-                readMetadata(Internals.streamMetadata(token))
+                readMetadata(Internals.streamMetadata(token), tagDecoder)
             } finally {
                 Internals.borrowedRelease(token, Internals.KIND_STREAM)
             }
@@ -877,19 +878,20 @@ private fun assembleMediaSource(
 ): MediaSource {
     check0(Internals.fmtFindStreamInfo(context), "avformat_find_stream_info")
     forgetOpenTagChanges(context)
-    val streams = buildStreams(context)
+    val streams = buildStreams(context, options.tagDecoder)
     return MediaSource(
         formatToken = context,
         openStreams = streams,
         formatName = Internals.fmtInputName(context).ifEmpty { "unknown" },
-        metadata = readMetadata(Internals.fmtMetadata(context)),
+        metadata = readMetadata(Internals.fmtMetadata(context), options.tagDecoder),
         startTimeMicros = Internals.fmtStartTime(context),
-        chapters = readChapters(context),
+        chapters = readChapters(context, options.tagDecoder),
         matroska = MatroskaReader.read(Internals.fmtInputName(context)) { Internals.fmtExportedBytes(context, it) },
-        openPrograms = readPrograms(context, streams),
+        openPrograms = readPrograms(context, streams, options.tagDecoder),
         unusedOpenOptions = unusedOptions(options, unusedKeys[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList()),
         jniIo = jniIo,
         inputPath = inputPath,
+        tagDecoder = options.tagDecoder,
     )
 }
 
@@ -954,7 +956,7 @@ private inline fun closeOnto(failure: Throwable, step: () -> Unit) {
 }
 
 /** The chapter table, bounds already in microseconds from the C side. */
-private fun readChapters(format: Long): List<Chapter> {
+private fun readChapters(format: Long, tagDecoder: TagDecoder?): List<Chapter> {
     val count = Internals.fmtChapterCount(format)
     if (count <= 0) return emptyList()
     val fields = LongArray(3)
@@ -962,13 +964,13 @@ private fun readChapters(format: Long): List<Chapter> {
         for (index in 0 until count) {
             if (Internals.fmtChapterGet(format, index, fields) < 0) continue
             val dict = Internals.fmtChapterMetadata(format, index)
-            add(Chapter(fields[0], fields[1], fields[2], readMetadata(dict)))
+            add(Chapter(fields[0], fields[1], fields[2], readMetadata(dict, tagDecoder)))
         }
     }
 }
 
 /** The programme table (#148), against the [streams] this source lists. */
-private fun readPrograms(format: Long, streams: List<StreamInfo>): List<Program> {
+private fun readPrograms(format: Long, streams: List<StreamInfo>, tagDecoder: TagDecoder?): List<Program> {
     val count = Internals.fmtProgramCount(format)
     if (count <= 0) return emptyList()
     val known = streams.mapTo(HashSet()) { it.index }
@@ -977,16 +979,16 @@ private fun readPrograms(format: Long, streams: List<StreamInfo>): List<Program>
         for (index in 0 until count) {
             if (Internals.fmtProgramGet(format, index, fields) < 0) continue
             val indexes = (0 until fields[2]).map { Internals.fmtProgramStream(format, index, it) }.filter { it >= 0 }
-            add(programOf(fields[0], fields[1], indexes, readMetadata(Internals.fmtProgramMetadata(format, index)), known))
+            add(programOf(fields[0], fields[1], indexes, readMetadata(Internals.fmtProgramMetadata(format, index), tagDecoder), known))
         }
     }
 }
 
-private fun buildStreams(format: Long): List<StreamInfo> =
-    List(Internals.fmtNbStreams(format)) { index -> readStreamEntry(format, index) }
+private fun buildStreams(format: Long, tagDecoder: TagDecoder?): List<StreamInfo> =
+    List(Internals.fmtNbStreams(format)) { index -> readStreamEntry(format, index, tagDecoder) }
 
 /** The entry of the stream at [index], as the open reads it and as a read reads a stream it added (#151). */
-private fun readStreamEntry(format: Long, index: Int): StreamInfo {
+private fun readStreamEntry(format: Long, index: Int, tagDecoder: TagDecoder?): StreamInfo {
     val stream = Internals.fmtStream(format, index)
     var parameters = 0L
     try {
@@ -1040,7 +1042,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 seekPrerollMicros = prerollMicros(Internals.codecParSeekPreroll(parameters), Internals.codecParSampleRate(parameters)),
                 initialPaddingSamples = Internals.codecParInitialPadding(parameters),
             ) else null,
-            metadata = readMetadata(Internals.streamMetadata(stream)),
+            metadata = readMetadata(Internals.streamMetadata(stream), tagDecoder),
             disposition = dispositionOf(Internals.streamDisposition(stream)),
             rotationDegrees = Internals.streamRotation(stream),
             startTimeMicros = Internals.streamStartTime(stream)
@@ -1090,7 +1092,7 @@ private fun forgetOpenTagChanges(context: Long) {
 /** The tag sets one read changed, either of them null when it did not change (#135). */
 internal class TagChanges(val container: Map<String, String>?, val stream: Map<String, String>?)
 
-internal fun readMetadata(dictionary: Long): Map<String, String> {
+internal fun readMetadata(dictionary: Long, tagDecoder: TagDecoder? = null): Map<String, String> {
     if (dictionary == 0L) return emptyMap()
     val result = LinkedHashMap<String, String>()
     var previous = 0L
@@ -1100,7 +1102,8 @@ internal fun readMetadata(dictionary: Long): Map<String, String> {
             if (previous != 0L) Internals.borrowedRelease(previous, Internals.KIND_DICT_ENTRY)
             previous = next
             if (next == 0L) break
-            result[Internals.dictKey(next)] = Internals.dictValue(next)
+            val key = Internals.dictKey(next)
+            result[key] = tagDecoder?.textOf(key, Internals.dictValueBytes(next)) ?: Internals.dictValue(next)
         }
     } finally {
         if (previous != 0L) Internals.borrowedRelease(previous, Internals.KIND_DICT_ENTRY)

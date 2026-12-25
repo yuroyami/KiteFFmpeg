@@ -2842,6 +2842,10 @@ public final class io/github/yuroyami/kiteffmpeg/SubtitleImage {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class io/github/yuroyami/kiteffmpeg/TagDecoder {
+	public abstract fun decode (Ljava/lang/String;[B)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/Timecode : java/lang/Comparable {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Timecode$Companion;
 	public final fun afterMicros (J)Lio/github/yuroyami/kiteffmpeg/Timecode;
@@ -3542,13 +3546,17 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DemuxOptions {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/TagDecoder;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/TagDecoder;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun compile ()Ljava/util/List;
 	public final synthetic fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
-	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public final synthetic fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/TagDecoder;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Integer;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/String;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/TagDecoder;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/DemuxOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnalyzeDurationMicros ()Ljava/lang/Long;
 	public final fun getDecryptionKeys ()Ljava/util/List;
@@ -3560,6 +3568,7 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DemuxOptions {
 	public final fun getOptions ()Ljava/util/Map;
 	public final fun getProbeSizeBytes ()Ljava/lang/Long;
 	public final fun getProtocolWhitelist ()Ljava/util/Set;
+	public final fun getTagDecoder ()Lio/github/yuroyami/kiteffmpeg/TagDecoder;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -142,6 +142,8 @@ import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.cinterop.get
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.cstr
@@ -195,6 +197,7 @@ public actual class MediaSource internal constructor(
     private val ioState: ByteSourceState? = null,
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
+    private val tagDecoder: TagDecoder? = null,
 ) : AutoCloseable {
 
     /** The stream and programme lists as reads change them (#151). */
@@ -203,8 +206,8 @@ public actual class MediaSource internal constructor(
         openPrograms,
         readStamp = { ffkmp_fmt_layout_stamp(ctx) },
         readCount = { ffkmp_fmt_nb_streams(ctx).toInt() },
-        readEntry = { index -> readStreamEntry(ctx, index) },
-        readPrograms = { streams -> readPrograms(ctx, streams) },
+        readEntry = { index -> readStreamEntry(ctx, index, tagDecoder) },
+        readPrograms = { streams -> readPrograms(ctx, streams, tagDecoder) },
     )
 
     /** The length as reads change it (#471). Read only while the source is open. */
@@ -267,10 +270,10 @@ public actual class MediaSource internal constructor(
         val changes = ffkmp_fmt_take_tag_changes(ctx, streamIndex)
         if (changes == 0) return null
         val container = if (changes and KC_TAGS_CONTAINER != 0) {
-            readMetadata(ffkmp_fmt_metadata(ctx)).also { tags = it }
+            readMetadata(ffkmp_fmt_metadata(ctx), tagDecoder).also { tags = it }
         } else null
         val stream = if (changes and KC_TAGS_STREAM != 0 && streamIndex >= 0) {
-            readMetadata(ffkmp_fmt_stream(ctx, streamIndex.toUInt())?.let { ffkmp_stream_metadata(it) })
+            readMetadata(ffkmp_fmt_stream(ctx, streamIndex.toUInt())?.let { ffkmp_stream_metadata(it) }, tagDecoder)
         } else null
         return TagChanges(container, stream)
     }
@@ -1135,7 +1138,7 @@ internal fun openMediaSource(
         ?: run { arena.clear(); throw FFmpegException(FFmpegError.Internal("open_input returned NULL")) }
     arena.clear()  // ctxVar was just used to read out the ctx; the ctx pointer is now standalone.
 
-    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = null, ioState = null, inputPath = path)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = null, ioState = null, inputPath = path, tagDecoder = options.tagDecoder)
 }
 
 /** Everything between a successfully opened ctx and a constructed MediaSource, shared by the
@@ -1146,6 +1149,7 @@ private fun assembleMediaSource(
     ioCleanup: (() -> Unit)?,
     ioState: ByteSourceState?,
     inputPath: String? = null,
+    tagDecoder: TagDecoder? = null,
 ): MediaSource {
     /** Closes the container and the caller's byte source, in that order. */
     fun unwind() {
@@ -1186,13 +1190,13 @@ private fun assembleMediaSource(
         // The streams' and the source's metadata below already hold what the probe's reads applied,
         // so only a change after the open reaches a packet (#135).
         ffkmp_fmt_take_tag_changes(ctx, -1)
-        streams = buildStreams(ctx)
+        streams = buildStreams(ctx, tagDecoder)
         formatName = ffkmp_fmt_iformat_name(ctx)?.toKString() ?: "unknown"
-        metadata = readMetadata(ffkmp_fmt_metadata(ctx))
+        metadata = readMetadata(ffkmp_fmt_metadata(ctx), tagDecoder)
         startTime = ffkmp_fmt_start_time(ctx)
-        chapters = readChapters(ctx)
+        chapters = readChapters(ctx, tagDecoder)
         matroska = MatroskaReader.read(formatName) { readExportedBytes(ctx, it) }
-        programs = readPrograms(ctx, streams)
+        programs = readPrograms(ctx, streams, tagDecoder)
     } catch (failure: Throwable) {
         unwindAndThrow(failure)
     }
@@ -1206,6 +1210,7 @@ private fun assembleMediaSource(
         ioCleanup = ioCleanup,
         ioState = ioState,
         inputPath = inputPath,
+        tagDecoder = tagDecoder,
     )
 }
 
@@ -1508,11 +1513,11 @@ internal fun openMediaSourceIo(
         }
         throw failure
     }
-    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = cleanup, ioState = state)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = cleanup, ioState = state, tagDecoder = options.tagDecoder)
 }
 
 /** The chapter table, bounds already in microseconds from the C side. */
-private fun readChapters(ctx: CPointer<kc_fmt_ctx>): List<Chapter> {
+private fun readChapters(ctx: CPointer<kc_fmt_ctx>, tagDecoder: TagDecoder?): List<Chapter> {
     val count = ffkmp_fmt_chapter_count(ctx)
     if (count <= 0) return emptyList()
     return memScoped {
@@ -1522,7 +1527,7 @@ private fun readChapters(ctx: CPointer<kc_fmt_ctx>): List<Chapter> {
         buildList {
             for (index in 0 until count) {
                 if (ffkmp_fmt_chapter_get(ctx, index, id.ptr, start.ptr, end.ptr) < 0) continue
-                val metadata = readMetadata(ffkmp_fmt_chapter_metadata(ctx, index))
+                val metadata = readMetadata(ffkmp_fmt_chapter_metadata(ctx, index), tagDecoder)
                 add(Chapter(id.value, start.value, end.value, metadata))
             }
         }
@@ -1530,7 +1535,7 @@ private fun readChapters(ctx: CPointer<kc_fmt_ctx>): List<Chapter> {
 }
 
 /** The programme table (#148), against the [streams] this source lists. */
-private fun readPrograms(ctx: CPointer<kc_fmt_ctx>, streams: List<StreamInfo>): List<Program> {
+private fun readPrograms(ctx: CPointer<kc_fmt_ctx>, streams: List<StreamInfo>, tagDecoder: TagDecoder?): List<Program> {
     val count = ffkmp_fmt_program_count(ctx)
     if (count <= 0) return emptyList()
     val known = streams.mapTo(HashSet()) { it.index }
@@ -1542,17 +1547,17 @@ private fun readPrograms(ctx: CPointer<kc_fmt_ctx>, streams: List<StreamInfo>): 
             for (index in 0 until count) {
                 if (ffkmp_fmt_program_get(ctx, index, id.ptr, number.ptr, streamCount.ptr) < 0) continue
                 val indexes = (0 until streamCount.value).map { ffkmp_fmt_program_stream(ctx, index, it) }.filter { it >= 0 }
-                add(programOf(id.value, number.value, indexes, readMetadata(ffkmp_fmt_program_metadata(ctx, index)), known))
+                add(programOf(id.value, number.value, indexes, readMetadata(ffkmp_fmt_program_metadata(ctx, index), tagDecoder), known))
             }
         }
     }
 }
 
-private fun buildStreams(ctx: CPointer<kc_fmt_ctx>): List<StreamInfo> =
-    List(ffkmp_fmt_nb_streams(ctx).toInt()) { index -> readStreamEntry(ctx, index) }
+private fun buildStreams(ctx: CPointer<kc_fmt_ctx>, tagDecoder: TagDecoder?): List<StreamInfo> =
+    List(ffkmp_fmt_nb_streams(ctx).toInt()) { index -> readStreamEntry(ctx, index, tagDecoder) }
 
 /** The entry of the stream at [i], as the open reads it and as a read reads a stream it added (#151). */
-private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
+private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int, tagDecoder: TagDecoder?): StreamInfo {
     val s = ffkmp_fmt_stream(ctx, i.toUInt())
         ?: throw FFmpegException(FFmpegError.Internal("FFmpeg lost stream index $i from this MediaSource"))
     val par = ffkmp_stream_codecpar(s)
@@ -1618,7 +1623,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             seekPrerollMicros = prerollMicros(ffkmp_codecpar_seek_preroll(par), ffkmp_codecpar_sample_rate(par)),
             initialPaddingSamples = ffkmp_codecpar_initial_padding(par),
         ) else null,
-        metadata = readMetadata(ffkmp_stream_metadata(s)),
+        metadata = readMetadata(ffkmp_stream_metadata(s), tagDecoder),
         disposition = dispositionOf(ffkmp_stream_disposition(s)),
         rotationDegrees = ffkmp_stream_rotation_degrees(s),
         startTimeMicros = ffkmp_stream_start_time(s)
@@ -1692,14 +1697,21 @@ private inline fun readRational(block: (CPointer<IntVar>, CPointer<IntVar>) -> U
 /** The tag sets one read changed, either of them null when it did not change (#135). */
 internal class TagChanges(val container: Map<String, String>?, val stream: Map<String, String>?)
 
-internal fun readMetadata(dict: CPointer<kc_dict>?): Map<String, String> {
+/** The bytes of a C string, without the 0 at its end. */
+private fun CPointer<ByteVar>.bytesToZero(): ByteArray {
+    var size = 0
+    while (this[size] != 0.toByte()) size++
+    return readBytes(size)
+}
+
+internal fun readMetadata(dict: CPointer<kc_dict>?, tagDecoder: TagDecoder? = null): Map<String, String> {
     if (dict == null) return emptyMap()
     val out = LinkedHashMap<String, String>()
     var entry = ffkmp_dict_get(dict, null)
     while (entry != null) {
         val k = ffkmp_dict_entry_key(entry)?.toKString()
-        val v = ffkmp_dict_entry_value(entry)?.toKString()
-        if (k != null) out[k] = v ?: ""
+        val v = ffkmp_dict_entry_value(entry)
+        if (k != null) out[k] = if (tagDecoder != null && v != null) tagDecoder.textOf(k, v.bytesToZero()) else v?.toKString().orEmpty()
         entry = ffkmp_dict_get(dict, entry)
     }
     return out

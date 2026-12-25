@@ -464,6 +464,17 @@ val title = source.metadata["title"]
 val artist = source.metadata["artist"]
 ```
 
+Old songs and films hold their tags in the code page of the computer that wrote them, and the file does not say which.
+FFmpeg takes them for UTF-8, so a letter that does not fit becomes `\uFFFD`. A `TagDecoder` gets the bytes of such a value and
+answers the text, with a table or a guess of your own:
+
+```kotlin
+val options = DemuxOptions(tagDecoder = { key, bytes -> windows1251(bytes) })
+val source = MediaSource.open("old-song.mp3", options)
+```
+
+It is called for values that are not valid UTF-8, and for no others. A decoder that throws fails the open with its own error.
+
 ### The timecode of a recording
 
 Cameras and editors name each picture with a timecode, such as `01:02:03:12`. `startTimecode` of the source is the
@@ -1070,8 +1081,8 @@ fun messages(frame: Frame): List<String> =
     frame.allSideData(FrameSideDataType.SeiUserData).map { it.decodeToString(startIndex = 16) }
 ```
 
-`FrameSideDataType` names the common kinds, and takes the number of any other `AV_FRAME_DATA_*`. The bytes of
-`FilmGrain`, `MotionVectors` and most kinds without a name are a C structure of FFmpeg, which a later FFmpeg can lay
+`FrameSideDataType` names the common kinds, such as `SeiUserData`, `Smpte12mTimecode` and `IccProfile`, and takes the number
+of any other `AV_FRAME_DATA_*`. The bytes of `FilmGrain`, `MotionVectors` and most kinds without a name are a C structure of FFmpeg, which a later FFmpeg can lay
 out in another way. `MotionVectors` come only from a decoder with the option `flags2` set to `+export_mvs`.
 
 ### Going on at a place in the file

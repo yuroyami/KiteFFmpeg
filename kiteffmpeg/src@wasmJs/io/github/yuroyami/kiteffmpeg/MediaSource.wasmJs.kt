@@ -112,6 +112,7 @@ public actual class MediaSource internal constructor(
     private val input: WebInput,
     private val unused: List<String>,
     metadata: Map<String, String>,
+    private val tagDecoder: TagDecoder? = null,
 ) : AutoCloseable {
 
     /** The codec module that holds this source, also after the page loaded another one. */
@@ -144,6 +145,13 @@ public actual class MediaSource internal constructor(
      */
     internal fun beginDemuxOperation() = input.clearFailures()
 
+    /** Marks this source as closed for an open that failed, which frees the context itself. */
+    internal fun abandon() {
+        closed = true
+        lifetime.closed()
+        owner?.let { countOpen(it, -1) }
+    }
+
     /** A closed source throws IllegalStateException, with the message the other backends use. */
     private fun alive(): Int {
         check(!closed) { "MediaSource is closed" }
@@ -156,14 +164,14 @@ public actual class MediaSource internal constructor(
      */
     internal val table: StreamTable by lazy {
         val m = module()
-        val open = readStreams(m, alive())
+        val open = readStreams(m, alive(), tagDecoder)
         StreamTable(
             open,
-            readPrograms(m, context, open),
+            readPrograms(m, context, open, tagDecoder),
             readStamp = { ffkmp_fmt_layout_stamp(module(), context) },
             readCount = { ffkmp_fmt_nb_streams(module(), context) },
-            readEntry = { index -> readStreamEntry(module(), context, index) },
-            readPrograms = { streams -> readPrograms(module(), context, streams) },
+            readEntry = { index -> readStreamEntry(module(), context, index, tagDecoder) },
+            readPrograms = { streams -> readPrograms(module(), context, streams, tagDecoder) },
         )
     }
 
@@ -190,11 +198,11 @@ public actual class MediaSource internal constructor(
         val changes = ffkmp_fmt_take_tag_changes(m, context, streamIndex)
         if (changes == 0) return null
         val container = if (changes and TAGS_CONTAINER != 0) {
-            readMetadata(m, ffkmp_fmt_metadata(m, context)).also { tags = it }
+            readMetadata(m, ffkmp_fmt_metadata(m, context), tagDecoder).also { tags = it }
         } else null
         val stream = if (changes and TAGS_STREAM != 0 && streamIndex >= 0) {
             val native = ffkmp_fmt_stream(m, context, streamIndex)
-            if (native == 0) null else readMetadata(m, ffkmp_stream_metadata(m, native))
+            if (native == 0) null else readMetadata(m, ffkmp_stream_metadata(m, native), tagDecoder)
         } else null
         return TagChanges(container, stream)
     }
@@ -218,7 +226,7 @@ public actual class MediaSource internal constructor(
                                 id = readInt64(m, slots),
                                 startMicros = readInt64(m, slots + 8),
                                 endMicros = readInt64(m, slots + 16),
-                                metadata = readMetadata(m, ffkmp_fmt_chapter_metadata(m, context, index)),
+                                metadata = readMetadata(m, ffkmp_fmt_chapter_metadata(m, context, index), tagDecoder),
                             ),
                         )
                     }
@@ -896,18 +904,32 @@ internal inline fun openWebSource(
         // The streams' and the source's metadata already hold what the probe's reads
         // applied, so only a change after the open reaches a packet (#135).
         ffkmp_fmt_take_tag_changes(m, ctx, -1)
-        readMetadata(m, ffkmp_fmt_metadata(m, ctx))
+        readMetadata(m, ffkmp_fmt_metadata(m, ctx), options.tagDecoder)
     } catch (failure: Throwable) {
         closeInput(slot)
         wasmFree(m, slot)
         releaseIo()
         throw failure
     }
-    return MediaSource(slot, ctx, input, leftover, tags)
+    val source = MediaSource(slot, ctx, input, leftover, tags, options.tagDecoder)
+    if (options.tagDecoder != null) {
+        try {
+            // Read at the first ask otherwise, where a tag decoder that throws would fail that ask and not the open.
+            source.streams
+            source.chapters
+        } catch (failure: Throwable) {
+            source.abandon()
+            closeInput(slot)
+            wasmFree(m, slot)
+            releaseIo()
+            throw failure
+        }
+    }
+    return source
 }
 
 /** The programme table (#148), against the [streams] this source lists. */
-private fun readPrograms(m: kotlin.js.JsAny, context: Int, streams: List<StreamInfo>): List<Program> {
+private fun readPrograms(m: kotlin.js.JsAny, context: Int, streams: List<StreamInfo>, tagDecoder: TagDecoder?): List<Program> {
     val count = ffkmp_fmt_program_count(m, context)
     if (count <= 0) return emptyList()
     val known = streams.mapTo(HashSet()) { it.index }
@@ -925,7 +947,7 @@ private fun readPrograms(m: kotlin.js.JsAny, context: Int, streams: List<StreamI
                         id = readInt32(m, slots),
                         number = readInt32(m, slots + 4),
                         streamIndices = indexes,
-                        metadata = readMetadata(m, ffkmp_fmt_program_metadata(m, context, index)),
+                        metadata = readMetadata(m, ffkmp_fmt_program_metadata(m, context, index), tagDecoder),
                         known = known,
                     ),
                 )
@@ -936,11 +958,11 @@ private fun readPrograms(m: kotlin.js.JsAny, context: Int, streams: List<StreamI
     }
 }
 
-private fun readStreams(m: kotlin.js.JsAny, context: Int): List<StreamInfo> =
-    List(ffkmp_fmt_nb_streams(m, context)) { index -> readStreamEntry(m, context, index) }
+private fun readStreams(m: kotlin.js.JsAny, context: Int, tagDecoder: TagDecoder?): List<StreamInfo> =
+    List(ffkmp_fmt_nb_streams(m, context)) { index -> readStreamEntry(m, context, index, tagDecoder) }
 
 /** The entry of the stream at [i], as the open reads it and as a read reads a stream it added (#151). */
-private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInfo {
+private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int, tagDecoder: TagDecoder?): StreamInfo {
     val native = ffkmp_fmt_stream(m, context, i)
     if (native == 0) {
         throw FFmpegException(FFmpegError.Internal("FFmpeg lost stream index $i from this MediaSource"))
@@ -1013,7 +1035,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
         containerId = ffkmp_stream_id(m, native).takeIf { it != 0 },
         declaredFrameCount = ffkmp_stream_nb_frames(m, native).takeIf { it > 0L },
         disposition = dispositionOf(ffkmp_stream_disposition(m, native)),
-        metadata = readMetadata(m, ffkmp_stream_metadata(m, native)),
+        metadata = readMetadata(m, ffkmp_stream_metadata(m, native), tagDecoder),
         startTimeMicros = ffkmp_stream_start_time(m, native)
             .takeIf { it != Long.MIN_VALUE }
             ?.let { ffkmp_rescale_q(m, it, timeBase.num, timeBase.den, 1, 1_000_000) }
@@ -1190,7 +1212,7 @@ private const val TAGS_STREAM = 2
  * reads and never frees. Contrast [drainUnusedKeys] below, which owns the dictionary it walks.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-internal fun readMetadata(m: kotlin.js.JsAny, dict: Int): Map<String, String> {
+internal fun readMetadata(m: kotlin.js.JsAny, dict: Int, tagDecoder: TagDecoder? = null): Map<String, String> {
     if (dict == 0) return emptyMap()
     val out = LinkedHashMap<String, String>()
     var entry = 0
@@ -1198,7 +1220,8 @@ internal fun readMetadata(m: kotlin.js.JsAny, dict: Int): Map<String, String> {
         entry = ffkmp_dict_get(m, dict, entry)
         if (entry == 0) break
         val key = utf8OrNull(m, ffkmp_dict_entry_key(m, entry)) ?: continue
-        out[key] = utf8OrNull(m, ffkmp_dict_entry_value(m, entry)).orEmpty()
+        val value = ffkmp_dict_entry_value(m, entry)
+        out[key] = if (tagDecoder != null && value != 0) tagDecoder.textOf(key, readBytes(m, value, cStringSize(m, value))) else utf8OrNull(m, value).orEmpty()
     }
     return out
 }

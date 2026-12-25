@@ -2,6 +2,9 @@ package io.github.yuroyami.kiteffmpeg.dsl
 
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
+import io.github.yuroyami.kiteffmpeg.TagDecoder
+import io.github.yuroyami.kiteffmpeg.tagDecoder
+import io.github.yuroyami.kiteffmpeg.withTagDecoder
 
 /**
  * Typed demuxer options for every call that opens an input: `MediaSource.open` and `probe`,
@@ -64,7 +67,27 @@ public class DemuxOptions(
      * `cbcs` decrypt. A wrong key gives damaged pictures and sound and no error, because the file does not say what is right.
      */
     public val decryptionKeys: List<EncryptionKey> = emptyList(),
+    /**
+     * Reads the tags that are not UTF-8, of the file, its streams, chapters and programs, also when they change during
+     * reading. Null puts U+FFFD where a byte does not fit. It has no option pair, so [compile] does not hold it.
+     */
+    public val tagDecoder: TagDecoder? = null,
 ) {
+    /** The constructor before [tagDecoder], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with tagDecoder.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        probeSizeBytes: Long? = null,
+        analyzeDurationMicros: Long? = null,
+        fpsProbeFrames: Int? = null,
+        flags: Set<DemuxFlag> = emptySet(),
+        formatWhitelist: Set<String> = emptySet(),
+        protocolWhitelist: Set<String> = emptySet(),
+        ioTimeoutMicros: Long? = null,
+        options: Map<String, String> = emptyMap(),
+        format: String? = null,
+        decryptionKeys: List<EncryptionKey> = emptyList(),
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, null)
+
     /** The constructor before [decryptionKeys], kept so that compiled callers still link. */
     @Deprecated("Use the constructor with decryptionKeys.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -77,13 +100,16 @@ public class DemuxOptions(
         ioTimeoutMicros: Long? = null,
         options: Map<String, String> = emptyMap(),
         format: String? = null,
-    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, emptyList())
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, emptyList(), null)
 
     /**
      * The exact option pairs, in a stable order: typed knobs first, the raw pairs after. Here
      * [ioTimeoutMicros] is always `rw_timeout`; an open by address routes it by scheme instead.
      */
     public fun compile(): List<Pair<String, String>> = compileWithTimeout { timeout -> add("rw_timeout" to timeout) }
+
+    /** The pairs for an open of bytes, with what no pair can hold. */
+    internal fun openOptions(): Map<String, String> = compile().toMap().withTagDecoder(tagDecoder)
 
     /**
      * The address and option pairs an open of [address] uses, with [ioTimeoutMicros] under the
@@ -101,6 +127,12 @@ public class DemuxOptions(
         }
         val key = if (scheme == "rtsp" || scheme == "udp") "timeout" else "rw_timeout"
         return address to compileWithTimeout { add(key to timeout) }
+    }
+
+    /** The address and the pairs for an open of [address], with what no pair can hold. */
+    internal fun openOptionsFor(address: String): Pair<String, Map<String, String>> {
+        val (routed, pairs) = compileFor(address)
+        return routed to pairs.toMap().withTagDecoder(tagDecoder)
     }
 
     private fun compileWithTimeout(
@@ -141,7 +173,8 @@ public class DemuxOptions(
             ioTimeoutMicros == other.ioTimeoutMicros &&
             options == other.options &&
             format == other.format &&
-            decryptionKeys == other.decryptionKeys
+            decryptionKeys == other.decryptionKeys &&
+            tagDecoder == other.tagDecoder
     }
 
     override fun hashCode(): Int {
@@ -155,11 +188,12 @@ public class DemuxOptions(
         result = 31 * result + options.hashCode()
         result = 31 * result + format.hashCode()
         result = 31 * result + decryptionKeys.hashCode()
+        result = 31 * result + tagDecoder.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format, decryptionKeys=$decryptionKeys)"
+        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format, decryptionKeys=$decryptionKeys, tagDecoder=$tagDecoder)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -173,7 +207,23 @@ public class DemuxOptions(
         options: Map<String, String> = this.options,
         format: String? = this.format,
         decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys)
+        tagDecoder: TagDecoder? = this.tagDecoder,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
+
+    /** The [copy] before [tagDecoder], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with tagDecoder.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        probeSizeBytes: Long? = this.probeSizeBytes,
+        analyzeDurationMicros: Long? = this.analyzeDurationMicros,
+        fpsProbeFrames: Int? = this.fpsProbeFrames,
+        flags: Set<DemuxFlag> = this.flags,
+        formatWhitelist: Set<String> = this.formatWhitelist,
+        protocolWhitelist: Set<String> = this.protocolWhitelist,
+        ioTimeoutMicros: Long? = this.ioTimeoutMicros,
+        options: Map<String, String> = this.options,
+        format: String? = this.format,
+        decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
 
     /** The [copy] before [decryptionKeys], kept so that compiled callers still link. */
     @Deprecated("Use the copy with decryptionKeys.", level = DeprecationLevel.HIDDEN)
@@ -187,7 +237,7 @@ public class DemuxOptions(
         ioTimeoutMicros: Long? = this.ioTimeoutMicros,
         options: Map<String, String> = this.options,
         format: String? = this.format,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys)
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
 }
 
 /** The lower-case scheme of [address], or `file` when it has none, as FFmpeg reads a protocol name. */
@@ -263,4 +313,4 @@ private val FLAG_TOKEN = Regex("([+-]?)([^+-]+)")
  * then, and [DemuxOptions.protocolWhitelist] widens the list on purpose.
  */
 internal fun byteSourceOpenOptions(options: Map<String, String>, nestedOpener: Any?): Map<String, String> =
-    if (nestedOpener != null || "protocol_whitelist" in options) options else options + ("protocol_whitelist" to "data")
+    if (nestedOpener != null || "protocol_whitelist" in options) options else (options + ("protocol_whitelist" to "data")).withTagDecoder(options.tagDecoder)

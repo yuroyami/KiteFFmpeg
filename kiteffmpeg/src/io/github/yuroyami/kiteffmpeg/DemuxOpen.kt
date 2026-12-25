@@ -14,8 +14,8 @@ public fun MediaSource.Companion.open(
 ): MediaSource {
     // The read timeout goes under the name the address's protocol reads, which for rtp is the
     // address itself (#241).
-    val (address, compiled) = options.compileFor(path)
-    return open(address, compiled.toMap(), interrupt)
+    val (address, compiled) = options.openOptionsFor(path)
+    return open(address, compiled, interrupt)
 }
 
 /** [MediaSource.open] over caller-supplied bytes, with typed [DemuxOptions]. */
@@ -24,7 +24,7 @@ public fun MediaSource.Companion.open(
     io: MediaByteSource,
     options: DemuxOptions,
     interrupt: OpenInterrupt? = null,
-): MediaSource = open(io, options.compile().toMap(), interrupt)
+): MediaSource = open(io, options.openOptions(), interrupt)
 
 /** [MediaSource.Companion.probe] with typed [DemuxOptions], as the typed [open] takes them. */
 @Throws(FFmpegException::class)
@@ -33,8 +33,8 @@ public fun MediaSource.Companion.probe(
     options: DemuxOptions,
     interrupt: OpenInterrupt? = null,
 ): MediaProbe {
-    val (address, compiled) = options.compileFor(path)
-    return probe(address, compiled.toMap(), interrupt)
+    val (address, compiled) = options.openOptionsFor(path)
+    return probe(address, compiled, interrupt)
 }
 
 /** [MediaSource.Companion.probe] over caller-supplied bytes, with typed [DemuxOptions]. */
@@ -43,4 +43,4 @@ public fun MediaSource.Companion.probe(
     io: MediaByteSource,
     options: DemuxOptions,
     interrupt: OpenInterrupt? = null,
-): MediaProbe = probe(io, options.compile().toMap(), interrupt)
+): MediaProbe = probe(io, options.openOptions(), interrupt)

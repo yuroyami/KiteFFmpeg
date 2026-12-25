@@ -47,7 +47,7 @@ class ValueTypeTest {
         val text = DemuxOptions(probeSizeBytes = 5).toString()
         assertEquals(
             "DemuxOptions(probeSizeBytes=5, analyzeDurationMicros=null, fpsProbeFrames=null, flags=[], " +
-                "formatWhitelist=[], protocolWhitelist=[], ioTimeoutMicros=null, options={}, format=null, decryptionKeys=[])",
+                "formatWhitelist=[], protocolWhitelist=[], ioTimeoutMicros=null, options={}, format=null, decryptionKeys=[], tagDecoder=null)",
             text,
         )
     }
@@ -66,6 +66,7 @@ class ValueTypeTest {
             base.copy(options = mapOf("a" to "b")),
             base.copy(format = "mp4"),
             base.copy(decryptionKeys = listOf(EncryptionKey(ByteArray(16)))),
+            base.copy(tagDecoder = { _, _ -> "" }),
         )
         for (value in changed) {
             assertNotEquals(base, value, "$value")

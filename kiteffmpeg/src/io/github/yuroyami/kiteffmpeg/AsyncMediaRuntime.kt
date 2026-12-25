@@ -63,7 +63,7 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
         url: String? = null,
         mimeType: String? = null,
         nestedOpener: AsyncMediaByteOpener? = null,
-    ): AsyncMediaSource = open(io, options.compile().toMap(), interrupt, url, mimeType, nestedOpener)
+    ): AsyncMediaSource = open(io, options.openOptions(), interrupt, url, mimeType, nestedOpener)
 
     /**
      * Opens media from [io], reads what it says about itself, and closes it again: the suspending
@@ -89,7 +89,7 @@ public class AsyncMediaRuntime internal constructor(internal val lane: AsyncLane
         url: String? = null,
         mimeType: String? = null,
         nestedOpener: AsyncMediaByteOpener? = null,
-    ): MediaProbe = probe(io, options.compile().toMap(), interrupt, url, mimeType, nestedOpener)
+    ): MediaProbe = probe(io, options.openOptions(), interrupt, url, mimeType, nestedOpener)
 
     /**
      * Stops every source, waits for the work in the lane, then closes every handle and source.

@@ -529,6 +529,11 @@ private suspend fun awaitModule(url: String, promise: Promise<JsAny>): JsAny =
 @JsFun("""(m) => ["ccall","UTF8ToString","stringToUTF8","lengthBytesUTF8","addFunction","removeFunction","HEAP32","HEAPU8","_malloc","_free"].filter(k => m[k] === undefined).join(", ")""")
 private external fun missingRuntimeMethods(module: JsAny): String
 
+/** How many bytes the C string at [pointer] has before its NUL. */
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("(m, p) => m.HEAPU8.indexOf(0, p) - p")
+internal external fun cStringSize(module: JsAny, pointer: Int): Int
+
 /** Decodes a NUL-terminated C string from the codec module's memory. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun("(m, p) => p === 0 ? null : m.UTF8ToString(p)")

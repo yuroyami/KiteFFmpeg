@@ -713,6 +713,13 @@ JNIEXPORT jstring JNICALL kj_dict_key(JNIEnv *env,jclass cls,jlong token)
 {kc_dict_entry*e=(kc_dict_entry*)kj_handle_get(env,token,KJ_KIND_DICT_ENTRY);(void)cls;return e?kj_string_new(env,ffkmp_dict_entry_key(e)):NULL;}
 JNIEXPORT jstring JNICALL kj_dict_value(JNIEnv *env,jclass cls,jlong token)
 {kc_dict_entry*e=(kc_dict_entry*)kj_handle_get(env,token,KJ_KIND_DICT_ENTRY);(void)cls;return e?kj_string_new(env,ffkmp_dict_entry_value(e)):NULL;}
+JNIEXPORT jbyteArray JNICALL kj_dict_value_bytes(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_dict_entry *e = (kc_dict_entry *)kj_handle_get(env, token, KJ_KIND_DICT_ENTRY);
+    const char *value = e ? ffkmp_dict_entry_value(e) : NULL;
+    (void)cls;
+    return value ? kj_bytes_new(env, value, (int32_t)strlen(value)) : NULL;
+}
 
 JNIEXPORT jint JNICALL kj_codecpar_type(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_codec_type(p):-1;}

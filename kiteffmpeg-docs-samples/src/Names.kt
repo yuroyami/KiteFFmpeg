@@ -137,3 +137,5 @@ val pictureKey = ByteArray(16)
 val pictureKeyId = ByteArray(16)
 val soundKey = ByteArray(16)
 val soundKeyId = ByteArray(16)
+
+fun windows1251(bytes: ByteArray): String = String(bytes, charset("windows-1251"))

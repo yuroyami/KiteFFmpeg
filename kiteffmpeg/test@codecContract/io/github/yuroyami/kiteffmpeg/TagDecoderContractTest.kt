@@ -1,0 +1,37 @@
+package io.github.yuroyami.kiteffmpeg
+
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The tag decoder contract on the JVM, Android and native backends. */
+class TagDecoderContractTest : TagDecoderContract() {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also { paths += it }
+
+    @AfterTest
+    fun cleanup() = paths.forEach(::deleteContractPath)
+
+    /** The title of the file, of a stream and of a chapter, through every way to open a file. */
+    @Test
+    fun everyKindOfTagIsRead() {
+        val chapters = path("txt").also { writeContractBytes(it, ";FFMETADATA1\ntitle=FFFF\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=900\ntitle=CCCC\n".encodeToByteArray()) }
+        val input = path("mkv")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=1", "-i", chapters, "-map", "0", "-map_metadata", "1", "-c:a", "flac", "-metadata:s:a:0", "title=SSSS"), input)
+        val bytes = readContractBytes(input)
+        for (at in 0..bytes.size - 4) {
+            if (bytes[at] in byteArrayOf(0x43, 0x46, 0x53) && (1..3).all { bytes[at + it] == bytes[at] }) bytes.fill((bytes[at] + 0x80).toByte(), at, at + 4)
+        }
+        writeContractBytes(input, bytes)
+        val options = DemuxOptions(tagDecoder = { _, raw -> raw.joinToString("") { (it - 0x80).toByte().toInt().toChar().toString() } })
+        MediaSource.open(input, options).use { source ->
+            assertEquals(listOf("FFFF", "SSSS", "CCCC"), listOf(source.metadata["title"], source.streams[0].metadata["title"], source.chapters[0].title))
+        }
+        val output = path("mkv")
+        runBlocking { Remuxer.remux(MediaInput.path(input, options), MediaOutput.path(output)) }
+        MediaSource.open(output).use { assertEquals(listOf("FFFF", "CCCC"), listOf(it.metadata["title"], it.chapters[0].title)) }
+    }
+}

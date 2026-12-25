@@ -35,8 +35,8 @@ public class MediaInput private constructor(
 
         /** The file or the URL at [address], with typed [options]. */
         public fun path(address: String, options: DemuxOptions): MediaInput {
-            val (routed, compiled) = options.compileFor(address)
-            return path(routed, compiled.toMap())
+            val (routed, compiled) = options.openOptionsFor(address)
+            return path(routed, compiled)
         }
 
         /**
@@ -64,7 +64,7 @@ public class MediaInput private constructor(
             mimeType: String? = null,
             nestedOpener: MediaByteOpener? = null,
             open: () -> MediaByteSource,
-        ): MediaInput = bytes(url, mimeType, options.compile().toMap(), nestedOpener, open)
+        ): MediaInput = bytes(url, mimeType, options.openOptions(), nestedOpener, open)
     }
 }
 
