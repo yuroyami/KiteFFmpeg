@@ -177,12 +177,12 @@ class EncryptedMp4ContractTest {
             second("mpeg2video", "mov", *yuv420), second("mjpeg", "mov", "-pix_fmt", "yuvj420p"), second("prores", "mov", "-pix_fmt", "yuv422p10le"),
             second("dnxhd", "mov", "-pix_fmt", "yuv422p", "-b:v", "120M"), second("ffv1", "mov", *yuv420),
             second("libmp3lame", "mov"), second("mp2", "mov"), second("libopus", "mp4"), second("flac", "mp4"), second("alac", "mov"),
-            second("libvorbis", "mp4"), second("dca", "mp4", "-ac", "2"), second("pcm_mulaw", "mov", "-ar", "8000"), second("pcm_alaw", "mov", "-ar", "8000"),
+            second("vorbis", "ogg", "-ac", "2"), second("dca", "mp4", "-ac", "2"), second("pcm_mulaw", "mov", "-ar", "8000"), second("pcm_alaw", "mov", "-ar", "8000"),
         )
         for (clear in files) {
             val codec = MediaSource.open(clear).use { it.streams[0].codec.name }
             val expected = packets(clear, DemuxOptions()).values.single()
-            val output = path(if (clear.endsWith("webm")) "mp4" else clear.substringAfterLast('.'))
+            val output = path(clear.substringAfterLast('.').takeIf { it == "mov" } ?: "mp4")
             runBlocking { Remuxer.remux(MediaInput.path(clear), MediaOutput.path(output, encrypted)) }
             assertEquals(expected, packets(output, DemuxOptions(decryptionKeys = listOf(key))).values.single(), codec)
             val closed = packets(output, DemuxOptions()).values.single()

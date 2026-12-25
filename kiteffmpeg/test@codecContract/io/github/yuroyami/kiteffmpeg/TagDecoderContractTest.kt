@@ -20,7 +20,9 @@ class TagDecoderContractTest : TagDecoderContract() {
     @Test
     fun aCopiedStreamHasTheTagsOfNow() {
         fun song(title: String) = path("ogg").also {
-            MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=1", "-c:a", "libopus", "-metadata:s:a:0", "title=$title"), it)
+            // In a file, because the command line of Windows gives other letters.
+            val tags = path("txt").also { file -> writeContractBytes(file, ";FFMETADATA1\ntitle=$title\n".encodeToByteArray()) }
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=1", "-i", tags, "-map", "0", "-c:a", "libopus", "-map_metadata:s:a:0", "1:g"), it)
         }
         val chain = path("ogg")
         writeContractBytes(chain, readContractBytes(song("\u00C4nne")) + readContractBytes(song("\u00DCbung")))
