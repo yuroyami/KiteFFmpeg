@@ -55,19 +55,25 @@ public final class io/github/yuroyami/kiteffmpeg/java/JoinTask : io/github/yuroy
 
 public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion;
+	public static final fun codecOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public static final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
 	public static final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public static final fun pixelFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public static final fun readTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ReadTagsTask;
 	public static final fun remux (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public static final fun sampleFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public static final fun thumbnail (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
 	public static final fun transcode (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion {
+	public final fun codecOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
 	public final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun pixelFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public final fun readTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ReadTagsTask;
 	public final fun remux (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public final fun sampleFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
 	public final fun thumbnail (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
 	public final fun transcode (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
 }

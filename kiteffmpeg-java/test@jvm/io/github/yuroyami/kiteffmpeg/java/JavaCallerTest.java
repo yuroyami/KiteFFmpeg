@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.java;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,8 @@ import io.github.yuroyami.kiteffmpeg.StreamInfo;
 import io.github.yuroyami.kiteffmpeg.TagWrite;
 import java.io.File;
 import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -161,6 +164,93 @@ class JavaCallerTest {
         assertThrows(CancellationException.class, future::join);
         for (int tries = 0; tries < 300 && new File(output).exists(); tries++) Thread.sleep(50);
         assertFalse(new File(output).exists());
+    }
+
+    /** An export that starts again with other settings writes to the file of the one that it cancelled. */
+    @Test
+    void aNewTaskKeepsItsFileAfterACancel() throws Exception {
+        String output = path("again.mkv");
+        String film = film("film.mp4", "640x480", 20);
+        String small = film("small.mp4", "160x120", 1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        CompletableFuture<Void> first = KiteMedia.transcode(film, output).video(VideoCodec.MPEG4).onProgress(progress -> {
+            started.countDown();
+            try {
+                goOn.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupt) {
+                Thread.currentThread().interrupt();
+            }
+        }).start();
+        assertTrue(started.await(30, TimeUnit.SECONDS));
+        first.cancel(true);
+        CompletableFuture<Void> second = KiteMedia.remux(small, output).start();
+        Thread.sleep(300);
+        assertFalse(second.isDone());
+        goOn.countDown();
+        second.get(30, TimeUnit.SECONDS);
+        Thread.sleep(300);
+        assertEquals(1.0, seconds(output), 0.1);
+    }
+
+    @Test
+    void aTimeLimitStopsTheWork() throws Exception {
+        String output = path("late.mkv");
+        String film = film("film.mp4", "640x480", 20);
+        CountDownLatch started = new CountDownLatch(1);
+        CompletableFuture<Void> future = KiteMedia.transcode(film, output).video(VideoCodec.MPEG4).onProgress(progress -> {
+            started.countDown();
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException interrupt) {
+                Thread.currentThread().interrupt();
+            }
+        }).start();
+        assertTrue(started.await(30, TimeUnit.SECONDS));
+        future.orTimeout(1, TimeUnit.MILLISECONDS);
+        assertThrows(CompletionException.class, future::join);
+        for (int tries = 0; tries < 300 && new File(output).exists(); tries++) Thread.sleep(50);
+        assertFalse(new File(output).exists());
+    }
+
+    /** A server that takes the call and says nothing. */
+    @Test
+    void anInterruptEndsAThumbnailThatWaits() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Throwable[] thrown = new Throwable[1];
+            Thread worker = new Thread(() -> {
+                try {
+                    KiteMedia.thumbnail("tcp://127.0.0.1:" + server.getLocalPort()).run();
+                } catch (Throwable failure) {
+                    thrown[0] = failure;
+                }
+            });
+            worker.start();
+            try (Socket silent = server.accept()) {
+                Thread.sleep(200);
+                worker.interrupt();
+                worker.join(10_000);
+                assertFalse(worker.isAlive());
+            }
+            assertInstanceOf(CancellationException.class, thrown[0]);
+        }
+    }
+
+    @Test
+    void aListenerMovesToTheTaskWithASize() throws Exception {
+        List<MediaProgress> reports = new ArrayList<>();
+        KiteMedia.transcode(film("film.mp4", "160x120", 2), path("fitted.mp4")).video(VideoCodec.MPEG4).onProgress(reports::add).toSize(200_000).run();
+        assertFalse(reports.isEmpty());
+    }
+
+    @Test
+    void namesTheFormatsOfAStream() throws Exception {
+        String film = film("film.mp4", "160x120", 1);
+        assertEquals("mpeg4", KiteMedia.codecOf(video(film)));
+        assertEquals("yuv420p", KiteMedia.pixelFormatOf(video(film)));
+        assertNull(KiteMedia.sampleFormatOf(video(film)));
+        FFmpegException failure = assertThrows(FFmpegException.class, () -> KiteMedia.thumbnail(film).saveTo(path("nothing/x.jpg")).run());
+        assertInstanceOf(FFmpegError.Io.class, failure.getError());
     }
 
     @Test

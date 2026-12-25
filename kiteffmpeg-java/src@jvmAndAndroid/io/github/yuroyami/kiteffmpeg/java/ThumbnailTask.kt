@@ -1,11 +1,21 @@
 package io.github.yuroyami.kiteffmpeg.java
 
+import io.github.yuroyami.kiteffmpeg.FFmpegError
+import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.FramePick
 import io.github.yuroyami.kiteffmpeg.ImageOptions
 import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.OpenInterrupt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 
 /** Makes a picture file of one moment of a film. [KiteMedia.thumbnail] makes one. It gives the bytes of the picture. */
@@ -42,12 +52,43 @@ public class ThumbnailTask internal constructor(private val input: String) : Med
         val file = output
         return {
             withContext(Dispatchers.IO) {
-                val bytes = MediaSource.open(input).use { source ->
-                    source.extractFrame(atMicros = at, pick = which).use { it.encodeImage(codec, how) }
+                val bytes = interruptible { interrupt ->
+                    MediaSource.open(input, emptyMap(), interrupt).use { source ->
+                        source.extractFrame(atMicros = at, pick = which).use { it.encodeImage(codec, how) }
+                    }
                 }
-                if (file != null) File(file).writeBytes(bytes)
+                if (file != null) save(File(file), bytes)
                 bytes
             }
         }
+    }
+}
+
+/** Runs [work] with a request that a cancel raises, so that a server that says nothing holds no thread. */
+private suspend fun <T> interruptible(work: suspend (OpenInterrupt) -> T): T = coroutineScope {
+    val request = OpenInterrupt()
+    val watch = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            request.interrupt()
+        }
+    }
+    try {
+        work(request)
+    } catch (failure: FFmpegException) {
+        // The interrupt is how the cancel arrives.
+        ensureActive()
+        throw failure
+    } finally {
+        watch.cancelAndJoin()
+    }
+}
+
+private fun save(file: File, bytes: ByteArray) {
+    try {
+        file.writeBytes(bytes)
+    } catch (failure: IOException) {
+        throw FFmpegException(FFmpegError.Io(0, "$file: ${failure.message}")).apply { addSuppressed(failure) }
     }
 }

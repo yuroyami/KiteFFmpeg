@@ -501,10 +501,12 @@ KiteMedia.editTags("song.mp3").set("title", "New title").remove("comment").run()
 A failure is an `FFmpegException`, and its `getError()` is one of the `FFmpegError` types, such as
 `FFmpegError.FileNotFound`. It is unchecked in Java. A future holds it as the cause of its `ExecutionException` or
 `CompletionException`. A cancel of the future, or an interrupt of the thread inside `run()`, stops the work and removes the
-output file that it did not finish. `onProgress` is called on a thread of the library.
+output file that it did not finish. The time limit of a future, `orTimeout`, does that too, and a new task for the same file
+waits until the old one has stopped. `onProgress` is called on a thread of the library.
 
 Java calls the rest of the library as far as it needs neither a `suspend` function nor a value class: `MediaSource`
-opens a file and tells its streams and its length. For anything else, write the calls in one Kotlin file and give Java a
+opens a file and tells its streams and its length, and `KiteMedia.codecOf`, `pixelFormatOf` and `sampleFormatOf` name their
+formats. For anything else, write the calls in one Kotlin file and give Java a
 function of plain types.
 
 ## Swift callers

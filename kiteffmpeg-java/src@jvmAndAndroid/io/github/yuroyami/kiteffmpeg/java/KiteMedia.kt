@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.java
 
+import io.github.yuroyami.kiteffmpeg.StreamInfo
+
 /**
  * The way into the library for Java. Each method makes a task over files or URLs, whose methods set what it does, and whose
  * [MediaTask.run] or [MediaTask.start] does it:
@@ -12,7 +14,8 @@ package io.github.yuroyami.kiteffmpeg.java
  *     .run();
  * ```
  *
- * What only reads a file, such as `MediaSource.probe`, needs no task, and Java calls it as it is.
+ * What only reads a file needs no task: `MediaSource.Companion.open` gives a `MediaSource`, which tells its streams. The names
+ * of their formats come from [codecOf], [pixelFormatOf] and [sampleFormatOf].
  */
 public class KiteMedia private constructor() {
     /** Makes the tasks. */
@@ -40,5 +43,17 @@ public class KiteMedia private constructor() {
         /** Changes the tags of [file]. */
         @JvmStatic
         public fun editTags(file: String): EditTagsTask = EditTagsTask(file)
+
+        /** What FFmpeg calls the format of [stream], such as `h264` or `aac`. */
+        @JvmStatic
+        public fun codecOf(stream: StreamInfo): String = stream.codec.name
+
+        /** What FFmpeg calls the format of the pixels of [stream], such as `yuv420p`, or null when it has no picture. */
+        @JvmStatic
+        public fun pixelFormatOf(stream: StreamInfo): String? = stream.video?.pixelFormat?.name
+
+        /** What FFmpeg calls the format of the samples of [stream], such as `fltp`, or null when it has no sound. */
+        @JvmStatic
+        public fun sampleFormatOf(stream: StreamInfo): String? = stream.audio?.sampleFormat?.name
     }
 }

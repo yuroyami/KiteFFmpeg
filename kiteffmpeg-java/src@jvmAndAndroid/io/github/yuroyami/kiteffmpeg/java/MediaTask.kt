@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteffmpeg.java
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CancellationException
@@ -23,7 +22,8 @@ public class MediaProgress internal constructor(
  * One piece of work on media files, with its settings. Every method that sets one returns the task itself, so the calls
  * can follow each other. [run] does the work on the thread of the caller, and [start] on threads of the library.
  *
- * A failure is an `FFmpegException`, whose `getError()` says what went wrong. Set everything before the first [run] or
+ * A failure is an `FFmpegException`, whose `getError()` says what went wrong. It can leave an output that is not finished,
+ * and only a cancel removes that. Set everything before the first [run] or
  * [start], and set nothing afterwards. A task over files can run again, and then writes its output anew.
  *
  * @param T what the work gives, or `Void` when it only writes a file
@@ -32,7 +32,10 @@ public class MediaProgress internal constructor(
 public abstract class MediaTask<T, S : MediaTask<T, S>> internal constructor() {
     private var listener: Consumer<MediaProgress>? = null
 
-    /** Calls [listener] while the work runs, on a thread of the library. An exception from it stops the work. */
+    /**
+     * Calls [listener] while the work runs, on a thread of the library. An exception from it stops the work. A thumbnail and
+     * a change of tags are too short to report anything.
+     */
     @Suppress("UNCHECKED_CAST")
     public fun onProgress(listener: Consumer<MediaProgress>): S {
         this.listener = listener
@@ -65,32 +68,27 @@ public abstract class MediaTask<T, S : MediaTask<T, S>> internal constructor() {
 
     /**
      * Starts the work and returns at once. A failure completes the future with an `FFmpegException`. A cancel of the future
-     * stops the work, which then removes the file that it did not finish.
+     * stops the work at its next step, and so does a time limit such as `orTimeout`. The work then removes the file that it
+     * did not finish. Another task for the same file waits until that is done.
      */
     public fun start(): CompletableFuture<T> {
         val work = work()
-        val future = TaskFuture<T>()
-        future.job = SCOPE.launch {
+        val future = CompletableFuture<T>()
+        val job = SCOPE.launch {
             try {
                 future.complete(work())
             } catch (failure: Throwable) {
                 future.completeExceptionally(failure)
             }
         }
-        // A cancel can come before the line above has the job.
-        if (future.isCancelled) future.job?.cancel()
+        // Whatever ends the future ends the work: a cancel, a time limit, or the caller who completes it.
+        future.whenComplete { _, _ -> job.cancel() }
         return future
     }
 
-    private class TaskFuture<T> : CompletableFuture<T>() {
-        @Volatile
-        var job: Job? = null
-
-        override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-            val isCancelled = super.cancel(mayInterruptIfRunning)
-            if (isCancelled) job?.cancel()
-            return isCancelled
-        }
+    /** Takes the listener of [other] over, whose settings this task has. */
+    internal fun listenLike(other: MediaTask<*, *>) {
+        listener = other.listener
     }
 
     private companion object {

@@ -63,7 +63,7 @@ public class TranscodeTask internal constructor(private val input: String, priva
     public fun hardwareDecoding(): TranscodeTask = with { it.copy(videoDecoding = VideoDecoding.Hardware) }
 
     /** Makes a task that chooses the bit rate itself, so that the output has [maxBytes] at most. Leave the bit rates out for it. */
-    public fun toSize(maxBytes: Long): FittedTranscodeTask = FittedTranscodeTask(input, output, options, maxBytes)
+    public fun toSize(maxBytes: Long): FittedTranscodeTask = FittedTranscodeTask(input, output, options, maxBytes).also { it.listenLike(this) }
 
     override fun prepare(): suspend ((Double?, Long) -> Unit) -> Void? {
         val asked = options
