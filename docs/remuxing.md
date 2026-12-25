@@ -233,6 +233,31 @@ Remuxer.remux(
 
 You can combine metadata with trimming and stream selection in a single call.
 
+## Change the tags of a file
+
+A remux writes the whole file again, which is a long way for one title. `TagEditor` changes the tags, the cover and the chapters in the file itself, and leaves every byte of the media as it is:
+
+```kotlin
+import java.io.File
+
+val tags = TagEditor.read("song.mp3")
+println(tags.metadata["title"])
+
+TagEditor.write(
+    "song.mp3",
+    TagUpdate(
+        metadata = mapOf("title" to "A new title", "comment" to null),
+        cover = File("cover.jpg").readBytes(),
+    ),
+)
+```
+
+`null` or an empty text removes a tag, an empty array removes the cover and an empty list the chapters. What you do not name stays. It works for MP3, FLAC, Ogg with Opus, Vorbis, FLAC or Speex, MP4 and M4A, Matroska, WebM and WAV, and any other format fails with `FFmpegError.Unsupported`.
+
+`write` answers `TagWrite.InPlace` when the change fitted into the file, which takes a few writes however long the film is. Without room it copies the media to a new file beside the old one, which it replaces in one step, and answers `TagWrite.NewFile`. The new file leaves room for the next change. A failure or a cancel leaves the old file as it was. Only a crash in the middle of a change in place can leave half of a tag, and `inPlace = false` rules that out too, because the file is then always replaced.
+
+The usual tags have the same names in every format: `title`, `artist`, `album`, `album_artist`, `date`, `genre`, `track`, `disc`, `composer`, `comment`. A few things have no place in some files, and the call refuses them before it writes anything: a cover in WebM, longer tags in a fragmented MP4, and any change of a QuickTime film. `Remuxer` with `RemuxOptions.metadata` writes those anew.
+
 ## Worked example: trim, select, and tag in one pass
 
 ```kotlin

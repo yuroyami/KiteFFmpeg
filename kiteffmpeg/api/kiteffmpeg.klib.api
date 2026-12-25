@@ -388,6 +388,17 @@ final enum class io.github.yuroyami.kiteffmpeg/StereoEye : kotlin/Enum<io.github
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/StereoEye> // io.github.yuroyami.kiteffmpeg/StereoEye.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteffmpeg/TagWrite : kotlin/Enum<io.github.yuroyami.kiteffmpeg/TagWrite> { // io.github.yuroyami.kiteffmpeg/TagWrite|null[0]
+    enum entry InPlace // io.github.yuroyami.kiteffmpeg/TagWrite.InPlace|null[0]
+    enum entry NewFile // io.github.yuroyami.kiteffmpeg/TagWrite.NewFile|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg/TagWrite.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/TagWrite> // io.github.yuroyami.kiteffmpeg/TagWrite.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/TagWrite // io.github.yuroyami.kiteffmpeg/TagWrite.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/TagWrite> // io.github.yuroyami.kiteffmpeg/TagWrite.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteffmpeg/VideoDecoding : kotlin/Enum<io.github.yuroyami.kiteffmpeg/VideoDecoding> { // io.github.yuroyami.kiteffmpeg/VideoDecoding|null[0]
     enum entry Hardware // io.github.yuroyami.kiteffmpeg/VideoDecoding.Hardware|null[0]
     enum entry Software // io.github.yuroyami.kiteffmpeg/VideoDecoding.Software|null[0]
@@ -3196,6 +3207,17 @@ final class io.github.yuroyami.kiteffmpeg/MediaSource : kotlin/AutoCloseable { /
     }
 }
 
+final class io.github.yuroyami.kiteffmpeg/MediaTags { // io.github.yuroyami.kiteffmpeg/MediaTags|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin/ByteArray?, kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Chapter>) // io.github.yuroyami.kiteffmpeg/MediaTags.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Chapter>){}[0]
+
+    final val chapters // io.github.yuroyami.kiteffmpeg/MediaTags.chapters|{}chapters[0]
+        final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Chapter> // io.github.yuroyami.kiteffmpeg/MediaTags.chapters.<get-chapters>|<get-chapters>(){}[0]
+    final val cover // io.github.yuroyami.kiteffmpeg/MediaTags.cover|{}cover[0]
+        final fun <get-cover>(): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/MediaTags.cover.<get-cover>|<get-cover>(){}[0]
+    final val metadata // io.github.yuroyami.kiteffmpeg/MediaTags.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteffmpeg/MediaTags.metadata.<get-metadata>|<get-metadata>(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg/NativeObjectCounts { // io.github.yuroyami.kiteffmpeg/NativeObjectCounts|null[0]
     final val leakedFrames // io.github.yuroyami.kiteffmpeg/NativeObjectCounts.leakedFrames|{}leakedFrames[0]
         final fun <get-leakedFrames>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/NativeObjectCounts.leakedFrames.<get-leakedFrames>|<get-leakedFrames>(){}[0]
@@ -3744,6 +3766,17 @@ final class io.github.yuroyami.kiteffmpeg/SubtitleImage { // io.github.yuroyami.
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/SubtitleImage.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/SubtitleImage.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SubtitleImage.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg/TagUpdate { // io.github.yuroyami.kiteffmpeg/TagUpdate|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String?> = ..., kotlin/ByteArray? = ..., kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Chapter>? = ...) // io.github.yuroyami.kiteffmpeg/TagUpdate.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String?>;kotlin.ByteArray?;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.Chapter>?){}[0]
+
+    final val chapters // io.github.yuroyami.kiteffmpeg/TagUpdate.chapters|{}chapters[0]
+        final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/Chapter>? // io.github.yuroyami.kiteffmpeg/TagUpdate.chapters.<get-chapters>|<get-chapters>(){}[0]
+    final val cover // io.github.yuroyami.kiteffmpeg/TagUpdate.cover|{}cover[0]
+        final fun <get-cover>(): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/TagUpdate.cover.<get-cover>|<get-cover>(){}[0]
+    final val metadata // io.github.yuroyami.kiteffmpeg/TagUpdate.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlin.collections/Map<kotlin/String, kotlin/String?> // io.github.yuroyami.kiteffmpeg/TagUpdate.metadata.<get-metadata>|<get-metadata>(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/Timecode : kotlin/Comparable<io.github.yuroyami.kiteffmpeg/Timecode> { // io.github.yuroyami.kiteffmpeg/Timecode|null[0]
@@ -5140,6 +5173,11 @@ final object io.github.yuroyami.kiteffmpeg/Remuxer { // io.github.yuroyami.kitef
     final suspend fun remux(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin/String, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<kotlin/Long, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<kotlin.Long,kotlin.Unit>?){}[0]
     final suspend fun remux(kotlin/String, kotlin/String, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/LeftOutStream, kotlin/Unit>? = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/RemuxProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteffmpeg.LeftOutStream,kotlin.Unit>?;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.RemuxProgress,kotlin.Unit>?){}[0]
     final suspend fun remux(kotlin/String, kotlin/String, kotlin.collections/List<kotlin/Int>? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<kotlin/Long, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Remuxer.remux|remux(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.Int>?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<kotlin.Long,kotlin.Unit>?){}[0]
+}
+
+final object io.github.yuroyami.kiteffmpeg/TagEditor { // io.github.yuroyami.kiteffmpeg/TagEditor|null[0]
+    final suspend fun read(kotlin/String, kotlinx.coroutines/CoroutineDispatcher? = ...): io.github.yuroyami.kiteffmpeg/MediaTags // io.github.yuroyami.kiteffmpeg/TagEditor.read|read(kotlin.String;kotlinx.coroutines.CoroutineDispatcher?){}[0]
+    final suspend fun write(kotlin/String, io.github.yuroyami.kiteffmpeg/TagUpdate, kotlin/Boolean = ..., kotlinx.coroutines/CoroutineDispatcher? = ...): io.github.yuroyami.kiteffmpeg/TagWrite // io.github.yuroyami.kiteffmpeg/TagEditor.write|write(kotlin.String;io.github.yuroyami.kiteffmpeg.TagUpdate;kotlin.Boolean;kotlinx.coroutines.CoroutineDispatcher?){}[0]
 }
 
 final object io.github.yuroyami.kiteffmpeg/Transcoder { // io.github.yuroyami.kiteffmpeg/Transcoder|null[0]

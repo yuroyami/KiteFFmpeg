@@ -114,6 +114,7 @@ object SampleMedia {
         runBlocking { Transcoder.transcode(film.path, folder.resolve("music.m4a").path, audioSpec = AudioEncoderSpec(CodecId.Aac)) }
         // A bitstream filter writes the colours of this format, and none writes those of MPEG-4.
         runBlocking { Transcoder.transcode(film.path, folder.resolve("wrong.mp4").path, spec = VideoEncoderSpec(CodecId.Vp9)) }
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", folder.resolve("cover.jpg"))
         listOf("input.mp3", "old-song.mp3").forEach { folder.resolve("song.mp3").copyTo(folder.resolve(it)) }
         listOf("movie.mkv", "film.mkv").forEach { film.copyTo(folder.resolve(it)) }
         listOf("movie.mp4", "film.mp4", "portrait.mp4", "clip.mp4", "one.mp4", "two.mp4", "three.mp4").forEach { mp4.copyTo(folder.resolve(it)) }

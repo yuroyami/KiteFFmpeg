@@ -2342,6 +2342,13 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSource$Companion {
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSource$Companion;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/OpenInterrupt;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSource;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/MediaTags {
+	public fun <init> (Ljava/util/Map;[BLjava/util/List;)V
+	public final fun getChapters ()Ljava/util/List;
+	public final fun getCover ()[B
+	public final fun getMetadata ()Ljava/util/Map;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/MediaType : java/lang/Enum {
 	public static final field Attachment Lio/github/yuroyami/kiteffmpeg/MediaType;
 	public static final field Audio Lio/github/yuroyami/kiteffmpeg/MediaType;
@@ -3123,6 +3130,31 @@ public final class io/github/yuroyami/kiteffmpeg/SubtitleImage {
 
 public abstract interface class io/github/yuroyami/kiteffmpeg/TagDecoder {
 	public abstract fun decode (Ljava/lang/String;[B)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/TagEditor {
+	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/TagEditor;
+	public final fun read (Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lio/github/yuroyami/kiteffmpeg/TagEditor;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun write (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/TagUpdate;ZLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lio/github/yuroyami/kiteffmpeg/TagEditor;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/TagUpdate;ZLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/TagUpdate {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;[BLjava/util/List;)V
+	public synthetic fun <init> (Ljava/util/Map;[BLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChapters ()Ljava/util/List;
+	public final fun getCover ()[B
+	public final fun getMetadata ()Ljava/util/Map;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/TagWrite : java/lang/Enum {
+	public static final field InPlace Lio/github/yuroyami/kiteffmpeg/TagWrite;
+	public static final field NewFile Lio/github/yuroyami/kiteffmpeg/TagWrite;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/TagWrite;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/TagWrite;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Timecode : java/lang/Comparable {

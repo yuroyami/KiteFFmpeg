@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `TagEditor` reads and changes the tags, the cover and the chapters of an MP3, FLAC, Ogg, MP4, M4A, Matroska, WebM or WAV file, in
+  place where it has room, and never encodes or remuxes anything (#550).
 - `Transcoder.join` encodes clips of any kind one behind the other into one output, with bars or a crop for another shape,
   silence and black for what a clip lacks, and an optional cross-fade (#598).
 - `Transcoder.transcodeAll` writes several outputs from one read of the input, such as three sizes of one film. A stream is
