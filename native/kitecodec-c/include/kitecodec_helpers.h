@@ -1724,6 +1724,14 @@ KC_API int ffkmp_fmt_next_keyframe(kc_fmt_ctx *c, int stream, int from, int64_t 
 /* Copies up to size bytes of the input at position, and leaves the demuxer where it was. Answers the count, which is
  * less than size only at the end of the input, or a negative FFmpeg code. An input that cannot seek is refused. */
 KC_API int ffkmp_fmt_read_at(kc_fmt_ctx *c, int64_t position, uint8_t *dst, int size);
+/* How many bytes the input has, or -1 when its byte stream does not say, as a pipe does not. For a playlist it is the
+ * playlist alone. */
+KC_API int64_t ffkmp_fmt_size(kc_fmt_ctx *c);
+/* What the pssh boxes that were read by now say, on whichever stream FFmpeg keeps them: AVEncryptionInitInfo as
+ * FFmpeg's encryption_info.c packs it, with numbers of 32 bits and the high byte first (#538). Answers the size, and
+ * copies when dst has room for it. 0 when the stream carries none, AVERROR(EINVAL) for a stream that is not there and
+ * for a dst that is too small. */
+KC_API int ffkmp_fmt_protection_info(const kc_fmt_ctx *c, int stream, uint8_t *dst, int dst_size);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);
 /* What the container says the stream is for: KC_DISPOSITION_* bits, 0 for none and for NULL. The bits

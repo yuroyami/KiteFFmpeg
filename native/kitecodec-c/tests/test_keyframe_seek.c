@@ -608,6 +608,16 @@ static void case_the_index_and_a_look_at_the_bytes(void)
     KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 9, 0, &at, &place), -1);
     KC_EQ_INT(ffkmp_fmt_next_keyframe(ctx, 0, -1, &at, &place), -1);
     KC_EQ_INT(ffkmp_fmt_index_count(NULL, 0), 0);
+    KC_CHECK(ffkmp_fmt_size(ctx) > place);
+    KC_EQ_I64(ffkmp_fmt_size(NULL), -1);
+    KC_EQ_INT(ffkmp_fmt_protection_info(ctx, 0, NULL, 0), 0);
+    KC_EQ_INT(ffkmp_fmt_protection_info(ctx, 9, NULL, 0), AVERROR(EINVAL));
+    static const uint8_t info[] = { 0, 0, 0, 0 };
+    KC_NOT_NULL(av_packet_side_data_add(&ctx->streams[0]->codecpar->coded_side_data, &ctx->streams[0]->codecpar->nb_coded_side_data,
+                                        AV_PKT_DATA_ENCRYPTION_INIT_INFO, av_memdup(info, sizeof info), sizeof info, 0));
+    KC_EQ_INT(ffkmp_fmt_protection_info(ctx, 0, NULL, 0), 4);
+    KC_EQ_INT(ffkmp_fmt_protection_info(ctx, 0, bytes, 3), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_protection_info(ctx, 0, bytes, 8), 4);
 
     KC_EQ_INT(next_picture(ctx, &first), 1);
     KC_EQ_INT(ffkmp_fmt_read_at(ctx, 0, bytes, 8), 8);

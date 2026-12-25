@@ -251,6 +251,14 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     total += (size_t)ffkmp_fmt_duration(ctx) + (size_t)ffkmp_fmt_start_time(ctx);
     total += (size_t)ffkmp_fmt_bit_rate(ctx) + (size_t)ffkmp_fmt_is_seekable(ctx);
     total += (size_t)ffkmp_fmt_can_seek_to_byte(ctx);
+    total += (size_t)ffkmp_fmt_size(ctx);
+    for (int i = 0; i < (int)ffkmp_fmt_nb_streams(ctx); i++) {
+        const int size = ffkmp_fmt_protection_info(ctx, i, NULL, 0);
+        if (size < 0) abort();
+        uint8_t *info = size > 0 ? (uint8_t *)malloc((size_t)size) : NULL;
+        if (info != NULL && ffkmp_fmt_protection_info(ctx, i, info, size) != size) abort();
+        free(info);
+    }
     uint8_t piece[64];
     int64_t at = 0, place = 0;
     if (ffkmp_fmt_read_at(ctx, (int64_t)(total & 0xffff), piece, (int)sizeof piece) > (int)sizeof piece) abort();

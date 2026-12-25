@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
 import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_index_count
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_protection_info
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_next_keyframe
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_at
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
@@ -649,6 +650,21 @@ public actual class MediaSource internal constructor(
     }
 
     internal actual fun indexCount(streamIndex: Int): Int = ffkmp_fmt_index_count(module(), alive(), streamIndex)
+
+    internal actual fun protectionInfo(streamIndex: Int): ByteArray? {
+        val m = module()
+        val context = alive()
+        val size = ffkmp_fmt_protection_info(m, context, streamIndex, 0, 0)
+        if (size < 0) throw FFmpegException(webAvError(m, size, "reading the encryption"))
+        if (size == 0) return null
+        val buffer = wasmAlloc(m, size)
+        try {
+            ffkmp_fmt_protection_info(m, context, streamIndex, buffer, size)
+            return readBytes(m, buffer, size)
+        } finally {
+            wasmFree(m, buffer)
+        }
+    }
 
     internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int {
         val m = module()

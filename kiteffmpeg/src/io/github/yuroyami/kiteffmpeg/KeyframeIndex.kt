@@ -79,23 +79,8 @@ internal fun MediaSource.mp4Protection(stream: StreamInfo): StreamProtection? = 
     val moov = boxes(0, Long.MAX_VALUE).firstOrNull { it.type == "moov" } ?: return null
     val table = child(sampleTableOf(trackOf(moov, stream)), "stsd") ?: return null
     if (boxes(table.start + 8, table.end).none { it.type in ENCRYPTED_KINDS }) return null
-    val systems = boxes(moov.start, moov.end).filter { it.type == "pssh" && it.end - it.start in 24..MOST_BYTES }
-    return StreamProtection(systems.mapNotNull { systemOf(readAt(it.start, (it.end - it.start).toInt())) }.toList())
+    return StreamProtection(protectionSystems())
 }
-
-/** The content of a `pssh` box (ISO/IEC 23001-7, 8.1), or null when it is cut short. */
-private fun systemOf(box: ByteArray): ProtectionSystem? {
-    var at = 4 + KEY_ID_BYTES
-    val keys = if (box[0].toInt() == 0) 0L else box.number(at, 4).also { at += 4 }
-    if (at + keys * KEY_ID_BYTES + 4 > box.size) return null
-    val ids = List(keys.toInt()) { box.copyOfRange(at + it * KEY_ID_BYTES, at + (it + 1) * KEY_ID_BYTES) }
-    at += ids.size * KEY_ID_BYTES + 4
-    val size = box.number(at - 4, 4)
-    if (at + size > box.size) return null
-    return ProtectionSystem(box.copyOfRange(4, 4 + KEY_ID_BYTES), ids, box.copyOfRange(at, at + size.toInt()))
-}
-
-private const val KEY_ID_BYTES = 16
 
 /** Common Encryption, then Apple's music and films, then Audible. */
 private val ENCRYPTED_KINDS = setOf("encv", "enca", "encs", "enct", "encm", "drms", "drmi", "aavd")

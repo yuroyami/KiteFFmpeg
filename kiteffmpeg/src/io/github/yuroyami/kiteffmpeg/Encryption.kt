@@ -27,7 +27,8 @@ public class ProtectionSystem(public val systemId: ByteArray, public val keyIds:
 /**
  * Says that a stream is encrypted. See [MediaSource.protectionOf].
  *
- * @property systems the protection systems that the file names for its encrypted streams. It is empty when the app
+ * @property systems the protection systems that the file names for its encrypted streams, as far as it was read by
+ *   then, as [MediaSource.protectionSystems] gives them. It is empty when the app
  *   has to know by itself where the key comes from
  */
 public class StreamProtection(public val systems: List<ProtectionSystem>) {
@@ -39,6 +40,17 @@ public class StreamProtection(public val systems: List<ProtectionSystem>) {
 }
 
 /**
+ * The protection systems that this input has named by now: the content of every `pssh` box that was read, each one once.
+ * A pipe, an HLS or a DASH playlist and a file that changes its keys on the way have such boxes between the packets, so
+ * ask again after a packet whose [PacketEncryption.keyId] is new. Do not call it while another thread reads this source.
+ *
+ * It does not say which streams are encrypted, which [protectionOf] and [Packet.encryption] do.
+ */
+@Throws(FFmpegException::class, IllegalStateException::class)
+public fun MediaSource.protectionSystems(): List<ProtectionSystem> =
+    streams.flatMap { stream -> protectionInfo(stream.index)?.let(::protectionSystemsOf).orEmpty() }.distinct()
+
+/**
  * What the MP4 or MOV file says about the encryption of [stream], or null when the stream is clear. It answers the
  * same with and without the key, so an app can tell a stream that needs one from a damaged file. Any other container but
  * a playlist answers null.
@@ -47,7 +59,7 @@ public class StreamProtection(public val systems: List<ProtectionSystem>) {
  *
  * @param dispatcher where the blocking work runs, as in [MediaSource.seekMicros]
  * @throws FFmpegException with [FFmpegError.Unsupported] when the input cannot seek back to its header, or is an HLS or
- *   DASH playlist. There [Packet.encryption] still says it for each packet
+ *   DASH playlist. There [Packet.encryption] still says it for each packet, and [protectionSystems] gives the systems
  */
 @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
 public suspend fun MediaSource.protectionOf(stream: StreamInfo, dispatcher: CoroutineDispatcher? = null): StreamProtection? {
@@ -143,6 +155,14 @@ private class PackedFields(private val bytes: ByteArray) {
     }
 
     fun take(count: Int): ByteArray = bytes.copyOfRange(at, at + count).also { at += count }
+}
+
+/** The count of the systems, then for each one the sizes and the bytes of its id, its keys and its data. */
+internal fun protectionSystemsOf(bytes: ByteArray): List<ProtectionSystem> = with(PackedFields(bytes)) {
+    List(number()) {
+        val (systemSize, keys, keySize, dataSize) = List(4) { number() }
+        ProtectionSystem(take(systemSize), List(keys) { take(keySize) }, take(dataSize))
+    }
 }
 
 internal fun packetEncryptionOf(bytes: ByteArray, packetSize: Int): PacketEncryption = with(PackedFields(bytes)) {

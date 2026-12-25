@@ -145,6 +145,8 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtInputName",      
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtIsSeekable",     "(J)Z",                   kj_fmt_is_seekable)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtCanSeekToByte",  "(J)Z",                   kj_fmt_can_seek_to_byte)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtIndexCount",     "(JI)I",                  kj_fmt_index_count)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtSize",           "(J)J",                   kj_fmt_size)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtProtectionInfo", "(JI)[B",                 kj_fmt_protection_info)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtNextKeyframe",   "(JII[J)I",               kj_fmt_next_keyframe)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtReadAt",         "(JJI)[B",                kj_fmt_read_at)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtBitrate",        "(J)J",                   kj_fmt_bitrate)

@@ -145,6 +145,8 @@ internal object Internals {
     private external fun nativeFmtIsSeekable(token: Long): Boolean
     private external fun nativeFmtCanSeekToByte(token: Long): Boolean
     private external fun nativeFmtIndexCount(token: Long, stream: Int): Int
+    private external fun nativeFmtSize(token: Long): Long
+    private external fun nativeFmtProtectionInfo(token: Long, stream: Int): ByteArray?
     private external fun nativeFmtNextKeyframe(token: Long, stream: Int, from: Int, outFields: LongArray): Int
     private external fun nativeFmtReadAt(token: Long, position: Long, size: Int): ByteArray
     private external fun nativeFmtSeekFile(token: Long, stream: Int, min: Long, target: Long, max: Long, flags: Int): Int
@@ -625,6 +627,8 @@ internal object Internals {
     internal fun fmtInputName(token: Long) = checked { nativeFmtInputName(token) ?: "" }
     internal fun fmtIsSeekable(token: Long) = checked { nativeFmtIsSeekable(token) }
     internal fun fmtIndexCount(token: Long, stream: Int) = checked { nativeFmtIndexCount(token, stream) }
+    internal fun fmtSize(token: Long): Long = checked { nativeFmtSize(token) }
+    internal fun fmtProtectionInfo(token: Long, stream: Int): ByteArray? = checked { nativeFmtProtectionInfo(token, stream) }
     internal fun fmtNextKeyframe(token: Long, stream: Int, from: Int, outFields: LongArray) = checked { nativeFmtNextKeyframe(token, stream, from, outFields) }
     internal fun fmtReadAt(token: Long, position: Long, size: Int) = checked { nativeFmtReadAt(token, position, size) }
     internal fun fmtCanSeekToByte(token: Long) = checked { nativeFmtCanSeekToByte(token) }

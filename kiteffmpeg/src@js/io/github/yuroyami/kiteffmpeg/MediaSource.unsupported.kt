@@ -121,6 +121,7 @@ public actual class MediaSource private constructor() : AutoCloseable {
     public actual fun cancelRead(): Unit = Unit
 
     internal actual fun indexCount(streamIndex: Int): Int = placeholderBackendUnavailable("Reading the index")
+    internal actual fun protectionInfo(streamIndex: Int): ByteArray? = placeholderBackendUnavailable("Reading the encryption")
 
     internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int = placeholderBackendUnavailable("Reading the index")
 

@@ -4,6 +4,8 @@ import cnames.structs.kc_interrupt
 import cnames.structs.kc_io_tags
 import cnames.structs.kc_subtitle_converter
 import ffmpeg.ffkmp_fmt_index_count
+import ffmpeg.ffkmp_fmt_protection_info
+import ffmpeg.ffkmp_fmt_size
 import ffmpeg.ffkmp_fmt_next_keyframe
 import ffmpeg.ffkmp_fmt_read_at
 import ffmpeg.ffkmp_subtitle_converter_open
@@ -644,6 +646,18 @@ public actual class MediaSource internal constructor(
     }
 
     internal actual fun indexCount(streamIndex: Int): Int = whileOpen { ffkmp_fmt_index_count(ctx, streamIndex) }
+
+    internal actual fun protectionInfo(streamIndex: Int): ByteArray? = whileOpen {
+        val size = ffkmp_fmt_protection_info(ctx, streamIndex, null, 0)
+        check0(size, "the encryption of stream $streamIndex")
+        if (size == 0) return@whileOpen null
+        ByteArray(size).also { bytes ->
+            check0(bytes.usePinned { ffkmp_fmt_protection_info(ctx, streamIndex, it.addressOf(0).reinterpret(), size) }, "the encryption of stream $streamIndex")
+        }
+    }
+
+    /** The bytes of the input, or null when it does not say. */
+    internal fun size(): Long? = whileOpen { ffkmp_fmt_size(ctx) }.takeIf { it >= 0 }
 
     internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int = whileOpen {
         into.usePinned { ffkmp_fmt_next_keyframe(ctx, streamIndex, from, it.addressOf(0), it.addressOf(1)) }

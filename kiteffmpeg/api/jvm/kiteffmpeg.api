@@ -1152,6 +1152,7 @@ public final class io/github/yuroyami/kiteffmpeg/EncryptionKt {
 	public static final fun encryption (Lio/github/yuroyami/kiteffmpeg/Packet;)Lio/github/yuroyami/kiteffmpeg/PacketEncryption;
 	public static final fun protectionOf (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun protectionOf$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun protectionSystems (Lio/github/yuroyami/kiteffmpeg/MediaSource;)Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/FFmpeg {

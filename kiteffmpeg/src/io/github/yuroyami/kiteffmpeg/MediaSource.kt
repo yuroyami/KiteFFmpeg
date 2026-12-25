@@ -532,6 +532,9 @@ public expect class MediaSource : AutoCloseable {
     /** How many entries the demuxer has in its index of the stream with this [streamIndex] (#551). */
     internal fun indexCount(streamIndex: Int): Int
 
+    /** What the `pssh` boxes read by now say on the stream with this [streamIndex], as FFmpeg packs it, or null (#538). */
+    internal fun protectionInfo(streamIndex: Int): ByteArray?
+
     /** The first keyframe entry of that index at or after [from], or -1. [into] gets its time in ticks and its byte position. */
     internal fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int
 

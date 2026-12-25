@@ -444,6 +444,11 @@ public actual class MediaSource internal constructor(
 
     internal actual fun indexCount(streamIndex: Int): Int = whileOpen { Internals.fmtIndexCount(formatToken, streamIndex) }
 
+    internal actual fun protectionInfo(streamIndex: Int): ByteArray? = whileOpen { Internals.fmtProtectionInfo(formatToken, streamIndex) }
+
+    /** The bytes of the input, or null when it does not say. */
+    internal fun size(): Long? = whileOpen { Internals.fmtSize(formatToken) }.takeIf { it >= 0 }
+
     internal actual fun nextKeyframe(streamIndex: Int, from: Int, into: LongArray): Int =
         whileOpen { Internals.fmtNextKeyframe(formatToken, streamIndex, from, into) }
 

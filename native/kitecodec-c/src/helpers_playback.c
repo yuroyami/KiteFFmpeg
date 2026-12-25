@@ -103,6 +103,24 @@ KC_API int ffkmp_fmt_next_keyframe(AVFormatContext *c, int stream, int from, int
     return -1;
 }
 
+KC_API int64_t ffkmp_fmt_size(AVFormatContext *c) {
+    if (!c || !c->pb) return -1;
+    const int64_t size = avio_size(c->pb);
+    return size < 0 ? -1 : size;
+}
+
+KC_API int ffkmp_fmt_protection_info(const AVFormatContext *c, int stream, uint8_t *dst, int dst_size) {
+    if (!c || stream < 0 || (unsigned)stream >= c->nb_streams || dst_size < 0) return AVERROR(EINVAL);
+    const AVCodecParameters *par = c->streams[stream]->codecpar;
+    const AVPacketSideData *sd = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_ENCRYPTION_INIT_INFO);
+    if (!sd || sd->size > INT_MAX) return 0;
+    if (dst) {
+        if ((size_t)dst_size < sd->size) return AVERROR(EINVAL);
+        memcpy(dst, sd->data, sd->size);
+    }
+    return (int)sd->size;
+}
+
 KC_API int ffkmp_fmt_read_at(AVFormatContext *c, int64_t position, uint8_t *dst, int size) {
     if (!c || !dst || size < 0 || position < 0) return AVERROR(EINVAL);
     if (!c->pb || !(c->pb->seekable & AVIO_SEEKABLE_NORMAL)) return AVERROR(ENOSYS);

@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.6
+# abi-version 9.7
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -137,6 +137,7 @@ KC_API int ffkmp_fmt_open_input_io2(kc_fmt_ctx **out, void *opaque, kc_io_read_f
 KC_API int ffkmp_fmt_program_count(const kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_program_get(const kc_fmt_ctx *ctx, int index, int *out_id, int *out_number, int *out_stream_count);
 KC_API int ffkmp_fmt_program_stream(const kc_fmt_ctx *ctx, int index, int position);
+KC_API int ffkmp_fmt_protection_info(const kc_fmt_ctx *c, int stream, uint8_t *dst, int dst_size);
 KC_API int ffkmp_fmt_read_at(kc_fmt_ctx *c, int64_t position, uint8_t *dst, int size);
 KC_API int ffkmp_fmt_read_frame(kc_fmt_ctx *c, kc_packet *p);
 KC_API int ffkmp_fmt_read_pause(kc_fmt_ctx *ctx);
@@ -276,6 +277,7 @@ KC_API int64_t ffkmp_fmt_bit_rate(const kc_fmt_ctx *ctx);
 KC_API int64_t ffkmp_fmt_duration(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
 KC_API int64_t ffkmp_fmt_read_progress(kc_fmt_ctx *c);
+KC_API int64_t ffkmp_fmt_size(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_fmt_start_time(kc_fmt_ctx *c);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_frame_duration(kc_frame *f);

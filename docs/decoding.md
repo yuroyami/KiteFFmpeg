@@ -162,6 +162,14 @@ source.openPacketReader(listOf(stream)).use { reader ->
 }
 ```
 
+Some inputs name their systems between the packets, as a live stream does that changes its keys on the way. For those, and
+for a pipe or a playlist, whose header `protectionOf` cannot read, call `protectionSystems` after the packets you read. It
+gives every system that the input has named by then:
+
+```kotlin
+source.protectionSystems().forEach { println("${it.systemId.toHexString()} opens ${it.keyIds.map { id -> id.toHexString() }}") }
+```
+
 A `StreamProtection` with no `ProtectionSystem` is an encrypted stream whose key your app has to know by itself. A
 `ProtectionSystem` names the keys it is for in `keyIds` when the file says them, and `keyId` is the key of one packet. Each
 `EncryptedRange` counts its `clearBytes` and then its `encryptedBytes`. A `PacketEncryption` with the scheme `cbcs` also has a

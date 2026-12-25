@@ -472,6 +472,35 @@ JNIEXPORT jint JNICALL kj_fmt_index_count(JNIEnv *env, jclass cls, jlong token, 
     return ctx ? (jint)ffkmp_fmt_index_count(ctx, (int)stream) : 0;
 }
 
+JNIEXPORT jlong JNICALL kj_fmt_size(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls;
+    return ctx ? (jlong)ffkmp_fmt_size(ctx) : -1;
+}
+
+/* What the pssh boxes say on this stream, or NULL when it carries none. */
+JNIEXPORT jbyteArray JNICALL kj_fmt_protection_info(JNIEnv *env, jclass cls, jlong token, jint stream)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    uint8_t *bytes;
+    jbyteArray out;
+    int size;
+    (void)cls;
+    if (ctx == NULL) return NULL;
+    size = ffkmp_fmt_protection_info(ctx, (int)stream, NULL, 0);
+    if (size == 0) return NULL;
+    bytes = size < 0 ? NULL : (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) {
+        kj_throw_ffmpeg(env, size < 0 ? size : -12, "fmt_protection_info");
+        return NULL;
+    }
+    ffkmp_fmt_protection_info(ctx, (int)stream, bytes, size);
+    out = kj_bytes_new(env, bytes, size);
+    free(bytes);
+    return out;
+}
+
 JNIEXPORT jint JNICALL kj_fmt_next_keyframe(JNIEnv *env, jclass cls, jlong token, jint stream, jint from, jlongArray out_fields)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);

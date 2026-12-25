@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `BitstreamFilter` has ready ones for the colour tags, the pixel shape and the removal of Dolby Vision, and the
   container says the same as the changed stream (#552).
 - `Frame.adaptiveHdr` reads the HDR data of SMPTE ST 2094-50, which new phones record, and `Frame.adaptiveHdrMessage` and `Frame.hdr10PlusMessage` give the bytes of the T.35 message for a system decoder or another encoder. An encode to VP9 keeps the data (#585).
+- `MediaSource.protectionSystems` gives the `pssh` boxes that a pipe, a playlist or a file with fragments has named by now (#538).
 - `Packet.encryption` tells how a packet of an encrypted MP4 is encrypted, and `MediaSource.protectionOf` gives the `pssh` boxes of the file, for an app that lets the system decrypt (#538).
 - `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
   `MediaSource.startTimecode` reads the one of a recording, and `MediaSink.setStartTimecode` writes one. A cut states
