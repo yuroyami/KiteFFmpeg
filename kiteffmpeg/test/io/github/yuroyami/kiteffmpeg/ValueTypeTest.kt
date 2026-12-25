@@ -142,6 +142,34 @@ class ValueTypeTest {
     }
 
     @Test
+    fun aRemuxInputAndItsFiltersAreValues() {
+        val filter = BitstreamFilter("h264_metadata", mapOf("level" to "4.1"))
+        val file = MediaInput.path("a.mp4")
+        val input = RemuxInput(file, bitstreamFilters = mapOf(0 to listOf(filter)))
+        assertEquals(input, RemuxInput(file, bitstreamFilters = mapOf(0 to listOf(filter.copy()))))
+        assertEquals(input.hashCode(), input.copy().hashCode())
+        assertNotEquals(input, input.copy(bitstreamFilters = emptyMap()))
+        assertNotEquals(filter, filter.copy(options = emptyMap()))
+        assertEquals("BitstreamFilter(name=h264_metadata, options={level=4.1})", "$filter")
+        assertTrue("$filter" in "$input")
+    }
+
+    @Test
+    fun theReadyFiltersRefuseWhatACodecCannotHold() {
+        val hdr = ColorInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.SmpteSt2084)
+        assertEquals(
+            mapOf("color_primaries" to "9", "transfer_characteristics" to "16", "matrix_coefficients" to "9"),
+            BitstreamFilter.colorTags(CodecId.Av1, hdr).options,
+        )
+        assertEquals(mapOf("color_space" to "bt2020"), BitstreamFilter.colorTags(CodecId.Vp9, ColorInfo(ColorMatrix.Bt2020Ncl)).options)
+        assertFailsWith<IllegalArgumentException> { BitstreamFilter.colorTags(CodecId.Vp9, hdr) }
+        assertFailsWith<IllegalArgumentException> { BitstreamFilter.colorTags(CodecId.Mpeg4, hdr) }
+        assertFailsWith<IllegalArgumentException> { BitstreamFilter.pixelShape(CodecId.Av1, Rational(4, 3)) }
+        assertFailsWith<IllegalArgumentException> { BitstreamFilter.pixelShape(CodecId.H264, Rational(0, 1)) }
+        assertFailsWith<IllegalArgumentException> { BitstreamFilter.withoutDolbyVision(CodecId.H264) }
+    }
+
+    @Test
     fun aStreamPrintsTheSizeOfItsExtradata() {
         assertTrue("codecExtradata=3 bytes, " in stream.toString(), stream.toString())
         assertTrue("codecExtradata=null, " in stream.copy(codecExtradata = null).toString())

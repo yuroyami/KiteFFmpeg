@@ -945,6 +945,37 @@ KC_API int ffkmp_packet_parser_read(kc_packet_parser *r, const kc_packet *p, int
 /* Ownership. Frees *r and writes NULL through the pointer; safe on NULL either way. */
 KC_API void ffkmp_packet_parser_free(kc_packet_parser **r);
 
+/* One bitstream filter of FFmpeg, set up for the packets of one stream (#552). */
+typedef struct kc_packet_filter kc_packet_filter;
+
+/* Ownership. Opens the filter `name` into *out, which the caller frees with ffkmp_packet_filter_free.
+ * It takes the packets of a stream with the parameters par and the time base tb_num/tb_den, or the
+ * ones that `after` gives when that is not NULL. `options` is FFmpeg's key=value text with ':' between
+ * the pairs, or NULL. Returns 0, or a negative AVERROR: AVERROR_BSF_NOT_FOUND for a name that this
+ * build does not have, and what the filter says when it does not take the stream. *out is NULL then. */
+KC_API int ffkmp_packet_filter_open(const kc_codec_par *par, int tb_num, int tb_den, const kc_packet_filter *after,
+                                    const char *name, const char *options, kc_packet_filter **out);
+
+/* Gives the filter a packet, whose payload it takes. NULL says that the stream ended. A packet with
+ * neither a payload nor side data is dropped, because FFmpeg reads it as the end. Returns 0, or a
+ * negative AVERROR. Receive everything before the next one. */
+KC_API int ffkmp_packet_filter_send(kc_packet_filter *f, kc_packet *p);
+
+/* Fills p, which has to be empty. Returns 1 for a packet, 0 when the filter waits for more or has
+ * ended, or a negative AVERROR. */
+KC_API int ffkmp_packet_filter_receive(kc_packet_filter *f, kc_packet *p);
+
+/* The time base of the packets that come out. */
+KC_API void ffkmp_packet_filter_time_base(const kc_packet_filter *f, int *num, int *den);
+
+/* Describes the stream st as what comes out. The colour, the range and the pixel shape that a filter
+ * of the *_metadata family writes into the stream are in the description too, so the container says
+ * the same. Returns 0, or a negative AVERROR. */
+KC_API int ffkmp_packet_filter_describe(const kc_packet_filter *f, kc_stream *st);
+
+/* Ownership. Frees *f and writes NULL through the pointer; safe on NULL either way. */
+KC_API void ffkmp_packet_filter_free(kc_packet_filter **f);
+
 /* An interrupt cell a caller creates BEFORE an open, so another thread can stop the open while
  * it runs: ffkmp_fmt_open_input2 and ffkmp_fmt_open_input_io poll it instead of allocating a
  * cell of their own, and the context they return keeps polling it. No close ever frees it. The

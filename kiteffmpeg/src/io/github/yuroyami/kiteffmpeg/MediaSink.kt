@@ -44,12 +44,25 @@ public expect class MediaSink : AutoCloseable {
      *        begins at the first thing that any stream shows, so with one source the value changes nothing.
      * @param containerId the number of the track in the output, as [VideoEncoderSpec.containerId]. The number
      *        that it had in [source] is [StreamInfo.containerId], and only a caller that passes it keeps it.
+     * @param bitstreamFilters what to change in the compressed packets, one filter behind the other, such as a wrong
+     *        colour tag: see [BitstreamFilter].
      *
-     * @throws FFmpegException with [FFmpegError.InvalidArgument] when this sink writes the file
+     * @throws FFmpegException with [FFmpegError.InvalidArgument] when one of [bitstreamFilters] does not take the
+     *         stream, and when this sink writes the file
      *         [source] was opened from, through any link or spelling of its path, because writing
      *         the header would truncate the media being copied. Nothing is added and the file is
      *         not touched, so the sink stays usable.
      */
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun addCopyStream(
+        source: MediaSource,
+        stream: StreamInfo,
+        atMicros: Long = 0L,
+        containerId: Int? = null,
+        bitstreamFilters: List<BitstreamFilter> = emptyList(),
+    ): CopyStream
+
+    @Deprecated("Kept for callers compiled before bitstreamFilters existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long = 0L, containerId: Int? = null): CopyStream
 

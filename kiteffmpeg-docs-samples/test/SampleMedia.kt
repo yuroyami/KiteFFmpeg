@@ -112,6 +112,8 @@ object SampleMedia {
             Transcoder.transcode(film.path, folder.resolve("podcast.wav").path, audioSpec = AudioEncoderSpec(CodecId.PcmS16))
         }
         runBlocking { Transcoder.transcode(film.path, folder.resolve("music.m4a").path, audioSpec = AudioEncoderSpec(CodecId.Aac)) }
+        // A bitstream filter writes the colours of this format, and none writes those of MPEG-4.
+        runBlocking { Transcoder.transcode(film.path, folder.resolve("wrong.mp4").path, spec = VideoEncoderSpec(CodecId.Vp9)) }
         listOf("input.mp3", "old-song.mp3").forEach { folder.resolve("song.mp3").copyTo(folder.resolve(it)) }
         listOf("movie.mkv", "film.mkv").forEach { film.copyTo(folder.resolve(it)) }
         listOf("movie.mp4", "film.mp4", "portrait.mp4", "clip.mp4", "one.mp4", "two.mp4", "three.mp4").forEach { mp4.copyTo(folder.resolve(it)) }

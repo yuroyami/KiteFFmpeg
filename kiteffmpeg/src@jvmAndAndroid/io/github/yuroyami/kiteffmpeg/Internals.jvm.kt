@@ -294,6 +294,12 @@ internal object Internals {
     private external fun nativePacketParserOpen(parToken: Long): Long
     private external fun nativePacketParserRead(token: Long, packet: Long, outFields: IntArray)
     private external fun nativePacketParserFree(token: Long)
+    private external fun nativePacketFilterOpen(parToken: Long, num: Int, den: Int, after: Long, name: String, options: String): Long
+    private external fun nativePacketFilterSend(token: Long, packet: Long): Int
+    private external fun nativePacketFilterReceive(token: Long, packet: Long): Int
+    private external fun nativePacketFilterTimeBase(token: Long, outFields: IntArray)
+    private external fun nativePacketFilterDescribe(token: Long, stream: Long): Int
+    private external fun nativePacketFilterFree(token: Long)
     private external fun nativeCodecCtxSetColor(context: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int): Int
     private external fun nativeCodecCtxSetSar(context: Long, num: Int, den: Int): Int
     private external fun nativeCodecCtxSetChannelLayout(context: Long, mask: Long): Int
@@ -789,6 +795,16 @@ internal object Internals {
     internal fun packetParserOpen(parToken: Long) = checked { nativePacketParserOpen(parToken) }
     internal fun packetParserRead(token: Long, packet: Long, outFields: IntArray) = checked { nativePacketParserRead(token, packet, outFields) }
     internal fun packetParserFree(token: Long) = checked { nativePacketParserFree(token) }
+    /** Opens a filter for the packets of [parToken], or for those of the filter [after] when that is not 0. */
+    internal fun packetFilterOpen(parToken: Long, timeBase: Rational, after: Long, name: String, options: String): Long =
+        checked { nativePacketFilterOpen(parToken, timeBase.num, timeBase.den, after, name, options) }
+    /** A [packet] of 0 is the end of the stream. */
+    internal fun packetFilterSend(token: Long, packet: Long): Int = checked { nativePacketFilterSend(token, packet) }
+    internal fun packetFilterReceive(token: Long, packet: Long): Int = checked { nativePacketFilterReceive(token, packet) }
+    internal fun packetFilterTimeBase(token: Long): Rational =
+        IntArray(2).let { fields -> checked { nativePacketFilterTimeBase(token, fields) }; Rational(fields[0], fields[1]) }
+    internal fun packetFilterDescribe(token: Long, stream: Long): Int = checked { nativePacketFilterDescribe(token, stream) }
+    internal fun packetFilterFree(token: Long) = checked { nativePacketFilterFree(token) }
     internal fun codecCtxSetColor(context: Long, primaries: Int, transfer: Int, matrix: Int, range: Int, chromaLocation: Int) =
         checked { nativeCodecCtxSetColor(context, primaries, transfer, matrix, range, chromaLocation) }
     internal fun codecCtxSetSar(context: Long, sar: Rational) = checked { nativeCodecCtxSetSar(context, sar.num, sar.den) }

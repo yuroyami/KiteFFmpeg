@@ -331,7 +331,6 @@ player.
 - Hardware decoding uses VideoToolbox on Apple platforms, MediaCodec on Android, Direct3D 11 on
   Windows, and NVDEC or VA-API on Linux. On Linux, you can also ask for the V4L2 M2M decoders by
   name, and they need a board whose kernel has a V4L2 memory-to-memory decoder.
-- You cannot pick a bitstream filter by hand. FFmpeg applies the right one during a stream copy.
 - Not every target and not every hardware codec has run on a real device.
   [Platform support](docs/platforms.md#targets) lists what has run where.
 

@@ -379,7 +379,7 @@ and encodes them, as [Transcoding](transcoding.md#keep-the-pictures-on-the-devic
 | Video filters | `scale`, `pad`, `crop`, `transpose`, `hflip`, `vflip`, `fps`, `fade`, `setsar`, `setdar`, `setparams`, `drawbox`, `overlay`, `hue`, `unsharp`, `vignette`, `colorbalance`, `colorlevels`, `curves`, `lut`, `colorchannelmixer`, `gblur`, `avgblur`, `format`, `split`, `null`, `trim`, `setpts`, `loop`, `tpad`, `yadif`, `bwdif`, `rotate`, `palettegen`, `paletteuse`, `concat`, `xfade`, `scdet`, `blackdetect`, `freezedetect`, `color`, `chromakey`, `colorkey`, `zoompan`, `hstack`, `vstack`, `xstack`, `select`, `thumbnail`, `tile`, `lut3d` |
 | Audio filters | `aresample`, `aformat`, `volume`, `atempo`, `adelay`, `afade`, `amix`, `pan`, `anull`, `atrim`, `asetpts`, `asetrate`, `loudnorm`, `ebur128`, `alimiter`, `acrossfade`, `asplit`, `silencedetect`, `silenceremove`, `astats`, `volumedetect`, `highpass`, `lowpass`, `equalizer`, `bass`, `treble`, `acompressor`, `agate`, `dynaudnorm`, `afftdn`, `join`, `amerge`, `channelsplit`, `anullsrc` |
 | Video filters on the device | `scale_vt`, in the macOS builds only. It reads and writes VideoToolbox pictures, so only a transcode on the device path can use it. |
-| Bitstream filters | All of them. FFmpeg inserts the right one during a stream copy. |
+| Bitstream filters | All of them in the native builds. FFmpeg inserts the ones that a stream copy needs, and `BitstreamFilter` names others. |
 
 There is no `drawtext`, `eq` or `boxblur`, because `eq` and `boxblur` are GPL in FFmpeg. For text,
 render it in the app and lay it over the video with `overlay`, as [Recipes](recipes.md) shows. Use `hue`
@@ -389,8 +389,8 @@ render it in the app and lay it over the video with `overlay`, as [Recipes](reci
 Warning: FTP sends the user name and the password in plain text. Use `ftp://` only on a network
 that you trust, such as a home server or a NAS box.
 
-You never name a bitstream filter. FFmpeg adds the one that a stream copy needs, and without it a
-copy between container families would write a broken file.
+FFmpeg adds the bitstream filter that a stream copy needs, and without it a copy between container
+families would write a broken file. You name one only to change something in a stream.
 
 ## Ask the build at run time
 

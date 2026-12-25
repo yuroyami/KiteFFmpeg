@@ -41,7 +41,7 @@ internal suspend fun remuxInputs(
     val hasManyPictures = sources.withIndex().sumOf { (number, source) -> source.countMovingPictures(inputs[number].streamIndices) } > 1
     val choices = sources.mapIndexed { number, source ->
         val asked = inputs[number]
-        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, replacesTimecode = hasManyPictures || asked.startMicros > 0 || metadata.timecodeText != null)
+        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, replacesTimecode = hasManyPictures || asked.startMicros > 0 || metadata.timecodeText != null, asked.bitstreamFilters)
     }
     val merged = sources.mapIndexed { number, source -> MergedInput(inputs[number], source, ends[number].name) }
     // Before the choice of the streams, which asks what each of them is.
@@ -73,7 +73,7 @@ internal suspend fun remuxInputs(
                 val outputs = input.tracks.associate { track ->
                     val placed = chapterClock + input.aheadMicros
                     val write: (PacketHandle) -> Boolean = if (track.convertTo == null) {
-                        val copy = sink.addCopyStream(input.source, track.stream, placed)
+                        val copy = sink.addCopyStream(input.source, track.stream, placed, bitstreamFilters = track.filters)
                         if (input.startMicros > 0) copy.startsAtCut()
                         if (input.startMicros > 0 || input.endMicros != Long.MAX_VALUE) copy.holdsAPart()
                         copy::writeCopyPacket

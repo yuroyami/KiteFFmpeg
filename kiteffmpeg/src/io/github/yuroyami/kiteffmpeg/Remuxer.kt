@@ -303,7 +303,7 @@ public expect object Remuxer {
      * @param inputs the clips in their order. All of them are open at the same time. [RemuxInput.streamIndices]
      *               chooses the streams, in one order for all clips. Null takes every picture, sound and
      *               subtitle, and leaves out covers and data. [RemuxInput.atMicros] and
-     *               the two that convert subtitles do not apply here and have to keep their defaults.
+     *               the two that convert subtitles and [RemuxInput.bitstreamFilters] do not apply here and have to keep their defaults.
      * @param onStreamLeftOut as in the path overload. [LeftOutStream.input] says which clip it is about.
      * @param onProgress as in the path overload, over all clips.
      * @throws FFmpegException as the path overload does. Swift and Objective-C receive it as an error.

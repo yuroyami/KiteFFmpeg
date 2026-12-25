@@ -12,6 +12,8 @@ internal class RemuxChoice(
     val subtitleCodec: CodecId? = null,
     /** What those subtitles are written in, or null for UTF-8. */
     val characterSet: String? = null,
+    /** What to change in the packets of a stream, by its index (#552). */
+    val filters: Map<Int, List<BitstreamFilter>> = emptyMap(),
 ) {
     internal companion object {
         /** The streams of [source] that [indices] name, or every one that a remux copies when it is null (#331). */
@@ -23,10 +25,17 @@ internal class RemuxChoice(
             characterSet: String? = null,
             // A MOV gives a track of timecodes to the first picture alone, whichever film it is of (#567).
             replacesTimecode: Boolean = false,
+            filters: Map<Int, List<BitstreamFilter>> = emptyMap(),
         ): RemuxChoice {
             val wanted = if (indices == null) everyStream(source).filterNot { replacesTimecode && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
             if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $name"))
-            return RemuxChoice(source, name, wanted, isStrict = indices != null, subtitleCodec, characterSet)
+            for ((index, asked) in filters) {
+                val stream = wanted.firstOrNull { it.index == index }
+                    ?: throw FFmpegException(FFmpegError.StreamNotFound(0, "The bitstream filters are for stream $index of $name, which is not copied"))
+                // Set up here once, so that a filter that refuses its stream fails the call, and is not taken for a container that cannot hold it.
+                source.withStream(stream) { PacketFilters.open(it, stream, asked) }?.close()
+            }
+            return RemuxChoice(source, name, wanted, isStrict = indices != null, subtitleCodec, characterSet, filters)
         }
 
         /** Every stream whose type is known, without the text track that repeats the chapters: the writer makes its own. */
@@ -64,6 +73,8 @@ internal class RemuxTrack(
         choice.subtitleCodec.takeIf { stream.type == MediaType.Subtitle && (it != stream.codec || choice.characterSet != null) }
 
     val characterSet: String? get() = choice.characterSet
+
+    val filters: List<BitstreamFilter> get() = choice.filters[stream.index].orEmpty()
 
     val description: String get() = "stream ${stream.index} (${stream.type.name.lowercase()}, ${stream.codec.name}) of ${choice.name}"
 }
@@ -191,7 +202,7 @@ private class HeaderTrial(
         return try {
             for (track in tracks) {
                 if (track.convertTo == null) {
-                    sink.addCopyStream(track.source, track.stream)
+                    sink.addCopyStream(track.source, track.stream, bitstreamFilters = track.filters)
                 } else {
                     conversions += conversionOf(sink, track, track.convertTo)
                 }

@@ -38,6 +38,8 @@ public actual class CopyStream internal constructor(
     private val flacHeaders: ByteArray? = null,
     /** True for AAC whose packets carry headers that the output does not take, and that FFmpeg leaves in here (#570). */
     private val takesAdtsOff: Boolean = false,
+    /** What the caller put on the packets, before everything else here (#552). */
+    private val filters: PacketFilters? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -126,25 +128,35 @@ public actual class CopyStream internal constructor(
      */
     // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
     internal fun writeCopyPacket(packet: PacketHandle): Boolean = sink.withMuxLockOpen {
+        if (filters == null) return@withMuxLockOpen writeFiltered(packet)
+        var isWritten = false
+        filters.feed(packet) { if (writeFiltered(it)) isWritten = true }
+        isWritten
+    }
+
+    /** [writeCopyPacket] of a packet that went through the filters. */
+    private fun writeFiltered(packet: PacketHandle): Boolean {
         if (!started) {
             if (!packet.isKeyframe) {
                 startsAtCut()
-                return@withMuxLockOpen false
+                return false
             }
             started = true
         }
-        if (leading?.isLeading(packet.pts) == true) return@withMuxLockOpen false
+        if (leading?.isLeading(packet.pts) == true) return false
         if (untimed == null || !untimed.take(packet, ::deliver)) deliver(packet)
-        true
+        return true
     }
 
-    /** Writes the pictures still held for their order, before the sink's trailer. Under the mux lock. */
+    /** Writes what the filters hold and the pictures still held for their order, before the sink's trailer. Under the mux lock. */
     internal fun finish() {
+        filters?.finish { val _ = writeFiltered(it) }
         untimed?.finish(::deliver)
     }
 
     /** Frees what this stream holds. Under the mux lock. */
     internal fun release() {
+        filters?.close()
         untimed?.close()
         soundParser?.close()
     }

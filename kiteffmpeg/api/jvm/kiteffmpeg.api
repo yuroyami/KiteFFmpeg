@@ -378,6 +378,25 @@ public final class io/github/yuroyami/kiteffmpeg/AudioStreamInfo {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/BitstreamFilter {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/BitstreamFilter$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/BitstreamFilter$Companion {
+	public final fun colorTags-TIAxMfo (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/ColorInfo;)Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;
+	public final fun pixelShape-TIAxMfo (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;)Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;
+	public final fun withoutDolbyVision-vVKjmHM (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/BitstreamFilter;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/CaptionChannel : java/lang/Enum {
 	public static final field CC1 Lio/github/yuroyami/kiteffmpeg/CaptionChannel;
 	public static final field CC2 Lio/github/yuroyami/kiteffmpeg/CaptionChannel;
@@ -2205,8 +2224,10 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSink : java/lang/AutoClose
 	public final fun addAttachment (Ljava/lang/String;Ljava/lang/String;[B)V
 	public final fun addAudioEncoder (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/AudioEncoder;
 	public final synthetic fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
-	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public final synthetic fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public static synthetic fun addCopyStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
+	public static synthetic fun addCopyStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final fun addCoverPicture ([B)V
 	public final fun addPacketStream-gd53XqE (Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;I)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public static synthetic fun addPacketStream-gd53XqE$default (Lio/github/yuroyami/kiteffmpeg/MediaSink;Ljava/lang/String;[BLio/github/yuroyami/kiteffmpeg/VideoStreamInfo;Lio/github/yuroyami/kiteffmpeg/AudioStreamInfo;Lio/github/yuroyami/kiteffmpeg/Rational;IILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
@@ -2515,13 +2536,20 @@ public final class io/github/yuroyami/kiteffmpeg/ReadState : java/lang/Enum {
 
 public final class io/github/yuroyami/kiteffmpeg/RemuxInput {
 	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-FEcSW9E (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/RemuxInput;
+	public final fun copy-BCk57VA (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/RemuxInput;
+	public static synthetic fun copy-BCk57VA$default (Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/RemuxInput;
+	public final synthetic fun copy-FEcSW9E (Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/RemuxInput;
 	public static synthetic fun copy-FEcSW9E$default (Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaInput;Ljava/util/List;JJJLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/RemuxInput;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAtMicros ()J
+	public final fun getBitstreamFilters ()Ljava/util/Map;
 	public final fun getEndMicros ()J
 	public final fun getInput ()Lio/github/yuroyami/kiteffmpeg/MediaInput;
 	public final fun getStartMicros ()J

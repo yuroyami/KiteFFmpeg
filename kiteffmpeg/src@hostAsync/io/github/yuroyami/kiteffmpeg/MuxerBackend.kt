@@ -82,6 +82,9 @@ internal interface MuxerStream {
     /** Describes the stream as what the opened [encoder] writes. */
     fun takeParameters(encoder: EncoderContext): Int
 
+    /** Describes the stream as what comes out of [filter]. */
+    fun takeParameters(filter: PacketFilter): Int
+
     /** Describes the stream as a copy of [source]. */
     fun copyParameters(source: SourceStream): Int
 
@@ -223,6 +226,9 @@ internal expect val SourceStream.videoDelay: Int
 
 /** A reader of what this stream's packets say and its container does not, or null when FFmpeg has none for the codec. */
 internal expect fun SourceStream.openPacketParser(): PacketParser?
+
+/** The bitstream filter [name] for this stream's packets, whose times count in [timeBase], or for those of the filter [after]. */
+internal expect fun SourceStream.openPacketFilter(name: String, options: String, timeBase: Rational, after: PacketFilter?): PacketFilter
 
 /** FFmpeg's parser of one stream. It reads the packets in the order they decode, and changes none. */
 internal interface PacketParser : AutoCloseable {

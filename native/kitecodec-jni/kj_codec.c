@@ -749,3 +749,95 @@ JNIEXPORT void JNICALL kj_packet_parser_free(JNIEnv *env, jclass cls, jlong toke
     (void)env; (void)cls;
     if (parser != NULL) ffkmp_packet_parser_free(&parser);
 }
+
+/* A bitstream filter for the packets of the stream whose codecpar is behind par_token, or for the ones
+ * of the filter behind after_token when that is not 0. The caller frees it with kj_packet_filter_free. */
+JNIEXPORT jlong JNICALL kj_packet_filter_open(JNIEnv *env, jclass cls, jlong par_token, jint tb_num, jint tb_den,
+                                              jlong after_token, jstring name, jstring options)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, par_token, KJ_KIND_CODEC_PAR);
+    kc_packet_filter *after = NULL, *filter = NULL;
+    char *filter_name, *filter_options;
+    jlong token;
+    int rc;
+    (void)cls;
+    if (par == NULL) return 0;
+    if (after_token != 0) {
+        after = (kc_packet_filter *)kj_handle_get(env, after_token, KJ_KIND_PACKET_FILTER);
+        if (after == NULL) return 0;
+    }
+    filter_name = kj_string_dup(env, name);
+    if (filter_name == NULL) return 0;
+    filter_options = kj_string_dup(env, options);
+    if (filter_options == NULL && options != NULL) {
+        free(filter_name);
+        return 0;
+    }
+    rc = ffkmp_packet_filter_open(par, tb_num, tb_den, after, filter_name, filter_options, &filter);
+    free(filter_options);
+    free(filter_name);
+    if (rc < 0) {
+        kj_throw_ffmpeg(env, rc, "packet_filter_open");
+        return 0;
+    }
+    token = kj_handle_put_checked(env, KJ_KIND_PACKET_FILTER, filter);
+    if (token == 0) ffkmp_packet_filter_free(&filter);
+    return token;
+}
+
+/* Gives the filter the packet behind packet_token, or the end of the stream for 0. */
+JNIEXPORT jint JNICALL kj_packet_filter_send(JNIEnv *env, jclass cls, jlong token, jlong packet_token)
+{
+    kc_packet_filter *filter = (kc_packet_filter *)kj_handle_get(env, token, KJ_KIND_PACKET_FILTER);
+    kc_packet *packet = NULL;
+    (void)cls;
+    if (filter == NULL) return 0;
+    if (packet_token != 0) {
+        packet = (kc_packet *)kj_handle_get(env, packet_token, KJ_KIND_PACKET);
+        if (packet == NULL) return 0;
+    }
+    return ffkmp_packet_filter_send(filter, packet);
+}
+
+JNIEXPORT jint JNICALL kj_packet_filter_receive(JNIEnv *env, jclass cls, jlong token, jlong packet_token)
+{
+    kc_packet_filter *filter = (kc_packet_filter *)kj_handle_get(env, token, KJ_KIND_PACKET_FILTER);
+    kc_packet *packet;
+    (void)cls;
+    if (filter == NULL) return 0;
+    packet = (kc_packet *)kj_handle_get(env, packet_token, KJ_KIND_PACKET);
+    return packet == NULL ? 0 : ffkmp_packet_filter_receive(filter, packet);
+}
+
+JNIEXPORT void JNICALL kj_packet_filter_time_base(JNIEnv *env, jclass cls, jlong token, jintArray out_fields)
+{
+    kc_packet_filter *filter = (kc_packet_filter *)kj_handle_get(env, token, KJ_KIND_PACKET_FILTER);
+    int num = 0, den = 1;
+    jint fields[2];
+    (void)cls;
+    if (filter == NULL) return;
+    if (out_fields == NULL || (*env)->GetArrayLength(env, out_fields) < 2) {
+        kj_throw_handle(env, "packet_filter_time_base needs a two-slot output array");
+        return;
+    }
+    ffkmp_packet_filter_time_base(filter, &num, &den);
+    fields[0] = (jint)num; fields[1] = (jint)den;
+    (*env)->SetIntArrayRegion(env, out_fields, 0, 2, fields);
+}
+
+JNIEXPORT jint JNICALL kj_packet_filter_describe(JNIEnv *env, jclass cls, jlong token, jlong stream_token)
+{
+    kc_packet_filter *filter = (kc_packet_filter *)kj_handle_get(env, token, KJ_KIND_PACKET_FILTER);
+    kc_stream *stream;
+    (void)cls;
+    if (filter == NULL) return 0;
+    stream = (kc_stream *)kj_handle_get(env, stream_token, KJ_KIND_STREAM);
+    return stream == NULL ? 0 : ffkmp_packet_filter_describe(filter, stream);
+}
+
+JNIEXPORT void JNICALL kj_packet_filter_free(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_packet_filter *filter = (kc_packet_filter *)kj_handle_close(token, KJ_KIND_PACKET_FILTER);
+    (void)env; (void)cls;
+    if (filter != NULL) ffkmp_packet_filter_free(&filter);
+}

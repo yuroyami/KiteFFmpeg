@@ -289,8 +289,29 @@ A common cause is a codec the target container does not accept. If `remux` rejec
 | `atMicros` | Where the cut lies. All inputs count from the same moment, so 0 lets them start together. |
 | `subtitleCodec` | Converts the text subtitles of the input, for example to `CodecId.MovText` for MP4. |
 | `subtitleCharacterSet` | What those subtitles are written in when they are not UTF-8, for example `"windows-1251"`. |
+| `bitstreamFilters` | What to change in the compressed packets of a stream, by its index. |
 
 The streams of the output come in the order of the inputs. The tags come from the first input, and the chapters from the first one that has any. The output is as long as its longest input. `LeftOutStream.input` says which input a stream that stayed behind is of. [Recipes](recipes.md#replace-the-sound-of-a-clip) replaces the sound of a clip and adds the subtitles beside a film this way.
+
+## Change a stream without an encode
+
+A `BitstreamFilter` changes the compressed packets while they are copied, so a wrong tag is corrected in the time of a copy and every decoded pixel stays what it was. This film says the wrong matrix, so its reds and greens are off:
+
+```kotlin
+val video = MediaSource.open("wrong.mp4").use { it.primaryVideo ?: error("no picture") }
+val tags = BitstreamFilter.colorTags(video.codec, ColorInfo(matrix = ColorMatrix.Bt709))
+Remuxer.remux(
+    RemuxInput("wrong.mp4", bitstreamFilters = mapOf(video.index to listOf(tags))),
+    MediaOutput.path("right.mp4"),
+)
+```
+
+- `colorTags` writes the matrix, the primaries, the transfer and the range of H.264, HEVC and AV1. A VP9 stream holds a matrix and a range only. What the `ColorInfo` leaves unspecified stays.
+- `pixelShape` writes the shape of a pixel into H.264 and HEVC.
+- `withoutDolbyVision` takes the Dolby Vision data out of HEVC and AV1. Profile 5 has the right colours only with that data, so leave it in there: `video.dolbyVision` names the profile.
+- Any other filter of FFmpeg goes by its name, as in `BitstreamFilter("h264_metadata", mapOf("level" to "4.1"))`. `FFmpeg.components(FFmpegComponent.BitstreamFilters)` lists the ones of this build, and `FFmpeg.componentOptions` what each of them takes.
+
+The filters of a list run one behind the other. The container says the same as the changed stream. A filter that does not take the stream fails with `FFmpegError.InvalidArgument` before the output is opened. `MediaSink.addCopyStream` takes the same list.
 
 ## Join clips
 
@@ -308,7 +329,7 @@ try {
 - A clip starts once the picture and the sound of the one before it have both ended. When the sound is longer, the last picture stays for the rest: a few milliseconds in most files, and up to a few frames where `endMicros` cuts a clip with B-frames.
 - The sound is counted in samples, so two sounds never overlap. The packets at the start of a compressed clip that hold only the priming of its encoder are left out, except in the first clip.
 - A copy cannot cut inside a sound packet. A clip whose sound starts or ends inside one adds the rest of that packet, which lasts 21 ms for AAC at 48 kHz.
-- `startMicros` and `endMicros` cut each clip, on its keyframes. `atMicros`, `subtitleCodec` and `subtitleCharacterSet` do not apply and are refused.
+- `startMicros` and `endMicros` cut each clip, on its keyframes. `atMicros`, `subtitleCodec`, `subtitleCharacterSet` and `bitstreamFilters` do not apply and are refused.
 - Without `streamIndices` it joins every picture, sound and subtitle track, and reports covers and data streams through `onStreamLeftOut`. Chapters are not joined.
 - In a `.flac` output the frames get new numbers, because a player goes by them, and the head of the file states the length of all clips. The sound itself stays as it is.
 - All clips are open at the same time.

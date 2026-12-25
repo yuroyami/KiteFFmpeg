@@ -345,8 +345,18 @@ public actual class MediaSink internal constructor(
     }
 
     @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun addCopyStream(
+        source: MediaSource,
+        stream: StreamInfo,
+        atMicros: Long,
+        containerId: Int?,
+        bitstreamFilters: List<BitstreamFilter>,
+    ): CopyStream = withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId, joined = false, bitstreamFilters) }
+
+    @Deprecated("Kept for callers compiled before bitstreamFilters existed.", level = DeprecationLevel.HIDDEN)
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?): CopyStream =
-        withLoggedReason { addCopyStreamLogged(source, stream, atMicros, containerId, joined = false) }
+        addCopyStream(source, stream, atMicros, containerId, emptyList())
 
     /** [addCopyStream] for the first clip of a join, which [continueCopy] continues with the next one (#529). */
     internal fun addJoinedStream(source: MediaSource, stream: StreamInfo): CopyStream =
@@ -354,7 +364,7 @@ public actual class MediaSink internal constructor(
 
     @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, IllegalStateException::class)
-    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null)
+    public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null, emptyList())
 
     /** The copy takes the tags as the bytes of the file. With a function that reads them, they go out as it reads them now (#582). */
     private fun copyIdentity(output: MuxerStream, from: SourceStream, source: MediaSource) {
@@ -363,38 +373,46 @@ public actual class MediaSink internal constructor(
         for (index in decoded.indices step 2) check0(output.setTag(decoded[index], decoded[index + 1]), "stream tag '${decoded[index]}'")
     }
 
-    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?, joined: Boolean): CopyStream = synchronized(muxLock) {
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?, joined: Boolean, bitstreamFilters: List<BitstreamFilter> = emptyList()): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
         requireContainerId(containerId)
         source.withStream(stream) { from ->
-            configureNewStream(DeclaredStream(stream, containerId = containerId)) { output ->
-                // The only way to reach the poison from a test. Inert unless a test armed it, and
-                // self-disarming, so production always takes the false branch.
-                MuxFaults.failIfArmed("addCopyStream")
-                check0(output.copyParameters(from), "avcodec_parameters_copy")
-                // The packets keep their bytes; this keeps what names them: language, title and every
-                // other tag, and the disposition flags.
-                copyIdentity(output, from, source)
-                // Seed the output time-base with the input's, or with the samples for audio that is
-                // counted (#154); the muxer may still rewrite it when it writes the header, which is
-                // why the copy re-reads it per packet.
-                val sampleRate = stream.audio?.sampleRate ?: 0
-                output.timeBase = if (joined && sampleRate > 0) Rational(1, sampleRate) else AudioCopyTimeline.timeBaseFor(stream.timeBase, sampleRate)
-                if (joined && stream.codec == CodecId.Flac) {
-                    // The number of samples in its headers is the one of the first clip alone.
-                    check0(output.describe(stream.copy(codecExtradata = sharedHeaders(stream.codec, stream.codecExtradata))), "stream description")
+            // Before the stream goes in too, so a filter that refuses it leaves the sink usable (#552).
+            val filters = PacketFilters.open(from, stream, bitstreamFilters)
+            var isTaken = false
+            try {
+                configureNewStream(DeclaredStream(stream, containerId = containerId)) { output ->
+                    // The only way to reach the poison from a test. Inert unless a test armed it, and
+                    // self-disarming, so production always takes the false branch.
+                    MuxFaults.failIfArmed("addCopyStream")
+                    check0(output.copyParameters(from), "avcodec_parameters_copy")
+                    // The packets keep their bytes; this keeps what names them: language, title and every
+                    // other tag, and the disposition flags.
+                    copyIdentity(output, from, source)
+                    if (filters != null) check0(filters.describe(output), "the stream behind its bitstream filters")
+                    // Seed the output time-base with the input's, or with the samples for audio that is
+                    // counted (#154); the muxer may still rewrite it when it writes the header, which is
+                    // why the copy re-reads it per packet.
+                    val sampleRate = stream.audio?.sampleRate ?: 0
+                    output.timeBase = if (joined && sampleRate > 0) Rational(1, sampleRate) else AudioCopyTimeline.timeBaseFor(stream.timeBase, sampleRate)
+                    if (joined && stream.codec == CodecId.Flac) {
+                        // The number of samples in its headers is the one of the first clip alone.
+                        check0(output.describe(stream.copy(codecExtradata = sharedHeaders(stream.codec, stream.codecExtradata))), "stream description")
+                    }
+                    // Subtitle and data streams are sparse, so the origin does not wait for them.
+                    val lane = origin.addLane(
+                        awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
+                        if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
+                    )
+                    if (stream.takesAdtsOff && filters?.takesAdtsOff != true) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
+                    val placed = placedMicros(source) + atMicros
+                    noteTimecode(output, lane, source, stream, placed, rate = null)
+                    copyOf(source, stream, from, output, lane, placed, joined, before = null, filters).also { isTaken = true }
                 }
-                // Subtitle and data streams are sparse, so the origin does not wait for them.
-                val lane = origin.addLane(
-                    awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
-                    if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
-                )
-                if (stream.takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
-                val placed = placedMicros(source) + atMicros
-                noteTimecode(output, lane, source, stream, placed, rate = null)
-                copyOf(source, stream, from, output, lane, placed, joined, before = null)
+            } finally {
+                if (!isTaken) filters?.close()
             }
         }
     }
@@ -414,7 +432,10 @@ public actual class MediaSink internal constructor(
         placedMicros: Long,
         joined: Boolean,
         before: CopyStream?,
+        filters: PacketFilters? = null,
     ): CopyStream {
+        // The packets that a parser reads here come out of the filters.
+        fun parser(): PacketParser? = if (filters == null) from.openPacketParser() else output.openPacketParser()
         val sampleRate = stream.audio?.sampleRate ?: 0
         val isCover = stream.disposition.attachedPicture
         val isFlacFile = stream.codec == CodecId.Flac && muxer.name == "flac"
@@ -427,11 +448,11 @@ public actual class MediaSink internal constructor(
             lane = lane,
             sampleRate = sampleRate,
             untimed = if (stream.type != MediaType.Video || isCover) null else {
-                UntimedPictures(source.pictureClock(stream), from.openPacketParser(), from.videoDelay)
+                UntimedPictures(source.pictureClock(stream), parser(), from.videoDelay)
             },
             isCover = isCover,
             dtsStep = muxer.dtsStep,
-            soundParser = if (countsSamples) from.openPacketParser() else null,
+            soundParser = if (countsSamples) parser() else null,
             type = stream.type,
             placedMicros = placedMicros,
             countsSamples = countsSamples,
@@ -440,7 +461,8 @@ public actual class MediaSink internal constructor(
             videoDelay = from.videoDelay,
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
-            takesAdtsOff = stream.takesAdtsOff,
+            takesAdtsOff = stream.takesAdtsOff && filters?.takesAdtsOff != true,
+            filters = filters,
         ).also { copies += it }
     }
 

@@ -35,6 +35,11 @@ public class RemuxInput(
      * what [MediaSource.openSubtitleDecoder] takes.
      */
     public val subtitleCharacterSet: String? = null,
+    /**
+     * What to change in the compressed packets of a stream, by its index: the filters run one behind the other, and
+     * nothing is decoded. A stream that is converted by [subtitleCodec] takes none, and neither does a [Remuxer.join].
+     */
+    public val bitstreamFilters: Map<Int, List<BitstreamFilter>> = emptyMap(),
 ) {
     /** The file or the URL at [path]. See [MediaInput.path]. */
     public constructor(
@@ -45,7 +50,32 @@ public class RemuxInput(
         atMicros: Long = 0L,
         subtitleCodec: CodecId? = null,
         subtitleCharacterSet: String? = null,
-    ) : this(MediaInput.path(path), streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet)
+        bitstreamFilters: Map<Int, List<BitstreamFilter>> = emptyMap(),
+    ) : this(MediaInput.path(path), streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet, bitstreamFilters)
+
+    /** The constructor before [bitstreamFilters], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with bitstreamFilters.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        input: MediaInput,
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        atMicros: Long = 0L,
+        subtitleCodec: CodecId? = null,
+        subtitleCharacterSet: String? = null,
+    ) : this(input, streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet, emptyMap())
+
+    /** The constructor with a path before [bitstreamFilters], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with bitstreamFilters.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        path: String,
+        streamIndices: List<Int>? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        atMicros: Long = 0L,
+        subtitleCodec: CodecId? = null,
+        subtitleCharacterSet: String? = null,
+    ) : this(MediaInput.path(path), streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet, emptyMap())
 
     override fun equals(other: Any?): Boolean =
         this === other || (
@@ -56,7 +86,8 @@ public class RemuxInput(
                 endMicros == other.endMicros &&
                 atMicros == other.atMicros &&
                 subtitleCodec == other.subtitleCodec &&
-                subtitleCharacterSet == other.subtitleCharacterSet
+                subtitleCharacterSet == other.subtitleCharacterSet &&
+                bitstreamFilters == other.bitstreamFilters
         )
 
     override fun hashCode(): Int {
@@ -67,12 +98,13 @@ public class RemuxInput(
         result = 31 * result + atMicros.hashCode()
         result = 31 * result + subtitleCodec.hashCode()
         result = 31 * result + subtitleCharacterSet.hashCode()
+        result = 31 * result + bitstreamFilters.hashCode()
         return result
     }
 
     override fun toString(): String =
         "RemuxInput(input=$input, streamIndices=$streamIndices, startMicros=$startMicros, endMicros=$endMicros, atMicros=$atMicros, " +
-            "subtitleCodec=$subtitleCodec, subtitleCharacterSet=$subtitleCharacterSet)"
+            "subtitleCodec=$subtitleCodec, subtitleCharacterSet=$subtitleCharacterSet, bitstreamFilters=$bitstreamFilters)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -83,5 +115,18 @@ public class RemuxInput(
         atMicros: Long = this.atMicros,
         subtitleCodec: CodecId? = this.subtitleCodec,
         subtitleCharacterSet: String? = this.subtitleCharacterSet,
-    ): RemuxInput = RemuxInput(input, streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet)
+        bitstreamFilters: Map<Int, List<BitstreamFilter>> = this.bitstreamFilters,
+    ): RemuxInput = RemuxInput(input, streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet, bitstreamFilters)
+
+    /** The [copy] before [bitstreamFilters], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with bitstreamFilters.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        input: MediaInput = this.input,
+        streamIndices: List<Int>? = this.streamIndices,
+        startMicros: Long = this.startMicros,
+        endMicros: Long = this.endMicros,
+        atMicros: Long = this.atMicros,
+        subtitleCodec: CodecId? = this.subtitleCodec,
+        subtitleCharacterSet: String? = this.subtitleCharacterSet,
+    ): RemuxInput = RemuxInput(input, streamIndices, startMicros, endMicros, atMicros, subtitleCodec, subtitleCharacterSet, bitstreamFilters)
 }

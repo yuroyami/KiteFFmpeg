@@ -76,6 +76,8 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
     override fun takeParameters(encoder: EncoderContext): Int =
         withParameters { Internals.codecParFromContext(it, (encoder as JvmEncoderContext).token) }
 
+    override fun takeParameters(filter: PacketFilter): Int = Internals.packetFilterDescribe((filter as JvmPacketFilter).token, token)
+
     override fun copyParameters(source: SourceStream): Int = withParameters { Internals.codecParCopy(it, source.parameters) }
     override fun setCodecHeaders(headers: ByteArray): Int = withParameters { Internals.codecParSetExtradata(it, headers) }
     override fun copyIdentity(source: SourceStream): Int = Internals.streamCopyIdentity(token, source.stream)
@@ -211,6 +213,17 @@ internal actual fun SourceStream.openPacketParser(): PacketParser? = openParser(
 
 private fun openParser(parameters: Long): PacketParser? =
     Internals.packetParserOpen(parameters).takeIf { it != 0L }?.let(::JvmPacketParser)
+
+internal actual fun SourceStream.openPacketFilter(name: String, options: String, timeBase: Rational, after: PacketFilter?): PacketFilter =
+    JvmPacketFilter(Internals.packetFilterOpen(parameters, timeBase, (after as JvmPacketFilter?)?.token ?: 0L, name, options))
+
+private class JvmPacketFilter(val token: Long) : PacketFilter {
+    override val timeBase: Rational = Internals.packetFilterTimeBase(token)
+
+    override fun send(packet: PacketHandle?): Int = Internals.packetFilterSend(token, packet?.token ?: 0L)
+    override fun receive(packet: PacketHandle): Int = Internals.packetFilterReceive(token, packet.token)
+    override fun close(): Unit = Internals.packetFilterFree(token)
+}
 
 private class JvmPacketParser(private val token: Long) : PacketParser {
     private val fields = IntArray(2)

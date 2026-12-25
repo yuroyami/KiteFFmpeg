@@ -114,8 +114,8 @@ public actual object Remuxer {
         onStreamLeftOut: ((LeftOutStream) -> Unit)?,
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = when {
-        // A conversion is work of the call with several inputs. The rest copies one input as the path overload does.
-        input.subtitleCodec != null || input.subtitleCharacterSet != null ->
+        // A conversion and a filter are work of the call with several inputs. The rest copies one input as the path overload does.
+        input.subtitleCodec != null || input.subtitleCharacterSet != null || input.bitstreamFilters.isNotEmpty() ->
             remux(listOf(input), output, options, onStreamLeftOut, onProgress)
         else -> remuxEnds(
             input.input.end(OpenInterrupt()), output.end(), input.streamIndices, input.startMicros, input.endMicros,
@@ -146,6 +146,7 @@ public actual object Remuxer {
         check = {
             require(inputs.all { it.atMicros == 0L }) { "A join places its clips itself, so atMicros has to be 0" }
             require(inputs.all { it.subtitleCodec == null }) { "A join copies its subtitles, so subtitleCodec has to be null" }
+            require(inputs.all { it.bitstreamFilters.isEmpty() }) { "A join takes no bitstreamFilters. Put them on a remux of the joined file" }
         },
     ) { ends, sources, end, interrupt, publish ->
         // Before the choice of the streams, which compares what each of them is. A clip is read from its own start later.

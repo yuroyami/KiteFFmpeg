@@ -303,6 +303,41 @@ static void read_side_data(const kc_packet *packet, int type) {
     }
 }
 
+/* A bitstream filter that reads the packets of st, or one that hands them on as they are. */
+static kc_packet_filter *open_filter(kc_stream *st) {
+    static const struct { const char *codec, *filter, *options; } KINDS[] = {
+        { "h264", "h264_metadata", "matrix_coefficients=1:sample_aspect_ratio=4/3" },
+        { "hevc", "hevc_metadata", "matrix_coefficients=1:sample_aspect_ratio=4/3" },
+        { "av1", "av1_metadata", "matrix_coefficients=1" },
+        { "vp9", "vp9_metadata", "color_space=bt709" },
+        { "aac", "aac_adtstoasc", NULL },
+    };
+    if (st == NULL) return NULL;
+    const char *codec = ffkmp_codec_id_name(ffkmp_codecpar_codec_id(ffkmp_stream_codecpar(st)));
+    const char *name = "null", *options = NULL;
+    for (size_t i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
+        if (codec != NULL && strcmp(codec, KINDS[i].codec) == 0) {
+            name = KINDS[i].filter;
+            options = KINDS[i].options;
+        }
+    }
+    kc_packet_filter *filter = NULL;
+    int rc = ffkmp_packet_filter_open(ffkmp_stream_codecpar(st), 1, 90000, NULL, name, options, &filter);
+    if ((rc == 0) != (filter != NULL)) abort();
+    return filter;
+}
+
+/* Puts packet through filter, or the end for NULL. Damaged data makes a filter fail, and it takes the next packet then. */
+static size_t filter_packet(kc_packet_filter *filter, kc_packet *packet, kc_packet *out) {
+    size_t total = 0;
+    if (ffkmp_packet_filter_send(filter, packet) < 0) return 0;
+    while (ffkmp_packet_filter_receive(filter, out) == 1) {
+        total += (size_t)ffkmp_packet_size(out);
+        ffkmp_packet_unref(out);
+    }
+    return total;
+}
+
 /* Reads up to `limit` packets and every byte in them. Stops at the first failed read, which is
  * how the end of the input or an unreadable packet shows. */
 static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
@@ -311,6 +346,8 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
     kc_stream *parsed = ffkmp_fmt_stream(ctx, 0);
     int parses = parsed != NULL ? ffkmp_packet_parser_open(ffkmp_stream_codecpar(parsed), &parser) : 0;
     if ((parses == 1) != (parser != NULL)) abort();
+    kc_packet_filter *filter = open_filter(parsed);
+    kc_packet *filtered = ffkmp_packet_alloc();
     int64_t stamp = ffkmp_fmt_layout_stamp(ctx);
     for (int n = 0; n < limit; n++) {
         int64_t place = ffkmp_fmt_read_progress(ctx);
@@ -352,8 +389,12 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         int64_t now = ffkmp_fmt_layout_stamp(ctx);
         if (now != stamp) total += read_programs(ctx);
         stamp = now;
+        if (index == 0 && filter != NULL && filtered != NULL) total += filter_packet(filter, packet, filtered);
         ffkmp_packet_unref(packet);
     }
+    if (filter != NULL && filtered != NULL) total += filter_packet(filter, NULL, filtered);
+    ffkmp_packet_free(filtered);
+    ffkmp_packet_filter_free(&filter);
     ffkmp_packet_parser_free(&parser);
     return total;
 }

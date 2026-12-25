@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import cnames.structs.kc_interrupt
+import cnames.structs.kc_packet_filter
 import cnames.structs.kc_packet_parser
 import cnames.structs.kc_subtitle_converter
 import ffmpeg.KC_TAKES_CHANNEL_MASKS
@@ -63,6 +64,12 @@ import ffmpeg.ffkmp_interrupt_raise
 import ffmpeg.ffkmp_muxer_holds
 import ffmpeg.ffkmp_oformat_dts_step
 import ffmpeg.ffkmp_oformat_global_header
+import ffmpeg.ffkmp_packet_filter_describe
+import ffmpeg.ffkmp_packet_filter_free
+import ffmpeg.ffkmp_packet_filter_open
+import ffmpeg.ffkmp_packet_filter_receive
+import ffmpeg.ffkmp_packet_filter_send
+import ffmpeg.ffkmp_packet_filter_time_base
 import ffmpeg.ffkmp_packet_parser_free
 import ffmpeg.ffkmp_packet_parser_open
 import ffmpeg.ffkmp_packet_parser_read
@@ -191,6 +198,8 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
 
     override fun takeParameters(encoder: EncoderContext): Int =
         ffkmp_codecpar_from_context(parameters, (encoder as NativeEncoderContext).context)
+
+    override fun takeParameters(filter: PacketFilter): Int = ffkmp_packet_filter_describe((filter as NativePacketFilter).filter, stream)
 
     override fun copyParameters(source: SourceStream): Int = ffkmp_codecpar_copy_for_mux(parameters, source.parameters)
     override fun setCodecHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_codecpar_set_extradata(parameters, data, size) }
@@ -338,6 +347,32 @@ private fun openParser(parameters: CPointer<kc_codec_par>): PacketParser? = memS
     val rc = ffkmp_packet_parser_open(parameters, slot.ptr)
     if (rc < 0) throw FFmpegException(avError(rc))
     slot.value?.let(::NativePacketParser)
+}
+
+internal actual fun SourceStream.openPacketFilter(name: String, options: String, timeBase: Rational, after: PacketFilter?): PacketFilter = memScoped {
+    val slot = alloc<CPointerVar<kc_packet_filter>>()
+    val rc = ffkmp_packet_filter_open(
+        parameters, timeBase.num, timeBase.den, (after as NativePacketFilter?)?.filter, name.forCArgument(), options.forCArgument(), slot.ptr,
+    )
+    if (rc < 0) throw FFmpegException(avError(rc))
+    NativePacketFilter(checkNotNull(slot.value))
+}
+
+private class NativePacketFilter(val filter: CPointer<kc_packet_filter>) : PacketFilter {
+    override val timeBase: Rational = memScoped {
+        val num = alloc<IntVar>()
+        val den = alloc<IntVar>()
+        ffkmp_packet_filter_time_base(filter, num.ptr, den.ptr)
+        Rational(num.value, den.value)
+    }
+
+    override fun send(packet: PacketHandle?): Int = ffkmp_packet_filter_send(filter, packet?.pointer)
+    override fun receive(packet: PacketHandle): Int = ffkmp_packet_filter_receive(filter, packet.pointer)
+
+    override fun close(): Unit = memScoped {
+        val slot = alloc<CPointerVar<kc_packet_filter>>().also { it.value = filter }
+        ffkmp_packet_filter_free(slot.ptr)
+    }
 }
 
 private class NativePacketParser(private val parser: CPointer<kc_packet_parser>) : PacketParser {
