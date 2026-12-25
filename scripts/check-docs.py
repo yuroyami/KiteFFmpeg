@@ -9,6 +9,7 @@
 - A table marked with `<!-- the fields of TranscodeProgress -->` names each property of that class (#393).
 - Only docs/platforms.md says that something was "built, not run", because its tables hold the evidence (#378).
 - No page names a folder of the time before the Kotlin Toolchain, such as `nativeMain` (#393).
+- Code marked with `<!-- not compiled: a part of path/to/File.kt -->` stands in that file, which a build compiles (#571).
 - Each public member is in a guide, or in scripts/members-without-a-guide.txt (#428).
 """
 import pathlib
@@ -79,6 +80,18 @@ def table_names(lines, start):
         names.update(re.findall(r"`(\w+)`", lines[at].split("|")[1]))
         at += 1
     return names
+
+
+def check_quotes(path, lines):
+    for at, line in enumerate(lines):
+        quote = re.fullmatch(r"<!-- not compiled: a part of (\S+) -->", line.strip())
+        if not quote:
+            continue
+        open_fence = next(i for i in range(at, len(lines)) if lines[i].startswith("```"))
+        close_fence = next(i for i in range(open_fence + 1, len(lines)) if lines[i].startswith("```"))
+        source = ROOT / quote.group(1)
+        if not source.is_file() or "\n".join(lines[open_fence + 1: close_fence]) not in source.read_text(encoding="utf-8"):
+            problem(path, at + 1, f"the code below differs from {quote.group(1)}")
 
 
 def check_signatures(path, lines):
@@ -174,6 +187,7 @@ if "--update" in sys.argv:
 
 for page in pages + [ROOT / ".github/PULL_REQUEST_TEMPLATE.md"]:
     content = page.read_text().splitlines()
+    check_quotes(page, content)
     check_signatures(page, content)
     check_words(page, content)
 check_members()

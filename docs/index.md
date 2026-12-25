@@ -139,6 +139,7 @@ See [Filter graphs](filtering.md).
 | --- | --- |
 | [Getting started](getting-started.md) | The dependency, the iOS and web setup, and a first transcode |
 | [Transcoding](transcoding.md) | `Transcoder.transcode`: specs, trim, audio copy and progress |
+| [Finish an export in the background](background.md) | A foreground service on Android, a continued processing task on iOS |
 | [Decoding frames](decoding.md) | `MediaSource`, decode flows, several streams in one pass, thumbnails and your own bytes |
 | [Asynchronous byte sources](async-byte-io.md) | Byte sources that answer later, such as a Fetch response on the web |
 | [Filter graphs](filtering.md) | Video and audio graphs, with one input or several |

@@ -91,6 +91,7 @@ nav:
   - Getting Started: getting-started.md
   - Guides:
       - Transcoding: transcoding.md
+      - Exports in the background: background.md
       - Decoding frames: decoding.md
       - Filter graphs: filtering.md
       - Encoding and muxing: encoding-muxing.md
