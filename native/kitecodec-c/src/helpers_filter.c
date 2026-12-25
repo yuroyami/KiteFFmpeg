@@ -441,3 +441,10 @@ KC_API void ffkmp_buffersink_time_base(AVFilterContext *sink, int *n, int *d) {
     AVRational tb = av_buffersink_get_time_base(sink);
     *n = tb.num; *d = tb.den ? tb.den : 1;
 }
+KC_API void ffkmp_buffersink_frame_rate(AVFilterContext *sink, int *n, int *d) {
+    AVRational rate = { 0, 1 };
+    if (!n || !d) return;
+    if (sink && av_buffersink_get_type(sink) == AVMEDIA_TYPE_VIDEO) rate = av_buffersink_get_frame_rate(sink);
+    if (rate.num <= 0 || rate.den <= 0) rate = (AVRational){ 0, 1 };
+    *n = rate.num; *d = rate.den;
+}

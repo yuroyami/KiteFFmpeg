@@ -2536,6 +2536,8 @@ final class io.github.yuroyami.kiteffmpeg/FilterGraph : kotlin/AutoCloseable { /
         final fun <get-hasEnded>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FilterGraph.hasEnded.<get-hasEnded>|<get-hasEnded>(){}[0]
     final val inputCount // io.github.yuroyami.kiteffmpeg/FilterGraph.inputCount|{}inputCount[0]
         final fun <get-inputCount>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FilterGraph.inputCount.<get-inputCount>|<get-inputCount>(){}[0]
+    final val outputFrameRate // io.github.yuroyami.kiteffmpeg/FilterGraph.outputFrameRate|{}outputFrameRate[0]
+        final fun <get-outputFrameRate>(): io.github.yuroyami.kiteffmpeg/Rational? // io.github.yuroyami.kiteffmpeg/FilterGraph.outputFrameRate.<get-outputFrameRate>|<get-outputFrameRate>(){}[0]
     final val outputTimeBase // io.github.yuroyami.kiteffmpeg/FilterGraph.outputTimeBase|{}outputTimeBase[0]
         final fun <get-outputTimeBase>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/FilterGraph.outputTimeBase.<get-outputTimeBase>|<get-outputTimeBase>(){}[0]
 

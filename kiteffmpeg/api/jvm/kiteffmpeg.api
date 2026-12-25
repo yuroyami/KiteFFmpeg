@@ -1564,6 +1564,7 @@ public final class io/github/yuroyami/kiteffmpeg/FilterGraph : java/lang/AutoClo
 	public final fun flushInput (ILkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteffmpeg/FeedResult;
 	public final fun getHasEnded ()Z
 	public final fun getInputCount ()I
+	public final fun getOutputFrameRate ()Lio/github/yuroyami/kiteffmpeg/Rational;
 	public final fun getOutputTimeBase ()Lio/github/yuroyami/kiteffmpeg/Rational;
 	public final fun process (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
 	public final fun setOutputFrameSize (I)V

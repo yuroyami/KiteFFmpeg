@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import ffmpeg.ffkmp_buffersink_set_frame_size
+import ffmpeg.ffkmp_buffersink_frame_rate
 import ffmpeg.ffkmp_buffersink_time_base
 import ffmpeg.ffkmp_frame_unref
 import ffmpeg.ffkmp_graph_build_audio
@@ -41,6 +42,12 @@ internal class NativeFilterBackend(
         val n = alloc<IntVar>(); val d = alloc<IntVar>()
         ffkmp_buffersink_time_base(sink, n.ptr, d.ptr)
         Rational(n.value, d.value.takeIf { it != 0 } ?: 1)
+    }
+
+    override val outputFrameRate: Rational = memScoped {
+        val n = alloc<IntVar>(); val d = alloc<IntVar>()
+        ffkmp_buffersink_frame_rate(sink, n.ptr, d.ptr)
+        Rational(n.value, d.value)
     }
 
     /** Reusable landing frame for buffersink output; allocated on first use, freed in [free]. */

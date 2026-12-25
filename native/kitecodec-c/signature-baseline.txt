@@ -329,6 +329,7 @@ KC_API uint8_t* ffkmp_packet_data(kc_packet *p);
 KC_API unsigned ffkmp_fmt_nb_streams(kc_fmt_ctx *c);
 KC_API void *ffkmp_fmt_io_opaque(kc_fmt_ctx *ctx);
 KC_API void *ffkmp_fmt_output_io_opaque(kc_fmt_ctx *ctx);
+KC_API void ffkmp_buffersink_frame_rate(kc_filter_ctx *sink, int *n, int *d);
 KC_API void ffkmp_buffersink_set_frame_size(kc_filter_ctx *sink, unsigned n);
 KC_API void ffkmp_buffersink_time_base(kc_filter_ctx *sink, int *n, int *d);
 KC_API void ffkmp_codecctx_flush(kc_codec_ctx *c);

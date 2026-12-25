@@ -148,7 +148,10 @@ static kc_sws_target kc_encoder_target(const AVCodecContext *enc) {
     target.range = enc->color_range;
     target.chroma = enc->chroma_sample_location;
     target.chroma_made = kc_codec_chroma(enc);
-    target.adopts = 1;
+    /* A source that says nothing has the colour that the caller declares. A JPEG declares full range and
+       BT.601 because it has no other, so there it says nothing about the source. */
+    target.adopts = (enc->codec ? enc->codec->id : enc->codec_id) == AV_CODEC_ID_MJPEG ? KC_ADOPTS_JPEG : KC_ADOPTS_ALL;
+    if (target.adopts == KC_ADOPTS_JPEG && target.space == AVCOL_SPC_UNSPECIFIED) target.space = AVCOL_SPC_SMPTE170M;
     return target;
 }
 

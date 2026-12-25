@@ -216,7 +216,7 @@ internal class CommandPlan(private val line: CommandLine) {
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
             output, partOf(output, number, if (isSoundAlone) null else picksOf(output, number, treatments), cutsOutput = !movesTime),
-            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty()) }, videoFilter, picture is Treatment.Copy,
+            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, videoFilter, picture is Treatment.Copy,
             (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, audioFilter, sound is Treatment.Copy,
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
         )
@@ -352,7 +352,7 @@ internal class CommandPlan(private val line: CommandLine) {
         output.pictures?.takeIf { isCounted }?.let { count -> listOfNotNull(output.rate?.let { "fps=${it.num}/${it.den}" }, "trim=end_frame=$count").joinToString(",") },
     ).joinToString(",").ifEmpty { null }
 
-    private fun videoSpec(output: OutputLine, codec: NamedCodec, number: Int, filter: String = ""): VideoEncoderSpec {
+    private fun videoSpec(output: OutputLine, codec: NamedCodec, number: Int, filter: String = "", rate: Rational? = null): VideoEncoderSpec {
         fun setting(name: String) = output.setting(name, MediaType.Video, number)
         val options = optionsOf(output, MediaType.Video, number, listOf(
             "crf", "preset", "tune", "profile", "level", "bf", "maxrate", "bufsize", "minrate", "qmin", "qmax", "keyint_min", "sc_threshold", "x264-params",
@@ -364,7 +364,7 @@ internal class CommandPlan(private val line: CommandLine) {
             // An encoder that is told a quality takes no rate from the library.
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) } ?: 0L.takeIf { hasQuality },
             pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec, filter),
-            frameRate = output.rate ?: rateChangeOf(filter).fixed,
+            frameRate = output.rate ?: rate,
             keyframeIntervalFrames = setting("g")?.let { countOf(it.option, it.value) },
             options = options,
             encoder = codec.encoder,
@@ -386,7 +386,7 @@ internal class CommandPlan(private val line: CommandLine) {
         return AudioEncoderSpec(
             codec.codec,
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) },
-            sampleRate = setting("ar")?.let { countOf(it.option, it.value) } ?: shape?.sampleRate,
+            sampleRate = setting("ar")?.let { countOf(it.option, it.value) } ?: shape?.sampleRate?.let { nearestRate(codec.codec, it) },
             channels = setting("ac")?.let { countOf(it.option, it.value) } ?: shape?.channels,
             sampleFormat = setting("sample_fmt")?.let { SampleFormat(it.value) } ?: SampleFormat.None,
             options = optionsOf(output, MediaType.Audio, number, listOf("profile", "vbr", "application", "compression_level", "strict")),

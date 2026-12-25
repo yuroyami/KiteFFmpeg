@@ -54,6 +54,14 @@ abstract class FilterContract : BackendContract() {
         }
     }
 
+    @Test
+    fun aGraphSaysHowManyPicturesItGives() = contract {
+        fun rateOf(description: String) = FilterGraph.buildVideo(description, 64, 48, PixelFormat.Yuv420p, MICROS, Rational(25, 1)).use { it.outputFrameRate }
+        assertEquals(Rational(25, 1), rateOf("scale=32:24"))
+        assertEquals(Rational(10, 1), rateOf("fps=10"))
+        passthrough().use { assertEquals(null, it.outputFrameRate) }
+    }
+
     private fun frame(bytes: ByteArray, ptsMicros: Long) = Frame.ofAudio(
         bytes = bytes,
         sampleCount = bytes.size / 2,

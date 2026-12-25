@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -83,15 +84,11 @@ internal class Composition(
             is CopiedTrack -> ""
         }
 
-        /** How often the graph gives a picture. */
-        val graphRate: Rational = rateChangeOf(graph).let { change ->
-            // The picture of `[0:v][logo]overlay` is that of the film, wherever the graph names the logo.
-            val named = chainsOf(graph).flatMap { it.labels }.filter { streamPickOf(it) != null }.indexOf(change.from)
-            change.of(rateOf((pads.getOrNull(named) ?: pads.first()).stream))
-        }
+        /** How often the graph gives a picture, which it says once it is built. */
+        var graphRate: Rational = pads.first().stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
         /** The rate of an encoded picture. */
-        val rate: Rational = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
+        val rate: Rational get() = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
 
         /**
          * Whether all pictures come into the graph on one clock, in microseconds.
@@ -270,6 +267,7 @@ internal class Composition(
             // The scope ends when its decoders have ended, so nothing reads from a source that closes.
             coroutineScope {
                 graphOf(run, sources).use { graph ->
+                    graph.outputFrameRate?.let { run.graphRate = it }
                     val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
                     if (run.track is VideoTrack) {
                         Pacer(run).use { pacer ->
@@ -314,7 +312,10 @@ internal class Composition(
         }
 
         suspend fun finish() {
-            graph?.feed(0, null) { if (it.info.micros() >= endMicros - 500) it.close() else run.frames.send(it) }
+            // The end lies in the place of the picture that shows nearest to it, as in fps.
+            fun placeOf(micros: Long) = floor(micros * run.rate.num / (1e6 * run.rate.den) + 0.5).toLong()
+            val end = max(1L, placeOf(endMicros))
+            graph?.feed(0, null) { if (placeOf(it.info.micros()) >= end) it.close() else run.frames.send(it) }
         }
 
         override fun close() {
@@ -388,7 +389,8 @@ internal class Composition(
         val after = when (val track = run.track) {
             is VideoTrack -> "null"
             is AudioTrack -> listOfNotNull(
-                (track.spec.sampleRate ?: 48_000.takeIf { track.spec.codec == CodecId.Opus })?.let { "aresample=$it" },
+                // Without a rate of its own, the encoder takes the nearest one that it knows.
+                track.spec.sampleRate?.let { "aresample=$it" } ?: ENCODER_RATES[track.spec.codec]?.let { "aformat=sample_rates=${it.joinToString("|")}" },
                 "atrim=end=${seconds(durationMicros)}".takeIf { durationMicros != Long.MAX_VALUE },
             ).joinToString(",").ifEmpty { "anull" }
             is CopiedTrack -> "null"
@@ -565,7 +567,6 @@ internal class Composition(
     }
 }
 
-private fun rateOf(stream: StreamInfo): Rational = stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
 /** When a frame shows, in microseconds. */
 private fun FrameInfo.micros(): Long = if (hasPts) (pts.toDouble() * timeBase.num * 1_000_000 / timeBase.den).toLong() else 0L

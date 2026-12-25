@@ -372,7 +372,7 @@ A graph is single-shot: once EOF has been flushed through it, it cannot accept m
 
 ## Output time-base
 
-Filters such as `fps` and `atempo` change the timing of the stream, so the time-base of frames leaving the graph is not always the input time-base. The graph reports the one it actually uses through `outputTimeBase`:
+Filters such as `fps` and `atempo` change the timing of the stream, so the time-base of frames leaving the graph is not always the input time-base. The graph reports the one it actually uses through `outputTimeBase`, and the frame rate that its filters give through `outputFrameRate`, which is what an encoder of those pictures wants to know:
 
 ```kotlin
 val graph = FilterGraph.buildAudio(
@@ -384,6 +384,7 @@ val graph = FilterGraph.buildAudio(
 )
 
 println("Output time-base: ${graph.outputTimeBase}")
+println("Pictures a second: ${graph.outputFrameRate}")
 ```
 
 Each frame that leaves the graph carries this time-base in `FrameInfo.timeBase`, and an encoder converts the time itself. So there is nothing to do when you feed the frames to an encoder. For a calculation of your own, `Frame.ptsMicros` gives the time in microseconds, and `pts.rescale(from, to)` converts a time from one time-base to another. It rounds to the nearest tick, as FFmpeg does.

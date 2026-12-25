@@ -43,39 +43,19 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
 }
 
-private val RATE_FILTER = Regex("(?:^|[,\\]])\\s*(fps|framerate|minterpolate|zoompan|yadif|bwdif|w3fdif|estdif|separatefields|tile)(?:=([^,\\[]*))?")
-private val FIELDS = setOf("1", "3", "send_field", "send_field_nospatial", "field")
-
-private val SOURCE_RATE = Regex("[=:]\\s*(?:r|rate)=([^:\\[]+)")
-
+/** Filters that make another rate of the one that comes in, or can. */
+private val RELATIVE = setOf(
+    "yadif", "bwdif", "w3fdif", "estdif", "separatefields", "tile", "framestep", "decimate", "telecine", "detelecine", "pullup", "tinterlace",
+    "weave", "doubleweave",
+)
 /** Filters that wait for several pictures at one time, whose end FFmpeg 9.1 counts on the wrong clock. */
 private val SEVERAL_AT_ONCE = Regex("(?:^|[,;\\]])\\s*(overlay|hstack|vstack|xstack|blend|paletteuse|alphamerge|lut2|maskedmerge|haldclut)\\b")
 
 /** Whether [graph] has such a filter. */
 internal fun waitsForSeveral(graph: String): Boolean = SEVERAL_AT_ONCE.containsMatchIn(graph)
 
-/**
- * What a graph does to the frame rate: it sets [rate], or leaves that of the input [from] when it is null, [times] over and one
- * picture of each [each].
- */
-internal class RateChange(private val rate: Rational?, private val times: Int, private val each: Int, val from: String?) {
-    /** The rate, or null when only the input can say it. */
-    val fixed: Rational? get() = rate?.let(::changed)
-
-    /** Whether the rate is a multiple or a part of the one that comes in. */
-    val isRelative: Boolean get() = rate == null && times != each
-
-    fun of(input: Rational): Rational = fixed ?: changed(input)
-
-    private fun changed(rate: Rational): Rational {
-        val num = rate.num.toLong() * times
-        val den = rate.den.toLong() * each
-        var common = num
-        var rest = den
-        while (rest != 0L) common = rest.also { rest = common % rest }
-        return if (common <= 0L) rate else Rational((num / common).toInt(), (den / common).toInt())
-    }
-}
+/** What a graph does to the frame rate: it sets [rate], or [isRelative] to that of its input, which only the built graph can say. */
+internal class RateChange(val rate: Rational?, val isRelative: Boolean)
 
 /** The rate and the channels that a filter of sound sets, or null where it sets none. [isCertain] is false when only the graph can say it. */
 internal class SoundShape(val sampleRate: Int?, val channels: Int?, val isCertain: Boolean)
@@ -84,80 +64,75 @@ internal class SoundShape(val sampleRate: Int?, val channels: Int?, val isCertai
 internal fun soundShapeOf(graph: String): SoundShape {
     var rate: Int? = null
     var channels: Int? = null
-    var isCertain = !OTHER_SHAPE.containsMatchIn(graph)
-    fun rateFrom(text: String) = text.toIntOrNull().also { if (it == null) isCertain = false }
+    var isCertain = true
+    fun rateFrom(text: String) = (text.removeSuffix("k").toIntOrNull()?.let { if (text.endsWith("k")) it * 1000 else it }).also { if (it == null) isCertain = false }
     fun channelsFrom(text: String) = mapOf("mono" to 1, "stereo" to 2)[text].also { if (it == null) isCertain = false }
-    for (found in SHAPE_FILTER.findAll(graph)) {
-        val name = found.groupValues[1]
-        val text = found.groupValues[2].filter { it != '\'' }.trim()
-        if (name == "pan") {
-            channels = channelsFrom(text.substringBefore('|').substringBefore(':').removePrefix("args=").trim())
-            continue
-        }
-        text.split(':').forEachIndexed { index, part ->
+    for (filter in filtersOf(graph)) when (filter.name) {
+        "pan" -> channels = channelsFrom(filter.options.firstOrNull().orEmpty().substringBefore('|').removePrefix("args=").trim())
+        "aresample", "asetrate", "aformat" -> filter.options.forEachIndexed { index, part ->
             val key = part.substringBefore('=', "").trim()
             val value = part.substringAfter('=').trim()
             when {
                 value.isEmpty() -> Unit
-                key in RATE_KEYS || (key.isEmpty() && index == 0 && name != "aformat") -> rate = rateFrom(value)
+                key in RATE_KEYS || (key.isEmpty() && index == 0 && filter.name != "aformat") -> rate = rateFrom(value)
                 key in LAYOUT_KEYS -> channels = channelsFrom(value)
                 key.isEmpty() -> isCertain = false
             }
         }
+        in OTHER_SHAPE -> isCertain = false
     }
     return SoundShape(rate, channels, isCertain)
 }
 
-private val SHAPE_FILTER = Regex("(?:^|[,;\\]])\\s*(aresample|asetrate|aformat|pan)=((?:'[^']*'|[^,;\\[])*)")
-private val OTHER_SHAPE = Regex("(?:^|[,;\\]])\\s*(amerge|join|channelmap|channelsplit|surround|headphone|sofalizer|extrastereo|earwax)\\b")
+private val OTHER_SHAPE = setOf("amerge", "join", "channelmap", "channelsplit", "surround", "headphone", "sofalizer", "extrastereo", "earwax")
 private val RATE_KEYS = setOf("osr", "out_sample_rate", "sample_rate", "sample_rates", "r")
-private val LAYOUT_KEYS = setOf("ocl", "out_chlayout", "channel_layouts", "cl")
+private val LAYOUT_KEYS = setOf("ochl", "out_chlayout", "channel_layouts", "cl")
 
 /** Follows [graph] from its output back through the first input of each chain, which is the one that gives a rate. */
 internal fun rateChangeOf(graph: String): RateChange {
     val chains = chainsOf(graph)
     var chain = chains.firstOrNull { "out" in it.labels } ?: chains.lastOrNull()
-    var first: String? = null
     val way = mutableListOf<ChainText>()
     while (chain != null && chain !in way) {
         way += chain
         val from = chain.labels.firstOrNull()?.takeIf { chain!!.inputCount > 0 }
-        first = from
         chain = chains.firstOrNull { from != null && from in it.labels.drop(it.inputCount) }
     }
-    var rate: Rational? = way.lastOrNull()?.takeIf { it.inputCount == 0 && it.firstFilter in SOURCES }?.let { source ->
-        SOURCE_RATE.find(source.text.substringBefore(','))?.let { rateOf(source.firstFilter, it.groupValues[1]) } ?: Rational(25, 1)
-    }
-    var times = 1
-    var each = 1
-    for (one in way.asReversed()) for (found in RATE_FILTER.findAll(one.text)) {
-        val name = found.groupValues[1]
-        val values = found.groupValues[2].filter { it != '\'' }.trim().split(':')
-        fun value(key: String) = values.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: values.first().takeIf { it.isNotEmpty() && '=' !in it }
-        when (name) {
-            "fps", "framerate", "minterpolate" -> {
-                rate = value("fps")?.let { rateOf(name, it) } ?: Rational(mapOf("fps" to 25, "framerate" to 50, "minterpolate" to 60).getValue(name), 1)
-                times = 1
-                each = 1
-            }
-            // It has a rate of its own, whatever comes in, and other values stand in front of that.
-            "zoompan" -> {
-                rate = values.firstOrNull { it.startsWith("fps=") }?.let { rateOf(name, it.substringAfter('=')) } ?: Rational(25, 1)
-                times = 1
-                each = 1
-            }
-            "separatefields" -> times *= 2
-            // One sheet for as many pictures as it shows.
-            "tile" -> {
-                val sides = (value("layout") ?: "6x5").split('x').mapNotNull { it.trim().toIntOrNull() }
-                val count = values.firstOrNull { it.startsWith("nb_frames=") }?.substringAfter('=')?.toIntOrNull()?.takeIf { it > 0 } ?: sides.takeIf { it.size == 2 }?.let { it[0] * it[1] } ?: 1
-                val overlap = values.firstOrNull { it.startsWith("overlap=") }?.substringAfter('=')?.toIntOrNull() ?: 0
-                each *= (count - overlap).coerceIn(1, 10_000)
-            }
-            else -> if ((value("mode") ?: if (name == "yadif") "0" else "1") in FIELDS) times *= 2
+    var rate: Rational? = null
+    var isRelative = false
+    for (one in way.asReversed()) for (filter in filtersOf(one.text)) {
+        fun value(key: String) = filter.options.firstOrNull { it.substringBefore('=', "").trim() == key }?.substringAfter('=')?.trim()
+        val stated = when (filter.name) {
+            "fps" -> value("fps") ?: filter.options.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && '=' !in it } ?: "25"
+            "framerate" -> value("fps") ?: filter.options.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && '=' !in it } ?: "50"
+            "minterpolate" -> value("fps") ?: filter.options.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && '=' !in it } ?: "60"
+            // Other values stand in front of its rate.
+            "zoompan" -> value("fps") ?: if (filter.options.size > 5) null else "25"
+            in SOURCES -> value("rate") ?: value("r") ?: "25"
+            in RELATIVE -> null
+            else -> continue
         }
+        rate = stated?.let { rateOf(filter.name, it) }
+        isRelative = stated == null
     }
-    return RateChange(rate, times, each, first)
+    return RateChange(rate, isRelative)
+}
+
+/** A filter of a graph, without the name of its own that can follow, as in `fps@slow`. */
+internal class FilterCall(val name: String, val options: List<String>)
+
+/** The filters of [graph] in the order of the text. */
+internal fun filtersOf(graph: String): List<FilterCall> = buildList {
+    val text = StringBuilder()
+    fun end() {
+        val name = text.substring(0, text.indexOf('=').takeIf { it >= 0 } ?: text.length).substringBefore('@').trim()
+        if (name.isNotEmpty()) add(FilterCall(name, text.toString().substringAfter('=', "").filter { it != '\'' }.trim().split(':').filterIndexed { index, it -> index > 0 || it.isNotEmpty() }))
+        text.clear()
+    }
+    eachPiece(graph) { piece, isLabel ->
+        if (piece == "," || piece == ";") end() else if (!isLabel) text.append(piece)
+    }
+    end()
 }
 
 /** Hands out [graph] in pieces: a label with its brackets, or one character. */

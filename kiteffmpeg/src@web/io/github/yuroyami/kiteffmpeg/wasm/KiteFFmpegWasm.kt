@@ -1085,6 +1085,9 @@ internal fun ffkmp_fmt_io_opaque(module: JsAny, a0: Int): Int =
 internal fun ffkmp_fmt_output_io_opaque(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_output_io_opaque(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_buffersink_frame_rate(module: JsAny, a0: Int, a1: Int, a2: Int): Unit =
+    js("{ try { return module._ffkmp_buffersink_frame_rate(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_buffersink_set_frame_size(module: JsAny, a0: Int, a1: Int): Unit =
     js("{ try { return module._ffkmp_buffersink_set_frame_size(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 

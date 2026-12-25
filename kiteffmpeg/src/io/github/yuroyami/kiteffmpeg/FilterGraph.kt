@@ -290,6 +290,13 @@ public class FilterGraph internal constructor(
     public val outputTimeBase: Rational get() = backend.outputTimeBase
 
     /**
+     * How many pictures a second leave the graph, as its filters state it: 10 behind `fps=10`, twice the rate of the input behind
+     * `yadif=1`. An encoder of those pictures takes it as its [VideoEncoderSpec.frameRate]. Null for sound, and where no filter and no
+     * input states a rate.
+     */
+    public val outputFrameRate: Rational? get() = backend.outputFrameRate.takeIf { it.num > 0 && it.den > 0 }
+
+    /**
      * Whether the graph gives nothing more, whatever it is fed: every input was flushed, or a filter such as `trim` or
      * `overlay=shortest=1` ended it. A caller that sees it can stop reading. Frames that come later are closed and count for nothing.
      */
@@ -939,6 +946,9 @@ internal expect fun Frame.setTimes(pts: Long, duration: Long)
 internal interface FilterBackend {
     val inputCount: Int
     val outputTimeBase: Rational
+
+    /** 0/1 when nothing states it. */
+    val outputFrameRate: Rational get() = Rational(0, 1)
     fun setOutputFrameSize(samples: Int)
 
     /** Sends [frame] to input [index], or its end of stream when null; FFmpeg's return code. [frame] stays the caller's. */

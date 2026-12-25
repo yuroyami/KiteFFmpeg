@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eagain
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eof
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_buffersink_set_frame_size
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_buffersink_frame_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_buffersink_time_base
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
@@ -43,6 +44,9 @@ private class WebFilterBackend(
 
     override val outputTimeBase: Rational =
         readRational(module, fallbackNum = 0, fallbackDen = 1) { n, d -> ffkmp_buffersink_time_base(module, sink, n, d) }
+
+    override val outputFrameRate: Rational =
+        readRational(module, fallbackNum = 0, fallbackDen = 1) { n, d -> ffkmp_buffersink_frame_rate(module, sink, n, d) }
 
     override fun setOutputFrameSize(samples: Int) {
         ffkmp_buffersink_set_frame_size(module, sink, samples)

@@ -59,6 +59,25 @@ class RgbSourceTranscodeContractTest {
         }
     }
 
+    /** A film that states no colour is in limited range, and in BT.709 when it is that large. A JPEG has to convert both. */
+    @Test
+    fun aJpegOfAFilmWithoutColourTagsKeepsItsContrast() {
+        val size = 1280 * 720
+        // White, and the red of BT.709, whose luma a JPEG has at 76.
+        for ((yuv, expected) in listOf(listOf(235, 128, 128) to 255, listOf(63, 102, 240) to 76)) {
+            val picture = ByteArray(size * 3 / 2) { yuv[if (it < size) 0 else if (it < size * 5 / 4) 1 else 2].toByte() }
+            val output = path("mkv")
+            MediaSink.open(output).use { sink ->
+                val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mjpeg, 1280, 720, pixelFormat = PixelFormat("yuvj420p"), frameRate = Rational(25, 1)))
+                runBlocking { encoder.drive(listOf(Frame.ofVideo(picture, 1280, 720, PixelFormat.Yuv420p, ptsMicros = 0L)).asFlow()) }
+            }
+            MediaSource.open(output).use { source ->
+                val luma = runBlocking { source.decodedFrames(checkNotNull(source.primaryVideo)).toList() }.first().use { it.copyPlanesToByteArray()[0].toInt() and 0xFF }
+                assertTrue(abs(luma - expected) <= 2, "the luma is $luma, not $expected")
+            }
+        }
+    }
+
     private fun transcodeRed(codec: CodecId, extension: String) {
         val output = path(extension)
         runBlocking {

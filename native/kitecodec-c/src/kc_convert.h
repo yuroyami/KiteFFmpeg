@@ -127,10 +127,13 @@ typedef struct kc_sws_cached {
 /* What a conversion makes. A width or height of 0 keeps the source's. An unspecified matrix keeps
    the source's, and an unspecified range is full for RGB and the yuvj formats, else the source's.
    `adopts` reads YUV samples that declare no matrix or no range as the target's own, so they are
-   tagged and not changed; without it they are read as kc_frame_space and the limited range say.
+   tagged and not changed, either all of them or those of a yuvj format only; the others are read as
+   kc_frame_space and the limited range say.
    chroma is where the result's chroma samples sit: unspecified keeps the position of a source that
    has a chroma grid of its own, and gives chroma_made to a source that has none. An encoder
    declares its colour, and the pixels must match what it declares (#195). */
+enum { KC_ADOPTS_NONE, KC_ADOPTS_JPEG, KC_ADOPTS_ALL };
+
 typedef struct kc_sws_target {
     int format, width, height, flags;
     enum AVColorSpace space;
@@ -199,7 +202,7 @@ static int kc_space_differs(enum AVColorSpace from, enum AVColorSpace to, int wi
 
 static int kc_adopts(const AVFrame *src, const kc_sws_target *target) {
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)src->format);
-    return target->adopts && !kc_desc_is_rgb(d) && !kc_desc_is_grey(d);
+    return (target->adopts == KC_ADOPTS_ALL || (target->adopts == KC_ADOPTS_JPEG && kc_pixfmt_is_jpeg(src->format))) && !kc_desc_is_rgb(d) && !kc_desc_is_grey(d);
 }
 
 /* The matrix the source's samples are read with. */

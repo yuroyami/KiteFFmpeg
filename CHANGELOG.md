@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `FilterGraph.outputFrameRate` says how many pictures a second leave a graph.
 - `MediaSource.streamGroups` says which streams belong together, and gives the parts, the mixes and the loudness of an immersive
   IAMF track as types. `MediaSource.decodedMix` plays one mix for the speakers that the caller names (#545).
 - `VideoStreamInfo.views` lists the views of a spatial video (MV-HEVC) and the eye of each. `DecoderOptions.views` decodes one of
@@ -74,6 +75,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A JPEG of a film that states no colour range has black and white again, where it had 16 and 235, and one of an HD film has its
+  colours from BT.709.
 - A JPEG that `Transcoder` writes is made with BT.601, the one matrix that its readers take. A picture of HD size got BT.709, and
   its colours shifted.
 - `FilterGraph` converts the time and the length of a frame that counts on another clock than its input. It read both as they

@@ -284,3 +284,12 @@ JNIEXPORT jlong JNICALL kj_graph_time_base(JNIEnv *env, jclass cls, jlong sink_t
     if (sink != NULL) ffkmp_buffersink_time_base(sink, &n, &d);
     return ((jlong)(uint32_t)n << 32) | (uint32_t)d;
 }
+
+JNIEXPORT jlong JNICALL kj_graph_frame_rate(JNIEnv *env, jclass cls, jlong sink_token)
+{
+    kc_filter_ctx *sink = (kc_filter_ctx *)kj_handle_get(env, sink_token, KJ_KIND_FILTER_CTX);
+    int n = 0, d = 1;
+    (void)cls;
+    if (sink != NULL) ffkmp_buffersink_frame_rate(sink, &n, &d);
+    return ((jlong)(uint32_t)n << 32) | (uint32_t)d;
+}

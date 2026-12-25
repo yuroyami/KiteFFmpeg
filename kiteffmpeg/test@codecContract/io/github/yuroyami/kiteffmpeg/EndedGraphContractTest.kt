@@ -85,7 +85,8 @@ internal class EndedGraphContractTest {
         var given = 0
         runBlocking {
             val collecting = launch(Dispatchers.Default) {
-                val pictures = flow { while (true) emit(picture(0)) }.bufferFrames(4)
+                // A plain flow that is cancelled drops the picture that it is about to give.
+                val pictures = frameFlow { while (true) handOver(picture(0)) }.bufferFrames(4)
                 FilterGraph(graph("trim=end_frame=3")).process(pictures).collect { it.close(); given++ }
                 given += 100
             }

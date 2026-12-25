@@ -1737,6 +1737,8 @@ KC_API int  ffkmp_graph_receive(kc_filter_ctx *sink, kc_frame *frame);
 KC_API int  ffkmp_graph_failed_requests(kc_filter_ctx *src);
 KC_API void ffkmp_buffersink_set_frame_size(kc_filter_ctx *sink, unsigned n);
 KC_API void ffkmp_buffersink_time_base(kc_filter_ctx *sink, int *n, int *d);
+/* How many pictures a second come out of a configured graph, or 0/1 when its filters state no rate. */
+KC_API void ffkmp_buffersink_frame_rate(kc_filter_ctx *sink, int *n, int *d);
 
 /* Playback additions */
 KC_API void ffkmp_codecctx_flush(kc_codec_ctx *c);

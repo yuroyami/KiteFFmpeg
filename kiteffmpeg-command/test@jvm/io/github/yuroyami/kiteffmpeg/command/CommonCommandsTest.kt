@@ -319,6 +319,30 @@ class CommonCommandsTest {
         "-i {logo} -filter_complex [0:v]zoompan=d=100:s=320x240:fps=50[v] -map [v] -c:v mpeg4 {out}.mp4",
     )
 
+    /** A cut between two pictures is no longer than that of ffmpeg, which also repeats a picture into the gap at its start. */
+    @Test
+    fun aCutBetweenTwoPicturesGetsNoneTooMany() {
+        for (start in listOf("1.013", "1.025", "1.035")) for (name in listOf("fast", "film")) {
+            check("-ss $start -t 1.5 -i {$name} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -c:v mpeg4 {out}.mp4")
+            val (theirs, ours) = outputs.takeLast(2).map { runBlocking { pictures(it.path) } }
+            assertTrue(ours in theirs - 2..theirs, "$name from $start: $ours for $theirs")
+            val last = runBlocking { MediaSource.open(outputs.last().path).use { source -> source.decodedFrames(source.primaryVideo!!).toList().onEach { it.close() }.size } }
+            assertTrue(last <= 1.5 * (if (name == "fast") 50 else 25) + 0.5, "$name from $start: $last")
+        }
+    }
+
+    /** The name that a filter gets and the spaces around it change nothing. */
+    @Test
+    fun aRateIsReadInEverySpelling() {
+        for (filter in listOf("fps@a=5", "fps = 5")) {
+            val output = path("mp4")
+            runBlocking {
+                FFmpegCommand.parse(CommandFiles.words("-i {film} -c:v mpeg4 -an", "") + listOf("-vf", filter, output)).run()
+                assertEquals(15.0, pictures(output), filter)
+            }
+        }
+    }
+
     /** A filter that makes pictures of its own ends where ffmpeg ends it, to the picture, and soon. */
     @Test
     fun aFilterThatRepeatsPicturesEnds() {
@@ -353,12 +377,16 @@ class CommonCommandsTest {
         "-i {voice} -af pan=stereo|c0=c0|c1=c0 {out}.wav",
         "-i {film} -vf scale=160:-2 -af volume=0.5,aresample=osr=32000 -ss 1 -c:v mpeg4 -c:a aac {out}.mp4",
         "-i {film} -af aresample=16000 -ar 48000 -vn {out}.wav",
+        "-i {film} -af aresample@low=16000:ochl=mono -vn {out}.wav",
+        "-i {song} -af aresample=48k {out}.mp3",
+        "-i {film} -af aresample=44100 -vn -c:a libopus {out}.mkv",
+        "-i {film} -i {voice} -filter_complex [0:a]aresample=96000[a] -map [a] {out}.mp3",
     )
 
     /** Six pictures become one, so the rate is a sixth too. */
     @Test
     fun aSheetOfPicturesIsWrittenOnce() {
-        for (command in listOf("-i {film} -vf scale=80:60,tile=3x2 -c:v mpeg4 -an {out}.mp4", "-i {film} -filter_complex [0:v]scale=80:60,tile=3x2[v] -map [v] -c:v mpeg4 {out}.mp4")) {
+        for (command in listOf("-i {film} -vf scale=80:60,tile=3x2 -c:v mpeg4 -an {out}.mp4", "-i {film} -vf scale=80:60,tile@sheet=3x2:4 -c:v mpeg4 -an {out}.mp4", "-i {film} -filter_complex [0:v]scale=80:60,tile=3x2[v] -map [v] -c:v mpeg4 {out}.mp4")) {
             check(command, tolerance = 0.3)
             val (theirs, ours) = outputs.takeLast(2).map { runBlocking { pictures(it.path) } }
             assertEquals(theirs, ours, 1.0, command)

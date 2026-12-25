@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.command
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.Rational
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /** A time as ffmpeg reads one: `90`, `1.5`, `200ms`, `01:30` or `00:01:30.5`. In microseconds. */
@@ -80,3 +81,15 @@ internal fun codecNamed(name: String): NamedCodec {
     if (device in DEVICES) return NamedCodec(CodecId(name.substringBeforeLast('_')), EncoderId(name))
     return NamedCodec(CodecId(if (name == "srt") "subrip" else if (name == "ssa") "ass" else name), null)
 }
+
+/** The sample rates of the encoders that do not take every rate, from FFmpeg's own lists. */
+internal val ENCODER_RATES: Map<CodecId, List<Int>> = mapOf(
+    CodecId.Opus to listOf(48_000, 24_000, 16_000, 12_000, 8_000),
+    CodecId.Mp3 to listOf(48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000),
+    CodecId.Aac to listOf(96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350),
+    CodecId.Ac3 to listOf(48_000, 44_100, 32_000),
+    CodecId.Eac3 to listOf(48_000, 44_100, 32_000),
+)
+
+/** The rate that the encoder of [codec] takes in the place of [rate], and the higher one of two that are equally near. */
+internal fun nearestRate(codec: CodecId, rate: Int): Int = ENCODER_RATES[codec]?.minWithOrNull(compareBy({ abs(it - rate) }, { -it })) ?: rate

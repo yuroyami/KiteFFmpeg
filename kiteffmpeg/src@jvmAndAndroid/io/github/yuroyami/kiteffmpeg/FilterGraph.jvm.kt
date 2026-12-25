@@ -12,6 +12,8 @@ internal class JvmFilterBackend(
 
     override val outputTimeBase: Rational = Internals.graphTimeBase(sinkToken)
 
+    override val outputFrameRate: Rational = Internals.graphFrameRate(sinkToken)
+
     /** Reusable landing frame for buffersink output; allocated on first use, freed in [free]. */
     private var landing: Frame? = null
 
