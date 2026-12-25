@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.Flow
  * ```
  *
  * The packets keep the times of the frames, so the packets of a sound encoder and of a picture encoder fit together.
- * A frame without a time follows the one before it, and the first one is at zero.
+ * A frame without a time follows the one before it, and the first one is at zero. Most encoders of sound put some samples of
+ * their own in front, [AudioStreamInfo.initialPaddingSamples], so the first packet of a sound lies before its first frame.
  *
  * Each packet is the caller's, who closes it. A call that fails closes the packets that it has made and not handed over.
  * Calls from several threads take turns.
@@ -48,7 +49,10 @@ public expect class PacketEncoder : AutoCloseable {
     @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun encode(frame: Frame, keyframe: Boolean = false): List<Packet>
 
-    /** Returns the packets of everything that the encoder still holds. It takes no more frames then, and a second call returns none. */
+    /**
+     * Returns the packets of everything that the encoder still holds. It takes no more frames then, and a second call returns
+     * none. The last packet of FLAC has no bytes: it carries the header of the finished stream, for a container.
+     */
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun finish(): List<Packet>
 
@@ -62,9 +66,13 @@ public expect class PacketEncoder : AutoCloseable {
      * Gives the encoder another bit rate from the next frame on, as a live stream needs it when the connection gets worse.
      * The options `maxrate` and `bufsize` of the spec change by the same factor.
      *
+     * `aac` keeps the range of tones that it was opened with, so open it with the highest rate that you want to reach. It never
+     * goes much below a quarter of that, and it takes 8 kbit/s for each channel at least.
+     *
      * The encoders `aac` and `*_nvenc` do this, and `libx264` when it was opened with `maxrate` and `bufsize`.
      *
-     * @throws FFmpegException with [FFmpegError.Unsupported] when the encoder keeps the rate that it was opened with
+     * @throws FFmpegException with [FFmpegError.Unsupported] when the encoder keeps the rate that it was opened with, and with
+     *   [FFmpegError.InvalidArgument] for a rate that it cannot take
      */
     @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
     public fun setBitrate(bitrateBps: Long)

@@ -532,6 +532,8 @@ public actual class MediaSink internal constructor(
                 described = true,
                 takesAdtsOff = described.takesAdtsOff,
             ).also { copies += it }
+            // Without it the priming of the encoder is heard, and the sound is late by it.
+            described.audio?.initialPaddingSamples?.takeIf { it > 0 && written == null }?.let { check0(output.setInitialPadding(it), "the priming of the sound") }
         }
     }
 

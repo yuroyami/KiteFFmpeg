@@ -209,4 +209,46 @@ internal class PacketEncoderContractTest {
         encoder.close()
         assertFailsWith<IllegalStateException> { encoder.encode(noise(1).single()) }
     }
+
+    /** The encoder did not come back from a rate that is far too low, such as one in kilobits (#542). */
+    @Test
+    fun aBitRateThatAacCannotTakeIsRefused(): Unit = PacketEncoder.open(AudioEncoderSpec(CodecId.Aac, bitrateBps = 128_000, sampleRate = 48_000, channels = 2)).use { encoder ->
+        for (rate in listOf(1L, 128L, 1_500L, 4_000_000_000_000_000_000L)) {
+            assertIs<FFmpegError.InvalidArgument>(assertFailsWith<FFmpegException> { encoder.setBitrate(rate) }.error)
+        }
+        encoder.setBitrate(16_000)
+        runBlocking { tone(20).collect { frame -> encoder.encode(frame).forEach(Packet::close) } }
+    }
+
+    /** As with an encoder in the sink, the priming is stated, so nobody hears it. */
+    @Test
+    fun aFileFromPacketsStatesThePriming(): Unit = runBlocking {
+        val output = path("mkv")
+        PacketEncoder.open(AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000, channels = 2)).use { encoder ->
+            val made = encoder.stream
+            MediaSink.open(output).use { sink ->
+                val track = sink.addPacketStream(made.codec, made.codecExtradata, made.video, made.audio, made.timeBase)
+                encoder.packets(tone(20)).collect { packet -> packet.use(track::write) }
+            }
+        }
+        assertEquals(1024, MediaSource.open(output).use { it.primaryAudio?.audio?.initialPaddingSamples })
+    }
+
+    /** At one picture a second, a start between two seconds moved the picture by up to half a second. */
+    @Test
+    fun aPictureKeepsItsTimeBesideTheSound(): Unit = runBlocking {
+        PacketEncoder.open(VideoEncoderSpec(CodecId.Mpeg4, width = 64, height = 64, frameRate = Rational(1, 1))).use { encoder ->
+            val frame = Frame.ofVideo(ByteArray(64 * 64 * 3 / 2), 64, 64, PixelFormat.Yuv420p, ptsMicros = 7_450_000L)
+            val packets = encoder.encode(frame) + encoder.finish()
+            assertEquals(listOf<Long?>(7_450_000L), packets.map { packet -> packet.use { it.ptsMicros } })
+        }
+    }
+
+    /** A frame of the wrong size takes no place in time. */
+    @Test
+    fun theRightFrameCanFollowARefusedOne(): Unit = PacketEncoder.open(VideoEncoderSpec(CodecId.Mpeg4, width = 64, height = 64, frameRate = Rational(25, 1))).use { encoder ->
+        fun frame(size: Int) = Frame.ofVideo(ByteArray(size * size * 3 / 2), size, size, PixelFormat.Yuv420p, ptsMicros = 0L)
+        assertFailsWith<FFmpegException> { encoder.encode(frame(32)) }
+        assertEquals(1, (encoder.encode(frame(64)) + encoder.finish()).onEach(Packet::close).size)
+    }
 }

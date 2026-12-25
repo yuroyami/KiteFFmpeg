@@ -42,6 +42,16 @@ private class PacketTap(private val real: MuxerBackend, override val wantsGlobal
         return 0
     }
 
+    /**
+     * Has the packets of pictures count in a part of a picture, 1/90000 s or less. Pictures that start between two of the
+     * clock of their rate would else move by up to half a picture against the sound.
+     */
+    fun countFinely() {
+        val picture = described.timeBase
+        val parts = (90_000L * picture.num / picture.den).coerceAtLeast(1L)
+        if (picture.den * parts <= Int.MAX_VALUE) described.timeBase = Rational(picture.num, (picture.den * parts).toInt())
+    }
+
     fun take(): List<Packet> = ready.toList().also { ready.clear() }
 
     fun discard(): Unit = take().forEach(Packet::close)
@@ -124,7 +134,7 @@ public actual class PacketEncoder private constructor(
     public actual companion object {
         @Throws(FFmpegException::class)
         public actual fun open(spec: VideoEncoderSpec, headersInPackets: Boolean): PacketEncoder =
-            over(headersInPackets) { sink, tap -> PacketEncoder(sink, tap, sink.addVideoEncoder(spec), null, spec.options) }
+            over(headersInPackets) { sink, tap -> PacketEncoder(sink, tap, sink.addVideoEncoder(spec).also { tap.countFinely() }, null, spec.options) }
 
         @Throws(FFmpegException::class)
         public actual fun open(spec: AudioEncoderSpec): PacketEncoder =

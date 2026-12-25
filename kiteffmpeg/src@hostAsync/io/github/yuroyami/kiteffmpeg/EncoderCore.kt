@@ -166,6 +166,13 @@ internal class EncoderCore(
         check(!closed) { "Encoder is closed" }
         check(!drained) { "This encoder was already finished" }
         bitrateRefusal(encoder, options)?.let { throw FFmpegException(FFmpegError.Unsupported(0, it)) }
+        if (!isAudio) return@synchronized check0(context.changeBitrate(bitrateBps), "another bit rate for $encoder")
+        // Far below what it can reach, FFmpeg's aac looks for a coarser step without an end, and far above its sums overflow.
+        val channels = context.channels.toLong()
+        val possible = LEAST_SOUND_BPS * channels..MOST_AAC_BITS * context.sampleRate / AAC_SAMPLES * channels
+        if (bitrateBps !in possible) {
+            throw FFmpegException(FFmpegError.InvalidArgument(0, "$encoder takes a bit rate from ${possible.first} to ${possible.last} bits per second here, got $bitrateBps"))
+        }
         check0(context.changeBitrate(bitrateBps), "another bit rate for $encoder")
     }
 
@@ -201,6 +208,8 @@ internal class EncoderCore(
             // encoder. Lock order is this encoder, the frame, then the mux lock inside the drain's
             // writes; nothing takes them the other way round.
             frame.leased {
+                // Before the frame takes its place, which the right one may want after a refusal.
+                if (!isAudio) requireEncoderSize(frame.info)
                 if (!described) {
                     sink.describePicture(stream, frame)
                     described = true
@@ -233,11 +242,6 @@ internal class EncoderCore(
      */
     private fun prepared(frame: Frame): Frame? {
         if (isAudio) return null
-        // Geometry is checked FIRST and unconditionally. Folding it into the pixel-format branch
-        // would skip it whenever the formats already agree, and several encoders (mpeg4 among
-        // them) happily accept a wrong-sized frame and produce a corrupt stream rather than
-        // failing, so there is no backstop behind this check.
-        requireEncoderSize(frame.info)
         // Made with the matrix and in the range the encoder declares, which a frame from RGBA
         // bytes otherwise took from its height and its own range (#195), and a frame that has the
         // pixel format already kept as they were (#383).
@@ -250,7 +254,10 @@ internal class EncoderCore(
         }
     }
 
-    /** Refuses a frame of another size than the encoder's. */
+    /**
+     * Refuses a frame of another size than the encoder's, also when the formats agree: several encoders (mpeg4 among
+     * them) happily accept a wrong-sized frame and produce a corrupt stream, so there is no backstop behind this check.
+     */
     private fun requireEncoderSize(frame: FrameInfo) {
         if (frame.width <= 0 || frame.height <= 0 || (frame.width == width && frame.height == height)) return
         throw FFmpegException(
@@ -444,3 +451,10 @@ internal class EncoderCore(
         sink.freeAfterHeld(stream::release)
     }
 }
+
+/** What a channel of sound needs at least, in bits per second. */
+private const val LEAST_SOUND_BPS = 8_000L
+
+/** The most bits that AAC allows for a channel in one packet of [AAC_SAMPLES] samples. */
+private const val MOST_AAC_BITS = 6_144L
+private const val AAC_SAMPLES = 1_024L
