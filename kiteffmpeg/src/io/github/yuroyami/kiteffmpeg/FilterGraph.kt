@@ -291,8 +291,8 @@ public class FilterGraph internal constructor(
 
     /**
      * How many pictures a second leave the graph, as its filters state it: 10 behind `fps=10`, twice the rate of the input behind
-     * `yadif=1`. An encoder of those pictures takes it as its [VideoEncoderSpec.frameRate]. Null for sound, and where no filter and no
-     * input states a rate.
+     * `yadif=1`. An encoder of those pictures takes it as its [VideoEncoderSpec.frameRate]. Null for sound, and where filters
+     * join inputs of several rates. An input that states no rate counts as 30 pictures a second.
      */
     public val outputFrameRate: Rational? get() = backend.outputFrameRate.takeIf { it.num > 0 && it.den > 0 }
 

@@ -112,6 +112,34 @@ abstract class IamfContract : BackendContract() {
     }
 
     /** 600 ticks a second cannot say where a unit of 1024 samples ends, and no sample gets lost there. */
+    /** FFmpeg gives the first streams of the unit again after every failure, and reading must not go on for ever. */
+    @Test
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    fun aDamagedUnitEndsTheReading() = contract {
+        val bytes = IamfContractMedia.layered.copyOf()
+        // The units stand behind each other from the head of the media data on: a type, and a length in parts of 7 bits.
+        var at = 48
+        fun next(): Int {
+            var length = 0
+            var parts = 0
+            do length = length or ((bytes[at + 1 + parts].toInt() and 0x7F) shl (7 * parts)) while (bytes[at + 1 + parts++] < 0)
+            return at + 1 + parts + length
+        }
+        repeat(9) { at = next() }
+        for (i in 1..3) bytes[at + i] = -1
+        bytes[at + 4] = 0x7F
+        MediaSource.open(SyncBytes(bytes)).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                var count = 0
+                val failure = assertFailsWith<FFmpegException> { while (true) (reader.read() ?: break).use { check(++count < 1_000) { "the reading goes round in circles" } } }
+                assertIs<FFmpegError.InvalidData>(failure.error)
+                // A seek starts afresh.
+                reader.seek(0, SeekDirection.Backward, null)
+                assertNotNull(reader.read()).close()
+            }
+        }
+    }
+
     @Test
     fun aCoarseClockLosesNoSound() = contract {
         val bytes = IamfContractMedia.single.copyOf()

@@ -14,7 +14,10 @@
  * seek works there although the demuxer has AVFMT_NOTIMESTAMPS too, so that flag says nothing here.
  */
 static inline int kc_has_no_times(const AVFormatContext *ctx) {
-    if (!ctx->iformat || ctx->nb_streams != 1) return 0;
+    if (!ctx->iformat) return 0;
+    /* A bare IAMF file: after any seek its reader takes the middle of a unit for the start of one. */
+    if (!strcmp(ctx->iformat->name, "iamf")) return 1;
+    if (ctx->nb_streams != 1) return 0;
     const AVStream *st = ctx->streams[0];
     if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) return 0;
     const char *name = ctx->iformat->name;

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -17,7 +19,8 @@ import kotlinx.coroutines.flow.Flow
  * nothing. It neither brings the mix to a loudness, for which [IamfSubmix.loudness] has the numbers, nor limits it, so
  * samples can go above full scale. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes
  * several at once loses all but the last. In an MP4 it also hands out such a change again for each later stretch that states
- * none, where the gain should go back to its usual value.
+ * none, where the gain should go back to its usual value. It keeps one set of demixing parameters too, so where two elements
+ * have layers and parameters of their own, the channels that one of them makes from its layers are off.
  *
  * It reads the source as [MediaSource.decodedFrames] does, one collection at a time and from where the source stands.
  *
@@ -25,7 +28,7 @@ import kotlinx.coroutines.flow.Flow
  * @param channelLayout the speakers by FFmpeg's name, such as `stereo`, `5.1` or `7.1.4`
  * @throws FFmpegException when it is collected: with [FFmpegError.InvalidArgument] for a group that is no mix, and for a
  *         layout that no channel mask describes or that is made for headphones; with [FFmpegError.InvalidData] when the
- *         groups do not fit the streams
+ *         groups do not fit the streams, or when an earlier track of the file has the same ids
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 public fun MediaSource.decodedMix(presentation: StreamGroup, channelLayout: String = "stereo"): Flow<Frame> = frameFlow {
@@ -38,6 +41,7 @@ public fun MediaSource.decodedMix(presentation: StreamGroup, channelLayout: Stri
                 while (true) scene.take(index, decoder.receive() ?: return)
             }
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val packet = reader.read() ?: break
                 packet.use {
                     val decoder = decoders.getValue(it.streamIndex)
@@ -102,7 +106,11 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         val used = LinkedHashMap<Int, StreamInfo>()
         parts = mix.submixes.flatMap { submix ->
             submix.elements.map { element ->
-                val group = own.firstOrNull { it.id == element.elementId } ?: unfit("the mix names the audio element ${element.elementId}, which is not there")
+                val same = own.filter { it.id == element.elementId }
+                val group = same.firstOrNull() ?: unfit("the mix names the audio element ${element.elementId}, which is not there")
+                // Its elements stand in front of a mix. FFmpeg tells the streams of a file apart by their ids alone, so it
+                // hands the sound of a second track with the same ids out as that of the first.
+                if (same.count { it.index < presentation.index } > 1) unfit("an earlier track has an audio element with the same id, ${element.elementId}")
                 val all = group.streamIndices.map { index -> source.streams.firstOrNull { it.index == index } ?: unfit("stream $index is not there") }
                 val overlap = if (all.firstOrNull()?.codec == CodecId.Opus) 60 else 64
                 val renderer = ElementRenderer(group.audioElement!!, outputMask, overlap, ::levels)

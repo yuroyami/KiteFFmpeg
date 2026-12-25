@@ -436,7 +436,7 @@ private enum class Demixing(val alpha: Float, val beta: Float, val gamma: Float,
  * (max-rE), and as loud in sum as the sphere is on average. Two speakers get two cardioid microphones that look left
  * and right, and one gets what a microphone without a direction hears.
  */
-private class Sphere(private val layer: IamfLayer, order: Int, outputMask: Long) {
+internal class Sphere(private val layer: IamfLayer, order: Int, outputMask: Long) {
     private val channels = layer.channels
     private val mapping = layer.coding.ambisonicChannels
     private val matrix = layer.coding.matrix
@@ -444,26 +444,7 @@ private class Sphere(private val layer: IamfLayer, order: Int, outputMask: Long)
     val codedChannels: Int = if (matrix.isNotEmpty()) matrix.size / channels else (mapping.filter { it < 255 }.maxOrNull() ?: -1) + 1
 
     /** For each output channel the level of every ambisonic channel. */
-    val speakers: Array<FloatArray> = run {
-        val all = Speaker.of(outputMask)
-        val playing = all.filter { it != Speaker.LFE && it != Speaker.LFE2 }
-        val used = when (playing.size) {
-            1 -> 0
-            2 -> minOf(order, 1)
-            else -> order
-        }
-        val weights = FloatArray(used + 1) { if (it == 0) 1f else if (playing.size == 2) 1f / 3 else legendre(it, cos(2.4068 / (used + 1.51))) }
-        val loudness = sqrt(playing.size / weights.withIndex().sumOf { (l, g) -> (2 * l + 1) * g * g.toDouble() }) / playing.size
-        Array(all.size) { out ->
-            FloatArray(channels) { acn ->
-                val l = sqrt(acn.toDouble()).toInt()
-                val direction = if (all[out] !in playing || l > used) null else direction(all[out], playing)
-                if (direction == null) 0f else {
-                    (loudness * (2 * l + 1) * weights[l] * harmonic(l, acn - l * l - l, direction.first, direction.second)).toFloat()
-                }
-            }
-        }
-    }
+    val speakers: Array<FloatArray> = levelsOf(order, channels, outputMask)
 
     fun assemble(coded: List<FloatArray>, count: Int): List<FloatArray> = List(channels) { acn ->
         if (matrix.isEmpty()) coded.getOrNull(mapping[acn]) ?: FloatArray(count) else {
@@ -476,9 +457,32 @@ private class Sphere(private val layer: IamfLayer, order: Int, outputMask: Long)
         }
     }
 
-    private companion object {
+    companion object {
+        /** For each output channel the level of every ambisonic channel. */
+        fun levelsOf(order: Int, channels: Int, outputMask: Long): Array<FloatArray> {
+            val all = Speaker.of(outputMask)
+            val playing = all.filter { it != Speaker.LFE && it != Speaker.LFE2 }
+            val used = when (playing.size) {
+                1 -> 0
+                2 -> minOf(order, 1)
+                // An order needs about as many speakers as it has channels. With more, sounds between and behind the speakers fade away.
+                else -> minOf(order, maxOf(1, sqrt(playing.size.toDouble()).toInt() - 1))
+            }
+            val weights = FloatArray(used + 1) { if (it == 0) 1f else if (playing.size == 2) 1f / 3 else legendre(it, cos(2.4068 / (used + 1.51))) }
+            val loudness = sqrt(playing.size / weights.withIndex().sumOf { (l, g) -> (2 * l + 1) * g * g.toDouble() }) / playing.size
+            return Array(all.size) { out ->
+                FloatArray(channels) { acn ->
+                    val l = sqrt(acn.toDouble()).toInt()
+                    val direction = if (all[out] !in playing || l > used) null else direction(all[out], playing)
+                    if (direction == null) 0f else {
+                        (loudness * (2 * l + 1) * weights[l] * harmonic(l, acn - l * l - l, direction.first, direction.second)).toFloat()
+                    }
+                }
+            }
+        }
+
         /** Where a speaker stands, in radians: to the left, and up. */
-        fun direction(speaker: Int, playing: List<Int>): Pair<Double, Double> {
+        private fun direction(speaker: Int, playing: List<Int>): Pair<Double, Double> {
             val surround = if (Speaker.SL in playing && Speaker.BL in playing) null else 110
             val (left, up) = when (speaker) {
                 Speaker.FL -> (if (playing.size == 2) 90 else 30) to 0
@@ -508,10 +512,10 @@ private class Sphere(private val layer: IamfLayer, order: Int, outputMask: Long)
             return left * PI / 180 to up * PI / 180
         }
 
-        fun legendre(l: Int, x: Double): Float = associated(l, 0, x).toFloat()
+        private fun legendre(l: Int, x: Double): Float = associated(l, 0, x).toFloat()
 
         /** The associated Legendre polynomial without the alternating sign. */
-        fun associated(l: Int, m: Int, x: Double): Double {
+        private fun associated(l: Int, m: Int, x: Double): Double {
             var current = 1.0
             val across = sqrt(1 - x * x)
             for (i in 1..m) current *= (2 * i - 1) * across

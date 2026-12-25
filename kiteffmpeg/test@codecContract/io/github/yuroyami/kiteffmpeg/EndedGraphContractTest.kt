@@ -97,6 +97,14 @@ internal class EndedGraphContractTest {
         assertEquals(before, contractLiveHandleCount(), "a frame was left open")
     }
 
+    @Test
+    fun aGraphSaysTheRateThatItsFiltersMake() {
+        for ((filters, rate) in listOf("fps=10" to Rational(10, 1), "fps=30000/1001" to Rational(30_000, 1_001))) {
+            val backend = buildVideoBackend(filters, 64, 64, PixelFormat.Yuv420p, Rational(1, 1_000_000), Rational(25, 1), Rational(1, 1))
+            FilterGraph(backend).use { assertEquals(rate, it.outputFrameRate, filters) }
+        }
+    }
+
     /** Bytes of a file, counting what was read. */
     private class CountingBytes(private val bytes: ByteArray) : MediaByteSource {
         private var position = 0

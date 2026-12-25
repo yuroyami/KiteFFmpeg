@@ -14,6 +14,25 @@ class IamfContractTest : IamfContract() {
     @Test
     fun aBareStreamAlsoFollowsItsReconGains() = contract { assertFollows(IamfContractMedia.changing, hasReconGain = true) }
 
+    /** FFmpeg's reader has no way back in such a file: after its own seek it takes a unit apart in the middle. */
+    @Test
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    fun aSeekInABareStreamIsRefusedAndMovesNothing() = contract {
+        fun packets(isSought: Boolean): List<Long?> = MediaSource.open(SyncBytes(IamfContractMedia.changing)).use { source ->
+            assertEquals(false, source.isSeekable)
+            source.openPacketReader(source.streams).use { reader ->
+                generateSequence { reader.read() }.mapIndexed { index, packet ->
+                    if (isSought && index == 5) {
+                        val failure = assertFailsWith<FFmpegException> { reader.seek(0, SeekDirection.Backward, null) }
+                        assertIs<FFmpegError.SeekRefused>(failure.error)
+                    }
+                    packet.use { it.dtsMicros }
+                }.toList()
+            }
+        }
+        assertEquals(packets(false), packets(true))
+    }
+
     /** A stereo layer that is 6 dB down below 5.1, played as itself. */
     @Test
     fun theLayerThatIsPlayedGetsItsGainToo() = contract {

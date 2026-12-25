@@ -212,8 +212,13 @@ public actual class MediaSource internal constructor(
     internal fun readsOnAfter(code: Int): Boolean =
         damaged.readsOn(code, corruptData) { Internals.fmtReadProgress(formatToken) }.also { if (it) corruptDataSkipped++ }
 
-    /** A read gave a packet. */
-    internal fun packetRead() = damaged.passed()
+    /** A read gave the packet behind [token]. */
+    internal fun packetRead(token: Long) = damaged.passed {
+        listOf(Internals.packetStreamIndex(token).toLong(), Internals.packetDts(token), Internals.packetPosition(token), Internals.packetSize(token).toLong())
+    }
+
+    /** The input was sought. */
+    internal fun sought() = damaged.sought()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
@@ -316,7 +321,7 @@ public actual class MediaSource internal constructor(
             if (rc == Internals.errorEof) break
             if (readsOnAfter(rc)) continue
             if (rc < 0) throw demuxFailure(rc)
-            packetRead()
+            packetRead(packet)
             val index = Internals.packetStreamIndex(packet)
             try {
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
@@ -439,7 +444,10 @@ public actual class MediaSource internal constructor(
     private fun rewindToFirstByte(): Int = synchronized(stateLock) {
         check(formatToken != 0L) { "MediaSource is closed" }
         beginDemuxOperation()
-        Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+        Internals.fmtSeekFile(formatToken, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also {
+            damaged.sought()
+            if (it >= 0) cursor.rewound()
+        }
     }
 
     internal actual fun indexCount(streamIndex: Int): Int = whileOpen { Internals.fmtIndexCount(formatToken, streamIndex) }
@@ -494,6 +502,7 @@ public actual class MediaSource internal constructor(
             }
             beginDemuxOperation()
             return Internals.fmtSeekMicros(formatToken, reference, toAbsoluteMicros(micros)).also {
+                damaged.sought()
                 cursor.sought(micros)
                 duration.refresh()
             }

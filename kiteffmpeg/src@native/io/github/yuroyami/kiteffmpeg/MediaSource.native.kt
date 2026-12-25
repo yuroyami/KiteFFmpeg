@@ -64,7 +64,10 @@ import ffmpeg.ffkmp_media_type_data
 import ffmpeg.ffkmp_media_type_subtitle
 import ffmpeg.ffkmp_media_type_video
 import ffmpeg.ffkmp_packet_alloc
+import ffmpeg.ffkmp_packet_dts
 import ffmpeg.ffkmp_packet_free
+import ffmpeg.ffkmp_packet_pos
+import ffmpeg.ffkmp_packet_size
 import ffmpeg.ffkmp_packet_stream_index
 import ffmpeg.ffkmp_packet_unref
 import ffmpeg.ffkmp_rescale_q
@@ -393,8 +396,13 @@ public actual class MediaSource internal constructor(
     internal fun readsOnAfter(code: Int): Boolean =
         damaged.readsOn(code, corruptData) { ffkmp_fmt_read_progress(ctx) }.also { if (it) corruptDataSkipped++ }
 
-    /** A read gave a packet. */
-    internal fun packetRead() = damaged.passed()
+    /** A read gave [packet]. */
+    internal fun packetRead(packet: CPointer<kc_packet>) = damaged.passed {
+        listOf(ffkmp_packet_stream_index(packet).toLong(), ffkmp_packet_dts(packet), ffkmp_packet_pos(packet), ffkmp_packet_size(packet).toLong())
+    }
+
+    /** The input was sought. */
+    internal fun sought() = damaged.sought()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
@@ -504,7 +512,7 @@ public actual class MediaSource internal constructor(
             if (readRc == eof) break
             if (readsOnAfter(readRc)) continue
             if (readRc < 0) throw demuxFailure(readRc)
-            packetRead()
+            packetRead(packet)
             val index = ffkmp_packet_stream_index(packet)
             try {
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
@@ -642,7 +650,10 @@ public actual class MediaSource internal constructor(
     /** Moves the cursor to the stream's first byte (#253): FFmpeg's answer, negative when it cannot. */
     private fun rewindToFirstByte(): Int = whileOpen {
         beginDemuxOperation()
-        ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+        ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also {
+            damaged.sought()
+            if (it >= 0) cursor.rewound()
+        }
     }
 
     internal actual fun indexCount(streamIndex: Int): Int = whileOpen { ffkmp_fmt_index_count(ctx, streamIndex) }
@@ -717,6 +728,7 @@ public actual class MediaSource internal constructor(
             // two differ by exactly startTimeMicros.
             beginDemuxOperation()
             return ffkmp_fmt_seek_micros(ctx, reference, toAbsoluteMicros(micros)).also {
+                damaged.sought()
                 cursor.sought(micros)
                 duration.refresh()
             }

@@ -55,28 +55,50 @@ internal fun damagedFrame(streamIndex: Int): FFmpegException =
 /**
  * Decides whether a read that met a damaged stretch of the container is made again (#328). The next
  * read of an Ogg file goes on after the stretch, and a reader that cannot go on answers the same
- * failure from the same place, which ends the tries.
+ * failure from the same place, which ends the tries. FFmpeg's MP4 reader goes back to the start of a sample that it could
+ * not read, and with an IAMF track it has given the first packets of it by then. They come again after the failure, for ever,
+ * and so the first packet after a failure ends the reading when the failure before had the same one behind it.
  */
 internal class DamagedStretch {
     private var place = Long.MIN_VALUE
     private var still = 0
+
+    /** The first packet after the last failure that had one: its stream, time, position and size. */
+    private var first: List<Long>? = null
+    private var isAfterFailure = false
+    private var isCircling = false
 
     /**
      * Whether to read again after a read answered [code], under [policy]. [progress] is
      * `ffkmp_fmt_read_progress` of the input.
      */
     fun readsOn(code: Int, policy: CorruptData, progress: () -> Long): Boolean {
-        if (code != FFmpegError.AVERROR_INVALIDDATA || policy == CorruptData.Fail) return false
+        if (code != FFmpegError.AVERROR_INVALIDDATA || policy == CorruptData.Fail || isCircling) return false
         val now = progress()
         still = if (now == place) still + 1 else 0
         place = now
+        isAfterFailure = true
         return still < STILL_READS
     }
 
-    /** A read gave a packet, so the tries start afresh. */
-    fun passed() {
+    /** A read gave [packet], so the tries start afresh. */
+    fun passed(packet: () -> List<Long>) {
         place = Long.MIN_VALUE
         still = 0
+        if (!isAfterFailure) return
+        isAfterFailure = false
+        val now = packet()
+        isCircling = now == first
+        first = now
+    }
+
+    /** The input was sought, so the same packets can come again. */
+    fun sought() {
+        place = Long.MIN_VALUE
+        still = 0
+        first = null
+        isAfterFailure = false
+        isCircling = false
     }
 
     private companion object {

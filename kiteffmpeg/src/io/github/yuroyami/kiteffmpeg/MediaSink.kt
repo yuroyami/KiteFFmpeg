@@ -325,7 +325,8 @@ public class VideoEncoderSpec(
      *
      * The encoder's samples are made with the declared matrix, range and chroma location: a software
      * frame that declares another one is converted, whatever its pixel format is. A value that the
-     * frame or this colour leaves unspecified changes no samples. Primaries and transfer are labels
+     * frame or this colour leaves unspecified changes no samples, except in a JPEG ([CodecId.Mjpeg]),
+     * whose readers know one matrix and the full range alone. Primaries and transfer are labels
      * only, so an HDR picture needs a filter to become SDR. A hardware frame that goes straight to a
      * hardware encoder keeps its samples and gets the label.
      */

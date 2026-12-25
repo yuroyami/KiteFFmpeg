@@ -80,6 +80,10 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_subtitle
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_video
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_dts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pos
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_size
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_stream_index
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_avg_frame_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_codecpar
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_discard_all
@@ -366,8 +370,13 @@ public actual class MediaSource internal constructor(
     internal fun readsOnAfter(code: Int): Boolean =
         damaged.readsOn(code, corruptData) { ffkmp_fmt_read_progress(module(), context) }.also { if (it) corruptDataSkipped++ }
 
-    /** A read gave a packet. */
-    internal fun packetRead() = damaged.passed()
+    /** A read gave [packet]. */
+    internal fun packetRead(m: JsAny, packet: Int) = damaged.passed {
+        listOf(ffkmp_packet_stream_index(m, packet).toLong(), ffkmp_packet_dts(m, packet), ffkmp_packet_pos(m, packet), ffkmp_packet_size(m, packet).toLong())
+    }
+
+    /** The input was sought. */
+    internal fun sought() = damaged.sought()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 

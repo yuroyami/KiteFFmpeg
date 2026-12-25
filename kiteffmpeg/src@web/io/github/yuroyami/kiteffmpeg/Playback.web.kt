@@ -239,7 +239,7 @@ public actual class PacketReader internal constructor(
                 if (source.readsOnAfter(rc)) continue
                 throw source.demuxFailure(rc, "reading a packet")
             }
-            source.packetRead()
+            source.packetRead(m, packet)
             val index = ffkmp_packet_stream_index(m, packet)
             try {
                 held.added(source.table.afterRead(index))
@@ -282,6 +282,7 @@ public actual class PacketReader internal constructor(
      * select are skipped from now on, and their held packets, and at a seek every held packet, go.
      */
     private fun settleWaiting(seeking: Boolean) {
+        if (seeking) source.sought()
         if (!held.hasDecisions) return
         val before = wanted + held.waitingStreams
         if (held.decide(wanted, seeking)) {
