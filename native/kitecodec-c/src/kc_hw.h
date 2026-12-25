@@ -21,4 +21,8 @@ KC_HIDDEN enum AVPixelFormat kc_hw_format(enum AVHWDeviceType type);
 /* While on, the lines that FFmpeg logs on this thread go to no sink and no capture (helpers_log.c). */
 KC_HIDDEN void kc_log_mute(int on);
 
+/* Gives the reason for a refusal of our own to the captures of this thread and to the caller's sink, as if FFmpeg
+ * had logged it on avcl. It does not go through FFmpeg's log, so a library that prints nothing still prints nothing. */
+KC_HIDDEN void kc_log_error(void *avcl, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+
 #endif

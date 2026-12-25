@@ -3,6 +3,7 @@
 #include "kc_locale.h"
 
 #include "kitecodec_helpers.h"
+#include "kc_hw.h"
 #include "kc_tiles.h"
 #include "kc_times.h"
 
@@ -1528,30 +1529,30 @@ static int kc_mux_refuse_lost(AVFormatContext *ctx) {
     for (unsigned int i = 0; i < ctx->nb_streams; i++) {
         const AVCodecParameters *par = ctx->streams[i]->codecpar;
         if (kc_mux_loses(muxer, par->codec_id, par->codec_type, m2ts)) {
-            av_log(ctx, AV_LOG_ERROR, "%s has no name for %s, so no player could read it.\n",
+            kc_log_error(ctx, "%s has no name for %s, so no player could read it.\n",
                    muxer, avcodec_get_name(par->codec_id));
             return AVERROR_INVALIDDATA;
         }
         if (!strcmp(muxer, "mov") && par->codec_id == AV_CODEC_ID_RAWVIDEO && !kc_mov_names_raw(par->format)) {
             const char *pixels = av_get_pix_fmt_name(par->format);
-            av_log(ctx, AV_LOG_ERROR, "mov has no name for raw pictures in %s, so no player could read them.\n",
+            kc_log_error(ctx, "mov has no name for raw pictures in %s, so no player could read them.\n",
                    pixels ? pixels : "an unknown format");
             return AVERROR_INVALIDDATA;
         }
         /* MP4 has to say where each channel goes, and its muxer says only "invalid argument" (#591). */
         if (!strcmp(muxer, "mp4") && av_get_bits_per_sample(par->codec_id) &&
             par->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC && par->ch_layout.nb_channels > 1) {
-            av_log(ctx, AV_LOG_ERROR, "the sound has %d channels and does not say which, and that number has no usual layout.\n",
+            kc_log_error(ctx, "the sound has %d channels and does not say which, and that number has no usual layout.\n",
                    par->ch_layout.nb_channels);
             return AVERROR_INVALIDDATA;
         }
         /* movenc.c writes a cover into the tags of MP4, and QuickTime and 3GP have none of those. */
         if (ctx->streams[i]->disposition == AV_DISPOSITION_ATTACHED_PIC && (!strcmp(muxer, "mov") || !strcmp(muxer, "3gp"))) {
-            av_log(ctx, AV_LOG_ERROR, "%s has no place for a cover picture, so no player could read it.\n", muxer);
+            kc_log_error(ctx, "%s has no place for a cover picture, so no player could read it.\n", muxer);
             return AVERROR_INVALIDDATA;
         }
         if (!strcmp(muxer, "flv") && kc_flv_aborts(par)) {
-            av_log(ctx, AV_LOG_ERROR, "flv has no form for %s with %d channels%s, so no player could read it.\n",
+            kc_log_error(ctx, "flv has no form for %s with %d channels%s, so no player could read it.\n",
                    avcodec_get_name(par->codec_id), par->ch_layout.nb_channels, par->extradata_size > 0 ? "" : " and no codec header");
             return AVERROR_INVALIDDATA;
         }

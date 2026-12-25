@@ -15,6 +15,7 @@
 #include <libavutil/error.h>
 #include <libavutil/log.h>
 #include <libavutil/mem.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <string.h>
 
@@ -89,6 +90,14 @@ static void kc_log_forward(void *avcl, int level, const char *fmt, va_list vl)
     if (component == NULL) component = "";
     for (; capture != NULL; capture = capture->outer) kc_log_capture_keep(capture, level, component, message);
     if (sink != NULL) sink(level, component, message);
+}
+
+void kc_log_error(void *avcl, const char *fmt, ...)
+{
+    va_list vl;
+    va_start(vl, fmt);
+    kc_log_forward(avcl, AV_LOG_ERROR, fmt, vl);
+    va_end(vl);
 }
 
 KC_API void ffkmp_log_set_sink(ffkmp_log_sink sink, int level)
