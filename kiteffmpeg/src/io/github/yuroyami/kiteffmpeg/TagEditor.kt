@@ -64,8 +64,8 @@ public expect object TagEditor {
      * except for FLAC in Ogg, whose header allows none.
      *
      * A failure leaves the old file as it was, and so does a cancel. Only a process or a machine that stops during a change in
-     * place can leave half of one, in the tags and never in the media. With [inPlace] false that cannot happen either,
-     * because the file is always replaced. Do not write while something else has the file open: a player that reads it can
+     * place can leave half of one. No byte of the media is lost then, but the header can be broken so far that the file does
+     * not open. With [inPlace] false that cannot happen, because the file is always replaced. Do not write while something else has the file open: a player that reads it can
      * fail, and Windows refuses the replacement.
      *
      * @param inPlace whether the file itself may be changed, which is the quick way

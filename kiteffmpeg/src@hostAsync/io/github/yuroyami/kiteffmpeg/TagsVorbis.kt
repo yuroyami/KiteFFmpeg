@@ -100,7 +100,8 @@ internal class VorbisComment private constructor(private val vendor: ByteArray, 
 
 private const val FLAC_PADDING = 1
 private const val FLAC_COMMENT = 4
-private const val FLAC_PICTURE = 6
+private const val FLAC_CUE_SHEET = 5
+internal const val FLAC_PICTURE = 6
 
 /** The blocks before the sound. The table for seeking counts from the first frame, so it stays right. */
 internal fun flacPlan(file: TagBytes, start: Long, request: TagRequest): TagPlan {
@@ -122,6 +123,8 @@ internal fun flacPlan(file: TagBytes, start: Long, request: TagRequest): TagPlan
     comment.change(request, hasBlocks = true)
     val written = Block(FLAC_COMMENT, comment.toBytes())
     if (commentAt < 0) blocks.add(1, written) else blocks[commentAt] = written
+    // The marks of a CD are chapters to a reader.
+    if (request.chapters != null) blocks.removeAll { it.type == FLAC_CUE_SHEET }
     val pictures = blocks.filter { it.type == FLAC_PICTURE }
     if (request.removesCover) blocks.removeAll(pictures)
     if (request.image != null) {

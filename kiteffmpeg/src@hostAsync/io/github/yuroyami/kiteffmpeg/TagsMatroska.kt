@@ -13,8 +13,15 @@ private const val CHECKSUM = 0xBFL
 private const val TITLE = 0x7BA9L
 private const val TAG = 0x7373L
 private const val TARGETS = 0x63C0L
+private const val TARGET_TYPE = 0x63CAL
 private const val SIMPLE_TAG = 0x67C8L
 private const val TAG_NAME = 0x45A3L
+private const val TAG_STRING = 0x4487L
+private const val TAG_BINARY = 0x4485L
+private const val TAG_LANGUAGE = 0x447AL
+
+/** The second one is a mistake of old programs. */
+private val TAG_DEFAULT = setOf(0x4484L, 0x44B4L)
 private const val ATTACHED_FILE = 0x61A7L
 private const val CUE_POSITION = 0xF1L
 
@@ -128,16 +135,24 @@ internal fun matroskaPlan(file: TagBytes, request: TagRequest): TagPlan {
     val moved = tail.moved.toMutableList()
     val room = parts[firstMedia].at - origin
     fun needed(): Long = seekHeadSize(before.size + tail.staying.size + moved.size) + before.sumOf { it.size }
-    while (!hasRoom(needed(), room)) {
+    // What stays the same stays where it is, when that is possible: a film can carry 100 MB of fonts in front of its media.
+    var places = placesOf(before, origin, seekHeadSize(before.size + tail.staying.size + moved.size), room)
+    while (places == null && segmentEnd == file.size) {
+        val largest = before.filter { it.bytes != null && it.id != INFO }.maxByOrNull { it.size } ?: break
+        before -= largest
+        moved += largest
+        places = placesOf(before, origin, seekHeadSize(before.size + tail.staying.size + moved.size), room)
+    }
+    while (places == null && !hasRoom(needed(), room)) {
         val largest = before.filter { it.id == TAGS || it.id == ATTACHMENTS || it.id == CHAPTERS }.maxByOrNull { it.size } ?: break
         before -= largest
         moved += largest
     }
-    if (segmentEnd != file.size && (moved.isNotEmpty() || !hasRoom(needed(), room))) throw refusedTags("Something lies behind the end of this Matroska file, so it has no room for larger tags. Remux it")
+    if (segmentEnd != file.size && (moved.isNotEmpty() || places == null && !hasRoom(needed(), room))) throw refusedTags("Something lies behind the end of this Matroska file, so it has no room for larger tags. Remux it")
 
     // Without room in front, the media move, and the places of the pictures in the table for seeking move with them.
     // That table can grow by it, and lie in front itself.
-    var shift = if (hasRoom(needed(), room)) 0L else needed() + TAG_PADDING - room
+    var shift = if (places != null || hasRoom(needed(), room)) 0L else needed() + TAG_PADDING - room
     fun shifted(item: MkvItem): MkvItem = if (shift == 0L || item.id != CUES) item else MkvItem(CUES, item.old, cuesWith(read(checkNotNull(item.old)), shift))
     var front = before.map(::shifted)
     while (shift != 0L && !hasRoom(needed() - before.sumOf { it.size } + front.sumOf { it.size }, room + shift)) {
@@ -148,7 +163,8 @@ internal fun matroskaPlan(file: TagBytes, request: TagRequest): TagPlan {
 
     val index = ArrayList<Pair<Long, Long>>()
     var at = origin + seekHeadSize(front.size + staying.size + moved.size)
-    for (item in front) {
+    front.forEachIndexed { number, item ->
+        if (places != null) at = places[number]
         index += item.id to at - origin
         at += item.size
     }
@@ -162,12 +178,22 @@ internal fun matroskaPlan(file: TagBytes, request: TagRequest): TagPlan {
         index += item.id to place - origin
         place += item.size
     }
-    val whole = room + shift
-    val header = headerBytes {
-        put(seekHead(index))
-        for (item in front) put(item.bytes ?: read(checkNotNull(item.old)).whole)
-        put(gap(whole - size))
+    // The new front, in pieces between what stays where it is.
+    val pieces = ArrayList<TagEdit>()
+    var piece = HeaderBytes().put(seekHead(index))
+    var pieceAt = origin
+    front.forEachIndexed { number, item ->
+        if (places != null) piece.put(gap(places[number] - pieceAt - piece.size))
+        if (places != null && item.old?.at == places[number] && item.bytes == null) {
+            pieces += TagEdit(pieceAt, places[number] - pieceAt, piece.toByteArray())
+            piece = HeaderBytes()
+            pieceAt = item.old.end
+        } else {
+            piece.put(item.bytes ?: read(checkNotNull(item.old)).whole)
+        }
     }
+    piece.put(gap(origin + room + shift - pieceAt - piece.size))
+    pieces += TagEdit(pieceAt, origin + room - pieceAt, piece.toByteArray())
 
     val edits = ArrayList<TagEdit>()
     if (moved.isNotEmpty() || tail.end < file.size) {
@@ -179,10 +205,22 @@ internal fun matroskaPlan(file: TagBytes, request: TagRequest): TagPlan {
         if (!fits && shift == 0L) throw refusedTags("The Matroska file states its size in ${segment.sizeWidth} bytes, which is too few for larger tags. Remux it")
         edits += TagEdit(segmentAt + segment.idWidth, segment.sizeWidth.toLong(), headerBytes { sized(size, if (fits) segment.sizeWidth else 8) })
     }
-    edits += TagEdit(origin, room, header)
+    edits += pieces.filter { it.length > 0 || it.bytes.isNotEmpty() }
     edits += tail.edits
     if (shift != 0L) staying.filter { it.id == CUES }.forEach { edits += TagEdit(checkNotNull(it.old).at, it.old.end - it.old.at, checkNotNull(it.bytes)) }
     return TagPlan(edits)
+}
+
+/** Where each of [items] goes in the [room] behind [origin], so that none that stays the same moves, or null when that is not possible. */
+private fun placesOf(items: List<MkvItem>, origin: Long, seekHeadSize: Long, room: Long): List<Long>? {
+    var at = origin + seekHeadSize
+    // The new ones fill the first gap behind the one before them.
+    val places = items.map { item ->
+        val kept = item.old?.takeIf { item.bytes == null }?.at
+        if (kept != null && !hasRoom(at, kept)) return null
+        (kept ?: at).also { at = it + item.size }
+    }
+    return places.takeIf { hasRoom(at, origin + room) }
 }
 
 private fun partsOf(file: TagBytes, from: Long, to: Long): List<MkvPart> = buildList {
@@ -254,27 +292,60 @@ private fun infoWith(old: EbmlElement, request: TagRequest): ByteArray = element
     request.valueOf("title")?.takeIf { it.isNotEmpty() }?.let { put(element(TITLE, it)) }
 })
 
-/** The names that programs use for the tags of FFmpeg. The first one is what FFmpeg writes. */
-private fun tagNames(key: String): List<String> = when (val name = key.lowercase()) {
-    "performer" -> listOf("LEAD_PERFORMER", "PERFORMER")
-    "track" -> listOf("PART_NUMBER", "TRACK")
-    else -> listOf(name.uppercase())
+/** What FFmpeg writes for the tags that it calls otherwise. */
+private val WRITTEN_NAMES = mapOf("performer" to "LEAD_PERFORMER", "track" to "PART_NUMBER")
+
+/** The names of the tag [name] that a reader gives as [key]. One of a season or of a series has that in front, and keeps its own name. */
+private fun isNamed(name: String, key: String): Boolean =
+    name.equals(key, ignoreCase = true) || WRITTEN_NAMES[key.lowercase()] == name.uppercase()
+
+/** The tag [old] of [parent] with the values of [request], by the names under which a reader finds them, or null when nothing is left of it. */
+private fun simpleTagWith(old: EbmlElement, parent: String, request: TagRequest, done: MutableSet<String>): ByteArray? {
+    val name = old.child(TAG_NAME)?.text ?: return old.whole
+    val language = old.child(TAG_LANGUAGE)?.text?.takeIf { it != "und" }
+    val names = buildList {
+        if (language == null || old.children().any { it.id in TAG_DEFAULT && it.number != 0L }) add(parent + name)
+        if (language != null) add("$parent$name-$language")
+    }
+    val entry = request.metadata.entries.firstOrNull { (key, _) -> names.any { isNamed(it, key) } }
+    val value = entry?.value.orEmpty()
+    // Several of one name say one thing after the change.
+    if (entry != null && (value.isEmpty() || !done.add(entry.key))) return null
+    var isWritten = false
+    return element(SIMPLE_TAG, headerBytes {
+        for (child in old.children()) when (child.id) {
+            CHECKSUM -> Unit
+            SIMPLE_TAG -> simpleTagWith(child, "${names[0]}/", request, done)?.let(::put)
+            TAG_STRING, TAG_BINARY -> if (entry == null) put(child.whole) else if (!isWritten) { isWritten = true; put(element(TAG_STRING, value)) }
+            else -> put(child.whole)
+        }
+        if (entry != null && !isWritten) put(element(TAG_STRING, value))
+    })
 }
 
 private fun tagsWith(old: List<EbmlElement>, request: TagRequest): ByteArray {
-    val names = request.metadata.keys.flatMap(::tagNames).toSet()
-    val added = request.metadata.filter { (key, value) -> !value.isNullOrEmpty() && !key.equals("title", ignoreCase = true) }
-        .map { (key, value) -> element(SIMPLE_TAG, element(TAG_NAME, tagNames(key)[0]) + element(0x4487L, checkNotNull(value))) }
-    var isAdded = added.isEmpty()
-    val tags = old.flatMap { it.children() }.filter { it.id == TAG }.mapNotNull { tag ->
+    class Tag(val source: EbmlElement?, val type: String?, val rest: List<ByteArray>, val values: MutableList<ByteArray>)
+
+    val done = mutableSetOf<String>()
+    val tags = old.flatMap { it.children() }.filter { it.id == TAG }.mapTo(mutableListOf()) { tag ->
+        val target = tag.child(TARGETS)
         // The tags of one track or one chapter are not those of the file.
-        val isOfFile = tag.child(TARGETS)?.children().orEmpty().none { it.id in setOf(0x63C5L, 0x63C9L, 0x63C4L, 0x63C6L) && it.number != 0L }
-        if (!isOfFile) return@mapNotNull tag.whole
-        val kept = tag.children().filter { it.id != CHECKSUM && (it.id != SIMPLE_TAG || it.child(TAG_NAME)?.text?.uppercase() !in names) }
-        val new = if (isAdded) emptyList() else added.also { isAdded = true }
-        if (new.isEmpty() && kept.none { it.id == SIMPLE_TAG }) null else element(TAG, headerBytes { kept.forEach { put(it.whole) }; new.forEach(::put) })
+        val isOfFile = target?.children().orEmpty().none { it.id in setOf(0x63C5L, 0x63C9L, 0x63C4L, 0x63C6L) && it.number != 0L }
+        if (!isOfFile) return@mapTo Tag(tag, null, emptyList(), mutableListOf())
+        val type = target?.child(TARGET_TYPE)?.text?.takeIf { it.isNotEmpty() }
+        val (values, rest) = tag.children().filter { it.id != CHECKSUM }.partition { it.id == SIMPLE_TAG }
+        Tag(null, type, rest.map { it.whole }, values.mapNotNullTo(mutableListOf()) { simpleTagWith(it, if (type == null) "" else "$type/", request, done) })
     }
-    val all = if (isAdded) tags else tags + element(TAG, headerBytes { put(element(TARGETS, ByteArray(0))); added.forEach(::put) })
+    // The title of the file has a place of its own.
+    for ((key, value) in request.metadata) if (!value.isNullOrEmpty() && key !in done && !key.equals("title", ignoreCase = true)) {
+        val typed = tags.firstOrNull { it.type != null && key.startsWith("${it.type}/", ignoreCase = true) }
+        val tag = typed ?: tags.firstOrNull { it.source == null && it.type == null } ?: Tag(null, null, listOf(element(TARGETS, ByteArray(0))), mutableListOf()).also(tags::add)
+        val name = if (typed != null) key.drop(checkNotNull(typed.type).length + 1) else WRITTEN_NAMES[key.lowercase()] ?: key
+        tag.values += element(SIMPLE_TAG, element(TAG_NAME, name.uppercase()) + element(TAG_STRING, value))
+    }
+    val all = tags.mapNotNull { tag ->
+        tag.source?.whole ?: if (tag.values.isEmpty()) null else element(TAG, headerBytes { tag.rest.forEach(::put); tag.values.forEach(::put) })
+    }
     return if (all.isEmpty()) ByteArray(0) else element(TAGS, headerBytes { all.forEach(::put) })
 }
 

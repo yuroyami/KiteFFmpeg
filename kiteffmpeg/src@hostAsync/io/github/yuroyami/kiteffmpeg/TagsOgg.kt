@@ -79,35 +79,58 @@ internal fun oggPlan(file: TagBytes, request: TagRequest): TagPlan {
             from += lace
             if (lace < 255) packets += HeaderBytes()
         }
-        if (packets.size > 1 && packets.last().size == 0 && (next.sizes.lastOrNull() ?: 255) < 255) break
+        val isWhole = packets.size > 1 && packets.last().size == 0 && (next.sizes.lastOrNull() ?: 255) < 255
+        // FLAC keeps its pictures in packets of their own, up to the one that says that it is the last.
+        if (isWhole && (!codec.hasBlocks || request.cover == null || packets[packets.size - 2].firstByte() and 0x80 != 0)) break
     }
     packets.removeAt(packets.lastIndex)
     val whole = packets.map { it.toByteArray() }
     val old = whole[0]
     if (!old.startsWith(codec.start) || codec.hasBlocks && old.unsigned(0) and 0x7F != 4) throw damagedTags("The second packet of the stream holds no comments")
 
+    // A reader wants the cover in the comments, and two of them would contradict each other.
+    val others = whole.drop(1).toMutableList()
+    var isLast = old.isNotEmpty() && old.unsigned(0) and 0x80 != 0
+    var firstEdit: TagEdit? = null
+    if (codec.hasBlocks && request.cover != null) {
+        if (others.any { it.isEmpty() || it.unsigned(0) == 0xFF }) throw damagedTags("The headers of the FLAC stream in the Ogg file have no end")
+        val pictures = others.filter { it.unsigned(0) and 0x7F == FLAC_PICTURE }
+        val gone = if (request.removesCover) pictures else listOfNotNull(pictures.firstOrNull { VorbisComment.isFrontCover(it.copyOfRange(4, it.size)) } ?: pictures.firstOrNull())
+        if (gone.isNotEmpty()) {
+            isLast = others.size == gone.size
+            others.removeAll { one -> gone.any { it === one } }
+            others.forEachIndexed { at, one -> one[0] = (one.unsigned(0) and 0x7F or if (at == others.lastIndex) 0x80 else 0).toByte() }
+            // The first packet says how many follow, or 0 when it does not know.
+            val bytes = file.read(first.at, (first.end - first.at).toInt())
+            val at = first.header.size + 7
+            val count = bytes.big(at, 2).toInt()
+            if (count > 0) firstEdit = TagEdit(first.at, bytes.size.toLong(), OggPage.seal(bytes.also { headerBytes { big(maxOf(count - gone.size, 1).toLong(), 2) }.copyInto(it, at) }))
+        }
+    }
+
     val comment = VorbisComment.parse(old, codec.before)
     comment.change(request, hasBlocks = false)
     var new = headerBytes {
         val body = comment.toBytes()
-        if (codec.hasBlocks) byte(old.unsigned(0)).big(body.size.toLong(), 3) else put(old.copyOf(codec.before))
+        if (codec.hasBlocks && body.size >= 1 shl 24) throw refusedTags("The comments of FLAC in Ogg hold 16 MB at most, and these would have ${body.size} bytes")
+        if (codec.hasBlocks) byte(old.unsigned(0) and 0x7F or if (isLast) 0x80 else 0).big(body.size.toLong(), 3) else put(old.copyOf(codec.before))
         put(body)
         if (codec.start.endsWith("vorbis")) byte(1)
     }
     if (codec.isPadded) new = if (new.size <= old.size) new.copyOf(old.size) else new.copyOf(new.size + TAG_PADDING / 4)
 
-    if (new.size == old.size) {
+    if (new.size == old.size && firstEdit == null) {
         // Every page keeps its size, so only its bytes change.
         var from = 0
-        val body = headerBytes { put(new); whole.drop(1).forEach(::put) }
+        val body = headerBytes { put(new); others.forEach(::put) }
         return TagPlan(pages.map { one ->
             val bytes = one.header + body.copyOfRange(from, from + one.bodySize)
             from += one.bodySize
             TagEdit(one.at, bytes.size.toLong(), OggPage.seal(bytes))
         })
     }
-    val laid = layOut(listOf(new) + whole.drop(1), pages.first())
-    val edits = pages.mapIndexed { index, one ->
+    val laid = layOut(listOf(new) + others, pages.first())
+    val edits = listOfNotNull(firstEdit) + pages.mapIndexed { index, one ->
         TagEdit(one.at, one.end - one.at, if (index > 0) ByteArray(0) else headerBytes { laid.forEach(::put) })
     }
     val by = laid.size - pages.size

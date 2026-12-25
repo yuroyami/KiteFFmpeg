@@ -254,9 +254,11 @@ TagEditor.write(
 
 `read` gives a `MediaTags` with the tags, the cover and the chapters. In a `TagUpdate`, `null` or an empty text removes a tag, an empty array removes the cover and an empty list the chapters. What you do not name stays. It works for MP3, FLAC, Ogg with Opus, Vorbis, FLAC or Speex, MP4 and M4A, Matroska, WebM and WAV, and any other format fails with `FFmpegError.Unsupported`.
 
-`write` answers `TagWrite.InPlace` when the change fitted into the file, which takes a few writes however long the film is. Without room it copies the media to a new file beside the old one, which it replaces in one step, and answers `TagWrite.NewFile`. The new file leaves room for the next change. A failure or a cancel leaves the old file as it was. Only a crash in the middle of a change in place can leave half of a tag, and `inPlace = false` rules that out too, because the file is then always replaced.
+`write` answers `TagWrite.InPlace` when the change fitted into the file, which takes a few writes however long the film is. Without room it copies the media to a new file beside the old one, which it replaces in one step, and answers `TagWrite.NewFile`. The new file leaves room for the next change. A failure or a cancel leaves the old file as it was. Only a crash in the middle of a change in place can leave half of one, and the header can then be broken so far that the file does not open, although no byte of the media is lost. `inPlace = false` rules that out, because the file is then always replaced, so take it for files that nobody can replace.
 
 The usual tags have the same names in every format: `title`, `artist`, `album`, `album_artist`, `date`, `genre`, `track`, `disc`, `composer`, `comment`. A few things have no place in some files, and the call refuses them before it writes anything: a cover in WebM, longer tags in a fragmented MP4, and any change of a QuickTime film. `Remuxer` with `RemuxOptions.metadata` writes those anew.
+
+A Matroska file can carry tags of the season or of the series beside those of the film. They have that in front, as in `COLLECTION/TITLE`, and stay when you set `title`. Two formats keep less than you may expect: an MP3 with a tag of version 2.3 has no place for a month without a day, so `2024-05` becomes `2024`, and the chapters of an MP4 go into the list that FFmpeg and most players read, but not into the text track that the players of Apple read.
 
 ## Worked example: trim, select, and tag in one pass
 

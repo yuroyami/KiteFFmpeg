@@ -130,6 +130,8 @@ internal class Id3Tag private constructor(private val major: Int, private val fr
     companion object {
         private const val HEADER = 10
         private const val FRONT_COVER = 3
+        private const val ESCAPED = 2
+        private const val HAS_SIZE = 1
 
         private val NAMES = mapOf(
             "album" to "TALB", "composer" to "TCOM", "genre" to "TCON", "copyright" to "TCOP", "encoded_by" to "TENC", "title" to "TIT2",
@@ -147,6 +149,9 @@ internal class Id3Tag private constructor(private val major: Int, private val fr
             "TT2" to "TIT2", "TT3" to "TIT3", "TXT" to "TEXT", "TXX" to "TXXX", "TYE" to "TYER", "TS2" to "TSO2", "TSA" to "TSOA", "TSC" to "TSOC",
             "TSP" to "TSOP", "TST" to "TSOT", "COM" to "COMM", "ULT" to "USLT", "WXX" to "WXXX", "WAF" to "WOAF", "WAR" to "WOAR", "WAS" to "WOAS",
             "WCM" to "WCOM", "WCP" to "WCOP", "WPB" to "WPUB", "UFI" to "UFID", "CNT" to "PCNT", "POP" to "POPM", "GEO" to "GEOB", "MCI" to "MCDI",
+            "RVA" to "RVAD", "PCS" to "PCST", "TDS" to "TDES", "TCT" to "TCAT", "TKW" to "TKWD", "TDR" to "TDRL", "WFD" to "WFED", "TID" to "TGID",
+            "GP1" to "GRP1", "MVN" to "MVNM", "MVI" to "MVIN", "EQU" to "EQUA", "IPL" to "IPLS", "ETC" to "ETCO", "MLL" to "MLLT", "SLT" to "SYLT",
+            "STC" to "SYTC", "REV" to "RVRB", "BUF" to "RBUF", "CRA" to "AENC",
         )
 
         fun empty(): Id3Tag = Id3Tag(4, mutableListOf())
@@ -179,15 +184,29 @@ internal class Id3Tag private constructor(private val major: Int, private val fr
             val frames = mutableListOf<Frame>()
             while (at in 0..body.size - header && body[at] != 0.toByte()) {
                 val id = body.latin1(at, width)
+                val isName = id.all { it in 'A'..'Z' || it in '0'..'9' }
                 var size = if (major == 4) gathered(body, at + 4) else body.big(at + width, width).toInt()
                 // An old iTunes wrote the sizes of version 4 as those of version 3.
                 if (major == 4 && size > 0x7F && !startsFrame(body, at + header + size) && startsFrame(body, at + header + body.big(at + 4, 4).toInt())) size = body.big(at + 4, 4).toInt()
+                // Some program left a note behind the last frame, where zeros belong.
+                if (!isName && (size < 0 || size > body.size - at - header)) break
                 if (size < 0 || size > body.size - at - header) throw damagedTags("The frame $id of the ID3 tag is longer than the tag")
                 val data = body.copyOfRange(at + header, at + header + size)
-                frames += if (major == 2) upgraded(id, data) else Frame(id, body.big(at + 8, 2).toInt(), data)
+                frames += when (major) {
+                    2 -> upgraded(id, data)
+                    3 -> Frame(id, body.big(at + 8, 2).toInt(), data)
+                    else -> plain(id, body.big(at + 8, 2).toInt(), data, isEscaped = flags and 0x80 != 0)
+                }
                 at += header + size
             }
             return Id3Tag(if (major == 2) 3 else major, frames)
+        }
+
+        /** A frame of version 4 without the zeros of [unescaped], which its own flag or the one of the tag names, and without a second size. */
+        private fun plain(id: String, flags: Int, data: ByteArray, isEscaped: Boolean): Frame {
+            val whole = if (isEscaped || flags and ESCAPED != 0) unescaped(data) else data
+            val rest = flags and ESCAPED.inv()
+            return if (rest and 0xFF == HAS_SIZE && whole.size >= 4) Frame(id, rest and HAS_SIZE.inv(), whole.copyOfRange(4, whole.size)) else Frame(id, rest, whole)
         }
 
         private fun startsFrame(body: ByteArray, at: Int): Boolean =
@@ -213,16 +232,42 @@ internal fun mp3Plan(file: TagBytes, request: TagRequest): TagPlan {
     val oldSize = headerSize(Id3Tag.sizeAt(file.peek(0, 16)))
     if (oldSize > file.size) throw damagedTags("The ID3 tag is longer than the file")
     val tag = if (oldSize > 0) Id3Tag.parse(file.read(0, oldSize)) else Id3Tag.empty()
+    // A reader takes the tag at the end only when there is no other, so the new one has to say all that the old one says.
+    if (oldSize == 0) id3v1Of(file)?.let { tag.change(TagRequest(id3v1Values(it), null, null)) }
     tag.change(request)
     val bytes = oldSize.takeIf { it > 0 }?.let(tag::toBytes) ?: checkNotNull(tag.toBytes(null))
     return TagPlan(listOf(TagEdit(0, oldSize.toLong(), bytes)) + listOfNotNull(id3v1Edit(file, request)))
 }
 
-/** The 128 bytes at the end of an old file, which some players prefer, say the same. */
+/** The tag of 128 bytes at the end of an old file, or null when it has none. */
+private fun id3v1Of(file: TagBytes): ByteArray? = if (file.size < 128) null else file.read(file.size - 128, 128).takeIf { it.startsWith("TAG") }
+
+private fun id3v1Values(bytes: ByteArray): Map<String, String> {
+    fun text(at: Int, length: Int): String {
+        val end = (at until at + length).firstOrNull { bytes[it] == 0.toByte() } ?: (at + length)
+        // The tag does not say how its texts are written.
+        val text = try {
+            bytes.decodeToString(at, end, throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            bytes.latin1(at, end - at)
+        }
+        return text.trimEnd(' ')
+    }
+    return buildMap {
+        put("title", text(3, 30))
+        put("artist", text(33, 30))
+        put("album", text(63, 30))
+        put("date", text(93, 4))
+        put("comment", text(97, 30))
+        if (bytes[125] == 0.toByte() && bytes[126] != 0.toByte()) put("track", bytes.unsigned(126).toString())
+        // The number is a genre in the newer tag as well.
+        if (bytes[127] != (-1).toByte()) put("genre", bytes.unsigned(127).toString())
+    }.filterValues { it.isNotEmpty() }
+}
+
+/** The tag at the end, which some players prefer, says the same. */
 private fun id3v1Edit(file: TagBytes, request: TagRequest): TagEdit? {
-    if (file.size < 128) return null
-    val bytes = file.read(file.size - 128, 128)
-    if (!bytes.startsWith("TAG")) return null
+    val bytes = id3v1Of(file) ?: return null
     val new = bytes.copyOf()
     fun put(key: String, at: Int, length: Int) {
         val value = request.valueOf(key) ?: return

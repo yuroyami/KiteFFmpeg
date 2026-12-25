@@ -50,6 +50,9 @@ internal class HeaderBytes {
         if (size + more > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, size + more))
     }
 
+    /** The first byte, or 0 without one. */
+    fun firstByte(): Int = if (size == 0) 0 else bytes[0].toInt() and 0xFF
+
     fun byte(value: Int): HeaderBytes = apply { room(1); bytes[size++] = value.toByte() }
     fun put(more: ByteArray): HeaderBytes = apply { room(more.size); more.copyInto(bytes, size); size += more.size }
     fun text(value: String): HeaderBytes = put(value.encodeToByteArray())
@@ -101,7 +104,7 @@ internal fun planTags(file: TagBytes, request: TagRequest): TagPlan {
             val sound = file.peek(tagged, 4)
             when {
                 sound.startsWith("fLaC") -> flacPlan(file, tagged, request)
-                sound.size == 4 && sound.unsigned(0) == 0xFF && sound.unsigned(1) and 0xE0 == 0xE0 || tagged > 0 && !sound.isKnown() -> mp3Plan(file, request)
+                tagged > 0 && !sound.isKnown() || tagged == 0L && startsWithMp3(file) -> mp3Plan(file, request)
                 else -> throw refusedTags("Tags can be changed in MP3, FLAC, Ogg, MP4, Matroska and WAV files, and this is none of them")
             }
         }

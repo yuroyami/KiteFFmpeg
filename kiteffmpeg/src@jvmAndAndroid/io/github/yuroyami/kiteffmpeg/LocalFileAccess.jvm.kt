@@ -3,46 +3,54 @@ package io.github.yuroyami.kiteffmpeg
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
+import java.io.RandomAccessFile
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 
-private class ChannelFile(private val path: String, private val channel: FileChannel) : LocalFile {
-    override val size: Long get() = fileCall(path) { channel.size() }
+/** A `FileChannel` closes itself when its thread is interrupted, in the middle of a change, and this class does not. */
+private class RandomFile(private val path: String, private val file: RandomAccessFile) : LocalFile {
+    override val size: Long get() = fileCall(path) { file.length() }
 
     override fun read(at: Long, length: Int): ByteArray {
-        val bytes = ByteBuffer.allocate(length)
+        val bytes = ByteArray(length)
+        var done = 0
         fileCall(path) {
-            while (bytes.hasRemaining()) if (channel.read(bytes, at + bytes.position()) < 0) throw damagedTags("$path ends inside its header")
+            file.seek(at)
+            while (done < length) {
+                val count = file.read(bytes, done, length - done)
+                if (count < 0) throw damagedTags("$path ends inside its header")
+                done += count
+            }
         }
-        return bytes.array()
+        return bytes
     }
 
-    override fun write(at: Long, bytes: ByteArray) {
-        val left = ByteBuffer.wrap(bytes)
-        fileCall(path) { while (left.hasRemaining()) channel.write(left, at + left.position()) }
+    override fun write(at: Long, bytes: ByteArray): Unit = fileCall(path) {
+        file.seek(at)
+        file.write(bytes)
     }
 
-    override fun truncate(size: Long): Unit = fileCall(path) { channel.truncate(size) }
+    override fun truncate(size: Long): Unit = fileCall(path) { file.setLength(size) }
 
-    override fun sync(): Unit = fileCall(path) { channel.force(true) }
+    override fun sync(): Unit = fileCall(path) { file.fd.sync() }
 
-    override fun close(): Unit = fileCall(path) { channel.close() }
+    override fun close(): Unit = fileCall(path) { file.close() }
 }
 
 internal actual fun openLocalFile(path: String, writes: Boolean, creates: Boolean): LocalFile = fileCall(path) {
-    val options = buildSet {
-        add(StandardOpenOption.READ)
-        if (writes) add(StandardOpenOption.WRITE)
-        if (creates) add(StandardOpenOption.CREATE_NEW)
+    val file = File(path)
+    if (creates) Files.createFile(file.toPath())
+    // The class below makes a file that is missing, and says the same for one that it may not open.
+    else if (!file.exists()) throw NoSuchFileException(path)
+    try {
+        RandomFile(path, RandomAccessFile(file, if (writes) "rw" else "r"))
+    } catch (failure: FileNotFoundException) {
+        if (file.exists()) throw AccessDeniedException(path, null, failure.message) else throw failure
     }
-    ChannelFile(path, FileChannel.open(File(path).toPath(), options))
 }
 
 internal actual fun replaceLocalFile(from: String, to: String): Unit = fileCall(to) {

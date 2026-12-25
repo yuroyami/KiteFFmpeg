@@ -28,7 +28,9 @@ public actual object TagEditor {
 }
 
 private fun tagsOf(source: MediaSource): MediaTags {
-    val cover = source.streams.firstOrNull { it.disposition.attachedPicture }
+    // Matroska names the file of the cover, and the others say what a picture shows. The first one is the cover without that.
+    val pictures = source.streams.filter { it.disposition.attachedPicture }
+    val cover = pictures.firstOrNull { it.metadata["filename"]?.startsWith("cover.") == true || it.metadata["comment"] == "Cover (front)" } ?: pictures.firstOrNull()
     // Ogg has its tags on the stream, because it can hold several songs beside each other.
     val ofStream = if ("ogg" in source.formatName.split(',')) source.streams.firstOrNull { it.type == MediaType.Audio }?.metadata.orEmpty() else emptyMap()
     val metadata = (ofStream + source.metadata).mapKeys { (key, _) -> key.lowercase().takeIf { it in USUAL_TAGS } ?: key }
@@ -59,7 +61,7 @@ internal fun writeTags(path: String, changes: TagUpdate, inPlace: Boolean, files
             files.open(target, true, false).use { it.change(plan, checkpoint) }
             return TagWrite.InPlace
         }
-        val new = "$target.tags-${kotlin.random.Random.nextInt(0x10000000, Int.MAX_VALUE).toString(16)}"
+        val new = besides(target)
         try {
             files.open(new, true, true).use { it.fill(old, plan, checkpoint) }
         } catch (failure: Throwable) {
@@ -77,6 +79,14 @@ internal fun writeTags(path: String, changes: TagUpdate, inPlace: Boolean, files
         }
         return TagWrite.NewFile
     }
+}
+
+/** A new name in the folder of [path]. Its end stays, because Android allows only names of sound in a folder for music. */
+private fun besides(path: String): String {
+    val name = path.substringAfterLast('/').substringAfterLast('\\')
+    val end = name.substringAfterLast('.', "")
+    val number = kotlin.random.Random.nextInt(0x10000000, Int.MAX_VALUE).toString(16)
+    return if (end.isEmpty() || end.length == name.length - 1) "$path.tags-$number" else "${path.dropLast(end.length + 1)}.tags-$number.$end"
 }
 
 /** Makes the edits of [plan], or none of them when one fails. */

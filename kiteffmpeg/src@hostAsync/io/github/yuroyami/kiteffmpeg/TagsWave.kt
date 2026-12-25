@@ -31,8 +31,9 @@ internal fun wavePlan(file: TagBytes, request: TagRequest): TagPlan {
             at = last().end
         }
     }
-    fun isList(chunk: WaveChunk) = chunk.id == "LIST" && chunk.size >= 4 && file.read(chunk.at + 8, 4).startsWith("INFO")
-    val list = chunks.firstOrNull(::isList)
+    fun isList(chunk: WaveChunk, kind: String) = chunk.id == "LIST" && chunk.size >= 4 && file.read(chunk.at + 8, 4).startsWith(kind)
+    val lists = chunks.filter { isList(it, "INFO") }
+    val list = lists.firstOrNull()
     val tagged = chunks.firstOrNull { it.id == "id3 " || it.id == "ID3 " }
     fun bytesOf(chunk: WaveChunk) = file.read(chunk.at + 8, headerSize(chunk.size))
 
@@ -42,7 +43,18 @@ internal fun wavePlan(file: TagBytes, request: TagRequest): TagPlan {
     tag.change(TagRequest(if (tagged != null) request.metadata else others.associate { it.key to it.value }, request.cover, request.chapters))
 
     val changes = mutableListOf<Pair<WaveChunk?, ByteArray>>()
-    if (listed.isNotEmpty()) changes += list to chunk("LIST", infoList(list?.let(::bytesOf), listed))
+    if (listed.isNotEmpty()) {
+        changes += list to chunk("LIST", infoList(list?.let(::bytesOf), listed))
+        // A reader takes the last one that says something, so the others lose the old values.
+        val removed = listed.associate { it.key to null }.entries.toList()
+        lists.drop(1).forEach { other ->
+            val old = bytesOf(other)
+            val new = infoList(old, removed)
+            if (new.size != old.size) changes += other to if (new.size == 4) ByteArray(0) else chunk("LIST", new)
+        }
+    }
+    // The marks in the sound and their names are chapters to a reader.
+    if (request.chapters != null) chunks.filter { it.id == "cue " || isList(it, "adtl") }.forEach { changes += it to ByteArray(0) }
     if (tagged != null || !tag.isEmpty) changes += tagged to if (tag.isEmpty) ByteArray(0) else chunk("id3 ", checkNotNull(tag.toBytes(null)))
     return placed(file, head, wideAt, chunks, changes)
 }
