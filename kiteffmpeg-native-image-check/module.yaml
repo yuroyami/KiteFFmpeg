@@ -1,0 +1,17 @@
+# A small program that scripts/check-native-image.sh compiles with GraalVM's native-image and runs (#578).
+# It uses what the native library finds by name, so a gap in reachability-metadata.json makes it fail.
+# Nothing here is published.
+product: jvm/app
+
+dependencies:
+  - //kiteffmpeg
+  - $libs.kotlinx.coroutines.core
+
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    mainClass: io.github.yuroyami.kiteffmpeg.nativeimage.MainKt
+    jdk:
+      version: 25
+    release: 25

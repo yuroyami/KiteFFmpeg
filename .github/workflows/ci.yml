@@ -527,6 +527,23 @@ jobs:
           set -euo pipefail
           scripts/check-runtime-loaded-libraries.sh 'build/tasks/_kiteffmpeg-natives-linux-x64_jni@desktop-jni/link/lib/libkitecodec_jni.so'
           scripts/check-test-skips.sh linux-x64-jvm-no-gpu ./kotlin test -m kiteffmpeg -p jvm --include-classes='*LinuxHardwareFallbackTest'
+      # A native image registers no native method and finds no class by name without the metadata that the jars carry (#578).
+      - name: A GraalVM native image runs
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+          GRAALVM_VERSION: "25.0.1"
+          GRAALVM_SHA256: "01e39fe1a87f28b842a3e4e3b77be9b544dca3a58fa6e93b924a6106c8bac7fb"
+        run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/graalvm.tar.gz"
+          curl -fL --retry 3 --retry-all-errors -o "${archive}" \
+              "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-${GRAALVM_VERSION}/graalvm-community-jdk-${GRAALVM_VERSION}_linux-x64_bin.tar.gz"
+          echo "${GRAALVM_SHA256}  ${archive}" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/graalvm"
+          tar -xzf "${archive}" -C "${RUNNER_TEMP}/graalvm" --strip-components=1
+          rm -f "${archive}"
+          GRAALVM_HOME="${RUNNER_TEMP}/graalvm" bash .github/scripts/retry-on-429.sh scripts/check-native-image.sh "${RUNNER_TEMP}/native-image"
       # The desktop cross links run on macOS and Linux hosts only, so the Windows JNI library that
       # kiteffmpeg-natives-windows-x64 ships is linked here, from the same prebuilt mingw-x64 tree, and the Windows job loads
       # it in a JVM (#203). The DLL must load on a machine without an NVIDIA or AMD driver, and on

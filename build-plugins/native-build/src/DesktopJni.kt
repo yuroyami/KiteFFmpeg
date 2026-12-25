@@ -132,7 +132,15 @@ object DesktopJni {
         }.bundle()
         val licenses = resources.resolve("$LICENSE_ROOT/${moduleName(platform)}").apply { mkdirs() }
         licenseDir.listFiles().orEmpty().filter { it.isFile }.forEach { it.copyTo(licenses.resolve(it.name), overwrite = true) }
+        reachability(resources, platform).apply { parentFile.mkdirs() }.writeText(reachabilityText(platform))
     }
+
+    /** Where GraalVM reads which files of this jar a native image has to carry (#578). */
+    internal fun reachability(resources: File, platform: String): File =
+        resources.resolve("META-INF/native-image/io.github.yuroyami/${moduleName(platform)}/reachability-metadata.json")
+
+    internal fun reachabilityText(platform: String): String =
+        "{\n  \"resources\": [\n    { \"glob\": \"${BundleHostJniTask.RESOURCE_ROOT}/$platform/*\" }\n  ]\n}\n"
 
     /**
      * Fails unless [resourcesDir] holds the library of [platform] and nothing for another platform.
@@ -165,6 +173,9 @@ object DesktopJni {
         }
         if (!resourcesDir.resolve("$LICENSE_ROOT/$module").resolve("COPYING.LGPLv2.1").isFile) {
             throw BuildFailure("$module carries no licence texts under $LICENSE_ROOT/$module.")
+        }
+        if (reachability(resourcesDir, platform).takeIf { it.isFile }?.readText() != reachabilityText(platform)) {
+            throw BuildFailure("$module does not name its library in a reachability-metadata.json, so a GraalVM native image leaves it out.")
         }
         if (platform.startsWith("linux-")) {
             val bytes = bundle.resolve(library).readBytes()

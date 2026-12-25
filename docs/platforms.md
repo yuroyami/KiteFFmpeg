@@ -161,6 +161,26 @@ compose.desktop {
 
 On Android there is nothing to do. R8 finds the rules in the jar.
 
+#### A GraalVM native image
+
+`native-image` keeps what the code names, and the native library finds some classes by name and is a file inside a jar. The
+jars carry the metadata for both, at `META-INF/native-image/`, so there is nothing to configure:
+
+```sh
+native-image --no-fallback -cp "app.jar:lib/*" com.example.MainKt
+```
+
+A program built this way unpacks the library into the temporary folder at its first call, as on any JVM, and the image holds
+the library of every platform whose jar is on the class path. For a program that unpacks nothing, take the library out of
+the `kiteffmpeg-natives-<platform>` jar, leave that jar off the class path, put the file beside the program and name the
+folder at the start:
+
+```sh
+./main -Djava.library.path="$(dirname "$0")"
+```
+
+CI builds such a program on Linux x64 and runs it. Nobody ran one on macOS or Windows.
+
 #### A macOS app that you sign yourself
 
 An app that people download needs a Developer ID signature and a notarization, and the notarization

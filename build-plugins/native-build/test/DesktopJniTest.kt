@@ -71,6 +71,14 @@ class DesktopJniTest {
     }
 
     @Test
+    fun theCheckRefusesAJarThatANativeImageCannotRead() {
+        val resources = bundle("windows-x64")
+        DesktopJni.reachability(resources, "windows-x64").delete()
+        val failure = assertFailsWith<BuildFailure> { DesktopJni.check("windows-x64", resources) }
+        assertTrue("reachability-metadata.json" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
     fun theCheckReadsTheHardeningOfALinuxLibrary() {
         // The fake library is no ELF file, so the hardening read refuses it.
         assertFailsWith<BuildFailure> { DesktopJni.check("linux-x64", bundle("linux-x64")) }
@@ -229,6 +237,7 @@ class DesktopJniTest {
         folder.resolve("manifest.sha256").writeText("${BundleHostJniTask.sha256(folder.resolve(name))}  $name\n")
         resources.resolve("META-INF/licenses/${DesktopJni.moduleName(platform)}").apply { mkdirs() }
             .resolve("COPYING.LGPLv2.1").writeText("licence")
+        DesktopJni.reachability(resources, platform).apply { parentFile.mkdirs() }.writeText(DesktopJni.reachabilityText(platform))
         return resources
     }
 }

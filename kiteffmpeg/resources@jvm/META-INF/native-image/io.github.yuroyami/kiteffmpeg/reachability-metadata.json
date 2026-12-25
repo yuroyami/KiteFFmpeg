@@ -1,0 +1,54 @@
+{
+  "reflection": [
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.Internals",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "onNativeLog", "parameterTypes": ["int", "java.lang.String", "java.lang.String"] }
+      ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniHandleException",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "<init>", "parameterTypes": ["java.lang.String"] }
+      ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniNativeException",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "<init>", "parameterTypes": ["java.lang.String"] }
+      ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniByteIo",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "read", "parameterTypes": ["byte[]", "int"] },
+        { "name": "seek", "parameterTypes": ["long", "int"] },
+        { "name": "size", "parameterTypes": [] },
+        { "name": "seekable", "parameterTypes": [] },
+        { "name": "location", "parameterTypes": [] },
+        { "name": "tags", "parameterTypes": [] }
+      ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniByteOpener",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "open", "parameterTypes": ["java.lang.String"] },
+        { "name": "openRange", "parameterTypes": ["java.lang.String", "long", "long"] },
+        { "name": "close", "parameterTypes": ["io.github.yuroyami.kiteffmpeg.JniByteIo"] }
+      ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniByteSink",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "write", "parameterTypes": ["byte[]", "int"] },
+        { "name": "seek", "parameterTypes": ["long"] }
+      ]
+    }
+  ]
+}

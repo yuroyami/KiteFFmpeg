@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The keep rules cover every name that the native library needs, so a shrunk app still loads it (#377). */
 class JniKeepRulesTest {
@@ -52,6 +53,15 @@ class JniKeepRulesTest {
         assertEquals(listOf("the class io.github.yuroyami.kiteffmpeg.JniHandleException"), renamed)
         val newLookup = """id = (*env)->GetStaticMethodID(env, klass, "later", "(J[Ljava/lang/String;)V");"""
         assertEquals(listOf("a method void later(long, java.lang.String[])"), JniKeepRules.missing(rules, manifest, listOf(c, newLookup)))
+    }
+
+    @Test
+    fun theMetadataOfANativeImageFollowsTheRules() {
+        val metadata = JniKeepRules.reachability(rules)
+        assertEquals(4, metadata.split("\"jniAccessible\": true").size - 1)
+        assertTrue("""{ "name": "<init>", "parameterTypes": ["java.lang.String"] }""" in metadata, metadata)
+        assertTrue("""{ "name": "read", "parameterTypes": ["byte[]", "int"] }""" in metadata, metadata)
+        assertTrue("Commented" !in metadata && "native <methods>" !in metadata, metadata)
     }
 
     @Test

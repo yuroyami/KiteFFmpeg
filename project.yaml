@@ -12,6 +12,7 @@ modules:
   - kiteffmpeg-android-natives
   - kiteffmpeg-desktop-natives
   - kiteffmpeg-docs-samples
+  - kiteffmpeg-native-image-check
   - kiteffmpeg-natives-linux-arm64
   - kiteffmpeg-natives-linux-x64
   - kiteffmpeg-natives-macos-arm64
