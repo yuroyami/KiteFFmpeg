@@ -31,7 +31,7 @@ internal suspend fun Transcoder.transcodeFitting(
         return true
     }
     var passes = if (spec == null || options.passes > 1 || !hasTwoPasses(spec, platformHardwareHost())) options.passes else 2
-    val search = RateSearch(plan.target, plan.videoBps ?: plan.soundBps ?: 0, mayRaise = !plan.isAmple)
+    val search = RateSearch(maxBytes, plan.videoBps ?: plan.soundBps ?: 0, mayRaise = !plan.isAmple, most = plan.mostVideoBps ?: plan.soundBps ?: 0)
     var attempts = 0
     while (true) {
         attempts++
@@ -48,15 +48,17 @@ internal suspend fun Transcoder.transcodeFitting(
             transcode(input, if (bytes == null) output else MediaOutput.bytes(bytes, checkNotNull(end.format), end.options), asked, onProgress)
         } catch (failure: FFmpegException) {
             // The second pass of FFmpeg's own encoders says so when no quantizer is coarse enough for the picture.
-            if (failure.logged.none { "bitrate too low" in it.message } || !search.refused()) throw failure
-            if (!shrink()) if (passes > 1 && options.passes == 1) passes = 1 else throw failure
+            if (failure.logged.none { "bitrate too low" in it.message || "bitrate is too low" in it.message } || !search.refused()) throw failure
+            if (!search.raise() && !shrink()) if (passes > 1 && options.passes == 1) passes = 1 else throw failure
             continue
         }
         val made = withContext(dispatcher) {
             (if (bytes == null) MediaSource.open(checkNotNull(end.path)) else MediaSource.open(bytes.reader())).use { it.measured() }
         }
         val size = bytes?.size?.toLong() ?: made.size
-        val again = search.next(size, if (spec != null) made.videoBytes else made.soundBytes)
+        val fixed = if (spec != null) size - made.videoBytes else if (plan.soundBps == null) size else size - made.soundBytes
+        if (fixed >= maxBytes) refuse("$fixed bytes of the output cannot be made smaller, such as its cover picture or a sound with a rate of its own, and the limit is $maxBytes")
+        val again = search.next(size, size - fixed)
         if (again) {
             if (search.isStuck) shrink()
             continue
@@ -66,7 +68,8 @@ internal suspend fun Transcoder.transcodeFitting(
         }
         if (bytes != null) withContext(dispatcher) { bytes.writeTo(checkNotNull(end.sink)) }
         fun rate(count: Long): Long = (count * 8 / made.seconds).toLong()
-        return FittedTranscode(size, made.picture, made.picture?.let { rate(made.videoBytes) }, if (made.soundBytes > 0) rate(made.soundBytes) else null, attempts)
+        val shown = made.picture ?: if (spec == null) null else largest ?: clip.picture
+        return FittedTranscode(size, shown, shown?.let { rate(made.videoBytes) }, if (made.soundBytes > 0) rate(made.soundBytes) else null, attempts)
     }
 }
 
@@ -80,7 +83,7 @@ private fun within(asked: VideoSize?, planned: VideoSize?): VideoSize? = when {
 }
 
 private fun MediaSource.clipFor(options: TranscodeOptions): FittedClip {
-    val length = durationMicros ?: refuse("the input states no length, so no bit rate fits a size")
+    val length = durationMicros ?: lengthByPackets() ?: refuse("the input states no length, so no bit rate fits a size")
     val from = options.startMicros.coerceAtLeast(0)
     val seconds = (minOf(options.endMicros, length) - from) / 1e6
     if (seconds <= 0) refuse("nothing of the input is left between startMicros and endMicros")
@@ -88,9 +91,9 @@ private fun MediaSource.clipFor(options: TranscodeOptions): FittedClip {
     val video = if (options.spec == null) null else chosen?.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture } ?: primaryVideo
     val sounds = if (options.audioSpec == null && !options.audioCopy) emptyList() else chosen?.filter { it.type == MediaType.Audio } ?: listOfNotNull(primaryAudio)
     val limit = options.spec?.maxSize
-    val picture = video?.video?.let { stored ->
-        val width = options.spec?.width ?: stored.width
-        val height = options.spec?.height ?: stored.height
+    val picture = video?.let { declaredSize(it, orientedFilter(options.videoFilter?.compile(), options.orientation, it)) }?.let { (filteredWidth, filteredHeight) ->
+        val width = options.spec?.width ?: filteredWidth
+        val height = options.spec?.height ?: filteredHeight
         val scale = if (limit == null) 1.0 else minOf(1.0, limit.width.toDouble() / width, limit.height.toDouble() / height)
         VideoSize(maxOf(2, (width * scale).toInt()), maxOf(2, (height * scale).toInt()))
     }
@@ -101,8 +104,21 @@ private fun MediaSource.clipFor(options: TranscodeOptions): FittedClip {
         framesPerSecond = rate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.num.toDouble() / it.den } ?: 30.0,
         soundTracks = sounds.size,
         soundBps = if (options.audioCopy) sounds.maxOfOrNull { it.bitrateBps ?: 192_000 } else options.audioSpec?.bitrateBps,
+        channels = sounds.maxOfOrNull { options.audioSpec?.channels ?: it.audio?.channels ?: 2 }?.coerceAtLeast(1) ?: 2,
+        sourceSoundBps = sounds.maxOfOrNull { it.bitrateBps ?: Long.MAX_VALUE }?.takeIf { it in 1 until Long.MAX_VALUE },
         sourceBytes = sizeInBytes()?.takeIf { isOneFile }?.let { (it * (seconds * 1e6 / length).coerceAtMost(1.0)).toLong() },
     )
+}
+
+/** Where the last packet of sound or picture ends, for a recording that states no length. Reads the input to its end. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+private fun MediaSource.lengthByPackets(): Long? {
+    val timed = streams.filter { it.type.isAv && !it.disposition.attachedPicture }.ifEmpty { return null }
+    var end = Long.MIN_VALUE
+    openPacketReader(timed).use { reader ->
+        while (true) reader.read()?.use { packet -> packet.ptsMicros?.let { end = maxOf(end, it + (packet.durationMicros ?: 0L)) } } ?: break
+    }
+    return (end - startTimeMicros).takeIf { end != Long.MIN_VALUE && it > 0 }
 }
 
 /** The bytes of a playlist are not those of its film. */
@@ -119,7 +135,8 @@ private fun MediaSource.measured(): Measured {
     fun of(type: MediaType) = streams.filter { it.type == type }.sumOf { bytes[it.index] }
     return Measured(
         size = sizeInBytes() ?: 0, seconds = (durationMicros ?: 1_000_000).coerceAtLeast(1) / 1e6,
-        picture = primaryVideo?.video?.let { VideoSize(it.width, it.height) }, videoBytes = of(MediaType.Video), soundBytes = of(MediaType.Audio),
+        // An encrypted output that is opened without its key can leave the size out.
+        picture = primaryVideo?.video?.takeIf { it.width > 0 && it.height > 0 }?.let { VideoSize(it.width, it.height) }, videoBytes = of(MediaType.Video), soundBytes = of(MediaType.Audio),
     )
 }
 

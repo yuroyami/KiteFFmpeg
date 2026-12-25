@@ -57,6 +57,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A recording of a browser, which states no frame rate, is encoded at the rate of its pictures. It became a film of 1000
+  pictures a second.
+- Two passes of a song with a cover write the whole film. The first pass saw one picture and no sound, and the second failed.
 - A Dolby Vision film from MP4 goes into Matroska with its picture, which was left out because its tag means DV there.
 - A cut of a file without a picture starts just before its start, by what the decoder needs to be at its full level, and
   not up to a second and a half earlier. The cover of a song stays in it.

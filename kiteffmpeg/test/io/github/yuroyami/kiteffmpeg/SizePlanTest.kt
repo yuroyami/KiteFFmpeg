@@ -37,9 +37,32 @@ class SizePlanTest {
     }
 
     @Test
-    fun aSmallSourceIsTheLimitAndAThinOneIsNotRefused() {
-        assertEquals(700_000, planForSize(clip(10.0, bytes = 700_000), 5_000_000, CodecId.H264, mayShrink = true).target)
-        assertEquals(9_000, planForSize(clip(10.0, bytes = 9_000), 5_000_000, CodecId.H264, mayShrink = true).target)
+    fun aSmallSourceKeepsItsRateAndItsPicture() {
+        val free = planForSize(clip(10.0), 5_000_000, CodecId.H264, mayShrink = true)
+        for (bytes in listOf(700_000L, 9_000L)) {
+            val plan = planForSize(clip(10.0, bytes = bytes), 5_000_000, CodecId.H264, mayShrink = true)
+            assertTrue(checkNotNull(plan.videoBps) * 10 / 8 <= 700_000, "$bytes: ${plan.videoBps}")
+            assertEquals(free.videoBps, plan.mostVideoBps)
+            assertEquals(free.soundBps, plan.soundBps)
+            assertNull(plan.largest)
+        }
+    }
+
+    @Test
+    fun theSoundGetsWhatItsChannelsNeedAndNoMoreThanItHas() {
+        fun sound(channels: Int, picture: VideoSize?, source: Long? = null) =
+            planForSize(FittedClip(20.0, picture, 30.0, 1, null, null, channels, source), 25_000_000, CodecId.H264, mayShrink = true).soundBps
+        assertEquals(384_000, sound(6, VideoSize(1920, 1080)))
+        assertEquals(256_000, sound(2, null))
+        assertEquals(64_000, sound(2, null, source = 64_000))
+    }
+
+    @Test
+    fun aRefusedRateGoesUpToWhatTheSizeAllows() {
+        val search = RateSearch(1_000_000, 10_000, mayRaise = false, most = 90_000)
+        assertTrue(search.refused() && search.raise() && search.raise())
+        assertEquals(90_000, search.rate)
+        assertTrue(!search.raise())
     }
 
     @Test

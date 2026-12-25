@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.roundToInt
+
 /** What a transcode does with the picture, once nothing is left open: the [spec] of the encoder, and the [filter] in front of it. */
 internal class VideoPlan(val spec: VideoEncoderSpec, val filter: String?)
 
@@ -24,7 +26,7 @@ internal suspend fun videoPlan(
     } else {
         null
     }
-    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = request.startMicros > 0L || request.endMicros != Long.MAX_VALUE))
+    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = request.startMicros > 0L || request.endMicros != Long.MAX_VALUE, input))
     if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
 
     val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
@@ -47,12 +49,33 @@ internal suspend fun videoPlan(
  * [SLOWEST]. So does a cut of a slide video, times the least whole number that keeps its own rate:
  * with one picture every 5 s, a cut of 2 s cannot begin and end where it should (#587).
  */
-private fun frameRateOf(source: MediaSource, stream: StreamInfo, isCut: Boolean): Rational {
+private fun frameRateOf(source: MediaSource, stream: StreamInfo, isCut: Boolean, input: InputEnd): Rational {
     if (stream.disposition.attachedPicture) return Rational(SLOWEST, 1)
-    val rate = source.withStream(stream) { it.guessedFrameRate } ?: stream.frameRateOr25
+    val guess = source.withStream(stream) { it.guessedFrameRate } ?: stream.frameRateOr25
+    val rate = if (isClock(guess)) rateByPackets(input, stream) else guess
     if (!isCut || rate.num <= 0 || rate.num >= SLOWEST.toLong() * rate.den) return rate
     val times = (SLOWEST.toLong() * rate.den + rate.num - 1) / rate.num
     return if (rate.num * times > Int.MAX_VALUE) rate else Rational((rate.num * times).toInt(), rate.den)
+}
+
+/** Whether [rate] is that of the clock, which FFmpeg answers for a browser recording that states no rate. */
+private fun isClock(rate: Rational): Boolean = rate.den > 0 && rate.num / rate.den >= 1_000
+
+/** The rate that most of the first pictures of [stream] come at, or 30 when [input] cannot be read once more. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+private fun rateByPackets(input: InputEnd, stream: StreamInfo): Rational {
+    val usual = Rational(30, 1)
+    if (!input.reopensSafely) return usual
+    val times = input.open().use { source ->
+        source.openPacketReader(listOf(source.streams.first { it.index == stream.index })).use { reader ->
+            generateSequence { reader.read() }.take(300).mapNotNull { packet -> packet.use { it.ptsMicros } }.toList()
+        }
+    }
+    val steps = times.sorted().zipWithNext { a, b -> b - a }.filter { it > 0 }.sorted()
+    if (steps.isEmpty()) return usual
+    // The clock counts whole milliseconds, so 30 pictures a second lie 33 and 34 apart.
+    val middle = steps.subList(steps.size / 4, steps.size - steps.size / 4).average()
+    return Rational((1e6 / middle).roundToInt().coerceIn(1, 240), 1)
 }
 
 /** The fewest pictures a second that a cut or a cover picture gets when the caller asked for no rate. */
@@ -63,7 +86,7 @@ private const val SLOWEST = 10
  * or gave no frame: a black picture of the declared size goes through the filter. Null when the
  * stream declares no size or the filter gives nothing back.
  */
-private fun declaredSize(stream: StreamInfo, filter: String?): Pair<Int, Int>? {
+internal fun declaredSize(stream: StreamInfo, filter: String?): Pair<Int, Int>? {
     val video = stream.video?.takeIf { it.width > 0 && it.height > 0 } ?: return null
     if (filter == null) return video.width to video.height
     var size: Pair<Int, Int>? = null

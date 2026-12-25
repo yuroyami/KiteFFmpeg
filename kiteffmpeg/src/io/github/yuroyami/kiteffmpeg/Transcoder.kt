@@ -431,7 +431,7 @@ public expect object Transcoder {
      *
      * It uses two passes where the encoder has them. Then it looks at the size of the output, and encodes again when it
      * is too large, or when it uses less than 80 percent, six times at most. An input that is smaller than
-     * [maxBytes] is not made larger.
+     * [maxBytes] gets about the bit rate that it has, when it states its size, and keeps its picture.
      *
      * [options] has to encode the video, the sound or both, and [VideoEncoderSpec.bitrateBps] has to be null. The sound
      * can state its rate or be copied. The input opens several times, so a pipe or a descriptor is refused. An output that

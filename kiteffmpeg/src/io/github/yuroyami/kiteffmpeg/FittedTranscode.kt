@@ -45,13 +45,18 @@ internal class FittedClip(
     val soundBps: Long?,
     /** The bytes of the part of the input that is read, or null when nothing states them. */
     val sourceBytes: Long?,
+    /** The most channels that a sound track has. */
+    val channels: Int = 2,
+    /** The bit rate of a sound track in the source, or null when nothing states it. */
+    val sourceSoundBps: Long? = null,
 )
 
 /**
- * The rates and the picture that should give [target] bytes. [soundBps] is that of one track, and null when it was given.
- * [isAmple] says that a higher rate brings nothing, so the output may stay far below [target].
+ * The rates and the picture for an output of a size. [soundBps] is that of one track, and null when it was given.
+ * [mostVideoBps] is what the size allows, which can be more than the source needs. [isAmple] says that a higher rate brings
+ * nothing, so the output may stay far below the size.
  */
-internal class SizePlan(val target: Long, val videoBps: Long?, val soundBps: Long?, val largest: VideoSize?, val isAmple: Boolean) {
+internal class SizePlan(val videoBps: Long?, val mostVideoBps: Long?, val soundBps: Long?, val largest: VideoSize?, val isAmple: Boolean) {
     /** The picture one step below [largest], for an encoder that cannot go as low as the rate. Null when there is none. */
     fun smaller(than: VideoSize): VideoSize? {
         val side = minOf(than.width, than.height)
@@ -68,15 +73,16 @@ private fun leastBitsPerPixel(codec: CodecId): Double = when (codec) {
 }
 
 private val SHORT_SIDES = listOf(1440, 1080, 720, 540, 480, 360, 240, 144)
+
+/** For two channels. Others get their share, and sound without a picture may have more. */
 private val SOUND_RATES = listOf(128_000L, 96_000L, 64_000L, 48_000L, 32_000L)
+private val RICH_SOUND_RATES = listOf(256_000L, 192_000L)
 
 /**
  * Shares [maxBytes] between the picture, the sound and the container. [mayShrink] is false when the caller chose the size
  * of the picture. Fails when not even a small picture with thin sound fits.
  */
 internal fun planForSize(clip: FittedClip, maxBytes: Long, codec: CodecId?, mayShrink: Boolean): SizePlan {
-    // A source that is small already keeps its size, but it sets no floor: a thin one stays thin.
-    val target = minOf(maxBytes, clip.sourceBytes ?: maxBytes)
     val frames = if (clip.picture == null) 0.0 else clip.framesPerSecond
     // What the container adds: a head, some bytes for each picture, and for each packet of sound.
     fun bits(bytes: Long): Double = (bytes * 0.97 - 2_500) * 8 / clip.seconds - (frames * 14 + clip.soundTracks * 47 * 10) * 8
@@ -84,25 +90,31 @@ internal fun planForSize(clip: FittedClip, maxBytes: Long, codec: CodecId?, mayS
         if (clip.soundTracks == 0) return total to null
         if (clip.soundBps != null) return total - clip.soundBps * clip.soundTracks to null
         val share = if (clip.picture == null) 1.0 else 0.15
-        val each = SOUND_RATES.firstOrNull { it * clip.soundTracks <= total * share } ?: SOUND_RATES.last()
+        val offered = (if (clip.picture == null) RICH_SOUND_RATES + SOUND_RATES else SOUND_RATES).map { it * clip.channels.coerceIn(1, 8) / 2 }
+        // The source has nothing to fill a higher rate with.
+        val enough = clip.sourceSoundBps?.let { source -> offered.lastOrNull { it >= source } } ?: offered.first()
+        val each = offered.firstOrNull { it <= enough && it * clip.soundTracks <= total * share } ?: offered.last()
         return total - each * clip.soundTracks to each
     }
-    val (left, _) = rates(bits(maxBytes))
+    val (left, sound) = rates(bits(maxBytes))
     if (clip.picture == null || codec == null) {
         if (left < 0) throw cannotFit(maxBytes, clip)
-        return SizePlan(target, null, rates(bits(target)).second, null, isAmple = true)
+        return SizePlan(null, null, sound, null, isAmple = true)
     }
     val pixels = clip.picture.width.toDouble() * clip.picture.height
     val shortSide = minOf(clip.picture.width, clip.picture.height)
     fun needed(side: Int): Double = pixels * (side.toDouble() / shortSide).let { it * it } * clip.framesPerSecond * leastBitsPerPixel(codec)
     val smallest = if (mayShrink) minOf(shortSide, SHORT_SIDES.last()) else shortSide
     if (left < needed(smallest) / 2) throw cannotFit(maxBytes, clip)
-    val (video, sound) = rates(bits(target))
-    val rate = maxOf(video, needed(smallest) / 4, 1_000.0)
+    val rate = maxOf(left, 1_000.0)
     val side = if (!mayShrink || rate >= needed(shortSide)) shortSide else SHORT_SIDES.firstOrNull { it < shortSide && rate >= needed(it) } ?: smallest
     val largest = if (side == shortSide) null else side.toDouble().div(shortSide).let { VideoSize(evenSide(clip.picture.width * it), evenSide(clip.picture.height * it)) }
     val ample = needed(shortSide) * 10
-    return SizePlan(target, minOf(rate, ample).toLong(), sound, largest, isAmple = rate >= ample)
+    val most = minOf(rate, ample)
+    // A source that is small already is not made larger. The picture and the sound do not get worse for it.
+    val source = clip.sourceBytes?.takeIf { it < maxBytes }?.let { maxOf(bits(it) - ((sound ?: clip.soundBps) ?: 0L) * clip.soundTracks, needed(smallest) / 4, 1_000.0) }
+    val first = minOf(most, source ?: most)
+    return SizePlan(first.toLong(), most.toLong(), sound, largest, isAmple = rate >= ample || first < most)
 }
 
 private fun evenSide(pixels: Double): Int = maxOf(2, (pixels / 2 + 0.5).toInt() * 2)
@@ -114,8 +126,8 @@ private fun cannotFit(maxBytes: Long, clip: FittedClip): FFmpegException = FFmpe
 /** How many times the input is encoded at most. */
 internal const val MOST_ATTEMPTS = 6
 
-/** The rate of the picture for the next attempt, from what the last ones wrote. */
-internal class RateSearch(private val target: Long, first: Long, mayRaise: Boolean) {
+/** The rate of the picture for the next attempt, from what the last ones wrote. It never goes over [most] for a refusal. */
+internal class RateSearch(private val target: Long, first: Long, mayRaise: Boolean, private val most: Long = first) {
     var rate: Long = first
         private set
     private var fits: Long? = null
@@ -128,6 +140,13 @@ internal class RateSearch(private val target: Long, first: Long, mayRaise: Boole
 
     /** Counts an attempt that the encoder refused, and answers whether another one is due. */
     fun refused(): Boolean = ++attempts < MOST_ATTEMPTS
+
+    /** Goes to a higher rate after a refusal, while the size allows one, and answers whether it did. */
+    fun raise(): Boolean {
+        if (rate >= most) return false
+        rate = minOf(most, rate * 4)
+        return true
+    }
 
     /**
      * Takes the size of an attempt, [videoBytes] of which are the picture, and answers whether another one is due.

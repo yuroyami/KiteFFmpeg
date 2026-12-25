@@ -217,7 +217,7 @@ val fitted = Transcoder.transcodeToSize(
 println("${fitted.sizeBytes} bytes, ${fitted.videoSize} at ${fitted.videoBitrateBps} bit/s, sound at ${fitted.audioBitrateBps} bit/s")
 ```
 
-It shares the bytes between the picture and the sound by the length of the clip, and takes a smaller picture when the rate is too low for the one of the source. A `width`, a `height` or a rate of the sound that you set stays. It uses [two passes](#two-passes) where the encoder has them, looks at the size it got, and encodes again when that is over the limit or below 80 percent of it, six times at most. The `FittedTranscode` that it returns says how often it did in `attempts`, and what it chose. An input that is already small is not made larger.
+It shares the bytes between the picture and the sound by the length of the clip, and takes a smaller picture when the rate is too low for the one of the source. A `width`, a `height` or a rate of the sound that you set stays. It uses [two passes](#two-passes) where the encoder has them, looks at the size it got, and encodes again when that is over the limit or below 80 percent of it, six times at most. The `FittedTranscode` that it returns says how often it did in `attempts`, and what it chose. An input that is smaller than the limit keeps its picture, and gets about the bit rate that it has.
 
 A limit that is too low for the length fails with `FFmpegError.InvalidArgument` before the encode starts. An encoder that ignores its bit rate, such as FLAC for sound alone or one with a constant quality in its `options`, can end with `FFmpegError.External`. The input opens several times, so a pipe or a descriptor is refused, and an output that goes to a `MediaByteSink` stays in memory until it fits.
 
