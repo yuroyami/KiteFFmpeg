@@ -515,7 +515,7 @@ source.hdrPicture(headroom = 4.0)?.use { photo ->
 }
 ```
 
-On Android the headroom comes from `Display.getHdrSdrRatio`, and on Apple's systems from the EDR headroom of the screen. The frame has 16 bits for each colour (`rgb48le`), in PQ with the colours of BT.2020, and the white of a normal picture lies at 203 cd/m². The map works between `GainMap.baseHeadroom` and `GainMap.fullHeadroom`, and a headroom outside of them counts as the nearer one. The maps can be those of ISO 21496-1 in HEIC, AVIF and JPEG, those of older iPhones in HEIC, and those of the first Ultra HDR phones in JPEG, which state their numbers as XMP text. The web modules open a JPEG as its first picture only, so there a JPEG has no map. A photo is not turned, so show it with the `rotationDegrees` of its stream.
+On Android the headroom comes from `Display.getHdrSdrRatio`, and on Apple's systems from the EDR headroom of the screen. The frame has 16 bits for each colour (`rgb48le`), in PQ with the colours of BT.2020, and the white of a normal picture lies at 203 cd/m². The map works between `GainMap.baseHeadroom` and `GainMap.fullHeadroom`, and a headroom outside of them counts as the nearer one. The maps can be those of ISO 21496-1 in HEIC, AVIF and JPEG, those of older iPhones in HEIC, whose middle tones come out up to 15 percent brighter than by Apple's own rule, and those of the first Ultra HDR phones in JPEG, which state their numbers as XMP text. The web modules open a JPEG as its first picture only, so there a JPEG has no map. A photo is not turned, so show it with the `rotationDegrees` of its stream. The work runs on a thread for blocking work, or on the `dispatcher` that you give.
 
 ### The loudness that a file states
 

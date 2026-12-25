@@ -1,6 +1,9 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
@@ -72,10 +75,14 @@ public class GainMapChannel internal constructor(
  * Ultra HDR photos in JPEG, whose numbers are XMP text. For a JPEG it reads both pictures and goes back to the start. The web
  * modules open a JPEG as its first picture only, so there it answers null for one.
  *
+ * It suspends while it reads, on [dispatcher], or on the dispatcher for blocking work when that is null.
+ *
  * @throws FFmpegException when the file cannot be read
  */
 @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
-public suspend fun MediaSource.gainMap(): GainMap? {
+public suspend fun MediaSource.gainMap(dispatcher: CoroutineDispatcher? = null): GainMap? = offload(dispatcher, this) { readGainMap() }
+
+private suspend fun MediaSource.readGainMap(): GainMap? {
     val link = streamGroups.firstNotNullOfOrNull { it.gainMapLink }
     if (link != null && link.numbers.isNotEmpty()) return gainMapOf(link.numbers.toByteArray(), link.picture, link.map)
     return if (streams.size > 1 && streams.all { it.codec == CodecId.Mjpeg }) jpegGainMap(link) else null
@@ -91,16 +98,24 @@ public suspend fun MediaSource.gainMap(): GainMap? {
  * how to show it. The caller closes it. It reads the source from the start and leaves it there.
  *
  * A map can ask for the colours of its HDR picture, which FFmpeg does not hand out, so those of the main picture are used.
+ * The older maps of Apple have no numbers of ISO 21496-1. FFmpeg gives them some that fit at both ends, and between them the
+ * photo comes out up to 15 percent brighter than Apple's own rule makes it.
  *
  * @param headroom the ratio, as `Display.getHdrSdrRatio` on Android and the EDR headroom on Apple's systems give it
+ * @param dispatcher where the work runs, or null for the dispatcher for blocking work
  * @throws FFmpegException when the file cannot be read, and with [FFmpegError.InvalidData] when a picture does not decode
  * @throws IllegalArgumentException for a headroom below 1
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
-public suspend fun MediaSource.hdrPicture(headroom: Double): Frame? {
+public suspend fun MediaSource.hdrPicture(headroom: Double, dispatcher: CoroutineDispatcher? = null): Frame? {
     require(headroom >= 1.0 && headroom < Double.POSITIVE_INFINITY) { "The headroom of a screen is 1 or more, not $headroom" }
-    val map = gainMap() ?: return null
+    return offload(dispatcher, this, discard = { it?.close() }) { decodeHdrPicture(headroom) }
+}
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+private suspend fun MediaSource.decodeHdrPicture(headroom: Double): Frame? {
+    val map = readGainMap() ?: return null
     val wanted = listOf(map.pictureStreamIndex, map.streamIndex).map { index -> streams.first { it.index == index } }
     val pictures = arrayOfNulls<Frame>(2)
     try {
@@ -113,6 +128,7 @@ public suspend fun MediaSource.hdrPicture(headroom: Double): Frame? {
                     while (true) decoders[at].receive()?.let { if (pictures[at] == null) pictures[at] = it else it.close() } ?: return
                 }
                 while (pictures.any { it == null }) {
+                    currentCoroutineContext().ensureActive()
                     val packet = reader.read()
                     for (at in wanted.indices) if (packet == null || wanted[at].index == packet.streamIndex) {
                         while (!decoders[at].send(packet)) take(at)
@@ -139,8 +155,10 @@ internal data class GainMapLink(val picture: Int, val map: Int, val numbers: Lis
 
 private fun Frame.withGainMap(map: Frame, gains: GainMap, headroom: Double): Frame {
     val toWide = sideData(FrameSideDataType.IccProfile)?.let(::matrixOfProfile) ?: matrixOf(info.color.primaries)
-    val numbers = listOf(gains.weightAt(headroom)) + toWide.toList() + gains.channels.flatMap {
-        listOf(log2Of(it.ratioMin), log2Of(it.ratioMax), it.gamma, it.pictureOffset, it.hdrOffset)
+    val weight = gains.weightAt(headroom)
+    val numbers = listOf(weight) + toWide.toList() + gains.channels.flatMap {
+        // Without the map nothing may change, and two offsets that differ would change the dark places.
+        listOf(log2Of(it.ratioMin), log2Of(it.ratioMax), it.gamma) + if (weight == 0.0) listOf(0.0, 0.0) else listOf(it.pictureOffset, it.hdrOffset)
     }
     val bytes = ByteArray(numbers.size * 4)
     numbers.forEachIndexed { index, value ->
@@ -163,14 +181,19 @@ internal fun gainMapOf(iso: ByteArray, picture: Int, map: Int): GainMap? {
     fun u32(at: Int) = (0 until 4).fold(0L) { value, i -> (value shl 8) or (iso[at + i].toLong() and 0xFF) }
     if (iso.size < 5 || (iso[0].toInt() or iso[1].toInt()) != 0) return null
     val count = if (iso[4].toInt() and 0x80 != 0) 3 else 1
-    if (iso.size < 21 + 40 * count) return null
-    fun unsigned(at: Int) = u32(at).toDouble() / u32(at + 4)
-    fun signed(at: Int) = u32(at).toInt().toDouble() / u32(at + 4)
+    // With this flag one denominator stands in front, for all the numbers.
+    val isShared = iso[4].toInt() and 0x08 != 0
+    val first = if (isShared) 9 else 5
+    val step = if (isShared) 4 else 8
+    if (iso.size < first + (2 + 5 * count) * step) return null
+    fun divisor(at: Int) = u32(if (isShared) 5 else at + 4)
+    fun unsigned(number: Int) = (first + number * step).let { u32(it).toDouble() / divisor(it) }
+    fun signed(number: Int) = (first + number * step).let { u32(it).toInt().toDouble() / divisor(it) }
     val channels = List(count) { channel ->
-        val at = 21 + 40 * channel
-        GainMapChannel(2.0.pow(signed(at)), 2.0.pow(signed(at + 8)), unsigned(at + 16), signed(at + 24), signed(at + 32))
+        val at = 2 + 5 * channel
+        GainMapChannel(2.0.pow(signed(at)), 2.0.pow(signed(at + 1)), unsigned(at + 2), signed(at + 3), signed(at + 4))
     }
-    return sound(GainMap(picture, map, 2.0.pow(unsigned(5)), 2.0.pow(unsigned(13)), List(3) { channels[it % count] }))
+    return sound(GainMap(picture, map, 2.0.pow(unsigned(0)), 2.0.pow(unsigned(1)), List(3) { channels[it % count] }))
 }
 
 /** Null for numbers that no picture comes out of. */
@@ -181,13 +204,8 @@ private fun sound(map: GainMap): GainMap? = map.takeIf {
 
 /** The numbers that stand as text in the XMP of the second picture of an Ultra HDR photo. */
 internal fun gainMapOfXmp(xmp: String, picture: Int, map: Int): GainMap? {
-    val prefix = Regex("xmlns:([\\w.-]+)\\s*=\\s*[\"']http://ns\\.adobe\\.com/hdr-gain-map/1\\.0/[\"']").find(xmp)?.groupValues?.get(1) ?: return null
-    fun texts(name: String): List<String> {
-        val key = Regex.escape("$prefix:$name")
-        Regex("$key\\s*=\\s*[\"']([^\"']*)[\"']").find(xmp)?.let { return listOf(it.groupValues[1].trim()) }
-        val inside = Regex("<$key[^>]*>([\\s\\S]*?)</$key\\s*>").find(xmp)?.groupValues?.get(1) ?: return emptyList()
-        return Regex("<rdf:li[^>]*>([^<]*)</rdf:li\\s*>").findAll(inside).map { it.groupValues[1].trim() }.toList().ifEmpty { listOf(inside.trim()) }
-    }
+    val prefix = prefixOf(xmp) ?: return null
+    fun texts(name: String): List<String> = textsOf(xmp, "$prefix:$name")
     fun numbers(name: String, usual: Double?): List<Double>? {
         val all = texts(name).map { it.toDoubleOrNull() ?: return null }.ifEmpty { listOf(usual ?: return null) }
         return List(3) { all[if (all.size == 3) it else 0] }
@@ -206,13 +224,70 @@ internal fun gainMapOfXmp(xmp: String, picture: Int, map: Int): GainMap? {
     return sound(GainMap(picture, map, if (isHdr) high else low, if (isHdr) low else high, channels))
 }
 
+/** The short name that [xmp] gives the namespace of gain maps, or null when it does not name that. */
+private fun prefixOf(xmp: String): String? {
+    val uri = xmp.indexOf("http://ns.adobe.com/hdr-gain-map/1.0/")
+    if (uri < 1) return null
+    val before = xmp.substring(maxOf(0, uri - 100), uri - 1).trimEnd()
+    if (!before.endsWith('=')) return null
+    return before.dropLast(1).trimEnd().substringAfterLast("xmlns:", "").takeIf { name -> name.isNotEmpty() && name.all { it.isLetterOrDigit() || it in "_.-" } }
+}
+
+/**
+ * The value of the attribute [key] in [xmp], or the values in the element of that name, one for each item of its list. Every search
+ * goes on from where the one before ended, and one without an end is the last, so a hostile text takes no longer than its length.
+ */
+private fun textsOf(xmp: String, key: String): List<String> {
+    var at = xmp.indexOf(key)
+    while (at >= 0) {
+        val end = at + key.length
+        if (at > 0 && xmp[at - 1] == '<' && end < xmp.length && (xmp[end] == '>' || xmp[end].isWhitespace())) {
+            val from = xmp.indexOf('>', end) + 1
+            val to = if (from > 0) xmp.indexOf("</$key", from) else -1
+            if (to < 0) return emptyList()
+            val inside = xmp.substring(from, to)
+            val items = mutableListOf<String>()
+            var item = inside.indexOf("<rdf:li")
+            while (item >= 0) {
+                val start = inside.indexOf('>', item) + 1
+                val close = if (start > 0) inside.indexOf('<', start) else -1
+                if (close < 0) break
+                items += inside.substring(start, close).trim()
+                item = inside.indexOf("<rdf:li", close)
+            }
+            return items.ifEmpty { listOf(inside.trim()) }
+        }
+        var next = end
+        while (next < xmp.length && xmp[next].isWhitespace()) next++
+        if (next < xmp.length && xmp[next] == '=') {
+            next++
+            while (next < xmp.length && xmp[next].isWhitespace()) next++
+            if (next < xmp.length && (xmp[next] == '"' || xmp[next] == '\'')) {
+                val close = xmp.indexOf(xmp[next], next + 1)
+                return if (close < 0) emptyList() else listOf(xmp.substring(next + 1, close).trim())
+            }
+        }
+        at = xmp.indexOf(key, next)
+    }
+    return emptyList()
+}
+
 /** The pictures of a JPEG stand one behind the other, and the numbers stand in the one that is the map. */
 @OptIn(KiteFFmpegLowLevelApi::class)
 private suspend fun MediaSource.jpegGainMap(link: GainMapLink?): GainMap? {
     val picture = link?.picture ?: streams.first().index
     seekMicros(0)
-    val found = openPacketReader(link?.let { l -> streams.filter { it.index == l.map } } ?: streams.drop(1)).use { reader ->
-        generateSequence { reader.read() }.firstNotNullOfOrNull { packet -> packet.use { gainMapOfJpeg(it.copyBytes(), picture, it.streamIndex) } }
+    val others = link?.let { l -> streams.filter { it.index == l.map } } ?: streams.drop(1)
+    // A film can have two tracks of JPEG pictures, so only the first picture of each counts.
+    val waiting = others.map { it.index }.toMutableSet()
+    val found = openPacketReader(others).use { reader ->
+        var map: GainMap? = null
+        while (map == null && waiting.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val packet = reader.read() ?: break
+            packet.use { if (waiting.remove(it.streamIndex)) map = gainMapOfJpeg(it.copyBytes(), picture, it.streamIndex) }
+        }
+        map
     }
     seekMicros(0)
     return found

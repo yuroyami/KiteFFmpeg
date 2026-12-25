@@ -1799,8 +1799,10 @@ public final class io/github/yuroyami/kiteffmpeg/GainMapChannel {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/GainMapKt {
-	public static final fun gainMap (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun hdrPicture (Lio/github/yuroyami/kiteffmpeg/MediaSource;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun gainMap (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun gainMap$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun hdrPicture (Lio/github/yuroyami/kiteffmpeg/MediaSource;DLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun hdrPicture$default (Lio/github/yuroyami/kiteffmpeg/MediaSource;DLkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/GainPoint {

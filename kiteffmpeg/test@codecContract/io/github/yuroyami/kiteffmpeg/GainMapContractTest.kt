@@ -1,9 +1,13 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Runs [GainMapContract] on this host, with JPEG photos as Android phones write them, whose second picture only these backends reach. */
 class GainMapContractTest : GainMapContract() {
@@ -41,6 +45,33 @@ class GainMapContractTest : GainMapContract() {
                 assertNull(source.hdrPicture(4.0))
             }
         }
+    }
+
+    /** Some writers put one denominator in front of all the numbers. */
+    @Test
+    fun numbersWithOneDenominatorAreRead() = contract {
+        val numbers = byteArrayOf(0, 0, 0, 0, 0x48) + listOf(64, 0, 128, 0, 128, 64, 1, 1).flatMap { number(it).asList() }
+        check(jpeg(segment(0xE2, "urn:iso:std:iso:ts:21496:-1", numbers), isoHead = true), ISO)
+    }
+
+    /** Elements without an end once made every search go through the rest of the text again. */
+    @Test
+    fun aHostileTextTakesNoLongerThanItsLength() {
+        val head = """xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:HDRCapacityMax="2" """
+        val began = TimeSource.Monotonic.markNow()
+        for (piece in listOf("<hdrgm:GainMapMax>", "<hdrgm:GainMapMax ", "hdrgm:GainMapMax   ", "hdrgm:GainMapMax=")) assertNull(gainMapOfXmp(head + piece.repeat(200_000), 0, 1), piece)
+        assertNull(gainMapOfXmp(head + "<hdrgm:GainMapMax>" + "<rdf:li".repeat(400_000) + "</hdrgm:GainMapMax>", 0, 1))
+        assertNull(gainMapOfXmp("xmlns:".repeat(400_000) + "http://ns.adobe.com/hdr-gain-map/1.0/", 0, 1))
+        assertTrue(began.elapsedNow() < 10.seconds, "${began.elapsedNow()}")
+    }
+
+    /** Offsets that differ change nothing on a screen without headroom. */
+    @Test
+    fun aNormalScreenGetsThePictureAsItIs() = contract {
+        val plain = jpeg(xmp("""hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2" hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0"/>"""), isoHead = false)
+        val shifted = jpeg(xmp("""hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2" hdrgm:OffsetSDR="0.1" hdrgm:OffsetHDR="0.0001"/>"""), isoHead = false)
+        val (a, b) = listOf(plain, shifted).map { bytes -> MediaSource.open(SyncBytes(bytes)).use { source -> assertNotNull(source.hdrPicture(1.0)).use { it.copyPlanesToByteArray() } } }
+        assertContentEquals(a, b)
     }
 
     private suspend fun check(bytes: ByteArray, expected: GainMapChannel) {
