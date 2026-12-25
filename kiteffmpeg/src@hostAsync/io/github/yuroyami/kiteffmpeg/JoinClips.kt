@@ -28,7 +28,7 @@ internal suspend fun joinClips(
         currentCoroutineContext().ensureActive()
         val cut = inputs[number]
         val streams = clips[number]
-        if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number)
+        if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number, streams)
         if (number > 0) {
             sink.finishClip()
             copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at]) }
@@ -78,8 +78,8 @@ private fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
 }
 
 /** A clip that starts inside a stream which has no way to go there by time would start anywhere, so it is refused. */
-private fun MediaSource.requireSeekTo(micros: Long, number: Int) {
-    if (seekOrRewindMicros(micros)) return
+private fun MediaSource.requireSeekTo(micros: Long, number: Int, streams: List<StreamInfo>) {
+    if (seekToCut(micros, "input $number", streams)) return
     throw FFmpegException(
         FFmpegError.SeekRefused(
             FFmpegError.KC_SEEK_REFUSED,

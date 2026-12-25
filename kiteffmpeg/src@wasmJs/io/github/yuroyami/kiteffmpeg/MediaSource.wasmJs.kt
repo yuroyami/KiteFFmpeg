@@ -19,7 +19,11 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_codec_type
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_level
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_bits_per_sample
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_initial_padding
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_profile
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_profile_name
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_seek_preroll
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_sample_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_width
@@ -996,6 +1000,9 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
                 channelLayoutMask = ffkmp_codecpar_ch_layout_mask(m, par).takeIf { it != 0L },
                 channelLayout = readLayoutText(m) { text, size -> ffkmp_codecpar_ch_layout_text(m, par, text, size) },
                 replayGain = readReplayGain(m, par),
+                bitsPerSample = ffkmp_codecpar_bits_per_sample(m, par).takeIf { it > 0 },
+                seekPrerollMicros = prerollMicros(ffkmp_codecpar_seek_preroll(m, par), ffkmp_codecpar_sample_rate(m, par)),
+                initialPaddingSamples = ffkmp_codecpar_initial_padding(m, par),
             )
         } else {
             null
@@ -1012,6 +1019,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int): StreamInf
             ?: 0L,
         codecExtradata = readCodecExtradata(m, par),
         codecProfile = knownProfile(ffkmp_codecpar_profile(m, par)),
+        codecProfileName = ffkmp_codecpar_profile_name(m, par).let { if (it == 0) null else utf8OrNull(m, it) },
     )
 }
 

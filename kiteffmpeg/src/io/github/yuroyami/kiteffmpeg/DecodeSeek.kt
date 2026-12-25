@@ -30,6 +30,10 @@ internal fun readerSeekBackoffMicros(stream: StreamInfo): Long =
 private fun StreamInfo.isCheckedPicture(): Boolean =
     type == MediaType.Video && !disposition.attachedPicture && (video?.width ?: 0) > 0 && (video?.height ?: 0) > 0
 
+/** [AudioStreamInfo.seekPrerollMicros] of a run-up of [samples], rounded up, or null when there is none. */
+internal fun prerollMicros(samples: Int, sampleRate: Int): Long? =
+    if (samples <= 0 || sampleRate <= 0) null else (samples * 1_000_000L + sampleRate - 1) / sampleRate
+
 /** The back-off for a stream the C seek does not check. */
 internal const val DECODE_SEEK_BACKOFF_MICROS: Long = 5_000_000L
 

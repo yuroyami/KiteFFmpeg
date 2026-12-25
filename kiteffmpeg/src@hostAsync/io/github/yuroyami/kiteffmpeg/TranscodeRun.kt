@@ -50,7 +50,7 @@ private suspend fun transcodeOnce(
         val streams = TranscodeStreams.of(source, request, input.name).let { if (measuring) it.videoOnly() else it }
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }
-        val landed = seekToStart(source, streams, request)
+        val landed = seekToStart(source, input.name, streams, request)
 
         // The pictures stay on the device only when VideoToolbox both decodes and encodes them (#273).
         val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, streams.video?.let { orientedFilter(request.videoFilter, request.orientation, it) })?.let { format ->
@@ -110,20 +110,28 @@ private suspend fun transcodeOnce(
 /** An output for the pass that only measures. Matroska takes the packets of any codec, and nothing keeps them. */
 private fun nowhere(): OutputEnd = OutputEnd(path = null, opener = { MediaSink.open(Nowhere(seekable = true), "matroska", emptyMap()) })
 
-/** Answers whether the read starts where a seek put it, and not at the first byte of a stream that cannot seek (#362). */
-private fun seekToStart(source: MediaSource, streams: TranscodeStreams, request: TranscodeRequest): Boolean {
+/** Answers whether the read starts at the keyframe of the cut, and not at the first byte (#362) or a little before (#584). */
+private fun seekToStart(source: MediaSource, inputName: String, streams: TranscodeStreams, request: TranscodeRequest): Boolean {
     if (request.startMicros <= 0) return true
-    return if (request.videoCopy) {
+    // Most lossy sound starts too quiet unless it is decoded from a little before the cut (#584).
+    val preroll = if (request.audioSpec == null) 0L else streams.audio.maxOfOrNull { it.audio?.seekPrerollMicros ?: 0L } ?: 0L
+    val copied = listOfNotNull(streams.video)
+    return if (request.videoCopy && preroll > 0L) {
+        // The keyframe that the seek lands on can then be one too early, so the copy looks for its own, as it does
+        // in a stream that is read from the first byte.
+        source.seekToCut(request.startMicros, inputName, copied, (request.startMicros - preroll).coerceAtLeast(0L))
+        false
+    } else if (request.videoCopy) {
         // A copied video stream deliberately keeps EVERY packet from the landing keyframe onwards,
         // so seeking extra-early would put that pre-roll in the output as real content. Take the
         // exact keyframe seek and its documented keyframe snap.
-        source.seekOrRewindMicros(request.startMicros)
+        source.seekToCut(request.startMicros, inputName, copied)
     } else {
         // Decoding paths discard forward to the exact start, so landing early is free. Landing late
         // (which indexless containers do) would silently cut content the caller asked for. Copied
         // audio and subtitles alongside a decoded video stream are unaffected: the beforeStart gate
         // drops their pre-roll.
-        source.seekForDecode(request.startMicros, streams.video)
+        source.seekForDecode(request.startMicros, inputName, streams.video, preroll)
     }
 }
 
@@ -174,6 +182,7 @@ private class TranscodeRun(
     /** A cover picture stays for the whole sound, so its end is where the sound of the cut ends (#588). */
     private val isCoverFilm = video != null && streams.video?.disposition?.attachedPicture == true
     private var soundEndMicros: Long? = null
+    private val filteredSamples = mutableMapOf<Int, Long>()
 
     /**
      * The video is written at the spec's constant rate: frames are dropped or repeated against the
@@ -191,7 +200,7 @@ private class TranscodeRun(
     private val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
 
     /** Each stream stops at its own end (#233). */
-    private val cut = CutEnd(CutEnd.waitingFor(listOfNotNull(streams.video) + streams.audio), endMicros)
+    private val cut = CutEnd.of(listOfNotNull(streams.video) + streams.audio, endMicros)
     private var videoFramesIn = 0
 
     /** The picture on screen where the cut starts, for a video stream that is encoded again. */
@@ -211,6 +220,8 @@ private class TranscodeRun(
     private val selected = listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied
     private val reach = CutReach.of(source, selected, startMicros, inputName)
     private val untilReached = if (landed && outputs.videoCopy != null) HeldUntilReached(reach, ::copy) else null
+    private val evenEnd = streams.video?.takeIf { outputs.videoCopy != null && endMicros != Long.MAX_VALUE && !it.disposition.attachedPicture }
+        ?.let { EvenEnd(it, endMicros, ::writeCopied) }
     private val fromFirstByte = if (landed || outputs.videoCopy == null) null else CopyFromFirstByte(videoIndex, startMicros, ::copy)
 
     init {
@@ -270,6 +281,7 @@ private class TranscodeRun(
         if (!stoppedAtEnd) reach.requireReached()
         fromFirstByte?.flush()
         untilReached?.open()
+        evenEnd?.finish()
     }
 
     private fun lengthOf(info: FrameInfo): Long =
@@ -313,7 +325,7 @@ private class TranscodeRun(
 
     /** Where the last picture of the cut ends, or null when the input ends it or a filter moved it. */
     private fun rateEnd(): RateEnd? =
-        if (isCoverFilm && !filterTimes.moved) soundEndMicros?.let { RateEnd(source.startTimeMicros + minOf(it, endMicros), next = null, lasts = true) }
+        if (isCoverFilm) soundEndMicros?.let { RateEnd(source.startTimeMicros + it, next = null, lasts = true) }
         else if (endMicros == Long.MAX_VALUE || filterTimes.moved) null
         else RateEnd(source.startTimeMicros + endMicros, pastEnd, lasts = stoppedAtEnd)
 
@@ -321,7 +333,7 @@ private class TranscodeRun(
     private fun noteSound(micros: Long) {
         if (!isCoverFilm || micros <= (soundEndMicros ?: startMicros)) return
         soundEndMicros = micros
-        if (!filterTimes.moved) videoRate!!.fillUntil(source.startTimeMicros + micros, ::encodeVideoTick)
+        videoRate!!.fillUntil(source.startTimeMicros + micros, ::encodeVideoTick)
     }
 
     /** Where the content that this run reads ends on the input's own clock, or null when nothing says it. */
@@ -332,14 +344,19 @@ private class TranscodeRun(
         videoGraph?.close()
         audioGraphs.values.forEach { it.close() }
         videoRate?.close()
+        evenEnd?.close()
         fromFirstByte?.close()
         untilReached?.close()
         shownAtStart?.close()
     }
 
-    /** A copy of [frame] that shows from the start of the cut. */
-    private fun atStart(frame: Frame): Frame =
-        frame.copyAt(rescaleQ(source.startTimeMicros + startMicros, Rational.Microseconds, streams.video!!.timeBase), streams.video.timeBase)
+    /** A copy of [frame] that shows from the start of the cut, or up to one unit of its time base before it. */
+    private fun atStart(frame: Frame): Frame {
+        val start = source.startTimeMicros + startMicros
+        val timeBase = streams.video!!.timeBase
+        val nearest = rescaleQ(start, Rational.Microseconds, timeBase)
+        return frame.copyAt(if (rescaleQ(nearest, timeBase, Rational.Microseconds) > start) nearest - 1 else nearest, timeBase)
+    }
 
     /** Sends a decoded frame to its graph or encoder, or drops it outside the trim window. Closes [received]. */
     private fun route(received: Frame) {
@@ -384,7 +401,7 @@ private class TranscodeRun(
                 val kept = trim.keptAudio(frame)
                 if (kept !== frame) frame.close()
                 if (kept != null) {
-                    if (decoded.hasPts && decoded.sampleRate > 0) {
+                    if (request.audioFilter == null && decoded.hasPts && decoded.sampleRate > 0) {
                         noteSound(minOf(endMicros, trim.relativeMicros(decoded) + decoded.sampleCount * 1_000_000L / decoded.sampleRate))
                     }
                     audioGraphs.getValue(index).feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
@@ -425,7 +442,23 @@ private class TranscodeRun(
 
     private fun encodeAudio(index: Int, frame: Frame) {
         context.ensureActive()
+        // A filter such as atempo changes how long the sound is, so what comes out of it counts.
+        if (isCoverFilm && request.audioFilter != null) {
+            val seconds = Rational(1, frame.info.sampleRate.coerceAtLeast(1))
+            val samples = (filteredSamples[index] ?: 0L) + frame.info.sampleCount
+            filteredSamples[index] = samples
+            noteSound(startMicros + rescaleQ(samples, seconds, Rational.Microseconds))
+        }
         outputs.audio.getValue(index).encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
+    }
+
+    private fun writeCopied(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
+        // Read before the write, which moves the packet to the clock of the output.
+        val lasts = rescaleQ(packet.duration, info.timeBase, Rational.Microseconds)
+        if (write(packet, info) && time.shows != UNKNOWN) {
+            progress.noteCopied(time.shows)
+            if (info.type == MediaType.Audio) noteSound(minOf(endMicros, time.shows + lasts.coerceAtLeast(0L)))
+        }
     }
 
     /**
@@ -440,16 +473,14 @@ private class TranscodeRun(
         val ptsMicros = time.shows
         val isVideoCopy = info.index == outputs.videoCopy?.sourceIndex
         when {
-            gateMicros != UNKNOWN && gateMicros >= endMicros -> if (cut.passed(info.index, gateMicros)) stop()
-            !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
-            else -> {
-                // Read before the write, which moves the packet to the clock of the output.
-                val lasts = rescaleQ(packet.duration, info.timeBase, Rational.Microseconds)
-                if (write(packet, info) && ptsMicros != UNKNOWN) {
-                    progress.noteCopied(ptsMicros)
-                    if (info.type == MediaType.Audio) noteSound(minOf(endMicros, ptsMicros + lasts.coerceAtLeast(0L)))
-                }
+            gateMicros != UNKNOWN && gateMicros >= endMicros && !(isVideoCopy && evenEnd?.holds(packet) == true) -> {
+                // Before the stop, which can come from this very packet.
+                if (isVideoCopy) evenEnd?.finish()
+                if (cut.passed(info.index, gateMicros)) stop()
             }
+            !isVideoCopy && startMicros > 0 && ptsMicros != UNKNOWN && ptsMicros < startMicros -> Unit
+            isVideoCopy && evenEnd != null -> evenEnd.accept(packet, time)
+            else -> writeCopied(packet, info, time)
         }
         if (progress.isCopyOnly) progress.tick()
     }

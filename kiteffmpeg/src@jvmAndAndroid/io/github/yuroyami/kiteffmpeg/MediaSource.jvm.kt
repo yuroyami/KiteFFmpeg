@@ -333,6 +333,8 @@ public actual class MediaSource internal constructor(
                         val damaged = handle.isDamaged
                         if (damaged) noteCorruptData { damagedPacket(index) }
                         sendAndDrain(decoder, packet, damaged, frame, onFrame)
+                        // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
+                        if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, 0L, false, frame, onFrame)
                         decoder.reportRoute()
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
@@ -442,6 +444,11 @@ public actual class MediaSource internal constructor(
      * [seekMicros], or a return to the first byte when the stream has no way to seek by time, as raw
      * H.264 has none (#362). Answers whether it landed by time.
      */
+    internal fun generatePts(): Unit = synchronized(stateLock) {
+        check(formatToken != 0L) { "MediaSource is closed" }
+        Internals.fmtGeneratePts(formatToken)
+    }
+
     internal fun seekOrRewind(micros: Long): Boolean {
         val rc = seekResult(micros)
         if (rc == FFmpegError.KC_SEEK_REFUSED && rewindToFirstByte() >= 0) return false
@@ -1022,6 +1029,9 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 channelLayoutMask = Internals.codecParChannelLayout(parameters).takeIf { it != 0L },
                 channelLayout = Internals.codecParChannelLayoutText(parameters),
                 replayGain = Internals.codecParReplayGain(parameters),
+                bitsPerSample = Internals.codecParBitsPerSample(parameters).takeIf { it > 0 },
+                seekPrerollMicros = prerollMicros(Internals.codecParSeekPreroll(parameters), Internals.codecParSampleRate(parameters)),
+                initialPaddingSamples = Internals.codecParInitialPadding(parameters),
             ) else null,
             metadata = readMetadata(Internals.streamMetadata(stream)),
             disposition = dispositionOf(Internals.streamDisposition(stream)),
@@ -1032,6 +1042,7 @@ private fun readStreamEntry(format: Long, index: Int): StreamInfo {
                 ?: 0L,
             codecExtradata = Internals.codecParExtradata(parameters),
             codecProfile = knownProfile(Internals.codecParProfile(parameters)),
+            codecProfileName = Internals.codecParProfileName(parameters),
             mirrored = Internals.streamMirrored(stream),
             containerId = Internals.streamId(stream).takeIf { it != 0 },
             declaredFrameCount = Internals.streamNbFrames(stream).takeIf { it > 0L },

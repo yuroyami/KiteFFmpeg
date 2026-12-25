@@ -251,7 +251,7 @@ public actual object Remuxer {
         input.open().use { source ->
             val streams = RemuxStreams.of(listOf(RemuxChoice.of(source, input.name, streamIndices)), output)
             val selected = streams.copied.map { it.stream }
-            val landed = startMicros <= 0 || source.seekOrRewindMicros(startMicros)
+            val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, selected)
 
             output.open(input.interrupt).useForRun { sink ->
                 sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))

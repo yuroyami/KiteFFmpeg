@@ -425,6 +425,15 @@ KC_API int     ffkmp_codecpar_bit_depth(kc_codec_par *p);
 /** Returns 400, 420, 422, 440 or 444 for a representable YUV layout; zero when unknown or not YUV. */
 KC_API int     ffkmp_codecpar_chroma_subsampling(kc_codec_par *p);
 KC_API int     ffkmp_codecpar_sample_rate(kc_codec_par *p);
+/* How many bits each sample of the file holds, or 0 for a lossy codec, when nothing says and for NULL. */
+KC_API int     ffkmp_codecpar_bits_per_sample(const kc_codec_par *p);
+/* How many samples before a place the decoder has to start for the sound to have its full level there. It is what the
+ * file states, or what the codec needs when no file states it. 0 when nothing is known, and for NULL. */
+KC_API int     ffkmp_codecpar_seek_preroll(const kc_codec_par *p);
+/* How many samples at the start of the stream are the encoder's own, or 0. */
+KC_API int     ffkmp_codecpar_initial_padding(const kc_codec_par *p);
+/* FFmpeg's name of the profile, or NULL. The text is static. */
+KC_API const char *ffkmp_codecpar_profile_name(const kc_codec_par *p);
 KC_API int     ffkmp_codecpar_channels(kc_codec_par *p);
 /* Copies the codec configuration record or other raw extradata. A NULL destination queries the
  * full byte count. A non-NULL destination receives at most dst_size bytes and the copied count is

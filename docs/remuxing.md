@@ -51,7 +51,7 @@ The older overloads with `inputOptions` or with byte sources still work, and are
 | `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`), unless `format` names it. |
 | `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
 | `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. A start after the end of the content fails with `FFmpegError.InvalidArgument`. |
-| `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Where pictures are reordered, the last ones that would show behind a missing picture are left out too, so the picture can end a few frames before the sound. Defaults to no upper bound. |
+| `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Where pictures are reordered, the last ones that would show behind a missing picture are left out too, so the picture can end a few frames before the sound. In a film of slides that would cost whole slides, so there they stay. Defaults to no upper bound. |
 | `metadata` | Container-level tags to add or to replace, for example `mapOf("title" to "Episode 1")`. An empty value removes a tag. The other tags of the input travel. |
 | `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |
 | `format` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |

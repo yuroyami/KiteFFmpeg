@@ -12,7 +12,7 @@ package io.github.yuroyami.kiteffmpeg
  * stream with no timeline, a cover picture or subtitles, is not waited for, and the window bounds
  * the read a stream that never reaches the end would cost.
  */
-internal class CutEnd(waiting: Iterable<Int>, private val endMicros: Long) {
+internal class CutEnd(waiting: Iterable<Int>, private val endMicros: Long, private val windowMicros: Long = WINDOW_MICROS) {
     private val open = waiting.toMutableSet()
     private var pastEnd = 0
 
@@ -27,13 +27,25 @@ internal class CutEnd(waiting: Iterable<Int>, private val endMicros: Long) {
         open.remove(index)
         pastEnd++
         return open.isEmpty() ||
-            (micros != Long.MIN_VALUE && micros > endMicros + WINDOW_MICROS) ||
+            (micros != Long.MIN_VALUE && micros - endMicros > windowMicros) ||
             pastEnd > MAX_PAST_END
     }
 
     internal companion object {
-        /** FFmpeg's own interleaving window, past which no stream still owes a packet before the end. */
+        /** How far behind the others a stream lies in most files. */
         const val WINDOW_MICROS: Long = 1_000_000L
+
+        /** How many pictures an encoder holds before it gives one: x264 looks 40 ahead, beside those that it reorders. */
+        private const val HELD_PICTURES = 60
+
+        /** The end of a cut of [selected] at [endMicros]. In a film of slides the picture lies minutes behind the sound. */
+        fun of(selected: List<StreamInfo>, endMicros: Long): CutEnd {
+            val waiting = waitingFor(selected)
+            val slowest = selected.filter { it.index in waiting }.maxOfOrNull { stream ->
+                stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L
+            } ?: 0L
+            return CutEnd(waiting, endMicros, maxOf(WINDOW_MICROS, slowest * HELD_PICTURES))
+        }
 
         /** Packets past the end read while a stream still owes some, before the read gives up on it. */
         const val MAX_PAST_END: Int = 4096

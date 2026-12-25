@@ -165,6 +165,9 @@ static size_t read_streams(kc_fmt_ctx *ctx) {
         total += (size_t)ffkmp_codecpar_field_order(par) + (size_t)ffkmp_codecpar_video_delay(par);
         total += (size_t)ffkmp_codecpar_width(par) + (size_t)ffkmp_codecpar_height(par);
         total += (size_t)ffkmp_codecpar_format(par);
+        total += (size_t)ffkmp_codecpar_bits_per_sample(par) + (size_t)ffkmp_codecpar_initial_padding(par);
+        if (ffkmp_codecpar_seek_preroll(par) < 0) abort();
+        (void)ffkmp_codecpar_profile_name(par);
         total += (size_t)ffkmp_codecpar_profile(par) + (size_t)ffkmp_codecpar_level(par);
         total += (size_t)ffkmp_codecpar_color_space(par) + (size_t)ffkmp_codecpar_color_primaries(par);
         total += (size_t)ffkmp_codecpar_color_transfer(par) + (size_t)ffkmp_codecpar_color_range(par);

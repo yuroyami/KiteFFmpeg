@@ -32,7 +32,7 @@ internal class ShownAtStart(
      */
     fun show(next: FrameInfo, emit: (Frame) -> Unit) {
         // The rounding of ConstantFrameRate, so that exactly one of the two pictures takes the first tick.
-        take(emit) { !next.hasPts || rescaleQ(next.pts - rescaleQ(zeroMicros, Rational.Microseconds, next.timeBase), next.timeBase, tickBase) > 0 }
+        take(emit) { !next.hasPts || tickAfter(zeroMicros, next.pts, next.timeBase, tickBase) > 0 }
     }
 
     /**

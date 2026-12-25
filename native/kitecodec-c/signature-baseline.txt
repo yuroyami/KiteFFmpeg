@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.1
+# abi-version 9.2
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -10,6 +10,7 @@
 # declaration deliberately, raise the ABI version in kitecodec_abi.h, run
 # ./scripts/symbol-audit.sh --write-signature-baseline in the same commit, and name
 # every changed record in that commit message.
+KC_API const char *ffkmp_codecpar_profile_name(const kc_codec_par *p);
 KC_API const char *ffkmp_fmt_muxer_name(kc_fmt_ctx *ctx);
 KC_API const char *ffkmp_log_capture_component(const kc_log_capture *c, int i);
 KC_API const char *ffkmp_log_capture_message(const kc_log_capture *c, int i);
@@ -74,6 +75,7 @@ KC_API int ffkmp_codecctx_width(kc_codec_ctx *c);
 KC_API int ffkmp_codecpar_alpha_mode(kc_codec_par *p);
 KC_API int ffkmp_codecpar_audio_frame_samples(kc_codec_par *p, int frame_bytes);
 KC_API int ffkmp_codecpar_bit_depth(kc_codec_par *p);
+KC_API int ffkmp_codecpar_bits_per_sample(const kc_codec_par *p);
 KC_API int ffkmp_codecpar_ch_layout_text(const kc_codec_par *p, char *buf, int size);
 KC_API int ffkmp_codecpar_channels(kc_codec_par *p);
 KC_API int ffkmp_codecpar_chroma_location(kc_codec_par *p);
@@ -94,11 +96,13 @@ KC_API int ffkmp_codecpar_format(kc_codec_par *p);
 KC_API int ffkmp_codecpar_frame_cropping(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_from_context(kc_codec_par *par, kc_codec_ctx *ctx);
 KC_API int ffkmp_codecpar_height(kc_codec_par *p);
+KC_API int ffkmp_codecpar_initial_padding(const kc_codec_par *p);
 KC_API int ffkmp_codecpar_level(kc_codec_par *p);
 KC_API int ffkmp_codecpar_mastering_display(kc_codec_par *p, int *q, int *flags);
 KC_API int ffkmp_codecpar_profile(kc_codec_par *p);
 KC_API int ffkmp_codecpar_replay_gain(const kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_sample_rate(kc_codec_par *p);
+KC_API int ffkmp_codecpar_seek_preroll(const kc_codec_par *p);
 KC_API int ffkmp_codecpar_spherical(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_stereo3d(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_video_delay(const kc_codec_par *p);

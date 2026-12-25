@@ -340,8 +340,13 @@ source.primaryAudio?.audio?.let { a ->
     println("Sample rate: ${a.sampleRate} Hz")
     println("Channels:    ${a.channels}")
     println("Sample fmt:  ${a.sampleFormat.name}")
+    println("Bits:        ${a.bitsPerSample ?: "lossy"}")
 }
 ```
+
+`sampleFormat` is what the decoder gives, and `bitsPerSample` what the file holds: a 24-bit FLAC decodes to 32-bit
+samples. A lossy codec has no such number, so it is null there. `initialPaddingSamples` counts the samples at the start
+that are the encoder's own. Decoding drops them already.
 
 | Property | Type | Notes |
 |---|---|---|
@@ -358,7 +363,7 @@ source.primaryAudio?.audio?.let { a ->
 | `rotationDegrees`, `mirrored` | `Int`, `Boolean` | How to turn the picture: see [Show a picture](#show-a-picture) |
 | `startTimeMicros` | `Long` | Where the stream's own timeline starts, in microseconds |
 | `codecExtradata` | `ByteArray?` | The setup record of the codec, such as the `avcC` of H.264, for a decoder of your own |
-| `codecProfile` | `Int?` | FFmpeg's number for the profile, such as 100 for H.264 High |
+| `codecProfile`, `codecProfileName` | `Int?`, `String?` | FFmpeg's number for the profile, such as 100 for H.264, and its name for it, such as `High` or `Main 10` |
 | `containerId` | `Int?` | The number that the container gives the stream: the PID in MPEG-TS, the track id in MP4 |
 | `declaredFrameCount` | `Long?` | How many frames the container says that the stream has |
 
@@ -1114,6 +1119,20 @@ Seeking affects the shared demuxer position, so it influences every flow you col
 The keyframe is the last one that shows at or before the target, in the first video stream that is not a cover picture. That takes a check, because FFmpeg finds a keyframe by when it decodes. In video with B-frames a keyframe decodes before it shows, and in an open group of pictures the B-frames after it show before it. So FFmpeg's own seek can land on a keyframe that shows after the target: in MP4 with an open group of pictures, in FLV with any B-frames, and in MPEG-TS, which has no index and seeks by searching byte positions. KiteFFmpeg reads on to the keyframe that FFmpeg landed on, and aims earlier when that one shows too late. The packets it read on the way are handed to the reads after it, so a seek FFmpeg landed right costs no extra reading. Keyframes more than 32 MB of input apart are not checked, and the seek then stays where FFmpeg put it. The audio and the other streams start where the container puts them beside the keyframe, which can be a little before it.
 
 A seek that the input cannot make throws `FFmpegException` with `FFmpegError.SeekRefused`. A file of pictures without times, such as raw H.264, HEVC or a row of JPEG pictures, has nothing to seek by: `isSeekable` is false there, every seek by time is refused at once, and the reader goes on where it stood. `extractFrame` and the cuts of `Transcoder` still work, because they read such a file from its first byte. A `SeekDirection.Forward` seek of a `PacketReader` is refused when no keyframe lies after its target, which in a normal file is any target after the last keyframe.
+
+Most lossy sound needs a run-up: a decoder that starts in the middle gives silence or a level that is too low at first.
+`AudioStreamInfo.seekPrerollMicros` says how much, 80 ms for Opus and more for an MP3 with a low bit rate. Seek that much
+earlier, decode, and drop what lies before your place. The cuts of `Transcoder` do it by themselves. A stream copy cannot,
+because it only moves packets, so the player of the copy has to.
+
+```kotlin
+val sound = source.primaryAudio ?: error("no sound")
+val runUp = sound.audio?.seekPrerollMicros ?: 0L
+source.seekMicros((30_000_000L - runUp).coerceAtLeast(0L))
+source.decodedFrames(sound).collect { frame ->
+    frame.use { if ((source.positionMicros(it) ?: 0L) >= 30_000_000L) { /* full level */ } }
+}
+```
 
 A `PacketReader` seeks the same way when it selects that video stream. A stream it selects after a seek and before its first read starts where the seek would have landed it; after a read, a newly selected stream joins where the demuxer has read to, as `reselect` describes.
 

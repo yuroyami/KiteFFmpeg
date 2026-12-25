@@ -65,7 +65,7 @@ internal class ConstantFrameRate(
     private fun tickOf(pts: Long, timeBase: Rational): Long {
         val zero = startsAtMicros ?: return rescaleQ(pts, timeBase, tickBase)
         anchor?.takeIf { it.timeBase == timeBase }?.let { return it.tick + rescaleQ(pts - it.pts, timeBase, tickBase) }
-        return rescaleQ(pts - rescaleQ(zero, Rational.Microseconds, timeBase), timeBase, tickBase)
+        return tickAfter(zero, pts, timeBase, tickBase)
     }
 
     /**
@@ -184,6 +184,17 @@ internal class ConstantFrameRate(
  * the cut. When the read stopped before one came, the frame [lasts] to the end.
  */
 internal class RateEnd(val micros: Long, val next: FrameInfo?, val lasts: Boolean)
+
+/**
+ * The tick of [pts] when tick 0 starts at [zeroMicros], or the no-timestamp value. Counted in microseconds, because
+ * the time base of an AVI can be as long as one picture, which a cut does not start on. The picture on screen at the
+ * start of a cut began before it, and has the first tick.
+ */
+internal fun tickAfter(zeroMicros: Long, pts: Long, timeBase: Rational, tickBase: Rational): Long {
+    val micros = rescaleQ(pts, timeBase, Rational.Microseconds)
+    if (micros == FrameInfo.NOPTS) return micros
+    return rescaleQ(micros - zeroMicros, Rational.Microseconds, tickBase).coerceAtLeast(0L)
+}
 
 /** The error of a transcode whose pictures came without any time, which would leave an output without a picture (#362). */
 internal fun unplacedPictures(): FFmpegException = FFmpegException(

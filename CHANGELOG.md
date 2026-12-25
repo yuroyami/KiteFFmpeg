@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
   `StreamInfo.startTimecode` reads the one of a recording and `MediaSink.setStartTimecode` writes it (#567).
+- `AudioStreamInfo.bitsPerSample` says how many bits a sample of the file holds, and `StreamInfo.codecProfileName` names
+  the profile, such as `Main 10` (#579).
+- `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the
+  sound, and `initialPaddingSamples` how many samples at the start are the encoder's own (#584).
 
 ### Changed
 
@@ -42,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   song.
 - A copied cut of a video with B-frames ends without missing pictures, so clips that end at `endMicros` join without a
   silence (#597). The pictures behind the first missing one are left out.
+- A re-encoded cut starts with the full level of its sound, also when it starts on a keyframe (#584).
+- A cut reads on until it has every picture before its end. In a film with few pictures they lie far behind the sound.
+- A cut from the middle of an MPEG-PS file, or of an AVI file with B-frames, copies into Matroska and MPEG-TS.
 - `PacketReader.seek` with `notEarlierThan` finds a keyframe that decodes before the limit and shows after it (#580).
 
 ## [0.9.0] - 2026-12-24

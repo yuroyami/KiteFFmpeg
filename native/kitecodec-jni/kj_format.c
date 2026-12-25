@@ -784,6 +784,35 @@ JNIEXPORT jlong JNICALL kj_codecpar_sar(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);int n=0,d=1;(void)cls;if(p)ffkmp_codecpar_sample_aspect_ratio(p,&n,&d);return((jlong)(uint32_t)n<<32)|(uint32_t)d;}
 JNIEXPORT jlong JNICALL kj_codecpar_layout(JNIEnv *env,jclass cls,jlong token)
 {kc_codec_par*p=(kc_codec_par*)kj_handle_get(env,token,KJ_KIND_CODEC_PAR);(void)cls;return p?ffkmp_codecpar_ch_layout_mask(p):0;}
+JNIEXPORT jint JNICALL kj_codecpar_bits_per_sample(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    (void)cls;
+    return par ? ffkmp_codecpar_bits_per_sample(par) : 0;
+}
+
+JNIEXPORT jint JNICALL kj_codecpar_seek_preroll(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    (void)cls;
+    return par ? ffkmp_codecpar_seek_preroll(par) : 0;
+}
+
+JNIEXPORT jint JNICALL kj_codecpar_initial_padding(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    (void)cls;
+    return par ? ffkmp_codecpar_initial_padding(par) : 0;
+}
+
+JNIEXPORT jstring JNICALL kj_codecpar_profile_name(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    const char *name = par ? ffkmp_codecpar_profile_name(par) : NULL;
+    (void)cls;
+    return name ? kj_string_new(env, name) : NULL;
+}
+
 JNIEXPORT jstring JNICALL kj_codecpar_layout_text(JNIEnv *env, jclass cls, jlong token)
 {
     kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);

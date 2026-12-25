@@ -20,7 +20,10 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 1
+internal const val C_ABI_MINOR: Int = 2
+
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_muxer_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_muxer_name(module: JsAny, a0: Int): Int
@@ -214,6 +217,9 @@ internal external fun ffkmp_codecpar_audio_frame_samples(module: JsAny, a0: Int,
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_bit_depth(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_bit_depth(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_bits_per_sample(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_bits_per_sample(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_codecpar_ch_layout_text(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_ch_layout_text(module: JsAny, a0: Int, a1: Int, a2: Int): Int
 
@@ -274,6 +280,9 @@ internal external fun ffkmp_codecpar_from_context(module: JsAny, a0: Int, a1: In
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_height(module: JsAny, a0: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_initial_padding(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_initial_padding(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_level(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_level(module: JsAny, a0: Int): Int
 
@@ -288,6 +297,9 @@ internal external fun ffkmp_codecpar_replay_gain(module: JsAny, a0: Int, a1: Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_sample_rate(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_sample_rate(module: JsAny, a0: Int): Int
+
+@JsFun("(m, a0) => { try { return m._ffkmp_codecpar_seek_preroll(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_codecpar_seek_preroll(module: JsAny, a0: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_codecpar_spherical(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_spherical(module: JsAny, a0: Int, a1: Int): Int

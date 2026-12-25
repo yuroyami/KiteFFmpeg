@@ -8,6 +8,7 @@ internal class CutReach private constructor(
     private val startMicros: Long,
     private val inputName: String,
     private var contentEnd: Long?,
+    private val statedEnd: Long?,
     isReached: Boolean,
 ) {
 
@@ -15,8 +16,12 @@ internal class CutReach private constructor(
     var isReached = isReached
         private set
 
+    /** Whether the read gave anything at all: a seek past the end of a WAV file leaves nothing to read. */
+    private var hasRead = false
+
     /** Notes that [stream] shows something from [shows] for [lasts], in microseconds from the start of the content. */
     fun note(stream: StreamInfo, shows: Long, lasts: Long) {
+        hasRead = true
         // A cover picture belongs to the whole content, so it says nothing of its length.
         if (isReached || shows == CopyTime.UNKNOWN || stream.disposition.attachedPicture) return
         val interval = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L
@@ -28,15 +33,8 @@ internal class CutReach private constructor(
     /** Fails when the input ended before the start of the cut. For the end of the read, before the output is opened. */
     fun requireReached() {
         val end = contentEnd
-        if (isReached || end == null) return
-        throw FFmpegException(
-            FFmpegError.InvalidArgument(0, "The cut starts at ${seconds(startMicros)} s, but the content of $inputName ends at ${seconds(end)} s"),
-        )
-    }
-
-    private fun seconds(micros: Long): String {
-        val millis = maxOf(micros, 0L) / 1000
-        return "${millis / 1000}.${(millis % 1000).toString().padStart(3, '0')}"
+        if (isReached || (end == null && hasRead)) return
+        throw startsPastEnd(startMicros, inputName, end ?: statedEnd)
     }
 
     internal companion object {
@@ -48,9 +46,33 @@ internal class CutReach private constructor(
         fun of(source: MediaSource, streams: List<StreamInfo>, startMicros: Long, inputName: String): CutReach {
             val isTimed = CutEnd.waitingFor(streams).isNotEmpty()
             val length = source.durationMicros?.takeIf { !isTimed && it <= startMicros }
-            return CutReach(startMicros, inputName, length, isReached = startMicros <= 0L || (!isTimed && length == null))
+            return CutReach(startMicros, inputName, length, source.durationMicros, isReached = startMicros <= 0L || (!isTimed && length == null))
         }
     }
+}
+
+/** The error of a cut that starts at [startMicros], after the content, which ends at [endMicros] when anything says so. */
+internal fun startsPastEnd(startMicros: Long, inputName: String, endMicros: Long?): FFmpegException {
+    fun seconds(micros: Long): String {
+        val millis = maxOf(micros, 0L) / 1000
+        return "${millis / 1000}.${(millis % 1000).toString().padStart(3, '0')}"
+    }
+    val end = if (endMicros == null) "$inputName has nothing there" else "the content of $inputName ends at ${seconds(endMicros)} s"
+    return FFmpegException(FFmpegError.InvalidArgument(0, "The cut starts at ${seconds(startMicros)} s, but $end"))
+}
+
+/**
+ * [seekOrRewindMicros] to the start of a cut of which [copied] are copied. [aimMicros] lies before [startMicros] when
+ * the read has to begin earlier. An input that refuses a seek past its end, as HLS does, fails as every other one (#592).
+ */
+internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied: List<StreamInfo>, aimMicros: Long = startMicros): Boolean = try {
+    // Before the seek, which reads the first packets.
+    if (copied.copiesPictures) fillTimes()
+    seekOrRewindMicros(aimMicros)
+} catch (refusal: FFmpegException) {
+    val end = durationMicros
+    if (refusal.error is FFmpegError.SeekRefused && end != null && startMicros >= end) throw startsPastEnd(startMicros, inputName, end)
+    throw refusal
 }
 
 /**

@@ -36,6 +36,61 @@ KC_API int     ffkmp_codecpar_width(AVCodecParameters *p)      { return p ? p->w
 KC_API int     ffkmp_codecpar_height(AVCodecParameters *p)     { return p ? p->height : 0; }
 KC_API int     ffkmp_codecpar_format(AVCodecParameters *p)     { return p ? p->format : -1; }
 KC_API int     ffkmp_codecpar_profile(AVCodecParameters *p)    { return p ? p->profile : -99; }
+KC_API const char *ffkmp_codecpar_profile_name(const AVCodecParameters *p) {
+    return p ? avcodec_profile_name(p->codec_id, p->profile) : NULL;
+}
+
+KC_API int ffkmp_codecpar_bits_per_sample(const AVCodecParameters *p) {
+    if (!p || p->codec_type != AVMEDIA_TYPE_AUDIO) return 0;
+    const AVCodecDescriptor *codec = avcodec_descriptor_get(p->codec_id);
+    if (!codec || !(codec->props & AV_CODEC_PROP_LOSSLESS)) return 0;
+    /* DTS is lossless in the profiles of DTS-HD Master Audio alone. */
+    if (p->codec_id == AV_CODEC_ID_DTS && p->profile != AV_PROFILE_DTS_HD_MA && p->profile != AV_PROFILE_DTS_HD_MA_X &&
+        p->profile != AV_PROFILE_DTS_HD_MA_X_IMAX)
+        return 0;
+    if (p->bits_per_raw_sample > 0) return p->bits_per_raw_sample;
+    int bits = av_get_exact_bits_per_sample(p->codec_id);
+    return bits > 0 ? bits : 0;
+}
+
+/* The bit reservoir of MP3 (ISO/IEC 11172-3 and 13818-3, main_data_begin): a frame may take its data from the frames
+ * before it, up to 511 bytes, or 255 below 32 kHz. The frame before the wanted one has to decode right too, because
+ * its second half overlaps the wanted one, and it needs a reservoir and an overlap of its own. */
+static int kc_mp3_preroll(const AVCodecParameters *p) {
+    int is_low = p->sample_rate < 32000;
+    int is_mono = p->ch_layout.nb_channels == 1;
+    int samples = is_low ? 576 : 1152;
+    int64_t frame = p->bit_rate > 0 ? p->bit_rate / 8 * samples / p->sample_rate : 0;
+    int overhead = 6 + (is_low ? (is_mono ? 9 : 17) : (is_mono ? 17 : 32));
+    int64_t data = frame - overhead;
+    int reservoir = is_low ? 255 : 511;
+    /* The smallest frames there are, when the bit rate is not known. */
+    int64_t smallest = (is_low ? 8000 : 32000) / 8 * samples / p->sample_rate - overhead;
+    if (data < smallest) data = smallest;
+    if (data < 8) data = 8;
+    return (int)((reservoir + data - 1) / data + 2) * samples;
+}
+
+KC_API int ffkmp_codecpar_seek_preroll(const AVCodecParameters *p) {
+    if (!p || p->codec_type != AVMEDIA_TYPE_AUDIO || p->sample_rate <= 0) return 0;
+    if (p->seek_preroll > 0) return p->seek_preroll;
+    switch (p->codec_id) {
+        case AV_CODEC_ID_MP3:    return kc_mp3_preroll(p);
+        /* What RFC 7845 asks for: 80 ms. */
+        case AV_CODEC_ID_OPUS:   return (int)av_rescale(80, p->sample_rate, 1000);
+        /* Each frame overlaps the one before it. */
+        case AV_CODEC_ID_MP2:    return 1152;
+        case AV_CODEC_ID_AAC:    return 2048;
+        case AV_CODEC_ID_AC3:
+        case AV_CODEC_ID_EAC3:   return 1536;
+        case AV_CODEC_ID_VORBIS: return 8192;
+        default:                 return 0;
+    }
+}
+
+KC_API int ffkmp_codecpar_initial_padding(const AVCodecParameters *p) {
+    return p && p->initial_padding > 0 ? p->initial_padding : 0;
+}
 KC_API int     ffkmp_codecpar_level(AVCodecParameters *p)      { return p ? p->level : -99; }
 KC_API int     ffkmp_codecpar_color_space(AVCodecParameters *p){ return p ? (int)p->color_space : AVCOL_SPC_UNSPECIFIED; }
 KC_API int     ffkmp_codecpar_color_primaries(AVCodecParameters *p) { return p ? (int)p->color_primaries : AVCOL_PRI_UNSPECIFIED; }

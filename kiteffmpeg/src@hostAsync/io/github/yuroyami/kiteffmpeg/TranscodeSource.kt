@@ -48,6 +48,9 @@ internal class StopDemux(
  */
 internal expect fun MediaSource.seekOrRewindMicros(micros: Long): Boolean
 
+/** Has FFmpeg work out the presentation times that the container leaves out (#396), for every packet read from now on. */
+internal expect fun MediaSource.fillTimes()
+
 /** [timestamp] in microseconds from the start of the content, which [MediaSource.startTimeMicros] names. */
 internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): Long =
     rescaleQ(timestamp, timeBase, Rational.Microseconds) - startTimeMicros
@@ -64,12 +67,13 @@ internal fun MediaSource.toRelativeMicros(timestamp: Long, timeBase: Rational): 
  *
  * So aim early by [decodeSeekBackoffMicros] for [stream], which is nothing when the C seek
  * checks that stream's landing itself, and let the caller's existing decode-and-discard loop
- * move forward to the frame it actually wants. Callers that stream-copy instead of decoding
+ * move forward to the frame it actually wants. [prerollMicros] earlier still, the sound that goes
+ * along with a picture has what it needs for its full level at the target (#584). Callers that stream-copy instead of decoding
  * ([Remuxer]) must not use this, because for them the extra pre-roll would appear in the output
  * as real content.
  */
-internal fun MediaSource.seekForDecode(micros: Long, stream: StreamInfo?): Boolean =
-    seekOrRewindMicros((micros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
+internal fun MediaSource.seekForDecode(micros: Long, inputName: String, stream: StreamInfo?, prerollMicros: Long): Boolean =
+    seekToCut(micros, inputName, emptyList(), (micros - prerollMicros - decodeSeekBackoffMicros(streams, stream)).coerceAtLeast(0L))
 
 /**
  * An owned copy that presents at [pts], counted in [timeBase], for a frame a constant-rate output

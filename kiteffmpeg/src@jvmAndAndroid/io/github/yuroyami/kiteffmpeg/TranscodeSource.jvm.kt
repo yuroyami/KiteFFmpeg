@@ -4,6 +4,8 @@ internal actual fun requireCompatibleFFmpeg(): Unit = Internals.requireCompatibl
 
 internal actual fun MediaSource.seekOrRewindMicros(micros: Long): Boolean = seekOrRewind(micros)
 
+internal actual fun MediaSource.fillTimes(): Unit = generatePts()
+
 internal actual suspend fun MediaSource.demux(
     decode: List<StreamInfo>,
     copy: List<StreamInfo>,

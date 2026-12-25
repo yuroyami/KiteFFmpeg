@@ -39,7 +39,11 @@ import ffmpeg.ffkmp_codecpar_extradata
 import ffmpeg.ffkmp_codecpar_format
 import ffmpeg.ffkmp_codecpar_height
 import ffmpeg.ffkmp_codecpar_level
+import ffmpeg.ffkmp_codecpar_bits_per_sample
+import ffmpeg.ffkmp_codecpar_initial_padding
 import ffmpeg.ffkmp_codecpar_profile
+import ffmpeg.ffkmp_codecpar_profile_name
+import ffmpeg.ffkmp_codecpar_seek_preroll
 import ffmpeg.ffkmp_codecpar_sample_aspect_ratio
 import ffmpeg.ffkmp_codecpar_sample_rate
 import ffmpeg.ffkmp_codecpar_width
@@ -510,6 +514,8 @@ public actual class MediaSource internal constructor(
                         val damaged = handle.isDamaged
                         if (damaged) noteCorruptData { damagedPacket(index) }
                         sendAndDrain(decoder, packet, damaged, frame, onFrame)
+                        // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
+                        if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, null, false, frame, onFrame)
                         decoder.reportRoute()
                     }
                     copyInfo != null -> onPacket(handle, copyInfo)
@@ -628,6 +634,11 @@ public actual class MediaSource internal constructor(
     private fun rewindToFirstByte(): Int = whileOpen {
         beginDemuxOperation()
         ffkmp_fmt_seek_file(ctx, -1, 0L, 0L, 0L, AVSEEK_FLAG_BYTE).also { if (it >= 0) cursor.rewound() }
+    }
+
+    internal fun generatePts(): Unit = synchronized(stateLock) {
+        check(!closed) { "MediaSource is closed" }
+        ffkmp_fmt_generate_pts(ctx)
     }
 
     /**
@@ -1597,6 +1608,9 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             channelLayoutMask = ffkmp_codecpar_ch_layout_mask(par).takeIf { it != 0L },
             channelLayout = readLayoutText { buffer, size -> ffkmp_codecpar_ch_layout_text(par, buffer, size) },
             replayGain = readReplayGain(par),
+            bitsPerSample = ffkmp_codecpar_bits_per_sample(par).takeIf { it > 0 },
+            seekPrerollMicros = prerollMicros(ffkmp_codecpar_seek_preroll(par), ffkmp_codecpar_sample_rate(par)),
+            initialPaddingSamples = ffkmp_codecpar_initial_padding(par),
         ) else null,
         metadata = readMetadata(ffkmp_stream_metadata(s)),
         disposition = dispositionOf(ffkmp_stream_disposition(s)),
@@ -1607,6 +1621,7 @@ private fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int): StreamInfo {
             ?: 0L,
         codecExtradata = readCodecExtradata(par),
         codecProfile = knownProfile(ffkmp_codecpar_profile(par)),
+        codecProfileName = ffkmp_codecpar_profile_name(par)?.toKString(),
         mirrored = ffkmp_stream_mirrored(s) != 0,
         containerId = ffkmp_stream_id(s).takeIf { it != 0 },
         declaredFrameCount = ffkmp_stream_nb_frames(s).takeIf { it > 0L },

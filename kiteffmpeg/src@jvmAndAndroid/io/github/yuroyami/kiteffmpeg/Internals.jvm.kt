@@ -211,6 +211,10 @@ internal object Internals {
     private external fun nativeCodecParExtradata(token: Long): ByteArray?
     private external fun nativeCodecParSar(token: Long): Long
     private external fun nativeCodecParChannelLayoutText(token: Long): String?
+    private external fun nativeCodecParBitsPerSample(token: Long): Int
+    private external fun nativeCodecParSeekPreroll(token: Long): Int
+    private external fun nativeCodecParInitialPadding(token: Long): Int
+    private external fun nativeCodecParProfileName(token: Long): String?
     private external fun nativeCodecParChannelLayout(token: Long): Long
     private external fun nativeCodecParHdr(token: Long): IntArray?
     private external fun nativeCodecParReplayGain(token: Long): IntArray?
@@ -680,6 +684,10 @@ internal object Internals {
     internal fun codecParChannels(token: Long) = checked { nativeCodecParChannels(token) }
     internal fun codecParExtradata(token: Long) = checked { nativeCodecParExtradata(token) }
     internal fun codecParSar(token: Long) = unpackRational(checked { nativeCodecParSar(token) })
+    internal fun codecParBitsPerSample(token: Long): Int = checked { nativeCodecParBitsPerSample(token) }
+    internal fun codecParSeekPreroll(token: Long): Int = checked { nativeCodecParSeekPreroll(token) }
+    internal fun codecParInitialPadding(token: Long): Int = checked { nativeCodecParInitialPadding(token) }
+    internal fun codecParProfileName(token: Long): String? = checked { nativeCodecParProfileName(token) }
     internal fun codecParChannelLayoutText(token: Long): String? = checked { nativeCodecParChannelLayoutText(token) }
     internal fun codecParChannelLayout(token: Long) = checked { nativeCodecParChannelLayout(token) }
     internal fun codecParHdr(token: Long): HdrMetadata? = hdrFromInts(checked { nativeCodecParHdr(token) })

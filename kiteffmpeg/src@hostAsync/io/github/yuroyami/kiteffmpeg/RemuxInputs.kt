@@ -46,7 +46,7 @@ internal suspend fun remuxInputs(
         MergedInput(inputs[number], source, streams.copied.filter { it.input == number })
     }
     val reading = merged.filter { it.tracks.isNotEmpty() }
-    val landed = reading.map { it.startMicros <= 0 || it.source.seekOrRewindMicros(it.startMicros) }
+    val landed = reading.map { it.startMicros <= 0 || it.source.seekToCut(it.startMicros, ends[merged.indexOf(it)].name, it.streams) }
     // The sink counts on the clock of the first input it gets a stream of, and the chapters on their own input's.
     val chaptered = merged.firstOrNull { it.source.chapters.isNotEmpty() } ?: merged.first()
     val chapterClock = chaptered.source.startTimeMicros - reading.first().source.startTimeMicros - chaptered.aheadMicros

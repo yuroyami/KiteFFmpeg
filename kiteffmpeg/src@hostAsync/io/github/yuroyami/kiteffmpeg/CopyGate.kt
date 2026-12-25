@@ -62,7 +62,8 @@ internal class CopyFromFirstByte(
             started -> write(packet, stream, time)
             video == null && time.decodes != CopyTime.UNKNOWN && time.decodes < startMicros -> Unit
             else -> {
-                if (stream.index == video && packet.isKeyframe) close()
+                // A keyframe that shows after the cut does not hold its first picture.
+                if (stream.index == video && packet.isKeyframe && time.shows <= startMicros) close()
                 held.addLast(Held(packet.reference(), stream, time))
             }
         }

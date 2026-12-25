@@ -1,0 +1,206 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** Cuts of slides, of films with few pictures, of sound without an index, and of songs with a PNG cover. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class CutEdgesContractTest {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also { paths += it }
+
+    @AfterTest
+    fun cleanup() {
+        paths.forEach(::deleteContractPath)
+        paths.clear()
+    }
+
+    private fun generated(extension: String, vararg arguments: String): String =
+        path(extension).also { MediaOracle.generate(listOf(*arguments), it) }
+
+    /** Slides of one grey each, 40 apart, that stay for [seconds]. */
+    private fun slides(extension: String, seconds: Int, vararg codec: String): String = generated(
+        extension, "-f", "lavfi", "-i", "color=black:s=64x64:r=1/$seconds:d=${seconds * 6},geq=lum='20+40*N':cb=128:cr=128", "-c:v", *codec, "-pix_fmt", "yuvj420p",
+    )
+
+    /** When each new slide shows in [file], in tenths of a second, with its number. */
+    private fun slidesIn(file: String): List<Pair<Long, Int>> = MediaSource.open(file).use { source ->
+        val stream = checkNotNull(source.primaryVideo)
+        val seen = mutableListOf<Pair<Long, Int>>()
+        runBlocking {
+            source.decodedFrames(stream).collect { frame ->
+                frame.use {
+                    val slide = ((it.copyPlanesToByteArray()[64 * 32 + 32].toInt() and 0xFF) - 0) / 40
+                    val at = (rescaleQ(it.info.pts, it.info.timeBase, Rational.Microseconds) - source.startTimeMicros + 50_000) / 100_000
+                    if (seen.lastOrNull()?.second != slide) seen += at to slide
+                }
+            }
+        }
+        seen
+    }
+
+    /** The time base of an AVI is one picture, so a cut starts inside a unit of it (#587). */
+    @Test
+    fun aCutOfSlidesStartsWithTheOneOnScreen() {
+        val input = slides("avi", 5, "mjpeg", "-q:v", "2")
+        for (filter in listOf(null, "hflip")) {
+            val output = path("mp4")
+            runBlocking {
+                Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4, frameRate = Rational(10, 1)), videoFilter = filter,
+                    startMicros = 3_000_000L, endMicros = 12_000_000L)
+            }
+            assertEquals(listOf(0L to 0, 20L to 1, 70L to 2), slidesIn(output), "filter $filter")
+        }
+    }
+
+    private fun showTimes(file: String): List<Long> = MediaSource.open(file).use { source ->
+        source.openPacketReader(listOf(checkNotNull(source.primaryVideo))).use { reader ->
+            generateSequence { reader.read() }.map { it.use { p -> (checkNotNull(p.ptsMicros) + 500) / 1000 } }.toList().sorted()
+        }.let { times -> times.map { it - times.first() } }
+    }
+
+    /** Leaving out a group of pictures that stay for seconds would lose more than a hole does (#597). */
+    @Test
+    fun aCopyOfSlidesKeepsThemAll() {
+        val input = slides("mp4", 5, "libx264", "-bf", "3", "-x264-params", "b-adapt=0")
+        val output = path("mp4")
+        runBlocking { Remuxer.remux(input, output, endMicros = 12_000_000L) }
+        val times = showTimes(output)
+        assertTrue(times.containsAll(listOf(0L, 5_000L, 10_000L)), "$times")
+    }
+
+    /** Pictures at 25 a second, and from 30 s on one each 1.5 s: the stream still states 25 (#597). */
+    @Test
+    fun aCopyOfPicturesAtAnyRateEndsWithoutAHole() {
+        val input = generated(
+            "ts", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=45,select='if(lt(t,10),1,not(mod(n,38)))'", "-fps_mode", "vfr",
+            "-c:v", "libx264", "-bf", "3", "-x264-params", "b-adapt=0", "-g", "400", "-pix_fmt", "yuv420p",
+        )
+        val all = showTimes(input)
+        for (end in listOf(9_900L, 10_020L, 11_000L, 13_000L, 20_000L)) {
+            val output = path("mp4")
+            runBlocking { Remuxer.remux(input, output, endMicros = end * 1000) }
+            val times = showTimes(output)
+            assertEquals(all.take(times.size), times, "a picture is missing before the last one, end $end")
+        }
+    }
+
+    /** Behind the first picture past the end, Matroska still has those that show before it and need it. */
+    @Test
+    fun aVeryShortCopyFromMatroskaHoldsWholePictures() {
+        val input = generated(
+            "mkv", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=2", "-c:v", "libx264", "-bf", "3", "-x264-params", "b-adapt=0", "-pix_fmt", "yuv420p",
+        )
+        for (end in listOf(40_000L, 120_000L, 200_000L)) {
+            val output = path("mkv")
+            runBlocking { Remuxer.remux(input, output, endMicros = end) }
+            val count = showTimes(output).size
+            assertEquals(count, TranscodeFixtures.decodedFrameTimes(output).size)
+            assertTrue(count in 1..(end / 40_000).toInt(), "$count pictures to $end")
+            assertEquals(pictures(input).take(count), pictures(output), "to $end")
+        }
+    }
+
+    private fun pictures(file: String): List<Int> = MediaSource.open(file).use { source ->
+        val hashes = mutableListOf<Int>()
+        runBlocking { source.decodedFrames(checkNotNull(source.primaryVideo)).collect { frame -> frame.use { hashes += it.copyPlanesToByteArray().contentHashCode() } } }
+        hashes
+    }
+
+    /** The picture is copied and the sound encoded: the end of the picture is as even as in a remux (#597). */
+    @Test
+    fun aCopiedPictureInATranscodeEndsWithoutAHole() {
+        val input = generated(
+            "mp4", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=4", "-f", "lavfi", "-i", "sine=440:r=48000:d=4", "-c:a", "aac",
+            "-c:v", "libx264", "-bf", "3", "-x264-params", "b-adapt=0", "-pix_fmt", "yuv420p",
+        )
+        for (end in listOf(1_800_000L, 2_300_000L, 2_500_000L)) {
+            val output = path("mp4")
+            runBlocking { Transcoder.transcode(input, output, videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Aac), endMicros = end) }
+            showTimes(output).zipWithNext().forEach { (a, b) -> assertEquals(40L, b - a, "a hole at $a, end $end") }
+        }
+    }
+
+    /** A seek past the end of a file of samples leaves nothing to read (#592). */
+    @Test
+    fun aCutPastTheEndOfSamplesFails() {
+        for (extension in listOf("wav", "aiff", "caf", "w64", "au")) {
+            val input = generated(extension, "-f", "lavfi", "-i", "sine=440:r=48000:d=4", "-c:a", if (extension == "wav" || extension == "w64") "pcm_s16le" else "pcm_s16be")
+            for (start in listOf(4_000_000L, 20_000_000L)) {
+                val output = path("mkv")
+                val failure = assertFailsWith<FFmpegException>("$extension from $start") { runBlocking { Remuxer.remux(input, output, startMicros = start) } }
+                assertIs<FFmpegError.InvalidArgument>(failure.error, "$extension from $start")
+                assertFailsWith<FFmpegException>("$extension from $start") {
+                    runBlocking { Transcoder.transcode(input, output, audioSpec = AudioEncoderSpec(codec = CodecId.Aac), startMicros = start) }
+                }
+            }
+        }
+    }
+
+    private fun spanMicros(file: String, type: MediaType): Long = MediaSource.open(file).use { source ->
+        val stream = source.streams.first { it.type == type }
+        source.openPacketReader(listOf(stream)).use { reader ->
+            val packets = generateSequence { reader.read() }.map { it.use { p -> checkNotNull(p.ptsMicros) to (p.durationMicros ?: 0L) } }.toList()
+            packets.maxOf { it.first + it.second } - maxOf(0L, packets.minOf { it.first })
+        }
+    }
+
+    /** FFmpeg's PNG decoder gives its picture only at the end, and a filter changes how long either track is (#588). */
+    @Test
+    fun aSongWithAPngCoverBecomesAFilmOfItsLength() {
+        val cover = generated("png", "-f", "lavfi", "-i", "testsrc2=s=64x64", "-frames:v", "1")
+        val song = generated(
+            "mp3", "-f", "lavfi", "-i", "sine=440:r=44100:d=6", "-i", cover, "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-c:v", "copy", "-disposition:v", "attached_pic",
+        )
+        fun film(seconds: Double, videoFilter: String? = null, audioFilter: String? = null, startMicros: Long = 0, endMicros: Long = Long.MAX_VALUE) {
+            val output = path("mp4")
+            runBlocking {
+                Transcoder.transcode(song, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4), audioSpec = AudioEncoderSpec(codec = CodecId.Aac),
+                    videoFilter = videoFilter, audioFilter = audioFilter, startMicros = startMicros, endMicros = endMicros)
+            }
+            for (type in listOf(MediaType.Video, MediaType.Audio)) {
+                val lasts = spanMicros(output, type) / 1e6
+                assertTrue(abs(lasts - seconds) < 0.15, "$type lasts $lasts, not $seconds: $videoFilter $audioFilter from $startMicros")
+            }
+        }
+        film(6.0)
+        film(2.0, startMicros = 1_000_000, endMicros = 3_000_000)
+        film(6.0, videoFilter = "fps=5")
+        film(3.0, audioFilter = "atempo=2.0")
+        film(4.0, audioFilter = "atempo=0.5", startMicros = 1_000_000, endMicros = 3_000_000)
+    }
+
+    /** At two pictures a second x264 gives the picture seconds after the sound that belongs to it. */
+    @Test
+    fun aCutWaitsForAPictureFarBehindTheSound() {
+        val input = generated(
+            "mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=60", "-f", "lavfi", "-i", "sine=440:r=48000:d=60", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        )
+        val output = path("mp4")
+        runBlocking {
+            Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4, frameRate = Rational(5, 1)), audioSpec = AudioEncoderSpec(codec = CodecId.Aac), endMicros = 20_000_000L)
+        }
+        assertTrue(abs(spanMicros(output, MediaType.Video) - 20_000_000L) < 300_000L)
+    }
+
+    /** The packets that a seek reads need the times that MPEG-PS and AVI leave out (#396). */
+    @Test
+    fun aCutFromAFileThatStatesNoShowingTimesIsCopied() {
+        for ((extension, codec) in listOf("mpg" to "mpeg2video", "avi" to "mpeg4")) {
+            val input = generated(extension, "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-c:v", codec, "-bf", "2", "-g", "25")
+            for (target in listOf("mkv", "ts")) {
+                val output = path(target)
+                runBlocking { Remuxer.remux(input, output, startMicros = 3_100_000L) }
+                showTimes(output).zipWithNext().forEach { (a, b) -> assertTrue(b - a in 39L..41L, "$extension to $target: ${b - a} ms at $a") }
+                assertTrue(TranscodeFixtures.decodedFrameTimes(output).size in 70..100, "$extension to $target")
+            }
+        }
+    }
+}

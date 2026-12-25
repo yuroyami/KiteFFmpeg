@@ -2,9 +2,15 @@ package io.github.yuroyami.kiteffmpeg
 
 /**
  * The end of the pictures of a cut copy (#597). A cut takes packets by when they decode, and where pictures reorder the
- * last packet before the end can show long after it, with the pictures between them cut away. So the last packets are
- * held until the end is there, and those after the last place where no picture is missing are left out: every picture
- * before that place shows before the end and before every picture behind it, so no picture that stays needs one that goes.
+ * last packet before the end can show long after it, with the pictures between them cut away. So the pictures behind the
+ * first missing one are left out. They are those after the last closed place: a place where every picture before it
+ * shows before every picture behind it, so no picture that stays needs one that goes.
+ *
+ * Only the packets since the last closed place are held, which are those of one group of reordered pictures. Nothing of
+ * them shows before the next packet decodes, which is how a place is known to be closed.
+ *
+ * Where pictures stay for seconds, a group is long too. The pictures then stay when leaving them out would lose more
+ * than [MAX_LOST_MICROS] and as much as the hole that they leave.
  *
  * [write] gets each packet that stays, valid only during the call.
  */
@@ -16,47 +22,69 @@ internal class EvenEnd(
     private class Held(val packet: PacketHandle, val time: CopyTime)
 
     private val held = ArrayDeque<Held>()
-    private var reorders = false
     private var shownUntil = Long.MIN_VALUE
-    private val holdsFrom: Long
+    private var undated = 0
+    private var isOver = false
 
-    init {
-        val picture = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L
-        // Longer than a group of reordered pictures, of which FFmpeg takes at most 16.
-        val window = maxOf(MIN_WINDOW_MICROS, picture * 2 * MAX_REORDER)
-        holdsFrom = if (endMicros == Long.MAX_VALUE) Long.MAX_VALUE else endMicros - window
-    }
+    /**
+     * Whether [packet] has to be held although it shows after the end: Matroska does not say when the first pictures after a
+     * seek decode, and the ones that show before them come behind.
+     */
+    fun holds(packet: PacketHandle): Boolean = !isOver && packet.dts == FrameInfo.NOPTS && undated < MAX_UNDATED
 
     fun accept(packet: PacketHandle, time: CopyTime) {
-        if (time.shows != CopyTime.UNKNOWN && time.shows > time.decodes) reorders = true
-        if (reorders && time.decodes != CopyTime.UNKNOWN && time.shows != CopyTime.UNKNOWN && (held.isNotEmpty() || time.decodes >= holdsFrom)) {
-            held.addLast(Held(packet.reference(), time))
-        } else {
-            shownUntil = maxOf(shownUntil, time.shows)
-            write(packet, stream, time)
+        // Behind a picture past the end come only those that show before it and need it.
+        if (isOver) return
+        val isDated = packet.dts != FrameInfo.NOPTS
+        if (!isDated) undated += 1
+        held.addLast(Held(packet.reference(), time))
+        if (time.shows == CopyTime.UNKNOWN || held.size > MAX_HELD) {
+            writeFirst(held.size)
+        } else if (isDated) {
+            writeFirst(closedPlace(time.decodes) ?: 0)
         }
     }
 
     /** Writes what stays, once nothing of the stream comes before the end any more. */
     fun finish() {
-        var stays = held.size
-        if (held.any { it.time.shows >= endMicros }) {
-            // How early the pictures from each place on show.
-            val from = LongArray(held.size + 1) { endMicros }
-            for (at in held.indices.reversed()) from[at] = minOf(from[at + 1], held[at].time.shows)
-            var until = shownUntil
-            var last = if (until < from[0]) 0 else -1
-            for (at in held.indices) {
-                until = maxOf(until, held[at].time.shows)
-                if (until < from[at + 1]) last = at + 1
-            }
-            // With no such place the pictures are reordered in a way that nothing here understands.
-            if (last >= 0 && (last > 0 || shownUntil != Long.MIN_VALUE)) stays = last
+        if (isOver) return
+        isOver = true
+        writeFirst(if (held.any { it.time.shows >= endMicros }) staying() else held.size)
+        close()
+    }
+
+    private fun staying(): Int {
+        val closed = closedPlace(endMicros - 1)
+        // Something has to stay, and with no such place the pictures are reordered in a way that nothing here understands.
+        if (closed == null || (closed == 0 && shownUntil == Long.MIN_VALUE)) return held.size
+        val shown = (listOf(shownUntil) + held.map { it.time.shows }).filter { it != Long.MIN_VALUE }.sorted()
+        val until = maxOf(shownUntil, held.take(closed).maxOfOrNull { it.time.shows } ?: Long.MIN_VALUE)
+        val lost = endMicros - until
+        val hole = shown.zipWithNext { one, next -> next - one }.maxOrNull() ?: 0L
+        return if (lost > MAX_LOST_MICROS && lost >= hole) held.size else closed
+    }
+
+    /** How many of the held packets come before the last closed place, when nothing shows by [bound] any more, or null. */
+    private fun closedPlace(bound: Long): Int? {
+        // How early the pictures from each place on show.
+        val from = LongArray(held.size + 1) { Long.MAX_VALUE }
+        for (at in held.indices.reversed()) from[at] = minOf(from[at + 1], held[at].time.shows)
+        var until = shownUntil
+        var last = if (until <= bound && until < from[0]) 0 else null
+        for (at in held.indices) {
+            until = maxOf(until, held[at].time.shows)
+            if (until > bound) break
+            if (until < from[at + 1]) last = at + 1
         }
-        while (held.isNotEmpty()) {
+        return last
+    }
+
+    private fun writeFirst(count: Int) {
+        repeat(count) {
             val next = held.removeFirst()
+            shownUntil = maxOf(shownUntil, next.time.shows)
             try {
-                if (stays-- > 0) write(next.packet, stream, next.time)
+                write(next.packet, stream, next.time)
             } finally {
                 next.packet.free()
             }
@@ -68,7 +96,11 @@ internal class EvenEnd(
     }
 
     private companion object {
-        const val MIN_WINDOW_MICROS = 1_000_000L
-        const val MAX_REORDER = 16
+        /** What the end of a cut may lose for a copy without a hole. */
+        const val MAX_LOST_MICROS = 1_000_000L
+
+        /** FFmpeg reorders 16 pictures at most, so a longer group states wrong times. */
+        const val MAX_HELD = 256
+        const val MAX_UNDATED = 16
     }
 }

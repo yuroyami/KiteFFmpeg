@@ -44,7 +44,7 @@ internal class InputCopy(
     private val afterWrite: () -> Unit,
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
-    private val cut = CutEnd(CutEnd.waitingFor(selected), endMicros)
+    private val cut = CutEnd.of(selected, endMicros)
     private val picture = selected.leadingPicture?.index
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
@@ -67,7 +67,7 @@ internal class InputCopy(
         // Gate the end bound on the decode time (monotonic in demux order); the time a
         // picture shows reorders around B-frames and would stop the demux a GOP early.
         val micros = time.decodes
-        if (micros != CopyTime.UNKNOWN && micros >= endMicros) {
+        if (micros != CopyTime.UNKNOWN && micros >= endMicros && !(stream.index == picture && evenEnd?.holds(packet) == true)) {
             // Before the stop, which can come from this very packet.
             if (stream.index == picture) evenEnd?.finish()
             if (cut.passed(stream.index, micros)) throw StopDemux()
