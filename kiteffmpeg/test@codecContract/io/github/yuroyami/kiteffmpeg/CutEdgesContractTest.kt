@@ -30,6 +30,45 @@ class CutEdgesContractTest {
         extension, "-f", "lavfi", "-i", "color=black:s=64x64:r=1/$seconds:d=${seconds * 6},geq=lum='20+40*N':cb=128:cr=128", "-c:v", *codec, "-pix_fmt", "yuvj420p",
     )
 
+    /** The cover lies at time zero, before the start of every cut, and belongs to all of the song. */
+    @Test
+    fun aCutOfASongKeepsItsCover() {
+        for ((extension, codec) in listOf("mp3" to "libmp3lame", "m4a" to "aac", "flac" to "flac")) {
+            val cover = generated("png", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1")
+            val song = generated(extension, "-f", "lavfi", "-i", "sine=d=3", "-i", cover, "-map", "0", "-map", "1", "-c:a", codec, "-c:v", "copy", "-disposition:v", "attached_pic")
+            for (parts in 1..2) {
+                val output = path(extension)
+                runBlocking {
+                    if (parts == 1) Remuxer.remux(song, output, startMicros = 1_000_000L)
+                    else Remuxer.remux(listOf(RemuxInput(song, startMicros = 1_000_000L), RemuxInput(song, streamIndices = listOf(0), startMicros = 1_000_000L)).take(if (extension == "m4a") 2 else 1), MediaOutput.path(output))
+                }
+                MediaSource.open(output).use { source ->
+                    val picture = source.streams.single { it.disposition.attachedPicture }
+                    val size = source.openPacketReader(listOf(picture)).use { reader -> checkNotNull(reader.read()).use { it.sizeBytes } }
+                    assertTrue(size > 0, extension)
+                }
+            }
+        }
+    }
+
+    /** The decoder is at its full level where the caller asked the sound to start, and the file starts no earlier than that takes. */
+    @Test
+    fun aCutOfSoundIsHeardFromItsStart() {
+        for ((extension, codec) in listOf("mka" to "libopus", "mka" to "libmp3lame", "mp3" to "libmp3lame", "mka" to "aac", "ogg" to "libvorbis", "ogg" to "libopus")) {
+            val song = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=6", "-c:a", codec, "-b:a", "96k")
+            val runUp = MediaSource.open(song).use { checkNotNull(it.streams[0].audio?.seekPrerollMicros) }
+            val output = path(extension)
+            runBlocking { Remuxer.remux(song, output, startMicros = 3_000_000L) }
+            MediaSource.open(output).use { source ->
+                val length = source.openPacketReader(source.streams).use { reader ->
+                    generateSequence(reader::read).sumOf { packet -> packet.use { it.durationMicros ?: 0L } }
+                }
+                // The end of the song holds up to 50 ms that the encoder filled up.
+                assertTrue(length in 3_000_000L + runUp - 30_000L..3_000_000L + runUp + 120_000L, "$codec in $extension lasts $length, with a run-up of $runUp")
+            }
+        }
+    }
+
     /** When each new slide shows in [file], in tenths of a second, with its number. */
     private fun slidesIn(file: String): List<Pair<Long, Int>> = MediaSource.open(file).use { source ->
         val stream = checkNotNull(source.primaryVideo)

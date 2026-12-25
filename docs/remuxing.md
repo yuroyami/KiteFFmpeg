@@ -195,6 +195,8 @@ The result keeps the start on a keyframe boundary, so the clip may begin slightl
 !!! warning "Start lands on a keyframe, not your exact timestamp"
     With stream copy there is no way to begin in the middle of a GOP, so `startMicros` is snapped to the keyframe at or before it. The first frames of the clip are the frames between that keyframe and your requested start. If you need the clip to start on the exact frame, [transcode the range](transcoding.md) instead.
 
+A file of sound alone has no keyframes. A decoder gives the first packets of most lossy codecs silent or too quiet, so the copy starts that much earlier, by 20 to 190 ms, and the range you asked for is heard whole. `AudioStreamInfo.seekPrerollMicros` says by how much. The cover of a song stays in the cut.
+
 `keyframes` lists the places where such a cut can start, for the marks on a timeline or the segments of a stream:
 
 ```kotlin

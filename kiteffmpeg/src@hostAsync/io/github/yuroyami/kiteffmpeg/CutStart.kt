@@ -62,6 +62,18 @@ internal fun startsPastEnd(startMicros: Long, inputName: String, endMicros: Long
 }
 
 /**
+ * Where a cut of these streams at [startMicros] starts when none of them is a moving picture, and else null:
+ * a keyframe comes first there. A decoder gives its first packets silent or too quiet, so a cut that
+ * [isAlone] starts that much earlier and what the caller asked for is heard whole. Beside another input it starts on
+ * the time, because the two play together.
+ */
+internal fun List<StreamInfo>.soundStartsAt(startMicros: Long, isAlone: Boolean): Long? {
+    if (leadingPicture != null) return null
+    if (!isAlone) return startMicros
+    return startMicros - (maxOfOrNull { it.audio?.seekPrerollMicros ?: 0L } ?: 0L)
+}
+
+/**
  * [seekOrRewindMicros] to the start of a cut of which [copied] are copied. [aimMicros] lies before [startMicros] when
  * the read has to begin earlier. An input that refuses a seek past its end, as HLS does, fails as every other one (#592).
  */

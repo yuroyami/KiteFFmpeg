@@ -25,8 +25,8 @@ internal class RemuxReport {
  * @param outputs what writes the packets of each stream, by its index, and answers whether the output got one.
  * @param landed whether the source stands where a seek to [startMicros] put it. Otherwise it stands at its first byte.
  * @param placedMicros how far the clock of [report] is ahead of the start of this input's content.
- * @param trimsStart whether nothing may show before [startMicros]: the start of an input without a picture need
- *                   not wait for a keyframe.
+ * @param trimsBefore what ends by then is left out, because the start of an input without a picture need not wait for a
+ *                    keyframe: see [soundStartsAt].
  * @param reach says whether the input reaches into its cut, or is null for an input that may give nothing.
  * @param afterWrite runs after each packet that the output got.
  */
@@ -39,15 +39,13 @@ internal class InputCopy(
     private val landed: Boolean,
     private val report: RemuxReport,
     private val placedMicros: Long = 0L,
+    private val trimsBefore: Long = Long.MIN_VALUE,
     private val reach: CutReach? = null,
     private val afterWrite: () -> Unit,
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
     private val cut = CutEnd.of(selected, endMicros)
     private val picture = selected.leadingPicture?.index
-
-    /** Without a picture no keyframe has to come first, so nothing shows before the start of a cut. */
-    private val trimsStart = picture == null
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
 
@@ -87,7 +85,7 @@ internal class InputCopy(
     }
 
     private fun put(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
-        if (trimsStart && startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
+        if (startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
         // Read before the write, which moves the packet to the clock of the output.
         val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
         if (outputs.getValue(stream.index)(packet)) {
@@ -96,10 +94,10 @@ internal class InputCopy(
         }
     }
 
-    /** Whether [packet] ends before the cut starts. A subtitle that is on the screen by then is shortened to its rest. */
+    /** Whether [packet] ends before the cut starts. A subtitle that is on the screen by then is shortened to its rest. A cover belongs to the whole content. */
     private fun isBeforeStart(packet: PacketHandle, stream: StreamInfo, shows: Long): Boolean {
-        if (shows == CopyTime.UNKNOWN || shows >= startMicros) return false
-        val before = rescaleQ(startMicros - shows, Rational.Microseconds, stream.timeBase)
+        if (shows == CopyTime.UNKNOWN || shows >= trimsBefore || stream.disposition.attachedPicture) return false
+        val before = rescaleQ(trimsBefore - shows, Rational.Microseconds, stream.timeBase)
         if (packet.duration <= before) return true
         if (stream.type == MediaType.Subtitle && packet.pts != FrameInfo.NOPTS) {
             packet.pts += before
