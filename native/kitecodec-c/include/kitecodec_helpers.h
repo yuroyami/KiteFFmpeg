@@ -1802,6 +1802,12 @@ KC_API int ffkmp_codecpar_spherical(kc_codec_par *p, int *out);
  * degrees. Returns 1 when the stream has one, 0 when it has none, and AVERROR(EINVAL) for a
  * NULL argument. A value that this layer has no name for keeps its number. */
 KC_API int ffkmp_codecpar_stereo3d(kc_codec_par *p, int *out);
+/* The views that one HEVC stream holds in layers, as spatial video (MV-HEVC) does, in the order of the
+ * layers (#560). Each int of out gets the id of a view in its low 16 bits, and above them 1 for the left eye,
+ * 2 for the right eye and 0 when the stream does not say. Returns how many views there are, of which at most
+ * max are written, 0 for a stream with one view and for any other codec, and AVERROR(EINVAL) for a NULL
+ * argument. */
+KC_API int ffkmp_codecpar_views(const kc_codec_par *p, int *out, int max);
 /* The samples per channel an audio packet of frame_bytes bytes holds, as FFmpeg reads it from the
  * codec (av_get_audio_frame_duration2): from the bytes for PCM and the codecs that code each sample
  * in a fixed number of bits, and from the codec's fixed frame size for the rest, 1024 for AAC and
@@ -1838,6 +1844,9 @@ KC_API int ffkmp_frame_is_damaged(const kc_frame *f);
 /* The field order of a picture in the codes of ffkmp_codecpar_field_order: 1 progressive, 2 the top field
  * first, 3 the bottom field first (#513). 0 for NULL and for a frame with no picture. */
 KC_API int ffkmp_frame_field_order(const kc_frame *f);
+/* The view that a frame of such a stream shows, in the form of ffkmp_codecpar_views, and -1 for a frame of
+ * any other stream and for NULL (#560). */
+KC_API int ffkmp_frame_view(const kc_frame *f);
 KC_API void ffkmp_frame_sample_aspect_ratio(kc_frame *f, int *n, int *d);
 KC_API int64_t ffkmp_frame_ch_layout_mask(kc_frame *f);
 KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);

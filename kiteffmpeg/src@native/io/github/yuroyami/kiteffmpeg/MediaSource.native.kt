@@ -1081,7 +1081,7 @@ private class DecoderState(
                 check0(ffkmp_codecctx_from_par(codecCtx, codecpar), "avcodec_parameters_to_context")
                 stream.packetTimeBaseOption?.let { check0(ffkmp_codecctx_set_opt(codecCtx, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                 ffkmp_codecctx_set_threads(codecCtx, decode.threadCount, if (stream.type == MediaType.Video) 1 else 0)
-                decode.options.pairsFor((route as? HardwareVideoRoute.Accel)?.accel).forEach { (key, value) ->
+                decode.options.pairsFor(stream, (route as? HardwareVideoRoute.Accel)?.accel, (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder).forEach { (key, value) ->
                     check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
                 }
             }
@@ -1638,6 +1638,7 @@ internal fun readStreamEntry(ctx: CPointer<kc_fmt_ctx>, i: Int, tagDecoder: TagD
             crop = readVideoCrop(par),
             spherical = readSphericalMapping(par),
             stereo3d = readStereo3d(par),
+            views = readViews(par),
             hasAlpha = ffkmp_stream_has_alpha(s) != 0,
         ).also { it.containerPixelShape = containerShape } else null,
         audio = if (type == MediaType.Audio) AudioStreamInfo(

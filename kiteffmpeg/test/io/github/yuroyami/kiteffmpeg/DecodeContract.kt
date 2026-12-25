@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -426,6 +427,69 @@ abstract class DecodeContract : BackendContract() {
         check(InterlacedContractMedia.hevc, FieldOrder.TopFirst, FieldOrder.TopFirst)
         check(InterlacedContractMedia.mpeg4, FieldOrder.TopFirst, FieldOrder.Unknown)
         check(InterlacedContractMedia.progressive, FieldOrder.Progressive, FieldOrder.Unknown)
+    }
+
+    /** The two eyes of a spatial video give two pictures for each time, the ones that the ffmpeg program gives (#560). */
+    @Test
+    fun aSpatialVideoGivesTheViewsThatAreAskedFor() = contract {
+        open(FixtureBytes(SpatialContractMedia.mp4)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            val (left, right) = assertNotNull(video.video).views
+            assertEquals(listOf(VideoView(0, StereoEye.Left), VideoView(1, StereoEye.Right)), listOf(left, right))
+            suspend fun read(views: ViewSelection?): List<Pair<VideoView?, Long>> =
+                open(FixtureBytes(SpatialContractMedia.mp4)).use { fresh ->
+                    fresh.decodedFrames(video, DecodeOptions(options = DecoderOptions(views = views))).toList()
+                        .map { frame -> frame.use { it.info.view to adler32(it.copyPlanesToByteArray()) } }
+                }
+            fun ofLeft(count: Int) = SpatialContractMedia.left.take(count).map { left to it }
+            fun ofRight(count: Int) = SpatialContractMedia.right.take(count).map { right to it }
+            val first = read(null)
+            assertEquals(SpatialContractMedia.left, first.map { it.second }.take(7))
+            for (same in listOf(ViewSelection.Eye(StereoEye.Left), ViewSelection.One(left.id))) assertEquals(first.map { it.second }, read(same).map { it.second })
+            for (other in listOf(ViewSelection.Eye(StereoEye.Right), ViewSelection.One(right.id))) assertEquals(ofRight(7), read(other).take(7))
+            assertEquals(ofLeft(7).zip(ofRight(7)).flatMap { it.toList() }, read(ViewSelection.All).take(14))
+            val error = assertFailsWith<FFmpegException> { read(ViewSelection.One(5)) }
+            assertIs<FFmpegError.InvalidArgument>(error.error)
+        }
+    }
+
+    /** A file whose header does not say whose the views are still says it with each frame (#560). */
+    @Test
+    fun theFramesOfASpatialVideoKnowTheirEyeWhenItsHeaderDoesNot() = contract {
+        open(FixtureBytes(SpatialContractMedia.withoutEyesInTheHeader)).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            assertEquals(listOf(VideoView(0), VideoView(1)), video.video?.views)
+            val frames = source.decodedFrames(video, DecodeOptions(options = DecoderOptions(views = ViewSelection.All))).toList()
+                .map { frame -> frame.use { it.info.view } }
+            assertEquals(listOf<VideoView?>(VideoView(0, StereoEye.Left), VideoView(1, StereoEye.Right)), frames.take(2))
+        }
+    }
+
+    /** A video with one view gives the same frames whatever views are asked for (#560). */
+    @Test
+    fun anOrdinaryVideoIgnoresTheViewsThatAreAskedFor() = contract {
+        open().use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            assertEquals(emptyList(), video.video?.views)
+            suspend fun read(views: ViewSelection?): List<String> = open().use { fresh ->
+                fresh.decodedFrames(video, DecodeOptions(options = DecoderOptions(views = views))).toList()
+                    .map { frame -> frame.use { "${it.info} ${sha256Hex(it.copyPlanesToByteArray())}" } }
+            }
+            val expected = read(null)
+            assertTrue(expected.isNotEmpty() && expected.all { "view=null" in it })
+            for (views in listOf(ViewSelection.All, ViewSelection.Eye(StereoEye.Right), ViewSelection.One(1))) assertEquals(expected, read(views), "$views")
+        }
+    }
+
+    /** The checksum of a frame as FFmpeg's `framecrc` writes it: Adler-32 from 0. */
+    private fun adler32(bytes: ByteArray): Long {
+        var low = 0
+        var high = 0
+        for (byte in bytes) {
+            low = (low + (byte.toInt() and 0xFF)) % 65521
+            high = (high + low) % 65521
+        }
+        return (high.toLong() shl 16) or low.toLong()
     }
 
     /** What each frame says about its own brightness, on every backend (#512). */

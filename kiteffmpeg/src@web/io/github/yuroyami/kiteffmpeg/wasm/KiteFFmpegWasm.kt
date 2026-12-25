@@ -24,7 +24,7 @@ import kotlin.js.toLong
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 9
+internal const val C_ABI_MINOR: Int = 10
 
 internal fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_profile_name(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -332,6 +332,9 @@ internal fun ffkmp_codecpar_stereo3d(module: JsAny, a0: Int, a1: Int): Int =
 internal fun ffkmp_codecpar_video_delay(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_video_delay(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_codecpar_views(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
+    js("{ try { return module._ffkmp_codecpar_views(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_codecpar_width(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_width(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
@@ -613,6 +616,9 @@ internal fun ffkmp_frame_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3:
 
 internal fun ffkmp_frame_suits_encoder(module: JsAny, a0: Int, a1: Int): Int =
     js("{ try { return module._ffkmp_frame_suits_encoder(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_frame_view(module: JsAny, a0: Int): Int =
+    js("{ try { return module._ffkmp_frame_view(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_frame_width(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_frame_width(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")

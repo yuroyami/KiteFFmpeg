@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.9
+# abi-version 9.10
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -109,6 +109,7 @@ KC_API int ffkmp_codecpar_set_initial_padding(kc_codec_par *p, int samples);
 KC_API int ffkmp_codecpar_spherical(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_stereo3d(kc_codec_par *p, int *out);
 KC_API int ffkmp_codecpar_video_delay(const kc_codec_par *p);
+KC_API int ffkmp_codecpar_views(const kc_codec_par *p, int *out, int max);
 KC_API int ffkmp_codecpar_width(kc_codec_par *p);
 KC_API int ffkmp_component_names(int kind, char *buf, int cap);
 KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int cap);
@@ -199,6 +200,7 @@ KC_API int ffkmp_frame_set_color(kc_frame *f, int primaries, int transfer, int m
 KC_API int ffkmp_frame_set_sample_aspect_ratio(kc_frame *f, int num, int den);
 KC_API int ffkmp_frame_side_data(const kc_frame *f, int type, int index, uint8_t *dst, int dst_size);
 KC_API int ffkmp_frame_suits_encoder(const kc_frame *frame, const kc_codec_ctx *enc);
+KC_API int ffkmp_frame_view(const kc_frame *f);
 KC_API int ffkmp_frame_width(kc_frame *f);
 KC_API int ffkmp_graph_build_audio( kc_filter_graph **out_graph, kc_filter_ctx **out_src, kc_filter_ctx **out_sink, const char *description, int sample_rate, int sample_fmt, int channels, int tb_num, int tb_den, int out_sample_fmt, int out_sample_rate, int out_channels, const char *layout, int64_t out_layout_mask );
 KC_API int ffkmp_graph_build_audio_multi( kc_filter_graph **out_graph, kc_filter_ctx **out_srcs, kc_filter_ctx **out_sink, const char *description, int n, const int *sample_rates, const int *sample_fmts, const int *channels, const int *tb_nums, const int *tb_dens, int out_sample_fmt, int out_sample_rate, int out_channels, const char *layouts, int64_t out_layout_mask );

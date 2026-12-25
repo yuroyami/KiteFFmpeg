@@ -93,6 +93,8 @@ internal fun fakeCodecModule(): JsAny =
             _ffkmp_frame_field_order: () => 1,
             _ffkmp_codecpar_spherical: () => 0,
             _ffkmp_codecpar_stereo3d: () => 0,
+            _ffkmp_codecpar_views: () => 0,
+            _ffkmp_frame_view: () => -1,
             _ffkmp_codecpar_replay_gain: () => 0,
             _kc_ffmpeg_report_get: (p) => { HEAPU8.copyWithin(p, stage, stage + 2176); },
             // The C ABI the committed layouts belong to, as a module of this release reports (#265).

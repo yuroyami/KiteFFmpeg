@@ -742,7 +742,7 @@ public actual class StreamDecoder internal constructor(
                 ffkmp_codecctx_set_low_delay(codecCtx, if (lowDelay) 1 else 0)
                 // Typed options through the existing av_opt_set funnel,
                 // between context creation and open, exactly where FFmpeg wants them.
-                options.pairsFor(hardware).forEach { (key, value) ->
+                options.pairsFor(stream, hardware, decoder).forEach { (key, value) ->
                     check0(ffkmp_codecctx_set_opt(codecCtx, key.forCArgument(), value.forCArgument()), "av_opt_set ('$key')")
                 }
             }

@@ -971,6 +971,18 @@ JNIEXPORT jintArray JNICALL kj_codecpar_stereo3d(JNIEnv *env, jclass cls, jlong 
     for (int i = 0; i < 9; i++) packed[i] = out[i];
     return kj_ints_new(env, packed, 9);
 }
+JNIEXPORT jintArray JNICALL kj_codecpar_views(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_codec_par *p = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    int out[64] = { 0 };
+    jint packed[64];
+    int count = p != NULL ? ffkmp_codecpar_views(p, out, 64) : 0;
+    (void)cls;
+    if (count <= 0) return NULL;
+    if (count > 64) count = 64;
+    for (int i = 0; i < count; i++) packed[i] = out[i];
+    return kj_ints_new(env, packed, count);
+}
 JNIEXPORT jint JNICALL kj_codecpar_audio_frame_samples(JNIEnv *env, jclass cls, jlong token, jint frame_bytes)
 {
     kc_codec_par *p = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);

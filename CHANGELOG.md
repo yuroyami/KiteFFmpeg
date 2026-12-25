@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `VideoStreamInfo.views` lists the views of a spatial video (MV-HEVC) and the eye of each. `DecoderOptions.views` decodes one of
+  them or all, and `FrameInfo.view` says which one a frame shows (#560).
 - Kotlin/JS (`js`) reads, decodes, seeks, filters and resamples with the same codec modules and the same code as `wasmJs` (#574).
   Every media call threw there before.
 - `FilterGraph.feed` feeds one input of a graph from a coroutine, with a callback that may suspend, so a graph without an end can be

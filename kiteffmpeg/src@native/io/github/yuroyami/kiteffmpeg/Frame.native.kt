@@ -28,6 +28,7 @@ import ffmpeg.ffkmp_frame_encode_image
 import ffmpeg.ffkmp_frame_fill_audio
 import ffmpeg.ffkmp_frame_fill_video
 import ffmpeg.ffkmp_frame_field_order
+import ffmpeg.ffkmp_frame_view
 import ffmpeg.ffkmp_frame_format
 import ffmpeg.ffkmp_frame_free
 import ffmpeg.ffkmp_frame_get_buffer
@@ -191,6 +192,7 @@ public actual class Frame internal constructor(
             cropTop       = ffkmp_frame_crop_top(nativeFrame),
             isDamaged     = ffkmp_frame_is_damaged(nativeFrame) != 0,
             fieldOrder    = FieldOrder.ofCode(ffkmp_frame_field_order(nativeFrame)),
+            view          = videoViewOf(ffkmp_frame_view(nativeFrame)),
             channelLayout = if (streamType == MediaType.Audio) {
                 readLayoutText { buffer, size -> ffkmp_frame_ch_layout_text(nativeFrame, buffer, size) }
             } else null,

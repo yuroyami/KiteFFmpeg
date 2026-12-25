@@ -1115,6 +1115,59 @@ static void case_null_arguments_are_refused(void)
     avcodec_parameters_free(&par);
 }
 
+/* The decoder configuration of a video with two layers from x265, with the message that calls view 0 the left eye. */
+static const unsigned char kc_hvcc_two_views[] = {
+    0x01, 0x01, 0x60, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1e, 0xf0, 0x00, 0xfc,
+    0xfd, 0xf8, 0xf8, 0x00, 0x00, 0x0f, 0x04, 0xa0, 0x00, 0x01, 0x00, 0x38, 0x40, 0x01, 0x0c, 0x11,
+    0xff, 0xff, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00,
+    0x1e, 0x95, 0x98, 0x15, 0xbf, 0x1e, 0x20, 0x00, 0x18, 0x28, 0xb2, 0xe0, 0xc0, 0x40, 0x00, 0x00,
+    0x13, 0xf1, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x03, 0xd1, 0xa0, 0x10, 0x00, 0x0c, 0x14, 0x01,
+    0x0a, 0x56, 0x6e, 0x90, 0xa1, 0x00, 0x01, 0x00, 0x27, 0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00,
+    0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1e, 0xa0, 0x10, 0x20, 0x61, 0x65,
+    0x95, 0x9a, 0x49, 0x32, 0xb8, 0x04, 0x00, 0x00, 0x0f, 0xa0, 0x00, 0x00, 0x9c, 0x40, 0x50, 0x10,
+    0xa2, 0x00, 0x01, 0x00, 0x08, 0x44, 0x01, 0xc5, 0x71, 0xa1, 0x15, 0x00, 0xa0, 0x27, 0x00, 0x01,
+    0x00, 0x09, 0x4e, 0x01, 0xb0, 0x04, 0x04, 0x0d, 0x00, 0x10, 0x80,
+};
+
+/* The views that a stream holds in layers (#560). */
+static void case_the_views_of_a_layered_stream(void) {
+    int views[4] = { -1, -1, -1, -1 };
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    KC_EQ_INT(ffkmp_codecpar_views(NULL, views, 4), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_views(par, NULL, 4), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_views(par, views, 4), 0);
+    par->codec_type = AVMEDIA_TYPE_VIDEO;
+    par->codec_id = AV_CODEC_ID_HEVC;
+    KC_EQ_INT(ffkmp_codecpar_views(par, views, 4), 0);
+    par->extradata = av_mallocz(sizeof(kc_hvcc_two_views) + AV_INPUT_BUFFER_PADDING_SIZE);
+    memcpy(par->extradata, kc_hvcc_two_views, sizeof(kc_hvcc_two_views));
+    par->extradata_size = (int)sizeof(kc_hvcc_two_views);
+    KC_EQ_INT(ffkmp_codecpar_views(par, views, 4), 2);
+    KC_EQ_INT(views[0], 1 << 16);
+    KC_EQ_INT(views[1], (2 << 16) | 1);
+    KC_EQ_INT(views[2], -1);
+    views[1] = -1;
+    KC_EQ_INT(ffkmp_codecpar_views(par, views, 1), 2);
+    KC_EQ_INT(views[1], -1);
+    /* A configuration that ends in the middle has no views, and does no harm. */
+    for (int size = 0; size < (int)sizeof(kc_hvcc_two_views); size++) {
+        par->extradata_size = size;
+        KC_CHECK(ffkmp_codecpar_views(par, views, 4) >= 0);
+    }
+    avcodec_parameters_free(&par);
+
+    AVFrame *frame = av_frame_alloc();
+    KC_EQ_INT(ffkmp_frame_view(NULL), -1);
+    KC_EQ_INT(ffkmp_frame_view(frame), -1);
+    AVFrameSideData *id = av_frame_new_side_data(frame, AV_FRAME_DATA_VIEW_ID, sizeof(int));
+    const int number = 3;
+    memcpy(id->data, &number, sizeof(number));
+    KC_EQ_INT(ffkmp_frame_view(frame), 3);
+    av_stereo3d_create_side_data(frame)->view = AV_STEREO3D_VIEW_RIGHT;
+    KC_EQ_INT(ffkmp_frame_view(frame), (2 << 16) | 3);
+    av_frame_free(&frame);
+}
+
 int main(void)
 {
     kc_suite_begin("test_spherical");
@@ -1129,6 +1182,7 @@ int main(void)
     case_unknown_values_keep_their_number();
     case_short_side_data_is_none();
     case_null_arguments_are_refused();
+    case_the_views_of_a_layered_stream();
 
     if (linked_tree_carries(KC_ADDS_UP_PATCH)) {
         case_the_two_descriptions_add_up_in_any_order();

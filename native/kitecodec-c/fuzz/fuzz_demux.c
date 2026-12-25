@@ -114,6 +114,9 @@ static size_t read_picture_mapping(kc_codec_par *par) {
     if (has != 0 && has != 1) abort();
     has = ffkmp_codecpar_stereo3d(par, stereo);
     if (has != 0 && has != 1) abort();
+    int views[4] = { 0 };
+    if (ffkmp_codecpar_views(par, views, 4) < 0) abort();
+    total += (size_t)views[0] + (size_t)views[3];
     has = ffkmp_codecpar_frame_cropping(par, crop);
     if (has != 0 && has != 1) abort();
     has = ffkmp_codecpar_dovi_config(par, dovi);

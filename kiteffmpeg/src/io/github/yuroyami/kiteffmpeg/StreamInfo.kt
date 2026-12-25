@@ -304,7 +304,32 @@ public class VideoStreamInfo(
      * and its decoded frames then have an alpha plane, such as `yuva420p`. MediaCodec gives them without.
      */
     public val hasAlpha: Boolean = false,
+    /**
+     * The views that the video holds in layers, the first one first, as a spatial video from an iPhone or a headset does with
+     * one for each eye (#560). Empty for a video with one view. [io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions.views] chooses
+     * the ones to decode.
+     */
+    public val views: List<VideoView> = emptyList(),
 ) {
+    /** The constructor before [views], kept for compiled callers. */
+    @Deprecated("Use the constructor with views.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        width: Int,
+        height: Int,
+        pixelFormat: PixelFormat,
+        frameRate: Rational,
+        sampleAspectRatio: Rational,
+        color: ColorInfo = ColorInfo.Unspecified,
+        vp9: Vp9CodecInfo? = null,
+        fieldOrder: FieldOrder = FieldOrder.Unknown,
+        hdr: HdrMetadata? = null,
+        dolbyVision: DolbyVisionConfig? = null,
+        crop: VideoCrop? = null,
+        spherical: SphericalMapping? = null,
+        stereo3d: Stereo3D? = null,
+        hasAlpha: Boolean = false,
+    ) : this(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, emptyList())
+
     /** The constructor before [hasAlpha], kept for compiled callers. */
     @Deprecated("Use the constructor with hasAlpha.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -339,7 +364,8 @@ public class VideoStreamInfo(
             crop == other.crop &&
             spherical == other.spherical &&
             stereo3d == other.stereo3d &&
-            hasAlpha == other.hasAlpha
+            hasAlpha == other.hasAlpha &&
+            views == other.views
     }
 
     override fun hashCode(): Int {
@@ -357,11 +383,12 @@ public class VideoStreamInfo(
         result = 31 * result + spherical.hashCode()
         result = 31 * result + stereo3d.hashCode()
         result = 31 * result + hasAlpha.hashCode()
+        result = 31 * result + views.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d, hasAlpha=$hasAlpha)"
+        "VideoStreamInfo(width=$width, height=$height, pixelFormat=$pixelFormat, frameRate=$frameRate, sampleAspectRatio=$sampleAspectRatio, color=$color, vp9=$vp9, fieldOrder=$fieldOrder, hdr=$hdr, dolbyVision=$dolbyVision, crop=$crop, spherical=$spherical, stereo3d=$stereo3d, hasAlpha=$hasAlpha, views=$views)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -379,7 +406,27 @@ public class VideoStreamInfo(
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
         hasAlpha: Boolean = this.hasAlpha,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha)
+        views: List<VideoView> = this.views,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
+
+    /** The copy before [views], kept for compiled callers. */
+    @Deprecated("Use the copy with views.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        width: Int = this.width,
+        height: Int = this.height,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        frameRate: Rational = this.frameRate,
+        sampleAspectRatio: Rational = this.sampleAspectRatio,
+        color: ColorInfo = this.color,
+        vp9: Vp9CodecInfo? = this.vp9,
+        fieldOrder: FieldOrder = this.fieldOrder,
+        hdr: HdrMetadata? = this.hdr,
+        dolbyVision: DolbyVisionConfig? = this.dolbyVision,
+        crop: VideoCrop? = this.crop,
+        spherical: SphericalMapping? = this.spherical,
+        stereo3d: Stereo3D? = this.stereo3d,
+        hasAlpha: Boolean = this.hasAlpha,
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
 
     /** The copy before [hasAlpha], kept for compiled callers. */
     @Deprecated("Use the copy with hasAlpha.", level = DeprecationLevel.HIDDEN)
@@ -397,7 +444,7 @@ public class VideoStreamInfo(
         crop: VideoCrop? = this.crop,
         spherical: SphericalMapping? = this.spherical,
         stereo3d: Stereo3D? = this.stereo3d,
-    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha)
+    ): VideoStreamInfo = VideoStreamInfo(width, height, pixelFormat, frameRate, sampleAspectRatio, color, vp9, fieldOrder, hdr, dolbyVision, crop, spherical, stereo3d, hasAlpha, views)
 
     /**
      * The pixel shape that the container itself states, or null when it states none. It goes before the
@@ -816,7 +863,40 @@ public class FrameInfo(
      * a video frame it is never [FieldOrder.Unknown], which is the answer for audio.
      */
     public val fieldOrder: FieldOrder = FieldOrder.Unknown,
+    /**
+     * Which view of the video the picture shows, when the video holds several in layers, as a spatial video does (#560). Null
+     * for a video with one view. The frames of all views have the same time.
+     */
+    public val view: VideoView? = null,
 ) {
+    /** The constructor before [view], kept for compiled callers. */
+    @Deprecated("Use the constructor with view.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        streamIndex: Int,
+        type: MediaType,
+        pts: Long,
+        timeBase: Rational,
+        width: Int = 0,
+        height: Int = 0,
+        pixelFormat: PixelFormat = PixelFormat.None,
+        sampleCount: Int = 0,
+        sampleRate: Int = 0,
+        channelCount: Int = 0,
+        sampleFormat: SampleFormat = SampleFormat.None,
+        channelLayoutMask: Long? = null,
+        duration: Long = 0,
+        isKeyframe: Boolean = false,
+        color: ColorInfo = ColorInfo.Unspecified,
+        sampleAspectRatio: Rational = Rational(1, 1),
+        isHardware: Boolean = false,
+        hdr: HdrMetadata? = null,
+        cropLeft: Int = 0,
+        cropTop: Int = 0,
+        channelLayout: String? = null,
+        isDamaged: Boolean = false,
+        fieldOrder: FieldOrder = FieldOrder.Unknown,
+    ) : this(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder, null)
+
     /** The constructor before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the constructor with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -877,7 +957,8 @@ public class FrameInfo(
             cropTop == other.cropTop &&
             channelLayout == other.channelLayout &&
             isDamaged == other.isDamaged &&
-            fieldOrder == other.fieldOrder
+            fieldOrder == other.fieldOrder &&
+            view == other.view
     }
 
     override fun hashCode(): Int {
@@ -904,11 +985,12 @@ public class FrameInfo(
         result = 31 * result + channelLayout.hashCode()
         result = 31 * result + isDamaged.hashCode()
         result = 31 * result + fieldOrder.hashCode()
+        result = 31 * result + view.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout, isDamaged=$isDamaged, fieldOrder=$fieldOrder)"
+        "FrameInfo(streamIndex=$streamIndex, type=$type, pts=$pts, timeBase=$timeBase, width=$width, height=$height, pixelFormat=$pixelFormat, sampleCount=$sampleCount, sampleRate=$sampleRate, channelCount=$channelCount, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, duration=$duration, isKeyframe=$isKeyframe, color=$color, sampleAspectRatio=$sampleAspectRatio, isHardware=$isHardware, hdr=$hdr, cropLeft=$cropLeft, cropTop=$cropTop, channelLayout=$channelLayout, isDamaged=$isDamaged, fieldOrder=$fieldOrder, view=$view)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -935,7 +1017,36 @@ public class FrameInfo(
         channelLayout: String? = this.channelLayout,
         isDamaged: Boolean = this.isDamaged,
         fieldOrder: FieldOrder = this.fieldOrder,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder)
+        view: VideoView? = this.view,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder, view)
+
+    /** The copy before [view], kept for compiled callers. */
+    @Deprecated("Use the copy with view.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        streamIndex: Int = this.streamIndex,
+        type: MediaType = this.type,
+        pts: Long = this.pts,
+        timeBase: Rational = this.timeBase,
+        width: Int = this.width,
+        height: Int = this.height,
+        pixelFormat: PixelFormat = this.pixelFormat,
+        sampleCount: Int = this.sampleCount,
+        sampleRate: Int = this.sampleRate,
+        channelCount: Int = this.channelCount,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+        duration: Long = this.duration,
+        isKeyframe: Boolean = this.isKeyframe,
+        color: ColorInfo = this.color,
+        sampleAspectRatio: Rational = this.sampleAspectRatio,
+        isHardware: Boolean = this.isHardware,
+        hdr: HdrMetadata? = this.hdr,
+        cropLeft: Int = this.cropLeft,
+        cropTop: Int = this.cropTop,
+        channelLayout: String? = this.channelLayout,
+        isDamaged: Boolean = this.isDamaged,
+        fieldOrder: FieldOrder = this.fieldOrder,
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder, view)
 
     /** The copy before the crop offsets, kept for compiled callers. */
     @Deprecated("Use the copy with cropLeft, cropTop and isDamaged.", level = DeprecationLevel.HIDDEN)
@@ -958,7 +1069,7 @@ public class FrameInfo(
         sampleAspectRatio: Rational = this.sampleAspectRatio,
         isHardware: Boolean = this.isHardware,
         hdr: HdrMetadata? = this.hdr,
-    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder)
+    ): FrameInfo = FrameInfo(streamIndex, type, pts, timeBase, width, height, pixelFormat, sampleCount, sampleRate, channelCount, sampleFormat, channelLayoutMask, duration, isKeyframe, color, sampleAspectRatio, isHardware, hdr, cropLeft, cropTop, channelLayout, isDamaged, fieldOrder, view)
 }
 
 /** This rate, or null for the `0/1` that says that nothing knows it. */

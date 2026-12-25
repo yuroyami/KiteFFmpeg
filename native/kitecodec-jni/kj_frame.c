@@ -63,6 +63,12 @@ JNIEXPORT jint JNICALL kj_frame_field_order(JNIEnv *env, jclass cls, jlong token
     (void)cls;
     return f ? (jint)ffkmp_frame_field_order(f) : 0;
 }
+JNIEXPORT jint JNICALL kj_frame_view(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_frame *f = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return f ? (jint)ffkmp_frame_view(f) : -1;
+}
 
 JNIEXPORT jboolean JNICALL kj_frame_is_damaged(JNIEnv *env, jclass cls, jlong token)
 {

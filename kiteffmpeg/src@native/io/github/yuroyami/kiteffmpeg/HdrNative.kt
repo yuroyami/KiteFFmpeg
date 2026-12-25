@@ -7,6 +7,7 @@ import ffmpeg.ffkmp_codecpar_replay_gain
 import ffmpeg.ffkmp_codecpar_frame_cropping
 import ffmpeg.ffkmp_codecpar_spherical
 import ffmpeg.ffkmp_codecpar_stereo3d
+import ffmpeg.ffkmp_codecpar_views
 import ffmpeg.kc_codec_ctx
 import ffmpeg.kc_codec_par
 import kotlinx.cinterop.CPointer
@@ -66,6 +67,13 @@ internal fun readSphericalMapping(par: CPointer<kc_codec_par>): SphericalMapping
 internal fun readStereo3d(par: CPointer<kc_codec_par>): Stereo3D? = memScoped {
     val ints = allocArray<IntVar>(STEREO3D_INTS)
     if (ffkmp_codecpar_stereo3d(par, ints) > 0) stereo3dOf(IntArray(STEREO3D_INTS) { ints[it] }) else null
+}
+
+/** The views that [par] holds in layers, or none for a stream with one view (#560). */
+@OptIn(ExperimentalForeignApi::class)
+internal fun readViews(par: CPointer<kc_codec_par>): List<VideoView> = memScoped {
+    val ints = allocArray<IntVar>(MOST_VIEWS)
+    videoViewsOf(IntArray(ffkmp_codecpar_views(par, ints, MOST_VIEWS).coerceIn(0, MOST_VIEWS)) { ints[it] })
 }
 
 /** Gives an encoder [hdr] before it opens; each half is written only when present. */

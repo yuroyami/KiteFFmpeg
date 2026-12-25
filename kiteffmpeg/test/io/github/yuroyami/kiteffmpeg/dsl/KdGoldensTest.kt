@@ -1,13 +1,21 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
-import io.github.yuroyami.kiteffmpeg.SampleFormat
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.DecoderId
 import io.github.yuroyami.kiteffmpeg.EncoderId
+import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
+import io.github.yuroyami.kiteffmpeg.MediaType
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
+import io.github.yuroyami.kiteffmpeg.SampleFormat
+import io.github.yuroyami.kiteffmpeg.StereoEye
+import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
+import io.github.yuroyami.kiteffmpeg.VideoStreamInfo
+import io.github.yuroyami.kiteffmpeg.VideoView
+import io.github.yuroyami.kiteffmpeg.ViewSelection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -181,14 +189,45 @@ class KdGoldensTest {
     fun heldHardwareFramesAskForThatManySurfaces() {
         val twelve = DecoderOptions(heldHardwareFrames = 12)
         assertEquals(listOf("extra_hw_frames" to "12"), twelve.compile())
-        assertEquals(listOf("extra_hw_frames" to "12"), twelve.pairsFor(HardwareAccel.D3d11va))
+        assertEquals(listOf("extra_hw_frames" to "12"), twelve.pairsFor(stream(), HardwareAccel.D3d11va, null))
         assertFailsWith<IllegalArgumentException> { DecoderOptions(heldHardwareFrames = -1) }
         // Only Direct3D 11 opens with a fixed number of surfaces, so only it gets spare ones unasked.
-        assertEquals(listOf("extra_hw_frames" to "4"), (null as DecoderOptions?).pairsFor(HardwareAccel.D3d11va))
-        assertEquals(emptyList(), (null as DecoderOptions?).pairsFor(HardwareAccel.Vaapi))
-        assertEquals(emptyList(), DecoderOptions().pairsFor(null))
+        assertEquals(listOf("extra_hw_frames" to "4"), (null as DecoderOptions?).pairsFor(stream(), HardwareAccel.D3d11va, null))
+        assertEquals(emptyList(), (null as DecoderOptions?).pairsFor(stream(), HardwareAccel.Vaapi, null))
+        assertEquals(emptyList(), DecoderOptions().pairsFor(stream(), null, null))
         val byName = DecoderOptions(options = mapOf("extra_hw_frames" to "0"))
-        assertEquals(listOf("extra_hw_frames" to "0"), byName.pairsFor(HardwareAccel.D3d11va))
+        assertEquals(listOf("extra_hw_frames" to "0"), byName.pairsFor(stream(), HardwareAccel.D3d11va, null))
+    }
+
+    private fun stream(vararg views: VideoView) = StreamInfo(
+        index = 0,
+        type = MediaType.Video,
+        codec = CodecId.Hevc,
+        timeBase = Rational(1, 90_000),
+        durationMicros = null,
+        bitrateBps = null,
+        video = VideoStreamInfo(64, 64, PixelFormat.Yuv420p, Rational(30, 1), Rational(1, 1), views = views.toList()),
+    )
+
+    /** Only FFmpeg's own decoder gives more than the first view, so any other one is refused by name (#560). */
+    @Test
+    fun anotherViewNeedsTheSoftwareDecoder() {
+        val spatial = stream(VideoView(0, StereoEye.Left), VideoView(3, StereoEye.Right))
+        val both = DecoderOptions(views = ViewSelection.All)
+        val right = DecoderOptions(views = ViewSelection.Eye(StereoEye.Right))
+        val left = DecoderOptions(views = ViewSelection.One(0))
+        assertEquals(listOf("view_ids" to "-1"), both.pairsFor(spatial, null, null))
+        assertEquals(listOf("view_ids" to "3"), right.pairsFor(spatial, null, DecoderId("hevc")))
+        for (refused in listOf(both, right)) {
+            val byDevice = assertFailsWith<FFmpegException> { refused.pairsFor(spatial, HardwareAccel.Vaapi, null) }
+            assertTrue("only the first view" in byDevice.message.orEmpty(), byDevice.message)
+            val byName = assertFailsWith<FFmpegException> { refused.pairsFor(spatial, null, DecoderId("hevc_mediacodec")) }
+            assertTrue("hevc_mediacodec" in byName.message.orEmpty(), byName.message)
+        }
+        assertEquals(emptyList(), left.pairsFor(spatial, HardwareAccel.Vaapi, null))
+        assertEquals(emptyList(), both.pairsFor(stream(), HardwareAccel.Vaapi, null))
+        // A video that does not say whose its views are has no view of an eye to give.
+        assertFailsWith<FFmpegException> { right.pairsFor(stream(VideoView(0), VideoView(1)), null, null) }
     }
 
     // --- Encoder tuning -------------------------------------------------------------

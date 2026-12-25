@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_frame_cropping
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_replay_gain
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_spherical
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_stereo3d
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecpar_views
 import kotlin.js.JsAny
 import kotlin.js.JsBigInt
 import kotlin.js.toLong
@@ -213,6 +214,16 @@ internal fun readStereo3d(module: JsAny, par: Int): Stereo3D? {
     try {
         if (ffkmp_codecpar_stereo3d(module, par, ints) <= 0) return null
         return stereo3dOf(IntArray(STEREO3D_INTS) { readInt32(module, ints + it * 4) })
+    } finally {
+        wasmFree(module, ints)
+    }
+}
+
+/** The views that [par] holds in layers, or none for a stream with one view (#560). */
+internal fun readViews(module: JsAny, par: Int): List<VideoView> {
+    val ints = wasmAlloc(module, MOST_VIEWS * 4)
+    try {
+        return videoViewsOf(IntArray(ffkmp_codecpar_views(module, par, ints, MOST_VIEWS).coerceIn(0, MOST_VIEWS)) { readInt32(module, ints + it * 4) })
     } finally {
         wasmFree(module, ints)
     }

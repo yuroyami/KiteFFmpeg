@@ -1058,6 +1058,7 @@ private fun readStreamEntry(m: kotlin.js.JsAny, context: Int, i: Int, tagDecoder
                 crop = readVideoCrop(m, par),
                 spherical = readSphericalMapping(m, par),
                 stereo3d = readStereo3d(m, par),
+                views = readViews(m, par),
                 hasAlpha = ffkmp_stream_has_alpha(m, native) != 0,
             ).also { it.containerPixelShape = containerShape }
         } else {

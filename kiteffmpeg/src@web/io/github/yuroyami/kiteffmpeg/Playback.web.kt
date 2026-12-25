@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eagain
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_averror_eof
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_avseek_flag_any
@@ -624,7 +625,7 @@ internal fun openStreamDecoder(
             if (threadCount >= 1) ffkmp_codecctx_set_threads(m, ctx, 1, 0)
             // Typed options through the same av_opt_set funnel the other backends use, between
             // context creation and open, which is where FFmpeg wants them.
-            options?.compile()?.forEach { (key, value) ->
+            options.pairsFor(stream, null, decoder).forEach { (key, value) ->
                 val rc = withCString(m, key) { k -> withCString(m, value) { v -> ffkmp_codecctx_set_opt(m, ctx, k, v) } }
                 if (rc < 0) {
                     throw FFmpegException(

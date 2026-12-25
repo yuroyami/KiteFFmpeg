@@ -1,6 +1,12 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
+import io.github.yuroyami.kiteffmpeg.DecoderId
+import io.github.yuroyami.kiteffmpeg.FFmpegError
+import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
+import io.github.yuroyami.kiteffmpeg.StreamInfo
+import io.github.yuroyami.kiteffmpeg.ViewSelection
+import io.github.yuroyami.kiteffmpeg.idsOf
 
 /**
  * Settings that a decoder takes when it opens. They cannot change while it runs. [compile] gives them as the
@@ -25,10 +31,28 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
      * library, which is a few on Direct3D 11. The other device types allocate surfaces as they go.
      */
     public val heldHardwareFrames: Int = 0,
+    /**
+     * Which views of a video with several to decode, such as both eyes of a spatial video (#560). Null gives the first view.
+     * [io.github.yuroyami.kiteffmpeg.VideoStreamInfo.views] lists them, and a video with one view decodes as it always does.
+     *
+     * A hardware decoder gives the first view alone. A call that names one for another view fails with a message that says so, and
+     * a call that falls back to software, such as one with [io.github.yuroyami.kiteffmpeg.VideoDecoding.Hardware], does so.
+     */
+    public val views: ViewSelection? = null,
 ) {
     init {
         require(heldHardwareFrames >= 0) { "heldHardwareFrames is a number of frames, got $heldHardwareFrames" }
     }
+
+    @Deprecated("Use the constructor with views.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        skipLoopFilter: DecoderSkip? = null,
+        skipFrame: DecoderSkip? = null,
+        errorDetection: Set<ErrorDetection> = emptySet(),
+        threadType: DecoderThreadType? = null,
+        options: Map<String, String> = emptyMap(),
+        heldHardwareFrames: Int = 0,
+    ) : this(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames, null)
 
     @Deprecated("Use the constructor with heldHardwareFrames.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -37,9 +61,9 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
         errorDetection: Set<ErrorDetection> = emptySet(),
         threadType: DecoderThreadType? = null,
         options: Map<String, String> = emptyMap(),
-    ) : this(skipLoopFilter, skipFrame, errorDetection, threadType, options, 0)
+    ) : this(skipLoopFilter, skipFrame, errorDetection, threadType, options, 0, null)
 
-    /** The exact option pairs, in a stable order: typed knobs first, escape hatch after. */
+    /** The exact option pairs, in a stable order: typed knobs first, escape hatch after. [views] is not there, because its value needs the stream. */
     public fun compile(): List<Pair<String, String>> = buildList {
         skipLoopFilter?.let { add("skip_loop_filter" to it.ff) }
         skipFrame?.let { add("skip_frame" to it.ff) }
@@ -68,7 +92,8 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
             errorDetection == other.errorDetection &&
             threadType == other.threadType &&
             options == other.options &&
-            heldHardwareFrames == other.heldHardwareFrames
+            heldHardwareFrames == other.heldHardwareFrames &&
+            views == other.views
     }
 
     override fun hashCode(): Int {
@@ -78,11 +103,12 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
         result = 31 * result + threadType.hashCode()
         result = 31 * result + options.hashCode()
         result = 31 * result + heldHardwareFrames
+        result = 31 * result + views.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "DecoderOptions(skipLoopFilter=$skipLoopFilter, skipFrame=$skipFrame, errorDetection=$errorDetection, threadType=$threadType, options=$options, heldHardwareFrames=$heldHardwareFrames)"
+        "DecoderOptions(skipLoopFilter=$skipLoopFilter, skipFrame=$skipFrame, errorDetection=$errorDetection, threadType=$threadType, options=$options, heldHardwareFrames=$heldHardwareFrames, views=$views)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -93,7 +119,19 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
         threadType: DecoderThreadType? = this.threadType,
         options: Map<String, String> = this.options,
         heldHardwareFrames: Int = this.heldHardwareFrames,
-    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
+        views: ViewSelection? = this.views,
+    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames, views)
+
+    @Deprecated("Use the copy with views.", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        skipLoopFilter: DecoderSkip? = this.skipLoopFilter,
+        skipFrame: DecoderSkip? = this.skipFrame,
+        errorDetection: Set<ErrorDetection> = this.errorDetection,
+        threadType: DecoderThreadType? = this.threadType,
+        options: Map<String, String> = this.options,
+        heldHardwareFrames: Int = this.heldHardwareFrames,
+    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames, views)
 
     @Deprecated("Use the copy with heldHardwareFrames.", level = DeprecationLevel.HIDDEN)
     @Throws(IllegalArgumentException::class)
@@ -103,7 +141,7 @@ public class DecoderOptions @Throws(IllegalArgumentException::class) public cons
         errorDetection: Set<ErrorDetection> = this.errorDetection,
         threadType: DecoderThreadType? = this.threadType,
         options: Map<String, String> = this.options,
-    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames)
+    ): DecoderOptions = DecoderOptions(skipLoopFilter, skipFrame, errorDetection, threadType, options, heldHardwareFrames, views)
 }
 
 private const val HELD_FRAMES_OPTION = "extra_hw_frames"
@@ -114,9 +152,18 @@ private const val HELD_FRAMES_OPTION = "extra_hw_frames"
  */
 internal const val D3D11_SPARE_SURFACES: Int = 4
 
-/** The option pairs of a decoder that [hardware] is attached to, or of one in software when it is null. */
-internal fun DecoderOptions?.pairsFor(hardware: HardwareAccel?): List<Pair<String, String>> {
-    val pairs = this?.compile().orEmpty()
+/**
+ * The option pairs of the decoder of [stream]: the one named [decoder], or the usual one when that is null, with [hardware]
+ * attached to it.
+ */
+internal fun DecoderOptions?.pairsFor(stream: StreamInfo, hardware: HardwareAccel?, decoder: DecoderId?): List<Pair<String, String>> {
+    val views = this?.views?.idsOf(stream.video?.views.orEmpty())
+    if (views != null && (hardware != null || decoder != null && decoder.name != "hevc")) {
+        throw FFmpegException(
+            FFmpegError.InvalidArgument(0, "${hardware ?: decoder} decodes only the first view of this video. Decode in software for ${this.views}"),
+        )
+    }
+    val pairs = this?.compile().orEmpty() + listOfNotNull(views?.let { "view_ids" to it })
     if (hardware != HardwareAccel.D3d11va || pairs.any { it.first == HELD_FRAMES_OPTION }) return pairs
     return pairs + (HELD_FRAMES_OPTION to D3D11_SPARE_SURFACES.toString())
 }

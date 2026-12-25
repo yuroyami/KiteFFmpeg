@@ -824,7 +824,7 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
                     check0(Internals.codecCtxFromPar(context, par), "avcodec_parameters_to_context")
                     stream.packetTimeBaseOption?.let { check0(Internals.codecCtxSetOpt(context, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                     Internals.codecCtxSetThreads(context, decode.threadCount, stream.type == MediaType.Video)
-                    decode.options.pairsFor((route as? HardwareVideoRoute.Accel)?.accel).forEach { (key, value) ->
+                    decode.options.pairsFor(stream, (route as? HardwareVideoRoute.Accel)?.accel, (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder).forEach { (key, value) ->
                         check0(Internals.codecCtxSetOpt(context, key, value), "av_opt_set ('$key')")
                     }
                 }
@@ -1045,6 +1045,7 @@ internal fun readStreamEntry(format: Long, index: Int, tagDecoder: TagDecoder?):
                 crop = Internals.codecParCrop(parameters),
                 spherical = Internals.codecParSpherical(parameters),
                 stereo3d = Internals.codecParStereo3d(parameters),
+                views = Internals.codecParViews(parameters),
                 hasAlpha = Internals.streamHasAlpha(stream),
             ).also { it.containerPixelShape = containerShape } else null,
             audio = if (type == MediaType.Audio) AudioStreamInfo(

@@ -474,6 +474,17 @@ video.stereo3d?.let { stereo ->
 
 A renderer splits each picture into the eyes' views as `stereo3d.type` says, maps each view onto the sphere as the projection says, and turns the sphere by the rotation `Ry(yaw) * Rx(pitch) * Rz(roll)` with the viewer at its center. The angles are exactly the 16.16 fixed-point numbers FFmpeg holds, which a Matroska file's floating-point angles are rounded toward zero to fit. Google's first spherical box states its initial view as heading, pitch and roll in degrees, drawn on the same axes, and they read as yaw, pitch and roll with their signs as they are, a fraction rounded to the nearest step. That needs an FFmpeg tree built with the patch `0010`, without which all three read as 0. A type or a view without a name here is `Stereo3DType.Other` or `Stereo3DView.Other` with FFmpeg's number. Apple's video extension box can say which eyes a picture holds without saying how they are packed, and then the type reads `Unspecified`. Apple's boxes also carry the eye to show in 2D, the distance between the lenses, how far to shift the views against each other, and the field of view, which the other containers do not state. A file that carries both Google's boxes and Apple's, as FFmpeg writes an MP4 under `-strict unofficial`, reads as one description whichever comes first: Google's mapping and packing, joined by Apple's primary eye, baseline and disparity adjustment when the two agree on the packing, and by Apple's field of view either way. That needs an FFmpeg tree built with the patch `0009`, as [Platforms](platforms.md) says.
 
+A spatial video from an iPhone or a headset is another thing: it holds the picture of each eye in its own layer (MV-HEVC), and a decoder gives the first one unless it is told otherwise. `stream.video?.views` lists them as `VideoView`s, each with the eye that it belongs to, and is empty for a video with one view. `DecoderOptions(views = ...)` asks for `ViewSelection.All`, for one eye or for one view by its number, and with all of them the two pictures of one time come one behind the other, and `info.view` says which is which:
+
+```kotlin
+val both = DecodeOptions(options = DecoderOptions(views = ViewSelection.All))
+source.decodedFrames(stream, both).collect { frame ->
+    frame.use { println("${source.positionMicros(it)} us, for the ${it.info.view?.eye} eye") }
+}
+```
+
+Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection.
+
 ### The loudness that a file states
 
 Many music files say how loud they are. Add the gain to the sound, and every song plays equally loud:

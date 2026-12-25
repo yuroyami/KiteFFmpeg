@@ -16,6 +16,8 @@
 #include <libavutil/frame.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/intreadwrite.h>
+#include <libavutil/mem.h>
+#include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
 #include <libavutil/spherical.h>
@@ -261,6 +263,54 @@ KC_API int ffkmp_codecpar_stereo3d(AVCodecParameters *p, int *out) {
     return 1;
 }
 
+static int kc_view(int id, unsigned position) {
+    const int eye = position == AV_STEREO3D_VIEW_LEFT ? 1 : position == AV_STEREO3D_VIEW_RIGHT ? 2 : 0;
+    return (id & 0xFFFF) | (eye << 16);
+}
+
+/* Whether a video parameter set in data states more than one layer. It may answer yes for other bytes that
+ * look like one, and the decoder then says that there are none. */
+static int kc_has_layers(const uint8_t *data, size_t size) {
+    for (size_t i = 0; i + 4 <= size; i++)
+        if (data[i] == 0x40 && data[i + 1] == 0x01 && (((data[i + 2] & 3) << 4) | (data[i + 3] >> 4))) return 1;
+    return 0;
+}
+
+/* The decoder is the one reader of the layers that FFmpeg has. Opening it reads the parameter sets and decodes
+ * nothing. */
+KC_API int ffkmp_codecpar_views(const AVCodecParameters *p, int *out, int max) {
+    if (!p || !out || max < 0) return AVERROR(EINVAL);
+    if (p->codec_id != AV_CODEC_ID_HEVC || !p->extradata || p->extradata_size < 0
+        || !kc_has_layers(p->extradata, (size_t)p->extradata_size)) return 0;
+    const AVCodec *codec = avcodec_find_decoder_by_name("hevc");
+    AVCodecContext *context = codec ? avcodec_alloc_context3(codec) : NULL;
+    unsigned *ids = NULL;
+    unsigned *positions = NULL;
+    unsigned count = 0;
+    unsigned placed = 0;
+    int result = 0;
+    if (!context || avcodec_parameters_to_context(context, p) < 0) goto end;
+    context->thread_count = 1;
+    if (avcodec_open2(context, codec, NULL) < 0) goto end;
+    if (av_opt_get_array_size(context, "view_ids_available", AV_OPT_SEARCH_CHILDREN, &count) < 0 || count < 2 || count > 64) goto end;
+    ids = av_calloc(count, sizeof(*ids));
+    positions = av_calloc(count, sizeof(*positions));
+    if (!ids || !positions
+        || av_opt_get_array(context, "view_ids_available", AV_OPT_SEARCH_CHILDREN, 0, count, AV_OPT_TYPE_UINT, ids) < 0) goto end;
+    /* The layer that holds the alpha of a picture has the id of the picture. */
+    if (ids[0] == ids[1]) goto end;
+    if (av_opt_get_array_size(context, "view_pos_available", AV_OPT_SEARCH_CHILDREN, &placed) < 0 || placed != count
+        || av_opt_get_array(context, "view_pos_available", AV_OPT_SEARCH_CHILDREN, 0, count, AV_OPT_TYPE_UINT, positions) < 0)
+        for (unsigned i = 0; i < count; i++) positions[i] = AV_STEREO3D_VIEW_UNSPEC;
+    for (unsigned i = 0; i < count && i < (unsigned)max; i++) out[i] = kc_view((int)ids[i], positions[i]);
+    result = (int)count;
+end:
+    av_free(ids);
+    av_free(positions);
+    avcodec_free_context(&context);
+    return result;
+}
+
 KC_API int ffkmp_codecpar_audio_frame_samples(AVCodecParameters *p, int frame_bytes) {
     if (!p || p->codec_type != AVMEDIA_TYPE_AUDIO) return 0;
     return av_get_audio_frame_duration2(p, frame_bytes);
@@ -290,6 +340,14 @@ KC_API int ffkmp_frame_is_damaged(const AVFrame *f) {
 }
 KC_API int ffkmp_frame_alpha_mode(AVFrame *f) { return f ? kc_frame_alpha_mode(f) : 0; }
 KC_API AVDictionary *ffkmp_frame_metadata(AVFrame *f) { return f ? f->metadata : NULL; }
+KC_API int ffkmp_frame_view(const AVFrame *f) {
+    const AVFrameSideData *id = f ? av_frame_get_side_data(f, AV_FRAME_DATA_VIEW_ID) : NULL;
+    if (!id || id->size < sizeof(int)) return -1;
+    const AVFrameSideData *eye = av_frame_get_side_data(f, AV_FRAME_DATA_STEREO3D);
+    int number = 0;
+    memcpy(&number, id->data, sizeof(number));
+    return kc_view(number, eye && eye->size >= sizeof(AVStereo3D) ? ((const AVStereo3D *)eye->data)->view : AV_STEREO3D_VIEW_UNSPEC);
+}
 KC_API int ffkmp_frame_field_order(const AVFrame *f) {
     if (!f || f->width <= 0) return 0;
     if (!(f->flags & AV_FRAME_FLAG_INTERLACED)) return 1;

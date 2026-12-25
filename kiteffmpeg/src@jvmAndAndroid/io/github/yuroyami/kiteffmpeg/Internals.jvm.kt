@@ -232,6 +232,7 @@ internal object Internals {
     private external fun nativeCodecParCropping(token: Long): IntArray?
     private external fun nativeCodecParSpherical(token: Long): IntArray?
     private external fun nativeCodecParStereo3d(token: Long): IntArray?
+    private external fun nativeCodecParViews(token: Long): IntArray?
     private external fun nativeCodecParAudioFrameSamples(token: Long, frameBytes: Int): Int
     private external fun nativeCodecParFromContext(parameters: Long, context: Long): Int
     private external fun nativeCodecParCopy(destination: Long, source: Long): Int
@@ -323,6 +324,7 @@ internal object Internals {
     private external fun nativeFrameFormat(token: Long): Int
     private external fun nativeFrameIsKeyframe(token: Long): Boolean
     private external fun nativeFrameFieldOrder(token: Long): Int
+    private external fun nativeFrameView(token: Long): Int
     private external fun nativeFrameIsDamaged(token: Long): Boolean
     private external fun nativeFrameCopyPlanes(token: Long): ByteArray
     private external fun nativeFramePlanesSize(token: Long): Int
@@ -726,6 +728,7 @@ internal object Internals {
     internal fun codecParCrop(token: Long): VideoCrop? = checked { nativeCodecParCropping(token) }?.let(::videoCropOf)
     internal fun codecParSpherical(token: Long): SphericalMapping? = checked { nativeCodecParSpherical(token) }?.let(::sphericalMappingOf)
     internal fun codecParStereo3d(token: Long): Stereo3D? = checked { nativeCodecParStereo3d(token) }?.let(::stereo3dOf)
+    internal fun codecParViews(token: Long): List<VideoView> = checked { nativeCodecParViews(token) }?.let(::videoViewsOf).orEmpty()
     internal fun codecParAudioFrameSamples(token: Long, frameBytes: Int) = checked { nativeCodecParAudioFrameSamples(token, frameBytes) }
     internal fun codecParFromContext(parameters: Long, context: Long) = checked { nativeCodecParFromContext(parameters, context) }
     internal fun codecParCopy(destination: Long, source: Long) = checked { nativeCodecParCopy(destination, source) }
@@ -835,6 +838,7 @@ internal object Internals {
     internal fun frameFormat(token: Long) = checked { nativeFrameFormat(token) }
     internal fun frameIsKeyframe(token: Long) = checked { nativeFrameIsKeyframe(token) }
     internal fun frameFieldOrder(token: Long) = checked { nativeFrameFieldOrder(token) }
+    internal fun frameView(token: Long): VideoView? = videoViewOf(checked { nativeFrameView(token) })
     internal fun frameIsDamaged(token: Long) = checked { nativeFrameIsDamaged(token) }
     internal fun frameCopyPlanes(token: Long) = checked { nativeFrameCopyPlanes(token) }
     internal fun framePlanesSize(token: Long) = checked { nativeFramePlanesSize(token) }
