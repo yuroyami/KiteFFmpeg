@@ -244,6 +244,6 @@ class EncryptedMp4ContractTest {
     }
 
     private companion object {
-        val PICTURES = setOf("libvpx-vp9", "libsvtav1", "mpeg2video", "mjpeg", "prores", "dnxhd", "ffv1")
+        val PICTURES = setOf("libvpx-vp9", "libsvtav1", "libaom-av1", "mpeg2video", "mjpeg", "prores", "dnxhd", "ffv1")
     }
 }
