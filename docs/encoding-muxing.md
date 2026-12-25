@@ -531,7 +531,7 @@ class UploadSink(private val upload: OutputStream) : MediaByteSink {
 }
 
 fun openUpload(upload: OutputStream): MediaSink =
-    MediaSink.open(UploadSink(upload), "mp4", mapOf("movflags" to "frag_keyframe+empty_moov"))
+    MediaSink.open(UploadSink(upload), "mp4", MuxOptions(Mp4Layout.Fragmented))
 ```
 
 The rules:
@@ -541,6 +541,50 @@ The rules:
 - A container that has to seek back, such as MP4 without fragments, refuses a sink whose `seekable` is false with `FFmpegError.InvalidArgument` when the header is written. Pass `"movflags" to "frag_keyframe+empty_moov"` to write fragmented MP4, or make the sink seekable.
 - `MediaSink.discard()` closes the sink without a flush.
 - `MediaSink.open` owns the sink from the call on: after the last byte the `MediaSink` calls `flush()` once, then `close()` once. When the open itself fails, for example for an unknown format, it calls `close()` once and throws. Let a second `close()` do nothing, so a `catch` of your own can close the sink too.
+
+## A recording that survives a crash
+
+An MP4 gets its index when the sink closes, so a recording whose process dies before that is lost: no player opens it.
+`Mp4Layout.CrashSafe` writes the index in pieces while you record, one for each group of pictures:
+
+```kotlin
+val sink = MediaSink.open("recording.mp4", MuxOptions(mp4Layout = Mp4Layout.CrashSafe))
+```
+
+When the process dies, everything up to the last whole group still plays. When the sink closes as usual, the file is an
+ordinary MP4 without pieces. A group ends at a keyframe, so a shorter distance between keyframes loses less.
+If the device loses its power, what the system had not yet put on the storage is gone too.
+
+[Repair a recording that was cut off](recipes.md#repair-a-recording-that-was-cut-off) makes an ordinary MP4 of what is left.
+
+Two other choices survive a crash as well:
+
+- `Mp4Layout.Fragmented`, for an output that cannot go back. `CrashSafe` refuses a `MediaByteSink` that is not
+  `seekable`. The file keeps its pieces after the close.
+- Matroska (`recording.mkv`), which needs no option.
+
+`Mp4Layout.IndexFirst` is for the web and saves nothing here: it moves the index once the file is complete.
+
+## An encrypted MP4
+
+`MuxOptions.encryption` encrypts an MP4 or a MOV with a key of 16 bytes and an id of 16 bytes, which the file names:
+
+```kotlin
+val key = EncryptionKey(key = secretBytes, id = keyIdBytes)
+Transcoder.transcode(
+    MediaInput.path("private.mov"),
+    MediaOutput.path("private.mp4", MuxOptions(encryption = key)),
+    TranscodeOptions(videoCopy = true, audioCopy = true),
+)
+```
+
+- The scheme is `cenc`, AES in counter mode, which is the only one that FFmpeg writes. Apple devices play only `cbcs`.
+- Every packet of picture and sound is encrypted. The index, the times and the tags stay readable.
+- `Mp4Layout.CrashSafe` with a key is refused, because the finished file would not hold what decrypts it. Take
+  `Mp4Layout.Fragmented`.
+- Any other container fails with `FFmpegError.OptionNotFound`.
+
+[Open an encrypted file](decoding.md#an-encrypted-mp4) shows the way back.
 
 ## Container metadata
 

@@ -480,17 +480,29 @@ Transcoder.transcode(
 
 ## Make an MP4 that plays while it downloads
 
-An MP4 has its index at the end, so a browser waits for the whole file. `faststart` moves the index to the front once the file is complete:
+An MP4 has its index at the end, so a browser waits for the whole file. `Mp4Layout.IndexFirst` moves the index to the front once the file is complete:
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.Remuxer
 
-Remuxer.remux("camera.mov", "web.mp4", outputOptions = mapOf("movflags" to "+faststart"))
+Remuxer.remux(MediaInput.path("camera.mov"), MediaOutput.path("web.mp4", MuxOptions(Mp4Layout.IndexFirst)))
 ```
 
-`Transcoder.transcode` takes the same `outputOptions`. The move reads the finished file again, so it needs an output path. For a `MediaByteSink`, write a fragmented MP4 with `"movflags" to "frag_keyframe+empty_moov"` instead.
+`Transcoder.transcode` takes the same `MediaOutput`. The move reads the finished file again, so it needs an output path. For a `MediaByteSink`, take `Mp4Layout.Fragmented` instead.
 
 To write to a temporary name and rename the file when it is ready, name the container: `Remuxer.remux(input, "web.mp4.part", format = "mp4")`.
+
+## Repair a recording that was cut off
+
+A recorder that wrote with `Mp4Layout.CrashSafe` or `Mp4Layout.Fragmented`, or into a Matroska file, leaves a file that plays
+when its process dies. One copy gives it an ordinary index, without encoding anything again:
+
+```kotlin
+Remuxer.remux("recording.mov", "repaired.mp4")
+```
+
+An MP4 that was written without either layout has no index at that point, and nothing here can repair it. See
+[A recording that survives a crash](encoding-muxing.md#a-recording-that-survives-a-crash).
 
 ## Work in memory
 

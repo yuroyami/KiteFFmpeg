@@ -127,6 +127,23 @@ Remuxer.remux(MediaInput.path("input.mp4", options), MediaOutput.path("copy.mkv"
 - `formatWhitelist` holds the only demuxers that may read the input. For files from strangers, name the formats that you
   expect: `formatWhitelist = setOf("mov", "matroska")`. An input in another format does not open.
 
+### An encrypted MP4
+
+`decryptionKeys` opens an MP4, a MOV or an HLS stream of MP4 segments under Common Encryption, with keys that your app has:
+
+```kotlin
+val one = DemuxOptions(decryptionKeys = listOf(EncryptionKey(key = secretBytes)))
+val film = MediaSource.open("private.mp4", one)
+
+// A file can name a key of its own for each track.
+val several = DemuxOptions(
+    decryptionKeys = listOf(EncryptionKey(pictureKey, id = pictureKeyId), EncryptionKey(soundKey, id = soundKeyId)),
+)
+```
+
+The schemes `cenc`, `cens`, `cbc1` and `cbcs` decrypt. A wrong key gives damaged pictures and no error, because nothing in
+the file says that a key is wrong. The key shows in no message and no `toString`. There is no way here to ask a licence server.
+
 ### The time of a camera
 
 `Packet.ptsMicros` of a live stream counts from the moment you joined. An RTSP camera also states the time of its own

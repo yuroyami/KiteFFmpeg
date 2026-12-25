@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
+import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
@@ -879,7 +880,7 @@ internal inline fun openWebSource(
         releaseIo()
         throw FFmpegException(webAvError(m, rc, "avformat_open_input"), cause)
     }
-    val leftover = drainUnusedKeys(m, unusedSlot)
+    val leftover = unusedOptions(options, drainUnusedKeys(m, unusedSlot))
     wasmFree(m, unusedSlot)
     val ctx = readInt32(m, slot)
     input.clearFailures()

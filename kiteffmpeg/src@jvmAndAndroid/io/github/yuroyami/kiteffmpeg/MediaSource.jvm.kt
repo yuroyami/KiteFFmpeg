@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
+import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineDispatcher
@@ -855,7 +856,7 @@ private fun openMediaSource(
         interruptToken,
     )
     try {
-        return assembleMediaSource(context, unusedKeys, inputPath = path)
+        return assembleMediaSource(context, options, unusedKeys, inputPath = path)
     } catch (error: Throwable) {
         Internals.fmtCloseInput(context)
         throw error
@@ -864,11 +865,12 @@ private fun openMediaSource(
 
 /**
  * The [MediaSource] over the open [context], after FFmpeg found its stream info. The caller closes
- * [context] when this throws. [unusedKeys] holds in slot 0 the option keys that the open did not
+ * [context] when this throws. [unusedKeys] holds in slot 0 the keys of [options] that the open did not
  * use, as one unit-separated string.
  */
 private fun assembleMediaSource(
     context: Long,
+    options: Map<String, String>,
     unusedKeys: Array<String?>,
     jniIo: JniByteIo? = null,
     inputPath: String? = null,
@@ -885,7 +887,7 @@ private fun assembleMediaSource(
         chapters = readChapters(context),
         matroska = MatroskaReader.read(Internals.fmtInputName(context)) { Internals.fmtExportedBytes(context, it) },
         openPrograms = readPrograms(context, streams),
-        unusedOpenOptions = unusedKeys[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList(),
+        unusedOpenOptions = unusedOptions(options, unusedKeys[0]?.takeIf { it.isNotEmpty() }?.split('\u001f') ?: emptyList()),
         jniIo = jniIo,
         inputPath = inputPath,
     )
@@ -929,7 +931,7 @@ private fun openMediaSourceIo(
         throw error
     }
     try {
-        return assembleMediaSource(context, unusedKeys, jniIo = adapter)
+        return assembleMediaSource(context, options, unusedKeys, jniIo = adapter)
     } catch (error: Throwable) {
         if (error is FFmpegException) adapter.explain(error)
         closeOnto(error) { Internals.fmtCloseInputIo(context) }

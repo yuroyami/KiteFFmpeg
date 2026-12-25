@@ -130,3 +130,10 @@ val decoded = emptyList<Frame>()
 fun promptForFile() {}
 fun fallBackToSoftwareEncoder() {}
 fun reportCorruptInput() {}
+
+val secretBytes = ByteArray(16)
+val keyIdBytes = ByteArray(16)
+val pictureKey = ByteArray(16)
+val pictureKeyId = ByteArray(16)
+val soundKey = ByteArray(16)
+val soundKeyId = ByteArray(16)

@@ -747,12 +747,15 @@ public expect class AudioEncoder : AutoCloseable {
 /**
  * Refuses a byte sink for a muxer that opens its output by an address, which a byte sink does not have:
  * [muxer] itself when it [opensItsFiles], and [options] that move data inside a finished file, because
- * the muxer opens that file again to read it back (#234, #436).
+ * the muxer opens that file again to read it back (#234, #436). A crash-safe MP4 goes back when it is closed, so
+ * it needs a sink that is [seekable].
  */
-internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, options: Map<String, String>) {
+internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, seekable: Boolean, options: Map<String, String>) {
     val reason = when {
         opensItsFiles -> "the $muxer muxer opens its files itself by name, and a byte sink has none, so nothing would reach it. " +
             "Write to a path."
+        !seekable && HYBRID in movflags(options) ->
+            "$HYBRID writes the index into the finished file, and this byte sink cannot seek. Take frag_keyframe+empty_moov instead."
         else -> {
             val asked = secondPassOption(options) ?: return
             "$asked needs the muxer to read its output back in a second pass, which a byte sink cannot do, so the " +
@@ -772,13 +775,17 @@ internal fun withoutSecondPass(options: Map<String, String>): Map<String, String
 
 /** The option of [options] that moves data inside the finished file, as a refusal names it, or null. */
 private fun secondPassOption(options: Map<String, String>): String? {
-    val asked = MOVFLAG.findAll(options["movflags"].orEmpty())
-        .firstOrNull { it.groupValues[1] != "-" && it.groupValues[2] in SECOND_PASS_MOVFLAGS }
-    if (asked != null) return "movflags=${asked.groupValues[2]}"
+    val asked = movflags(options).firstOrNull { it in SECOND_PASS_MOVFLAGS }
+    if (asked != null) return "movflags=$asked"
     val cues = options[CUES_TO_FRONT] ?: return null
     return CUES_TO_FRONT.takeUnless { cues.lowercase() in FFMPEG_FALSE }
 }
 
+/** The flags that [options] ask an MP4 for. */
+private fun movflags(options: Map<String, String>): List<String> =
+    MOVFLAG.findAll(options["movflags"].orEmpty()).filter { it.groupValues[1] != "-" }.map { it.groupValues[2] }.toList()
+
+private const val HYBRID = "hybrid_fragmented"
 private val MOVFLAG = Regex("([+-]?)([A-Za-z0-9_]+)")
 private val SECOND_PASS_MOVFLAGS = setOf("faststart", "global_sidx")
 private const val CUES_TO_FRONT = "cues_to_front"

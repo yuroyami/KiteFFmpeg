@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `MediaSource.startTimecode` reads the one of a recording, and `MediaSink.setStartTimecode` writes one. A cut states
   the one of its own first picture, for each camera of a file, and a transcode to another frame rate counts at the
   new rate. A `timecode` in the metadata of a remux or a transcode wins, and an empty one removes it (#567).
+- `MuxOptions` holds typed options for an output. `Mp4Layout.CrashSafe` keeps an MP4 playable up to its last whole group
+  of pictures when the process dies, and `IndexFirst` and `Fragmented` name the two other layouts (#570).
+- `MuxOptions.encryption` writes an MP4 or a MOV under Common Encryption with an `EncryptionKey` (#539), and
+  `DemuxOptions.decryptionKeys` opens one, or an HLS stream of such segments (#537).
 - `AudioStreamInfo.bitsPerSample` says how many bits a sample of the file holds, and `StreamInfo.codecProfileName` names
   the profile, such as `Main 10` (#579).
 - `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the

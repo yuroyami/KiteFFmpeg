@@ -139,6 +139,7 @@ import ffmpeg.kc_stream
 import io.github.yuroyami.kiteffmpeg.dsl.byteSourceOpenOptions
 import io.github.yuroyami.kiteffmpeg.dsl.pairsFor
 import io.github.yuroyami.kiteffmpeg.dsl.refuseSeekBreakingOptions
+import io.github.yuroyami.kiteffmpeg.dsl.unusedOptions
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.cinterop.allocArray
@@ -1134,7 +1135,7 @@ internal fun openMediaSource(
         ?: run { arena.clear(); throw FFmpegException(FFmpegError.Internal("open_input returned NULL")) }
     arena.clear()  // ctxVar was just used to read out the ctx; the ctx pointer is now standalone.
 
-    return assembleMediaSource(ctx, unusedKeys, ioCleanup = null, ioState = null, inputPath = path)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = null, ioState = null, inputPath = path)
 }
 
 /** Everything between a successfully opened ctx and a constructed MediaSource, shared by the
@@ -1507,7 +1508,7 @@ internal fun openMediaSourceIo(
         }
         throw failure
     }
-    return assembleMediaSource(ctx, unusedKeys, ioCleanup = cleanup, ioState = state)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = cleanup, ioState = state)
 }
 
 /** The chapter table, bounds already in microseconds from the C side. */
