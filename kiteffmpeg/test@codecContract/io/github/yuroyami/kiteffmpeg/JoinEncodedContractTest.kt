@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Clips of different kinds in one output (#598). */
@@ -184,6 +185,15 @@ class JoinEncodedContractTest {
         assertTrue(seen[15].at(0.5, 0.5)[0] in 200..240, "HDR white in SDR: ${seen[15].at(0.5, 0.5)}")
         val other = join(listOf(hdr, sdr).map(::RemuxInput), JoinOptions(both.spec))
         assertTrue(MediaSource.open(other).use { assertNotNull(it.primaryVideo?.video).color.isHdr })
+        // The data of a mastering display would switch a screen to HDR.
+        val sdrLook = JoinOptions(VideoEncoderSpec(CodecId.Mpeg4, color = ColorInfo(ColorMatrix.Bt709, ColorPrimaries.Bt709, ColorTransfer.Bt709)))
+        val light = HdrMetadata(contentLight = ContentLightLevel(1000, 400))
+        val mastered = path("mkv")
+        runBlocking {
+            Transcoder.transcode(MediaInput.path(hdr), MediaOutput.path(mastered), TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4, hdr = light)))
+        }
+        assertNotNull(MediaSource.open(mastered).use { it.primaryVideo?.video?.hdr })
+        assertNull(MediaSource.open(join(listOf(mastered, sdr).map(::RemuxInput), sdrLook)).use { it.primaryVideo?.video?.hdr })
         val dimmed = pictures(other)[15].at(0.5, 0.5)[0]
         assertTrue(dimmed in 115..165, "SDR white in PQ: $dimmed")
     }
@@ -240,6 +250,24 @@ class JoinEncodedContractTest {
             val peaks = heard.map { channel -> (channel.maxOf { abs(it) } * 10).roundToInt() }
             assertEquals((1..count).toList(), peaks, layout)
         }
+    }
+
+    /** 854 by 480 is a hair wider than 16:9, and once got two black rows at the bottom. */
+    @Test
+    fun aShapeThatIsNearlyThatOfTheOutputGetsNoBars() {
+        val clip = made("mp4", *picture("white", "854x480", 25, 0.2), "-pix_fmt", "yuv420p", "-c:v", "mpeg4", "-q:v", "2")
+        val seen = pictures(join(listOf(RemuxInput(clip)), JoinOptions(VideoEncoderSpec(CodecId.Mpeg4, width = 1280, height = 720)))).first()
+        for (y in listOf(0.0, 1.0)) assertTrue(seen.at(0.5, y)[0] > 200, "at $y: ${seen.at(0.5, y)}")
+        assertFailsWith<IllegalArgumentException> { join(listOf(RemuxInput(clip)), JoinOptions(VideoEncoderSpec(CodecId.Mpeg4, sampleAspectRatio = Rational(4, 3)))) }
+    }
+
+    /** A slide of five seconds has a fifth of a picture a second, and the film behind it stood still at that. */
+    @Test
+    fun aFilmBehindASlideStillMoves() {
+        val slide = made("mp4", "-f", "lavfi", "-i", "color=red:s=64x64:r=0.2:d=5", "-pix_fmt", "yuv420p", "-c:v", "mpeg4")
+        val film = made("mp4", *picture("blue", "64x64", 25, 2.0), "-pix_fmt", "yuv420p", "-c:v", "mpeg4")
+        val output = join(listOf(RemuxInput(slide), RemuxInput(film)), JoinOptions(VideoEncoderSpec(CodecId.Mpeg4), null))
+        assertEquals(70, pictures(output).size)
     }
 
     /** One picture and long sound: the clip goes on with it, and a cancel stops that too. */

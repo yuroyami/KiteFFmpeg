@@ -39,6 +39,17 @@ abstract class ResamplerContract : BackendContract() {
         return Frame.ofAudio(bytes, BLOCK, IN_RATE, 2, SampleFormat.FltP, ptsMicros)
     }
 
+    /** `3C` is what FFmpeg writes for three channels without names. */
+    @Test
+    fun channelsWithoutNamesAreConverted() = contract {
+        val input = AudioSpec(IN_RATE, 3, SampleFormat.S16, channelLayout = "3C")
+        Resampler(input, AudioSpec(IN_RATE, 3, SampleFormat.Flt)).use { resampler ->
+            Frame.ofAudio(ByteArray(BLOCK * 3 * 2), BLOCK, IN_RATE, 3, SampleFormat.S16, 0L).use { frame ->
+                assertNotNull(resampler.convert(frame)).use { assertEquals(BLOCK, it.info.sampleCount) }
+            }
+        }
+    }
+
     /** The left channel of an interleaved s16 frame, as doubles. */
     private fun leftChannel(frame: Frame): DoubleArray {
         val bytes = frame.copyPlanesToByteArray()

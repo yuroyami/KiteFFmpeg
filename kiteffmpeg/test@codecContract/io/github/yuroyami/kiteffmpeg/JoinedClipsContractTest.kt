@@ -84,6 +84,16 @@ class JoinedClipsContractTest {
         }
     }
 
+    /** The probe of one container decodes MP2 as s16 and that of the other as float, and the packets are the same. */
+    @Test
+    fun oneSoundInTwoContainersIsJoined() {
+        val first = generated("ts", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-c:a", "mp2")
+        val second = generated("mkv", "-i", first, "-c", "copy")
+        val joined = path("mkv")
+        join(listOf(RemuxInput(first), RemuxInput(second)), joined)
+        assertTrue(MediaSource.open(joined).use { it.durationMicros!! } > 1_900_000L)
+    }
+
     /** TrueHD has 1200 packets a second, so a wait that counts packets ended before the first picture came. */
     @Test
     fun manySmallSoundPacketsWaitForThePictureToo() {

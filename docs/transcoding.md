@@ -222,7 +222,7 @@ Transcoder.join(
 ) { progress -> println(progress.fraction) }
 ```
 
-- The size, the frame rate, the colours, the sample rate and the channels come from the specs, or else from the first clip that has them. Clips are turned upright, and the pixels of the output are square.
+- The size, the frame rate, the colours, the sample rate and the channels come from the specs, or else from the first clip that has them. A first clip of slides sets at least 10 frames per second, so that the film behind it still moves; name the `frameRate` of that film for more. Clips are turned upright, and the pixels of the output are square. An HDR clip in an SDR output keeps the brightness of the SDR clips beside it, so its white is their white, and what is brighter than that is cut off.
 - `ClipFit.Bars` puts black bars around a clip of another shape. `ClipFit.Crop` fills the output and cuts off the rest.
 - A clip without a picture shows black, and one without sound is silent.
 - `crossFadeMicros` fades each clip into the next. Both play during the fade, so the output is shorter by it at each joint. A clip that is shorter than the fade is refused.

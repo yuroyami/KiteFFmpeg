@@ -59,12 +59,12 @@ their address, as in `load("/codec/kite.mjs")`. In a worker, a relative address 
 worker's own script. A download that fails throws `FFmpegException` with `FFmpegError.Io`, and the
 next call tries again. A call before the module loads throws `KiteFFmpegWeb.NotLoaded`.
 
-webpack leaves the import of `load()` alone. Vite and Rollup can rewrite it. Under one of them,
-instantiate the module from a plain `<script type="module">` and pass it to
-`KiteFFmpegWeb.attach()` instead.
+webpack leaves the import of `load()` alone. Vite and Rollup can rewrite it. Under one of them, or
+in Kotlin/JS behind webpack on a page whose content security policy has no `'unsafe-eval'`, instantiate the module from
+a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
 
-The web build reads, decodes and seeks. It cannot write a file, so a transcode, a remux and a
-filter graph throw `FFmpegError.Unsupported` there. [Decoding frames](decoding.md) explains how a
+The web build reads, decodes, seeks, filters and resamples. It cannot write a file, so a transcode
+and a remux throw `FFmpegError.Unsupported` there. [Decoding frames](decoding.md) explains how a
 page feeds the module its bytes, and [Asynchronous byte sources](async-byte-io.md) covers a source
 that answers later, such as a Fetch response.
 

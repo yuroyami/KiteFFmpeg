@@ -55,6 +55,8 @@ internal class JoinedStreams(val clips: List<List<StreamInfo>>, val leftOut: Lis
     }
 }
 
+private val LOSSY_SOUND = listOf("mp1", "mp2", "mp3", "aac", "ac3", "eac3", "opus", "vorbis").map(::CodecId).toSet()
+
 /** What keeps the packets of [next] from following the ones of [first] in one stream, each as `name: first and next`. */
 internal fun differencesOf(first: StreamInfo, next: StreamInfo): List<String> = buildList {
     val kind = first.type.name.lowercase()
@@ -78,7 +80,8 @@ internal fun differencesOf(first: StreamInfo, next: StreamInfo): List<String> = 
         compare("sample rate", sound.sampleRate, nextSound.sampleRate)
         compare("channels", sound.channels, nextSound.channels)
         compare("channel layout", sound.channelLayoutMask, nextSound.channelLayoutMask)
-        compare("sample format", sound.sampleFormat.name, nextSound.sampleFormat.name)
+        // In a lossy codec it is what a decoder writes, and says nothing about the packets.
+        if (first.codec !in LOSSY_SOUND) compare("sample format", sound.sampleFormat.name, nextSound.sampleFormat.name)
     }
     // Only when nothing above says it better: the headers hold the same facts and more.
     if (isEmpty() && !haveSameHeaders(first, next) && !differInPackaging(first, next)) {

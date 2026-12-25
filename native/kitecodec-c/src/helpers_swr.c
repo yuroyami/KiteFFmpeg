@@ -50,6 +50,9 @@ KC_API int ffkmp_swr_create(kc_swr **out,
     if (!s) return AVERROR(ENOMEM);
     int rc = kc_layout_from_text(&s->in_layout, in_channels, in_layout, in_layout ? strlen(in_layout) : 0);
     if (rc >= 0) rc = kc_layout_from_text(&s->out_layout, out_channels, out_layout, out_layout ? strlen(out_layout) : 0);
+    /* `3C` is three channels without names. swr gives them FFmpeg's usual names, and wants the frames to have the same. */
+    if (rc >= 0 && s->in_layout.order == AV_CHANNEL_ORDER_UNSPEC) av_channel_layout_default(&s->in_layout, in_channels);
+    if (rc >= 0 && s->out_layout.order == AV_CHANNEL_ORDER_UNSPEC) av_channel_layout_default(&s->out_layout, out_channels);
     if (rc >= 0) {
         rc = swr_alloc_set_opts2(&s->ctx, &s->out_layout, (enum AVSampleFormat)out_format, out_rate,
                                  &s->in_layout, (enum AVSampleFormat)in_format, in_rate, 0, NULL);

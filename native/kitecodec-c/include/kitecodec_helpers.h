@@ -172,7 +172,8 @@ KC_API int      ffkmp_frame_get_buffer(kc_frame *f, int align);
 
 /* Ownership. Uninitialises the frame's existing channel layout before writing the default
  * for `ch`, so calling it repeatedly does not leak a layout allocation. The frame keeps
- * ownership of the result.
+ * ownership of the result. Three and four channels get no names, because they have several common
+ * layouts.
  */
 KC_API void     ffkmp_frame_set_ch_layout_default(kc_frame *f, int ch);
 KC_API void     ffkmp_frame_use_best_effort_ts(kc_frame *f);

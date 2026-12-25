@@ -56,7 +56,8 @@ public object KiteFFmpegWeb {
      *
      * Use it when Vite or Rollup bundles the application. Such a bundler can rewrite `import(url)` at
      * BUILD time, and then [load] fails with "Cannot find module" even though the file is served
-     * correctly. webpack leaves the import of [load] alone. Loading the module from a plain
+     * correctly. webpack leaves the import of [load] alone, except in Kotlin/JS on a page
+     * whose content security policy has no `'unsafe-eval'`. Loading the module from a plain
      * `<script type="module">` on the page and handing it here works under every bundler:
      *
      * ```html

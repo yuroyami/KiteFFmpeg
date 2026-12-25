@@ -93,6 +93,9 @@ private val OTHER_SHAPE = setOf("amerge", "join", "channelmap", "channelsplit", 
 private val RATE_KEYS = setOf("osr", "out_sample_rate", "sample_rate", "sample_rates", "r")
 private val LAYOUT_KEYS = setOf("ochl", "out_chlayout", "channel_layouts", "cl")
 
+/** What a text of plain numbers such as `25` or `1/2.5` comes to, or null for another one. */
+private fun quotientOf(text: String): Double? = text.split('/').map { it.trim().toDoubleOrNull() ?: return null }.reduce { over, under -> over / under }
+
 /** Follows [graph] from its output back through the first input of each chain, which is the one that gives a rate. */
 internal fun rateChangeOf(graph: String): RateChange {
     val chains = chainsOf(graph)
@@ -125,7 +128,7 @@ internal fun rateChangeOf(graph: String): RateChange {
         // `fps` takes a formula too, as in `fps=source_fps*2`, and there `ntsc-film` is a difference. A plain number has to be a rate.
         rate = stated?.let {
             when {
-                it.split('/').all { part -> part.trim().toDoubleOrNull() != null } -> rateOf(filter.name, it)
+                quotientOf(it)?.let { rate -> rate <= 0 || rate.isInfinite() || rate.isNaN() } == true -> refuse(filter.name, "\"$it\" is no frame rate")
                 filter.name == "fps" -> if (it == "ntsc_film") rateOrNull("ntsc-film") else if (it == "ntsc-film") null else rateOrNull(it)
                 else -> rateOrNull(it)
             }

@@ -88,8 +88,7 @@ public class AudioSpec(
  * except that an input frame whose timestamp jumps more than 100 ms past where the samples before
  * it end moves the output by the same jump, so a gap in the input stays a gap in the output.
  *
- * Not thread safe: use one resampler from one thread at a time. Available on every target but js,
- * where the constructor throws [FFmpegError.Unsupported].
+ * Not thread safe: use one resampler from one thread at a time.
  *
  * @throws FFmpegException when a rate or channel count is not positive, or a sample format or a layout is
  *   not one FFmpeg knows, and with [FFmpegError.Unsupported] for a conversion from ambisonics to speakers,

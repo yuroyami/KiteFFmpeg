@@ -27,7 +27,8 @@ public class JoinOptions(
     public val fit: ClipFit = ClipFit.Bars,
     /**
      * How long each clip fades into the next one, in microseconds. Both play during the fade, so the output is shorter by it at
-     * each joint. It is rounded to whole pictures. 0 cuts from one clip to the next.
+     * each joint. It is rounded to whole pictures. 0 cuts from one clip to the next. All pictures of a fade are in memory at once,
+     * which is about 80 MB for a second of 1080p at 25 pictures a second and four times that for 4K.
      */
     public val crossFadeMicros: Long = 0L,
     /** Tags of the output, as in [TranscodeOptions.metadata]. */
@@ -53,6 +54,7 @@ public class JoinOptions(
             require(input.subtitleCodec == null && input.subtitleCharacterSet == null) { "A join that encodes writes no subtitles" }
             require(input.bitstreamFilters.isEmpty()) { "A join that encodes copies no packets, so it takes no bitstreamFilters" }
         }
+        spec?.sampleAspectRatio?.let { require(it.num == it.den) { "The pixels of a join are square, so sampleAspectRatio has to be null, not $it" } }
         if (spec?.maxSize != null && (spec.width != null || spec.height != null)) {
             throw FFmpegException(
                 FFmpegError.InvalidArgument(0, "VideoEncoderSpec.maxSize limits a picture that keeps the size of the first clip, so width and height must be null."),

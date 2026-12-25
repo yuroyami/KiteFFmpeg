@@ -18,6 +18,8 @@ internal suspend fun videoPlan(
     stream: StreamInfo,
     request: TranscodeRequest,
     device: DeviceFrames?,
+    /** Whether other clips follow, whose rate the first one sets. */
+    isJoin: Boolean = false,
 ): VideoPlan {
     val spec = checkNotNull(request.spec)
     val filter = orientedFilter(request.videoFilter, request.orientation, stream)
@@ -26,7 +28,7 @@ internal suspend fun videoPlan(
     } else {
         null
     }
-    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = request.startMicros > 0L || request.endMicros != Long.MAX_VALUE, input))
+    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = isJoin || request.startMicros > 0L || request.endMicros != Long.MAX_VALUE, input))
     if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
 
     val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
@@ -46,7 +48,7 @@ internal suspend fun videoPlan(
  * The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures.
  *
  * A cover picture has no rate, and FFmpeg's guess for it is the time base, 90000 (#588). It gets
- * [SLOWEST]. So does a cut of a slide video, times the least whole number that keeps its own rate:
+ * [SLOWEST]. So does a cut or a join of a slide video, times the least whole number that keeps its own rate:
  * with one picture every 5 s, a cut of 2 s cannot begin and end where it should (#587).
  */
 private fun frameRateOf(source: MediaSource, stream: StreamInfo, isCut: Boolean, input: InputEnd): Rational {

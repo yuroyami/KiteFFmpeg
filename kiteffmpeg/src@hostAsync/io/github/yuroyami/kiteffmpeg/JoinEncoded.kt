@@ -29,7 +29,7 @@ private class JoinedLook(val spec: VideoEncoderSpec, private val fit: ClipFit) {
 
     /** The filter that gives the pictures of [stream] the size, the colours and the format of the output. */
     fun filterFor(stream: StreamInfo): String {
-        val limits = if (fit == ClipFit.Bars) "min" to "trunc" else "max" to "ceil"
+        val limits = if (fit == ClipFit.Bars) "min" to "round" else "max" to "ceil"
         fun side(size: Int, other: String) = "'2*${limits.second}(${limits.first}($size,$other)/2)'"
         val scale = "scale=w=${side(width, "$height*dar")}:h=${side(height, "$width/dar")}:${colors(stream.video?.color)}"
         val shape = if (fit == ClipFit.Bars) "pad=$width:$height:(ow-iw)/2:(oh-ih)/2" else "crop=$width:$height"
@@ -163,9 +163,10 @@ private suspend fun lookOf(clips: List<EncodedClip>, options: JoinOptions): Join
             videoDecoding = videoDecoding, threadCount = threadCount, orientation = orientation,
         )
     }
-    val spec = videoPlan(lead.input, lead.source, checkNotNull(lead.streams.video), request, device = null).spec
+    val spec = videoPlan(lead.input, lead.source, checkNotNull(lead.streams.video), request, device = null, isJoin = true).spec
     val picture = JoinedLook(spec.copy(width = checkNotNull(spec.width) / 2 * 2, height = checkNotNull(spec.height) / 2 * 2), options.fit)
-    return picture
+    // The first clip can be HDR and the output not, and a screen that reads about a mastering display switches to HDR.
+    return if (picture.color.isHdr || options.spec?.hdr != null) picture else JoinedLook(picture.spec.copy(hdr = null), options.fit)
 }
 
 private fun tooShort(number: Int, options: JoinOptions): FFmpegException = FFmpegException(
