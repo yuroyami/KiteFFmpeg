@@ -831,7 +831,7 @@ KC_API int ffkmp_frame_set_ch_layout_mask(kc_frame *f, int64_t mask);
  * output gain in 1/256 dB, the ambisonics mode, a counted list with the ambisonic channel of each channel, and
  * a counted demixing matrix in 1/32768. For an IAMF mix presentation,
  * its counted annotations as pairs of texts, the number of submixes, and for each of them the default gain in
- * 1/256 dB, the id of the gain parameter or -1, the counted elements (id, default gain, parameter id,
+ * 1/256 dB, the id of the gain parameter or -1 with the counted lengths of its parts, the counted elements (id, default gain, parameter id,
  * headphones mode, annotations) and the counted layouts (type, layout, and five times 1 and a loudness in
  * 1/256, or 0 and 0: integrated, digital peak, true peak, dialogue, album). A layout is its number of
  * channels, the low and the high half of its mask, which is 0 when no mask describes it, and its name.

@@ -81,6 +81,15 @@ static void put_parameter(kc_bytes *b, const AVIAMFParamDefinition *p) {
     put_int(b, p ? (int64_t)p->parameter_id : -1);
 }
 
+/* The same for a gain, with the lengths that its definition states for the parts of every unit. */
+static void put_gain_parameter(kc_bytes *b, const AVIAMFParamDefinition *p) {
+    put_parameter(b, p);
+    put_int(b, p ? p->nb_subblocks : 0);
+    for (unsigned i = 0; p && i < p->nb_subblocks; i++) {
+        put_int(b, ((const AVIAMFMixGain *)av_iamf_param_definition_get_subblock(p, i))->subblock_duration);
+    }
+}
+
 static void put_element(kc_bytes *b, const AVIAMFAudioElement *e) {
     int mode = -1;
     if (e->demixing_info && e->demixing_info->nb_subblocks > 0) {
@@ -118,13 +127,13 @@ static void put_mix(kc_bytes *b, const AVIAMFMixPresentation *m) {
     for (unsigned i = 0; i < m->nb_submixes; i++) {
         const AVIAMFSubmix *s = m->submixes[i];
         put_fixed(b, s->default_mix_gain, 1 << 8);
-        put_parameter(b, s->output_mix_config);
+        put_gain_parameter(b, s->output_mix_config);
         put_int(b, s->nb_elements);
         for (unsigned j = 0; j < s->nb_elements; j++) {
             const AVIAMFSubmixElement *e = s->elements[j];
             put_int(b, e->audio_element_id);
             put_fixed(b, e->default_mix_gain, 1 << 8);
-            put_parameter(b, e->element_mix_config);
+            put_gain_parameter(b, e->element_mix_config);
             put_int(b, e->headphones_rendering_mode);
             put_tags(b, e->annotations);
         }

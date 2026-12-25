@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.Flow
  * What it does not do: it renders nothing for the two ears, so [IamfSubmixElement.isBinauralOnHeadphones] changes
  * nothing. It neither brings the mix to a loudness, for which [IamfSubmix.loudness] has the numbers, nor limits it, so
  * samples can go above full scale. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes
- * several at once loses all but the last.
+ * several at once loses all but the last. In an MP4 it also hands out such a change again for each later stretch that states
+ * none, where the gain should go back to its usual value.
  *
  * It reads the source as [MediaSource.decodedFrames] does, one collection at a time and from where the source stands.
  *
@@ -68,17 +69,27 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         val end get() = start + channels[0].size
     }
 
+    /** One stream of the mix, with the sound that waits for the others. */
+    private class Line(val channels: Int) {
+        val pieces = ArrayDeque<Piece>()
+
+        /** Where its last piece ended. */
+        var end: Long? = null
+    }
+
     private val outputMask = layoutMaskOf(channelLayout)
     private val parts: List<Part>
     val streams: List<StreamInfo>
     private val rate: Int
-    private val waiting = HashMap<Int, ArrayDeque<Piece>>()
+    private val waiting = HashMap<Int, Line>()
+    private val durations = HashMap<Long, List<Int>>()
 
     /** The units that sound is still wanted of, the last of which can still get parameters. */
     private val units = ArrayDeque<SceneUnit>()
     private val seen = HashSet<Int>()
     private var isLastComplete = false
     private var position = Long.MIN_VALUE
+    private var isFinished = false
 
     init {
         if (outputMask == 0L || Speaker.of(outputMask).any { it >= Speaker.BINAURAL_LEFT }) {
@@ -107,7 +118,8 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         streams = used.values.sortedBy { it.index }
         rate = streams.firstOrNull()?.audio?.sampleRate?.takeIf { it > 0 } ?: unfit("the mix has no sound")
         if (streams.any { it.audio?.sampleRate != rate }) unfit("its streams have more than one sample rate")
-        streams.forEach { waiting[it.index] = ArrayDeque() }
+        streams.forEach { waiting[it.index] = Line(it.audio?.channels ?: 0) }
+        for (part in parts) for (one in listOf(part.element.gainParameter, part.submix.gainParameter)) if (one != null) durations[one.id] = one.durations
     }
 
     private fun unfit(what: String): Nothing =
@@ -123,7 +135,7 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         if (!packet.hasPts) unfit("a packet has no time")
         val start = rescaleQ(packet.pts, packet.timeBase, Rational(1, rate))
         val last = units.lastOrNull()
-        if (last == null || start > last.start) {
+        if (last == null || start > last.stated) {
             complete()
             units.addLast(SceneUnit(start))
             isLastComplete = false
@@ -131,7 +143,7 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         }
         if (isLastComplete) return
         for (kind in 0 until SceneParameter.KINDS) {
-            packet.sceneParameter(kind)?.let { SceneParameter.read(kind, it) }?.let { units.last().parameters[it.id] = it }
+            packet.sceneParameter(kind)?.let { SceneParameter.read(kind, it) }?.let { units.last().parameters[it.id] = it.lasting(durations[it.id].orEmpty()) }
         }
         seen += packet.streamIndex
         if (seen.size == streams.size) complete()
@@ -143,34 +155,45 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         isLastComplete = true
     }
 
-    fun finish(): Unit = complete()
+    fun finish() {
+        complete()
+        isFinished = true
+    }
 
     /** Takes [frame], which stream [index] decoded, and closes it. */
     fun take(index: Int, frame: Frame): Unit = frame.use {
         val info = it.info
         if (info.sampleCount == 0) return
-        val queue = waiting.getValue(index)
-        val start = when {
-            info.hasPts -> rescaleQ(info.pts, info.timeBase, Rational(1, rate))
-            else -> queue.lastOrNull()?.end ?: position.takeIf { at -> at != Long.MIN_VALUE } ?: 0L
+        val line = waiting.getValue(index)
+        if (info.channelCount != line.channels || info.sampleRate != rate) {
+            unfit("stream $index states ${line.channels} channels at $rate Hz and has ${info.channelCount} at ${info.sampleRate} Hz")
         }
-        queue.addLast(Piece(start, List(info.channelCount) { channel -> FloatArray(info.sampleCount).also { to -> frame.copyChannelInto(channel, to) } }))
+        val stated = if (info.hasPts) rescaleQ(info.pts, info.timeBase, Rational(1, rate)) else null
+        // A clock with less than one tick for a sample is off by up to one tick, and the sound goes on without a gap.
+        val tick = info.timeBase.let { if (it.den <= 0) 1L else 1L + rate.toLong() * it.num / it.den }
+        val before = line.end
+        val start = if (before != null && (stated == null || stated - before in -tick..tick)) before else stated ?: position.coerceAtLeast(0L)
+        units.lastOrNull { unit -> unit.stated == stated }?.start = start
+        val piece = Piece(start, List(info.channelCount) { channel -> FloatArray(info.sampleCount).also { to -> frame.copyChannelInto(channel, to) } })
+        line.end = piece.end
+        line.pieces.addLast(piece)
     }
 
-    /** The next stretch that every stream has sound for, or null when one of them needs more packets. */
+    /**
+     * The next stretch, or null when a stream needs more packets for it. A stream that has nothing while another one is
+     * [MOST_WAITING] pieces ahead is taken as silent there, and so is one that ends first or leaves a gap.
+     */
     fun next(): Frame? {
-        while (true) {
-            val at = waiting.values.maxOf { it.firstOrNull()?.start ?: return null }.coerceAtLeast(position)
-            for (queue in waiting.values) while (queue.isNotEmpty() && queue.first().end <= at) queue.removeFirst()
-            if (waiting.values.any { it.isEmpty() }) return null
-            if (waiting.values.any { it.first().start > at }) continue
-            while (units.size > 1 && units[1].start <= at) units.removeFirst()
-            val unit = units.firstOrNull() ?: return null
-            if (units.size == 1 && !isLastComplete) return null
-            val until = minOf(waiting.values.minOf { it.first().end }, units.getOrNull(1)?.start ?: Long.MAX_VALUE)
-            position = until
-            return render(unit, at, (until - at).toInt())
-        }
+        for (line in waiting.values) while (line.pieces.isNotEmpty() && line.pieces.first().end <= position) line.pieces.removeFirst()
+        val ready = waiting.values.mapNotNull { it.pieces.firstOrNull() }
+        if (ready.isEmpty() || ready.size < waiting.size && !isFinished && waiting.values.all { it.pieces.size <= MOST_WAITING }) return null
+        val at = ready.minOf { it.start }.coerceAtLeast(position)
+        while (units.size > 1 && units[1].start <= at) units.removeFirst()
+        val unit = units.firstOrNull() ?: return null
+        if (units.size == 1 && !isLastComplete) return null
+        val until = minOf(ready.minOf { if (it.start > at) it.start else it.end }, units.getOrNull(1)?.start ?: Long.MAX_VALUE)
+        position = until
+        return render(unit, at, (until - at).toInt())
     }
 
     private fun render(unit: SceneUnit, at: Long, count: Int): Frame {
@@ -178,7 +201,8 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         val offset = (at - unit.start).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         for (part in parts) {
             val coded = part.streams.flatMap { index ->
-                val piece = waiting.getValue(index).first()
+                val line = waiting.getValue(index)
+                val piece = line.pieces.firstOrNull()?.takeIf { it.start <= at } ?: return@flatMap List(line.channels) { FloatArray(count) }
                 val from = (at - piece.start).toInt()
                 piece.channels.map { if (from == 0 && it.size == count) it else it.copyOfRange(from, from + count) }
             }
@@ -196,8 +220,8 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
         return soundFrame(bytes, count, rate, outputMask, rescaleQ(at, Rational(1, rate), Rational.Microseconds))
     }
 
-    private fun turn(gain: FloatArray, unit: SceneUnit, offset: Int, id: Long?, otherwise: Float) {
-        val parameter = id?.let { unit.parameters[it] }?.takeIf { it.blocks.firstOrNull() is SceneParameter.Gain }
+    private fun turn(gain: FloatArray, unit: SceneUnit, offset: Int, id: GainParameter?, otherwise: Float) {
+        val parameter = id?.let { unit.parameters[it.id] }?.takeIf { it.blocks.firstOrNull() is SceneParameter.Gain }
         if (parameter == null) {
             val level = decibelsToLevel(otherwise)
             if (level != 1f) for (i in gain.indices) gain[i] *= level
@@ -205,6 +229,11 @@ private class Scene(source: MediaSource, presentation: StreamGroup, channelLayou
             val ticks = (if (parameter.rate > 0) parameter.rate else rate).toDouble() / rate
             for (i in gain.indices) gain[i] *= decibelsToLevel(gainAt(parameter, (offset + i) * ticks, otherwise))
         }
+    }
+
+    private companion object {
+        /** No codec of the format holds back as many packets. */
+        const val MOST_WAITING = 32
     }
 }
 

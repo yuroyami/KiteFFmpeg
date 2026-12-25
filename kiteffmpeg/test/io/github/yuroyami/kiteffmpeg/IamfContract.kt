@@ -18,7 +18,7 @@ abstract class IamfContract : BackendContract() {
     private fun open(bytes: ByteArray): MediaSource = MediaSource.open(SyncBytes(bytes))
 
     /** The samples of the only mix in [bytes], by channel. */
-    private suspend fun play(bytes: ByteArray, channelLayout: String): List<FloatArray> = open(bytes).use { source ->
+    private suspend fun play(bytes: ByteArray, channelLayout: String, count: Int = COUNT): List<FloatArray> = open(bytes).use { source ->
         val mix = source.streamGroups.single { it.mixPresentation != null }
         val frames = source.decodedMix(mix, channelLayout).toList()
         var at = 0L
@@ -29,9 +29,9 @@ abstract class IamfContract : BackendContract() {
             assertEquals(channelLayout, frame.info.channelLayout)
             at += frame.info.sampleCount
         }
-        assertEquals(COUNT, at.toInt())
+        assertEquals(count, at.toInt())
         List(frames[0].info.channelCount) { channel ->
-            FloatArray(COUNT).also { to ->
+            FloatArray(count).also { to ->
                 var from = 0
                 for (frame in frames) from += frame.copyChannelInto(channel, to, from)
             }
@@ -109,6 +109,23 @@ abstract class IamfContract : BackendContract() {
     fun aSceneIsPlayedAsItsOwnSpeakers() = contract {
         val level = 0.08 * 10.0.pow(-1.5 / 20)
         assertSounds({ channel, at -> IamfContractMedia.tone(channel, level, at) }, play(IamfContractMedia.single, "5.1.4"), 5e-5)
+    }
+
+    /** 600 ticks a second cannot say where a unit of 1024 samples ends, and no sample gets lost there. */
+    @Test
+    fun aCoarseClockLosesNoSound() = contract {
+        val bytes = IamfContractMedia.single.copyOf()
+        fun put(at: Int, value: Int) {
+            for (i in 0 until 4) bytes[at + i] = (value shr (24 - 8 * i)).toByte()
+        }
+        fun box(name: String) = (0 until bytes.size - 4).first { at -> name.indices.all { bytes[at + it] == name[it].code.toByte() } } + 4
+        put(box("mdhd") + 12, 600)
+        put(box("mdhd") + 16, 76)
+        put(box("stts") + 12, 38)
+        val level = 0.08 * 10.0.pow(-1.5 / 20)
+        // The cut at the end is stated against the same clock, so it lies 11 samples late.
+        val sound = play(bytes, "5.1.4", COUNT + 11).map { it.copyOf(COUNT) }
+        assertSounds({ channel, at -> IamfContractMedia.tone(channel, level, at) }, sound, 5e-5)
     }
 
     @Test

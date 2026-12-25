@@ -33,8 +33,8 @@ internal object Speaker {
     const val BINAURAL_LEFT = 61
     const val BINAURAL_RIGHT = 62
 
-    /** The pairs in the order that their streams have in a layer. */
-    val pairs = listOf(FL to FR, 6 to 7, SL to SR, BL to BR, TFL to TFR, 36 to 37, TBL to TBR)
+    /** The pairs in the order that their streams have in a layer. The two beside the centre come first in 9.1.6. */
+    val pairs = listOf(6 to 7, FL to FR, SL to SR, BL to BR, TFL to TFR, 36 to 37, TBL to TBR)
 
     /** Every speaker above the ear. */
     private val top = setOf(11, 12, 13, 14, 15, 16, 17, 36, 37)
@@ -54,7 +54,7 @@ internal object Speaker {
 internal class SceneParameter(val id: Long, val rate: Int, val blocks: List<Block>) {
     sealed class Block { abstract val duration: Int }
 
-    class Gain(
+    data class Gain(
         override val duration: Int, val animation: Int, val start: Float, val end: Float, val control: Float, val controlTime: Float,
     ) : Block()
 
@@ -62,6 +62,12 @@ internal class SceneParameter(val id: Long, val rate: Int, val blocks: List<Bloc
 
     /** The gains by layer and channel, from 0 to 255. */
     class Recon(override val duration: Int, val gains: List<IntArray>) : Block()
+
+    /** The same with the lengths of [durations], which its definition states for all units, when it brings none itself. */
+    fun lasting(durations: List<Int>): SceneParameter =
+        if (durations.size != blocks.size || blocks.none { it.duration == 0 }) this else {
+            SceneParameter(id, rate, blocks.zip(durations) { block, duration -> if (block is Gain) block.copy(duration = duration) else block })
+        }
 
     companion object {
         const val KINDS = 3
@@ -90,9 +96,10 @@ internal fun gainAt(parameter: SceneParameter?, time: Double, otherwise: Float):
         block as SceneParameter.Gain
         if (time < from + block.duration) {
             val place = (time - from) / block.duration
-            return when (block.animation) {
-                0 -> block.start
-                1 -> block.start + (block.end - block.start) * place.toFloat()
+            return when {
+                block.animation == 0 -> block.start
+                // A curve whose control point has the time 0 is a line too, and the value of that point means nothing.
+                block.animation == 1 || block.controlTime == 0f -> block.start + (block.end - block.start) * place.toFloat()
                 else -> {
                     // A curve over one control point, whose time is not even, so the place on it comes first.
                     val middle = block.controlTime.toDouble()
@@ -110,7 +117,12 @@ internal fun gainAt(parameter: SceneParameter?, time: Double, otherwise: Float):
 internal fun decibelsToLevel(decibels: Float): Float = if (decibels == 0f) 1f else 10f.pow(decibels / 20f)
 
 /** One stretch of the track, which every stream has one packet for, with what those packets carry. */
-internal class SceneUnit(val start: Long) {
+internal class SceneUnit(
+    /** The time of its packets. */
+    val stated: Long,
+) {
+    /** Where its sound starts, which a coarse clock states only nearly. */
+    var start: Long = stated
     val parameters = HashMap<Long, SceneParameter>()
 }
 
@@ -199,12 +211,12 @@ private class Bed(private val element: IamfAudioElement, private val target: Int
         for ((index, layout) in layouts.withIndex()) addAll(if (index == 0) first(layout) else added(layouts[index - 1], layout))
     }
 
-    /** The level of each coded channel, which its encoder turned down to have room for the mix. */
+    /** The level of each coded channel, which its encoder turned down to have room for the mix. A single layer has none. */
     private val levels: FloatArray = buildList {
         for ((index, layout) in layouts.withIndex()) {
             val names = if (index == 0) first(layout) else added(layouts[index - 1], layout)
             val coding = element.layers[index].coding
-            for (name in names) add(if (index < target && coding.gainFlags and flagOf(name) != 0) decibelsToLevel(coding.gainDb) else 1f)
+            for (name in names) add(if (element.layers.size > 1 && coding.gainFlags and flagOf(name) != 0) decibelsToLevel(coding.gainDb) else 1f)
         }
     }.toFloatArray()
 
@@ -249,14 +261,13 @@ private class Bed(private val element: IamfAudioElement, private val target: Int
 
     /** The samples of [speakers], out of the samples of the [coded] channels. */
     fun assemble(unit: SceneUnit, offset: Int, samples: List<FloatArray>, count: Int, overlap: Int): List<FloatArray> {
+        val leveled = samples.mapIndexed { i, one -> if (levels[i] == 1f) one else FloatArray(count) { one[it] * levels[i] } }
         if (!isLayered) {
-            if (playsBinaural) return samples
-            return speakers.map { samples[coded.indexOf(nameOf(it))] }
+            if (playsBinaural) return leveled
+            return speakers.map { leveled[coded.indexOf(nameOf(it))] }
         }
         val known = HashMap<String, FloatArray>()
-        for ((i, name) in coded.withIndex()) {
-            known[name] = if (levels[i] == 1f) samples[i] else FloatArray(count) { samples[i][it] * levels[i] }
-        }
+        for ((i, name) in coded.withIndex()) known[name] = leveled[i]
         val state = states[unit] ?: State(Demixing.Mode0, 0f, null, null)
         val sent = known.keys.toSet()
         val layout = layouts.last()

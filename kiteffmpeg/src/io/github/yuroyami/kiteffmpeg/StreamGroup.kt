@@ -131,7 +131,7 @@ public class IamfSubmix internal constructor(
     public val gainDb: Float,
     /** How loud this part is in each layout that its author measured. */
     public val loudness: List<IamfLoudness>,
-    internal val gainParameter: Long?,
+    internal val gainParameter: GainParameter?,
 ) {
     private val parts get() = listOf(elements, gainDb, loudness, gainParameter)
 
@@ -152,7 +152,7 @@ public class IamfSubmixElement internal constructor(
     public val annotations: Map<String, String>,
     /** Whether the author wants the element rendered for the two ears on headphones, instead of played as stereo. */
     public val isBinauralOnHeadphones: Boolean,
-    internal val gainParameter: Long?,
+    internal val gainParameter: GainParameter?,
 ) {
     private val parts get() = listOf(elementId, gainDb, annotations, isBinauralOnHeadphones, gainParameter)
 
@@ -201,6 +201,9 @@ internal data class ElementCoding(
     val demixingParameter: Long?,
     val reconGainParameter: Long?,
 )
+
+/** The parameter that changes a gain, with the lengths of its parts in every unit when the definition states them. */
+internal data class GainParameter(val id: Long, val durations: List<Int>)
 
 /** What the renderer needs to know of a layer besides its layout. */
 internal data class LayerCoding(
@@ -253,11 +256,11 @@ private fun SceneBytes.mix(): IamfMixPresentation = IamfMixPresentation(
     annotations = tags(),
     submixes = list {
         val gain = decibels()
-        val parameter = parameter()
+        val parameter = gainParameter()
         val elements = list {
             val id = int().toUInt().toLong()
             val level = decibels()
-            val changes = parameter()
+            val changes = gainParameter()
             val binaural = int() == 1
             IamfSubmixElement(id, level, tags(), binaural, changes)
         }
@@ -294,6 +297,12 @@ internal class SceneBytes(private val bytes: ByteArray) {
 
     /** The number of a parameter, or null for none. A number that fills its 32 bits is no number that a file uses. */
     fun parameter(): Long? = int().takeIf { it != -1 }?.toUInt()?.toLong()
+
+    fun gainParameter(): GainParameter? {
+        val id = parameter()
+        val durations = list { int() }
+        return id?.let { GainParameter(it, durations) }
+    }
 
     fun tags(): Map<String, String> = list { text() to text() }.toMap()
 
