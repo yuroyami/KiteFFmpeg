@@ -96,6 +96,8 @@ internal class ShapedGraph<S : GraphShape>(
      * default layout, which the graph for the decoded frame takes too.
      */
     fun feed(frame: Frame, onOutput: (Frame) -> Unit, shapeFrom: FrameInfo? = null) {
+        // A new graph for a new shape would start what has ended again.
+        if (hasEnded) return frame.close()
         val target = try {
             val info = shapeFrom ?: frame.info
             graph?.takeIf { shape.fits(info) } ?: rebuild(shapeOf(info), onOutput)
@@ -106,6 +108,9 @@ internal class ShapedGraph<S : GraphShape>(
         fed = true
         target.feedFrame(frame, onOutput)
     }
+
+    /** As [FilterGraph.hasEnded]. */
+    val hasEnded: Boolean get() = graph?.hasEnded == true
 
     /** Flushes the graph at the end of the stream. After this it takes no more frames. */
     fun flush(onOutput: (Frame) -> Unit) {

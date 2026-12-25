@@ -54,6 +54,9 @@ internal class NativeFilterBackend(
         if (frame == null) ffkmp_graph_send(srcs[index], null)
         else frame.withNative { native -> ffkmp_graph_send(srcs[index], native) }
 
+    override var hasEnded: Boolean = false
+        private set
+
     /**
      * The landing frame is released after every receive by closing the wrapper around it, which
      * performs the unref `av_buffersink_get_frame` needs before its next call, and what leaves is a
@@ -63,6 +66,7 @@ internal class NativeFilterBackend(
         val into = landing ?: FrameOps.acquire(streamIndex = -1, streamType = inputType, timeBase = outputTimeBase)
             .also { landing = it }
         val rc = ffkmp_graph_receive(sink, into.nativeFrame)
+        if (rc == FFErrors.EOF) hasEnded = true
         if (rc == FFErrors.EAGAIN || rc == FFErrors.EOF) return null
         if (rc < 0) throw FFmpegException(avError(rc))
         val view = FrameOps.wrap(into.nativeFrame, -1, inputType, outputTimeBase)

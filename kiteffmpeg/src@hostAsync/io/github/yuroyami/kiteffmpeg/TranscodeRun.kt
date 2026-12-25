@@ -297,6 +297,9 @@ private class TranscodeRun(
         ShownAtStart(startMicros, checkNotNull(spec.frameRate).inverse, clockZero, ::atStart, trim)
     }
 
+    /** The encoded streams whose filters gave all they have, as `trim` does. */
+    private val filtered = mutableSetOf<Int>()
+
     /** The first picture past the end of the cut, and whether the read stopped there. */
     private var pastEnd: FrameInfo? = null
     private var stoppedAtEnd = false
@@ -419,6 +422,11 @@ private class TranscodeRun(
         throw StopDemux(drainsDecoders = cut.isWaiting)
     }
 
+    /** Ends the read when no stream has more to give: the filters of [index] have ended, and nothing is copied. */
+    private fun filtersEnded(index: Int) {
+        if (outputs.copies.isEmpty() && outputs.subtitleConversions.isEmpty() && filtered.add(index) && cut.passed(index)) throw StopDemux(drainsDecoders = cut.isWaiting)
+    }
+
     /** Where the last picture of the cut ends, or null when the input ends it or a filter moved it. */
     private fun rateEnd(): RateEnd? =
         if (isCoverFilm) soundEndMicros?.let { RateEnd(source.startTimeMicros + it, next = null, lasts = true) }
@@ -488,6 +496,7 @@ private class TranscodeRun(
                         throw failure
                     }
                     feedVideo(frame)
+                    if (videoGraph?.hasEnded == true || deviceGraph?.hasEnded == true) filtersEnded(info.streamIndex)
                 }
             }
             frame.info.streamIndex in audioGraphs -> {
@@ -507,7 +516,9 @@ private class TranscodeRun(
                             throw failure
                         }
                     }
-                    audioGraphs.getValue(index).feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
+                    val graph = audioGraphs.getValue(index)
+                    graph.feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
+                    if (graph.hasEnded) filtersEnded(index)
                 }
             }
             else -> frame.close()

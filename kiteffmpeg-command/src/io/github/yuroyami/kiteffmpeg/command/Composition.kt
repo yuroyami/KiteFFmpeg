@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteffmpeg.command
 import io.github.yuroyami.kiteffmpeg.AudioInput
 import io.github.yuroyami.kiteffmpeg.Chapter
 import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.ColorInfo
+import io.github.yuroyami.kiteffmpeg.ColorMatrix
 import io.github.yuroyami.kiteffmpeg.CopyStream
 import io.github.yuroyami.kiteffmpeg.DecodeOptions
 import io.github.yuroyami.kiteffmpeg.FFmpegError
@@ -20,6 +22,7 @@ import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.MediaType
 import io.github.yuroyami.kiteffmpeg.OpenInterrupt
 import io.github.yuroyami.kiteffmpeg.Packet
+import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteffmpeg.VideoInput
@@ -81,7 +84,11 @@ internal class Composition(
         }
 
         /** How often the graph gives a picture. */
-        val graphRate: Rational = rateChangeOf(graph).of(rateOf(pads.first().stream))
+        val graphRate: Rational = rateChangeOf(graph).let { change ->
+            // The picture of `[0:v][logo]overlay` is that of the film, wherever the graph names the logo.
+            val named = chainsOf(graph).flatMap { it.labels }.filter { streamPickOf(it) != null }.indexOf(change.from)
+            change.of(rateOf((pads.getOrNull(named) ?: pads.first()).stream))
+        }
 
         /** The rate of an encoded picture. */
         val rate: Rational = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
@@ -91,7 +98,7 @@ internal class Composition(
          * FFmpeg 9.1 counts the end of an input of `overlay`, `hstack` and their kind on the clock of that input and reads it on the
          * clock of the output, so with two clocks a filter behind them goes on for hours or loses the last picture.
          */
-        val hasOneClock: Boolean = track is VideoTrack && pads.size > 1
+        val hasOneClock: Boolean = track is VideoTrack && (pads.size > 1 || waitsForSeveral(graph))
 
         /** An estimate. A picture beside a film states no length, and says nothing about the result. */
         val lengthMicros: Long? = pads.mapNotNull { it.lengthMicros }.let { all ->
@@ -109,6 +116,7 @@ internal class Composition(
     /** How far each track is, and where the output ends. */
     private class Pace(val times: List<Long>, val limitMicros: Long, val endMicros: Long)
 
+    // [Pace.limitMicros] is where a track ended the output. [durationMicros] is a limit of its own.
     private var expectedMicros: Long? = null
     private lateinit var pace: MutableStateFlow<Pace>
     private val reports = Channel<CommandProgress>(Channel.CONFLATED)
@@ -134,7 +142,7 @@ internal class Composition(
             }
         }
         var last = 0L
-        for (report in reports) if (report.outputMicros >= last) {
+        for (report in reports) if (report.outputMicros >= last || report.fraction == 1.0) {
             last = report.outputMicros
             onProgress?.invoke(report)
         }
@@ -156,7 +164,7 @@ internal class Composition(
         if (runs.isEmpty()) nothing("the inputs have none of the streams")
         val lengths = runs.map { it.lengthMicros }
         expectedMicros = lengths.filterNotNull().let { if (isShortest) it.minOrNull() else it.maxOrNull() }?.let { min(durationMicros, it) }
-        pace = MutableStateFlow(Pace(runs.map { 0L }, durationMicros, 0L))
+        pace = MutableStateFlow(Pace(runs.map { 0L }, Long.MAX_VALUE, 0L))
         val tags = probes.first().metadata.filterKeys { it.lowercase() !in OLD_FILE_TAGS } + metadata
         try {
             coroutineScope {
@@ -291,9 +299,9 @@ internal class Composition(
 
         suspend fun take(frame: Frame) {
             val info = frame.info
-            // tpad gives the last picture its length, which fps would take from it.
+            // tpad gives the last picture its length, which fps would take from it. A clone fits every pixel format.
             val graph = graph ?: try {
-                FilterGraph.buildVideo("tpad=stop=1,fps=${run.rate}", VideoInput(info.width, info.height, info.pixelFormat, info.timeBase, run.graphRate, info.sampleAspectRatio, info.color))
+                FilterGraph.buildVideo("tpad=stop=1:stop_mode=clone,fps=${run.rate}", VideoInput(info.width, info.height, info.pixelFormat, info.timeBase, run.graphRate, info.sampleAspectRatio, info.color))
             } catch (failure: Throwable) {
                 frame.close()
                 throw failure
@@ -326,7 +334,7 @@ internal class Composition(
         val last = LongArray(pads.size) { Long.MIN_VALUE }
         val isOpen = BooleanArray(pads.size) { true }
         var at = 0
-        while (isOpen.any { it }) {
+        while (isOpen.any { it } && !graph.hasEnded) {
             val frame = next(inputs[at])
             val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
             val result = if (frame == null || micros!! >= pads[at].input.endMicros) {
@@ -367,7 +375,7 @@ internal class Composition(
             )
             val clock = sources[index].streams[pad.stream.index].timeBase
             val steps = listOfNotNull(
-                if (run.hasOneClock) "setpts=PTS*${clock.num}*1000000/${clock.den}+(${at - from})" else "${letter}setpts=PTS+(${seconds(at - from)})/TB",
+                if (run.hasOneClock) "setpts=round(PTS*${clock.num}*1000000/${clock.den}+(${at - from}))" else "${letter}setpts=round(PTS+(${seconds(at - from)})/TB)",
                 "${letter}trim=${window.joinToString(":")}".takeIf { window.isNotEmpty() },
                 turnOf(pad.stream).takeIf { !isSound && pad.input.isTurned },
             )
@@ -435,13 +443,24 @@ internal class Composition(
             width = track.spec.width ?: picture.width,
             height = track.spec.height ?: picture.height,
             frameRate = run.rate,
-            color = track.spec.color ?: picture.color,
+            color = track.spec.color ?: colorOf(track, picture),
+            hdr = track.spec.hdr ?: picture.hdr,
             sampleAspectRatio = track.spec.sampleAspectRatio ?: picture.sampleAspectRatio,
             options = withThreads(track.spec.options),
             language = track.spec.language ?: single?.language,
             title = track.spec.title ?: single?.title,
         )
     }
+
+    /** What [picture] says about its colours. Red, green and blue samples get a matrix and limited range on their way into another format. */
+    private fun colorOf(track: VideoTrack, picture: FrameInfo): ColorInfo? {
+        val color = picture.color.withoutGuesses()
+        if (isRgb(track.spec.pixelFormat) || (color.matrix != ColorMatrix.Rgb && !isRgb(picture.pixelFormat))) return color.takeUnless { it.isUnspecified }
+        val matrix = if (color.isHdr) ColorMatrix.Bt2020Ncl else ColorInfo.guessFor(track.spec.width ?: picture.width, track.spec.height ?: picture.height).matrix
+        return color.copy(matrix = matrix, fullRange = false, rangeSpecified = true, matrixSpecified = true)
+    }
+
+    private fun isRgb(format: PixelFormat): Boolean = listOf("rgb", "bgr", "gbr", "pal8").any { it in format.name }
 
     private fun specOf(track: AudioTrack, run: Run) = checkNotNull(run.first).info.let { sound ->
         val single = run.pads.singleOrNull()?.stream
@@ -468,7 +487,7 @@ internal class Composition(
             val info = frame.info
             val micros = info.micros()
             val isWanted = try {
-                keepPace(index, micros)
+                micros < durationMicros && keepPace(index, micros)
             } catch (failure: Throwable) {
                 frame.close()
                 throw failure
@@ -503,8 +522,9 @@ internal class Composition(
                     if (isPicture && shownFrom == null && it.isKeyframe) shownFrom = shown
                     if (isWanted(it, isPicture, shown, input.startMicros, shownFrom)) {
                         val shift = input.atMicros - input.startMicros
-                        // A picture that shows late can come before one that shows early, so the output ends by the time of decoding.
-                        if (!keepPace(index, decoded + shift)) return@use true
+                        // The first picture that shows behind the end of a shorter track is the last one, as in ffmpeg. A duration counts
+                        // by the time of decoding, because a picture that shows late can come before one that shows early.
+                        if (decoded + shift >= durationMicros || !keepPace(index, shown + shift)) return@use true
                         copy.write(it)
                         end = max(end, shown + shift + (it.durationMicros ?: 0L))
                     }
@@ -530,7 +550,7 @@ internal class Composition(
         val before = pace.value.times.min()
         pace.update { now -> Pace(now.times.toMutableList().also { it[index] = max(it[index], micros) }, now.limitMicros, now.endMicros) }
         val now = pace.first { it.limitMicros <= micros || it.times.min() >= micros - aheadMicros }
-        val slowest = now.times.min()
+        val slowest = min(now.times.min(), if (now.times.min() == Long.MAX_VALUE) Long.MAX_VALUE else now.limitMicros)
         if (slowest != Long.MAX_VALUE && slowest > before) reports.trySend(CommandProgress(expectedMicros?.takeIf { it > 0 }?.let { (slowest.toDouble() / it).coerceIn(0.0, 0.99) }, slowest))
         return micros < now.limitMicros
     }

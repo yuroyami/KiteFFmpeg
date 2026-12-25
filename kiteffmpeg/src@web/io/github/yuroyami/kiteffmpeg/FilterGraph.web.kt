@@ -53,12 +53,16 @@ private class WebFilterBackend(
         return ffkmp_graph_send(module, sources[index], frame.pointerIn(module))
     }
 
+    override var hasEnded: Boolean = false
+        private set
+
     /** Each output lands in a frame of its own, which the caller then owns, so nothing is copied. */
     override fun receive(): Frame? {
         val into = allocated(ffkmp_frame_alloc(module), "a filtered frame")
         val rc = ffkmp_graph_receive(module, sink, into)
         if (rc >= 0) return Frame(into, streamIndex = -1, inputType, outputTimeBase)
         ffkmp_frame_free(module, into)
+        if (rc == eof) hasEnded = true
         if (rc == eagain || rc == eof) return null
         throw FFmpegException(error(rc))
     }

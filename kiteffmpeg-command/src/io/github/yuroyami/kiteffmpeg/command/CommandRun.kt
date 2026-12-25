@@ -48,7 +48,7 @@ private val CommandJob.lines: List<InputLine>
     }
 
 /** Options about raw media and lists. A demuxer that has no use for one ignores it, and the output would be another one. */
-private val SHAPING = setOf("framerate", "video_size", "pixel_format", "sample_rate", "loop", "start_number")
+internal val SHAPING = setOf("framerate", "video_size", "pixel_format", "sample_rate", "loop", "start_number")
 
 private suspend fun InputLine.requireOptionsTaken() {
     if (options.keys.none { it in SHAPING }) return

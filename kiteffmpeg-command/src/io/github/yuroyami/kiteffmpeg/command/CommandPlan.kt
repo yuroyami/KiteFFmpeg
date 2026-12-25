@@ -21,6 +21,14 @@ internal sealed class Treatment {
 internal sealed class CommandJob {
     abstract val output: OutputLine
 
+    val inputLines: List<InputLine>
+        get() = when (this) {
+            is Remux -> inputs.map { it.line }
+            is Transcode -> listOf(input.line)
+            is Join -> inputs.map { it.line }
+            is Compose -> inputs
+        }
+
     /** Streams as they are. */
     class Remux(override val output: OutputLine, val inputs: List<InputPart>, val subtitles: CodecId?) : CommandJob()
 

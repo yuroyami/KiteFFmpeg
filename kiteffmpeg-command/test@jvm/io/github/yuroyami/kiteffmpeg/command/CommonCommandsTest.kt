@@ -1,9 +1,11 @@
 package io.github.yuroyami.kiteffmpeg.command
 
+import io.github.yuroyami.kiteffmpeg.ColorMatrix
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.StreamInfo
+import io.github.yuroyami.kiteffmpeg.positionMicros
 import io.github.yuroyami.kiteffmpeg.probe
 import java.io.File
 import kotlin.math.abs
@@ -14,6 +16,7 @@ import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 
 /** Files that commands read, made once with the ffmpeg program. */
@@ -62,7 +65,11 @@ internal object CommandFiles {
         File(chapters).writeText(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=3000\ntitle=Two\n")
         val book = file("book.mkv")
         ffmpeg("-i".words() + film + "-i" + chapters + "-map_chapters 1 -c copy -attach".words() + text + "-metadata:s:t mimetype=application/x-truetype-font".words() + book)
-        mapOf("late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        val fast = file("fast.mp4")
+        ffmpeg("-f lavfi -i testsrc=d=3:s=320x240:r=50 -f lavfi -i sine=440:d=3:r=44100 -c:v mpeg4 -bf 2 -g 25 -pix_fmt yuv420p -c:a aac".words() + fast)
+        val stills = file("still%02d.png")
+        ffmpeg("-f lavfi -i nullsrc=d=1:s=64x48:r=25,geq=lum=16+8*N:cb=100:cr=150,format=rgb24".words() + stills)
+        mapOf("fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -278,6 +285,77 @@ class CommonCommandsTest {
         "-i {film} -i {second} -filter_complex [0:v]fps=10[a];[a][1:v]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
     )
 
+    /** The first picture input of the last filter gives its rate, wherever the graph names it. */
+    @Test
+    fun aFilmKeepsItsRateBesideALogo() {
+        for (command in listOf(
+            "-i {fast} -i {logo} -filter_complex [1:v]scale=32:-1[l];[0:v][l]overlay=10:10[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {second} -i {fast} -filter_complex [0:v]scale=32:-1[l];[1:v][l]overlay=10:10[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {fast} -filter_complex color=red:s=320x240:r=10:d=2[bg];[bg][0:v]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
+        )) {
+            check(command)
+            val rates = outputs.takeLast(2).map { MediaSource.probe(it.path).streams.single().video!!.frameRate }
+            assertEquals(rates[0], rates[1], command)
+        }
+    }
+
+    /** A source inside the graph has a clock of its own too. */
+    @Test
+    fun aBackgroundInTheGraphDoesNotStretchTheFilm() = checkAll(
+        "-i {film} -filter_complex color=red:s=640x480:r=25:d=3[bg];[bg][0:v]overlay[v] -map [v] -c:v mpeg4 {out}.mp4",
+        "-i {film} -filter_complex color=red:s=640x480:r=25:d=6[bg];[bg][0:v]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
+    ).also {
+        // The program repeats the last picture up to two times at a slower rate.
+        checkAll("-i {film} -filter_complex [0:v]split[a][b];[a]fps=10,trim=0:2[x];[x][b]overlay[v] -map [v] -c:v mpeg4 {out}.mp4", tolerance = 0.21)
+    }
+
+    /** What a graph ends by itself needs no more of the inputs. */
+    @Test
+    fun aGraphThatHasEndedEndsTheOutput() = checkAll(
+        "-i {film} -i {logo} -filter_complex [0:v]scale=320:180[a];[a][1:v]overlay[v] -map [v] -map 0:a -t 1 -c:v mpeg4 -c:a aac {out}.mp4",
+        "-loop 1 -i {logo} -i {film} -filter_complex [0:v]scale=640:480,setsar=1[bg];[bg][1:v]overlay=(W-w)/2:(H-h)/2:shortest=1[v] -map [v] -map 1:a -c:v mpeg4 -c:a copy {out}.mp4",
+        "-i {film} -vf scale=320:180,setpts=PTS -t 1 -c:v mpeg4 -c:a aac {out}.mp4",
+        "-loop 1 -i {logo} -vf zoompan=d=1:s=320x240 -t 2 -c:v mpeg4 {out}.mp4",
+        "-i {logo} -filter_complex [0:v]zoompan=d=100:s=320x240:fps=50[v] -map [v] -c:v mpeg4 {out}.mp4",
+    )
+
+    /** The last picture shows no later than the sound ends, and none is missing before it. */
+    @Test
+    fun aCopiedFilmWithReorderedPicturesEndsWithTheSound() {
+        check("-i {fast} -i {voice} -map 0:v -map 1:a -c copy -shortest {out}.mkv")
+        val times = runBlocking {
+            MediaSource.open(outputs.last().path).use { source ->
+                source.decodedFrames(source.primaryVideo!!).toList().map { frame -> frame.use { source.positionMicros(it)!! } }
+            }
+        }
+        assertTrue(times.last() <= 2_020_000L, "${times.last()}")
+        assertTrue(times.zipWithNext().all { (one, next) -> next - one in 19_000L..21_000L }, "$times")
+    }
+
+    /** Pictures of one still each fall on whole times. */
+    @Test
+    fun aCutOfStillsStartsWithTheRightOne() {
+        for (start in listOf("0.28", "0.56")) {
+            val command = "-framerate 25 -ss $start -i {stills} -filter_complex [0:v]null[v] -map [v] -c:v mpeg4 -q:v 2 {out}.mkv"
+            check(command)
+            val (theirs, ours) = outputs.takeLast(2).map { file ->
+                runBlocking {
+                    MediaSource.open(file.path).use { source ->
+                        source.decodedFrames(source.primaryVideo!!).toList().map { frame ->
+                            frame.use { it.copyPlanesToByteArray().take(64 * 48).sumOf { light -> light.toInt() and 255 } / (64 * 48) }
+                        }
+                    }
+                }
+            }
+            assertEquals(theirs.size, ours.size, start)
+            // One still is 8 brighter than the one before it.
+            assertTrue(theirs.zip(ours).all { (one, other) -> abs(one - other) <= 2 }, "$start: $theirs and $ours")
+            // The stills are red, green and blue, and the film is not.
+            val color = MediaSource.probe(outputs.last().path).streams.single().video!!.color
+            assertTrue(!color.fullRange && color.matrix != ColorMatrix.Rgb, "$color")
+        }
+    }
+
     /** Copied packets count on the clock of their file, and encoded frames from 0. */
     @Test
     fun copiedAndEncodedTracksStartTogether() {
@@ -361,6 +439,17 @@ class CommonCommandsTest {
         assertEquals(seen.map { it.outputMicros }.sorted(), seen.map { it.outputMicros })
         assertEquals(1, seen.count { it.fraction == 1.0 }, "$seen")
         assertTrue(seen.last().outputMicros in 2_900_000L..3_100_000L, "$seen")
+    }
+
+    /** The end that one track gives the others can lie before what they reached. */
+    @Test
+    fun theLastReportIsAlwaysTheWholeWork() {
+        for (command in listOf("-i {film} -c:v mpeg4 -c:a aac -frames:v 25 {out}", "-i {film} -i {voice} -map 0:a -map 1:a -c:a aac -shortest {out}")) {
+            val seen = mutableListOf<CommandProgress>()
+            runBlocking { FFmpegCommand.parse(CommandFiles.words(command, path("mp4"))).run { seen += it } }
+            assertEquals(1.0, seen.last().fraction, "$command: $seen")
+            assertEquals(1, seen.count { it.fraction == 1.0 }, command)
+        }
     }
 
     @Test

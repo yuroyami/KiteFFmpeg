@@ -283,6 +283,12 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
     /** Time-base of frames leaving the graph. Filters like `fps`/`atempo` may change it. */
     public val outputTimeBase: Rational get() = backend.outputTimeBase
 
+    /**
+     * Whether the graph gives nothing more, whatever it is fed: every input was flushed, or a filter such as `trim` or
+     * `overlay=shortest=1` ended it. A caller that sees it can stop reading. Frames that come later are closed and count for nothing.
+     */
+    public val hasEnded: Boolean get() = synchronized(lock) { backend.hasEnded }
+
     private inline fun <R> operation(block: () -> R): R = synchronized(lock) {
         enter()
         try {
@@ -320,8 +326,8 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * graph, and the call returns without asking the graph for anything more. Either one stops a
      * filter that never stops producing, such as `tpad=stop=-1` once its input has ended.
      *
-     * A filter such as `trim` can end the input by itself, once it has all it wants. The graph then takes the
-     * frames that come later and drops them, as the `ffmpeg` command does.
+     * A filter such as `trim` can end the graph by itself, once it has all it wants. [hasEnded] says so, and the graph then
+     * drops the frames that come later, as the `ffmpeg` command does.
      *
      * @return how many frames came out, and whether the graph now waits for a particular input
      * @throws IllegalStateException when input [index] was flushed
@@ -500,6 +506,12 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
     private fun step(call: Call): Frame? {
         if (call.endsOnClose && closed) return null
         val queue = waiting[call.index]
+        if (backend.hasEnded) {
+            // Its sink would not ask for these any more, and the graph would hold every one of them.
+            queue.forEach { it?.close() }
+            queue.clear()
+            return null
+        }
         while (call.sending) {
             val queued = queue.isNotEmpty()
             val next = if (queued) {
@@ -544,7 +556,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * one input has nothing to choose between.
      */
     private fun resultOf(produced: Int): FeedResult {
-        if (backend.inputCount < 2) return FeedResult.Ready(produced)
+        if (backend.inputCount < 2 || backend.hasEnded) return FeedResult.Ready(produced)
         var wanted = -1
         var most = 0
         for (i in 0 until backend.inputCount) {
@@ -606,6 +618,9 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         /** Set by the one collection this flow allows, under [lock]. */
         private var collected = false
 
+        /** Ends the collection of [input] once the graph has ended, the way `take` does. */
+        private val end = CancellationException("The graph has ended")
+
         override suspend fun collect(collector: FlowCollector<Frame>) {
             // The ledger without the lock across emits: a lock held across a suspension is a
             // deadlock waiting for a dispatcher. The ledger is what keeps a concurrent close from
@@ -627,12 +642,15 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                     } finally {
                         frame.close()
                     }
+                    if (hasEnded) throw end
                 }
                 synchronized(lock) {
                     flushed[0] = true
                     waiting[0].addLast(null)
                 }
                 pump(Call(0, frame = null, endsOnClose = false)) { out -> collector.handOver(out) }
+            } catch (stop: CancellationException) {
+                if (stop !== end) throw stop
             } finally {
                 synchronized(lock) {
                     closed = true
@@ -903,8 +921,11 @@ internal interface FilterBackend {
     /** Sends [frame] to input [index], or its end of stream when null; FFmpeg's return code. [frame] stays the caller's. */
     fun send(index: Int, frame: Frame?): Int
 
-    /** The next output as a frame the caller owns, or null when the sink has nothing more for now or ever. */
+    /** The next output as a frame the caller owns, or null when the sink has nothing more for now, or for ever as [hasEnded] says. */
     fun receive(): Frame?
+
+    /** Whether [receive] met the end of the sink. */
+    val hasEnded: Boolean get() = false
 
     /** How often the graph asked input [index] for a frame it did not have, since its last frame. */
     fun failedRequests(index: Int): Int

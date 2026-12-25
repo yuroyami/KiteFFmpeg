@@ -16,6 +16,9 @@ internal fun kotlinOf(functionName: String, jobs: List<CommandJob>): String {
     return buildString {
         for (name in text.imports.sorted()) appendLine("import $name")
         appendLine()
+        jobs.flatMap { it.inputLines }.flatMap { line -> line.options.keys.filter { it in SHAPING }.map { it to line.address } }.distinct().forEach { (option, address) ->
+            appendLine("// \"$option\" has an effect only when the format of ${string(address)} takes it. MediaSource.unusedOpenOptions names it when not.")
+        }
         appendLine("suspend fun $functionName() {")
         // Each output has names of its own, so that two of them can both look at their streams.
         if (body.size == 1) append(body.single().prependIndent("    ")) else append(body.joinToString("\n") { "    run {\n${it.prependIndent("        ")}\n    }" })

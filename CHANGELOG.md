@@ -72,6 +72,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A filter graph that a filter such as `trim` ended kept every later frame in memory, and `Transcoder` read the rest of the input
+  for nothing. The graph closes those frames now, `FilterGraph.hasEnded` says that it has ended, `FilterGraph.process` ends its
+  flow, and a transcode stops reading once the filters of all its streams have ended.
 - `RateControl.ConstantQuality` and the option `global_quality` work for MPEG-4, MJPEG and the other encoders of that family. Every
   quality gave the same file.
 - On `wasmJs`, bytes go into the module's memory about ten times faster, which every staged file and every packet does.

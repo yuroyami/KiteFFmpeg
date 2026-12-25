@@ -43,11 +43,19 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
 }
 
-private val RATE_FILTER = Regex("(?:^|[,\\]])\\s*(fps|framerate|minterpolate|yadif|bwdif|w3fdif|estdif|separatefields)(?:=([^,\\[]*))?")
+private val RATE_FILTER = Regex("(?:^|[,\\]])\\s*(fps|framerate|minterpolate|zoompan|yadif|bwdif|w3fdif|estdif|separatefields)(?:=([^,\\[]*))?")
 private val FIELDS = setOf("1", "3", "send_field", "send_field_nospatial", "field")
 
-/** What a graph does to the frame rate: it sets [rate], or leaves that of its first input when it is null, [times] over. */
-internal class RateChange(private val rate: Rational?, private val times: Int) {
+private val SOURCE_RATE = Regex("[=:]\\s*(?:r|rate)=([^:\\[]+)")
+
+/** Filters that wait for several pictures at one time, whose end FFmpeg 9.1 counts on the wrong clock. */
+private val SEVERAL_AT_ONCE = Regex("(?:^|[,;\\]])\\s*(overlay|hstack|vstack|xstack|blend|paletteuse|alphamerge|lut2|maskedmerge|haldclut)\\b")
+
+/** Whether [graph] has such a filter. */
+internal fun waitsForSeveral(graph: String): Boolean = SEVERAL_AT_ONCE.containsMatchIn(graph)
+
+/** What a graph does to the frame rate: it sets [rate], or leaves that of the input [from] when it is null, [times] over. */
+internal class RateChange(private val rate: Rational?, private val times: Int, val from: String?) {
     /** The rate, or null when only the input can say it. */
     val fixed: Rational? get() = rate?.let { Rational(it.num * times, it.den) }
 
@@ -61,13 +69,17 @@ internal class RateChange(private val rate: Rational?, private val times: Int) {
 internal fun rateChangeOf(graph: String): RateChange {
     val chains = chainsOf(graph)
     var chain = chains.firstOrNull { "out" in it.labels } ?: chains.lastOrNull()
+    var first: String? = null
     val way = mutableListOf<ChainText>()
     while (chain != null && chain !in way) {
         way += chain
         val from = chain.labels.firstOrNull()?.takeIf { chain!!.inputCount > 0 }
+        first = from
         chain = chains.firstOrNull { from != null && from in it.labels.drop(it.inputCount) }
     }
-    var rate: Rational? = null
+    var rate: Rational? = way.lastOrNull()?.takeIf { it.inputCount == 0 && it.firstFilter in SOURCES }?.let { source ->
+        SOURCE_RATE.find(source.text.substringBefore(','))?.let { rateOf(source.firstFilter, it.groupValues[1]) } ?: Rational(25, 1)
+    }
     var times = 1
     for (one in way.asReversed()) for (found in RATE_FILTER.findAll(one.text)) {
         val name = found.groupValues[1]
@@ -78,11 +90,16 @@ internal fun rateChangeOf(graph: String): RateChange {
                 rate = value("fps")?.let { rateOf(name, it) } ?: Rational(mapOf("fps" to 25, "framerate" to 50, "minterpolate" to 60).getValue(name), 1)
                 times = 1
             }
+            // It has a rate of its own, whatever comes in, and other values stand in front of that.
+            "zoompan" -> {
+                rate = values.firstOrNull { it.startsWith("fps=") }?.let { rateOf(name, it.substringAfter('=')) } ?: Rational(25, 1)
+                times = 1
+            }
             "separatefields" -> times *= 2
             else -> if ((value("mode") ?: if (name == "yadif") "0" else "1") in FIELDS) times *= 2
         }
     }
-    return RateChange(rate, times)
+    return RateChange(rate, times, first)
 }
 
 /** Hands out [graph] in pieces: a label with its brackets, or one character. */

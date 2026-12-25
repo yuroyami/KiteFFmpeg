@@ -2512,6 +2512,8 @@ final class io.github.yuroyami.kiteffmpeg/FFmpegOptionConstant { // io.github.yu
 }
 
 final class io.github.yuroyami.kiteffmpeg/FilterGraph : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/FilterGraph|null[0]
+    final val hasEnded // io.github.yuroyami.kiteffmpeg/FilterGraph.hasEnded|{}hasEnded[0]
+        final fun <get-hasEnded>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FilterGraph.hasEnded.<get-hasEnded>|<get-hasEnded>(){}[0]
     final val inputCount // io.github.yuroyami.kiteffmpeg/FilterGraph.inputCount|{}inputCount[0]
         final fun <get-inputCount>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FilterGraph.inputCount.<get-inputCount>|<get-inputCount>(){}[0]
     final val outputTimeBase // io.github.yuroyami.kiteffmpeg/FilterGraph.outputTimeBase|{}outputTimeBase[0]

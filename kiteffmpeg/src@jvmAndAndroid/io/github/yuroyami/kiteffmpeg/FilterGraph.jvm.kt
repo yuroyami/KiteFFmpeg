@@ -23,6 +23,9 @@ internal class JvmFilterBackend(
         if (frame == null) Internals.graphSend(sources[index], 0L)
         else frame.locked { Internals.graphSend(sources[index], it) }
 
+    override var hasEnded: Boolean = false
+        private set
+
     /**
      * The landing frame is released after every receive by closing the wrapper around it, and what
      * leaves is a clone: an O(1) reference the caller owns.
@@ -30,6 +33,7 @@ internal class JvmFilterBackend(
     override fun receive(): Frame? {
         val into = landing ?: FrameOps.acquire(streamType = inputType, timeBase = outputTimeBase).also { landing = it }
         val rc = Internals.graphReceive(sinkToken, into.checkOpen())
+        if (rc == Internals.errorEof) hasEnded = true
         if (rc == Internals.errorEagain || rc == Internals.errorEof) return null
         if (rc < 0) throw FFmpegException(avError(rc))
         val view = FrameOps.wrap(into.checkOpen(), -1, inputType, outputTimeBase)

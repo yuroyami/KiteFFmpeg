@@ -327,6 +327,8 @@ Encode what every call hands out. A graph gives what it can produce after any ca
 
 `overlay` waits until it knows the next frame of its second input, and it repeats the last picture of an input that has ended. So flush the input of a still logo right after its one frame. Otherwise the graph holds every picture until the end, which is about 90 MB for each second of 1080p at 30 fps. A logo that moves has frames of its own: feed both inputs in time order.
 
+A filter can end the graph before its inputs end, as `trim` and `overlay=shortest=1` do. `graph.hasEnded` is true from then on, so stop feeding and reading there: the graph closes whatever comes later and gives nothing for it.
+
 `feedInput` closes the frame you pass in. The graph keeps its own reference, so you must not touch that frame afterward. Output frames passed to the `onOutput` callback are valid **only for the duration of the callback**. Use [`Frame.copy`](decoding.md#frame-ownership) to keep one.
 
 In a coroutine, `feed` does the work of both calls. Its callback may suspend, and the graph makes no further frame until it returned, so a graph that never ends holds one frame in memory and stops with the coroutine. The frames that it hands over are yours to close, and null as the frame ends the input:

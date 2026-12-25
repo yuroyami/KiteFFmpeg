@@ -109,6 +109,9 @@ internal class DeviceVideoGraph(
         device.graph(description, checkNotNull(like), stream.timeBase, stream.frameRateOr25)
     }
 
+    /** As [FilterGraph.hasEnded]. */
+    val hasEnded: Boolean get() = shaped.hasEnded
+
     /** As [ShapedGraph.feed]. Closes [frame]. */
     fun feed(frame: Frame, onOutput: (Frame) -> Unit) {
         like = frame
