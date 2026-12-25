@@ -104,6 +104,34 @@ abstract class AdaptiveHdrContract : BackendContract() {
         assertEquals(AdaptiveHdrMetadata(0, 0, 203.0, AdaptiveToneMap(2.0, null, null)), read[1].first)
     }
 
+    /** A reader that does not know the version a message asks for leaves the message alone (C.2.1). */
+    @Test
+    fun aMessageForALaterReaderGivesNull() = contract {
+        for (minimum in listOf(1, 3, 7)) {
+            val message = AdaptiveHdrMessages.BY_WHITE.copyOf().also { it[5] = (minimum shl 5 or (minimum shl 2)).toByte() }
+            assertEquals(listOf(null to null), decode(listOf(message)) { it.adaptiveHdr() to it.adaptiveHdrMessage() }, "$minimum")
+        }
+        // A later message that this version may read.
+        val later = AdaptiveHdrMessages.BY_WHITE.copyOf().also { it[5] = (3 shl 5).toByte() }
+        assertEquals(3, decode(listOf(later)) { it.adaptiveHdr() }.single()?.version)
+    }
+
+    /** The standard says what each number is at least and at most (C.3). */
+    @Test
+    fun numbersOutOfRangeAreTheNearestOnes() {
+        fun read(hex: String) = adaptiveHdrOf(("b500900001" + "00" + hex).hexToByteArray())
+        assertEquals(0.2, read("c0" + "0000" + "0000" + "80").referenceWhite)
+        assertEquals(10_000.0, read("c0" + "ffff" + "0000" + "80").referenceWhite)
+        assertEquals(6.0, read("c0" + "01f4" + "ffff" + "80").toneMap?.headroom)
+        val map = assertNotNull(read("c0" + "01f4" + "3a98" + "1c" + "ffff".repeat(8) + "ffff" + "00" + "08" + "0000" + "ffff" + "ffff" + "2710" + "0000" + "9c40").toneMap)
+        assertEquals(List(8) { 1.0 }, map.chromaticities)
+        val picture = assertNotNull(map.alternates).single()
+        assertEquals(6.0, picture.headroom)
+        assertEquals(listOf(0.0 to 6.0, 64.0 to 1.0), picture.curve.map { it.level to it.gain })
+        val (low, high) = picture.curve.map { assertNotNull(it.slope) }
+        assertTrue(abs(low + 11_459.2) < 1 && abs(high - 11_459.2) < 1, "$low and $high")
+    }
+
     @Test
     fun hdr10PlusGivesItsBytesAndAPlainFrameGivesNull() = contract {
         MediaSource.open(SyncBytes(Hdr10PlusContractMedia.bytes)).use { source ->

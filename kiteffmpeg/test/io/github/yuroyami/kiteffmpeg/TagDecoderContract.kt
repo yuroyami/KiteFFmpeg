@@ -42,6 +42,12 @@ abstract class TagDecoderContract : BackendContract() {
             it.metadata["title"]
         }
 
+    /** A byte order mark is a part of the text, and an app that does not want it can drop it. */
+    @Test
+    fun aByteOrderMarkStaysInTheTag() = contract {
+        for (title in listOf("\uFEFFTitle", "\uFEFFA title of more than 16")) assertEquals(title, titleOf(mp3(title.encodeToByteArray()), null))
+    }
+
     @Test
     fun anOldTitleComesBackInItsOwnLetters() = contract {
         val file = mp3(russian.map { if (it == ' ') 0x20 else (it.code - 0x410 + 0xC0).toByte() }.toByteArray())

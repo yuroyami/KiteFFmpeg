@@ -116,6 +116,9 @@ public class PacketEncryption(
 /**
  * How this packet is encrypted, or null when it is clear. A source that was opened with the key gives clear packets, so
  * open it without one to pass the packets on. [MediaSource.protectionOf] says whether a stream is encrypted at all.
+ *
+ * FFmpeg does not read the groups of samples that change the key inside a track. There [PacketEncryption.keyId] is the
+ * key that the track names for all, and a clear packet in such a group can say that it is encrypted.
  */
 @KiteFFmpegLowLevelApi
 @Throws(IllegalStateException::class)

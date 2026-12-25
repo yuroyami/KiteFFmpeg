@@ -77,8 +77,8 @@ private fun IndexReader.sampleTableOf(track: Box?): Box? = child(child(child(tra
 /** What an MP4 says about the encryption of [stream], or null when it is clear (#538). */
 internal fun MediaSource.mp4Protection(stream: StreamInfo): StreamProtection? = with(IndexReader(this)) {
     val moov = boxes(0, Long.MAX_VALUE).firstOrNull { it.type == "moov" } ?: return null
-    val entry = child(sampleTableOf(trackOf(moov, stream)), "stsd")?.let { readAt(it.start + 8, 8) }?.takeIf { it.size == 8 } ?: return null
-    if (entry.decodeToString(4, 8) !in listOf("encv", "enca", "encs", "enct", "encm")) return null
+    val table = child(sampleTableOf(trackOf(moov, stream)), "stsd") ?: return null
+    if (boxes(table.start + 8, table.end).none { it.type in ENCRYPTED_KINDS }) return null
     val systems = boxes(moov.start, moov.end).filter { it.type == "pssh" && it.end - it.start in 24..MOST_BYTES }
     return StreamProtection(systems.mapNotNull { systemOf(readAt(it.start, (it.end - it.start).toInt())) }.toList())
 }
@@ -96,6 +96,9 @@ private fun systemOf(box: ByteArray): ProtectionSystem? {
 }
 
 private const val KEY_ID_BYTES = 16
+
+/** Common Encryption, then Apple's music and films, then Audible. */
+private val ENCRYPTED_KINDS = setOf("encv", "enca", "encs", "enct", "encm", "drms", "drmi", "aavd")
 
 private fun IndexReader.mp4Keyframes(stream: StreamInfo): List<Keyframe>? {
     val moov = boxes(0, Long.MAX_VALUE).firstOrNull { it.type == "moov" || it.type == "moof" }?.takeIf { it.type == "moov" } ?: return null

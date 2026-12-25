@@ -67,7 +67,7 @@ internal external fun readInt32(module: JsAny, pointer: Int): Int
  * into the next one and return it as part of the value.
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, p, n) => { const b = m.HEAPU8.subarray(p, p + n); const z = b.indexOf(0); return new TextDecoder().decode(z < 0 ? b : b.subarray(0, z)); }")
+@JsFun("(m, p, n) => { const b = m.HEAPU8.subarray(p, p + n); const z = b.indexOf(0); return new TextDecoder('utf-8', { ignoreBOM: true }).decode(z < 0 ? b : b.subarray(0, z)); }")
 internal external fun readFixedString(module: JsAny, pointer: Int, limit: Int): String
 
 /** Copies [text] into codec memory as a NUL-terminated C string, runs [body], then frees it. */

@@ -175,6 +175,8 @@ KC_API int ffkmp_frame_hdr_message(const AVFrame *f, int message, uint8_t *dst, 
     if (!f || dst_size < 0 || (!plus && message != KC_HDR_MESSAGE_ST2094_50)) return AVERROR(EINVAL);
     const AVFrameSideData *sd = av_frame_get_side_data(f, plus ? AV_FRAME_DATA_DYNAMIC_HDR_PLUS : AV_FRAME_DATA_DYNAMIC_HDR_SMPTE_2094_APP5);
     if (!sd || sd->size < (plus ? sizeof(AVDynamicHDRPlus) : sizeof(AVDynamicHDRSmpte2094App5))) return KC_FRAME_NO_SIDE_DATA;
+    /* A reader that does not know the version a message asks for leaves the message alone (ST 2094-50, C.2.1). */
+    if (!plus && ((const AVDynamicHDRSmpte2094App5 *)sd->data)->minimum_application_version > 0) return KC_FRAME_NO_SIDE_DATA;
     uint8_t *body = NULL;
     size_t body_size = 0;
     int rc = plus ? av_dynamic_hdr_plus_to_t35((const AVDynamicHDRPlus *)sd->data, &body, &body_size)

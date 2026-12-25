@@ -884,7 +884,7 @@ static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floo
        Without it the sound fades in. FFmpeg seeks by one stream and puts the others at the time of its entry, so a
        seek to the start goes by the stream that starts first, and aims below it (#572). */
     const int64_t start = si >= 0 ? ctx->streams[si]->start_time : ctx->start_time;
-    if (!windowed && start != AV_NOPTS_VALUE && aim <= start &&
+    if ((!windowed || floor == INT64_MIN) && !(flags & (AVSEEK_FLAG_BYTE | AVSEEK_FLAG_FRAME)) && start != AV_NOPTS_VALUE && aim <= start &&
         (strstr(ctx->iformat->name, "mp4") || strstr(ctx->iformat->name, "matroska"))) {
         int first = kc_first_indexed(ctx);
         if (first >= 0) {

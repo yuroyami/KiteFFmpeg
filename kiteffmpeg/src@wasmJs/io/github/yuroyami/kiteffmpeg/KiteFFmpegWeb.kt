@@ -538,7 +538,7 @@ internal external fun cStringSize(module: JsAny, pointer: Int): Int
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 // Not UTF8ToString, which makes wrong letters out of a short text that is not UTF-8.
 @JsFun("""(() => {
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     return (m, p) => p === 0 ? null : decoder.decode(m.HEAPU8.subarray(p, m.HEAPU8.indexOf(0, p)));
 })()""")
 internal external fun utf8OrNull(module: JsAny, pointer: Int): String?

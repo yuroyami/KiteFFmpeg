@@ -11,7 +11,8 @@ import kotlin.math.tan
  * brighter, and 2 is one that goes to four times it.
  *
  * @property version the version of the standard that the data was written for
- * @property minimumVersion the version that a reader has to know at least. This library reads version 0
+ * @property minimumVersion the version that a reader has to know at least. It is 0, because this library reads version 0
+ *   and leaves a message for a later reader alone
  * @property referenceWhite the brightness of white paper in the picture, in candelas per square metre
  * @property toneMap how to change the picture, or null when the data gives the reference white alone
  */
@@ -74,7 +75,7 @@ public data class GainPoint(val level: Double, val gain: Double, val slope: Doub
 
 /**
  * The SMPTE ST 2094-50 metadata of this video frame, or null when it carries none. FFmpeg's HEVC and AV1 decoders attach
- * it, and Matroska and WebM hold it for VP9.
+ * it, and Matroska and WebM hold it for VP9. A message that asks for a reader of a later version gives null too.
  *
  * @throws FFmpegException if the metadata cannot be read
  */
@@ -83,7 +84,8 @@ public fun Frame.adaptiveHdr(): AdaptiveHdrMetadata? = adaptiveHdrMessage()?.let
 
 /**
  * The SMPTE ST 2094-50 metadata of this video frame as the whole ITU-T T.35 message that the standard describes, from the
- * country code on, or null when it carries none. Hand it to a decoder of the system or to another encoder.
+ * country code on, or null when [adaptiveHdr] is. It is written from what FFmpeg read, so what a later version of the
+ * standard adds at its end is not in it. Hand it to a decoder of the system or to another encoder.
  *
  * @throws FFmpegException if the metadata cannot be written
  */
@@ -92,7 +94,7 @@ public fun Frame.adaptiveHdrMessage(): ByteArray? = hdrMessage(1)
 
 /**
  * The HDR10+ metadata of this video frame as the whole ITU-T T.35 message, from the country code on, or null when it
- * carries none. [Frame.hdr10Plus] gives the same as values.
+ * carries none. [Frame.hdr10Plus] gives the same as values. The message always states application version 1.
  *
  * @throws FFmpegException if the metadata cannot be written
  */
@@ -114,7 +116,10 @@ private class Bits(private val bytes: ByteArray, private var at: Int) {
 
     fun flag(): Boolean = take(1) == 1
 
-    fun word(): Int = take(16)
+    /** A number of 16 bits, or the nearest one that the standard allows. */
+    fun word(least: Int = 0, most: Int): Int = take(16).coerceIn(least, most)
+
+    fun headroom(): Double = word(most = 60_000) / HEADROOM
 }
 
 /** Reads the message of ST 2094-50, whose syntax is in clause C.2 and whose units are in clause C.3 of the standard. */
@@ -125,34 +130,34 @@ internal fun adaptiveHdrOf(message: ByteArray): AdaptiveHdrMetadata = with(Bits(
     val hasWhite = flag()
     val hasToneMap = flag()
     take(6)
-    val white = if (hasWhite) word() / 5.0 else DEFAULT_WHITE
+    val white = if (hasWhite) word(1, 50_000) / 5.0 else DEFAULT_WHITE
     AdaptiveHdrMetadata(version, minimum, white, if (hasToneMap) toneMap() else null)
 }
 
 private fun Bits.toneMap(): AdaptiveToneMap {
-    val base = word() / HEADROOM
+    val base = headroom()
     if (flag()) return AdaptiveToneMap(base, null, null)
     val count = take(3)
     val space = take(2)
     val sharesMix = flag()
     val sharesCurve = flag()
-    val chromaticities = SPACES.getOrNull(space) ?: List(8) { word() / 50_000.0 }
+    val chromaticities = SPACES.getOrNull(space) ?: List(8) { word(most = 50_000) / 50_000.0 }
     var mix = ComponentMix()
     var levels = emptyList<Double>()
     var hasSlopes = false
     val alternates = List(count) { index ->
-        val headroom = word() / HEADROOM
+        val headroom = headroom()
         if (index == 0 || !sharesMix) mix = mix()
         if (index == 0 || !sharesCurve) {
             val points = take(5) + 1
             hasSlopes = !flag()
             take(2)
-            levels = List(points) { word() / 1000.0 }
+            levels = List(points) { word(most = 64_000) / 1000.0 }
         }
         val sign = if (base < headroom) 1 else -1
         // Adding 0.0 turns a negative zero into zero.
-        val gains = levels.map { sign * word() / HEADROOM + 0.0 }
-        val slopes = levels.map { if (hasSlopes) tan((word() - 18_000) * PI / 36_000) else null }
+        val gains = levels.map { sign * headroom() + 0.0 }
+        val slopes = levels.map { if (hasSlopes) tan((word(1, 35_999) - 18_000) * PI / 36_000) else null }
         AlternatePicture(headroom, mix, levels.indices.map { GainPoint(levels[it], gains[it], slopes[it]) })
     }
     return AdaptiveToneMap(base, chromaticities, alternates)
@@ -164,7 +169,7 @@ private fun Bits.mix(): ComponentMix {
     if (type == 0) return ComponentMix(max = 1.0)
     if (type == 1) return ComponentMix(own = 1.0)
     if (type == 2) return ComponentMix(red = 1 / 6.0, green = 1 / 6.0, blue = 1 / 6.0, max = 0.5)
-    val parts = present.map { if (it) word().toDouble() else 0.0 }
+    val parts = present.map { if (it) word(most = 50_000).toDouble() else 0.0 }
     val sum = parts.sum().takeIf { it > 0 } ?: 1.0
     return ComponentMix(parts[0] / sum, parts[1] / sum, parts[2] / sum, parts[3] / sum, parts[4] / sum, parts[5] / sum)
 }

@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.EncryptionKey
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** The encryption of streams and packets (#538). */
@@ -51,6 +52,21 @@ abstract class EncryptionDetailsContract : BackendContract() {
             assertEquals(listOf<PacketEncryption?>(null, null, null), source.encryptions(source.streams[0]))
         }
         MediaSource.open(SyncBytes(ClosedCaptionFixtures.CAPTIONED)).use { assertNull(it.protectionOf(it.streams[0])) }
+    }
+
+    /** The first entry of the table can be clear, and Apple and Audible name their own kinds. */
+    @Test
+    fun everyEntryOfTheTableIsLookedAt() = contract {
+        fun at(name: String): Int = ENCRYPTED.indices.first { i -> i + 4 <= ENCRYPTED.size && ENCRYPTED.decodeToString(i, i + 4) == name }
+        for (name in listOf("drmi", "aavd", "drms")) {
+            val file = ENCRYPTED.copyOf().also { name.encodeToByteArray().copyInto(it, at("encv")) }
+            MediaSource.open(SyncBytes(file)).use { source ->
+                val stream = source.streams.first { it.containerId == 1 }
+                assertNotNull(source.protectionOf(stream), name)
+            }
+        }
+        val clear = ENCRYPTED.copyOf().also { "avc1".encodeToByteArray().copyInto(it, at("encv")) }
+        MediaSource.open(SyncBytes(clear)).use { source -> assertNull(source.protectionOf(source.streams.first { it.containerId == 1 })) }
     }
 
     /** A pattern, as Apple's streams have one, comes from no encoder at hand. */
