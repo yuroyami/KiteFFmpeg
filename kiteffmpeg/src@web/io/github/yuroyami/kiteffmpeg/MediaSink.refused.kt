@@ -12,6 +12,10 @@ public actual class MediaSink private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Adding an audio encoder")
 
     @Throws(FFmpegException::class)
+    public actual fun addAudioEncoder(spec: AudioEncoderSpec, like: FrameInfo): AudioEncoder =
+        placeholderBackendUnavailable("Adding an audio encoder")
+
+    @Throws(FFmpegException::class)
     public actual fun addCopyStream(
         source: MediaSource,
         stream: StreamInfo,

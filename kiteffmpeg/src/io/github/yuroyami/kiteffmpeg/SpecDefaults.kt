@@ -77,7 +77,7 @@ private val OPUS_LAYOUTS = listOf(0x4L, 0x3L, 0x7L, 0x33L, 0x37L, 0x3FL, 0x70FL,
 
 /** What encoder [name] takes that FFmpeg does not [listed]. A `mapping_family` of the caller changes the rule. */
 internal fun AudioEncoderSpec.takesOf(name: String, listed: AudioEncoderTakes): AudioEncoderTakes =
-    if (name != "libopus" || listed.channelMasks.isNotEmpty() || "mapping_family" in options) listed
+    if (name != "libopus" || listed.channelMasks.isNotEmpty() || options["mapping_family"] !in listOf(null, "1")) listed
     else AudioEncoderTakes(listed.sampleRates, listed.sampleFormats, OPUS_LAYOUTS)
 
 /** The rate and the channels of sound that comes from no source (#450). */
@@ -97,7 +97,10 @@ internal fun AudioEncoderSpec.completed(source: AudioStreamInfo?, takes: AudioEn
         channelLayoutMask != null || LAYOUT_OPTION_KEY in options -> channelLayoutMask
         takes.channelMasks.isEmpty() || sourceMask in takes.channelMasks -> sourceMask
         // The source's own layout is not among the encoder's. One with as many channels is, or the encoder says so.
-        else -> takes.channelMasks.firstOrNull { it.countOneBits() == count } ?: sourceMask
+        // Channels without names get FFmpeg's usual ones where the encoder has them, as ffmpeg gives them.
+        else -> takes.channelMasks.filter { it.countOneBits() == count }.let { fitting ->
+            if (sourceMask == null && fitting.size > 1) defaultLayoutMask(count).takeIf { it in fitting } ?: fitting.first() else fitting.firstOrNull() ?: sourceMask
+        }
     }
     return copy(
         sampleRate = sampleRate ?: nearestRate(source?.sampleRate?.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE, takes.sampleRates),

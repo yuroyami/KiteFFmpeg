@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSink.addAudioEncoder(spec, like)` takes what the spec leaves open from a frame, as near as the encoder takes it.
 - `MediaSource.gainMap` reads the gain map of an HDR photo, in HEIC, AVIF and JPEG, and `MediaSource.hdrPicture` joins it with the
   picture for the brightness that a screen can show (#569).
 - `FilterGraph.outputFrameRate` says how many pictures a second leave a graph.
@@ -77,6 +78,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Three or four channels that name no speakers keep all their sound in an encoder. FFmpeg's usual names for them made AC-3 and FLAC
+  lose or mix some. `Frame.ofAudio` names no speakers for these counts any more.
+- Sound with 9, 11 or another number of channels without a usual layout can change its format. It failed with "Unable to parse".
 - Surround sound goes into Opus. A source whose rear speakers are at the side, as in nearly every AC-3 track, was refused, and
   5.0 and 6.1 sound came out with its channels in each other's place.
 - One damaged length in an IAMF track of an MP4 made every read of the file go on for ever, with more memory each second. It ends

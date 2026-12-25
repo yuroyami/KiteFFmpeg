@@ -283,7 +283,8 @@ public expect class Frame : AutoCloseable {
          * Build an audio frame from raw sample bytes. [bytes] layout: planar formats are
          * plane-after-plane (all of channel 0, then channel 1, …), packed formats are
          * interleaved. Both match what [copyPlanesToByteArray] produces. Channels beyond 8
-         * are unsupported.
+         * are unsupported. Three or four channels name no speakers, and take those of the encoder or
+         * graph that gets the frame. Any other number has FFmpeg's usual layout.
          *
          * @throws FFmpegException on unknown sample format, allocation failure, or short or empty [bytes]
          * @throws IllegalArgumentException when [sampleCount] or [sampleRate] is not positive, or

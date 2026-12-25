@@ -2365,6 +2365,7 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSink : java/lang/AutoClose
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;
 	public final fun addAttachment (Ljava/lang/String;Ljava/lang/String;[B)V
 	public final fun addAudioEncoder (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;)Lio/github/yuroyami/kiteffmpeg/AudioEncoder;
+	public final fun addAudioEncoder (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/FrameInfo;)Lio/github/yuroyami/kiteffmpeg/AudioEncoder;
 	public final synthetic fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final synthetic fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/CopyStream;
 	public final fun addCopyStream (Lio/github/yuroyami/kiteffmpeg/MediaSource;Lio/github/yuroyami/kiteffmpeg/StreamInfo;JLjava/lang/Integer;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/CopyStream;

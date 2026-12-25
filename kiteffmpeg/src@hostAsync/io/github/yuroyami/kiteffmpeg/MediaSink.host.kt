@@ -591,14 +591,21 @@ public actual class MediaSink internal constructor(
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder = withLoggedReason { addAudioEncoderLogged(spec, null) }
 
+    @Throws(FFmpegException::class, IllegalStateException::class, IllegalArgumentException::class)
+    public actual fun addAudioEncoder(spec: AudioEncoderSpec, like: FrameInfo): AudioEncoder {
+        require(like.type == MediaType.Audio) { "An audio encoder takes sound, not a ${like.type} frame" }
+        val sound = AudioStreamInfo(like.sampleRate, like.channelCount, like.sampleFormat, like.channelLayoutMask, like.channelLayout)
+        return withLoggedReason { addAudioEncoderLogged(spec, null, sound) }
+    }
+
     /** [addAudioEncoder], whose track keeps the names of [source] that the spec leaves null. */
     internal fun addAudioEncoder(spec: AudioEncoderSpec, source: StreamInfo?): AudioEncoder =
         withLoggedReason { addAudioEncoderLogged(spec, source) }
 
-    private fun addAudioEncoderLogged(asked: AudioEncoderSpec, source: StreamInfo?): AudioEncoder = synchronized(muxLock) {
+    private fun addAudioEncoderLogged(asked: AudioEncoderSpec, source: StreamInfo?, like: AudioStreamInfo? = null): AudioEncoder = synchronized(muxLock) {
         requireNoTypedAudioOptionCollision(asked)
         val encoder = codecLookups.encoderFor(asked.codec, asked.encoder)
-        val spec = asked.completed(source = null, asked.takesOf(encoder, audioEncoderTakes(encoder)))
+        val spec = asked.completed(like, asked.takesOf(encoder, audioEncoderTakes(encoder)))
         requireLayoutMatchesChannels(spec)
         checkOpenForStreams("encoders")
         requireContainerId(spec.containerId)

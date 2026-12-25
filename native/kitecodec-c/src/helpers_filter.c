@@ -285,9 +285,15 @@ static int ffkmp_audio_end_(
     }
     if (sample_rate > 0) used += snprintf(args + used, sizeof(args) - used, ":sample_rates=%d", sample_rate);
     /* An exact layout as a hex mask, because a name like "5.1(side)" carries parentheses. `Nc` is the
-       default layout for a count. The longest of the three together has 86 characters. */
+       default layout for a count, and `NC` that many channels without names, where no default exists.
+       The longest of the three together has 86 characters. */
     if (layout_mask > 0) snprintf(args + used, sizeof(args) - used, ":channel_layouts=0x%llx", (unsigned long long)layout_mask);
-    else if (channels > 0) snprintf(args + used, sizeof(args) - used, ":channel_layouts=%dc", channels);
+    else if (channels > 0) {
+        AVChannelLayout usual = { 0 };
+        av_channel_layout_default(&usual, channels);
+        snprintf(args + used, sizeof(args) - used, ":channel_layouts=%d%c", channels, usual.order == AV_CHANNEL_ORDER_UNSPEC ? 'C' : 'c');
+        av_channel_layout_uninit(&usual);
+    }
 
     const AVFilter *aformat = avfilter_get_by_name("aformat");
     if (!aformat) return AVERROR_FILTER_NOT_FOUND;

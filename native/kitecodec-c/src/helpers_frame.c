@@ -71,7 +71,9 @@ KC_API int      ffkmp_frame_get_buffer(AVFrame *f, int align)    {
 KC_API void     ffkmp_frame_set_ch_layout_default(AVFrame *f, int ch) {
     if (!f) return;
     av_channel_layout_uninit(&f->ch_layout);
-    av_channel_layout_default(&f->ch_layout, ch);
+    /* Three and four channels have several common layouts, and FFmpeg's default is 2.1 and 4.0, so they keep no names. */
+    if (ch == 3 || ch == 4) f->ch_layout = (AVChannelLayout){ .order = AV_CHANNEL_ORDER_UNSPEC, .nb_channels = ch };
+    else av_channel_layout_default(&f->ch_layout, ch);
 }
 /* Decoders fill best_effort_timestamp even when pts is missing (e.g. AVI without pts);
    promoting it to pts is what ffmpeg.c itself does before filtering/encoding. */

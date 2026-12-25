@@ -175,8 +175,9 @@ internal fun transcodeAudioGraph(
             outputSampleRate = encoder.sampleRate,
             outputSampleFormat = sampleFormat,
             outputChannels = encoder.channels,
-            // The frames' own layout in, the encoder's exact layout out.
-            channelLayoutMask = shape.channelLayoutMask,
+            // The frames' own layout in, the encoder's exact layout out. Channels without names go over one by one.
+            channelLayoutMask = shape.channelLayoutMask
+                ?: encoder.channelLayoutMask.takeIf { shape.channelLayout == null && shape.channels == encoder.channels },
             channelLayout = shape.channelLayout,
             outputChannelLayoutMask = encoder.channelLayoutMask,
         )

@@ -55,23 +55,89 @@ class LibraryAudioEncodersContractTest {
             val output = path("opus")
             runBlocking {
                 Transcoder.transcode(source, output, audioSpec = AudioEncoderSpec(CodecId.Opus))
-                MediaSource.open(output).use { opened ->
-                    val energy = DoubleArray(channels)
-                    var count = 0
-                    opened.decodedFrames(opened.primaryAudio!!).collect { frame ->
-                        frame.use {
-                            val samples = FloatArray(it.info.sampleCount)
-                            for (channel in 0 until channels) {
-                                it.copyChannelInto(channel, samples)
-                                energy[channel] += samples.sumOf { sample -> sample * sample.toDouble() }
-                            }
-                            count += samples.size
-                        }
-                    }
-                    levels.forEachIndexed { channel, level -> assertEquals(level, sqrt(2 * energy[channel] / count), 0.15 * level, "$layout, channel $channel") }
-                }
+                assertLevels(levels, output, layout)
             }
         }
+    }
+
+    /** Channels that nobody named went by FFmpeg's usual names, which mixed the third one of three away. */
+    @Test
+    fun channelsWithoutNamesKeepTheirSound() = runBlocking {
+        for ((codec, extension) in listOf(CodecId.Opus to "opus", CodecId.Ac3 to "ac3", CodecId.Flac to "flac")) for (channels in 3..4) {
+            val levels = List(channels) { 0.02 * (it + 1) }
+            val source = path("wav").also { writeContractBytes(it, plainWav(levels)) }
+            val copied = path(extension)
+            Transcoder.transcode(source, copied, audioSpec = AudioEncoderSpec(codec))
+            assertLevels(levels, copied, "$channels channels of a file in ${codec.name}")
+            // The start lies inside a block.
+            val cut = path(extension)
+            Transcoder.transcode(source, cut, audioSpec = AudioEncoderSpec(codec), startMicros = 123_456L)
+            assertLevels(levels, cut, "$channels channels of a cut file in ${codec.name}")
+            val written = path(extension)
+            MediaSink.open(written).use { sink ->
+                val encoder = sink.addAudioEncoder(AudioEncoderSpec(codec, channels = channels, sampleRate = 48_000))
+                Frame.ofAudio(samplesOf(levels), 48_000, 48_000, channels, SampleFormat.S16, ptsMicros = 0L).use { encoder.encode(it.copy()) }
+                encoder.finish()
+            }
+            assertLevels(levels, written, "$channels channels of frames in ${codec.name}")
+        }
+    }
+
+    /** A count that FFmpeg has no usual layout for. */
+    @Test
+    fun nineChannelsGoIntoAnotherFormat() = runBlocking {
+        val levels = List(9) { 0.02 * (it + 1) }
+        val source = path("wav").also { writeContractBytes(it, plainWav(levels)) }
+        val output = path("wav")
+        Transcoder.transcode(source, output, audioSpec = AudioEncoderSpec(CodecId("pcm_s24le")))
+        assertLevels(levels, output, "9 channels")
+    }
+
+    /** What the frames say is as near as the encoder takes it, where what the spec says has to be so. */
+    @Test
+    fun anEncoderLikeTheFramesTakesWhatIsNearest() {
+        val like = FrameInfo(streamIndex = -1, type = MediaType.Audio, pts = 0L, timeBase = Rational(1, 44_100), sampleRate = 44_100, channelCount = 6, sampleFormat = SampleFormat.S16, channelLayoutMask = 0x60FL)
+        MediaSink.open(path("mka")).use { sink ->
+            assertEquals(0x3FL, sink.addAudioEncoder(AudioEncoderSpec(CodecId.Opus), like).channelLayoutMask)
+            assertEquals(2, sink.addAudioEncoder(AudioEncoderSpec(CodecId.Mp3), like).channels)
+        }
+    }
+
+    private suspend fun assertLevels(levels: List<Double>, path: String, what: String) = MediaSource.open(path).use { opened ->
+        val energy = DoubleArray(levels.size)
+        var count = 0
+        opened.decodedFrames(opened.primaryAudio!!).collect { frame ->
+            frame.use {
+                val samples = FloatArray(it.info.sampleCount)
+                for (channel in levels.indices) {
+                    it.copyChannelInto(channel, samples)
+                    energy[channel] += samples.sumOf { sample -> sample * sample.toDouble() }
+                }
+                count += samples.size
+            }
+        }
+        levels.forEachIndexed { channel, level -> assertEquals(level, sqrt(2 * energy[channel] / count), 0.15 * level, "$what, channel $channel") }
+    }
+
+    /** One second of 80 Hz in s16, with a level for each channel. */
+    private fun samplesOf(levels: List<Double>): ByteArray {
+        val bytes = ByteArray(48_000 * levels.size * 2)
+        for (sample in 0 until 48_000) for ((channel, level) in levels.withIndex()) {
+            val value = (level * 32_767 * sin(2 * PI * 80 * sample / 48_000)).toInt()
+            val at = (sample * levels.size + channel) * 2
+            bytes[at] = value.toByte()
+            bytes[at + 1] = (value shr 8).toByte()
+        }
+        return bytes
+    }
+
+    /** The old short header, which says how many channels there are and not which. */
+    private fun plainWav(levels: List<Double>): ByteArray {
+        fun number(value: Int, size: Int) = ByteArray(size) { (value shr (8 * it)).toByte() }
+        val sound = samplesOf(levels)
+        val step = levels.size * 2
+        val format = number(1, 2) + number(levels.size, 2) + number(48_000, 4) + number(48_000 * step, 4) + number(step, 2) + number(16, 2)
+        return "RIFF".encodeToByteArray() + number(36 + sound.size, 4) + "WAVEfmt ".encodeToByteArray() + number(16, 4) + format + "data".encodeToByteArray() + number(sound.size, 4) + sound
     }
 
     /** Frame [index] of a 440 Hz tone at half scale, [size] samples of planar float. */

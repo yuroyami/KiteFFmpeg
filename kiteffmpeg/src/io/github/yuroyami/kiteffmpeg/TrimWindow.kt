@@ -81,7 +81,8 @@ internal class TrimWindow(
             channels = info.channelCount,
             timeBase = info.timeBase,
             channelLayoutMask = info.channelLayoutMask,
-            channelLayout = info.channelLayout,
+            // `3C` is three channels without names, which the cut must not give any.
+            channelLayout = info.channelLayout ?: "${info.channelCount}C".takeIf { info.channelLayoutMask == null },
         ).use { graph ->
             var kept: Frame? = null
             val keep: (Frame) -> Unit = { output ->

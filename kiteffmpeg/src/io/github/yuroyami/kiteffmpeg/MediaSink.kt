@@ -26,6 +26,16 @@ public expect class MediaSink : AutoCloseable {
     public fun addAudioEncoder(spec: AudioEncoderSpec): AudioEncoder
 
     /**
+     * Adds an audio encoder for frames such as the one that [like] describes. What [spec] leaves open comes from there, as near as
+     * the encoder takes it: the rate, the channels with their speakers, and the sample format. Use it for what a [FilterGraph]
+     * hands out. A 5.1 film with its rear speakers at the side then goes into Opus, which knows them at the back only.
+     *
+     * @throws IllegalArgumentException when [like] describes a picture
+     */
+    @Throws(FFmpegException::class, IllegalStateException::class, IllegalArgumentException::class)
+    public fun addAudioEncoder(spec: AudioEncoderSpec, like: FrameInfo): AudioEncoder
+
+    /**
      * Add an output stream that copies [stream]'s packets verbatim from [source]: no decode,
      * no re-encode, only timestamp rescaling into the output's time-base (`ffmpeg -c copy`).
      * A format pair that needs a bitstream filter, such as H.264 in MP4 to MPEG-TS, gets it
@@ -531,8 +541,8 @@ public class AudioEncoderSpec(
     /**
      * The exact channel layout, as an FFmpeg channel mask, when [channels] alone is ambiguous: six
      * channels are 5.1 with back surrounds or 5.1 with side surrounds. Its channel count must equal
-     * [channels], which may stay null beside it. Null uses FFmpeg's default layout for the count, except
-     * that [Transcoder] then copies the source stream's.
+     * [channels], which may stay null beside it. Null uses that of the source in [Transcoder],
+     * or one with as many channels that the encoder takes, and elsewhere the usual layout of the encoder or of FFmpeg for the count.
      */
     public val channelLayoutMask: Long? = null,
     /** The encoder that writes [codec]; null takes FFmpeg's default for the format. See [VideoEncoderSpec.encoder]. */

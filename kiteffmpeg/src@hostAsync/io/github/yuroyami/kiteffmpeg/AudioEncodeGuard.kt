@@ -109,9 +109,11 @@ internal class AudioEncoderInput(
             val info = frame.info
             require(info.type == MediaType.Audio) { "this encoder encodes ${MediaType.Audio} and was given a ${info.type} frame" }
             val declaresNothing = info.sampleRate <= 0 || info.channelCount <= 0 || info.sampleFormat == SampleFormat.None
-            val source = AudioSpec(info.sampleRate, info.channelCount, info.sampleFormat, info.channelLayoutMask, info.channelLayout)
             // A layout that no mask describes is declared too, and is another one (#412).
             val undeclared = info.channelLayoutMask == null && info.channelLayout == null
+            // Channels without names go over one by one. FFmpeg's usual names for them would mix them into other speakers.
+            val mask = info.channelLayoutMask ?: channelLayoutMask.takeIf { undeclared && info.channelCount == channels }
+            val source = AudioSpec(info.sampleRate, info.channelCount, info.sampleFormat, mask, info.channelLayout)
             val sameLayout = undeclared || channelLayoutMask == null || info.channelLayoutMask == channelLayoutMask
             val matches = info.sampleRate == sampleRate && info.channelCount == channels &&
                 info.sampleFormat == sampleFormat && sameLayout
