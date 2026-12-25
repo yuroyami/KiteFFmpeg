@@ -31,6 +31,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     protected abstract fun packetMicros(packet: P): Long?
     protected abstract fun isKeyPacket(packet: P): Boolean
     protected abstract fun frameMicros(frame: F): Long?
+    protected abstract fun viewOf(frame: F): VideoView?
     protected abstract fun isKeyFrame(frame: F): Boolean
 
     /** Runs between two steps of a long walk. */
@@ -287,6 +288,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
 
     /** [frame] with its time. Counted from the first byte, the place of an untimed frame gives its time (#253). */
     private suspend fun timed(frame: F): Timed<F> {
+        if (clock.isAnotherView(viewOf(frame))) return Timed(frame, frameMicros(frame) ?: last)
         walked += 1
         val micros = try {
             val stated = frameMicros(frame) ?: if (fromStart) untimedFrameMicros(walked - 1, stream.video?.frameRate) else null

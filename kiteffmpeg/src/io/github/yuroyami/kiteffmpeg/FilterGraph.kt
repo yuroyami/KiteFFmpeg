@@ -9,6 +9,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -589,7 +591,7 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
      * still stops a filter that never stops producing, such as `tpad=stop=-1` once its input has
      * ended; the frame the check stops is closed, never stranded.
      *
-     * One shot: the graph takes [input] to its end and is closed when the flow ends, because a
+     * One shot: the graph takes [input] to its end, or until a filter such as `trim` wants no more, and is closed when the flow ends, because a
      * graph that has seen its end of stream cannot take more. A second call, a second collection
      * of the returned flow, or a [feedInput] after it, fails with [IllegalStateException] naming
      * the graph as spent. A second collection fails before it reads [input], and leaves a first
@@ -618,9 +620,6 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
         /** Set by the one collection this flow allows, under [lock]. */
         private var collected = false
 
-        /** Ends the collection of [input] once the graph has ended, the way `take` does. */
-        private val end = CancellationException("The graph has ended")
-
         override suspend fun collect(collector: FlowCollector<Frame>) {
             // The ledger without the lock across emits: a lock held across a suspension is a
             // deadlock waiting for a dispatcher. The ledger is what keeps a concurrent close from
@@ -635,22 +634,21 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
                 collected = true
             }
             try {
-                input.collect { frame ->
+                // It ends the read of the input once the graph has ended, and emits nothing itself.
+                input.transformWhile<Frame, Unit> { frame ->
                     try {
                         // One input: a frame it will not take is an error, never a wait.
                         pump(Call(0, frame, endsOnClose = false)) { out -> collector.handOver(out) }
                     } finally {
                         frame.close()
                     }
-                    if (hasEnded) throw end
-                }
+                    !hasEnded
+                }.collect()
                 synchronized(lock) {
                     flushed[0] = true
                     waiting[0].addLast(null)
                 }
                 pump(Call(0, frame = null, endsOnClose = false)) { out -> collector.handOver(out) }
-            } catch (stop: CancellationException) {
-                if (stop !== end) throw stop
             } finally {
                 synchronized(lock) {
                     closed = true

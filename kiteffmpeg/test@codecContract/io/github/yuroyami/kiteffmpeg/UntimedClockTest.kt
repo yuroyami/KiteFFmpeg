@@ -28,4 +28,15 @@ internal class UntimedClockTest {
         val clock = UntimedClock(Rational(1, 1000), null) { 0 }
         assertEquals(listOf(0L, 21, 43, 64), List(4) { clock.nextSound(FrameInfo.NOPTS, 1024, 48_000) })
     }
+
+    /** The eyes of a spatial video show the same moment, so only the first one counts (#560). */
+    @Test
+    fun theSecondEyeHasTheTimeOfTheFirst() {
+        val clock = UntimedClock(Rational(1, 1000), Rational(25, 1)) { 0 }
+        fun time(id: Int, pts: Long = FrameInfo.NOPTS) = clock.timeFor(
+            FrameInfo(0, MediaType.Video, pts, Rational(1, 1000), view = VideoView(id)),
+        )
+        assertEquals(listOf<Long?>(0, 0, 40, 40, 80, 80), listOf(time(3), time(7), time(3), time(7), time(3), time(7)))
+        assertEquals(listOf(null, null, 540L, 540L), listOf(time(3, 500), time(7, 500), time(3), time(7)))
+    }
 }

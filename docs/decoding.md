@@ -483,7 +483,7 @@ source.decodedFrames(stream, both).collect { frame ->
 }
 ```
 
-Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection.
+Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection. `Transcoder` always encodes the first view, and `Remuxer` copies the stream with all of its layers.
 
 ### The loudness that a file states
 

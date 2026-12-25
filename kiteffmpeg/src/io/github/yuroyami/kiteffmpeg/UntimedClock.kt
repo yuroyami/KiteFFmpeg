@@ -17,6 +17,17 @@ internal class UntimedClock(private val timeBase: Rational, frameRate: Rational?
     private var counted = 0L
     private var unit = picture
 
+    /** The view that is counted, and the time of its latest picture. */
+    private var counting: VideoView? = null
+    private var latest = FrameInfo.NOPTS
+
+    /** Whether [view] shows the same moment as the picture before it from another side, so that it does not count (#560). */
+    fun isAnotherView(view: VideoView?): Boolean {
+        if (view == null) return false
+        val first = counting ?: view.also { counting = it }
+        return view.id != first.id
+    }
+
     /** How long a picture lasts, in [timeBase]. */
     val pictureLength: Long get() = rescaleQ(1L, picture, timeBase)
 
@@ -35,8 +46,10 @@ internal class UntimedClock(private val timeBase: Rational, frameRate: Rational?
     fun timeFor(info: FrameInfo): Long? {
         val time = if (info.type == MediaType.Audio) {
             nextSound(info.pts, info.sampleCount.toLong(), info.sampleRate)
+        } else if (isAnotherView(info.view)) {
+            latest
         } else {
-            nextPicture(info.pts, info.duration)
+            nextPicture(info.pts, info.duration).also { latest = it }
         }
         return time.takeIf { !info.hasPts && it != FrameInfo.NOPTS }
     }

@@ -1,7 +1,9 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -73,6 +75,24 @@ internal class EndedGraphContractTest {
         }
         assertEquals(3, given.size)
         assertEquals(4, read)
+        assertEquals(before, contractLiveHandleCount(), "a frame was left open")
+    }
+
+    /** kotlinx.coroutines copies an exception where a flow crosses a coroutine, so the end must not be told by an exception of ours. */
+    @Test
+    fun theFlowOfAnEndedGraphEndsAlsoAcrossACoroutine() {
+        val before = contractLiveHandleCount()
+        var given = 0
+        runBlocking {
+            val collecting = launch(Dispatchers.Default) {
+                val pictures = flow { while (true) emit(picture(0)) }.bufferFrames(4)
+                FilterGraph(graph("trim=end_frame=3")).process(pictures).collect { it.close(); given++ }
+                given += 100
+            }
+            collecting.join()
+            assertFalse(collecting.isCancelled, "the end of the graph cancelled its collector")
+        }
+        assertEquals(103, given)
         assertEquals(before, contractLiveHandleCount(), "a frame was left open")
     }
 

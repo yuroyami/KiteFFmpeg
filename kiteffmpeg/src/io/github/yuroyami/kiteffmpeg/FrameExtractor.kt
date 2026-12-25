@@ -178,6 +178,7 @@ public class FrameExtractor internal constructor(
         override suspend fun copy(frame: Frame): Frame = frame.copy()
         override fun packetMicros(packet: Packet): Long? = packet.ptsMicros?.let { it - source.startTimeMicros }
         override fun isKeyPacket(packet: Packet): Boolean = packet.isKeyframe
+        override fun viewOf(frame: Frame): VideoView? = frame.info.view
         override fun frameMicros(frame: Frame): Long? = frame.ptsMicros?.let { it - source.startTimeMicros }
         override fun isKeyFrame(frame: Frame): Boolean = frame.info.isKeyframe
         override val durationMicros: Long? get() = source.durationMicros
