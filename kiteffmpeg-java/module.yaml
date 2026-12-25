@@ -1,0 +1,39 @@
+# The calls of kiteffmpeg for Java source: builders with plain names, a blocking call and a CompletableFuture (#558).
+# Kotlin code needs none of it.
+product:
+  type: kmp/lib
+  platforms: [ jvm, android ]
+
+description: >-
+  KiteFFmpeg for Java: transcode, remux, join, filter, take thumbnails and edit tags from Java source, with builders, blocking
+  calls and CompletableFuture.
+
+apply:
+  - ../library.module-template.yaml
+
+aliases:
+  - jvmAndAndroid: [ jvm, android ]
+
+dependencies:
+  - //kiteffmpeg: exported
+  - $libs.kotlinx.coroutines.core
+
+settings:
+  kotlin:
+    explicitApi: strict
+  android:
+    namespace: io.github.yuroyami.kiteffmpeg.java
+    compileSdk:
+      apiLevel: 37
+      minorApiLevel: 2
+    minSdk: 26
+  publishing:
+    pom:
+      name: KiteFFmpeg for Java
+      licenses:
+        - name: The Apache License, Version 2.0
+          url: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+plugins:
+  abi-check:
+    enabled: true

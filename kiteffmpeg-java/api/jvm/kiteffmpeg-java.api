@@ -1,0 +1,163 @@
+public final class io/github/yuroyami/kiteffmpeg/java/AudioCodec : java/lang/Enum {
+	public static final field AAC Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field AC3 Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field FLAC Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field MP3 Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field OPUS Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field PCM_16 Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static final field PCM_24 Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/AudioSettings {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/java/AudioSettings$Companion;
+	public final fun bitrate (J)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public final fun channels (I)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public final fun encoder (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public static final fun of (Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public static final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public final fun option (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public final fun sampleRate (I)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/AudioSettings$Companion {
+	public final fun of (Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+	public final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/EditTagsTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun cover ([B)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+	public final fun remove (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+	public final fun removeCover ()Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+	public final fun set (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/FittedTranscodeTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/ImageFormat : java/lang/Enum {
+	public static final field JPEG Lio/github/yuroyami/kiteffmpeg/java/ImageFormat;
+	public static final field PNG Lio/github/yuroyami/kiteffmpeg/java/ImageFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ImageFormat;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/java/ImageFormat;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/JoinTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun audio (Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun crop ()Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun crossFade (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun tag (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun video (Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion;
+	public static final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+	public static final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public static final fun readTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ReadTagsTask;
+	public static final fun remux (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public static final fun thumbnail (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public static final fun transcode (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion {
+	public final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
+	public final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
+	public final fun readTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ReadTagsTask;
+	public final fun remux (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public final fun thumbnail (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun transcode (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/MediaProgress {
+	public final fun getFraction ()Ljava/lang/Double;
+	public final fun getOutputMicros ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun onProgress (Ljava/util/function/Consumer;)Lio/github/yuroyami/kiteffmpeg/java/MediaTask;
+	public final fun run ()Ljava/lang/Object;
+	public final fun start ()Ljava/util/concurrent/CompletableFuture;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/ReadTagsTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/RemuxTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun endAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public final fun startAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public final fun streams ([I)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+	public final fun tag (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/RemuxTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/SubtitleCodec : java/lang/Enum {
+	public static final field ASS Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+	public static final field MOV_TEXT Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+	public static final field SUBRIP Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+	public static final field WEBVTT Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/ThumbnailTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun at (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun format (Lio/github/yuroyami/kiteffmpeg/java/ImageFormat;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun maxSize (II)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun nearestKeyframe ()Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun quality (I)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+	public final fun saveTo (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/ThumbnailTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/TranscodeTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun audio (Lio/github/yuroyami/kiteffmpeg/java/AudioCodec;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun audio (Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun audioFilter (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun copyAudio ()Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun copySubtitles ()Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun copyVideo ()Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun endAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun hardwareDecoding ()Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun startAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun subtitles (Lio/github/yuroyami/kiteffmpeg/java/SubtitleCodec;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun tag (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun toSize (J)Lio/github/yuroyami/kiteffmpeg/java/FittedTranscodeTask;
+	public final fun upright ()Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun video (Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun video (Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+	public final fun videoFilter (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/TranscodeTask;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/VideoCodec : java/lang/Enum {
+	public static final field AV1 Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static final field H264 Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static final field HEVC Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static final field MPEG4 Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static final field VP9 Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/VideoSettings {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/java/VideoSettings$Companion;
+	public final fun bitrate (J)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun encoder (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun frameRate (I)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun frameRate (II)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun keyframeInterval (I)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun maxSize (II)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public static final fun of (Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public static final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun option (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/java/VideoSettings$Companion {
+	public final fun of (Lio/github/yuroyami/kiteffmpeg/java/VideoCodec;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+	public final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/VideoSettings;
+}
+

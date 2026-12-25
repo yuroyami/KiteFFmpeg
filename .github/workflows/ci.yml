@@ -516,6 +516,12 @@ jobs:
           LC_ALL: C.UTF-8
           KITEFFMPEG_EXPECT_DESKTOP_BUNDLE: "1"
         run: scripts/check-test-skips.sh linux-x64-jvm bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p jvm
+      # The calls for Java source, from a test in Java (#558).
+      - name: Java callers
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg-java -p jvm
       # This runner has no GPU. The Linux JNI library must load with no libva and no NVIDIA driver,
       # name neither as a dependency, and fall back to software when NVDEC and VAAPI refuse (#217).
       - name: Hardware decode falls back on a runner without a GPU
@@ -876,6 +882,7 @@ jobs:
         run: |
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
           scripts/check-test-skips.sh android bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -m kiteffmpeg-android-check -p android
+          bash .github/scripts/retry-on-429.sh ./kotlin build -m kiteffmpeg-java -p android
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7

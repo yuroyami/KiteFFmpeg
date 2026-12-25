@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `kiteffmpeg-java`, a new artifact for Java source on the JVM and Android. `KiteMedia` transcodes, remuxes, joins, filters, saves
+  thumbnails and edits tags with builders, a blocking `run()` and a `CompletableFuture` from `start()` (#558).
 - `TagEditor` reads and changes the tags, the cover and the chapters of an MP3, FLAC, Ogg, MP4, M4A, Matroska, WebM or WAV file, in
   place where it has room, and never encodes or remuxes anything (#550).
 - `Transcoder.join` encodes clips of any kind one behind the other into one output, with bars or a crop for another shape,

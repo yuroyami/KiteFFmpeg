@@ -17,7 +17,7 @@ that the page loads.
 | `tvosArm64`, `tvosSimulatorArm64` | FFmpeg inside the klib |
 | `macosArm64` | FFmpeg inside the klib. Kotlin 2.5.0 removed `macosX64`, so Intel Macs use the JVM. |
 | `linuxX64`, `linuxArm64`, `mingwX64` | FFmpeg inside the klib |
-| `jvm` | The API, for Kotlin code on Java 11 or later ([not for Java source](#java-and-swift-callers)). FFmpeg and the JNI library come in one jar per platform: macOS arm64, macOS x64, Linux x64, Linux arm64 and Windows x64 ([The JVM](#the-jvm)). |
+| `jvm` | The API, for Kotlin code on Java 11 or later, and [for Java code](#java-callers) with one more artifact. FFmpeg and the JNI library come in one jar per platform: macOS arm64, macOS x64, Linux x64, Linux arm64 and Windows x64 ([The JVM](#the-jvm)). |
 | `wasmJs` | The API only. The page serves the FFmpeg module ([Getting started](getting-started.md#set-up-the-web)). |
 | `js` | A placeholder. It compiles, and every media call throws `FFmpegError.Unsupported`. |
 
@@ -439,18 +439,74 @@ On a virtual machine or a CI runner, `h264_videotoolbox` exists but has no hardw
 the option `allow_sw` to let it fall back to software, as
 [Troubleshooting](troubleshooting.md) shows.
 
-## Java and Swift callers
+## Java callers
 
-The API is made for Kotlin. Java code cannot transcode, remux, encode, filter or save a thumbnail with it:
+The API is made for Kotlin: its one-call operations are `suspend` functions, and types such as `CodecId` are value
+classes, which Java source cannot name. `io.github.yuroyami:kiteffmpeg-java` puts builders with plain names around them, for
+the JVM and Android. It comes with the release after 0.9.0 and brings `kiteffmpeg` with it:
 
-- The one-call operations are `suspend` functions, which a Java caller would have to drive with a
-  `Continuation` of its own.
-- `CodecId`, `EncoderId`, `PixelFormat`, `SampleFormat` and the colour types are value classes. Kotlin gives
-  a function that takes one a name that Java source cannot write, and hides the constructors of
-  `VideoEncoderSpec` and `AudioEncoderSpec` from it. Kotlin's `@JvmExposeBoxed` is still experimental and
-  does not work on `suspend` functions, so the library does not use it.
+```kotlin
+dependencies {
+    implementation("io.github.yuroyami:kiteffmpeg-java:<version>")
+}
+```
 
-In a Java app, write the calls into the library in one Kotlin file, and give Java a function of plain types.
+Every method of `KiteMedia` makes a task. `run()` does the work on the calling thread, and `start()` gives a
+`CompletableFuture`. This transcodes a part of a film through a filter of the picture and one of the sound:
+
+```java
+KiteMedia.transcode("input.mov", "output.mp4")
+        .video(VideoSettings.of(VideoCodec.H264).maxSize(1280, 720).bitrate(2_000_000))
+        .videoFilter("hflip")
+        .audio(AudioSettings.of(AudioCodec.AAC).bitrate(128_000))
+        .audioFilter("volume=0.5")
+        .startAt(Duration.ofSeconds(10))
+        .endAt(Duration.ofSeconds(40))
+        .onProgress(progress -> System.out.println(progress.getFraction()))
+        .run();
+```
+
+A task from `toSize(maxBytes)` chooses the bit rates itself. To put the streams into another container without an encode:
+
+```java
+CompletableFuture<Void> remux = KiteMedia.remux("input.mkv", "output.mp4").start();
+```
+
+A join copies clips of one kind, and encodes clips of different kinds when it has settings for it:
+
+```java
+KiteMedia.join(List.of("one.mp4", "two.mp4"), "both.mp4").run();
+
+KiteMedia.join(List.of("wide.mp4", "tall.mov"), "encoded.mp4")
+        .video(VideoSettings.of(VideoCodec.H264))
+        .audio(AudioSettings.of(AudioCodec.AAC))
+        .crossFade(Duration.ofSeconds(1))
+        .run();
+```
+
+A thumbnail comes back as the bytes of a JPEG or a PNG, and `saveTo` writes them too:
+
+```java
+byte[] image = KiteMedia.thumbnail("input.mp4").at(Duration.ofSeconds(90)).maxSize(320, 320).saveTo("thumb.jpg").run();
+```
+
+The tags of a file:
+
+```java
+String title = KiteMedia.readTags("song.mp3").run().getMetadata().get("title");
+KiteMedia.editTags("song.mp3").set("title", "New title").remove("comment").run();
+```
+
+A failure is an `FFmpegException`, and its `getError()` is one of the `FFmpegError` types, such as
+`FFmpegError.FileNotFound`. It is unchecked in Java. A future holds it as the cause of its `ExecutionException` or
+`CompletionException`. A cancel of the future, or an interrupt of the thread inside `run()`, stops the work and removes the
+output file that it did not finish. `onProgress` is called on a thread of the library.
+
+Java calls the rest of the library as far as it needs neither a `suspend` function nor a value class: `MediaSource`
+opens a file and tells its streams and its length. For anything else, write the calls in one Kotlin file and give Java a
+function of plain types.
+
+## Swift callers
 
 Swift reaches the API through the Objective-C export of your own Kotlin framework. That export has no default
 arguments, so a Swift call writes every argument, and it shows a value class as an untyped object, so Swift accepts any
