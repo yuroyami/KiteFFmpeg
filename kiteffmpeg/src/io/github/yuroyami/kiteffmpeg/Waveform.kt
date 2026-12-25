@@ -73,7 +73,7 @@ public fun MediaSource.waveform(points: Int, stream: StreamInfo? = null, mix: Bo
             }
         }
         if (isSeekable) seekMicros(0)
-        val shape = WaveformShape(points, length, sound, mix)
+        val shape = WaveformShape(points, length, mix)
         decodedFrames(sound).collect { frame ->
             frame.use { shape.add(this, it.info, positionMicros(it)) { room -> it.copySamplesInto(room) } }
         }
@@ -107,7 +107,7 @@ public fun AsyncMediaSource.waveform(points: Int, stream: StreamInfo? = null, mi
             }
         }
         if (info.isSeekable) seekMicros(0)
-        val shape = WaveformShape(points, length, sound, mix)
+        val shape = WaveformShape(points, length, mix)
         decodedFrames(sound).collect { frame ->
             try {
                 shape.add(this, frame.info, positionMicros(frame)) { room -> frame.copySamplesInto(room) }
@@ -146,20 +146,31 @@ private class SoundEnd(private val origin: Long) {
 }
 
 /** Counts samples into slices, and gives each slice when the first sample after it comes. */
-internal class WaveformShape(private val points: Int, lengthMicros: Long, stream: StreamInfo, private val mix: Boolean) {
-    private val rate: Int = checkNotNull(stream.audio).sampleRate.coerceAtLeast(1)
-    private val lanes: Int = if (mix) 1 else checkNotNull(stream.audio).channels.coerceAtLeast(1)
+internal class WaveformShape(private val points: Int, private val lengthMicros: Long, private val mix: Boolean) {
+    /** What the first frame says. The stream does not know it when its sound starts after the open looked. */
+    private var rate = 0
+    private var lanes = 1
 
     /** How many samples of a channel the content has. */
-    private val total: Long = samplesIn(lengthMicros).coerceAtLeast(1)
-    private val lowest = FloatArray(lanes)
-    private val highest = FloatArray(lanes)
-    private val sum = DoubleArray(lanes)
+    private var total = 1L
+    private var lowest = FloatArray(1)
+    private var highest = FloatArray(1)
+    private var sum = DoubleArray(1)
     private var counted = 0L
     private var point = 0
     private var position = 0L
-    private var last: List<WaveformLevel> = List(lanes) { SILENT }
+    private var last: List<WaveformLevel> = listOf(SILENT)
     private var room = FloatArray(0)
+
+    private fun start(info: FrameInfo) {
+        rate = info.sampleRate.coerceAtLeast(1)
+        lanes = if (mix) 1 else info.channelCount
+        total = samplesIn(lengthMicros).coerceAtLeast(1)
+        lowest = FloatArray(lanes)
+        highest = FloatArray(lanes)
+        sum = DoubleArray(lanes)
+        last = List(lanes) { SILENT }
+    }
 
     private fun samplesIn(micros: Long): Long = (micros.toDouble() * rate / 1_000_000 + 0.5).toLong()
 
@@ -170,6 +181,7 @@ internal class WaveformShape(private val points: Int, lengthMicros: Long, stream
     suspend inline fun add(into: FlowCollector<WaveformPoint>, info: FrameInfo, positionMicros: Long?, copy: (FloatArray) -> Int) {
         val floats = info.sampleCount * info.channelCount
         if (floats <= 0) return
+        if (rate == 0) start(info)
         if (room.size < floats) room = FloatArray(floats)
         if (copy(room) == 0) return
         // A gap in the times is silence. A small difference is the rounding of the container's clock.

@@ -76,19 +76,13 @@ KC_API int ffkmp_fmt_is_seekable(AVFormatContext *c) {
     return (c->pb->seekable & AVIO_SEEKABLE_NORMAL) ? 1 : 0;
 }
 
-/* FFmpeg says which demuxers cannot go on from any byte. It does not say that the readers of subtitle
-   files hold the whole file since the open and refuse a byte seek, so a file of subtitles alone answers 0
-   here. A transport or program stream with subtitles alone can do it, and so can the readers that
-   build their index as they go. */
+/* Only the two formats made for a start at any byte. FFmpeg's flags promise it for many more, but there a byte seek
+   gives torn packets, wrong times or nothing, and in a raw MP3 or AAC it spoils the index that later seeks by
+   time use. */
 KC_API int ffkmp_fmt_can_seek_to_byte(AVFormatContext *c) {
     if (!c || !c->iformat || !c->pb || (c->ctx_flags & AVFMTCTX_UNSEEKABLE)) return 0;
-    if (c->iformat->flags & (AVFMT_NO_BYTE_SEEK | AVFMT_NOFILE)) return 0;
     if (!(c->pb->seekable & AVIO_SEEKABLE_NORMAL)) return 0;
-    if (c->iformat->flags & (AVFMT_TS_DISCONT | AVFMT_GENERIC_INDEX)) return 1;
-    for (unsigned i = 0; i < c->nb_streams; i++) {
-        if (c->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) return 1;
-    }
-    return c->nb_streams == 0;
+    return !strcmp(c->iformat->name, "mpegts") || !strcmp(c->iformat->name, "mpeg");
 }
 
 KC_API int ffkmp_fmt_index_count(const AVFormatContext *c, int stream) {

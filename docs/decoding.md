@@ -1100,8 +1100,8 @@ fun packetAt(reader: PacketReader, position: Long): Packet? {
 }
 ```
 
-`canSeekToByte` is false for MP4, HLS, a file of subtitles and a pipe. The packet need not be a keyframe, and a raw
-format can give it without a time. Flush your decoders after it, as after `seek`.
+`canSeekToByte` is true for MPEG-TS and MPEG-PS files, the two formats that a reader can enter at any byte. The packet
+need not be a keyframe. Flush your decoders after it, as after `seek`.
 
 To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
 array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only

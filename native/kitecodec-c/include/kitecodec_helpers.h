@@ -1680,8 +1680,7 @@ KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,
  * row of pictures without times, as a raw H.264 file is, answers 0, although its bytes can move (#581). */
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
 /* 1 when ffkmp_fmt_seek_file can take AVSEEK_FLAG_BYTE to any place of the input: its bytes can move, and
- * its demuxer finds the next packet from any byte (#583). 0 for MP4, HLS and every other format that reads
- * by an index, and for a file of subtitles, which is read whole at the open. */
+ * it is an MPEG transport or program stream, whose demuxer finds the next packet from any byte (#583). */
 KC_API int ffkmp_fmt_can_seek_to_byte(kc_fmt_ctx *c);
 /* The entries of the index of stream that the demuxer has now, and 0 for a NULL or a stream that is not there
  * (#551). MP4 has one for each sample from the open on. Many others add one for each keyframe they read. */

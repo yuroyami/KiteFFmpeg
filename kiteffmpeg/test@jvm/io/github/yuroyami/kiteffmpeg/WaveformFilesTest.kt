@@ -44,6 +44,35 @@ class WaveformFilesTest {
         }
     }
 
+    /** The first packet of AAC in an MP4 primes the decoder, and a seek to the start passed over it. */
+    @Test
+    fun anMp4IsLoudFromItsFirstSample() {
+        val path = contractOutputPath("m4a").also(paths::add)
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1,volume=4", "-c:a", "aac", "-b:a", "192k"), path)
+        val points = runBlocking { MediaSource.open(path).use { it.waveform(200).toList() } }
+        val loud = points[100].levels[0].highest
+        for (point in points.take(5)) assertTrue(point.levels[0].highest > loud * 0.7f, "$point is not near $loud")
+    }
+
+    /** The open does not see the sound of a recording that starts after what it reads. */
+    @Test
+    fun aSoundThatTheOpenDoesNotSeeKeepsItsPlace() {
+        val path = contractOutputPath("ts").also(paths::add)
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=30", "-itsoffset", "12", "-f", "lavfi", "-i", "sine=duration=18",
+                "-map", "0:v", "-map", "1:a", "-c:v", "mpeg2video", "-b:v", "4M", "-ac", "2", "-c:a", "aac", "-muxdelay", "0",
+            ),
+            path,
+        )
+        for (mix in listOf(true, false)) {
+            val points = runBlocking { MediaSource.open(path).use { it.waveform(30, mix = mix).toList() } }
+            assertEquals(if (mix) 1 else 2, points[20].levels.size)
+            assertTrue(points.take(11).all { it.levels[0].mean == 0f }, "$points")
+            assertTrue(points.subList(13, 29).all { it.levels[0].mean > 0.01f }, "$points")
+        }
+    }
+
     /** A sound that starts a second after the picture leaves the first slices silent. */
     @Test
     fun aLateSoundKeepsItsPlaceOnTheTimeline() {

@@ -864,6 +864,13 @@ static void kc_run_drop_before_key(kc_run *run, int ref, int key) {
 /* One seek of stream si, or of the default stream in AV_TIME_BASE when si is -1, to aim: through
    avformat_seek_file over the window from floor when windowed, else through av_seek_frame. */
 static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t aim, int flags) {
+    /* The first packet of AAC in an MP4 lies before the start and only primes the decoder. Without it the sound
+       fades in, so a seek to the start aims below everything (#572). */
+    const AVStream *of = si >= 0 ? ctx->streams[si] : NULL;
+    const int64_t start = of ? of->start_time : ctx->start_time;
+    if (!windowed && start != AV_NOPTS_VALUE && aim <= start && strstr(ctx->iformat->name, "mp4")) {
+        aim = kc_time_gap(aim, av_rescale_q(AV_TIME_BASE, AV_TIME_BASE_Q, of ? of->time_base : AV_TIME_BASE_Q));
+    }
     return windowed ? avformat_seek_file(ctx, si, floor, aim, aim, flags)
                     : av_seek_frame(ctx, si, aim, AVSEEK_FLAG_BACKWARD);
 }

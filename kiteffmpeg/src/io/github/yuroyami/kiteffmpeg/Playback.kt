@@ -371,9 +371,8 @@ public expect class PacketReader : AutoCloseable {
     )
 
     /**
-     * Whether [seekToByte] can work: the input can move, and FFmpeg finds the next packet of the format from any
-     * byte. True for MPEG-TS, MPEG-PS, Matroska and raw streams such as H.264, and false for MP4, HLS, a
-     * file of subtitles and a pipe. It is read when this reader opens.
+     * Whether [seekToByte] can work: the input can move, and it is MPEG-TS or MPEG-PS, the two formats that a reader
+     * can enter at any byte. False for everything else. It is read when this reader opens.
      */
     public val canSeekToByte: Boolean
 
@@ -385,8 +384,9 @@ public expect class PacketReader : AutoCloseable {
      * not always a keyframe. A position after the last packet leads to the end. As with [seek], the caller
      * discards what it has queued and flushes every decoder.
      *
-     * Look at the times after such a seek. In a raw format FFmpeg counts the times from the start of the file, so
-     * the packets after it can come without times, or with times that go on from where the reader stood.
+     * From a place inside a packet, MPEG-PS can first give the rest of that packet, because it does not mark where a
+     * picture starts. In MPEG-TS the search can now and then pass over one packet. The exact place of a packet
+     * always leads to it.
      *
      * @param position a byte offset in the container, 0 or more
      * @throws IllegalArgumentException when [position] is negative

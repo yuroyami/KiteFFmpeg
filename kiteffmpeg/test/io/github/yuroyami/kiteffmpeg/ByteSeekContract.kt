@@ -54,6 +54,15 @@ abstract class ByteSeekContract : BackendContract() {
         }
     }
 
+    /** FFmpeg says it can go to any byte of a WAV, and an odd one would swap the bytes of every sample. */
+    @Test
+    fun aWavSaysThatItCannot() = contract {
+        val head = "524946462c00000057415645666d74201000000001000100401f0000803e00000200100064617461080000000000000000000000"
+        MediaSource.open(SyncBytes(head.hexToByteArray())).use { source ->
+            source.openPacketReader(source.streams).use { assertFalse(it.canSeekToByte) }
+        }
+    }
+
     /** FFmpeg reads a file of subtitles whole at the open, and refuses a byte seek in it with another error. */
     @Test
     fun aFileOfSubtitlesSaysThatItCannot() = contract {

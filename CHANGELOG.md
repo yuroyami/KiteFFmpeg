@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the
   sound, and `initialPaddingSamples` how many samples at the start are the encoder's own (#584).
 - `PacketReader.seekToByte` goes on at a place in the file, for a file that holds one time twice, and `canSeekToByte`
-  says whether the format can. `AsyncPacketReader` has both (#583).
+  says whether the format can, which MPEG-TS and MPEG-PS do. `AsyncPacketReader` has both (#583).
 - `Frame.sideData` and `allSideData` read every kind of data that comes with a frame, such as the user data messages of
   a drone, the timecode, the film grain or the motion vectors. `AsyncFrame` has both (#568).
 - `MediaSource.waveform` gives the shape of a sound as a number of slices, each as soon as it is read (#572).
@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A seek to the start of an MP4 keeps the first packet of AAC, which only primes the decoder. Without it the sound faded in (#572).
 - A copy into FLV of a sound that FLV has no form for, such as PCM with six channels, and of Opus or FLAC without a codec header, is refused. FFmpeg ended the whole process on it (#589).
 - A sound that begins late in an MPEG-TS or an HLS stream stays in a copy, by a remux or a transcode. The choice of the streams asked before the sound had said its sample rate (#590).
 - AAC from MPEG-TS and AC-3 go into a fragmented MP4, which failed on them (#570).
