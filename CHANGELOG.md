@@ -41,6 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Each video stream of a cut ends without a hole, and not only the first one (#597).
 - A cut from MPEG-TS or MPEG-PS leaves out the sound that ends before its first picture. A join of such clips
   stood still for about two seconds at each joint (#597).
+- A cut from MPEG-PS no longer begins with a keyframe that shows late and two pictures missing behind it (#581).
+- Two cameras in a Matroska file keep a timecode each in a MOV, which gave both the one of the file (#567).
 - Raw DV states the frame rate of its pictures. It once was 60000 pictures a second (#567).
 - A join compares the sound of a clip that begins late, which said nothing of its sample rate before (#590).
 - A seek to the largest time there is goes to the last keyframe also where the content does not begin at 0.

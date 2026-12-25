@@ -673,7 +673,10 @@ public actual class MediaSink internal constructor(
      * What a stream of moving pictures says of its timecode: [start] is the one of its source's first picture, which has
      * the time [startMicros] on the sink's clock, or null when the output has all of the source.
      */
-    private class PictureTimecode(val stream: MuxerStream, val lane: Int, val start: Timecode?, val startMicros: Long?, val rate: Rational?)
+    private class PictureTimecode(val stream: MuxerStream, val lane: Int, val start: Timecode?, val startMicros: Long?, val rate: Rational?) {
+        /** False for a copy of the whole stream, which has its tags already. */
+        val isChanged: Boolean get() = startMicros != null || rate != null
+    }
 
     private val timecodes = ArrayList<PictureTimecode>()
 
@@ -702,8 +705,6 @@ public actual class MediaSink internal constructor(
     private fun noteTimecode(output: MuxerStream, lane: Int, source: MediaSource?, stream: StreamInfo?, placedMicros: Long, rate: Rational?) {
         if (source == null || stream?.isMoving != true) return
         val startsInside = timecodeSources[source] ?: return
-        // A copy of the whole stream has its tags already.
-        if (!startsInside && rate == null && namedTimecode == null) return
         timecodes += PictureTimecode(output, lane, source.timecodeOf(stream), if (startsInside) stream.startTimeMicros + placedMicros else null, rate)
     }
 
@@ -711,19 +712,25 @@ public actual class MediaSink internal constructor(
 
     private fun writeTimecodes() {
         namedTimecode?.let { named -> return timecodes.forEach { check0(it.stream.setTag("timecode", named), "the timecode") } }
-        var ofFile: String? = null
-        for (picture in timecodes) {
-            var timecode = picture.start ?: continue
-            if (picture.startMicros != null) {
-                val shown = origin.shownFrom(picture.lane) ?: if (origin.isSettled) origin.micros else continue
-                // The clock of a container rounds the time of a picture, by half a millisecond at most.
-                timecode = timecode.afterMicros(shown - picture.startMicros + 1_000L)
-            }
-            val text = (picture.rate?.let(timecode::at) ?: timecode).toString()
-            check0(picture.stream.setTag("timecode", text), "the timecode")
-            if (ofFile == null) ofFile = text
+        val stated = timecodes.filter { it.start != null }
+        val texts = stated.map(::textOf)
+        // The one of the file wins over those of the streams in a MOV, so it goes when two cameras differ.
+        val ofFile = texts.distinct().singleOrNull().orEmpty()
+        stated.forEachIndexed { at, picture ->
+            if (picture.isChanged || (fileStatesTimecode && ofFile.isEmpty())) check0(picture.stream.setTag("timecode", texts[at]), "the timecode")
         }
-        if (fileStatesTimecode && ofFile != null) check0(muxer.setMetadata("timecode", ofFile), "the timecode")
+        if (fileStatesTimecode && stated.isNotEmpty()) check0(muxer.setMetadata("timecode", ofFile.ifEmpty { null }), "the timecode")
+    }
+
+    /** What [picture] states in this output: nothing when its first picture is too far away to be waited for. */
+    private fun textOf(picture: PictureTimecode): String {
+        var timecode = checkNotNull(picture.start)
+        if (picture.startMicros != null) {
+            val shown = origin.shownFrom(picture.lane) ?: return ""
+            // The clock of a container rounds the time of a picture, by half a millisecond at most.
+            timecode = timecode.afterMicros(shown - picture.startMicros + 1_000L)
+        }
+        return (picture.rate?.let(timecode::at) ?: timecode).toString()
     }
 
     /** The packet of an attached picture, which is written as soon as the header is. */

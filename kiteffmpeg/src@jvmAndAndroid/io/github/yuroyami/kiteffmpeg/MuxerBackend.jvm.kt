@@ -7,7 +7,7 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
     override val dtsStep: Int get() = Internals.fmtDtsStep(format)
 
     override fun setOption(key: String, value: String): Int = Internals.fmtSetOpt(format, key, value)
-    override fun setMetadata(key: String, value: String): Int = Internals.fmtSetMetadata(format, key, value)
+    override fun setMetadata(key: String, value: String?): Int = Internals.fmtSetMetadata(format, key, value)
 
     override fun addChapter(chapter: Chapter): Int {
         val tags = chapter.metadata.ffmpegTagPairs()?.toList()?.chunked(2).orEmpty()

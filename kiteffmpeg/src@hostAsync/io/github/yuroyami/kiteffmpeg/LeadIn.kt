@@ -17,13 +17,15 @@ internal class LeadIn(
     private class Held(val packet: PacketHandle, val stream: StreamInfo, val time: CopyTime)
 
     private val held = ArrayDeque<Held>()
+    private val limit = StartLimit()
 
     /** From when on sound is kept, or null while the first picture has not come. */
     private var keepsFrom: Long? = if (picture == null || startMicros <= 0) CopyTime.UNKNOWN else null
 
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         if (keepsFrom == null) {
-            if (stream.type == MediaType.Audio && held.size < MAX_HELD) {
+            if (stream.type == MediaType.Audio && !limit.isReached) {
+                limit.note(packet, time)
                 held.addLast(Held(packet.reference(), stream, time))
                 return
             }
@@ -56,10 +58,34 @@ internal class LeadIn(
     override fun close() {
         while (held.isNotEmpty()) held.removeFirst().packet.free()
     }
+}
+
+/**
+ * How much of a start waits at most for a stream that does not come: three seconds and 1024 packets, whichever is
+ * more, because TrueHD has 1200 packets a second. 32 MB end the wait in any case.
+ */
+internal class StartLimit {
+    private var packets = 0
+    private var bytes = 0L
+    private var from = Long.MAX_VALUE
+    private var to = Long.MIN_VALUE
+
+    fun note(packet: PacketHandle, time: CopyTime) {
+        packets++
+        bytes += packet.size
+        if (time.shows == CopyTime.UNKNOWN) return
+        from = minOf(from, time.shows)
+        to = maxOf(to, time.shows)
+    }
+
+    /** Packets without a time are bounded by their number. */
+    val isReached: Boolean
+        get() = bytes >= MAX_BYTES || (packets >= MIN_PACKETS && (from == Long.MAX_VALUE || to - from >= MIN_MICROS))
 
     private companion object {
-        /** How many sound packets wait at most for a picture that does not come. */
-        const val MAX_HELD = 1024
+        const val MIN_PACKETS = 1024
+        const val MIN_MICROS = 3_000_000L
+        const val MAX_BYTES = 32L shl 20
     }
 }
 

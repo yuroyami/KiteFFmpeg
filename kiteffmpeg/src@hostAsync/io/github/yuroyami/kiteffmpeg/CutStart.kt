@@ -77,19 +77,25 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
 
 /**
  * Has a stream say its sample rate whose sound begins after the open has looked. MPEG-TS states it only in the
- * sound itself, and a seek reads the last times of the file. For a copy that starts at the first byte.
+ * sound itself, and a seek reads the last times of the file. For a copy that starts at the first byte. In MPEG-PS
+ * a seek to the start reads too little, and one to the end tells it.
  */
 internal fun MediaSource.learnLateSound(streams: List<StreamInfo>) {
-    if (isSeekable && streams.any { it.type == MediaType.Audio && it.audio?.sampleRate == 0 }) seekOrRewindMicros(0L)
+    fun isUnknown() = streams.any { given -> this.streams.any { it.index == given.index && it.type == MediaType.Audio && it.audio?.sampleRate == 0 } }
+    if (!isSeekable || !isUnknown()) return
+    seekOrRewindMicros(0L)
+    val end = durationMicros
+    if (end == null || !isUnknown()) return
+    seekOrRewindMicros(end)
+    seekOrRewindMicros(0L)
 }
 
 /**
- * Fails when a cut of [streams] starts where the stated length says that nothing is any more, and nothing is (#592).
- * For an input that is read after the output is opened. The caller seeks afterwards.
+ * Fails when a cut of [streams] starts where nothing is any more (#592). The stated length does not tell: that of a
+ * raw AAC file is a guess, and can be eight times too long. For an input that is read after the output is opened. The caller seeks afterwards.
  */
 internal suspend fun MediaSource.requireContentAt(startMicros: Long, inputName: String, streams: List<StreamInfo>) {
-    val length = durationMicros ?: return
-    if (startMicros <= 0L || startMicros < length || !seekToCut(startMicros, inputName, streams)) return
+    if (startMicros <= 0L || !seekToCut(startMicros, inputName, streams)) return
     val reach = CutReach.of(this, streams, startMicros, inputName)
     val times = CopyTimes(this)
     demux(

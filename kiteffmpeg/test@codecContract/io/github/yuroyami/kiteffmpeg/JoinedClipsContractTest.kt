@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -81,6 +82,54 @@ class JoinedClipsContractTest {
                 assertTrue(gap <= 200_000L, "$extension into $output: a picture stands for $gap us")
             }
         }
+    }
+
+    /** TrueHD has 1200 packets a second, so a wait that counts packets ended before the first picture came. */
+    @Test
+    fun manySmallSoundPacketsWaitForThePictureToo() {
+        val clip = generated(
+            "m2ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=12", "-f", "lavfi", "-i", "sine=440:r=48000:d=12",
+            "-c:v", "mpeg2video", "-b:v", "400k", "-maxrate", "400k", "-bufsize", "1M", "-g", "50", "-bf", "2", "-c:a", "truehd", "-strict", "-2",
+        )
+        val cut = path("mkv")
+        runBlocking { Remuxer.remux(clip, cut, startMicros = 5_100_000L) }
+        val lead = pieces(cut, MediaType.Video).minOf { it.shows } - pieces(cut, MediaType.Audio).minOf { it.shows }
+        assertTrue(lead <= 60_000L, "$lead us of sound before the first picture")
+        val joined = path("mkv")
+        join(listOf(RemuxInput(clip, startMicros = 5_100_000L, endMicros = 7_000_000L), RemuxInput(clip, startMicros = 7_300_000L)), joined)
+        val gap = pieces(joined, MediaType.Video).map { it.shows }.sorted().zipWithNext { a, b -> b - a }.max()
+        assertTrue(gap <= 200_000L, "a picture stands for $gap us")
+    }
+
+    /** MPEG-PS dates some pictures only, and FFmpeg gives those before the first dated one its time after a seek. */
+    @Test
+    fun aCutOfAProgramStreamStartsWithWellDatedPictures() {
+        val clip = generated(
+            "mpg", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", "-f", "lavfi", "-i", "sine=440:r=48000:d=8",
+            "-c:v", "mpeg2video", "-g", "15", "-bf", "2", "-c:a", "mp2",
+        )
+        val wrong = (0 until 110).map { 1_002_000L + it * 50_000L }.filter { start ->
+            val cut = path("mkv")
+            runBlocking { Remuxer.remux(clip, cut, startMicros = start, endMicros = start + 600_000L) }
+            pieces(cut, MediaType.Video).map { it.shows }.sorted().zipWithNext { a, b -> b - a }.any { it !in 39_000L..41_000L }
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
+    /** FFmpeg guesses the length of raw AAC from its first packets, and quiet ones are small (#592). */
+    @Test
+    fun aLengthThatIsTooLongDoesNotHideAStartAfterTheEnd() {
+        val clip = generated("aac", "-f", "lavfi", "-i", "aevalsrc=if(lt(t\\,4)\\,0\\,random(0)-0.5):s=48000:d=10", "-c:a", "aac", "-b:a", "192k")
+        val start = 12_000_000L
+        assertTrue(MediaSource.open(clip).use { checkNotNull(it.durationMicros) } > start, "the length is not too long, so this says nothing")
+        val joined = path("mkv")
+        val merged = path("mkv")
+        val refusals = listOf(
+            assertFailsWith<FFmpegException> { join(listOf(RemuxInput(clip), RemuxInput(clip, startMicros = start)), joined) },
+            assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(listOf(RemuxInput(clip), RemuxInput(clip, startMicros = start)), MediaOutput.path(merged)) } },
+        )
+        for (refusal in refusals) assertIs<FFmpegError.InvalidArgument>(refusal.error)
+        for (output in listOf(joined, merged)) assertFailsWith<FFmpegException>(output) { MediaSource.open(output).close() }
     }
 
     /** The last packet of a cut in order of decoding can show long after the end, with pictures missing before it (#597). */

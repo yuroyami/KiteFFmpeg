@@ -102,6 +102,25 @@ class TimecodeContractTest {
         }
     }
 
+    /** A MOV gives a timecode of the file to every picture in it, so the file must not state one for two cameras. */
+    @Test
+    fun theTimecodeOfAFileDoesNotReachItsSecondCamera() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-f", "lavfi", "-i", "testsrc=s=160x120:r=25:d=6", "-map", "0", "-map", "1",
+                "-c:v", "mpeg4", "-g", "25", "-metadata", "timecode=01:00:00:00",
+                "-metadata:s:v:0", "timecode=01:00:00:00", "-metadata:s:v:1", "timecode=02:00:00:00",
+            ),
+            input,
+        )
+        for (extension in listOf("mov", "mkv")) {
+            assertEquals(listOf("01:00:00:00", "02:00:00:00"), picturesOf(remux(input, extension, 0L, listOf(0, 1))).map { it.toString() }, extension)
+            assertEquals(listOf("01:00:03:00", "02:00:03:00"), picturesOf(remux(input, extension, 3_000_000L, listOf(0, 1))).map { it.toString() }, extension)
+            assertEquals("02:00:00:00", startOf(remux(input, extension, 0L, listOf(1))).toString(), extension)
+        }
+    }
+
     @Test
     fun aNamedTimecodeWinsInAWholeCopyToo() {
         val input = path("mov")

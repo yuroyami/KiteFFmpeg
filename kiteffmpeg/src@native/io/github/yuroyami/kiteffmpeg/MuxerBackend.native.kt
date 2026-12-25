@@ -118,7 +118,7 @@ private class NativeMuxer(
 
     override fun setOption(key: String, value: String): Int =
         ffkmp_fmt_set_opt(ctx, key.forCArgument(), value.forCArgument())
-    override fun setMetadata(key: String, value: String): Int = ffkmp_fmt_set_metadata(ctx, key, value)
+    override fun setMetadata(key: String, value: String?): Int = ffkmp_fmt_set_metadata(ctx, key, value)
 
     override fun addChapter(chapter: Chapter): Int = memScoped {
         val tags = chapter.metadata.ffmpegTagPairs().orEmpty()

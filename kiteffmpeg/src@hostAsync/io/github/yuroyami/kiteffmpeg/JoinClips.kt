@@ -109,6 +109,7 @@ private class ClipPackets(
     private val followsAnother: Boolean,
 ) {
     private val held = ArrayDeque<AheadPacket>()
+    private val limit = StartLimit()
 
     /** The samples that the next sound packet of each stream still hides. */
     private val primed = HashMap<Int, Long>()
@@ -130,8 +131,9 @@ private class ClipPackets(
     /** Reads until each stream has said where the clip starts. The first clip needs none of it. */
     suspend fun readStart() {
         if (!followsAnother) return
-        while (isWaiting && held.size < MAX_HELD) {
+        while (isWaiting && !limit.isReached) {
             val packet = packets.next() ?: break
+            limit.note(packet.packet, packet.time)
             if (leading != null && startMicros > 0 && !pictureCame) {
                 // Sound that is over before the first picture shows is no part of the clip, as [LeadIn] says.
                 held.addLast(packet)
@@ -195,11 +197,6 @@ private class ClipPackets(
 
     fun drop() {
         while (held.isNotEmpty()) held.removeFirst().packet.free()
-    }
-
-    private companion object {
-        /** How many packets are held at most for a stream that does not begin. */
-        const val MAX_HELD = 1024
     }
 }
 

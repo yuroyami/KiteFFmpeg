@@ -754,6 +754,27 @@ static int kc_key_shows(AVFormatContext *ctx, const AVStream *st, kc_run *run, i
     return 0;
 }
 
+/* Whether the keyframe of stream st at place key in run has the time of a picture after it. MPEG-PS states a
+   time for some pictures only, and behind a seek FFmpeg's parser gives those before the first stated one that
+   same time. Such a keyframe seems to show too late, and its good neighbours then look like leading pictures.
+   A packet whose time the file states has a position, so the look ends there. This can read ctx on into run.
+   Returns 1 or 0, or a read's negative AVERROR. */
+static int kc_key_is_misdated(AVFormatContext *ctx, const AVStream *st, kc_run *run, int key) {
+    const int64_t dts = run->packets[key]->dts;
+    if (dts == AV_NOPTS_VALUE || run->packets[key]->pos >= 0 || strcmp(ctx->iformat->name, "mpeg")) return 0;
+    for (int i = key + 1;; i++) {
+        if (i == run->count) {
+            if (run->bytes > KC_SEEK_LOOK_BYTES) return 0;
+            int rc = kc_run_read(ctx, run);
+            if (rc < 0) return rc == AVERROR_EOF ? 0 : rc;
+        }
+        const AVPacket *p = run->packets[i];
+        if (p->stream_index != st->index || p->dts == AV_NOPTS_VALUE) continue;
+        if (p->dts <= dts) return 1;
+        if (p->pos >= 0) return 0;
+    }
+}
+
 /* Reads ctx on from where it stands into run, looking at stream st's keyframes against target, in
    time base tb. A keyframe that shows at or before the target becomes *best, its place in run;
    without onward the first one ends the look as KC_LOOK_GOOD, and with onward the look goes on for
@@ -781,7 +802,10 @@ static int kc_look(AVFormatContext *ctx, const AVStream *st, int64_t target, AVR
             continue;
         }
         int64_t shows;
-        int rc = kc_key_shows(ctx, st, run, i, &shows);
+        int rc = kc_key_is_misdated(ctx, st, run, i);
+        if (rc < 0) return rc;
+        if (rc) continue;
+        rc = kc_key_shows(ctx, st, run, i, &shows);
         if (rc < 0) return rc;
         if (shows != AV_NOPTS_VALUE && av_compare_ts(shows, st->time_base, target, tb) > 0) {
             *late = i;

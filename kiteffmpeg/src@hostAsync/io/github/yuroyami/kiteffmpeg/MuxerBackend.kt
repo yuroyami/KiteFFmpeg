@@ -29,7 +29,8 @@ internal interface MuxerBackend {
     fun setOption(key: String, value: String): Int
 
     /** Takes a tag that [ffmpegTagPairs] repaired. */
-    fun setMetadata(key: String, value: String): Int
+    /** Sets a tag of the file, or removes it with null. */
+    fun setMetadata(key: String, value: String?): Int
 
     /** Repairs the tags of [chapter] with [ffmpegTagPairs]. */
     fun addChapter(chapter: Chapter): Int
