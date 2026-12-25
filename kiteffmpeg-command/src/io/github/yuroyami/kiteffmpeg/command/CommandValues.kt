@@ -35,7 +35,10 @@ private val RATES = mapOf(
 )
 
 /** A frame rate: `25`, `30000/1001`, `29.97` or a name such as `ntsc`. */
-internal fun rateOf(option: String, text: String): Rational {
+internal fun rateOf(option: String, text: String): Rational = rateOrNull(text) ?: refuse(option, "\"$text\" is no frame rate")
+
+/** The same, or null for a text that only FFmpeg can read. */
+internal fun rateOrNull(text: String): Rational? {
     RATES[text]?.let { return it }
     val parts = text.split('/')
     val rate = when (parts.size) {
@@ -43,7 +46,7 @@ internal fun rateOf(option: String, text: String): Rational {
         2 -> parts[0].toIntOrNull()?.let { num -> parts[1].toIntOrNull()?.takeIf { it > 0 }?.let { Rational(num, it) } }
         else -> null
     }
-    return rate?.takeIf { it.num > 0 } ?: refuse(option, "\"$text\" is no frame rate")
+    return rate?.takeIf { it.num > 0 }
 }
 
 /** 23.976, 29.97 and 59.94 stand for fractions over 1001. */

@@ -183,6 +183,15 @@ class CommonCommandsTest {
         "-i {many} -map 0:v -map 0:a:0 -map 0:a:1 -c:v mpeg4 -c:a aac -metadata:s:a:0 language=fre {out}.mkv",
     )
 
+    /** The rate of a filter can be a formula, whose value only FFmpeg knows. */
+    @Test
+    fun ratesOfAFormula() = checkAll(
+        "-i {film} -vf fps=ntsc_film -c:v mpeg4 -an {out}.mp4",
+        "-i {film} -vf fps=source_fps*2 -c:v mpeg4 -an {out}.mp4",
+        "-i {film} -vf fps='min(10,20)' -c:v mpeg4 -an {out}.mp4",
+        tolerance = 0.21,
+    )
+
     /** The program repeats the last picture up to two times at a slower rate. */
     @Test
     fun slowerPictures() = checkAll("-i {film} -r 10 -s 160x120 -c:v mpeg4 -g 10 -an {out}.mp4", tolerance = 0.21)

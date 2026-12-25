@@ -122,8 +122,9 @@ internal fun rateChangeOf(graph: String): RateChange {
             }
             else -> continue
         }
-        rate = stated?.let { rateOf(filter.name, it) }
-        isRelative = stated == null
+        // A filter takes a formula too, as in `fps=source_fps*2`, and writes the name of one rate in another way than `-r` does.
+        rate = stated?.let { rateOrNull(it.replace('_', '-')) }
+        isRelative = rate == null
     }
     return RateChange(rate, isRelative)
 }
