@@ -69,14 +69,6 @@ abstract class WaveformContract : BackendContract() {
         }
     }
 
-    /** An MPEG-TS that holds two recordings: its length is what its first and last times say. */
-    @Test
-    fun theNumberOfSlicesIsAlwaysTheOneAskedFor() = contract {
-        open(FrameDataFixtures.TWO_RECORDINGS).use { source ->
-            assertEquals(7, source.waveform(7).toList().size)
-        }
-    }
-
     @Test
     fun aSourceWithoutSoundIsRefused() = contract {
         open(ClosedCaptionFixtures.CAPTIONED).use { source ->

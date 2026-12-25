@@ -536,5 +536,9 @@ internal external fun cStringSize(module: JsAny, pointer: Int): Int
 
 /** Decodes a NUL-terminated C string from the codec module's memory. */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-@JsFun("(m, p) => p === 0 ? null : m.UTF8ToString(p)")
+// Not UTF8ToString, which makes wrong letters out of a short text that is not UTF-8.
+@JsFun("""(() => {
+    const decoder = new TextDecoder();
+    return (m, p) => p === 0 ? null : decoder.decode(m.HEAPU8.subarray(p, m.HEAPU8.indexOf(0, p)));
+})()""")
 internal external fun utf8OrNull(module: JsAny, pointer: Int): String?

@@ -66,8 +66,8 @@ abstract class ByteSeekContract : BackendContract() {
     /** FFmpeg reads a file of subtitles whole at the open, and refuses a byte seek in it with another error. */
     @Test
     fun aFileOfSubtitlesSaysThatItCannot() = contract {
-        val srt = "1\n00:00:01,000 --> 00:00:02,000\none\n\n2\n00:00:03,000 --> 00:00:04,000\ntwo\n"
-        MediaSource.open(SyncBytes(srt.encodeToByteArray())).use { source ->
+        val vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\none\n\n00:03.000 --> 00:04.000\ntwo\n"
+        MediaSource.open(SyncBytes(vtt.encodeToByteArray())).use { source ->
             source.openPacketReader(source.streams).use { reader ->
                 assertFalse(reader.canSeekToByte)
                 assertIs<FFmpegError.SeekRefused>(assertFailsWith<FFmpegException> { reader.seekToByte(0) }.error)

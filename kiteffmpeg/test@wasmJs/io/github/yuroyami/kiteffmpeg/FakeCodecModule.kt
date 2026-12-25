@@ -213,6 +213,11 @@ internal fun fakePacketReaderCodecModule(): JsAny = installFakePacketReaderSurfa
         m._ffkmp_codecpar_codec_id = () => 1;
         m._ffkmp_codecpar_bit_rate = () => 0n;
         m._ffkmp_codecpar_profile = () => -99;
+        m._ffkmp_codecpar_profile_name = () => 0;
+        m._ffkmp_codecpar_bits_per_sample = () => 0;
+        m._ffkmp_codecpar_initial_padding = () => 0;
+        m._ffkmp_codecpar_seek_preroll = () => 0;
+        m._ffkmp_fmt_can_seek_to_byte = () => 0;
         m._ffkmp_codec_id_name = () => codecName;
         m._ffkmp_media_type_video = () => 0;
         m._ffkmp_media_type_audio = () => 1;
