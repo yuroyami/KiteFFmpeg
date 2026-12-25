@@ -999,8 +999,6 @@ static int kc_seek_before_pictures(AVFormatContext *ctx, const AVStream *st, int
    RTSP reader asks the server for the place at the next play, and the server picks the keyframe
    (#411). */
 static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t target, int flags) {
-    /* Before anything moves, so that the reader goes on where it stands. */
-    if (kc_has_no_times(ctx)) return KC_SEEK_REFUSED;
     kc_tiles_follow(ctx);
     kc_held_drop(ctx);
     int ref = si >= 0 ? si : av_find_default_stream_index(ctx);
@@ -1064,8 +1062,9 @@ static int kc_seek_keyframe(AVFormatContext *ctx, int si, int windowed, int64_t 
         }
         const AVStream *sound = NULL;
         if (at_the_start && looked == KC_LOOK_LATE && !by_segment && floor == INT64_MIN &&
-            run.packets[late]->dts != AV_NOPTS_VALUE &&
-            av_compare_ts(run.packets[late]->dts, st->time_base, target, tb) > 0 && (sound = kc_sound_before(ctx, st, shows)) &&
+            /* Matroska does not say when the first of reordered pictures decodes. */
+            (run.packets[late]->dts == AV_NOPTS_VALUE ||
+             av_compare_ts(run.packets[late]->dts, st->time_base, target, tb) > 0) && (sound = kc_sound_before(ctx, st, shows)) &&
             !kc_run_has_sound_at(&run, st, sound, target, tb)) {
             kc_run_free(&run);
             rc = kc_seek_before_pictures(ctx, st, shows, target, tb, &seek);
@@ -1119,6 +1118,8 @@ KC_API int  ffkmp_fmt_seek_micros(AVFormatContext *ctx, int stream_index, int64_
      * unchecked, reproduced as signal 11 through this exported entry point. -1 keeps its
      * documented meaning, any stream; every other out of range index is refused. */
     if (stream_index < -1 || (stream_index >= 0 && (unsigned)stream_index >= ctx->nb_streams)) return AVERROR(EINVAL);
+    /* Before anything moves, so that the reader goes on where it stands. */
+    if (kc_has_no_times(ctx)) return KC_SEEK_REFUSED;
     int was_cut;
     int rc = kc_seek_begin(ctx, &was_cut);
     if (rc < 0) return rc;
@@ -1191,6 +1192,8 @@ KC_API int ffkmp_fmt_seek_file(AVFormatContext *ctx, int stream_index,
     if (!ctx) return AVERROR(EINVAL);
     if (kc_ctx_state(ctx) == KC_READ_STATE_STOP) return AVERROR_EXIT;
     if (stream_index < -1 || (stream_index >= 0 && (unsigned)stream_index >= ctx->nb_streams)) return AVERROR(EINVAL);
+    /* Before anything moves, so that the reader goes on where it stands. */
+    if (!(flags & AVSEEK_FLAG_BYTE) && kc_has_no_times(ctx)) return KC_SEEK_REFUSED;
     int was_cut;
     int rc = kc_seek_begin(ctx, &was_cut);
     if (rc < 0) return rc;

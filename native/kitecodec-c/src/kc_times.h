@@ -9,8 +9,9 @@
  * Whether ctx is a plain row of pictures that states no times, so that no seek by time can work (#581).
  * FFmpeg looks for a time in such a file by reading it to its end, and leaves the reader there.
  *
- * The demuxer says it by a flag, except for the raw streams of H.264 and its successors, whose times
- * FFmpeg does not count because it cannot know their reorder delay, and for a row of image files.
+ * These are the row of image files and the raw streams of H.264 and its successors, whose reorder delay FFmpeg
+ * cannot know, so it does not count their pictures. It counts those of MPEG-1, MPEG-2, MPEG-4 and AV1, and a
+ * seek works there although the demuxer has AVFMT_NOTIMESTAMPS too, so that flag says nothing here.
  */
 static inline int kc_has_no_times(const AVFormatContext *ctx) {
     if (!ctx->iformat || ctx->nb_streams != 1) return 0;
@@ -19,7 +20,6 @@ static inline int kc_has_no_times(const AVFormatContext *ctx) {
     const char *name = ctx->iformat->name;
     const size_t length = strlen(name);
     if (length > 5 && !strcmp(name + length - 5, "_pipe")) return 1;
-    if (ctx->iformat->flags & AVFMT_NOTIMESTAMPS) return 1;
     return st->start_time == AV_NOPTS_VALUE && (!strcmp(name, "h264") || !strcmp(name, "hevc") || !strcmp(name, "vvc"));
 }
 

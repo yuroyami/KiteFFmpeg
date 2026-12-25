@@ -12,7 +12,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** A cut holds what the input has between its two places, whatever starts late, lasts long or is not there at all. */
-internal class CutContentContractTest {
+internal @OptIn(KiteFFmpegLowLevelApi::class)
+class CutContentContractTest {
     private val paths = mutableListOf<String>()
 
     private fun path(extension: String): String = contractOutputPath(extension).also(paths::add)
@@ -61,15 +62,16 @@ internal class CutContentContractTest {
         runBlocking { Remuxer.remux(input, output, startMicros = startMicros, endMicros = endMicros) }
 
     /** Twelve seconds of sound, and a picture from 4 s on (#586). */
-    private fun lateFilm(extension: String): String = generated(
+    private fun lateFilm(extension: String, vararg codec: String = arrayOf("mpeg4")): String = generated(
         extension, "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=8", "-f", "lavfi", "-i", "sine=440:d=12",
-        "-filter_complex", "[0:v]setpts=PTS+4/TB[v]", "-map", "[v]", "-map", "1:a", "-fps_mode", "vfr", "-c:v", "mpeg4", "-c:a", "aac",
+        "-filter_complex", "[0:v]setpts=PTS+4/TB[v]", "-map", "[v]", "-map", "1:a", "-fps_mode", "vfr", "-c:v", *codec, "-c:a", "aac",
     )
 
     @Test
     fun aCutBeforeTheFirstPictureKeepsTheSound() {
-        for (extension in listOf("mkv", "mp4", "ts")) {
-            val input = lateFilm(extension)
+        // Matroska does not say when the first of reordered pictures decodes.
+        for ((extension, codec) in listOf("mkv", "mp4", "ts").flatMap { listOf(it to arrayOf("mpeg4"), it to arrayOf("libx264", "-pix_fmt", "yuv420p")) }) {
+            val input = lateFilm(extension, *codec)
             val both = path("mkv").also { transcode(input, it, 1_000_000, 6_000_000) }
             assertSpan(0.0, 5.0, span(both, MediaType.Audio), "$extension, the sound of a cut")
             assertSpan(3.0, 5.0, span(both, MediaType.Video), "$extension, the picture of a cut")
@@ -176,6 +178,43 @@ internal class CutContentContractTest {
             val output = path("mkv")
             runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(codec = CodecId.Mpeg4), startMicros = 1_000_000L) }
             assertSpan(0.0, 3.0, span(output, MediaType.Video), "a cut")
+        }
+    }
+
+    /** FFmpeg counts the pictures of these raw streams, so a seek by time works in them. */
+    @Test
+    fun aRawStreamWhosePicturesFFmpegCountsStillSeeks() {
+        for ((extension, codec) in listOf("m2v" to "mpeg2video", "m4v" to "mpeg4", "h263" to "h263")) {
+            val format = if (extension == "m4v") arrayOf("-f", "m4v") else emptyArray()
+            val input = generated(extension, "-f", "lavfi", "-i", "testsrc2=s=352x288:r=25:d=8", "-c:v", codec, "-g", "25", *format)
+            MediaSource.open(input).use { source ->
+                assertTrue(source.isSeekable, extension)
+                source.openPacketReader(source.streams).use { reader ->
+                    reader.seek(6_030_000L)
+                    checkNotNull(reader.read()).use { packet ->
+                        val decodes = checkNotNull(packet.dtsMicros)
+                        assertTrue(packet.isKeyframe && decodes in 4_500_000L..6_030_000L, "$extension landed at $decodes")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whichever way a seek goes, a file without times refuses it and stays where it is (#581). */
+    @Test
+    fun aRawStreamWithoutTimesRefusesEverySeekAndReadsOn() {
+        for ((extension, codec) in listOf("h264" to "libx264", "hevc" to "libx265", "mjpeg" to "mjpeg")) {
+            val input = generated(extension, "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=2", "-c:v", codec)
+            MediaSource.open(input).use { source ->
+                source.openPacketReader(source.streams).use { reader ->
+                    for (direction in SeekDirection.entries) {
+                        checkNotNull(reader.read()).close()
+                        val refusal = assertFailsWith<FFmpegException>("$extension $direction") { reader.seek(1_000_000L, direction) }
+                        assertIs<FFmpegError.SeekRefused>(refusal.error, "$extension $direction")
+                    }
+                    assertEquals(50 - SeekDirection.entries.size, generateSequence { reader.read() }.onEach { it.close() }.count(), extension)
+                }
+            }
         }
     }
 

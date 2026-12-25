@@ -545,13 +545,29 @@ static void case_a_file_without_times_refuses_a_seek_and_reads_on(void)
     }
     fclose(f);
     f = NULL;
-    kc_fmt_ctx *ctx = NULL;
-    KC_EQ_INT(open_fixture(tiny_path, &ctx), 0);
+    /* FFmpeg counts the pictures of its raw reader, so a seek works there. */
+    AVFormatContext *in = NULL;
+    KC_EQ_INT(avformat_open_input(&in, tiny_path, av_find_input_format("mjpeg"), NULL), 0);
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)in;
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 1);
+    KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, 1010000) >= 0, 1);
+    KC_EQ_INT(ffkmp_fmt_read_frame(ctx, pkt), 0);
+    KC_EQ_INT(av_rescale_q(pkt->dts, in->streams[0]->time_base, AV_TIME_BASE_Q), 1000000);
+    av_packet_unref(pkt);
+    ffkmp_fmt_close_input(&ctx);
+
+    in = NULL;
+    KC_EQ_INT(avformat_open_input(&in, tiny_path, av_find_input_format("jpeg_pipe"), NULL), 0);
+    ctx = (kc_fmt_ctx *)in;
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
     KC_EQ_INT(ffkmp_fmt_is_seekable(ctx), 0);
     KC_EQ_INT(ffkmp_fmt_read_frame(ctx, pkt), 0);
     av_packet_unref(pkt);
     KC_EQ_INT(ffkmp_fmt_seek_micros(ctx, -1, 1000000), KC_SEEK_REFUSED);
     KC_EQ_INT(ffkmp_fmt_seek_file(ctx, -1, INT64_MIN, 1000000, 1000000, ffkmp_avseek_flag_backward()), KC_SEEK_REFUSED);
+    KC_EQ_INT(ffkmp_fmt_seek_file(ctx, -1, 1000000, 1000000, INT64_MAX, 0), KC_SEEK_REFUSED);
+    KC_EQ_INT(ffkmp_fmt_seek_file(ctx, -1, INT64_MIN, 1000000, INT64_MAX, ffkmp_avseek_flag_any()), KC_SEEK_REFUSED);
     int left = 0;
     while (ffkmp_fmt_read_frame(ctx, pkt) >= 0) {
         left++;
