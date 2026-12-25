@@ -82,8 +82,12 @@ public class SplitSink private constructor(
     /** Whether the caller wants a new file. */
     private var isAsked = false
 
-    /** Whether the encoder of the leading track was asked for the keyframe that the next file starts on. */
-    private var isKeyframeAsked = false
+    /** The files that `onFileFinished` was not told of yet, and whether a call is telling it. */
+    private val untold = ArrayDeque<SplitFile>()
+    private var isTelling = false
+
+    /** Where the first source of a copy starts. A [MediaSink] counts the others from their own start on that clock. */
+    private var firstSourceStart: Long? = null
 
     /**
      * Adds a track of pictures that an encoder makes of the frames you give it. [spec] needs a size and a frame rate, as
@@ -109,13 +113,16 @@ public class SplitSink private constructor(
     public fun addCopyStream(source: MediaSource, stream: StreamInfo): SplitTrack {
         val isPicture = stream.type == MediaType.Video && !stream.disposition.attachedPicture
         require(isPicture || stream.type == MediaType.Audio) { "Only pictures and sound can be split, and the stream ${stream.index} is ${stream.type}" }
-        return add { SplitTrack(this, isPicture, stream.codec, encoder = null, stream.index) { it.addCopyStream(source, stream) } }
+        return add {
+            val clock = firstSourceStart ?: source.startTimeMicros.also { firstSourceStart = it }
+            SplitTrack(this, isPicture, stream, encoder = null, stream.index, movedMicros = clock - source.startTimeMicros) { it.addCopyStream(source, stream) }
+        }
     }
 
     @OptIn(KiteFFmpegLowLevelApi::class)
     private inline fun encoded(isPicture: Boolean, open: () -> PacketEncoder): SplitTrack = add {
         val encoder = open()
-        SplitTrack(this, isPicture, encoder.stream.codec, encoder, streamIndex = 0) { it.addEncodedStream(encoder) }
+        SplitTrack(this, isPicture, encoder.stream, encoder, streamIndex = 0, movedMicros = 0L) { it.addEncodedStream(encoder) }
     }
 
     private inline fun add(make: () -> SplitTrack): SplitTrack = synchronized(lock) {
@@ -128,7 +135,8 @@ public class SplitSink private constructor(
     @Throws(IllegalStateException::class)
     public fun startNewFile(): Unit = synchronized(lock) {
         checkOpen()
-        isAsked = true
+        // The first file is a new one already.
+        isAsked = files.isNotEmpty()
     }
 
     internal fun checkOpen() {
@@ -139,14 +147,24 @@ public class SplitSink private constructor(
     /** Whether a frame of [track] that shows at [micros] has to become a keyframe, because a file is to start there. */
     internal fun wantsKeyframe(track: SplitTrack, micros: Long?): Boolean = synchronized(lock) {
         checkOpen()
-        if (track !== lead || !track.isPicture || isKeyframeAsked || files.isEmpty() || !isDue(files.last(), micros)) return@synchronized false
-        isKeyframeAsked = true
-        true
+        if (!track.isPicture || track.askedMicros != null || files.isEmpty()) return@synchronized false
+        val newest = files.last()
+        val shows = micros ?: track.reached
+        // Another track of pictures follows the leading one into its new file.
+        val isWanted = if (track === lead) isDue(newest, shows) else track.fileNumber < newest.number && shows >= newest.beginsMicros
+        if (isWanted) track.askedMicros = shows
+        isWanted
     }
 
-    private fun isDue(file: OpenFile, micros: Long?): Boolean {
+    /** Asks again with the next frame, because the one that was to be the keyframe did not go in. */
+    internal fun forgetKeyframe(track: SplitTrack): Unit = synchronized(lock) { track.askedMicros = null }
+
+    /** What a track that is longer than the pictures keeps in their last file, so that no file holds a few packets of sound. */
+    private val restMicros: Long get() = if (tracks.any { it.isPicture } && lead?.isPicture == false) REST_MICROS else 0L
+
+    private fun isDue(file: OpenFile, micros: Long): Boolean {
         val from = file.leadMicros ?: return false
-        return isAsked || (everyBytes != null && file.bytes >= everyBytes) || (everyMicros != null && micros != null && micros - from >= everyMicros)
+        return isAsked || (everyBytes != null && file.bytes >= everyBytes) || (everyMicros != null && micros - from >= everyMicros + restMicros)
     }
 
     /** Puts [packets] of [track] into their files, and closes them. */
@@ -188,14 +206,19 @@ public class SplitSink private constructor(
     @OptIn(KiteFFmpegLowLevelApi::class)
     private fun write(track: SplitTrack, packet: Packet, leads: Boolean): Unit = packet.use {
         val micros = track.timeOf(packet)
-        if (files.isEmpty()) openNext(Long.MIN_VALUE)
+        if (files.isEmpty()) openNext(Long.MIN_VALUE, track)
         var at = maxOf(0, files.indexOfFirst { it.number == track.fileNumber })
         while (at < files.lastIndex && micros >= checkNotNull(files[at].endMicros) && packet.isKeyframe) at++
-        if (leads && at == files.lastIndex && packet.isKeyframe && isDue(files[at], micros)) {
+        val asked = track.askedMicros
+        // The encoder rounds the times to its frame rate, so the keyframe can lie a little before the time that was due.
+        val isAnswer = asked != null && packet.isKeyframe && micros >= asked - track.pictureMicros
+        if (isAnswer || asked != null && micros >= asked) track.askedMicros = null
+        // It says how long the whole recording is, and no file holds that.
+        if (packet.sizeBytes == 0 && track.codec == CodecId.Flac && nextNumber > 1) return@use
+        if (leads && at == files.lastIndex && packet.isKeyframe && (isAnswer || isDue(files[at], micros))) {
             files[at].endMicros = micros
             isAsked = false
-            isKeyframeAsked = false
-            openNext(micros)
+            openNext(micros, track)
             at = files.lastIndex
         }
         val file = files[at]
@@ -204,18 +227,19 @@ public class SplitSink private constructor(
         track.fileNumber = file.number
         if (leads && file.leadMicros == null) file.leadMicros = micros
         if (file.beginsMicros == Long.MIN_VALUE) file.startMicros = minOf(file.startMicros, micros)
-        file.lastMicros = maxOf(file.lastMicros, micros + (packet.durationMicros ?: 0L))
+        file.lastMicros = maxOf(file.lastMicros, micros + (packet.durationMicros?.takeIf { it > 0 } ?: track.pictureMicros))
         file.bytes += packet.sizeBytes
-        track.reached = maxOf(track.reached, packet.dtsMicros ?: micros)
+        track.reached = maxOf(track.reached, track.decodeTimeOf(packet))
         file.streams.getValue(track).write(packet)
     }
 
-    private fun openNext(beginsMicros: Long) {
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun openNext(beginsMicros: Long, writing: SplitTrack) {
         val number = nextNumber++
         val sink = output(number).end().open(OpenInterrupt())
         try {
             if (keepRunningTime) sink.keepRunningTime()
-            files += OpenFile(number, beginsMicros, sink, tracks.associateWith { track -> track.addTo(sink).also { if (track.reached != Long.MIN_VALUE) it.startsInside(track.codec) } })
+            files += OpenFile(number, beginsMicros, sink, tracks.filter { !it.isFinished || it.held.isNotEmpty() || it === writing }.associateWith { track -> track.addTo(sink).also { if (track.reached != Long.MIN_VALUE) it.startsInside(track.codec) } })
         } catch (thrown: Throwable) {
             runCatching { sink.discard() }.exceptionOrNull()?.let(thrown::addSuppressed)
             throw thrown
@@ -237,7 +261,28 @@ public class SplitSink private constructor(
         val file = files.removeFirst()
         file.sink.close()
         val length = maxOf(0L, file.lastMicros - file.startMicros)
-        onFileFinished?.invoke(SplitFile(file.number, file.startMicros, length, file.sink.finishedBytes))
+        if (onFileFinished != null) untold += SplitFile(file.number, file.startMicros, length, file.sink.finishedBytes)
+    }
+
+    /**
+     * Tells `onFileFinished` of the finished files, in their order. Without any lock, because it can close this sink, which
+     * waits for the calls of the other threads.
+     */
+    internal fun tell() {
+        while (true) {
+            val file = synchronized(lock) {
+                if (isTelling) return
+                untold.removeFirstOrNull()?.also { isTelling = true } ?: return
+            }
+            try {
+                onFileFinished?.invoke(file)
+            } catch (thrown: Throwable) {
+                synchronized(lock) { if (failure == null) failure = thrown }
+                throw thrown
+            } finally {
+                synchronized(lock) { isTelling = false }
+            }
+        }
     }
 
     /**
@@ -256,6 +301,7 @@ public class SplitSink private constructor(
         synchronized(lock) {
             while (files.isNotEmpty()) failures.run { finishFirst() }
         }
+        while (synchronized(lock) { untold.isNotEmpty() && !isTelling }) failures.run { tell() }
         failures.rethrow()
     }
 
@@ -263,18 +309,20 @@ public class SplitSink private constructor(
     public companion object {
         /** How long a track waits for the leading one, and a file for a track. */
         private const val PATIENCE_MICROS = 10_000_000L
+        private const val REST_MICROS = 1_000_000L
 
         /**
          * Opens a sink whose first file is opened with the first packet.
          *
          * A file ends once it is [everyMicros] long or has [everyBytes], whichever comes first, and at a call of
-         * [startNewFile]. It ends at a keyframe, so it can be longer and larger than that. With both null only
+         * [startNewFile]. It ends at a keyframe, so it can be longer and larger than that. [everyBytes] counts the packets, to which
+         * the container adds its own. With both null only
          * [startNewFile] ends one.
          *
          * @param keepRunningTime false starts each file at zero. True keeps the times of the frames, so that a
-         *        player shows when in the recording a file is, in a container that can say so: Matroska and MPEG-TS do.
-         * @param onFileFinished gets each file once it is whole, in their order, from the thread whose call finished it,
-         *        which waits. What it throws ends the recording as a failed write does.
+         *        player shows when in the recording a file is, in a container that can say so: Matroska and MPEG-TS do. An MP4 cannot, so it starts at zero all the same.
+         * @param onFileFinished gets each file once it is whole, in their order, from a thread that encodes, writes or closes,
+         *        which waits. It can close the sink. What it throws ends the recording as a failed write does.
          * @param output gives the output for the file of each number, from 0, each time another one.
          */
         @Throws(IllegalArgumentException::class)
@@ -297,15 +345,23 @@ public class SplitSink private constructor(
 public class SplitTrack internal constructor(
     private val sink: SplitSink,
     internal val isPicture: Boolean,
-    internal val codec: CodecId,
+    stream: StreamInfo,
     private val encoder: PacketEncoder?,
     private val streamIndex: Int,
+    /** How far the times of a copy are moved, to count on the clock of the first source. */
+    private val movedMicros: Long,
     /** Describes this track in a new file. */
     internal val addTo: (MediaSink) -> CopyStream,
 ) {
     private val lock = SynchronizedObject()
+    internal val codec: CodecId = stream.codec
+
+    /** How long a picture shows, in microseconds, or 0 when nothing says it. */
+    internal val pictureMicros: Long = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L
 
     // Under the lock of the sink.
+    /** When the frame shows that the encoder was asked to make a keyframe of, until it came or did not. */
+    internal var askedMicros: Long? = null
     internal val held = ArrayDeque<Packet>()
     internal var isFinished = false
     internal var fileNumber = -1
@@ -314,11 +370,19 @@ public class SplitTrack internal constructor(
     internal var reached = Long.MIN_VALUE
 
     /** When [packet] shows, or decodes when it does not say that. */
-    internal fun timeOf(packet: Packet): Long = packet.ptsMicros ?: packet.dtsMicros ?: maxOf(reached, 0L)
+    internal fun timeOf(packet: Packet): Long = (packet.ptsMicros ?: packet.dtsMicros)?.let { it + movedMicros } ?: maxOf(reached, 0L)
+
+    /** When [packet] decodes. */
+    internal fun decodeTimeOf(packet: Packet): Long = packet.dtsMicros?.let { it + movedMicros } ?: timeOf(packet)
 
     /** Encodes one [frame] and closes it. Its time decides which file it goes into. */
     @Throws(FFmpegException::class, IllegalStateException::class)
-    public fun encode(frame: Frame): Unit = synchronized(lock) {
+    public fun encode(frame: Frame) {
+        synchronized(lock) { encodeLocked(frame) }
+        sink.tell()
+    }
+
+    private fun encodeLocked(frame: Frame) {
         val packets = try {
             val encoder = checkNotNull(encoder) { "This track is a copy, which takes packets and no frames" }
             check(!isFinished) { "This track is finished" }
@@ -326,6 +390,7 @@ public class SplitTrack internal constructor(
             val keyframe = sink.wantsKeyframe(this, micros) && encoder.placesKeyframes
             encoder.encode(frame, keyframe)
         } catch (thrown: Throwable) {
+            sink.forgetKeyframe(this)
             frame.close()
             throw thrown
         }
@@ -335,7 +400,12 @@ public class SplitTrack internal constructor(
     /** Writes one [packet] of the stream that this track copies. It stays yours to close. */
     @KiteFFmpegLowLevelApi
     @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
-    public fun write(packet: Packet): Unit = synchronized(lock) {
+    public fun write(packet: Packet) {
+        synchronized(lock) { writeLocked(packet) }
+        sink.tell()
+    }
+
+    private fun writeLocked(packet: Packet) {
         check(encoder == null) { "This track has an encoder, which takes frames and no packets" }
         require(packet.streamIndex == streamIndex) { "The packet is one of the stream ${packet.streamIndex}, and this track copies the stream $streamIndex" }
         sink.checkOpen()
@@ -354,6 +424,7 @@ public class SplitTrack internal constructor(
     public fun finish() {
         sink.checkOpen()
         end()
+        sink.tell()
     }
 
     internal fun end(): Unit = synchronized(lock) {

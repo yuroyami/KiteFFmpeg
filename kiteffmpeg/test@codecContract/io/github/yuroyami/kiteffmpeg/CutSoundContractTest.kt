@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -59,6 +60,23 @@ class CutSoundContractTest {
             val output = path("mka")
             runBlocking { Remuxer.remux(list, output, startMicros = start * 1000) }
             assertTrue(lengthOf(output) in 8_000L - start - 30..8_000L - start + 150, "from $start: ${lengthOf(output)}")
+        }
+    }
+
+    /** A seek in a file of samples lands on the sample, so the cut starts there, also beside a film. */
+    @Test
+    fun aCutOfSamplesStartsOnTheSample() {
+        val film = generated("mp4", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=1", "-c:v", "mpeg4")
+        for (extension in listOf("wav", "aiff", "caf")) {
+            val samples = generated(extension, "-f", "lavfi", "-i", "sine=r=48000:d=5", *(if (extension == "aiff") arrayOf("-c:a", "pcm_s16be") else arrayOf("-c:a", "pcm_s16le")))
+            val output = path("mkv")
+            runBlocking { Remuxer.remux(samples, output, startMicros = 2_003_000, endMicros = 3_003_000) }
+            assertTrue(lengthOf(output) in 1_000L..1_086L, "$extension: ${lengthOf(output)}")
+            val both = path("mp4")
+            runBlocking { Remuxer.remux(listOf(RemuxInput(film), RemuxInput(samples, startMicros = 2_003_000, endMicros = 3_003_000)), MediaOutput.path(both)) }
+            MediaSource.open(both).use { source ->
+                source.openPacketReader(listOf(checkNotNull(source.primaryVideo))).use { reader -> checkNotNull(reader.read()).use { assertEquals(0L, it.ptsMicros, extension) } }
+            }
         }
     }
 

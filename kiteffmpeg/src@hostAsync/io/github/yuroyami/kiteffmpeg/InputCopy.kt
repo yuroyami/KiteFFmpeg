@@ -47,7 +47,7 @@ internal class InputCopy(
     private val cut = CutEnd.of(selected, endMicros)
     private val picture = selected.leadingPicture?.index
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
-    private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
+    private val fromFirstByte = CopyFromFirstByte(picture, startMicros) { packet, stream, time -> leadIn.accept(packet, stream, time) }
 
     /** One for each stream of moving pictures, by its index. */
     private val evenEnds = if (endMicros == Long.MAX_VALUE) emptyMap() else {
@@ -120,9 +120,9 @@ internal class InputCopy(
     fun finish() {
         try {
             reach?.requireReached()
+            fromFirstByte.flush()
             leadIn.finish()
             untilReached?.open()
-            fromFirstByte.flush()
         } catch (_: StopDemux) {
             // The input ended past the end of its cut.
         }

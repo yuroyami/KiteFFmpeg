@@ -1,6 +1,10 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -197,6 +201,96 @@ internal class SplitSinkContractTest {
             assertEquals(1, soundOnly.files.size)
         }
         assertTrue(packets(soundOnly.files.single(), MediaType.Audio).size > 560)
+    }
+
+    /** Two cameras count from times of their own, and a sink places both at the start. */
+    @Test
+    fun sourcesWithClocksOfTheirOwnStayTogether() {
+        val film = path("ts").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=6", "-c:v", "libx264", "-g", "25"), it) }
+        val voice = path("ts").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=r=48000:d=6", "-c:a", "aac", "-output_ts_offset", "3600"), it) }
+        val row = Row("mkv")
+        MediaSource.open(film).use { pictures ->
+            MediaSource.open(voice).use { sounds ->
+                SplitSink.open(everyMicros = 2_000_000L, onFileFinished = row.told::add, output = row::output).use { sink ->
+                    val lanes = listOf(pictures, sounds).map { source ->
+                        val stream = source.streams.single()
+                        sink.addCopyStream(source, stream) to source.openPacketReader(listOf(stream))
+                    }
+                    while (lanes.count { (track, reader) -> reader.read()?.use(track::write) != null } > 0) Unit
+                    lanes.forEach { it.second.close() }
+                }
+            }
+        }
+        assertEquals(3, row.files.size, "${row.told}")
+        for ((number, file) in row.files.withIndex()) {
+            assertTrue(abs(row.told[number].durationMicros - 2_000_000) < 60_000, "${row.told}")
+            assertTrue(packets(file, MediaType.Audio).size in 90..98, "$file: ${packets(file, MediaType.Audio).size}")
+            assertTrue(packets(file, MediaType.Audio).first().micros < 60_000)
+        }
+    }
+
+    /** "Stop after two files", while another thread encodes the sound. */
+    @Test
+    fun theCallbackCanCloseTheSink(): Unit = runBlocking {
+        val row = Row("mkv")
+        lateinit var sink: SplitSink
+        sink = SplitSink.open(everyMicros = 1_000_000L, onFileFinished = { row.told += it; if (it.number == 1) sink.close() }, output = row::output)
+        val video = sink.addVideoEncoder(picture)
+        val voice = sink.addAudioEncoder(sound)
+        withTimeout(60_000) {
+            for (feed in listOf<(Int) -> Unit>({ video.encode(shown(it)) }, { voice.encode(heard(it)) })) {
+                launch(Dispatchers.IO) { assertFailsWith<IllegalStateException> { repeat(100_000, feed) } }
+            }
+        }
+        sink.close()
+        assertEquals(row.files.indices.toList(), row.told.map { it.number })
+    }
+
+    /** The times of the packets are rounded to the frame rate, and then the keyframe can come a little before it was due. */
+    @Test
+    fun aKeyframeThatIsRoundedDownStillStartsAFile() {
+        val rate = Rational(30_000, 1001)
+        for ((offset, every) in listOf(10_000L to 2_000_000L, 12_000L to 1_010_000L, 3_000L to 1_001_000L)) {
+            val row = Row("mkv")
+            SplitSink.open(everyMicros = every, onFileFinished = row.told::add, output = row::output).use { sink ->
+                val video = sink.addVideoEncoder(TranscodeFixtures.videoSpec(rate).copy(keyframeIntervalFrames = 100_000))
+                repeat(300) { video.encode(TranscodeFixtures.texturedPicture(it % 50, offset + rescaleQ(it.toLong(), rate.inverse, Rational.Microseconds))) }
+            }
+            assertTrue(row.told.dropLast(1).all { it.durationMicros in every - 40_000..every + 40_000 }, "$offset, $every: ${row.told}")
+            assertEquals(300, row.files.sumOf { packets(it, MediaType.Video).size })
+        }
+    }
+
+    /** The front and the rear camera of a car. */
+    @Test
+    fun aSecondTrackOfPicturesChangesFilesToo() {
+        val row = Row("mkv")
+        SplitSink.open(everyMicros = 2_000_000L, onFileFinished = row.told::add, output = row::output).use { sink ->
+            val cameras = List(2) { sink.addVideoEncoder(picture.copy(keyframeIntervalFrames = 100_000)) }
+            repeat(200) { number -> cameras.forEach { it.encode(shown(number)) } }
+        }
+        assertEquals(4, row.files.size, "${row.told}")
+        val counts = row.files.map { file ->
+            List(2) { track ->
+                MediaSource.open(file).use { source ->
+                    source.openPacketReader(listOf(source.streams[track])).use { reader -> generateSequence(reader::read).onEach { it.close() }.count() }
+                }
+            }
+        }
+        assertTrue(counts.all { it.size == 2 && it.all { count -> count in 44..56 } }, "$counts")
+        assertEquals(400, counts.sumOf { it.sum() })
+    }
+
+    /** The encoder says at its end how long the whole recording is, which none of the files is. */
+    @Test
+    fun noFlacFileClaimsTheWholeRecording() {
+        val row = Row("flac")
+        SplitSink.open(everyMicros = 2_000_000L, output = row::output).use { sink ->
+            val voice = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Flac, sampleRate = 48_000, channels = 1))
+            repeat(150) { voice.encode(heard(it)) }
+        }
+        val last = MediaSource.open(row.files.last()).use { it.durationMicros }
+        assertTrue(last == null || last < 2_200_000, "$last")
     }
 
     @Test

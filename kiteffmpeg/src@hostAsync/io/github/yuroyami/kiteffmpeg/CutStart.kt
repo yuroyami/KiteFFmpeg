@@ -80,6 +80,12 @@ internal fun List<StreamInfo>.soundStartsAt(startMicros: Long, isAlone: Boolean)
 private const val LATE_LANDING_MICROS = 1_000_000L
 
 /**
+ * The files that a seek reads from the exact place. Their packets are as many samples as FFmpeg reads at once, counted from
+ * there, so an earlier aim would put the first one of the cut anywhere before its start.
+ */
+private val EXACT_SEEK = setOf("wav", "w64", "aiff", "caf", "au")
+
+/**
  * Whether the times behind a seek are wrong. For FLAC and Speex in Ogg FFmpeg counts them from where it takes the first
  * packet to be, which is up to a page of them away, and never looks again.
  */
@@ -100,7 +106,7 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
     // Before the seek, which reads the first packets.
     if (copied.copiesPictures) fillTimes()
     // What comes too early is left out, but only where no keyframe comes first.
-    val early = if (copied.isNotEmpty() && copied.leadingPicture == null) LATE_LANDING_MICROS else 0L
+    val early = if (copied.isNotEmpty() && copied.leadingPicture == null && formatName !in EXACT_SEEK) LATE_LANDING_MICROS else 0L
     if (isSeekable && !countsFromSeek && !isLinesOnly) seekOrRewindMicros((aimMicros - early).coerceAtLeast(0L)) else false
 } catch (refusal: FFmpegException) {
     val end = durationMicros

@@ -181,8 +181,11 @@ public actual class MediaSink internal constructor(
         origin.micros
     }
 
-    /** Makes the output keep the times of the input as they are, before the first stream goes in (#542). */
-    internal fun keepInputTimes(): Unit = withMuxLockOpen { origin.settle(atMost = 0L) }
+    /**
+     * Makes the output keep the times of the input as they are, before the first stream goes in (#542). An MP4 would say it
+     * with an empty edit, which some players show as a blank picture of that length.
+     */
+    internal fun keepInputTimes(): Unit = withMuxLockOpen { if (muxer.name !in MOV_FAMILY) origin.settle(atMost = 0L) }
 
     /** True once the origin is decided and copied packets are written as they come. Under [muxLock]. */
     internal val isOriginSettled: Boolean get() = origin.isSettled
