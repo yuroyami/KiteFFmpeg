@@ -47,10 +47,10 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false) {
+    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false) {
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
-            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", codec, containerId, source.disposition.attachedPicture)
+            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture)
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -179,6 +179,9 @@ public actual class MediaSink internal constructor(
 
     /** True once the origin is decided and copied packets are written as they come. Under [muxLock]. */
     internal val isOriginSettled: Boolean get() = origin.isSettled
+
+    /** False while the streams can still be described. Under [muxLock]. */
+    internal val hasHeader: Boolean get() = headerState != HeaderState.NotWritten
 
     /** The origin, in microseconds. Under [muxLock], once [isOriginSettled]. */
     internal val originMicros: Long get() = origin.micros
@@ -381,12 +384,15 @@ public actual class MediaSink internal constructor(
                     awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
                     if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
                 )
+                if (stream.takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
                 val placed = placedMicros(source) + atMicros
                 noteTimecode(output, lane, source, stream, placed, rate = null)
                 copyOf(source, stream, from, output, lane, placed, joined, before = null)
             }
         }
     }
+
+    private val StreamInfo.takesAdtsOff: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true && keepsAdts
 
     /** How far the times of [source] are moved to count on the clock of this sink's first source. */
     private fun placedMicros(source: MediaSource): Long =
@@ -427,6 +433,7 @@ public actual class MediaSink internal constructor(
             videoDelay = from.videoDelay,
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
+            takesAdtsOff = stream.takesAdtsOff,
         ).also { copies += it }
     }
 
@@ -463,7 +470,7 @@ public actual class MediaSink internal constructor(
 
     private fun addPacketStreamLogged(described: StreamInfo): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
-        configureNewStream(DeclaredStream("the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})", described.codec)) { output ->
+        configureNewStream(DeclaredStream("the packet stream ${described.index} (${described.type.name.lowercase()}, ${described.codec.name})", described.type, described.codec)) { output ->
             val code = output.describe(described)
             if (code < 0) throw refusedDescription(described, code)
             // Matroska reads the pixel shape and the rate of the stream, and not those of its codec parameters.
@@ -482,6 +489,7 @@ public actual class MediaSink internal constructor(
                 soundParser = if (AudioCopyTimeline.counts(described.timeBase, sampleRate)) output.openPacketParser() else null,
                 type = described.type,
                 described = true,
+                takesAdtsOff = described.takesAdtsOff,
             ).also { copies += it }
         }
     }
@@ -574,7 +582,7 @@ public actual class MediaSink internal constructor(
 
     /** The next stream of the container, which an encoder of [codec] writes. */
     private fun encoded(type: MediaType, codec: CodecId, containerId: Int?): DeclaredStream =
-        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", codec, containerId)
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId)
 
     /** Refuses a number that the container cannot give a track. MPEG-TS replaces one below 16 without a word (#521). */
     private fun requireContainerId(id: Int?) {
@@ -599,6 +607,31 @@ public actual class MediaSink internal constructor(
         }
         throw FFmpegException(FFmpegError.InvalidArgument(0, "The muxer option use_stream_ids_as_track_ids $refusal"))
     }
+
+    /**
+     * Refuses a stream that an encrypted MP4 would hold in the clear, or in a form that no reader opens (#539). FFmpeg
+     * takes them all without a word: it writes AC-3 as it is, encrypts subtitles and data without saying so in the
+     * file, and cuts PCM in other pieces than its own reader does.
+     */
+    private fun requireEncryptable() {
+        if (options["encryption_scheme"].let { it == null || it == "none" }) return
+        val refused = declared.filterNot { it.isCover || (it.codec != null && takesEncryption(it.type, it.codec)) }
+        if (refused.isEmpty()) return
+        throw FFmpegException(
+            FFmpegError.MuxerNotFound(0, "An encrypted ${muxer.name} cannot hold ${refused.joinToString(" and ") { it.name }}, which FFmpeg would not encrypt so that a player reads it"),
+        )
+    }
+
+    /** The header of AC-3 and E-AC-3 tells what their first packet says, so an index at the start has to wait for it. */
+    private fun delayHeaderForDolby() {
+        val flags = movflags(options)
+        if (EMPTY_MOOV !in flags || DELAY_MOOV in flags || declared.none { it.codec == CodecId.Ac3 || it.codec == CodecId.Eac3 }) return
+        check0(muxer.setOption("movflags", options["movflags"].orEmpty() + "+" + DELAY_MOOV), "movflags")
+    }
+
+    /** Whether FFmpeg leaves the ADTS headers of AAC in the packets, because the index goes out before it saw one. */
+    private val keepsAdts: Boolean
+        get() = muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
@@ -714,10 +747,10 @@ public actual class MediaSink internal constructor(
         namedTimecode?.let { named -> return timecodes.forEach { check0(it.stream.setTag("timecode", named), "the timecode") } }
         val stated = timecodes.filter { it.start != null }
         val texts = stated.map(::textOf)
-        // The one of the file wins over those of the streams in a MOV, so it goes when two cameras differ.
-        val ofFile = texts.distinct().singleOrNull().orEmpty()
+        // The one of the file wins over those of the streams in a MOV, so it goes when two cameras differ or one has none.
+        val ofFile = texts.distinct().singleOrNull()?.takeIf { stated.size == timecodes.size }.orEmpty()
         stated.forEachIndexed { at, picture ->
-            if (picture.isChanged || (fileStatesTimecode && ofFile.isEmpty())) check0(picture.stream.setTag("timecode", texts[at]), "the timecode")
+            if (picture.isChanged || ofFile.isEmpty()) check0(picture.stream.setTag("timecode", texts[at]), "the timecode")
         }
         if (fileStatesTimecode && stated.isNotEmpty()) check0(muxer.setMetadata("timecode", ofFile.ifEmpty { null }), "the timecode")
     }
@@ -744,7 +777,7 @@ public actual class MediaSink internal constructor(
         val described = CoverImage.of(image)
             ?: throw FFmpegException(FFmpegError.InvalidArgument(0, "The cover picture is neither a JPEG nor a PNG file"))
         when (coverFormOf(muxer.name, options)) {
-            CoverForm.AttachedPicture -> configureNewStream(DeclaredStream("the cover picture", described.codec)) { stream ->
+            CoverForm.AttachedPicture -> configureNewStream(DeclaredStream("the cover picture", MediaType.Video, described.codec, isCover = true)) { stream ->
                 check0(stream.describeCover(described), "cover picture")
                 val packet = allocatePacket().also { cover = it }
                 check0(packet.setData(image), "cover picture")
@@ -777,7 +810,7 @@ public actual class MediaSink internal constructor(
     }
 
     private fun attach(name: String, mimeType: String, bytes: ByteArray): Unit =
-        configureNewStream(DeclaredStream("the attachment '$name'", codec = null)) { stream ->
+        configureNewStream(DeclaredStream("the attachment '$name'", MediaType.Attachment, codec = null)) { stream ->
             check0(stream.describeAttachment(name, mimeType, bytes), "attachment '$name'")
             stream.release()
         }
@@ -820,6 +853,8 @@ public actual class MediaSink internal constructor(
         // behavior in FFmpeg). Only a successful write_header reaches Written.
         headerState = HeaderState.Failed
         requireTrackIds()
+        requireEncryptable()
+        delayHeaderForDolby()
         writeTimecodes()
         sourceChapters?.let { pending ->
             sourceChapters = null
@@ -1048,3 +1083,19 @@ public actual class MediaSink internal constructor(
         }
     }
 }
+
+private const val EMPTY_MOOV = "empty_moov"
+private const val DELAY_MOOV = "delay_moov"
+
+/** FFmpeg's muxers that write the MP4 and MOV family. */
+private val MOV_FAMILY = setOf("mp4", "mov", "ipod", "3gp", "3g2", "psp", "f4v", "ismv")
+
+/** Whether FFmpeg encrypts every packet of [codec] and its reader decrypts them all. Each one here was read back. */
+private fun takesEncryption(type: MediaType, codec: CodecId): Boolean = when (type) {
+    MediaType.Video -> codec.name in ENCRYPTED_PICTURES
+    MediaType.Audio -> codec.name in ENCRYPTED_SOUNDS || codec.name.startsWith("adpcm_")
+    else -> false
+}
+
+private val ENCRYPTED_PICTURES = setOf("h264", "hevc", "av1", "vp9", "mpeg4", "mpeg2video", "prores", "dnxhd", "mjpeg", "ffv1")
+private val ENCRYPTED_SOUNDS = setOf("aac", "mp3", "mp2", "opus", "flac", "vorbis", "alac", "dts", "pcm_alaw", "pcm_mulaw")

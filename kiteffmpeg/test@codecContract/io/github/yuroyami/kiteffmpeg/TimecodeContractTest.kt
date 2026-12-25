@@ -121,6 +121,31 @@ class TimecodeContractTest {
         }
     }
 
+    /** FFmpeg gives a copied track of timecodes to the first picture, whichever film it belongs to. */
+    @Test
+    fun eachFilmOfAMergeKeepsItsOwnTimecode() {
+        fun film(extension: String, timecode: String?) = path(extension).also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=3", "-c:v", "mpeg4", "-g", "25") + (if (timecode == null) emptyList() else listOf("-timecode", timecode)), it)
+        }
+        val (three, four) = film("mov", "03:00:00:00") to film("mov", "04:00:00:00")
+        val none = film("mov", null)
+        val matroska = film("mkv", "01:00:00:00")
+        fun merged(extension: String, vararg films: Pair<String, Long>): List<String?> {
+            val output = path(extension)
+            runBlocking { Remuxer.remux(films.map { (film, start) -> RemuxInput(MediaInput.path(film), startMicros = start) }, MediaOutput.path(output)) }
+            return picturesOf(output).map { it?.toString() }
+        }
+        assertEquals(listOf("03:00:01:00", "04:00:00:00"), merged("mov", three to 1_000_000L, four to 0L))
+        assertEquals(listOf("03:00:00:00", "04:00:00:00"), merged("mov", three to 0L, four to 0L))
+        assertEquals(listOf("03:00:00:00", "04:00:01:00"), merged("mov", three to 0L, four to 1_000_000L))
+        assertEquals(listOf(null, "03:00:00:00"), merged("mov", none to 0L, three to 0L))
+        assertEquals(listOf("01:00:00:00", "03:00:00:00"), merged("mov", matroska to 0L, three to 0L))
+        assertEquals(listOf("01:00:00:00", null), merged("mov", matroska to 0L, none to 0L))
+        assertEquals(listOf(null, "01:00:00:00"), merged("mov", none to 0L, matroska to 0L))
+        val twoCameras = path("mov").also { runBlocking { Remuxer.remux(listOf(three, four).map { film -> RemuxInput(MediaInput.path(film)) }, MediaOutput.path(it)) } }
+        assertEquals(listOf("03:00:00:00", "04:00:00:00"), picturesOf(remux(twoCameras, "mov", 0L)).map { it?.toString() })
+    }
+
     @Test
     fun aNamedTimecodeWinsInAWholeCopyToo() {
         val input = path("mov")

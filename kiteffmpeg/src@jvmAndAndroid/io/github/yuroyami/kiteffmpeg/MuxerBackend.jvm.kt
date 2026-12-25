@@ -77,6 +77,7 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
         withParameters { Internals.codecParFromContext(it, (encoder as JvmEncoderContext).token) }
 
     override fun copyParameters(source: SourceStream): Int = withParameters { Internals.codecParCopy(it, source.parameters) }
+    override fun setCodecHeaders(headers: ByteArray): Int = withParameters { Internals.codecParSetExtradata(it, headers) }
     override fun copyIdentity(source: SourceStream): Int = Internals.streamCopyIdentity(token, source.stream)
     override fun copyDisplayMatrix(source: SourceStream): Int =
         withParameters { Internals.codecParCopyDisplayMatrix(it, source.parameters) }

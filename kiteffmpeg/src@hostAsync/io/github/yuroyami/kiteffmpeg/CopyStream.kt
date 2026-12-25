@@ -36,6 +36,8 @@ public actual class CopyStream internal constructor(
     private var flac: FlacFrames? = null,
     /** The headers of FLAC that goes from its stream into a FLAC file. */
     private val flacHeaders: ByteArray? = null,
+    /** True for AAC whose packets carry headers that the output does not take, and that FFmpeg leaves in here (#570). */
+    private val takesAdtsOff: Boolean = false,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -158,6 +160,7 @@ public actual class CopyStream internal constructor(
 
     /** Writes [packet], or holds it for the origin. Under the mux lock. */
     private fun deliver(packet: PacketHandle) {
+        if (takesAdtsOff && !describesAdts) describeAdts(packet)
         // The pictures of a stream without times get theirs only here.
         if (untimed?.counts == true && leading?.isLeading(packet.pts) == true) return
         if (sink.isOriginSettled) {
@@ -252,6 +255,8 @@ public actual class CopyStream internal constructor(
             shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Microseconds) + lasts)
         }
         if (packet.pts == FrameInfo.NOPTS) lacksTimes = true
+        // Last, because a new payload loses what the packet says beside its times.
+        if (takesAdtsOff) takeAdtsOff(packet)
         sink.writePacket(packet)
     }
 
@@ -269,13 +274,39 @@ public actual class CopyStream internal constructor(
     /** Gives the FLAC frame in [packet] its place in the output. */
     private fun numberFrame(frames: FlacFrames, packet: PacketHandle) {
         val numbered = frames.next(packet.bytes()) ?: return
+        replaceData(packet, numbered, "a numbered FLAC frame")
+    }
+
+    /** Gives [packet] the payload [bytes] and keeps its times. */
+    private fun replaceData(packet: PacketHandle, bytes: ByteArray, what: String) {
         val shown = packet.pts
         val decoded = packet.dts
         val lasts = packet.duration
-        check0(packet.setData(numbered), "a numbered FLAC frame")
+        check0(packet.setData(bytes), what)
         packet.pts = shown
         packet.dts = decoded
         packet.duration = lasts
+    }
+
+    private var describesAdts = false
+
+    /** Describes the stream as its first packet does, which knows better than the probe, while that is still possible. */
+    private fun describeAdts(packet: PacketHandle) {
+        describesAdts = true
+        if (sink.hasHeader) return
+        val frame = AdtsFrame.of(packet.bytes()) ?: return
+        val config = frame.config ?: throw FFmpegException(
+            FFmpegError.Unsupported(0, "This AAC says how its channels lie inside its packets, which an MP4 with its index at the start cannot take. Copy it into an MP4 without a layout first"),
+        )
+        check0(stream.setCodecHeaders(config), "the configuration of AAC")
+    }
+
+    /** Takes the ADTS header off an AAC [packet], as FFmpeg does by itself where the index comes later. */
+    private fun takeAdtsOff(packet: PacketHandle) {
+        val bytes = packet.bytes()
+        val frame = AdtsFrame.of(bytes) ?: return
+        replaceData(packet, bytes.copyOfRange(frame.headerSize, bytes.size), "an AAC frame")
+        packet.setStreamIndex(streamIndex)
     }
 
     /** Hands the muxer the headers of all the FLAC frames, behind the last one. Under the mux lock. */

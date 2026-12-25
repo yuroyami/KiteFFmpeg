@@ -162,6 +162,7 @@ internal object Internals {
     @JvmStatic private external fun nativeFmtClockRestarts(token: Long): Boolean
     @JvmStatic private external fun nativeFmtGeneratePts(token: Long)
     private external fun nativeStreamSetCover(token: Long, codec: String, width: Int, height: Int): Int
+    private external fun nativeCodecParSetExtradata(token: Long, bytes: ByteArray): Int
     private external fun nativeStreamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray): Int
     private external fun nativeStreamCover(token: Long): ByteArray?
     private external fun nativePacketSetData(token: Long, bytes: ByteArray): Int
@@ -635,6 +636,7 @@ internal object Internals {
     internal fun streamSetCover(token: Long, codec: String, width: Int, height: Int) = checked { nativeStreamSetCover(token, codec, width, height) }
     internal fun streamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray) =
         checked { nativeStreamSetAttachment(token, name.forCArgument(), mimeType.forCArgument(), bytes) }
+    internal fun codecParSetExtradata(token: Long, bytes: ByteArray) = checked { nativeCodecParSetExtradata(token, bytes) }
     internal fun streamCover(token: Long): ByteArray? = checked { nativeStreamCover(token) }
     internal fun packetSetData(token: Long, bytes: ByteArray) = checked { nativePacketSetData(token, bytes) }
     internal fun packetSetHeaders(token: Long, headers: ByteArray) = checked { nativePacketSetHeaders(token, headers) }

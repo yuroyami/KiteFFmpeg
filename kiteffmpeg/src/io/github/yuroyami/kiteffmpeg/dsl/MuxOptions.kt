@@ -14,7 +14,9 @@ public class MuxOptions(
     public val mp4Layout: Mp4Layout? = null,
     /**
      * Encrypts the tracks of an MP4 or a MOV with this key, which needs an id. FFmpeg writes the scheme `cenc` (AES in
-     * counter mode) and no other. Apple devices play only `cbcs`.
+     * counter mode) and no other. Apple devices play only `cbcs`. A stream that FFmpeg would leave readable or could not
+     * read back, such as AC-3 or PCM sound, subtitles and data, is refused, and a remux of a whole file leaves it out and
+     * reports it.
      */
     public val encryption: EncryptionKey? = null,
     /** Raw option pairs for anything the typed set lacks. The `movflags` here are added to those of [mp4Layout]. */
@@ -38,7 +40,11 @@ public class MuxOptions(
         if (flags.isNotEmpty()) add("movflags" to options["movflags"].orEmpty() + flags)
         // FFmpeg keeps 256 KB of a file in memory, which is seconds of finished fragments. The muxer gives it a fragment at
         // a time, so this writes once for each fragment and not for each packet.
-        if (mp4Layout?.isFragmented == true && FLUSH !in options) add(FLUSH to "1")
+        if (mp4Layout?.isFragmented == true) {
+            if (FLUSH !in options) add(FLUSH to "1")
+            // Sound alone, or a picture whose keyframes lie far apart, would wait in memory for a fragment that never ends.
+            if (LONGEST !in options) add(LONGEST to "2000000")
+        }
         options.forEach { (key, value) -> if (key != "movflags" || flags.isEmpty()) add(key to value) }
     }
 
@@ -58,6 +64,7 @@ public class MuxOptions(
 
     private companion object {
         const val FLUSH = "flush_packets"
+        const val LONGEST = "frag_duration"
     }
 }
 
@@ -71,11 +78,16 @@ public enum class Mp4Layout(internal val ff: String, internal val isFragmented: 
 
     /**
      * In every fragment while the file is written, and at the end once it is closed. When the process dies before that,
-     * everything up to the last fragment still plays, and the closed file is an ordinary one. The output has to seek
-     * (`hybrid_fragmented`).
+     * everything up to the last fragment still plays, and the closed file is an ordinary one. A fragment ends at a
+     * keyframe, or after two seconds. The first one is written once every track has something in it, so nothing is safe
+     * while a track is still empty. The output has to seek (`hybrid_fragmented`).
      */
-    CrashSafe("+hybrid_fragmented", isFragmented = true),
+    // With delay_moov the header states the edit lists, so that the closed file has the times of an ordinary one.
+    CrashSafe("+hybrid_fragmented+frag_keyframe+delay_moov", isFragmented = true),
 
-    /** In every fragment, for an output that cannot go back, such as an upload (`frag_keyframe+empty_moov`). */
+    /**
+     * In every fragment, for an output that cannot go back, such as an upload (`frag_keyframe+empty_moov`). A fragment
+     * ends at a keyframe, or after two seconds.
+     */
     Fragmented("+frag_keyframe+empty_moov", isFragmented = true),
 }

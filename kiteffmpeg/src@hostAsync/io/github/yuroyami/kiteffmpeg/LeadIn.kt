@@ -62,7 +62,8 @@ internal class LeadIn(
 
 /**
  * How much of a start waits at most for a stream that does not come: three seconds and 1024 packets, whichever is
- * more, because TrueHD has 1200 packets a second. 32 MB end the wait in any case.
+ * more, because TrueHD has 1200 packets a second. 32 MB end the wait as well, but not within the first second, which a
+ * MOV reader may give of one track before it gives the other: uncompressed pictures have 100 MB there. 256 MB end it anyway.
  */
 internal class StartLimit {
     private var packets = 0
@@ -80,12 +81,13 @@ internal class StartLimit {
 
     /** Packets without a time are bounded by their number. */
     val isReached: Boolean
-        get() = bytes >= MAX_BYTES || (packets >= MIN_PACKETS && (from == Long.MAX_VALUE || to - from >= MIN_MICROS))
+        get() = bytes >= (if (from == Long.MAX_VALUE || to - from > 1_000_000L) MAX_BYTES else MAX_FIRST_BYTES) || (packets >= MIN_PACKETS && (from == Long.MAX_VALUE || to - from >= MIN_MICROS))
 
     private companion object {
         const val MIN_PACKETS = 1024
         const val MIN_MICROS = 3_000_000L
         const val MAX_BYTES = 32L shl 20
+        const val MAX_FIRST_BYTES = 256L shl 20
     }
 }
 

@@ -538,22 +538,22 @@ The rules:
 
 - Every call arrives on the thread that writes the output, one at a time. A `write` that blocks holds the muxer, so a slow consumer bounds the buffering to the 64 KiB the muxer holds.
 - `write` takes all the bytes or throws. The exception becomes the cause of the `FFmpegException` that fails the write, and the sink cannot write again after it.
-- A container that has to seek back, such as MP4 without fragments, refuses a sink whose `seekable` is false with `FFmpegError.InvalidArgument` when the header is written. Pass `"movflags" to "frag_keyframe+empty_moov"` to write fragmented MP4, or make the sink seekable.
+- A container that has to seek back, such as MP4 without fragments, refuses a sink whose `seekable` is false with `FFmpegError.InvalidArgument` when the header is written. Pass `MuxOptions(Mp4Layout.Fragmented)` to write fragmented MP4, or make the sink seekable.
 - `MediaSink.discard()` closes the sink without a flush.
 - `MediaSink.open` owns the sink from the call on: after the last byte the `MediaSink` calls `flush()` once, then `close()` once. When the open itself fails, for example for an unknown format, it calls `close()` once and throws. Let a second `close()` do nothing, so a `catch` of your own can close the sink too.
 
 ## A recording that survives a crash
 
 An MP4 gets its index when the sink closes, so a recording whose process dies before that is lost: no player opens it.
-`Mp4Layout.CrashSafe` writes the index in pieces while you record, one for each group of pictures:
+`Mp4Layout.CrashSafe` writes the index in pieces while you record, at every keyframe and at least every two seconds:
 
 ```kotlin
 val sink = MediaSink.open("recording.mp4", MuxOptions(mp4Layout = Mp4Layout.CrashSafe))
 ```
 
-When the process dies, everything up to the last whole group still plays. When the sink closes as usual, the file is an
-ordinary MP4 without pieces. A group ends at a keyframe, so a shorter distance between keyframes loses less.
-If the device loses its power, what the system had not yet put on the storage is gone too.
+When the process dies, everything up to the last whole piece still plays. When the sink closes as usual, the file is an
+ordinary MP4 without pieces. The first piece is written once every track has its first packet, so add only tracks that
+start soon. If the device loses its power, what the system had not yet put on the storage is gone too.
 
 [Repair a recording that was cut off](recipes.md#repair-a-recording-that-was-cut-off) makes an ordinary MP4 of what is left.
 
@@ -579,7 +579,9 @@ Transcoder.transcode(
 ```
 
 - The scheme is `cenc`, AES in counter mode, which is the only one that FFmpeg writes. Apple devices play only `cbcs`.
-- Every packet of picture and sound is encrypted. The index, the times and the tags stay readable.
+- Every packet of picture and sound is encrypted. The index, the times, the tags and a cover picture stay readable.
+- AC-3, E-AC-3 and PCM sound, subtitles, data tracks and attachments cannot be encrypted. Asked for by name they fail with
+  `FFmpegError.MuxerNotFound`, and `Remuxer` leaves them out of a whole file and lists them in `leftOut`.
 - `Mp4Layout.CrashSafe` with a key is refused, because the finished file would not hold what decrypts it. Take
   `Mp4Layout.Fragmented`.
 - Any other container fails with `FFmpegError.OptionNotFound`.

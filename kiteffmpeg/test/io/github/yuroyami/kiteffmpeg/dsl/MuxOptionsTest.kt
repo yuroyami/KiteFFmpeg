@@ -26,9 +26,9 @@ class MuxOptionsTest {
     @Test
     fun aLayoutAddsToTheCallersFlags() {
         assertEquals(emptyList(), MuxOptions().compile())
-        assertEquals(listOf("movflags" to "+hybrid_fragmented", "flush_packets" to "1"), MuxOptions(Mp4Layout.CrashSafe).compile())
+        assertEquals(listOf("movflags" to "+hybrid_fragmented+frag_keyframe+delay_moov", "flush_packets" to "1", "frag_duration" to "2000000"), MuxOptions(Mp4Layout.CrashSafe).compile())
         assertEquals(
-            listOf("movflags" to "+hybrid_fragmented", "flush_packets" to "0"),
+            listOf("movflags" to "+hybrid_fragmented+frag_keyframe+delay_moov", "frag_duration" to "2000000", "flush_packets" to "0"),
             MuxOptions(Mp4Layout.CrashSafe, options = mapOf("flush_packets" to "0")).compile(),
         )
         assertEquals(
@@ -43,7 +43,7 @@ class MuxOptionsTest {
         assertEquals(
             listOf(
                 "encryption_scheme" to "cenc-aes-ctr", "encryption_kid" to idDigits, "encryption_key" to secretDigits,
-                "movflags" to "+frag_keyframe+empty_moov+separate_moof", "flush_packets" to "1",
+                "movflags" to "+frag_keyframe+empty_moov+separate_moof", "flush_packets" to "1", "frag_duration" to "2000000",
             ),
             MuxOptions(Mp4Layout.Fragmented, EncryptionKey(secret, id)).compile(),
         )

@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `MediaSource.startTimecode` reads the one of a recording, and `MediaSink.setStartTimecode` writes one. A cut states
   the one of its own first picture, for each camera of a file, and a transcode to another frame rate counts at the
   new rate. A `timecode` in the metadata of a remux or a transcode wins, and an empty one removes it (#567).
-- `MuxOptions` holds typed options for an output. `Mp4Layout.CrashSafe` keeps an MP4 playable up to its last whole group
-  of pictures when the process dies, and `IndexFirst` and `Fragmented` name the two other layouts (#570).
+- `MuxOptions` holds typed options for an output. `Mp4Layout.CrashSafe` keeps an MP4 playable up to its last whole
+  fragment, of two seconds at most, when the process dies, and `IndexFirst` and `Fragmented` name the two other layouts (#570).
 - `MuxOptions.encryption` writes an MP4 or a MOV under Common Encryption with an `EncryptionKey` (#539), and
   `DemuxOptions.decryptionKeys` opens one, or an HLS stream of such segments (#537).
 - `AudioStreamInfo.bitsPerSample` says how many bits a sample of the file holds, and `StreamInfo.codecProfileName` names
@@ -33,7 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A copy into FLV of a sound that FLV has no form for, such as PCM with six channels, and of Opus or FLAC without a codec header, is refused. FFmpeg ended the whole process on it (#589).
-- A sound that begins late in an MPEG-TS stays in a copy. The choice of the streams asked before the sound had said its sample rate (#590).
+- A sound that begins late in an MPEG-TS or an HLS stream stays in a copy, by a remux or a transcode. The choice of the streams asked before the sound had said its sample rate (#590).
+- AAC from MPEG-TS and AC-3 go into a fragmented MP4, which failed on them (#570).
 - A song with a cover no longer becomes a file with the cover alone, or with nothing, where the container cannot hold its sound. A cover that MOV or 3GP would lose is reported (#589).
 - A TrueHD sound that MP4 refuses no longer fails the copy of the other streams (#590).
 - A cut of a FLAC file states its own length, and not the length and the digest of the whole song (#596).
@@ -42,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A cut from MPEG-TS or MPEG-PS leaves out the sound that ends before its first picture. A join of such clips
   stood still for about two seconds at each joint (#597).
 - A cut from MPEG-PS no longer begins with a keyframe that shows late and two pictures missing behind it (#581).
-- Two cameras in a Matroska file keep a timecode each in a MOV, which gave both the one of the file (#567).
+- Two cameras in a Matroska file keep a timecode each in a MOV, which gave both the one of the file (#567). So does each film of a merge.
 - Raw DV states the frame rate of its pictures. It once was 60000 pictures a second (#567).
 - A join compares the sound of a clip that begins late, which said nothing of its sample rate before (#590).
 - A seek to the largest time there is goes to the last keyframe also where the content does not begin at 0.

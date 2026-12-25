@@ -6,6 +6,7 @@
 #include <libavutil/pixdesc.h>
 #include <libavutil/replaygain.h>
 
+#include <limits.h>
 #include <string.h>
 
 /* ════════════ AVCodecParameters ════════════ */
@@ -139,6 +140,16 @@ KC_API int     ffkmp_codecpar_extradata(AVCodecParameters *p, uint8_t *dst, int 
     copied = p->extradata_size < dst_size ? p->extradata_size : dst_size;
     if (copied > 0) memcpy(dst, p->extradata, (size_t)copied);
     return copied;
+}
+KC_API int     ffkmp_codecpar_set_extradata(AVCodecParameters *p, const uint8_t *bytes, int size) {
+    if (!p || !bytes || size <= 0 || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) return AVERROR(EINVAL);
+    uint8_t *copy = av_mallocz((size_t)size + AV_INPUT_BUFFER_PADDING_SIZE);
+    if (!copy) return AVERROR(ENOMEM);
+    memcpy(copy, bytes, (size_t)size);
+    av_freep(&p->extradata);
+    p->extradata = copy;
+    p->extradata_size = size;
+    return 0;
 }
 KC_API void    ffkmp_codecpar_sample_aspect_ratio(AVCodecParameters *p, int *num, int *den) {
     if (!p || !num || !den) return;

@@ -441,6 +441,9 @@ KC_API int     ffkmp_codecpar_channels(kc_codec_par *p);
  * AVERROR(EINVAL).
  */
 KC_API int     ffkmp_codecpar_extradata(kc_codec_par *p, uint8_t *dst, int dst_size);
+/* Replaces the codec configuration with a copy of size bytes, at least 1 (#570). A NULL argument or another size is
+ * refused with AVERROR(EINVAL). */
+KC_API int     ffkmp_codecpar_set_extradata(kc_codec_par *p, const uint8_t *bytes, int size);
 KC_API void    ffkmp_codecpar_sample_aspect_ratio(kc_codec_par *p, int *num, int *den);
 
 /* Ownership. Fills the parameters from the context, freeing and replacing any extradata the

@@ -492,8 +492,8 @@ Transcoder.transcode(input, MediaOutput.bytes(writer(saved), "mp4"), TranscodeOp
 
 The transcode closes both, and with them the descriptors. The sink seeks, so this is a plain MP4 that
 every player takes. Some document providers give a pipe, which cannot seek. The transcode then fails
-with `FFmpegError.InvalidArgument`, and the options `mapOf("movflags" to "frag_keyframe+empty_moov")` of `MediaOutput.bytes`
-write a fragmented MP4 instead.
+with `FFmpegError.InvalidArgument`, and `MuxOptions(Mp4Layout.Fragmented)` as the options of `MediaOutput.bytes`
+writes a fragmented MP4 instead.
 
 ### How a descriptor is read
 

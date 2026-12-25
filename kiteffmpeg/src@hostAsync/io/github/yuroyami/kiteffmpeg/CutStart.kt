@@ -86,7 +86,12 @@ internal fun MediaSource.learnLateSound(streams: List<StreamInfo>) {
     seekOrRewindMicros(0L)
     val end = durationMicros
     if (end == null || !isUnknown()) return
-    seekOrRewindMicros(end)
+    try {
+        // HLS refuses a seek to its very end, and learns from the packets before it.
+        seekOrRewindMicros((end - 1_000_000L).coerceAtLeast(0L))
+    } catch (refusal: FFmpegException) {
+        if (refusal.error !is FFmpegError.SeekRefused) throw refusal
+    }
     seekOrRewindMicros(0L)
 }
 

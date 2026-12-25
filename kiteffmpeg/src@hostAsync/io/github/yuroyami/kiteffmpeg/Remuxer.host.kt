@@ -253,7 +253,7 @@ public actual object Remuxer {
         publish: ((RemuxProgress) -> Unit)?,
     ): List<LeftOutStream> {
         input.open().use { source ->
-            val choice = RemuxChoice.of(source, input.name, streamIndices, replacesTimecode = startMicros > 0 || metadata.timecodeText != null)
+            val choice = RemuxChoice.of(source, input.name, streamIndices, replacesTimecode = source.countMovingPictures(streamIndices) > 1 || startMicros > 0 || metadata.timecodeText != null)
             // Before the choice of the streams, which asks what each of them is.
             val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, choice.wanted)
             if (startMicros <= 0) source.learnLateSound(choice.wanted)

@@ -1,0 +1,94 @@
+package io.github.yuroyami.kiteffmpeg
+
+import io.github.yuroyami.kiteffmpeg.dsl.Mp4Layout
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** What [Mp4Layout.CrashSafe] and [Mp4Layout.Fragmented] make of the media of other containers (#570). */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class Mp4LayoutContractTest {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also { paths += it }
+
+    @AfterTest
+    fun cleanup() = paths.forEach(::deleteContractPath)
+
+    private fun generated(extension: String, vararg arguments: String): String = path(extension).also { MediaOracle.generate(arguments.toList(), it) }
+
+    private class Shown(val micros: Long, val bytes: Int) {
+        override fun toString(): String = "$micros:$bytes"
+    }
+
+    /** When each packet shows after the start of the file, and its bytes, by the type of its stream. */
+    private fun packets(file: String): Map<MediaType, List<Shown>> = MediaSource.open(file).use { source ->
+        source.openPacketReader(source.streams.filter { it.type == MediaType.Video || it.type == MediaType.Audio }).use { reader ->
+            generateSequence { reader.read() }.map {
+                it.use { p -> source.streams[p.streamIndex].type to Shown(p.pts.rescale(p.timeBase, Rational.Microseconds), p.copyBytes().contentHashCode()) }
+            }.toList()
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    private fun remux(input: String, output: String, layout: Mp4Layout?) =
+        runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(output, MuxOptions(layout))) }
+
+    private val films = listOf(
+        // B-frames, and AAC with its headers in the packets.
+        "mp4" to arrayOf("ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=3", "-f", "lavfi", "-i", "sine=r=48000:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-g", "25", "-c:a", "aac"),
+        "mp4" to arrayOf("mp4", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=3", "-f", "lavfi", "-i", "sine=r=44100:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-g", "25", "-c:a", "aac"),
+        "mov" to arrayOf("mov", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=3", "-f", "lavfi", "-i", "sine=r=48000:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-g", "25", "-c:a", "pcm_s16le"),
+        "mp4" to arrayOf("ts", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=3", "-f", "lavfi", "-i", "sine=r=48000:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "ac3"),
+        "mp4" to arrayOf("ts", "-f", "lavfi", "-i", "sine=r=48000:d=3", "-c:a", "eac3"),
+        "mp4" to arrayOf("aac", "-f", "lavfi", "-i", "sine=r=22050:d=5", "-ac", "2", "-c:a", "aac"),
+    )
+
+    @Test
+    fun aClosedFileHasTheTimesOfAnOrdinaryOne() {
+        for ((extension, arguments) in films) {
+            val name = arguments.joinToString(" ")
+            val input = generated(arguments[0], *arguments.drop(1).toTypedArray())
+            val ordinary = path(extension).also { remux(input, it, null) }
+            val safe = path(extension).also { try { remux(input, it, Mp4Layout.CrashSafe) } catch (e: FFmpegException) { throw AssertionError(name + e.logged, e) } }
+            val expected = packets(ordinary)
+            assertEquals(expected.mapValues { "${it.value}" }, packets(safe).mapValues { "${it.value}" }, name)
+            fun sound(path: String) = MediaSource.open(path).use { source -> source.streams.map { listOf(it.codec, it.audio?.sampleRate, it.audio?.channels, it.codecExtradata?.toList()) } }
+            assertEquals(sound(ordinary), sound(safe), name)
+        }
+    }
+
+    @Test
+    fun aFragmentedFileHoldsTheSamePackets() {
+        for ((extension, arguments) in films) {
+            val name = arguments.joinToString(" ")
+            val input = generated(arguments[0], *arguments.drop(1).toTypedArray())
+            val ordinary = path(extension).also { remux(input, it, null) }
+            val pieces = path(extension).also { try { remux(input, it, Mp4Layout.Fragmented) } catch (e: FFmpegException) { throw AssertionError(name + e.logged, e) } }
+            assertEquals(packets(ordinary).mapValues { (_, all) -> all.map { it.bytes } }, packets(pieces).mapValues { (_, all) -> all.map { it.bytes } }, name)
+        }
+    }
+
+    /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
+    @Test
+    fun aLongSoundGoesThroughAPipe() {
+        val input = generated("mp4", "-f", "lavfi", "-i", "sine=r=48000:d=200", "-c:a", "aac", "-b:a", "32k")
+        val collected = ArrayList<ByteArray>()
+        val pipe = object : MediaByteSink {
+            override val seekable: Boolean get() = false
+            override fun write(bytes: ByteArray, offset: Int, length: Int) { collected += bytes.copyOfRange(offset, offset + length) }
+            override fun seek(position: Long) = error("a pipe")
+            override fun close() = Unit
+        }
+        runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.bytes(pipe, "mp4", MuxOptions(Mp4Layout.Fragmented))) }
+        val output = path("mp4")
+        val all = ByteArray(collected.sumOf { it.size })
+        collected.fold(0) { at, part -> part.copyInto(all, at); at + part.size }
+        writeContractBytes(output, all)
+        val (expected, given) = packets(input).getValue(MediaType.Audio) to packets(output).getValue(MediaType.Audio)
+        assertTrue(expected.size > 9000)
+        assertEquals(expected.map { it.bytes }, given.map { it.bytes })
+    }
+}

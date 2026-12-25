@@ -158,4 +158,85 @@ class EncryptedMp4ContractTest {
             assertEquals(listOf("decryption_key"), it.unusedOpenOptions)
         }
     }
+
+    /** A second of [codec] in a file of [extension], with [more] arguments. */
+    private fun second(codec: String, extension: String, vararg more: String): String = path(extension).also {
+        val isPicture = codec in PICTURES
+        val source = if (isPicture) "testsrc2=s=1920x1080:r=25:d=0.4" else "sine=r=48000:d=1"
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", source, if (isPicture) "-c:v" else "-c:a", codec, "-strict", "-2") + more, it)
+    }
+
+    private val encrypted = MuxOptions(encryption = key)
+
+    /** Every codec that the library takes is encrypted in each packet, and comes back whole. */
+    @Test
+    fun everyCodecThatIsTakenComesBack() {
+        val yuv420 = arrayOf("-pix_fmt", "yuv420p")
+        val files = listOf(
+            second("libvpx-vp9", "webm", "-cpu-used", "8", "-deadline", "realtime", *yuv420), second("libsvtav1", "mp4", "-preset", "12", *yuv420),
+            second("mpeg2video", "mov", *yuv420), second("mjpeg", "mov", "-pix_fmt", "yuvj420p"), second("prores", "mov", "-pix_fmt", "yuv422p10le"),
+            second("dnxhd", "mov", "-pix_fmt", "yuv422p", "-b:v", "120M"), second("ffv1", "mov", *yuv420),
+            second("libmp3lame", "mov"), second("mp2", "mov"), second("libopus", "mp4"), second("flac", "mp4"), second("alac", "mov"),
+            second("libvorbis", "mp4"), second("dca", "mp4", "-ac", "2"), second("pcm_mulaw", "mov", "-ar", "8000"), second("pcm_alaw", "mov", "-ar", "8000"),
+        )
+        for (clear in files) {
+            val codec = MediaSource.open(clear).use { it.streams[0].codec.name }
+            val expected = packets(clear, DemuxOptions()).values.single()
+            val output = path(if (clear.endsWith("webm")) "mp4" else clear.substringAfterLast('.'))
+            runBlocking { Remuxer.remux(MediaInput.path(clear), MediaOutput.path(output, encrypted)) }
+            assertEquals(expected, packets(output, DemuxOptions(decryptionKeys = listOf(key))).values.single(), codec)
+            val closed = packets(output, DemuxOptions()).values.single()
+            // An AV1 packet that only shows a picture again is all header, which the scheme leaves readable.
+            val compared = if (codec == "av1") expected.take(1) else expected
+            assertEquals(emptySet(), compared.intersect(closed.toSet()), "$codec: a clear packet")
+        }
+    }
+
+    /** FFmpeg leaves these in the clear, or writes them so that no reader finds them. */
+    @Test
+    fun aStreamThatCannotBeEncryptedIsRefused() {
+        val captions = path("srt").also { writeContractBytes(it, "1\n00:00:00,000 --> 00:00:01,000\nHello\n".encodeToByteArray()) }
+        val text = path("mp4").also { MediaOracle.generate(listOf("-i", captions, "-c:s", "mov_text"), it) }
+        val files = listOf(second("ac3", "mp4"), second("eac3", "mp4"), second("pcm_s16le", "mov"), second("pcm_s24be", "mov"), text)
+        for (clear in files) {
+            val output = path(clear.substringAfterLast('.'))
+            val refusal = assertFailsWith<FFmpegException>(clear) {
+                runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(clear), streamIndices = listOf(0)), MediaOutput.path(output, encrypted)) }
+            }
+            assertIs<FFmpegError.MuxerNotFound>(refusal.error, "$refusal")
+            // Beside a picture, the stream stays behind and the report names it.
+            val both = path("mov").also {
+                MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=1", "-i", clear, "-map", "0", "-map", "1", "-c:v", "mpeg4", "-c", "copy", "-c:v", "mpeg4"), it)
+            }
+            val left = mutableListOf<LeftOutStream>()
+            runBlocking { Remuxer.remux(MediaInput.path(both), MediaOutput.path(output, encrypted), onStreamLeftOut = { left += it }) }
+            assertEquals(listOf(1), left.map { it.stream.index }, clear)
+            assertEquals(setOf(MediaType.Video), packets(output, DemuxOptions(decryptionKeys = listOf(key))).keys, clear)
+        }
+        val output = path("mp4")
+        val refusal = assertFailsWith<FFmpegException> {
+            runBlocking { Transcoder.transcode(MediaInput.path(film()), MediaOutput.path(output, encrypted), TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Ac3))) }
+        }
+        assertIs<FFmpegError.MuxerNotFound>(refusal.error, "$refusal")
+    }
+
+    /** The muxer writes tracks of its own for both, which it would encrypt as well. */
+    @Test
+    fun chaptersAndTheTimecodeComeBackFromAnEncryptedFile() {
+        val clear = path("mov")
+        val chapters = path("txt").also { writeContractBytes(it, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Two\n".encodeToByteArray()) }
+        MediaOracle.generate(
+            listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=1", "-i", chapters, "-map_metadata", "1", "-map", "0", "-c:v", "mpeg4", "-timecode", "01:02:03:04"), clear,
+        )
+        val output = path("mov")
+        runBlocking { Remuxer.remux(MediaInput.path(clear), MediaOutput.path(output, encrypted)) }
+        MediaSource.open(output, DemuxOptions(decryptionKeys = listOf(key))).use { source ->
+            assertEquals(listOf("One", "Two"), source.chapters.map { it.title })
+            assertEquals("01:02:03:04", source.startTimecode?.toString())
+        }
+    }
+
+    private companion object {
+        val PICTURES = setOf("libvpx-vp9", "libsvtav1", "mpeg2video", "mjpeg", "prores", "dnxhd", "ffv1")
+    }
 }

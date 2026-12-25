@@ -162,6 +162,20 @@ JNIEXPORT jint JNICALL kj_codecpar_describe(JNIEnv *env, jclass cls, jlong token
     return par == NULL ? -22 : kj_describe(env, par, NULL, codec, extradata, facts);
 }
 
+JNIEXPORT jint JNICALL kj_codecpar_set_extradata(JNIEnv *env, jclass cls, jlong token, jbyteArray bytes)
+{
+    kc_codec_par *par = (kc_codec_par *)kj_handle_get(env, token, KJ_KIND_CODEC_PAR);
+    jbyte *elements;
+    int rc;
+    (void)cls;
+    if (par == NULL || bytes == NULL) return -22;
+    elements = (*env)->GetByteArrayElements(env, bytes, NULL);
+    if (elements == NULL) return -12;
+    rc = ffkmp_codecpar_set_extradata(par, (const uint8_t *)elements, (int)(*env)->GetArrayLength(env, bytes));
+    (*env)->ReleaseByteArrayElements(env, bytes, elements, JNI_ABORT);
+    return rc;
+}
+
 JNIEXPORT jint JNICALL kj_codecctx_describe(JNIEnv *env, jclass cls, jlong token, jstring codec, jbyteArray extradata, jintArray facts)
 {
     kc_codec_ctx *ctx = (kc_codec_ctx *)kj_handle_get(env, token, KJ_KIND_CODEC_CTX);

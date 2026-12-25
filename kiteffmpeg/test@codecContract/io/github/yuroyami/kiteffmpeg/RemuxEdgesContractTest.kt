@@ -126,6 +126,26 @@ class RemuxEdgesContractTest {
                 if (start == 0L) assertEquals(packetsOf(input, MediaType.Video), packetsOf(output, MediaType.Video))
             }
         }
+        // HLS refuses a seek to its end.
+        val playlist = path("m3u8")
+        val packets = readContractBytes(input).size / 188
+        val segments = (0 until 6).map { packets * it / 6 * 188 to packets * (it + 1) / 6 * 188 }.joinToString("") { (from, to) ->
+            "#EXTINF:5,\n#EXT-X-BYTERANGE:${to - from}@$from\n${input.substringAfterLast('/')}\n"
+        }
+        writeContractBytes(playlist, "#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-TARGETDURATION:6\n${segments}#EXT-X-ENDLIST\n".encodeToByteArray())
+        val streamed = path("mkv")
+        assertEquals(emptyList(), remux(playlist, streamed))
+        assertTrue(packetsOf(streamed, MediaType.Audio) > 800, "${packetsOf(streamed, MediaType.Audio)}")
+        assertEquals(packetsOf(input, MediaType.Video), packetsOf(streamed, MediaType.Video))
+        for (options in listOf(
+            TranscodeOptions(videoCopy = true, audioCopy = true),
+            TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(codec = CodecId.Aac)),
+        )) {
+            val output = path("mkv")
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), options) }
+            assertTrue(packetsOf(output, MediaType.Audio) > 800, "${packetsOf(output, MediaType.Audio)}")
+            assertEquals(packetsOf(input, MediaType.Video), packetsOf(output, MediaType.Video))
+        }
         val merged = path("mkv")
         runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(input), startMicros = 15_000_000L, endMicros = 20_000_000L)), MediaOutput.path(merged)) }
         assertTrue(packetsOf(merged, MediaType.Audio) > 100)

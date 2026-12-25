@@ -190,6 +190,24 @@ static void case_codecpar_extradata_query_and_exact_copy(void)
     kc_detail("bytes=%zu", sizeof(config));
 }
 
+static void case_codecpar_extradata_is_replaced(void)
+{
+    const uint8_t first[] = { 1, 2, 3 }, second[] = { 9, 8 };
+    AVCodecParameters *par = avcodec_parameters_alloc();
+    KC_NOT_NULL(par);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(par, first, 3), 0);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(par, second, 2), 0);
+    KC_EQ_INT(par->extradata_size, 2);
+    KC_EQ_MEM(par->extradata, second, 2u);
+    KC_EQ_INT((int)par->extradata[2], 0);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(NULL, first, 3), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(par, NULL, 3), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(par, first, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecpar_set_extradata(par, first, INT_MAX), AVERROR(EINVAL));
+    KC_EQ_INT(par->extradata_size, 2);
+    avcodec_parameters_free(&par);
+}
+
 static void case_codecpar_extradata_partial_copy(void)
 {
     uint8_t config[] = { 1, 2, 3, 4, 5 };
@@ -1115,6 +1133,7 @@ static void case_copy_bytes_copies_exactly_n(void)
 static const buffer_case cases[] = {
     { "codecpar extradata query and exact copy",           case_codecpar_extradata_query_and_exact_copy },
     { "codecpar extradata partial copy",                   case_codecpar_extradata_partial_copy },
+    { "codecpar extradata is replaced",                    case_codecpar_extradata_is_replaced },
     { "codecpar extradata empty and invalid arguments",    case_codecpar_extradata_empty_and_invalid },
     { "codecpar video metadata preserves declarations",    case_codecpar_video_metadata },
     { "frame colour keeps a number without a name",        case_a_colour_number_without_a_name_is_kept },

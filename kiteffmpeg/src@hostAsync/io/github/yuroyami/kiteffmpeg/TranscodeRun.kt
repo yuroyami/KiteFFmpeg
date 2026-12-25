@@ -47,6 +47,8 @@ private suspend fun transcodeOnce(
     input.open().use { source ->
         source.corruptData = request.corruptData
         val measuring = pass != null && pass.statistics == null
+        // Before the choice of the streams, which keeps what each of them is (#590).
+        if (request.wantsAudio && !measuring) source.learnLateSound(source.streams)
         val streams = TranscodeStreams.of(source, request, input.name).let { if (measuring) it.videoOnly() else it }
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }

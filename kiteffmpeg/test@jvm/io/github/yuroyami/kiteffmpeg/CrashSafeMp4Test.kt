@@ -22,7 +22,7 @@ class CrashSafeMp4Test {
     }
 
     private fun packets(file: File): List<Int> = MediaSource.open(file.path).use { source ->
-        source.openPacketReader(listOf(checkNotNull(source.primaryVideo))).use { reader ->
+        source.openPacketReader(listOf(source.streams[0])).use { reader ->
             generateSequence { reader.read() }.map { it.use { p -> p.copyBytes().contentHashCode() } }.toList()
         }
     }
@@ -73,6 +73,24 @@ class CrashSafeMp4Test {
         }
 
         val lost = File(folder, "lost.mp4")
+        // Sound alone, and a picture with no keyframe after its first, end their fragments by time.
+        val sound = File(folder, "sound.ts")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=r=48000:d=8", "-c:a", "aac"), sound.path)
+        val still = File(folder, "still.ts")
+        MediaOracle.generate(
+            listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "1000", "-sc_threshold", "0"),
+            still.path,
+        )
+        for (input in listOf(sound, still)) for (layout in listOf(Mp4Layout.CrashSafe, Mp4Layout.Fragmented)) {
+            val name = "${input.name}, $layout"
+            val all = File(folder, "all.mp4").also { runBlocking { Remuxer.remux(input.path, it.path) } }
+            val cut = File(folder, "$layout-${input.name}.mp4")
+            killAWriter(input, cut, layout)
+            val left = packets(cut)
+            assertTrue(left.size > 80, "$name: ${left.size}")
+            assertEquals(packets(all).take(left.size), left, name)
+        }
+
         killAWriter(clear, lost, null)
         assertFailsWith<FFmpegException> { packets(lost) }
     }
@@ -88,7 +106,7 @@ internal object StoppedWriter {
     fun main(args: Array<String>) {
         val layout = args[2].takeIf { it.isNotEmpty() }?.let(Mp4Layout::valueOf)
         val source = MediaSource.open(args[0])
-        val video = checkNotNull(source.primaryVideo)
+        val video = source.streams[0]
         val copy = MediaSink.open(args[1], MuxOptions(layout)).addCopyStream(source, video)
         source.openPacketReader(listOf(video)).use { reader ->
             repeat(WRITTEN) { checkNotNull(reader.read()).use(copy::write) }

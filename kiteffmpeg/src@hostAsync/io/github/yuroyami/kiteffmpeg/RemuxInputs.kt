@@ -38,9 +38,10 @@ internal suspend fun remuxInputs(
     metadata: Map<String, String>,
     publish: ((RemuxProgress) -> Unit)?,
 ): List<LeftOutStream> {
+    val hasManyPictures = sources.withIndex().sumOf { (number, source) -> source.countMovingPictures(inputs[number].streamIndices) } > 1
     val choices = sources.mapIndexed { number, source ->
         val asked = inputs[number]
-        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, replacesTimecode = asked.startMicros > 0 || metadata.timecodeText != null)
+        RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet, replacesTimecode = hasManyPictures || asked.startMicros > 0 || metadata.timecodeText != null)
     }
     val merged = sources.mapIndexed { number, source -> MergedInput(inputs[number], source, ends[number].name) }
     // Before the choice of the streams, which asks what each of them is.

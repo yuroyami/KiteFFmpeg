@@ -28,8 +28,7 @@ internal interface MuxerBackend {
 
     fun setOption(key: String, value: String): Int
 
-    /** Takes a tag that [ffmpegTagPairs] repaired. */
-    /** Sets a tag of the file, or removes it with null. */
+    /** Sets a tag of the file that [ffmpegTagPairs] repaired, or removes it with null. */
     fun setMetadata(key: String, value: String?): Int
 
     /** Repairs the tags of [chapter] with [ffmpegTagPairs]. */
@@ -91,6 +90,9 @@ internal interface MuxerStream {
 
     /** As [SourceStream.openPacketParser], for a stream that is described already. */
     fun openPacketParser(): PacketParser?
+
+    /** Replaces the configuration of the codec with [headers]. */
+    fun setCodecHeaders(headers: ByteArray): Int
 
     /** Copies the tags, the disposition flags, the pixel shape and the frame rates of [source]. */
     fun copyIdentity(source: SourceStream): Int

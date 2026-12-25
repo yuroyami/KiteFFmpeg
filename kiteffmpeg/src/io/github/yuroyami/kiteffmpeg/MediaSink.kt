@@ -755,7 +755,7 @@ internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, seeka
         opensItsFiles -> "the $muxer muxer opens its files itself by name, and a byte sink has none, so nothing would reach it. " +
             "Write to a path."
         !seekable && HYBRID in movflags(options) ->
-            "$HYBRID writes the index into the finished file, and this byte sink cannot seek. Take frag_keyframe+empty_moov instead."
+            "$HYBRID writes the index into the finished file, and this byte sink cannot seek. Take Mp4Layout.Fragmented instead."
         else -> {
             val asked = secondPassOption(options) ?: return
             "$asked needs the muxer to read its output back in a second pass, which a byte sink cannot do, so the " +
@@ -782,7 +782,7 @@ private fun secondPassOption(options: Map<String, String>): String? {
 }
 
 /** The flags that [options] ask an MP4 for. */
-private fun movflags(options: Map<String, String>): List<String> =
+internal fun movflags(options: Map<String, String>): List<String> =
     MOVFLAG.findAll(options["movflags"].orEmpty()).filter { it.groupValues[1] != "-" }.map { it.groupValues[2] }.toList()
 
 private const val HYBRID = "hybrid_fragmented"

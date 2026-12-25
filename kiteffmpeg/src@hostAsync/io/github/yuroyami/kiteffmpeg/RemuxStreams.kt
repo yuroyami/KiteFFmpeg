@@ -21,6 +21,7 @@ internal class RemuxChoice(
             indices: List<Int>?,
             subtitleCodec: CodecId? = null,
             characterSet: String? = null,
+            // A MOV gives a track of timecodes to the first picture alone, whichever film it is of (#567).
             replacesTimecode: Boolean = false,
         ): RemuxChoice {
             val wanted = if (indices == null) everyStream(source).filterNot { replacesTimecode && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
@@ -42,6 +43,10 @@ internal fun MediaSource.repeatsChapters(stream: StreamInfo): Boolean =
 /** True for the data track that states the timecode of the pictures. Its one packet names the first picture of the whole file. */
 internal fun MediaSource.repeatsTimecode(stream: StreamInfo): Boolean =
     stream.type == MediaType.Data && stream.metadata.timecodeText != null && startTimecode != null
+
+/** How many streams of pictures that move [indices] choose, or all that there are when it is null. */
+internal fun MediaSource.countMovingPictures(indices: List<Int>?): Int =
+    streams.count { it.type == MediaType.Video && !it.disposition.attachedPicture && (indices == null || it.index in indices) }
 
 /** One stream of the output: [stream] of input number [input], which is [source]. */
 internal class RemuxTrack(

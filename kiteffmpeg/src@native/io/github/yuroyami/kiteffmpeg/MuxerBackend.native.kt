@@ -39,6 +39,7 @@ import ffmpeg.ffkmp_codecpar_audio_frame_samples
 import ffmpeg.ffkmp_codecpar_copy_display_matrix
 import ffmpeg.ffkmp_codecpar_copy_for_mux
 import ffmpeg.ffkmp_codecpar_from_context
+import ffmpeg.ffkmp_codecpar_set_extradata
 import ffmpeg.ffkmp_codecpar_video_delay
 import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_fmt_add_chapter
@@ -191,6 +192,7 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
         ffkmp_codecpar_from_context(parameters, (encoder as NativeEncoderContext).context)
 
     override fun copyParameters(source: SourceStream): Int = ffkmp_codecpar_copy_for_mux(parameters, source.parameters)
+    override fun setCodecHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_codecpar_set_extradata(parameters, data, size) }
     override fun copyIdentity(source: SourceStream): Int = ffkmp_stream_copy_identity(stream, source.stream)
     override fun copyDisplayMatrix(source: SourceStream): Int = ffkmp_codecpar_copy_display_matrix(parameters, source.parameters)
     override fun describeCover(image: CoverImage): Int = ffkmp_stream_set_cover(stream, image.codec.name, image.width, image.height)
