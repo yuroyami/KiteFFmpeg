@@ -204,4 +204,33 @@ class JoinedClipsContractTest {
             }
         }
     }
+
+    /** One stream in three containers: they pack its packets, its headers and its colours in different ways (#598). */
+    @Test
+    fun clipsThatDifferInTheirPackagingOnlyAreJoined() {
+        for (codec in listOf("libx264", "libx265")) {
+            val first = film("mp4", 2, codec)
+            val clips = listOf("mp4", "mkv", "ts").associateWith { extension -> generated(extension, "-i", first, "-c", "copy") }
+            for (start in clips.keys) for (extension in listOf("mp4", "mkv", "ts")) {
+                val name = "$codec from $start into $extension"
+                val output = path(extension)
+                join((listOf(start) + (clips.keys - start)).map { RemuxInput(clips.getValue(it)) }, output)
+                assertEquals(150, TranscodeFixtures.decodedFrameTimes(output).size, name)
+                if (extension != "ts") assertEquals(150, MediaOracle.videoFrameCount(output), name)
+                val (keyframes, sound) = MediaSource.open(output).use { source ->
+                    source.openPacketReader(listOf(assertNotNull(source.primaryVideo))).use { reader -> generateSequence { reader.read() }.count { it.use { p -> p.isKeyframe } } }
+                } to pieces(output, MediaType.Audio)
+                assertEquals(6, keyframes, name)
+                val lasts = sound.last().shows - sound.first().shows
+                assertTrue(lasts in 5_900_000..6_150_000, "$name: $lasts")
+                MediaSource.open(output).use { source ->
+                    source.corruptData = CorruptData.Fail
+                    runBlocking { source.decodedFrames(assertNotNull(source.primaryAudio)).collect { it.close() } }
+                }
+            }
+        }
+        val other = generated("ts", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-refs", "1", "-bf", "0", "-coder", "0")
+        val refusal = assertFailsWith<FFmpegException> { join(listOf(RemuxInput(film("mp4", 1, sound = false)), RemuxInput(other)), path("mp4")) }
+        assertEquals(listOf("video codec headers"), assertIs<FFmpegError.InputsDiffer>(refusal.error).differences)
+    }
 }

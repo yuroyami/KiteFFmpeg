@@ -40,6 +40,8 @@ public actual class CopyStream internal constructor(
     private val takesAdtsOff: Boolean = false,
     /** What the caller put on the packets, before everything else here (#552). */
     private val filters: PacketFilters? = null,
+    /** What packs the pictures of a joined clip as the first clip does (#598). */
+    private val repacking: Repacking? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -277,6 +279,7 @@ public actual class CopyStream internal constructor(
         if (packet.pts == FrameInfo.NOPTS) lacksTimes = true
         // Last, because a new payload loses what the packet says beside its times.
         if (takesAdtsOff) takeAdtsOff(packet)
+        if (repacking != null) repack(packet, repacking)
         sink.writePacket(packet)
     }
 
@@ -306,6 +309,14 @@ public actual class CopyStream internal constructor(
         packet.pts = shown
         packet.dts = decoded
         packet.duration = lasts
+    }
+
+    private fun repack(packet: PacketHandle, repacking: Repacking) {
+        val isKeyframe = packet.isKeyframe
+        val repacked = repacking.of(packet.bytes(), isKeyframe) ?: return
+        replaceData(packet, repacked, "a picture in the packaging of the first clip")
+        packet.setStreamIndex(streamIndex)
+        packet.setKeyframe(isKeyframe)
     }
 
     private var describesAdts = false

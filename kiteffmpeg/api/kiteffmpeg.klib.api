@@ -186,6 +186,17 @@ final enum class io.github.yuroyami.kiteffmpeg/ChromaLocation : kotlin/Enum<io.g
     }
 }
 
+final enum class io.github.yuroyami.kiteffmpeg/ClipFit : kotlin/Enum<io.github.yuroyami.kiteffmpeg/ClipFit> { // io.github.yuroyami.kiteffmpeg/ClipFit|null[0]
+    enum entry Bars // io.github.yuroyami.kiteffmpeg/ClipFit.Bars|null[0]
+    enum entry Crop // io.github.yuroyami.kiteffmpeg/ClipFit.Crop|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg/ClipFit.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg/ClipFit> // io.github.yuroyami.kiteffmpeg/ClipFit.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg/ClipFit // io.github.yuroyami.kiteffmpeg/ClipFit.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg/ClipFit> // io.github.yuroyami.kiteffmpeg/ClipFit.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteffmpeg/CorruptData : kotlin/Enum<io.github.yuroyami.kiteffmpeg/CorruptData> { // io.github.yuroyami.kiteffmpeg/CorruptData|null[0]
     enum entry Fail // io.github.yuroyami.kiteffmpeg/CorruptData.Fail|null[0]
     enum entry Skip // io.github.yuroyami.kiteffmpeg/CorruptData.Skip|null[0]
@@ -2776,6 +2787,29 @@ final class io.github.yuroyami.kiteffmpeg/ImageOptions { // io.github.yuroyami.k
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/ImageOptions.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg/JoinOptions { // io.github.yuroyami.kiteffmpeg/JoinOptions|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec? = ..., io.github.yuroyami.kiteffmpeg/AudioEncoderSpec? = ..., io.github.yuroyami.kiteffmpeg/ClipFit = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteffmpeg/VideoDecoding = ..., io.github.yuroyami.kiteffmpeg/CorruptData = ..., kotlin/Int = ..., kotlinx.coroutines/CoroutineDispatcher? = ...) // io.github.yuroyami.kiteffmpeg/JoinOptions.<init>|<init>(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec?;io.github.yuroyami.kiteffmpeg.AudioEncoderSpec?;io.github.yuroyami.kiteffmpeg.ClipFit;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteffmpeg.VideoDecoding;io.github.yuroyami.kiteffmpeg.CorruptData;kotlin.Int;kotlinx.coroutines.CoroutineDispatcher?){}[0]
+
+    final val audioSpec // io.github.yuroyami.kiteffmpeg/JoinOptions.audioSpec|{}audioSpec[0]
+        final fun <get-audioSpec>(): io.github.yuroyami.kiteffmpeg/AudioEncoderSpec? // io.github.yuroyami.kiteffmpeg/JoinOptions.audioSpec.<get-audioSpec>|<get-audioSpec>(){}[0]
+    final val corruptData // io.github.yuroyami.kiteffmpeg/JoinOptions.corruptData|{}corruptData[0]
+        final fun <get-corruptData>(): io.github.yuroyami.kiteffmpeg/CorruptData // io.github.yuroyami.kiteffmpeg/JoinOptions.corruptData.<get-corruptData>|<get-corruptData>(){}[0]
+    final val crossFadeMicros // io.github.yuroyami.kiteffmpeg/JoinOptions.crossFadeMicros|{}crossFadeMicros[0]
+        final fun <get-crossFadeMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/JoinOptions.crossFadeMicros.<get-crossFadeMicros>|<get-crossFadeMicros>(){}[0]
+    final val dispatcher // io.github.yuroyami.kiteffmpeg/JoinOptions.dispatcher|{}dispatcher[0]
+        final fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher? // io.github.yuroyami.kiteffmpeg/JoinOptions.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
+    final val fit // io.github.yuroyami.kiteffmpeg/JoinOptions.fit|{}fit[0]
+        final fun <get-fit>(): io.github.yuroyami.kiteffmpeg/ClipFit // io.github.yuroyami.kiteffmpeg/JoinOptions.fit.<get-fit>|<get-fit>(){}[0]
+    final val metadata // io.github.yuroyami.kiteffmpeg/JoinOptions.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteffmpeg/JoinOptions.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val spec // io.github.yuroyami.kiteffmpeg/JoinOptions.spec|{}spec[0]
+        final fun <get-spec>(): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec? // io.github.yuroyami.kiteffmpeg/JoinOptions.spec.<get-spec>|<get-spec>(){}[0]
+    final val threadCount // io.github.yuroyami.kiteffmpeg/JoinOptions.threadCount|{}threadCount[0]
+        final fun <get-threadCount>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/JoinOptions.threadCount.<get-threadCount>|<get-threadCount>(){}[0]
+    final val videoDecoding // io.github.yuroyami.kiteffmpeg/JoinOptions.videoDecoding|{}videoDecoding[0]
+        final fun <get-videoDecoding>(): io.github.yuroyami.kiteffmpeg/VideoDecoding // io.github.yuroyami.kiteffmpeg/JoinOptions.videoDecoding.<get-videoDecoding>|<get-videoDecoding>(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg/Keyframe { // io.github.yuroyami.kiteffmpeg/Keyframe|null[0]
     constructor <init>(kotlin/Long?, kotlin/Long?) // io.github.yuroyami.kiteffmpeg/Keyframe.<init>|<init>(kotlin.Long?;kotlin.Long?){}[0]
 
@@ -5109,6 +5143,7 @@ final object io.github.yuroyami.kiteffmpeg/Remuxer { // io.github.yuroyami.kitef
 }
 
 final object io.github.yuroyami.kiteffmpeg/Transcoder { // io.github.yuroyami.kiteffmpeg/Transcoder|null[0]
+    final suspend fun join(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/RemuxInput>, io.github.yuroyami.kiteffmpeg/MediaOutput, io.github.yuroyami.kiteffmpeg/JoinOptions, kotlin/Function1<io.github.yuroyami.kiteffmpeg/TranscodeProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Transcoder.join|join(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.RemuxInput>;io.github.yuroyami.kiteffmpeg.MediaOutput;io.github.yuroyami.kiteffmpeg.JoinOptions;kotlin.Function1<io.github.yuroyami.kiteffmpeg.TranscodeProgress,kotlin.Unit>?){}[0]
     final suspend fun transcode(io.github.yuroyami.kiteffmpeg/MediaInput, io.github.yuroyami.kiteffmpeg/MediaOutput, io.github.yuroyami.kiteffmpeg/TranscodeOptions = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/TranscodeProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Transcoder.transcode|transcode(io.github.yuroyami.kiteffmpeg.MediaInput;io.github.yuroyami.kiteffmpeg.MediaOutput;io.github.yuroyami.kiteffmpeg.TranscodeOptions;kotlin.Function1<io.github.yuroyami.kiteffmpeg.TranscodeProgress,kotlin.Unit>?){}[0]
     final suspend fun transcode(kotlin/Function0<io.github.yuroyami.kiteffmpeg/MediaByteSource>, io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteffmpeg/VideoEncoderSpec? = ..., kotlin/String? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/AudioEncoderSpec? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/CodecId? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteffmpeg/VideoDecoding = ..., kotlin.collections/List<kotlin/Int>? = ..., io.github.yuroyami.kiteffmpeg/CorruptData = ..., kotlin/Int = ..., kotlin.collections/List<kotlin/Long> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/Orientation = ..., kotlin/String? = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/TranscodeProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Transcoder.transcode|transcode(kotlin.Function0<io.github.yuroyami.kiteffmpeg.MediaByteSource>;io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteffmpeg.VideoEncoderSpec?;kotlin.String?;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.AudioEncoderSpec?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.CodecId?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteffmpeg.VideoDecoding;kotlin.collections.List<kotlin.Int>?;io.github.yuroyami.kiteffmpeg.CorruptData;kotlin.Int;kotlin.collections.List<kotlin.Long>;kotlin.Boolean;kotlin.String?;kotlin.Int;io.github.yuroyami.kiteffmpeg.Orientation;kotlin.String?;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.TranscodeProgress,kotlin.Unit>?){}[0]
     final suspend fun transcode(kotlin/Function0<io.github.yuroyami.kiteffmpeg/MediaByteSource>, io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteffmpeg/VideoEncoderSpec? = ..., kotlin/String? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/AudioEncoderSpec? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteffmpeg/CodecId? = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteffmpeg/VideoDecoding = ..., kotlinx.coroutines/CoroutineDispatcher? = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg/TranscodeProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg/Transcoder.transcode|transcode(kotlin.Function0<io.github.yuroyami.kiteffmpeg.MediaByteSource>;io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteffmpeg.VideoEncoderSpec?;kotlin.String?;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.AudioEncoderSpec?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteffmpeg.CodecId?;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteffmpeg.VideoDecoding;kotlinx.coroutines.CoroutineDispatcher?;kotlin.Function1<io.github.yuroyami.kiteffmpeg.TranscodeProgress,kotlin.Unit>?){}[0]

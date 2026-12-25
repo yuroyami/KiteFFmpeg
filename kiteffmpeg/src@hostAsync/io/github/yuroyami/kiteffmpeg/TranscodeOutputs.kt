@@ -73,6 +73,10 @@ internal class TranscodeOutputs private constructor(
             return TranscodeOutputs(video, opened?.device, opened?.id, audio, videoCopy, copies, conversions)
         }
 
+        /** The encoders of a join, as one of its clips sees them: [audio] by the index of the clip's own stream. */
+        fun ofClip(video: VideoEncoder?, videoEncoderId: EncoderId?, audio: Map<Int, AudioEncoder>): TranscodeOutputs =
+            TranscodeOutputs(video, null, videoEncoderId, audio, null, emptyMap(), emptyMap())
+
         /** Gives [sink] the [cover] of [source], unless the container or the picture does not allow it. */
         private fun keepCover(sink: MediaSink, source: MediaSource, cover: StreamInfo) {
             val image = source.withStream(cover) { it.coverBytes() } ?: return

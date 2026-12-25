@@ -1,0 +1,144 @@
+package io.github.yuroyami.kiteffmpeg
+
+/**
+ * How the packets of an H.264 or an HEVC stream hold their units (NAL). An MP4 and a Matroska file put the size before
+ * each one, and keep the parameter sets in the headers of the codec. MPEG-TS puts a start code before each one, and
+ * repeats the parameter sets in the packets (#598).
+ */
+internal class NalPacking private constructor(
+    private val codec: CodecId,
+    /** How many bytes the size before each unit has, or 0 for start codes. */
+    private val sizeBytes: Int,
+    private val parameterSets: List<ByteArray>,
+) {
+    /** Whether a decoder set up for one stream decodes the other too. */
+    fun decodesLike(other: NalPacking): Boolean =
+        codec == other.codec && parameterSets.map { it.asList() }.toSet() == other.parameterSets.map { it.asList() }.toSet()
+
+    /** The payload [packet] of this stream as [target] holds it, or null when nothing changes. */
+    fun repack(packet: ByteArray, isKeyframe: Boolean, target: NalPacking): ByteArray? {
+        if (sizeBytes == target.sizeBytes) return null
+        val units = (if (sizeBytes == 0) betweenStartCodes(packet) else behindSizes(packet, sizeBytes)) ?: return null
+        // Behind start codes nothing else tells the parameter sets to a player that begins here.
+        val isBare = target.sizeBytes == 0 && isKeyframe && units.none { isParameterSet(codec, it) }
+        val all = if (isBare) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
+        val prefix = if (target.sizeBytes == 0) START_CODE.size else target.sizeBytes
+        val packed = ByteArray(all.sumOf { it.size + prefix })
+        var at = 0
+        for (unit in all) {
+            if (target.sizeBytes == 0) START_CODE.copyInto(packed, at)
+            else for (byte in 0 until prefix) packed[at + byte] = (unit.size shr (8 * (prefix - 1 - byte))).toByte()
+            unit.copyInto(packed, at + prefix)
+            at += prefix + unit.size
+        }
+        return packed
+    }
+
+    private fun isDelimiter(unit: ByteArray): Boolean = typeOf(codec, unit) == if (codec == CodecId.H264) 9 else 35
+
+    companion object {
+        private val START_CODE = byteArrayOf(0, 0, 0, 1)
+
+        /** What the headers of [stream] say, or null for another codec and for headers that say nothing. */
+        fun of(stream: StreamInfo): NalPacking? {
+            val codec = stream.codec
+            if (codec != CodecId.H264 && codec != CodecId.Hevc) return null
+            val headers = stream.codecExtradata ?: return null
+            if (headers.size < 7) return null
+            val hasStartCode = headers[0] == 0.toByte() && headers[1] == 0.toByte() && (headers[2] == 1.toByte() || headers[2] == 0.toByte() && headers[3] == 1.toByte())
+            val sizeBytes = if (hasStartCode) 0 else (headers.byte(if (codec == CodecId.H264) 4 else SIZE_IN_HVCC) and 3) + 1
+            val units = when {
+                hasStartCode -> betweenStartCodes(headers)
+                headers[0] != 1.toByte() -> null
+                codec == CodecId.H264 -> avcSets(headers)
+                else -> hevcSets(headers)
+            }
+            val sets = units?.filter { isParameterSet(codec, it) }?.ifEmpty { null } ?: return null
+            return NalPacking(codec, sizeBytes, sets)
+        }
+
+        private fun ByteArray.byte(at: Int): Int = if (at < size) this[at].toInt() and 0xFF else 0
+
+        private fun typeOf(codec: CodecId, unit: ByteArray): Int = if (codec == CodecId.H264) unit[0].toInt() and 0x1F else unit[0].toInt() shr 1 and 0x3F
+
+        private fun isParameterSet(codec: CodecId, unit: ByteArray): Boolean = typeOf(codec, unit) in if (codec == CodecId.H264) 7..8 else 32..34
+
+        private fun avcSets(headers: ByteArray): List<ByteArray>? {
+            val units = mutableListOf<ByteArray>()
+            val between = readSets(headers, 6, headers.byte(5) and 0x1F, units) ?: return null
+            readSets(headers, between + 1, headers.byte(between), units) ?: return null
+            return units
+        }
+
+        private fun hevcSets(headers: ByteArray): List<ByteArray>? {
+            val units = mutableListOf<ByteArray>()
+            var at = SIZE_IN_HVCC + 2
+            repeat(headers.byte(SIZE_IN_HVCC + 1)) {
+                at = readSets(headers, at + 3, headers.byte(at + 1) shl 8 or headers.byte(at + 2), units) ?: return null
+            }
+            return units
+        }
+
+        /** Reads [count] units with a size of two bytes each into [units], and answers where they end. */
+        private fun readSets(headers: ByteArray, from: Int, count: Int, units: MutableList<ByteArray>): Int? {
+            var at = from
+            repeat(count) {
+                val end = at + 2 + (headers.byte(at) shl 8 or headers.byte(at + 1))
+                if (end > headers.size) return null
+                if (end > at + 2) units += headers.copyOfRange(at + 2, end)
+                at = end
+            }
+            return at
+        }
+
+        /** The units of [packet] behind their sizes, or null when it is not made that way. */
+        private fun behindSizes(packet: ByteArray, sizeBytes: Int): List<ByteArray>? {
+            val units = mutableListOf<ByteArray>()
+            var at = 0
+            while (at < packet.size) {
+                var size = 0L
+                for (byte in 0 until sizeBytes) size = size shl 8 or packet.byte(at + byte).toLong()
+                at += sizeBytes
+                if (size > packet.size - at) return null
+                if (size > 0) units += packet.copyOfRange(at, at + size.toInt())
+                at += size.toInt()
+            }
+            return units.ifEmpty { null }
+        }
+
+        /** The units of [packet] between its start codes, or null when it has none. */
+        private fun betweenStartCodes(packet: ByteArray): List<ByteArray>? {
+            val units = mutableListOf<ByteArray>()
+            var start = -1
+            fun end(at: Int) {
+                if (start < 0) return
+                var last = at
+                // Zeros before a start code belong to it, and a unit never ends with one.
+                while (last > start && packet[last - 1] == 0.toByte()) last--
+                if (last > start) units += packet.copyOfRange(start, last)
+            }
+            var at = 0
+            while (at + 2 < packet.size) {
+                if (packet[at + 2] > 1 || packet[at + 2] < 0) {
+                    at += 3
+                } else if (packet[at] == 0.toByte() && packet[at + 1] == 0.toByte() && packet[at + 2] == 1.toByte()) {
+                    end(at)
+                    start = at + 3
+                    at = start
+                } else {
+                    at++
+                }
+            }
+            end(packet.size)
+            return units.ifEmpty { null }
+        }
+
+        /** Where the size of the sizes stands in the configuration record of HEVC. The number of its lists follows. */
+        private const val SIZE_IN_HVCC = 21
+    }
+}
+
+/** What turns the packets of one stream into the packaging of another. */
+internal class Repacking(private val from: NalPacking, private val to: NalPacking) {
+    fun of(packet: ByteArray, isKeyframe: Boolean): ByteArray? = from.repack(packet, isKeyframe, to)
+}

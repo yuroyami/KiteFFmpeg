@@ -479,6 +479,36 @@ public expect object Transcoder {
         targets: List<TranscodeTarget>,
         onProgress: ((TranscodeAllProgress) -> Unit)? = null,
     ): List<TranscodeOutcome>
+
+    /**
+     * Encodes clips one behind the other into one output. They can differ in everything: the size, the frame rate, the codecs,
+     * the colours and the sound. [Remuxer.join] copies clips of one kind without a new encode.
+     *
+     * One encoder writes the whole output, so no file lies between. What the specs leave open comes from the first clip that
+     * has a picture or a sound: the size, the frame rate, the colours, the sample rate and the channels. A clip of another shape
+     * gets bars or is cropped, as [JoinOptions.fit] says. An HDR clip in an SDR output has its light mapped to it, and an SDR
+     * clip in an HDR output keeps its look. Every clip is turned upright, and the pixels of the output are square.
+     *
+     * A clip without a picture shows black, and one without sound is silent. The sound of a clip starts with its picture, and a clip
+     * is as long as its picture. Sound that goes on for more than a tenth of a second behind it keeps the last picture on the screen.
+     *
+     * The tags of the file come from the first clip. Subtitles and chapters are not joined.
+     *
+     * @param inputs the clips in their order. All of them are open at the same time. [RemuxInput.streamIndices] names one picture and
+     *   one sound at most, and null takes the ones that [MediaSource.primaryVideo] and [MediaSource.primaryAudio] pick.
+     *   [RemuxInput.startMicros] and [RemuxInput.endMicros] cut to the picture and to the sample. The others have to keep their
+     *   defaults.
+     * @param onProgress as in [transcode], over all clips.
+     * @throws FFmpegException as [transcode] does, with [FFmpegError.StreamNotFound] when no clip has what a spec asks for, and with
+     *   [FFmpegError.InvalidArgument] for a clip that is shorter than the cross-fade.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun join(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        options: JoinOptions,
+        onProgress: ((TranscodeProgress) -> Unit)? = null,
+    )
 }
 
 /**

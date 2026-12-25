@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Transcoder.join` encodes clips of any kind one behind the other into one output, with bars or a crop for another shape,
+  silence and black for what a clip lacks, and an optional cross-fade (#598).
 - `Transcoder.transcodeAll` writes several outputs from one read of the input, such as three sizes of one film. A stream is
   decoded once, and one output can copy what another encodes (#576).
 - `SplitSink` records into one file after another, by length, by size or when the caller asks. The encoders run on, so no packet
@@ -57,11 +59,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- A recording of a browser, which states no frame rate, is encoded at the rate of its pictures. It became a film of 1000
-  pictures a second.
+- `Remuxer.join` takes clips that differ in packaging only, such as one stream from an MP4 and from an MPEG-TS (#598).
 - A stream of `MediaSink.addPacketStream` states the priming of its sound, so AAC, MP3 and Opus packets of an encoder give the same
   Matroska and Ogg files as an encoder in the sink. The sound was up to 23 ms late.
 - A frame that an encoder refuses for its size takes no place in time, so the right one can follow it.
+- A recording of a browser, which states no frame rate, is encoded at the rate of its pictures. It became a film of 1000
+  pictures a second.
 - Two passes of a song with a cover write the whole film. The first pass saw one picture and no sound, and the second failed.
 - A Dolby Vision film from MP4 goes into Matroska with its picture, which was left out because its tag means DV there.
 - A cut of a file without a picture starts just before its start, by what the decoder needs to be at its full level, and

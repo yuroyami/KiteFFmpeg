@@ -10,21 +10,22 @@ import kotlinx.coroutines.ensureActive
  * otherwise: an encoder's priming lies before the start of a clip, and its last packet reaches past the picture.
  */
 
-/** Copies the streams [clips] of [sources] into [output], one source behind the other. */
+/** Copies the streams [joined] of [sources] into [output], one source behind the other. */
 internal suspend fun joinClips(
     inputs: List<RemuxInput>,
     sources: List<MediaSource>,
-    clips: List<List<StreamInfo>>,
+    joined: JoinedStreams,
     output: OutputEnd,
     interrupt: OpenInterrupt,
     metadata: Map<String, String>,
     publish: ((RemuxProgress) -> Unit)?,
 ): Unit = output.open(interrupt).useForRun { sink ->
+    val clips = joined.clips
     sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
     sink.carryTimecode(sources[0], startsInside = inputs[0].startMicros > 0, metadata)
     val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
     val report = RemuxReport(sources)
-    var copies = clips[0].map { sink.addJoinedStream(sources[0], it) }
+    var copies = clips[0].mapIndexed { at, stream -> sink.addJoinedStream(sources[0], stream, joined.mixed[at]) }
     for ((number, source) in sources.withIndex()) {
         currentCoroutineContext().ensureActive()
         val cut = inputs[number]
@@ -32,7 +33,7 @@ internal suspend fun joinClips(
         if (cut.startMicros > 0) source.requireSeekTo(cut.startMicros, number, streams)
         if (number > 0) {
             sink.finishClip()
-            copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at]) }
+            copies = copies.mapIndexed { at, before -> sink.continueCopy(before, source, streams[at], clips[0][at].takeIf { joined.mixed[at] }) }
         }
         if (cut.startMicros > 0) copies.forEach(CopyStream::startsAtCut)
         readingAhead(interrupt) {
@@ -71,14 +72,14 @@ private inline fun <T> namingClip(number: Int, streams: List<StreamInfo>, copies
 }
 
 /** How much of all clips is done when [fraction] of clip [number] is, or null when a length is not known. */
-private fun joinedFraction(lengths: List<Long?>, number: Int, fraction: Double?): Double? {
+internal fun joinedFraction(lengths: List<Long?>, number: Int, fraction: Double?): Double? {
     val known = lengths.filterNotNull()
     if (known.size < lengths.size || known.sum() <= 0L || fraction == null) return null
     return ((known.take(number).sum() + fraction * known[number]) / known.sum()).coerceIn(0.0, 1.0)
 }
 
 /** How long the cut of this source is, or null when nothing says it. */
-private fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
+internal fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
     val end = minOf(cut.endMicros, durationMicros ?: Long.MAX_VALUE)
     return if (end == Long.MAX_VALUE) null else (end - cut.startMicros).coerceAtLeast(0L)
 }

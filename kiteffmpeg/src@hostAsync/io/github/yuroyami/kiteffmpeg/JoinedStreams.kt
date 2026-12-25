@@ -2,6 +2,9 @@ package io.github.yuroyami.kiteffmpeg
 
 /** The streams that a join copies from each of its clips, in one order for all of them. */
 internal class JoinedStreams(val clips: List<List<StreamInfo>>, val leftOut: List<LeftOutStream>) {
+    /** For each stream, whether a clip packs it in another way than the first one does. */
+    val mixed: List<Boolean> = clips[0].indices.map { at -> clips.any { differInPackaging(clips[0][at], it[at]) } }
+
     internal companion object {
         /** Chooses the streams of [sources], and refuses clips that cannot follow each other with [FFmpegError.InputsDiffer]. */
         fun of(sources: List<MediaSource>, names: List<String>, inputs: List<RemuxInput>, output: OutputEnd): JoinedStreams {
@@ -67,7 +70,7 @@ internal fun differencesOf(first: StreamInfo, next: StreamInfo): List<String> = 
         compare("sample aspect ratio", picture.sampleAspectRatio.reduced(), nextPicture.sampleAspectRatio.reduced())
         compare("rotation", first.rotationDegrees, next.rotationDegrees)
         compare("mirroring", first.mirrored, next.mirrored)
-        compare("color", picture.color, nextPicture.color)
+        if (!picture.color.agreesWith(nextPicture.color)) compare("color", picture.color, nextPicture.color)
     }
     val sound = first.audio
     val nextSound = next.audio
@@ -78,9 +81,39 @@ internal fun differencesOf(first: StreamInfo, next: StreamInfo): List<String> = 
         compare("sample format", sound.sampleFormat.name, nextSound.sampleFormat.name)
     }
     // Only when nothing above says it better: the headers hold the same facts and more.
-    if (isEmpty() && !sharedHeaders(first.codec, first.codecExtradata).contentEquals(sharedHeaders(next.codec, next.codecExtradata))) {
+    if (isEmpty() && !haveSameHeaders(first, next) && !differInPackaging(first, next)) {
         add("$kind codec headers")
     }
+}
+
+private fun haveSameHeaders(first: StreamInfo, next: StreamInfo): Boolean =
+    sharedHeaders(first.codec, first.codecExtradata).contentEquals(sharedHeaders(next.codec, next.codecExtradata))
+
+/**
+ * Whether the headers of the two differ only because their containers pack one stream in two ways: H.264 and HEVC with
+ * sizes or with start codes, and AAC with or without the headers of ADTS (#598).
+ */
+private fun differInPackaging(first: StreamInfo, next: StreamInfo): Boolean {
+    if (first.codec != next.codec || haveSameHeaders(first, next)) return false
+    if (first.codec == CodecId.Aac) {
+        val stated = listOfNotNull(first.codecExtradata?.ifEmptyNull(), next.codecExtradata?.ifEmptyNull()).singleOrNull() ?: return false
+        val packed = if (first.codecExtradata?.ifEmptyNull() == null) first else next
+        // Behind these two bytes a file can say that there is no more to say.
+        return stated.size >= 2 && stated.copyOf(2).contentEquals(AdtsFrame.configOf(packed))
+    }
+    return NalPacking.of(first)?.decodesLike(NalPacking.of(next) ?: return false) == true
+}
+
+private fun ByteArray.ifEmptyNull(): ByteArray? = takeIf { it.isNotEmpty() }
+
+/** Whether the two say the same, or one of them says less. HDR and a full range are never what a file leaves unsaid. */
+private fun ColorInfo.agreesWith(other: ColorInfo): Boolean {
+    val one = withoutGuesses()
+    val two = other.withoutGuesses()
+    fun <T> agree(a: T, b: T, unsaid: T) = a == b || a == unsaid || b == unsaid
+    return one.isHdr == two.isHdr && one.fullRange == two.fullRange && one.alphaMode == two.alphaMode &&
+        agree(one.matrix, two.matrix, ColorMatrix.Unspecified) && agree(one.primaries, two.primaries, ColorPrimaries.Unspecified) &&
+        agree(one.transfer, two.transfer, ColorTransfer.Unspecified) && agree(one.chromaLocation, two.chromaLocation, ChromaLocation.Unspecified)
 }
 
 private fun Rational.reduced(): String {

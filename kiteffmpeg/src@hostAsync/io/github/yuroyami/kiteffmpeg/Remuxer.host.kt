@@ -154,7 +154,7 @@ public actual object Remuxer {
         if (inputs[0].startMicros > 0) sources[0].seekToCut(inputs[0].startMicros, ends[0].name, sources[0].streams)
         val streams = JoinedStreams.of(sources, ends.map { it.name }, inputs, end)
         for (number in 1 until sources.size) sources[number].requireContentAt(inputs[number].startMicros, "input $number", streams.clips[number])
-        joinClips(inputs, sources, streams.clips, end, interrupt, options.metadata, publish)
+        joinClips(inputs, sources, streams, end, interrupt, options.metadata, publish)
         streams.leftOut
     }
 

@@ -308,12 +308,12 @@ public expect object Remuxer {
      *
      * The clips have to be of one kind: as many pictures, sounds and subtitles in each, with the same codecs,
      * the same size, the same sample rate and the same settings of their encoder. Files that one app made with
-     * one encoder are. The call fails with [FFmpegError.InputsDiffer] when they are not, before it opens the
+     * one encoder are, also when they lie in containers of different kinds. The call fails with [FFmpegError.InputsDiffer] when they are not, before it opens the
      * output, and names what differs.
      *
      * Each clip starts where the picture and the sound of the one before it have both ended. Compressed sound
      * comes in packets that a copy cannot cut, so a clip whose sound starts or ends inside one adds the rest of
-     * that packet, which lasts 21 ms for AAC at 48 kHz. A [Transcoder] has no such limit.
+     * that packet, which lasts 21 ms for AAC at 48 kHz. [Transcoder.join] has no such limit, and takes clips that differ.
      *
      * The tags of the file come from the first clip, and chapters are not joined.
      *

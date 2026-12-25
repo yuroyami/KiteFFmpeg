@@ -296,7 +296,7 @@ val graph = FilterGraph.buildAudioMulti(
 
 ### Join two clips, with or without a cross-fade
 
-`Remuxer.join` copies clips behind each other without a new encode (see [Join clips](recipes.md#join-clips)). A cross-fade, or two clips that differ, needs a graph. These three descriptions take one clip per input:
+`Remuxer.join` copies clips behind each other without a new encode (see [Join clips](recipes.md#join-clips)). `Transcoder.join` encodes clips that differ, with a cross-fade (see [Join clips of different kinds](transcoding.md#join-clips-of-different-kinds)). For frames of your own you need a graph. These three descriptions take one clip per input:
 
 ```text
 [in0][in1]concat=n=2:v=1:a=0[out]

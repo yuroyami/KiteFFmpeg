@@ -429,7 +429,7 @@ Remuxer.join(
 )
 ```
 
-The clips need the same codecs, size, sample rate and encoder settings, as clips of one camera have. When they differ, the call throws an `FFmpegException` whose `error` is `FFmpegError.InputsDiffer`, and its `differences` say in what. Bring such clips to one kind with a `Transcoder.transcode` for each, all with the same `VideoEncoderSpec` and `AudioEncoderSpec`, and join the results. [Remuxing](remuxing.md#join-clips) has the details. For a cross-fade between two clips, see [Filtering](filtering.md#join-two-clips-with-or-without-a-cross-fade).
+The clips need the same codecs, size, sample rate and encoder settings, as clips of one camera have. When they differ, the call throws an `FFmpegException` whose `error` is `FFmpegError.InputsDiffer`, and its `differences` say in what. `Transcoder.join` takes such clips and encodes them into one output, with a cross-fade when you want one: see [Transcoding](transcoding.md#join-clips-of-different-kinds). [Remuxing](remuxing.md#join-clips) has the details of a copy.
 
 ## Stream-copy passthrough (audioCopy)
 

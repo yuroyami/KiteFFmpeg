@@ -292,6 +292,26 @@ public actual object Transcoder {
         return owningAll(outputs) { transcodeTargets(input.end(OpenInterrupt()), targets, outputs, onProgress) }
     }
 
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun join(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        options: JoinOptions,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ) {
+        val end = output.end()
+        end.owning {
+            requireCompatibleFFmpeg()
+            options.validate(inputs)
+            val interrupt = OpenInterrupt()
+            val ends = inputs.map { it.input.end(interrupt) }
+            if (end.path != null) ends.forEach { input -> input.path?.let { refuseSameFile(it, end.path) } }
+            runTranscode<TranscodeProgress>(options.dispatcher ?: blockingDispatcher, onProgress, interrupt) { publish ->
+                withSources(ends) { sources -> joinEncoded(inputs, ends, sources, end, interrupt, options, publish) }
+            }
+        }
+    }
+
     /**
      * The overloads, once they have said where the input and the output are. [output] is owned from here on (#85),
      * so what [asked] throws closes it too.

@@ -147,6 +147,39 @@ internal suspend fun writeTranscode(
     }
 }
 
+/** Takes the pictures and the sound of a clip that would go into the encoders. Both frames stay the caller's. */
+internal class ClipTap(
+    /** Gets a picture and its tick from the start of the clip. */
+    val onPicture: (Frame, Long) -> Unit,
+    /** Gets a block of sound in [JoinedSound.FORMAT] and its first sample from the start of the clip, which can be negative. */
+    val onSound: (Frame, Long) -> Unit,
+)
+
+/** Decodes and filters one clip of a join into [tap], for the encoders of [outputs]. */
+internal suspend fun readClip(
+    input: InputEnd,
+    source: MediaSource,
+    request: TranscodeRequest,
+    streams: TranscodeStreams,
+    plan: VideoPlan?,
+    outputs: TranscodeOutputs,
+    tap: ClipTap,
+    publish: ((TranscodeProgress) -> Unit)?,
+) {
+    val landed = seekToStart(source, input.name, listOf(request to streams))
+    val progress = TranscodeProgressReport(
+        outputs, request.startMicros, InputProgress.of(source, listOfNotNull(streams.video) + streams.audio, request.startMicros, request.endMicros),
+        VideoFramePath.Memory, skipped = source::corruptDataSkipped, publish,
+    )
+    withPacket { packet ->
+        TranscodeRun(source, readOf(source), input.name, streams, request, plan, outputs, progress, currentCoroutineContext(), packet, packet, landed, tap).use { run ->
+            run.openGraphs()
+            run.pump()
+            run.finish()
+        }
+    }
+}
+
 /** An output for the pass that only measures. Matroska takes the packets of any codec, and nothing keeps them. */
 private fun nowhere(): OutputEnd = OutputEnd(path = null, opener = { MediaSink.open(Nowhere(seekable = true), "matroska", emptyMap()) })
 
@@ -204,6 +237,8 @@ private class TranscodeRun(
     private val audioPacket: PacketHandle,
     /** What [seekToStart] answered. */
     landed: Boolean,
+    /** Takes what would go into the encoders, which then only say what they take. For a clip of a join. */
+    private val tap: ClipTap? = null,
 ) : AutoCloseable {
 
     private val device = outputs.device
@@ -224,7 +259,7 @@ private class TranscodeRun(
     private val decoded = mutableSetOf<Int>()
 
     /** Where the pictures count from on the input's clock: a cut has its first tick at its start (#587). */
-    private val clockZero = if (startMicros > 0L) source.startTimeMicros + startMicros else 0L
+    private val clockZero = if (startMicros > 0L || tap != null) source.startTimeMicros + startMicros else 0L
 
     /** A cover picture stays for the whole sound, so its end is where the sound of the cut ends (#588). */
     private val isCoverFilm = video != null && streams.video?.disposition?.attachedPicture == true
@@ -239,7 +274,7 @@ private class TranscodeRun(
     private val videoRate = video?.let {
         ConstantFrameRate(
             checkNotNull(it.spec.frameRate), durationsHold = request.videoFilter == null,
-            startsAtMicros = clockZero.takeIf { startMicros > 0L },
+            startsAtMicros = clockZero.takeIf { startMicros > 0L || tap != null },
         )
     }
 
@@ -274,7 +309,7 @@ private class TranscodeRun(
 
     init {
         if (startMicros > 0L) outputs.videoCopy?.startsAtCut()
-        outputs.video?.core?.clockZeroMicros = clockZero
+        if (tap == null) outputs.video?.core?.clockZeroMicros = clockZero
     }
 
     fun openGraphs() {
@@ -288,7 +323,7 @@ private class TranscodeRun(
         // Re-encoded audio always runs through a graph, which converts to what the encoder
         // negotiated. The encoder cuts the blocks itself.
         streams.audio.forEach { stream ->
-            outputs.audio[stream.index]?.let { audioGraphs[stream.index] = transcodeAudioGraph(request.audioFilter, stream, it) }
+            outputs.audio[stream.index]?.let { audioGraphs[stream.index] = transcodeAudioGraph(request.audioFilter, stream, it, if (tap == null) it.sampleFormat else JoinedSound.FORMAT) }
         }
     }
 
@@ -366,6 +401,7 @@ private class TranscodeRun(
         audioGraphs.forEach { (index, graph) -> graph.flush { encodeAudio(index, it) } }
         videoRate?.finish(rateEnd(), ::encodeVideoTick)
         if (videoRate?.placedNone == true) throw unplacedPictures()
+        if (tap != null) return
         outputs.video?.core?.finish(videoPacket)
         outputs.audio.values.forEach { it.finishAtClose(audioPacket) }
     }
@@ -490,7 +526,7 @@ private class TranscodeRun(
     /** One output frame per tick of the spec's rate, each its own copy. */
     private fun encodeVideoTick(frame: Frame, tick: Long) {
         context.ensureActive()
-        outputs.video!!.core.encode(videoPacket, frame.copyAt(tick, videoRate!!.tickBase))
+        if (tap != null) tap.onPicture(frame, tick) else outputs.video!!.core.encode(videoPacket, frame.copyAt(tick, videoRate!!.tickBase))
         progress.tick()
     }
 
@@ -502,6 +538,11 @@ private class TranscodeRun(
             val samples = (filteredSamples[index] ?: 0L) + frame.info.sampleCount
             filteredSamples[index] = samples
             noteSound(startMicros + rescaleQ(samples, seconds, Rational.Microseconds))
+        }
+        if (tap != null) {
+            frame.use { tap.onSound(it, rescaleQ(it.info.pts, it.info.timeBase, Rational(1, it.info.sampleRate)) - rescaleQ(clockZero, Rational.Microseconds, Rational(1, it.info.sampleRate))) }
+            if (outputs.video == null) progress.tick()
+            return
         }
         outputs.audio.getValue(index).encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
     }

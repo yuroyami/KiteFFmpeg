@@ -366,8 +366,8 @@ public actual class MediaSink internal constructor(
         addCopyStream(source, stream, atMicros, containerId, emptyList())
 
     /** [addCopyStream] for the first clip of a join, which [continueCopy] continues with the next one (#529). */
-    internal fun addJoinedStream(source: MediaSource, stream: StreamInfo): CopyStream =
-        withLoggedReason { addCopyStreamLogged(source, stream, atMicros = 0L, containerId = null, joined = true) }
+    internal fun addJoinedStream(source: MediaSource, stream: StreamInfo, isMixed: Boolean): CopyStream =
+        withLoggedReason { addCopyStreamLogged(source, stream, atMicros = 0L, containerId = null, joined = true, isMixed = isMixed) }
 
     @Deprecated("Kept for callers compiled before atMicros and containerId existed.", level = DeprecationLevel.HIDDEN)
     @Throws(FFmpegException::class, IllegalStateException::class)
@@ -380,7 +380,7 @@ public actual class MediaSink internal constructor(
         for (index in decoded.indices step 2) check0(output.setTag(decoded[index], decoded[index + 1]), "stream tag '${decoded[index]}'")
     }
 
-    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?, joined: Boolean, bitstreamFilters: List<BitstreamFilter> = emptyList()): CopyStream = synchronized(muxLock) {
+    private fun addCopyStreamLogged(source: MediaSource, stream: StreamInfo, atMicros: Long, containerId: Int?, joined: Boolean, bitstreamFilters: List<BitstreamFilter> = emptyList(), isMixed: Boolean = false): CopyStream = synchronized(muxLock) {
         checkOpenForStreams("streams")
         // Before the stream goes in, so a refusal leaves the sink usable and the file untouched (#146).
         refuseCopyFromOwnFile(source)
@@ -414,10 +414,11 @@ public actual class MediaSink internal constructor(
                         awaited = stream.type == MediaType.Audio || stream.type == MediaType.Video,
                         if (movesTimecode(source, stream)) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS,
                     )
-                    if (stream.takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
+                    val takesAdtsOff = stream.takesAdtsOff || isMixed && stream.isAdts
+                    if (takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
                     val placed = placedMicros(source) + atMicros
                     noteTimecode(output, lane, source, stream, placed, rate = null)
-                    copyOf(source, stream, from, output, lane, placed, joined, before = null, filters).also { isTaken = true }
+                    copyOf(source, stream, from, output, lane, placed, joined, before = null, filters, takesAdtsOff).also { isTaken = true }
                 }
             } finally {
                 if (!isTaken) filters?.close()
@@ -425,7 +426,9 @@ public actual class MediaSink internal constructor(
         }
     }
 
-    private val StreamInfo.takesAdtsOff: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true && keepsAdts
+    private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
+
+    private val StreamInfo.isAdts: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true
 
     /** How far the times of [source] are moved to count on the clock of this sink's first source. */
     private fun placedMicros(source: MediaSource): Long =
@@ -441,6 +444,8 @@ public actual class MediaSink internal constructor(
         joined: Boolean,
         before: CopyStream?,
         filters: PacketFilters? = null,
+        takesAdtsOff: Boolean = stream.takesAdtsOff,
+        repacking: Repacking? = null,
     ): CopyStream {
         // The packets that a parser reads here come out of the filters.
         fun parser(): PacketParser? = if (filters == null) from.openPacketParser() else output.openPacketParser()
@@ -469,7 +474,8 @@ public actual class MediaSink internal constructor(
             videoDelay = from.videoDelay,
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
-            takesAdtsOff = stream.takesAdtsOff,
+            takesAdtsOff = takesAdtsOff,
+            repacking = repacking,
             filters = filters,
         ).also { copies += it }
     }
@@ -477,10 +483,18 @@ public actual class MediaSink internal constructor(
     /**
      * What writes [stream] of [source] behind what [before] wrote, into the same stream of the output (#529).
      * The caller gives it its place with [CopyStream.place], after [finishClip].
+     * [first] is the stream of the first clip when the clips pack it in different ways (#598).
      */
-    internal fun continueCopy(before: CopyStream, source: MediaSource, stream: StreamInfo): CopyStream = withMuxLockOpen {
+    internal fun continueCopy(before: CopyStream, source: MediaSource, stream: StreamInfo, first: StreamInfo?): CopyStream = withMuxLockOpen {
         refuseCopyFromOwnFile(source)
-        source.withStream(stream) { from -> copyOf(source, stream, from, before.stream, before.lane, 0L, joined = true, before) }
+        source.withStream(stream) { from ->
+            val target = first?.let(NalPacking::of)
+            val repacking = if (target == null) null else NalPacking.of(stream)?.let { Repacking(it, target) }
+            copyOf(
+                source, stream, from, before.stream, before.lane, 0L, joined = true, before,
+                takesAdtsOff = stream.takesAdtsOff || first != null && stream.isAdts, repacking = repacking,
+            )
+        }
     }
 
     /** Writes everything that the copied streams hold, so that their ends are known, and lets go of them. */
@@ -518,6 +532,8 @@ public actual class MediaSink internal constructor(
             described.video?.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setSampleAspectRatio(it), "stream sample aspect ratio") }
             described.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { check0(output.setFrameRate(it), "stream frame rate") }
             val sampleRate = described.audio?.sampleRate ?: 0
+            // Without it the priming of the encoder is heard, and the sound is late by it.
+            described.audio?.initialPaddingSamples?.takeIf { it > 0 && written == null }?.let { check0(output.setInitialPadding(it), "the priming of the sound") }
             output.timeBase = AudioCopyTimeline.timeBaseFor(described.timeBase, sampleRate)
             CopyStream(
                 sink = this,
@@ -532,8 +548,6 @@ public actual class MediaSink internal constructor(
                 described = true,
                 takesAdtsOff = described.takesAdtsOff,
             ).also { copies += it }
-            // Without it the priming of the encoder is heard, and the sound is late by it.
-            described.audio?.initialPaddingSamples?.takeIf { it > 0 && written == null }?.let { check0(output.setInitialPadding(it), "the priming of the sound") }
         }
     }
 

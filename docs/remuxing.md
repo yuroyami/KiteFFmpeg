@@ -317,7 +317,7 @@ The filters of a list run one behind the other. The container says the same as t
 
 ## Join clips
 
-`Remuxer.join` copies clips one behind the other. The coded pictures and sound stay as they are, so the clips must fit into one stream each: the same codec, picture size, pixel format, rotation and color, the same sample rate and channels, and the same codec headers. `join` compares them before it opens the output, and fails with `FFmpegError.InputsDiffer` when one does not fit the first one.
+`Remuxer.join` copies clips one behind the other. The coded pictures and sound stay as they are, so the clips must fit into one stream each: the same codec, picture size, pixel format, rotation and color, the same sample rate and channels, and the same codec headers. How a container packs them does not matter, so one stream from an MP4, a Matroska file and an MPEG-TS joins. `join` compares them before it opens the output, and fails with `FFmpegError.InputsDiffer` when one does not fit the first one.
 
 ```kotlin
 try {
@@ -331,6 +331,7 @@ try {
 - A clip starts once the picture and the sound of the one before it have both ended. When the sound is longer, the last picture stays for the rest: a few milliseconds in most files, and up to a few frames where `endMicros` cuts a clip with B-frames.
 - The sound is counted in samples, so two sounds never overlap. The packets at the start of a compressed clip that hold only the priming of its encoder are left out, except in the first clip.
 - A copy cannot cut inside a sound packet. A clip whose sound starts or ends inside one adds the rest of that packet, which lasts 21 ms for AAC at 48 kHz.
+- Clips that differ need an encode: see [Join clips of different kinds](transcoding.md#join-clips-of-different-kinds).
 - `startMicros` and `endMicros` cut each clip, on its keyframes. `atMicros`, `subtitleCodec`, `subtitleCharacterSet` and `bitstreamFilters` do not apply and are refused.
 - Without `streamIndices` it joins every picture, sound and subtitle track, and reports covers and data streams through `onStreamLeftOut`. Chapters are not joined.
 - In a `.flac` output the frames get new numbers, because a player goes by them, and the head of the file states the length of all clips. The sound itself stays as it is.

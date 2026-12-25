@@ -205,6 +205,33 @@ every output failed, or when you cancel it. `TranscodeAllProgress.fraction` is t
 For a stream with several qualities the keyframes have to lie at the same times in every output. Give each one the same
 `keyframesAtMicros`, or the same `keyframeIntervalFrames` and an encoder that adds none of its own.
 
+### Join clips of different kinds
+
+A phone clip, a screen recording and a clip from a chat app differ in size, frame rate, codec and sound. `Transcoder.join` encodes them one behind the other into one output, without a file in between:
+
+```kotlin
+Transcoder.join(
+    clips.map { RemuxInput(it) },
+    MediaOutput.path("all.mp4"),
+    JoinOptions(
+        spec = VideoEncoderSpec(CodecId.Mpeg4, bitrateBps = 5_000_000),
+        audioSpec = AudioEncoderSpec(CodecId.Aac),
+        fit = ClipFit.Bars,
+        crossFadeMicros = 500_000,
+    ),
+) { progress -> println(progress.fraction) }
+```
+
+- The size, the frame rate, the colours, the sample rate and the channels come from the specs, or else from the first clip that has them. Clips are turned upright, and the pixels of the output are square.
+- `ClipFit.Bars` puts black bars around a clip of another shape. `ClipFit.Crop` fills the output and cuts off the rest.
+- A clip without a picture shows black, and one without sound is silent.
+- `crossFadeMicros` fades each clip into the next. Both play during the fade, so the output is shorter by it at each joint. A clip that is shorter than the fade is refused.
+- An HDR clip in an SDR output has its light mapped to SDR, and an SDR clip in an HDR output keeps its look. The output is HDR when the first clip is, or when `VideoEncoderSpec.color` says so. HDR needs an encoder with 10 bits.
+- `RemuxInput.startMicros` and `RemuxInput.endMicros` cut to the picture and to the sample.
+- A clip is as long as its picture. Sound that goes on for more than a tenth of a second keeps the last picture on the screen.
+
+Every clip is encoded again, also one that would fit. When all of them are of one kind, [`Remuxer.join`](remuxing.md#join-clips) copies them in a fraction of the time.
+
 ### A file of a given size
 
 Chat apps, mail servers and upload forms take files up to a limit. `transcodeToSize` takes that limit in place of a bit rate:

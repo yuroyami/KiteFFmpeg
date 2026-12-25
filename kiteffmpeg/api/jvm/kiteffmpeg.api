@@ -445,6 +445,14 @@ public final class io/github/yuroyami/kiteffmpeg/ChromaLocation$Companion {
 	public final fun fromAv (I)Lio/github/yuroyami/kiteffmpeg/ChromaLocation;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/ClipFit : java/lang/Enum {
+	public static final field Bars Lio/github/yuroyami/kiteffmpeg/ClipFit;
+	public static final field Crop Lio/github/yuroyami/kiteffmpeg/ClipFit;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/ClipFit;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/ClipFit;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/ClosedCaptionDecoder : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/ClosedCaptionDecoder$Companion;
 	public fun close ()V
@@ -1899,6 +1907,21 @@ public final class io/github/yuroyami/kiteffmpeg/ImageOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/JoinOptions {
+	public fun <init> ()V
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/ClipFit;JLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Lio/github/yuroyami/kiteffmpeg/ClipFit;JLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAudioSpec ()Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public final fun getCorruptData ()Lio/github/yuroyami/kiteffmpeg/CorruptData;
+	public final fun getCrossFadeMicros ()J
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getFit ()Lio/github/yuroyami/kiteffmpeg/ClipFit;
+	public final fun getMetadata ()Ljava/util/Map;
+	public final fun getSpec ()Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;
+	public final fun getThreadCount ()I
+	public final fun getVideoDecoding ()Lio/github/yuroyami/kiteffmpeg/VideoDecoding;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/Keyframe {
 	public fun <init> (Ljava/lang/Long;Ljava/lang/Long;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -3249,6 +3272,8 @@ public final class io/github/yuroyami/kiteffmpeg/TranscodeTarget {
 
 public final class io/github/yuroyami/kiteffmpeg/Transcoder {
 	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Transcoder;
+	public final fun join (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/JoinOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun join$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/JoinOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun transcode (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transcode$default (Lio/github/yuroyami/kiteffmpeg/Transcoder;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/TranscodeOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun transcode-EcMRXkI (Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoEncoderSpec;Ljava/lang/String;ZLio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;ZZLjava/lang/String;JJLjava/util/Map;Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/CorruptData;ILjava/util/List;ZLjava/lang/String;ILio/github/yuroyami/kiteffmpeg/Orientation;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

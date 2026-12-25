@@ -239,4 +239,11 @@ public actual object Transcoder {
         targets: List<TranscodeTarget>,
         onProgress: ((TranscodeAllProgress) -> Unit)?,
     ): List<TranscodeOutcome> = placeholderBackendUnavailable("Transcoding media")
+
+    public actual suspend fun join(
+        inputs: List<RemuxInput>,
+        output: MediaOutput,
+        options: JoinOptions,
+        onProgress: ((TranscodeProgress) -> Unit)?,
+    ): Unit = placeholderBackendUnavailable("Transcoding media")
 }

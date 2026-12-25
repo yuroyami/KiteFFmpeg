@@ -153,7 +153,12 @@ internal fun transcodeVideoGraph(description: String, stream: StreamInfo): Shape
  * The audio graph of a transcode: [description], or a plain conversion when it is null, from the
  * frames of [stream] to what [encoder] takes. The encoder cuts them to its frame size.
  */
-internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encoder: AudioEncoder): ShapedGraph<AudioShape> =
+internal fun transcodeAudioGraph(
+    description: String?,
+    stream: StreamInfo,
+    encoder: AudioEncoder,
+    sampleFormat: SampleFormat = encoder.sampleFormat,
+): ShapedGraph<AudioShape> =
     ShapedGraph(AudioShape.declaredBy(stream), { AudioShape.of(it) }) { shape ->
         FilterGraph.buildAudio(
             description = description ?: "anull",
@@ -163,7 +168,7 @@ internal fun transcodeAudioGraph(description: String?, stream: StreamInfo, encod
             // The clock that DecodedSoundTimeline gives the frames: a coarse one cannot state every sample (#432).
             timeBase = AudioCopyTimeline.timeBaseFor(stream.timeBase, shape.sampleRate),
             outputSampleRate = encoder.sampleRate,
-            outputSampleFormat = encoder.sampleFormat,
+            outputSampleFormat = sampleFormat,
             outputChannels = encoder.channels,
             // The frames' own layout in, the encoder's exact layout out.
             channelLayoutMask = shape.channelLayoutMask,
