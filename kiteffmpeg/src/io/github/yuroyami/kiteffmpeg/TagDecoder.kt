@@ -8,6 +8,7 @@ public fun interface TagDecoder {
     /**
      * The text of the tag [key], whose value has these [bytes] in the file. It is called for a value that is not
      * valid UTF-8, and for no other. What it throws fails the call that reads the tag, which is mostly the open.
+     * A tag can also change while packets are read. The packet that a failed read had in hand is lost then, with the change.
      */
     public fun decode(key: String, bytes: ByteArray): String
 }

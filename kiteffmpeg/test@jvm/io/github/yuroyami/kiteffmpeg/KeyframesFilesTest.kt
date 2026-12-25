@@ -12,7 +12,43 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** [keyframes] of files that the FFmpeg program wrote (#551). */
+@OptIn(KiteFFmpegLowLevelApi::class)
 class KeyframesFilesTest {
+    private fun path(extension: String): String = contractOutputPath(extension).also(paths::add)
+
+    private fun keysOf(path: String, stream: (MediaSource) -> StreamInfo? = { null }): List<Keyframe> =
+        runBlocking { MediaSource.open(path).use { it.keyframes(stream(it)).keyframes } }
+
+    /** The second recording has the times of the first one. */
+    @Test
+    fun twoRecordingsInOneFileGiveTheKeyframesOfBoth() {
+        val one = path("mpg")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=3", "-f", "lavfi", "-i", "sine=d=3", "-c:a", "mp2", "-c:v", "mpeg2video", "-g", "25", "-f", "vob"), one)
+        val both = path("mpg").also { writeContractBytes(it, readContractBytes(one) + readContractBytes(one)) }
+        assertEquals(keysOf(one).size * 2, keysOf(both).size)
+    }
+
+    /** FFmpeg refuses every seek by time in it, the one to its start too. */
+    @Test
+    fun rawPicturesInAnotherOrderAreReadFromTheStart() {
+        val raw = path("m4v")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-c:v", "mpeg4", "-bf", "2", "-g", "10", "-f", "m4v"), raw)
+        assertEquals(0L, keysOf(raw).first().bytePosition)
+    }
+
+    /** The index of a file of sound alone names one packet of many, at a time that none of them has. */
+    @Test
+    fun everyPacketOfASoundInMatroskaIsListed() {
+        val sound = path("mka")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=d=4", "-c:a", "libopus"), sound)
+        val times = MediaSource.open(sound).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                buildList { while (true) reader.read()?.use { add(it.ptsMicros?.minus(source.startTimeMicros)) } ?: break }
+            }
+        }
+        assertEquals(times, keysOf(sound) { it.primaryAudio }.map { it.timeMicros })
+    }
+
     private val paths = mutableListOf<String>()
 
     @AfterTest

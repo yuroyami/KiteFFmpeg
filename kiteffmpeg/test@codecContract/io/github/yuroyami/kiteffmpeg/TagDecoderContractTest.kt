@@ -26,12 +26,12 @@ class TagDecoderContractTest : TagDecoderContract() {
             if (bytes[at] in byteArrayOf(0x43, 0x46, 0x53) && (1..3).all { bytes[at + it] == bytes[at] }) bytes.fill((bytes[at] + 0x80).toByte(), at, at + 4)
         }
         writeContractBytes(input, bytes)
-        val options = DemuxOptions(tagDecoder = { _, raw -> raw.joinToString("") { (it - 0x80).toByte().toInt().toChar().toString() } })
+        val options = DemuxOptions(tagDecoder = { _, raw -> raw.joinToString("") { (it - 0x80).toByte().toInt().toChar().toString() }.replace('S', '\u0421').replace('F', '\u0424') })
         MediaSource.open(input, options).use { source ->
-            assertEquals(listOf("FFFF", "SSSS", "CCCC"), listOf(source.metadata["title"], source.streams[0].metadata["title"], source.chapters[0].title))
+            assertEquals(listOf("\u0424".repeat(4), "\u0421".repeat(4), "CCCC"), listOf(source.metadata["title"], source.streams[0].metadata["title"], source.chapters[0].title))
         }
         val output = path("mkv")
         runBlocking { Remuxer.remux(MediaInput.path(input, options), MediaOutput.path(output)) }
-        MediaSource.open(output).use { assertEquals(listOf("FFFF", "CCCC"), listOf(it.metadata["title"], it.chapters[0].title)) }
+        MediaSource.open(output).use { assertEquals(listOf("\u0424".repeat(4), "\u0421".repeat(4), "CCCC"), listOf(it.metadata["title"], it.streams[0].metadata["title"], it.chapters[0].title)) }
     }
 }

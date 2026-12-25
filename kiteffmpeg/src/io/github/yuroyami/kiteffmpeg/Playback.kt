@@ -384,9 +384,10 @@ public expect class PacketReader : AutoCloseable {
      * not always a keyframe. A position after the last packet leads to the end. As with [seek], the caller
      * discards what it has queued and flushes every decoder.
      *
-     * From a place inside a packet, MPEG-PS can first give the rest of that packet, because it does not mark where a
-     * picture starts. In MPEG-TS the search can now and then pass over one packet. The exact place of a packet
-     * always leads to it.
+     * In MPEG-TS the exact place of a packet leads to it, and a search from another place can now and then pass over
+     * one packet. MPEG-PS does not mark where a packet starts, so the first one after the seek can be the rest of the
+     * one before, which then carries the time and the place of the wanted one, and that one comes next with neither.
+     * Expect packets without a time there, and decode from a keyframe that says its own.
      *
      * @param position a byte offset in the container, 0 or more
      * @throws IllegalArgumentException when [position] is negative

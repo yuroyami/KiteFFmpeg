@@ -70,9 +70,43 @@ public suspend fun MediaSource.keyframes(
     }
 }
 
+/**
+ * Moves to the first packet of the file, which a seek to the time 0 misses where two recordings in one file hold it
+ * twice, and which it refuses for some raw pictures.
+ */
+@OptIn(KiteFFmpegLowLevelApi::class)
+internal suspend fun MediaSource.toFirstPacket(stream: StreamInfo) {
+    fun rewinds(): Boolean = openPacketReader(listOf(stream)).use { it.rewindToFirstByte() >= 0 }
+    if (openPacketReader(listOf(stream)).use { it.canSeekToByte } && rewinds()) return
+    try {
+        seekMicros(0)
+    } catch (failure: FFmpegException) {
+        if (failure.error !is FFmpegError.SeekRefused || !rewinds()) throw failure
+    }
+}
+
+/** [MediaSource.toFirstPacket] of an asynchronous source. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+internal suspend fun AsyncMediaSource.toFirstPacket(stream: StreamInfo) {
+    suspend fun rewinds(onlyByByte: Boolean): Boolean {
+        val reader = openPacketReader(listOf(stream))
+        return try {
+            (!onlyByByte || reader.canSeekToByte) && reader.rewindToFirstByte() >= 0
+        } finally {
+            reader.close()
+        }
+    }
+    if (rewinds(onlyByByte = true)) return
+    try {
+        seekMicros(0)
+    } catch (failure: FFmpegException) {
+        if (failure.error !is FFmpegError.SeekRefused || !rewinds(onlyByByte = false)) throw failure
+    }
+}
+
 @OptIn(KiteFFmpegLowLevelApi::class)
 private suspend fun MediaSource.keyframesOfPackets(stream: StreamInfo): List<Keyframe> {
-    if (isSeekable) seekMicros(0)
+    if (isSeekable) toFirstPacket(stream)
     return openPacketReader(listOf(stream)).use { reader ->
         buildList {
             while (true) {

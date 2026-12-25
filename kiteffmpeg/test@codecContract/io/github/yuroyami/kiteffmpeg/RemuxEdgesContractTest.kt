@@ -130,7 +130,7 @@ class RemuxEdgesContractTest {
         val playlist = path("m3u8")
         val packets = readContractBytes(input).size / 188
         val segments = (0 until 6).map { packets * it / 6 * 188 to packets * (it + 1) / 6 * 188 }.joinToString("") { (from, to) ->
-            "#EXTINF:5,\n#EXT-X-BYTERANGE:${to - from}@$from\n${input.substringAfterLast('/')}\n"
+            "#EXTINF:5,\n#EXT-X-BYTERANGE:${to - from}@$from\n${input.substringAfterLast('/').substringAfterLast('\\')}\n"
         }
         writeContractBytes(playlist, "#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-TARGETDURATION:6\n${segments}#EXT-X-ENDLIST\n".encodeToByteArray())
         val streamed = path("mkv")

@@ -75,7 +75,7 @@ class EncryptedMp4ContractTest {
         runBlocking { Remuxer.remux(MediaInput.path(clear), MediaOutput.path(output, MuxOptions(Mp4Layout.Fragmented, key))) }
         val bytes = readContractBytes(output)
         val header = topBoxes(bytes).takeWhile { it.first != "moof" }.sumOf { it.second }
-        val name = output.substringAfterLast('/')
+        val name = output.substringAfterLast('/').substringAfterLast('\\')
         val playlist = output.removeSuffix(".mp4") + ".m3u8"
         paths += playlist
         writeContractBytes(
@@ -173,7 +173,7 @@ class EncryptedMp4ContractTest {
     fun everyCodecThatIsTakenComesBack() {
         val yuv420 = arrayOf("-pix_fmt", "yuv420p")
         val files = listOf(
-            second("libvpx-vp9", "webm", "-cpu-used", "8", "-deadline", "realtime", *yuv420), second("libsvtav1", "mp4", "-preset", "12", *yuv420),
+            second("libvpx-vp9", "webm", "-cpu-used", "8", "-deadline", "realtime", *yuv420), av1Second(),
             second("mpeg2video", "mov", *yuv420), second("mjpeg", "mov", "-pix_fmt", "yuvj420p"), second("prores", "mov", "-pix_fmt", "yuv422p10le"),
             second("dnxhd", "mov", "-pix_fmt", "yuv422p", "-b:v", "120M"), second("ffv1", "mov", *yuv420),
             second("libmp3lame", "mov"), second("mp2", "mov"), second("libopus", "mp4"), second("flac", "mp4"), second("alac", "mov"),
@@ -190,6 +190,13 @@ class EncryptedMp4ContractTest {
             val compared = if (codec == "av1") expected.take(1) else expected
             assertEquals(emptySet(), compared.intersect(closed.toSet()), "$codec: a clear packet")
         }
+    }
+
+    /** The FFmpeg program of some machines carries one of the two encoders only. */
+    private fun av1Second(): String = try {
+        second("libsvtav1", "mp4", "-preset", "12", "-pix_fmt", "yuv420p")
+    } catch (_: IllegalStateException) {
+        second("libaom-av1", "mp4", "-cpu-used", "8", "-usage", "realtime", "-pix_fmt", "yuv420p")
     }
 
     /** FFmpeg leaves these in the clear, or writes them so that no reader finds them. */

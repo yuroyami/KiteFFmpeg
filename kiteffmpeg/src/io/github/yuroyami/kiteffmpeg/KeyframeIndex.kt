@@ -12,7 +12,8 @@ internal fun MediaSource.keyframesOfIndex(stream: StreamInfo): List<Keyframe>? {
     val formats = formatName.split(',')
     return when {
         "mp4" in formats -> IndexReader(this).mp4Keyframes(stream)
-        "matroska" in formats -> IndexReader(this).matroskaKeyframes(stream)
+        // The index of a sound names one packet of a cluster, at a time that leaves out the delay of its codec.
+        "matroska" in formats && stream.type == MediaType.Video -> IndexReader(this).matroskaKeyframes(stream)
         else -> null
     }?.takeIf { it.isNotEmpty() }
 }

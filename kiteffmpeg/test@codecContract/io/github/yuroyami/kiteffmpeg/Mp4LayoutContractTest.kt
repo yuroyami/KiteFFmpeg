@@ -74,7 +74,7 @@ class Mp4LayoutContractTest {
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
     @Test
     fun aLongSoundGoesThroughAPipe() {
-        val input = generated("mp4", "-f", "lavfi", "-i", "sine=r=48000:d=200", "-c:a", "aac", "-b:a", "32k")
+        val input = generated("mp4", "-f", "lavfi", "-i", "sine=r=48000:d=400", "-c:a", "aac", "-b:a", "32k")
         val collected = ArrayList<ByteArray>()
         val pipe = object : MediaByteSink {
             override val seekable: Boolean get() = false

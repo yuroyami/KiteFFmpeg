@@ -54,6 +54,32 @@ class WaveformFilesTest {
         for (point in points.take(5)) assertTrue(point.levels[0].highest > loud * 0.7f, "$point is not near $loud")
     }
 
+    /** Neither does a film pass over it, with reordered pictures or without, and neither does a Matroska file. */
+    @Test
+    fun aFilmIsLoudFromItsFirstSample() {
+        for ((extension, reordered) in listOf("mp4" to 0, "mp4" to 2, "mov" to 0, "mkv" to 0, "mkv" to 2)) {
+            val path = contractOutputPath(extension).also(paths::add)
+            MediaOracle.generate(
+                listOf(
+                    "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=2,volume=4",
+                    "-c:v", "libx264", "-bf", "$reordered", "-g", "25", "-c:a", "aac", "-b:a", "192k",
+                ),
+                path,
+            )
+            val points = runBlocking { MediaSource.open(path).use { it.waveform(400).toList() } }
+            val loud = points[200].levels[0].highest
+            // The timeline of a Matroska file starts with the packet that primes the decoder, 21 ms before the sound.
+            val first = if (extension == "mkv") 5 else 0
+            for (point in points.subList(first, first + 5)) assertTrue(point.levels[0].highest > loud * 0.7f, "$extension with $reordered: $point is not near $loud")
+        }
+    }
+
+    @Test
+    fun aSoundWithoutAnyPacketKeepsItsChannels() {
+        val points = mutableListOf<WaveformPoint>().also { all -> runBlocking { WaveformShape(3, 1_000_000L, mix = false, channels = 2).finish { all += it } } }
+        assertEquals(listOf(2, 2, 2), points.map { it.levels.size })
+    }
+
     /** The open does not see the sound of a recording that starts after what it reads. */
     @Test
     fun aSoundThatTheOpenDoesNotSeeKeepsItsPlace() {

@@ -65,15 +65,15 @@ public fun MediaSource.waveform(points: Int, stream: StreamInfo? = null, mix: Bo
     return flow {
         val sound = soundOf(stream ?: primaryAudio)
         val length = lengthOf(durationMicros, durationOrigin, isSeekable) {
-            seekMicros(0)
+            toFirstPacket(sound)
             openPacketReader(listOf(sound)).use { reader ->
                 val end = SoundEnd(startTimeMicros)
                 while (true) reader.read()?.use { end.add(it.pts, it.hasPts, it.duration, it.timeBase) } ?: break
                 end.micros
             }
         }
-        if (isSeekable) seekMicros(0)
-        val shape = WaveformShape(points, length, mix)
+        if (isSeekable) toFirstPacket(sound)
+        val shape = WaveformShape(points, length, mix, sound.audio?.channels ?: 1)
         decodedFrames(sound).collect { frame ->
             frame.use { shape.add(this, it.info, positionMicros(it)) { room -> it.copySamplesInto(room) } }
         }
@@ -89,7 +89,7 @@ public fun AsyncMediaSource.waveform(points: Int, stream: StreamInfo? = null, mi
     return flow {
         val sound = soundOf(stream ?: info.primaryAudio)
         val length = lengthOf(info.durationMicros, info.durationOrigin, info.isSeekable) {
-            seekMicros(0)
+            toFirstPacket(sound)
             val reader = openPacketReader(listOf(sound))
             try {
                 val end = SoundEnd(info.startTimeMicros)
@@ -106,8 +106,8 @@ public fun AsyncMediaSource.waveform(points: Int, stream: StreamInfo? = null, mi
                 reader.close()
             }
         }
-        if (info.isSeekable) seekMicros(0)
-        val shape = WaveformShape(points, length, mix)
+        if (info.isSeekable) toFirstPacket(sound)
+        val shape = WaveformShape(points, length, mix, sound.audio?.channels ?: 1)
         decodedFrames(sound).collect { frame ->
             try {
                 shape.add(this, frame.info, positionMicros(frame)) { room -> frame.copySamplesInto(room) }
@@ -146,20 +146,20 @@ private class SoundEnd(private val origin: Long) {
 }
 
 /** Counts samples into slices, and gives each slice when the first sample after it comes. */
-internal class WaveformShape(private val points: Int, private val lengthMicros: Long, private val mix: Boolean) {
+internal class WaveformShape(private val points: Int, private val lengthMicros: Long, private val mix: Boolean, channels: Int) {
     /** What the first frame says. The stream does not know it when its sound starts after the open looked. */
     private var rate = 0
-    private var lanes = 1
+    private var lanes = if (mix) 1 else channels.coerceAtLeast(1)
 
     /** How many samples of a channel the content has. */
     private var total = 1L
-    private var lowest = FloatArray(1)
-    private var highest = FloatArray(1)
-    private var sum = DoubleArray(1)
+    private var lowest = FloatArray(lanes)
+    private var highest = FloatArray(lanes)
+    private var sum = DoubleArray(lanes)
     private var counted = 0L
     private var point = 0
     private var position = 0L
-    private var last: List<WaveformLevel> = listOf(SILENT)
+    private var last: List<WaveformLevel> = List(lanes) { SILENT }
     private var room = FloatArray(0)
 
     private fun start(info: FrameInfo) {

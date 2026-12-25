@@ -861,15 +861,37 @@ static void kc_run_drop_before_key(kc_run *run, int ref, int key) {
     run->count = kept;
 }
 
+/* The stream whose index starts first, of those that ctx delivers, or -1 without an index. */
+static int kc_first_indexed(AVFormatContext *ctx) {
+    int first = -1;
+    int64_t at = 0;
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        AVStream *st = ctx->streams[i];
+        const AVIndexEntry *entry = avformat_index_get_entry(st, 0);
+        if (!entry || st->discard >= AVDISCARD_ALL || (st->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
+        if (first < 0 || av_compare_ts(entry->timestamp, st->time_base, at, ctx->streams[first]->time_base) < 0) {
+            first = (int)i;
+            at = entry->timestamp;
+        }
+    }
+    return first;
+}
+
 /* One seek of stream si, or of the default stream in AV_TIME_BASE when si is -1, to aim: through
    avformat_seek_file over the window from floor when windowed, else through av_seek_frame. */
 static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t aim, int flags) {
-    /* The first packet of AAC in an MP4 lies before the start and only primes the decoder. Without it the sound
-       fades in, so a seek to the start aims below everything (#572). */
-    const AVStream *of = si >= 0 ? ctx->streams[si] : NULL;
-    const int64_t start = of ? of->start_time : ctx->start_time;
-    if (!windowed && start != AV_NOPTS_VALUE && aim <= start && strstr(ctx->iformat->name, "mp4")) {
-        aim = kc_time_gap(aim, av_rescale_q(AV_TIME_BASE, AV_TIME_BASE_Q, of ? of->time_base : AV_TIME_BASE_Q));
+    /* The first packet of AAC in an MP4 or a Matroska file lies before the start and only primes the decoder.
+       Without it the sound fades in. FFmpeg seeks by one stream and puts the others at the time of its entry, so a
+       seek to the start goes by the stream that starts first, and aims below it (#572). */
+    const int64_t start = si >= 0 ? ctx->streams[si]->start_time : ctx->start_time;
+    if (!windowed && start != AV_NOPTS_VALUE && aim <= start &&
+        (strstr(ctx->iformat->name, "mp4") || strstr(ctx->iformat->name, "matroska"))) {
+        int first = kc_first_indexed(ctx);
+        if (first >= 0) {
+            AVStream *st = ctx->streams[first];
+            int64_t below = kc_time_gap(avformat_index_get_entry(st, 0)->timestamp, av_rescale_q(AV_TIME_BASE, AV_TIME_BASE_Q, st->time_base));
+            return av_seek_frame(ctx, first, below, AVSEEK_FLAG_BACKWARD);
+        }
     }
     return windowed ? avformat_seek_file(ctx, si, floor, aim, aim, flags)
                     : av_seek_frame(ctx, si, aim, AVSEEK_FLAG_BACKWARD);
