@@ -160,7 +160,7 @@ internal class RateSearch(private val target: Long, first: Long, private val may
     fun next(size: Long, videoBytes: Long): Boolean {
         attempts++
         if (attempts == MOST_ATTEMPTS) return false
-        val room = (target * AIM - (size - videoBytes)).coerceAtLeast(1.0)
+        val room = (target * (if (attempts == 1) FIRST_AIM else AIM) - (size - videoBytes)).coerceAtLeast(1.0)
         val change = room / videoBytes.coerceAtLeast(1)
         val known = fits
         isStuck = size > target && known == null && attempts > 1
@@ -193,6 +193,9 @@ internal class RateSearch(private val target: Long, first: Long, private val may
     private class Attempt(val rate: Long, val bytes: Long)
 
     private companion object {
-        const val AIM = 0.96
+        const val FIRST_AIM = 0.96
+
+        /** The middle of what is allowed. The size some encoders write goes up in steps, and one just over the limit would come out again. */
+        const val AIM = 0.9
     }
 }

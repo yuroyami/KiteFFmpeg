@@ -124,7 +124,10 @@ class TranscodeToSizeContractTest {
         assertTrue(part.sizeBytes in 720_000..900_000, "$part")
         // Twice as long as the plan thinks, so the first attempt writes too much.
         val (_, slow) = fit(input, 900_000, cut.copy(videoFilter = videoFilters { raw("setpts=2*PTS") }, audioSpec = null))
-        assertTrue(slow.sizeBytes in 720_000..900_000, "$slow")
+        // The size this encoder writes jumps by more than ten percent between two rates that are close, and on another CPU at other rates. So the
+        // search can use up its six attempts, and then it answers with the largest rate that fitted.
+        assertTrue(slow.sizeBytes <= 900_000 && slow.attempts > 1, "$slow")
+        assertTrue(slow.sizeBytes >= 720_000 || slow.attempts == MOST_ATTEMPTS && slow.sizeBytes >= 450_000, "$slow")
     }
 
     /** libvpx refuses a second pass in its real-time mode, so there is one. */

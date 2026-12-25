@@ -12,11 +12,13 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.cinterop.wcstr
 import kotlinx.coroutines.launch
+import platform.posix._wfopen
+import platform.posix._wremove
 import platform.posix.SEEK_END
 import platform.posix.SEEK_SET
 import platform.posix.fclose
-import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
@@ -48,8 +50,9 @@ private fun privateTemporaryPath(): String {
     return "${root.trimEnd('\\', '/')}\\$name"
 }
 
+/** The wide calls take a path as it is. The narrow ones count its UTF-8 bytes against the limit of 260 characters. */
 private fun writePrivateBytes(path: String, bytes: ByteArray) {
-    val file = fopen(path, "wb") ?: error("Cannot open contract path for writing")
+    val file = _wfopen(path.wcstr, "wb".wcstr) ?: error("Cannot open contract path for writing")
     try {
         if (bytes.isNotEmpty()) {
             bytes.usePinned { pinned ->
@@ -83,7 +86,7 @@ internal actual fun writeContractFile(extension: String, bytes: ByteArray): Stri
     contractOutputPath(extension).also { writePrivateBytes(it, bytes) }
 
 internal actual fun readContractBytes(path: String): ByteArray {
-    val file = fopen(path, "rb") ?: error("Cannot open contract path for reading")
+    val file = _wfopen(path.wcstr, "rb".wcstr) ?: error("Cannot open contract path for reading")
     try {
         check(fseek(file, 0, SEEK_END) == 0) { "Cannot seek contract path" }
         val size = ftell(file).toLong()
@@ -103,7 +106,7 @@ internal actual fun readContractBytes(path: String): ByteArray {
 }
 
 internal actual fun deleteContractPath(path: String) {
-    remove(path)
+    _wremove(path.wcstr)
 }
 
 internal actual fun writeContractTranscript(text: String) {
