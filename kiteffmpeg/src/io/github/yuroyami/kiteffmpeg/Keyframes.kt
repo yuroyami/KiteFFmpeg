@@ -10,7 +10,8 @@ import kotlinx.coroutines.ensureActive
  * @property timeMicros when the keyframe shows, from the start of the content, as [MediaSource.seekMicros] and
  *   [Remuxer.remux] take it. Null when the input states no time for it
  * @property bytePosition where to start reading the file for it, or null when that is unknown. In a Matroska file from its
- *   index, this is the start of the cluster that holds the keyframe
+ *   index, this is the start of the cluster that holds the keyframe. It is null for an HLS or a DASH playlist, whose
+ *   segments are files of their own
  */
 public class Keyframe(public val timeMicros: Long?, public val bytePosition: Long?) {
     override fun equals(other: Any?): Boolean =
@@ -107,6 +108,7 @@ internal suspend fun AsyncMediaSource.toFirstPacket(stream: StreamInfo) {
 @OptIn(KiteFFmpegLowLevelApi::class)
 private suspend fun MediaSource.keyframesOfPackets(stream: StreamInfo): List<Keyframe> {
     if (isSeekable) toFirstPacket(stream)
+    val isPlaylist = formatName.split(',').any { it == "hls" || it == "dash" }
     return openPacketReader(listOf(stream)).use { reader ->
         buildList {
             while (true) {
@@ -114,7 +116,7 @@ private suspend fun MediaSource.keyframesOfPackets(stream: StreamInfo): List<Key
                 val packet = reader.read() ?: break
                 packet.use {
                     val time = it.ptsMicros ?: it.dtsMicros
-                    if (it.isKeyframe) add(Keyframe(time?.minus(startTimeMicros), it.bytePosition.takeIf { at -> at >= 0 }))
+                    if (it.isKeyframe) add(Keyframe(time?.minus(startTimeMicros), it.bytePosition.takeIf { at -> at >= 0 && !isPlaylist }))
                 }
             }
         }

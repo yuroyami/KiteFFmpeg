@@ -882,15 +882,17 @@ static int kc_first_indexed(AVFormatContext *ctx) {
 static int kc_seek_once(AVFormatContext *ctx, int si, int windowed, int64_t floor, int64_t aim, int flags) {
     /* The first packet of AAC in an MP4 or a Matroska file lies before the start and only primes the decoder.
        Without it the sound fades in. FFmpeg seeks by one stream and puts the others at the time of its entry, so a
-       seek to the start goes by the stream that starts first, and aims below it (#572). */
+       seek to the start goes by the stream that starts first (#572). MP4 needs an aim below its first packet, and
+       a Matroska file without its cues refuses one. */
     const int64_t start = si >= 0 ? ctx->streams[si]->start_time : ctx->start_time;
     if ((!windowed || floor == INT64_MIN) && !(flags & (AVSEEK_FLAG_BYTE | AVSEEK_FLAG_FRAME)) && start != AV_NOPTS_VALUE && aim <= start &&
         (strstr(ctx->iformat->name, "mp4") || strstr(ctx->iformat->name, "matroska"))) {
         int first = kc_first_indexed(ctx);
         if (first >= 0) {
             AVStream *st = ctx->streams[first];
-            int64_t below = kc_time_gap(avformat_index_get_entry(st, 0)->timestamp, av_rescale_q(AV_TIME_BASE, AV_TIME_BASE_Q, st->time_base));
-            return av_seek_frame(ctx, first, below, AVSEEK_FLAG_BACKWARD);
+            int64_t to = avformat_index_get_entry(st, 0)->timestamp;
+            if (strstr(ctx->iformat->name, "mp4")) to = kc_time_gap(to, av_rescale_q(AV_TIME_BASE, AV_TIME_BASE_Q, st->time_base));
+            if (av_seek_frame(ctx, first, to, AVSEEK_FLAG_BACKWARD) >= 0) return 0;
         }
     }
     return windowed ? avformat_seek_file(ctx, si, floor, aim, aim, flags)

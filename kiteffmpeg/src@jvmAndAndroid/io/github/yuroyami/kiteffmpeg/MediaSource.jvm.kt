@@ -24,7 +24,7 @@ public actual class MediaSource internal constructor(
     private val jniIo: JniByteIo? = null,
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
-    private val tagDecoder: TagDecoder? = null,
+    internal val tagDecoder: TagDecoder? = null,
 ) : AutoCloseable {
     private val stateLock = Any()
 

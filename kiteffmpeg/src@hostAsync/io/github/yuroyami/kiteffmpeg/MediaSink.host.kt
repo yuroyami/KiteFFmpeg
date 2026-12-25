@@ -356,10 +356,10 @@ public actual class MediaSink internal constructor(
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun addCopyStream(source: MediaSource, stream: StreamInfo): CopyStream = addCopyStream(source, stream, 0L, null)
 
-    /** The copy takes the tags as the bytes of the file. One that the caller's function read goes out as it read it (#582). */
-    private fun copyIdentity(output: MuxerStream, from: SourceStream, stream: StreamInfo) {
+    /** The copy takes the tags as the bytes of the file. With a function that reads them, they go out as it reads them now (#582). */
+    private fun copyIdentity(output: MuxerStream, from: SourceStream, source: MediaSource) {
         check0(output.copyIdentity(from), "stream identity copy")
-        val decoded = stream.metadata.filterValues { text -> text.any { it > '\u007F' } && '\uFFFD' !in text }.ffmpegTagPairs().orEmpty()
+        val decoded = source.decodedTags(from)?.ffmpegTagPairs().orEmpty()
         for (index in decoded.indices step 2) check0(output.setTag(decoded[index], decoded[index + 1]), "stream tag '${decoded[index]}'")
     }
 
@@ -376,7 +376,7 @@ public actual class MediaSink internal constructor(
                 check0(output.copyParameters(from), "avcodec_parameters_copy")
                 // The packets keep their bytes; this keeps what names them: language, title and every
                 // other tag, and the disposition flags.
-                copyIdentity(output, from, stream)
+                copyIdentity(output, from, source)
                 // Seed the output time-base with the input's, or with the samples for audio that is
                 // counted (#154); the muxer may still rewrite it when it writes the header, which is
                 // why the copy re-reads it per packet.
@@ -520,7 +520,7 @@ public actual class MediaSink internal constructor(
                 configureNewStream(DeclaredStream(stream, codec)) { output ->
                     val converter = output.openSubtitleConverter(source, stream, codec, characterSet)
                     try {
-                        copyIdentity(output, from, stream)
+                        copyIdentity(output, from, source)
                         output.timeBase = stream.timeBase
                     } catch (failure: Throwable) {
                         converter.close()

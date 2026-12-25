@@ -72,6 +72,7 @@ import ffmpeg.ffkmp_stream_cover
 import ffmpeg.ffkmp_stream_guess_frame_rate
 import ffmpeg.ffkmp_stream_index
 import ffmpeg.ffkmp_stream_is_chapter_text
+import ffmpeg.ffkmp_stream_metadata
 import ffmpeg.ffkmp_stream_set_attachment
 import ffmpeg.ffkmp_stream_set_avg_frame_rate
 import ffmpeg.ffkmp_stream_set_cover
@@ -319,6 +320,9 @@ internal actual class SourceStream(val stream: CPointer<kc_stream>, val paramete
 
 internal actual fun <T> MediaSource.withStream(stream: StreamInfo, block: (SourceStream) -> T): T =
     withCodecParameters(stream) { pointer, parameters -> block(SourceStream(pointer, parameters)) }
+
+internal actual fun MediaSource.decodedTags(from: SourceStream): Map<String, String>? =
+    tagDecoder?.let { readMetadata(ffkmp_stream_metadata(from.stream), it) }
 
 internal actual fun SourceStream.coverBytes(): ByteArray? = memScoped {
     val size = alloc<IntVar>()

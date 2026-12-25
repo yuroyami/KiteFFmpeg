@@ -28,6 +28,22 @@ class KeyframesFilesTest {
         assertEquals(keysOf(one).size * 2, keysOf(both).size)
     }
 
+    /** A stopped download has no cues, and the one keyframe that is left is the first and the last of the index. */
+    @Test
+    fun aMatroskaFileThatWasCutOffGoesBackToItsStart() {
+        for (start in listOf("0", "0.5")) {
+            val whole = path("mkv")
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", "-c:v", "libx264", "-g", "1000", "-output_ts_offset", start), whole)
+            val cut = path("mkv").also { file -> writeContractBytes(file, readContractBytes(whole).let { it.copyOf(it.size * 6 / 10) }) }
+            MediaSource.open(cut).use { source ->
+                fun first() = source.openPacketReader(source.streams).use { reader -> reader.read()?.use { it.pts } }
+                val expected = first()
+                runBlocking { source.seekMicros(0) }
+                assertEquals(expected, first(), "from $start")
+            }
+        }
+    }
+
     /** FFmpeg refuses every seek by time in it, the one to its start too. */
     @Test
     fun rawPicturesInAnotherOrderAreReadFromTheStart() {
