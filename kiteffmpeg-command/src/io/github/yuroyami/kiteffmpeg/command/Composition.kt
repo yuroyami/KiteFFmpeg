@@ -12,6 +12,8 @@ import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.FrameInfo
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.MediaProbe
+import io.github.yuroyami.kiteffmpeg.MediaInput
+import io.github.yuroyami.kiteffmpeg.MediaOutput
 import io.github.yuroyami.kiteffmpeg.MediaSink
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.MediaType
@@ -76,6 +78,7 @@ internal class Composition(
 
     suspend fun run(output: String, format: String?, outputOptions: Map<String, String>, metadata: Map<String, String>): Unit =
         withContext(Dispatchers.Default) {
+            MediaOutput.path(output, format).requireApartFrom(inputs.map { MediaInput.path(it.address, it.options) })
             val probes = inputs.map { MediaSource.probe(it.address, it.options) }
             val runs = tracks.flatMap { runsOf(it, probes) }
             if (runs.isEmpty()) nothing("the inputs have none of the streams")
@@ -199,20 +202,14 @@ internal class Composition(
         while (isOpen.any { it }) {
             val frame = next(inputs[at])
             val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
-            val made = mutableListOf<Frame>()
             val result = if (frame == null || micros!! >= pads[at].input.endMicros) {
                 frame?.close()
                 inputs[at].cancel()
                 isOpen[at] = false
-                graph.flushInput(at) { made += it.copy() }
+                graph.feed(at, null, out::send)
             } else {
                 last[at] = micros
-                graph.feedInput(at, frame) { made += it.copy() }
-            }
-            try {
-                while (made.isNotEmpty()) out.send(made.removeAt(0))
-            } finally {
-                made.forEach { it.close() }
+                graph.feed(at, frame, out::send)
             }
             val wanted = (result as? FeedResult.NeedsInput)?.index?.takeIf { isOpen[it] }
             at = wanted ?: isOpen.indices.filter { isOpen[it] }.minByOrNull { last[it] } ?: break

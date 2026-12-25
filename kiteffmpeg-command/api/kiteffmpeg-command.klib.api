@@ -1,0 +1,103 @@
+// Klib ABI Dump
+// Targets: [androidNativeArm32, androidNativeArm64, androidNativeX64, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.yuroyami:kiteffmpeg-command>
+final class io.github.yuroyami.kiteffmpeg.command/AudioTrack : io.github.yuroyami.kiteffmpeg.command/ComposedTrack { // io.github.yuroyami.kiteffmpeg.command/AudioTrack|null[0]
+    constructor <init>(kotlin/String, io.github.yuroyami.kiteffmpeg/AudioEncoderSpec) // io.github.yuroyami.kiteffmpeg.command/AudioTrack.<init>|<init>(kotlin.String;io.github.yuroyami.kiteffmpeg.AudioEncoderSpec){}[0]
+
+    final val graph // io.github.yuroyami.kiteffmpeg.command/AudioTrack.graph|{}graph[0]
+        final fun <get-graph>(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/AudioTrack.graph.<get-graph>|<get-graph>(){}[0]
+    final val spec // io.github.yuroyami.kiteffmpeg.command/AudioTrack.spec|{}spec[0]
+        final fun <get-spec>(): io.github.yuroyami.kiteffmpeg/AudioEncoderSpec // io.github.yuroyami.kiteffmpeg.command/AudioTrack.spec.<get-spec>|<get-spec>(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/CommandException : kotlin/IllegalArgumentException { // io.github.yuroyami.kiteffmpeg.command/CommandException|null[0]
+    final val option // io.github.yuroyami.kiteffmpeg.command/CommandException.option|{}option[0]
+        final fun <get-option>(): kotlin/String? // io.github.yuroyami.kiteffmpeg.command/CommandException.option.<get-option>|<get-option>(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/CommandProgress { // io.github.yuroyami.kiteffmpeg.command/CommandProgress|null[0]
+    final val fraction // io.github.yuroyami.kiteffmpeg.command/CommandProgress.fraction|{}fraction[0]
+        final fun <get-fraction>(): kotlin/Double? // io.github.yuroyami.kiteffmpeg.command/CommandProgress.fraction.<get-fraction>|<get-fraction>(){}[0]
+    final val outputMicros // io.github.yuroyami.kiteffmpeg.command/CommandProgress.outputMicros|{}outputMicros[0]
+        final fun <get-outputMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.command/CommandProgress.outputMicros.<get-outputMicros>|<get-outputMicros>(){}[0]
+
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/CommandProgress.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/ComposeInput { // io.github.yuroyami.kiteffmpeg.command/ComposeInput|null[0]
+    constructor <init>(kotlin/String, io.github.yuroyami.kiteffmpeg.dsl/DemuxOptions = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., io.github.yuroyami.kiteffmpeg/VideoDecoding = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.command/ComposeInput.<init>|<init>(kotlin.String;io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions;kotlin.Long;kotlin.Long;kotlin.Long;io.github.yuroyami.kiteffmpeg.VideoDecoding;kotlin.Boolean){}[0]
+
+    final val address // io.github.yuroyami.kiteffmpeg.command/ComposeInput.address|{}address[0]
+        final fun <get-address>(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/ComposeInput.address.<get-address>|<get-address>(){}[0]
+    final val atMicros // io.github.yuroyami.kiteffmpeg.command/ComposeInput.atMicros|{}atMicros[0]
+        final fun <get-atMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.command/ComposeInput.atMicros.<get-atMicros>|<get-atMicros>(){}[0]
+    final val endMicros // io.github.yuroyami.kiteffmpeg.command/ComposeInput.endMicros|{}endMicros[0]
+        final fun <get-endMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.command/ComposeInput.endMicros.<get-endMicros>|<get-endMicros>(){}[0]
+    final val isTurned // io.github.yuroyami.kiteffmpeg.command/ComposeInput.isTurned|{}isTurned[0]
+        final fun <get-isTurned>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.command/ComposeInput.isTurned.<get-isTurned>|<get-isTurned>(){}[0]
+    final val options // io.github.yuroyami.kiteffmpeg.command/ComposeInput.options|{}options[0]
+        final fun <get-options>(): io.github.yuroyami.kiteffmpeg.dsl/DemuxOptions // io.github.yuroyami.kiteffmpeg.command/ComposeInput.options.<get-options>|<get-options>(){}[0]
+    final val startMicros // io.github.yuroyami.kiteffmpeg.command/ComposeInput.startMicros|{}startMicros[0]
+        final fun <get-startMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.command/ComposeInput.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
+    final val videoDecoding // io.github.yuroyami.kiteffmpeg.command/ComposeInput.videoDecoding|{}videoDecoding[0]
+        final fun <get-videoDecoding>(): io.github.yuroyami.kiteffmpeg/VideoDecoding // io.github.yuroyami.kiteffmpeg.command/ComposeInput.videoDecoding.<get-videoDecoding>|<get-videoDecoding>(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/CopiedTrack : io.github.yuroyami.kiteffmpeg.command/ComposedTrack { // io.github.yuroyami.kiteffmpeg.command/CopiedTrack|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg.command/StreamPick) // io.github.yuroyami.kiteffmpeg.command/CopiedTrack.<init>|<init>(io.github.yuroyami.kiteffmpeg.command.StreamPick){}[0]
+
+    final val from // io.github.yuroyami.kiteffmpeg.command/CopiedTrack.from|{}from[0]
+        final fun <get-from>(): io.github.yuroyami.kiteffmpeg.command/StreamPick // io.github.yuroyami.kiteffmpeg.command/CopiedTrack.from.<get-from>|<get-from>(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/FFmpegCommand { // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand|null[0]
+    final fun toKotlin(kotlin/String = ...): kotlin/String // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand.toKotlin|toKotlin(kotlin.String){}[0]
+    final suspend fun run(kotlin/Function1<io.github.yuroyami.kiteffmpeg.command/CommandProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand.run|run(kotlin.Function1<io.github.yuroyami.kiteffmpeg.command.CommandProgress,kotlin.Unit>?){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand.Companion|null[0]
+        final fun parse(kotlin.collections/List<kotlin/String>): io.github.yuroyami.kiteffmpeg.command/FFmpegCommand // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand.Companion.parse|parse(kotlin.collections.List<kotlin.String>){}[0]
+        final fun parse(kotlin/String): io.github.yuroyami.kiteffmpeg.command/FFmpegCommand // io.github.yuroyami.kiteffmpeg.command/FFmpegCommand.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/StreamPick { // io.github.yuroyami.kiteffmpeg.command/StreamPick|null[0]
+    constructor <init>(kotlin/Int, io.github.yuroyami.kiteffmpeg/MediaType? = ..., kotlin/Int? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.command/StreamPick.<init>|<init>(kotlin.Int;io.github.yuroyami.kiteffmpeg.MediaType?;kotlin.Int?;kotlin.Boolean){}[0]
+
+    final val input // io.github.yuroyami.kiteffmpeg.command/StreamPick.input|{}input[0]
+        final fun <get-input>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.command/StreamPick.input.<get-input>|<get-input>(){}[0]
+    final val isOptional // io.github.yuroyami.kiteffmpeg.command/StreamPick.isOptional|{}isOptional[0]
+        final fun <get-isOptional>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.command/StreamPick.isOptional.<get-isOptional>|<get-isOptional>(){}[0]
+    final val number // io.github.yuroyami.kiteffmpeg.command/StreamPick.number|{}number[0]
+        final fun <get-number>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.command/StreamPick.number.<get-number>|<get-number>(){}[0]
+    final val type // io.github.yuroyami.kiteffmpeg.command/StreamPick.type|{}type[0]
+        final fun <get-type>(): io.github.yuroyami.kiteffmpeg/MediaType? // io.github.yuroyami.kiteffmpeg.command/StreamPick.type.<get-type>|<get-type>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.command/StreamPick.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.command/StreamPick.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/StreamPick.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg.command/StreamPick.Companion|null[0]
+        final const val BEST // io.github.yuroyami.kiteffmpeg.command/StreamPick.Companion.BEST|{}BEST[0]
+            final fun <get-BEST>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.command/StreamPick.Companion.BEST.<get-BEST>|<get-BEST>(){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteffmpeg.command/VideoTrack : io.github.yuroyami.kiteffmpeg.command/ComposedTrack { // io.github.yuroyami.kiteffmpeg.command/VideoTrack|null[0]
+    constructor <init>(kotlin/String, io.github.yuroyami.kiteffmpeg/VideoEncoderSpec) // io.github.yuroyami.kiteffmpeg.command/VideoTrack.<init>|<init>(kotlin.String;io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+
+    final val graph // io.github.yuroyami.kiteffmpeg.command/VideoTrack.graph|{}graph[0]
+        final fun <get-graph>(): kotlin/String // io.github.yuroyami.kiteffmpeg.command/VideoTrack.graph.<get-graph>|<get-graph>(){}[0]
+    final val spec // io.github.yuroyami.kiteffmpeg.command/VideoTrack.spec|{}spec[0]
+        final fun <get-spec>(): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.command/VideoTrack.spec.<get-spec>|<get-spec>(){}[0]
+}
+
+sealed class io.github.yuroyami.kiteffmpeg.command/ComposedTrack // io.github.yuroyami.kiteffmpeg.command/ComposedTrack|null[0]
+
+final object io.github.yuroyami.kiteffmpeg.command/MediaComposer { // io.github.yuroyami.kiteffmpeg.command/MediaComposer|null[0]
+    final suspend fun compose(kotlin.collections/List<io.github.yuroyami.kiteffmpeg.command/ComposeInput>, kotlin.collections/List<io.github.yuroyami.kiteffmpeg.command/ComposedTrack>, kotlin/String, kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Int = ..., kotlin/Function1<io.github.yuroyami.kiteffmpeg.command/CommandProgress, kotlin/Unit>? = ...) // io.github.yuroyami.kiteffmpeg.command/MediaComposer.compose|compose(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.command.ComposeInput>;kotlin.collections.List<io.github.yuroyami.kiteffmpeg.command.ComposedTrack>;kotlin.String;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;kotlin.Boolean;kotlin.Int;kotlin.Function1<io.github.yuroyami.kiteffmpeg.command.CommandProgress,kotlin.Unit>?){}[0]
+}

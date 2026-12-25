@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.command
 
 import io.github.yuroyami.kiteffmpeg.FFmpeg
+import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteffmpeg.probe
@@ -211,5 +212,47 @@ class CommonCommandsTest {
             assertEquals(listOf("mpeg4"), MediaSource.probe(first).streams.map { it.codec.name })
             assertEquals(listOf("pcm_s16le"), MediaSource.probe(second).streams.map { it.codec.name })
         }
+    }
+
+    /** The film has to survive a command that writes to its own input. */
+    @Test
+    fun anOutputThatIsAnInputIsRefused() {
+        val film = File(path("mp4")).also { File(CommandFiles.words("{film}", "").single()).copyTo(it) }
+        val before = film.readBytes()
+        val logo = CommandFiles.words("{logo}", "").single()
+        val link = File(path("mp4")).also { java.nio.file.Files.createSymbolicLink(it.toPath(), film.toPath()) }
+        val second = File(path("mp4")).also { java.nio.file.Files.createLink(it.toPath(), film.toPath()) }
+        for (output in listOf(film.path, "file:${film.path}", File(film.parentFile, "./${film.name}").path, link.path, second.path)) {
+            val words = listOf("-i", film.path, "-i", logo, "-filter_complex", "overlay", "-c:v", "mpeg4", "-c:a", "aac", output)
+            assertFailsWith<FFmpegException>(output) { runBlocking { FFmpegCommand.parse(words).run() } }
+            assertTrue(before.contentEquals(film.readBytes()), output)
+        }
+    }
+
+    /** These graphs give pictures for ever, and the output ends them. */
+    @Test
+    fun aGraphWithoutAnEndStopsWithTheOutput() {
+        check("-i {film} -filter_complex color=black:s=640x360:r=25[bg];[bg][0:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a aac -shortest {out}.mp4", 0.15)
+        check("-i {logo} -i {voice} -filter_complex [0:v]loop=loop=-1:size=1:start=0[v] -map [v] -map 1:a -c:v mpeg4 -c:a aac -t 1 {out}.mp4", 0.15)
+    }
+
+    @Test
+    fun aQualityChangesTheSize() {
+        for ((codec, ending) in listOf("mpeg4" to "mp4", "mjpeg" to "mkv")) {
+            val sizes = listOf(2, 20).map { quality ->
+                val output = path(ending)
+                runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {film} -an -c:v $codec -q:v $quality {out}", output)).run() }
+                File(output).length()
+            }
+            assertTrue(sizes[0] > sizes[1] * 3 / 2, "$codec: $sizes")
+        }
+    }
+
+    @Test
+    fun subtitlesOfASecondInputAreCopiedOrRefused() {
+        val refusal = assertFailsWith<CommandException> { FFmpegCommand.parse(CommandFiles.words("-i {film} -i {text} -c copy -c:s mov_text {out}", "x.mp4")) }
+        assertTrue("-map" in refusal.message.orEmpty(), refusal.message)
+        check("-i {film} -i {text} -map 0 -map 1 -c copy -c:s mov_text {out}.mp4")
+        check("-i {film} -i {text} -c copy {out}.mkv")
     }
 }

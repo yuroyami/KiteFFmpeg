@@ -50,9 +50,12 @@ fun checkJvmAbi(
 @TaskAction(ExecutionAvoidance.Disabled)
 fun checkKlibAbi(
     moduleName: String,
+    platforms: List<String>,
     @Input builtDump: Path,
     @Input(inferTaskDependency = false) committedDump: Path,
-) = compareDumps(moduleName, builtDump, committedDump, "updateKlibAbi")
+) {
+    if (platforms.isNotEmpty()) compareDumps(moduleName, builtDump, committedDump, "updateKlibAbi")
+}
 
 private fun compareDumps(moduleName: String, builtDump: Path, committedDump: Path, updateCommand: String) {
     check(committedDump.exists()) {

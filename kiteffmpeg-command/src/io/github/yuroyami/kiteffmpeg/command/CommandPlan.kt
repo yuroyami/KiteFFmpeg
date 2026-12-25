@@ -262,6 +262,13 @@ internal class CommandPlan(private val line: CommandLine) {
             for (kind in listOf(MediaType.Video, MediaType.Audio)) if (tracks.none { kindOf(it) == kind } && hasKind(output, kind)) {
                 add(output, StreamPick(StreamPick.BEST, kind, isOptional = true), kind, count(kind), tracks)
             }
+            if (hasKind(output, MediaType.Subtitle)) {
+                val named = output.setting("codec", MediaType.Subtitle, 0)
+                when {
+                    named?.value == "copy" -> tracks += CopiedTrack(StreamPick(StreamPick.BEST, MediaType.Subtitle, isOptional = true))
+                    named?.type == MediaType.Subtitle -> refuse(named.option, "with several inputs, say what the output takes, as in -map 0:v -map 0:a -map 1:s")
+                }
+            }
         }
         if (tracks.isEmpty()) refuse(null, "The output ${output.path} has no streams")
         return CommandJob.Compose(output, line.inputs, tracks)

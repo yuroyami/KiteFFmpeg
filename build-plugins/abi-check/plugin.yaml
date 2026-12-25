@@ -25,6 +25,7 @@ tasks:
   checkKlib:
     action: !io.github.yuroyami.buildplugins.abi.checkKlibAbi
       moduleName: ${module.name}
+      platforms: ${pluginSettings.klibPlatforms}
       builtDump: ${tasks.dumpKlib.action.dumpFile}
       committedDump: ${module.rootDir}/${pluginSettings.klibDumpDir}/${module.name}.klib.api
 
