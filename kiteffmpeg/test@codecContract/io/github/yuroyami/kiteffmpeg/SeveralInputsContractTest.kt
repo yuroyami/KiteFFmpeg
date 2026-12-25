@@ -128,7 +128,9 @@ internal class SeveralInputsContractTest {
             assertContentEquals(clips.flatMap { TranscodeFixtures.decodedS16Samples(it).toList() }, TranscodeFixtures.decodedS16Samples(output).toList())
             MediaSource.open(output).use { source ->
                 val headers = checkNotNull(source.streams.single().codecExtradata)
-                assertTrue(headers.drop(14).all { it == 0.toByte() }, "the headers state no length and no digest")
+                // Only a FLAC file goes by the length in there, so only that one gets the length of all clips (#596).
+                assertEquals(if (extension == "flac") 14_000 else 0, headers.slice(14 until 18).fold(0) { sum, byte -> sum shl 8 or (byte.toInt() and 0xFF) }, extension)
+                assertTrue(headers.drop(18).all { it == 0.toByte() }, "the headers state no digest")
             }
         }
     }

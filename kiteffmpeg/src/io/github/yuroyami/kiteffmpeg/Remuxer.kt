@@ -90,7 +90,8 @@ public expect object Remuxer {
      * @param startMicros trim start, relative to the start of the content (see
      *                    [MediaSource.startTimeMicros])
      * @param endMicros trim end, on the same content-relative scale. A packet that decodes at it or
-     *                  later is left out
+     *                  later is left out, and so are the last pictures when one that shows before them
+     *                  is missing, so the picture can end a few frames before the sound
      * @param metadata container tags that add to the ones of the input or replace them (`title`,
      *                 `artist`, …). An empty value removes a tag. The tags of the input travel, except
      *                 the ones that describe the old file, such as `creation_time`.

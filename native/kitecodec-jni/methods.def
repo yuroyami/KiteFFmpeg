@@ -152,6 +152,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamSetCover", "(J
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamSetAttachment", "(JLjava/lang/String;Ljava/lang/String;[B)I", kj_stream_set_attachment)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeStreamCover", "(J)[B", kj_stream_cover)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSetData", "(J[B)I", kj_packet_set_data)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativePacketSetHeaders", "(J[B)I", kj_packet_set_headers)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtNewStream",      "(JJ)J",                  kj_fmt_new_stream)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtAvoidNegativeTs","(J)V",                  kj_fmt_avoid_negative_ts)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFmtMuxerName",      "(J)Ljava/lang/String;",  kj_fmt_muxer_name)

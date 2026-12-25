@@ -39,7 +39,7 @@ internal suspend fun joinClips(
             try {
                 clip.readStart()
                 val placed = if (number == 0) 0L else sink.placeClip(source, streams, copies, clip) + sink.originMicros - sources[0].startTimeMicros
-                val outputs = streams.indices.associate { at -> streams[at].index to copies[at]::writeCopyPacket }
+                val outputs = streams.indices.associate { at -> streams[at].index to { packet: PacketHandle -> namingClip(number, streams[at]) { copies[at].writeCopyPacket(packet) } } }
                 lateinit var copy: InputCopy
                 copy = InputCopy(
                     source, streams, cut.startMicros, cut.endMicros, outputs, landed = true, report, placed,
@@ -54,6 +54,14 @@ internal suspend fun joinClips(
     }
     sink.finishCopies()
     publish?.invoke(report.at(1.0))
+}
+
+/** Runs [write] for a packet of [stream], and says in a refusal by FFmpeg whose packet it was (#595). */
+private inline fun <T> namingClip(number: Int, stream: StreamInfo, write: () -> T): T = try {
+    write()
+} catch (refusal: FFmpegException) {
+    if (refusal.error is FFmpegError.ReadCancelled || refusal.error is FFmpegError.Interrupted) throw refusal
+    throw FFmpegException(refusal.error.withMessage("Input $number, stream ${stream.index} (${stream.type.name.lowercase()}, ${stream.codec.name}): ${refusal.error.message}"), refusal)
 }
 
 /** How much of all clips is done when [fraction] of clip [number] is, or null when a length is not known. */

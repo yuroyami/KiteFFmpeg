@@ -46,6 +46,7 @@ ffkmp_packet_rescale_ts sets a value that the caller gives
 ffkmp_packet_set_data only the muxer side uses it
 ffkmp_packet_set_dts sets a value that the caller gives
 ffkmp_packet_set_duration sets a value that the caller gives
+ffkmp_packet_set_headers only the muxer side uses it
 ffkmp_packet_set_keyframe sets a value that the caller gives
 ffkmp_packet_set_pts sets a value that the caller gives
 ffkmp_packet_set_stream_index sets a value that the caller gives

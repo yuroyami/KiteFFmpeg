@@ -45,8 +45,11 @@ internal class InputCopy(
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
     private val cut = CutEnd(CutEnd.waitingFor(selected), endMicros)
+    private val picture = selected.leadingPicture?.index
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
-    private val fromFirstByte = CopyFromFirstByte(selected.leadingPicture?.index, startMicros, ::write)
+    private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
+
+    private val evenEnd = selected.leadingPicture?.takeIf { endMicros != Long.MAX_VALUE }?.let { EvenEnd(it, endMicros, ::put) }
 
     private val untilReached = reach?.takeIf { landed }?.let { HeldUntilReached(it, ::write) }
 
@@ -65,9 +68,15 @@ internal class InputCopy(
         // picture shows reorders around B-frames and would stop the demux a GOP early.
         val micros = time.decodes
         if (micros != CopyTime.UNKNOWN && micros >= endMicros) {
+            // Before the stop, which can come from this very packet.
+            if (stream.index == picture) evenEnd?.finish()
             if (cut.passed(stream.index, micros)) throw StopDemux()
             return
         }
+        if (stream.index == picture && evenEnd != null) evenEnd.accept(packet, time) else put(packet, stream, time)
+    }
+
+    private fun put(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         if (trimsStart && startMicros > 0 && isBeforeStart(packet, stream, time.shows)) return
         // Read before the write, which moves the packet to the clock of the output.
         val lasts = rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds)
@@ -91,15 +100,19 @@ internal class InputCopy(
     }
 
     /** Writes what still waits, at the end of the input. Fails when the input ended before its cut. */
-    fun finish(): Unit = try {
-        reach?.requireReached()
-        untilReached?.open()
-        fromFirstByte.flush()
-    } catch (_: StopDemux) {
-        // The input ended past the end of its cut.
+    fun finish() {
+        try {
+            reach?.requireReached()
+            untilReached?.open()
+            fromFirstByte.flush()
+        } catch (_: StopDemux) {
+            // The input ended past the end of its cut.
+        }
+        evenEnd?.finish()
     }
 
     override fun close() {
+        evenEnd?.close()
         untilReached?.close()
         fromFirstByte.close()
     }

@@ -27,6 +27,14 @@ KC_API int ffkmp_packet_set_data(AVPacket *p, const uint8_t *bytes, int size) {
     p->flags |= AV_PKT_FLAG_KEY;
     return 0;
 }
+KC_API int ffkmp_packet_set_headers(AVPacket *p, const uint8_t *headers, int size) {
+    if (!p || !headers || size <= 0) return AVERROR(EINVAL);
+    av_packet_unref(p);
+    uint8_t *data = av_packet_new_side_data(p, AV_PKT_DATA_NEW_EXTRADATA, (size_t)size);
+    if (!data) return AVERROR(ENOMEM);
+    memcpy(data, headers, (size_t)size);
+    return 0;
+}
 KC_API void      ffkmp_packet_set_keyframe(AVPacket *p, int key) {
     if (p) p->flags = key ? p->flags | AV_PKT_FLAG_KEY : p->flags & ~AV_PKT_FLAG_KEY;
 }

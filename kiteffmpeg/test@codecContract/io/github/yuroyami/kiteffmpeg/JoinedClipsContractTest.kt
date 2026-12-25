@@ -1,0 +1,137 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** Joins of clips from other programs, with reordered pictures, at any end, and into a FLAC file. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class JoinedClipsContractTest {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also { paths += it }
+
+    @AfterTest
+    fun cleanup() {
+        paths.forEach(::deleteContractPath)
+        paths.clear()
+    }
+
+    private fun generated(extension: String, vararg arguments: String): String =
+        path(extension).also { MediaOracle.generate(listOf(*arguments), it) }
+
+    private fun film(extension: String, seconds: Int, codec: String = "libx264", sound: Boolean = true): String = generated(
+        extension, "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=$seconds",
+        *(if (sound) arrayOf("-f", "lavfi", "-i", "sine=440:r=48000:d=$seconds", "-c:a", "aac") else emptyArray()),
+        "-c:v", codec, "-g", "25", "-bf", "3", "-pix_fmt", "yuv420p",
+    )
+
+    private fun join(clips: List<RemuxInput>, output: String): Unit = runBlocking { Remuxer.join(clips, MediaOutput.path(output)); Unit }
+
+    private class Piece(val shows: Long, val lasts: Long, val decodes: Long)
+
+    private fun pieces(file: String, type: MediaType): List<Piece> = MediaSource.open(file).use { source ->
+        val stream = source.streams.first { it.type == type }
+        fun micros(time: Long) = rescaleQ(time, stream.timeBase, Rational.Microseconds)
+        source.openPacketReader(listOf(stream)).use { reader ->
+            generateSequence { reader.read() }.map { it.use { p -> Piece(micros(p.pts), micros(p.duration), micros(p.dts)) } }.toList()
+        }
+    }
+
+    /** Matroska states no time of decoding for the first packets of a clip (#595). */
+    @Test
+    fun matroskaClipsWithReorderedPicturesAreJoined() {
+        for (codec in listOf("libx264", "libx265")) for (sound in listOf(true, false)) {
+            val clip = film("mkv", 2, codec, sound)
+            for (extension in listOf("mp4", "mkv", "ts")) {
+                val name = "$codec into $extension, sound $sound"
+                val output = path(extension)
+                join(listOf(RemuxInput(clip), RemuxInput(clip), RemuxInput(clip)), output)
+                val pictures = pieces(output, MediaType.Video)
+                assertEquals(150, pictures.size, name)
+                val shows = pictures.map { it.shows }.sorted()
+                shows.zipWithNext().forEachIndexed { at, (a, b) -> assertTrue(abs(b - a - 40_000) <= 25_000, "$name: ${b - a} us behind picture $at") }
+                assertEquals(150, TranscodeFixtures.decodedFrameTimes(output).size, name)
+            }
+        }
+    }
+
+    /** The last packet of a cut in order of decoding can show long after the end, with pictures missing before it (#597). */
+    @Test
+    fun cutClipsAreJoinedWithoutAHole() {
+        for (codec in listOf("libx264", "libx265")) {
+            val clip = film("mp4", 4, codec)
+            for (end in listOf(1_200_000L, 1_800_000L, 2_040_000L, 2_300_000L, 2_500_000L)) {
+                val output = path("mp4")
+                join(listOf(RemuxInput(clip, endMicros = end), RemuxInput(clip, endMicros = end)), output)
+                val sound = pieces(output, MediaType.Audio).filter { it.shows >= 0 }
+                sound.zipWithNext().forEach { (a, b) -> assertTrue(b.shows - a.shows - a.lasts <= 21_400, "$codec to $end: a silence of ${b.shows - a.shows - a.lasts} us at ${b.shows}") }
+                assertEven(output, end, "$codec joined at $end")
+
+                val alone = path("mp4")
+                runBlocking { Remuxer.remux(clip, alone, endMicros = end) }
+                val shows = pieces(alone, MediaType.Video).map { it.shows }.sorted()
+                assertEquals(shows.indices.map { it * 40_000L }, shows, "$codec cut at $end")
+                assertTrue(shows.last() < end && end - shows.last() <= 200_000, "$codec cut at $end shows its last picture at ${shows.last()}")
+                assertEquals(shows.size, TranscodeFixtures.decodedFrameTimes(alone).size)
+            }
+        }
+    }
+
+    /** Each clip of [file] has its pictures 40 ms apart, and the next one starts where the sound of the first ends. */
+    private fun assertEven(file: String, end: Long, name: String) {
+        val shows = pieces(file, MediaType.Video).map { it.shows }.sorted()
+        val apart = shows.zipWithNext { a, b -> b - a }
+        assertTrue(apart.count { it > 41_000 } <= 1, "$name: more than the joint is uneven, $apart")
+        assertTrue(apart.max() <= 240_000, "$name: ${apart.max()} us without a new picture")
+        assertTrue(abs(shows[apart.indexOf(apart.max()) + 1] - end) <= 22_000 || apart.max() <= 41_000, "$name: the second clip starts at ${shows[apart.indexOf(apart.max()) + 1]}")
+    }
+
+    /** A cut at a keyframe holds every picture before it, and not the keyframe, which the next piece starts with (#597). */
+    @Test
+    fun piecesCutAtAKeyframeHoldEachPictureOnce() {
+        val clip = film("mp4", 3)
+        val pieces = listOf(0L to 1_000_000L, 1_000_000L to 2_000_000L, 2_000_000L to Long.MAX_VALUE)
+        val output = path("mp4")
+        join(pieces.map { (from, to) -> RemuxInput(clip, startMicros = from, endMicros = to) }, output)
+        assertEquals(75, pieces(output, MediaType.Video).size)
+        assertEquals(75, TranscodeFixtures.decodedFrameTimes(output).size)
+    }
+
+    /** Each frame of FLAC holds its own place in the file, and the head of the file its length (#596). */
+    @Test
+    fun joinedFlacPlaysToItsEnd() {
+        fun song(frequency: Int, seconds: Int) =
+            generated("flac", "-f", "lavfi", "-i", "sine=$frequency:r=44100:d=$seconds", "-c:a", "flac", "-sample_fmt", "s16")
+        val songs = listOf(song(300, 3), song(500, 2), song(700, 4))
+        for (cut in listOf(false, true)) {
+            val inputs = songs.map { if (cut) RemuxInput(it, endMicros = 1_500_000L) else RemuxInput(it) }
+            val output = path("flac")
+            join(inputs, output)
+            var next = 0L
+            for (piece in pieces(output, MediaType.Audio)) {
+                assertTrue(abs(piece.shows - next) <= 2, "a frame at ${piece.shows}, not $next, cut $cut")
+                next = piece.shows + piece.lasts
+            }
+            MediaSource.open(output).use { source ->
+                assertTrue(abs(checkNotNull(source.durationMicros) - next) <= 100, "it states ${source.durationMicros}, and holds $next us")
+                val headers = assertNotNull(source.streams.single().codecExtradata)
+                assertTrue(headers.drop(18).all { it == 0.toByte() }, "nothing knows the digest of a joined file")
+            }
+            val samples = TranscodeFixtures.decodedS16Samples(output)
+            if (!cut) {
+                assertContentEquals(songs.flatMap { TranscodeFixtures.decodedS16Samples(it).toList() }, samples.toList())
+                MediaSource.open(output).use { source ->
+                    runBlocking { source.seekMicros(6_000_000L) }
+                    source.openPacketReader(source.streams).use { reader -> checkNotNull(reader.read()).use { assertTrue(it.pts in 5 * 44_100L..6 * 44_100L, "a seek landed at ${it.pts}") } }
+                }
+            }
+        }
+    }
+}

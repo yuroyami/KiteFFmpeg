@@ -51,7 +51,7 @@ The older overloads with `inputOptions` or with byte sources still work, and are
 | `output` | Path to write. The container is inferred from the extension (`.mp4`, `.mkv`, `.mov`), unless `format` names it. |
 | `streamIndices` | Which input streams to carry over. `null` copies every stream that the output can hold. |
 | `startMicros` | Start of the copied range, in microseconds. Snapped back to the preceding keyframe. A start after the end of the content fails with `FFmpegError.InvalidArgument`. |
-| `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Defaults to no upper bound. |
+| `endMicros` | End of the copied range, in microseconds. What decodes at it or later is left out, so the piece that starts there does not repeat it. Where pictures are reordered, the last ones that would show behind a missing picture are left out too, so the picture can end a few frames before the sound. Defaults to no upper bound. |
 | `metadata` | Container-level tags to add or to replace, for example `mapOf("title" to "Episode 1")`. An empty value removes a tag. The other tags of the input travel. |
 | `onStreamLeftOut` | Optional callback invoked after the copy, once for each stream that the output cannot hold. |
 | `format` | The output container, such as `"mp4"`, for a file name whose extension does not say it, such as `movie.mp4.part`. |
@@ -282,7 +282,7 @@ The streams of the output come in the order of the inputs. The tags come from th
 
 ## Join clips
 
-`Remuxer.join` copies clips one behind the other. Every packet stays as it is, so the clips must fit into one stream each: the same codec, picture size, pixel format, rotation and color, the same sample rate and channels, and the same codec headers. `join` compares them before it opens the output, and fails with `FFmpegError.InputsDiffer` when one does not fit the first one.
+`Remuxer.join` copies clips one behind the other. The coded pictures and sound stay as they are, so the clips must fit into one stream each: the same codec, picture size, pixel format, rotation and color, the same sample rate and channels, and the same codec headers. `join` compares them before it opens the output, and fails with `FFmpegError.InputsDiffer` when one does not fit the first one.
 
 ```kotlin
 try {
@@ -293,11 +293,12 @@ try {
 }
 ```
 
-- A clip starts once the picture and the sound of the one before it have both ended. When the sound is longer, the last picture stays for the rest, which is a few milliseconds in most files.
+- A clip starts once the picture and the sound of the one before it have both ended. When the sound is longer, the last picture stays for the rest: a few milliseconds in most files, and up to a few frames where `endMicros` cuts a clip with B-frames.
 - The sound is counted in samples, so two sounds never overlap. The packets at the start of a compressed clip that hold only the priming of its encoder are left out, except in the first clip.
 - A copy cannot cut inside a sound packet. A clip whose sound starts or ends inside one adds the rest of that packet, which lasts 21 ms for AAC at 48 kHz.
 - `startMicros` and `endMicros` cut each clip, on its keyframes. `atMicros`, `subtitleCodec` and `subtitleCharacterSet` do not apply and are refused.
 - Without `streamIndices` it joins every picture, sound and subtitle track, and reports covers and data streams through `onStreamLeftOut`. Chapters are not joined.
+- In a `.flac` output the frames get new numbers, because a player goes by them, and the head of the file states the length of all clips. The sound itself stays as it is.
 - All clips are open at the same time.
 
 ## Save an https stream as a file

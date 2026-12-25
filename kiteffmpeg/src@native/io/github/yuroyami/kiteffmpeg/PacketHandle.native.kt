@@ -10,7 +10,9 @@ import ffmpeg.ffkmp_packet_is_discard
 import ffmpeg.ffkmp_packet_is_keyframe
 import ffmpeg.ffkmp_packet_pts
 import ffmpeg.ffkmp_packet_rescale_ts
+import ffmpeg.ffkmp_packet_data
 import ffmpeg.ffkmp_packet_set_data
+import ffmpeg.ffkmp_packet_set_headers
 import ffmpeg.ffkmp_packet_set_dts
 import ffmpeg.ffkmp_packet_set_duration
 import ffmpeg.ffkmp_packet_set_keyframe
@@ -45,6 +47,13 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
     actual fun setKeyframe(keyframe: Boolean): Unit = ffkmp_packet_set_keyframe(pointer, if (keyframe) 1 else 0)
     actual fun setData(bytes: ByteArray): Int = bytes.pinnedBytes { data, size -> ffkmp_packet_set_data(pointer, data, size) }
+    actual fun setHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_packet_set_headers(pointer, data, size) }
+    actual fun bytes(): ByteArray {
+        val size = ffkmp_packet_size(pointer)
+        val data = ffkmp_packet_data(pointer)
+        return if (size <= 0 || data == null) ByteArray(0) else data.toByteArray(size)
+    }
+
     actual fun rescale(from: Rational, to: Rational): Unit =
         ffkmp_packet_rescale_ts(pointer, from.num, from.den, to.num, to.den)
 

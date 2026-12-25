@@ -34,6 +34,12 @@ internal expect class PacketHandle {
     /** Gives the packet a payload of its own, a copy of [bytes]. FFmpeg's return code. */
     fun setData(bytes: ByteArray): Int
 
+    /** A copy of the payload. */
+    fun bytes(): ByteArray
+
+    /** Makes the packet one without a payload that tells the muxer new [headers] of its codec. FFmpeg's return code. */
+    fun setHeaders(headers: ByteArray): Int
+
     /** Converts the times and the duration from one time base to another. */
     fun rescale(from: Rational, to: Rational)
 

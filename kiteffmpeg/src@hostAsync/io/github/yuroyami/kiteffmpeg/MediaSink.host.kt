@@ -230,6 +230,7 @@ public actual class MediaSink internal constructor(
     internal fun finishCopies(): Unit = withMuxLockOpen {
         copies.forEach(CopyStream::finish)
         if (origin.isHolding) settleOrigin() else ensureHeaderWritten()
+        copies.forEach { it.describeFlac() }
     }
 
     /** Refuses once a close began, so an encode never starts on a sink that is going away. */
@@ -416,6 +417,8 @@ public actual class MediaSink internal constructor(
             countsSamples = countsSamples,
             pictureMicros = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L,
             before = before,
+            videoDelay = from.videoDelay,
+            flac = if (!joined || stream.codec != CodecId.Flac || muxer.name != "flac") null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
         ).also { copies += it }
     }
 

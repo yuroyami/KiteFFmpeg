@@ -31,6 +31,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Thumbnails and cuts work in a file of JPEG pictures without times (#594).
 - A seek by time in a file without times is refused at once, and the reader goes on where it stood (#581). It once read
   the whole file and stayed at its end.
+- `Remuxer.join` joins Matroska clips with reordered pictures (#595). When FFmpeg refuses a packet of a join, the error
+  names the clip and the stream.
+- A join of FLAC files into a `.flac` file plays to its end and states its length (#596). It once played only the first
+  song.
+- A copied cut of a video with B-frames ends without missing pictures, so clips that end at `endMicros` join without a
+  silence (#597). The pictures behind the first missing one are left out.
 - `PacketReader.seek` with `notEarlierThan` finds a keyframe that decodes before the limit and shows after it (#580).
 
 ## [0.9.0] - 2026-12-24

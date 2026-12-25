@@ -545,6 +545,16 @@ JNIEXPORT jint JNICALL kj_packet_set_data(JNIEnv *env, jclass cls, jlong token, 
     return rc;
 }
 
+JNIEXPORT jint JNICALL kj_packet_set_headers(JNIEnv *env, jclass cls, jlong token, jbyteArray headers)
+{
+    kc_packet *packet = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    uint8_t *data; int size = 0; int rc; (void)cls;
+    if (packet == NULL || (data = kj_bytes_dup(env, headers, &size)) == NULL) return -22;
+    rc = ffkmp_packet_set_headers(packet, data, size);
+    free(data);
+    return rc;
+}
+
 /* The image file of a cover picture, or NULL when the stream is none. */
 JNIEXPORT jbyteArray JNICALL kj_stream_cover(JNIEnv *env, jclass cls, jlong token)
 {

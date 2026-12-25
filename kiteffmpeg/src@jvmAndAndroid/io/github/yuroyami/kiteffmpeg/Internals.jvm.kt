@@ -165,6 +165,7 @@ internal object Internals {
     private external fun nativeStreamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray): Int
     private external fun nativeStreamCover(token: Long): ByteArray?
     private external fun nativePacketSetData(token: Long, bytes: ByteArray): Int
+    private external fun nativePacketSetHeaders(token: Long, headers: ByteArray): Int
     private external fun nativeFmtSetMetadata(token: Long, key: String, value: String?): Int
     private external fun nativeBorrowedRelease(token: Long, kind: Int)
     private external fun nativeStreamIndex(token: Long): Int
@@ -632,6 +633,7 @@ internal object Internals {
         checked { nativeStreamSetAttachment(token, name.forCArgument(), mimeType.forCArgument(), bytes) }
     internal fun streamCover(token: Long): ByteArray? = checked { nativeStreamCover(token) }
     internal fun packetSetData(token: Long, bytes: ByteArray) = checked { nativePacketSetData(token, bytes) }
+    internal fun packetSetHeaders(token: Long, headers: ByteArray) = checked { nativePacketSetHeaders(token, headers) }
     internal fun fmtSetMetadata(token: Long, key: String, value: String?) = checked { nativeFmtSetMetadata(token, key, value) }
     internal fun borrowedRelease(token: Long, kind: Int) = checked { nativeBorrowedRelease(token, kind) }
     internal fun streamIndex(token: Long) = checked { nativeStreamIndex(token) }

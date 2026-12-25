@@ -29,7 +29,11 @@ public actual class CopyStream internal constructor(
     /** How long a picture shows whose packet does not say it, in microseconds, or 0. */
     private val pictureMicros: Long = 0L,
     /** The clip before this one in the same stream of the output, whose times these follow (#529). */
-    before: CopyStream? = null,
+    private val before: CopyStream? = null,
+    /** How many pictures at most show after one that decodes later. */
+    private val videoDelay: Int = 0,
+    /** For FLAC that a join writes into a FLAC file, what numbers its frames (#596). */
+    private val flac: FlacFrames? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -37,7 +41,14 @@ public actual class CopyStream internal constructor(
     /** True once an audio stream's first timed packet has said where it starts to show. */
     private var audioStarted = false
 
-    private val growing: GrowingDts = before?.growing ?: GrowingDts(dtsStep)
+    private val growing: GrowingDts = before?.growing?.also(GrowingDts::startClip) ?: GrowingDts(dtsStep)
+
+    /** What numbers the frames of the clip after this one. */
+    internal val flacFrames: FlacFrames? get() = flac
+
+    /** When the first picture of a clip that follows another one shows, and how many of its pictures did not say when they decode. */
+    private var firstShown = FrameInfo.NOPTS
+    private var unstatedDts = 0
 
     /** Copied audio from a clock that cannot state every sample is placed by counting them (#154). */
     private val timeline = if (countsSamples) {
@@ -183,6 +194,7 @@ public actual class CopyStream internal constructor(
      * encoded streams survives, rescales it and writes it.
      */
     private fun writeRebased(packet: PacketHandle) {
+        if (flac != null) numberFrame(flac, packet)
         val pts = packet.pts
         val dts = packet.dts
         if (baseTs == FrameInfo.NOPTS) {
@@ -219,6 +231,7 @@ public actual class CopyStream internal constructor(
             packet.duration = if (length > 0L) rescaleQ(length, samples, outputTimeBase)
                 else rescaleQ(packet.duration, sourceTimeBase, outputTimeBase)
         }
+        if (before != null && type == MediaType.Video && !isCover) stateDts(packet, outputTimeBase)
         growing.place(packet.pts, packet.dts) { shown, decoded ->
             packet.pts = shown
             packet.dts = decoded
@@ -227,6 +240,39 @@ public actual class CopyStream internal constructor(
             val lasts = if (packet.duration > 0L) rescaleQ(packet.duration, outputTimeBase, Rational.Microseconds) else pictureMicros
             shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Microseconds) + lasts)
         }
+        sink.writePacket(packet)
+    }
+
+    /**
+     * Gives a picture that does not say when it decodes a time for that, as Matroska leaves the first ones of a clip.
+     * FFmpeg would take the earliest time of showing, which lies before the last picture of the clip before (#595).
+     */
+    private fun stateDts(packet: PacketHandle, timeBase: Rational) {
+        if (packet.dts != FrameInfo.NOPTS || packet.pts == FrameInfo.NOPTS) return
+        if (firstShown == FrameInfo.NOPTS) firstShown = packet.pts
+        val behind = rescaleQ((unstatedDts++ - videoDelay) * pictureMicros, Rational.Microseconds, timeBase)
+        packet.dts = minOf(packet.pts, firstShown + behind)
+    }
+
+    /** Gives the FLAC frame in [packet] its place in the output. */
+    private fun numberFrame(frames: FlacFrames, packet: PacketHandle) {
+        val numbered = frames.next(packet.bytes()) ?: return
+        val shown = packet.pts
+        val decoded = packet.dts
+        val lasts = packet.duration
+        check0(packet.setData(numbered), "a numbered FLAC frame")
+        packet.pts = shown
+        packet.dts = decoded
+        packet.duration = lasts
+    }
+
+    /** Hands the muxer the headers of all the FLAC frames, behind the last one. Under the mux lock. */
+    internal fun describeFlac(): Unit = withPacket { packet ->
+        val whole = flac?.headers() ?: return@withPacket
+        check0(packet.setHeaders(whole), "the headers of the FLAC file")
+        packet.setStreamIndex(streamIndex)
+        packet.pts = rescaleQ(soundEnd, Rational(1, sampleRate), stream.timeBase)
+        packet.dts = packet.pts
         sink.writePacket(packet)
     }
 }

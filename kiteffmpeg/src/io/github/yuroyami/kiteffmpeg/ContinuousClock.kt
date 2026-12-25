@@ -84,6 +84,15 @@ internal class ContinuousClock {
 internal class GrowingDts(private val step: Int) {
     private var last = FrameInfo.NOPTS
 
+    /** The latest time of showing since the last packet that stated when it decodes. FFmpeg gives those packets a time up to it. */
+    private var unstated = FrameInfo.NOPTS
+
+    /** Says that the packets of another clip follow, whose times have to come behind every one so far. */
+    fun startClip() {
+        last = maxOf(last, unstated)
+        unstated = FrameInfo.NOPTS
+    }
+
     /** How many packets had a time that the muxer would have refused. */
     var moved = 0L
         private set
@@ -104,7 +113,12 @@ internal class GrowingDts(private val step: Int) {
             decoded = next
         }
         if (shown != pts || decoded != dts) moved++
-        if (decoded != FrameInfo.NOPTS) last = decoded
+        if (decoded != FrameInfo.NOPTS) {
+            last = decoded
+            unstated = FrameInfo.NOPTS
+        } else {
+            unstated = maxOf(unstated, shown)
+        }
         write(shown, decoded)
     }
 }
