@@ -23,13 +23,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The service of docs/background.md, which quotes this file. The check does not start it: it is here so that it compiles. */
 class ExportService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val waiting = ArrayDeque<Pair<String, File>>()
+    private var queue: Job? = null
     private var export: Job? = null
     private var lastStart = 0
 
@@ -54,32 +54,28 @@ class ExportService : Service() {
                 .createNotificationChannel(NotificationChannel(CHANNEL, "Exports", NotificationManager.IMPORTANCE_LOW))
             goToForeground()
         }
-        if (export == null) export = scope.launch { exportAll() }
+        if (queue == null) queue = scope.launch { exportAll() }
         // After a kill, a new start of the service would know nothing of the work.
         return START_NOT_STICKY
     }
 
-    /** Exports one file after the other, also those that are asked for in the meantime. */
+    /** Exports one file after the other, also those that are asked for in the meantime. A cancel ends the export, and never this queue. */
     private suspend fun exportAll() {
-        try {
-            while (true) {
-                val (input, output) = waiting.removeFirstOrNull() ?: break
-                awake.acquire(LONGEST_MILLIS)
+        while (true) {
+            val (input, output) = waiting.removeFirstOrNull() ?: break
+            awake.acquire(LONGEST_MILLIS)
+            val one = scope.launch {
                 val message = export(input, output)
                 notify(output.path, DONE, notification("${output.name}: $message", isRunning = false))
             }
-        } finally {
-            if (awake.isHeld) awake.release()
-            if (waiting.isNotEmpty() && scope.isActive) {
-                // Asked for while a cancel was under way.
-                export = scope.launch { exportAll() }
-            } else {
-                export = null
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                // The number says which start was the last, so the service lives on when the system has another one on the way.
-                stopSelf(lastStart)
-            }
+            export = one
+            one.join()
         }
+        queue = null
+        if (awake.isHeld) awake.release()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // The number says which start was the last, so the service lives on when the system has another one on the way.
+        stopSelf(lastStart)
     }
 
     private fun goToForeground() {
@@ -130,6 +126,7 @@ class ExportService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        if (awake.isHeld) awake.release()
         super.onDestroy()
     }
 
