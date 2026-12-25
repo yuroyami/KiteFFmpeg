@@ -103,6 +103,35 @@ static void case_the_capture_time_of_a_sender(void)
     ffkmp_packet_free(p);
 }
 
+static void case_the_blocks_of_one_kind_that_a_frame_carries(void)
+{
+    AVFrame *f = av_frame_alloc();
+    uint8_t out[8];
+    kc_case("a frame gives each block of one kind by its place (#568)");
+    KC_NOT_NULL(f);
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 0, NULL, 0), KC_FRAME_NO_SIDE_DATA);
+    for (int i = 0; i < 2; i++) {
+        AVBufferRef *buf = av_buffer_alloc(3 + (size_t)i);
+        KC_NOT_NULL(buf);
+        memset(buf->data, 'a' + i, buf->size);
+        KC_NOT_NULL(av_frame_new_side_data_from_buf(f, AV_FRAME_DATA_SEI_UNREGISTERED, buf));
+        KC_NOT_NULL(av_frame_new_side_data(f, i ? AV_FRAME_DATA_ICC_PROFILE : AV_FRAME_DATA_A53_CC, 1));
+    }
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 0, NULL, 0), 3);
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 1, NULL, 0), 4);
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 2, NULL, 0), KC_FRAME_NO_SIDE_DATA);
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 1, out, (int)sizeof out), 4);
+    KC_CHECK(memcmp(out, "bbbb", 4) == 0);
+    memset(out, 0, sizeof out);
+    KC_EQ_INT(ffkmp_frame_side_data(f, KC_FRAME_SIDE_DATA_SEI_USER_DATA, 0, out, 2), 2);
+    KC_CHECK(memcmp(out, "aa\0", 3) == 0);
+    KC_EQ_INT(ffkmp_frame_side_data(NULL, 0, 0, NULL, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_side_data(f, -1, 0, NULL, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_side_data(f, 0, -1, NULL, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_frame_side_data(f, 0, 0, out, -1), AVERROR(EINVAL));
+    av_frame_free(&f);
+}
+
 int main(void)
 {
     kc_suite_begin("test_packet_side_data");
@@ -111,5 +140,6 @@ int main(void)
     case_a_type_without_a_name_is_read_by_its_number();
     case_no_side_data_and_bad_arguments();
     case_the_capture_time_of_a_sender();
+    case_the_blocks_of_one_kind_that_a_frame_carries();
     return kc_suite_end();
 }

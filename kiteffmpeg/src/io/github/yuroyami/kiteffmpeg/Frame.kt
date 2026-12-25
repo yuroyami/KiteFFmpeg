@@ -83,6 +83,23 @@ public expect class Frame : AutoCloseable {
     public fun closedCaptions(): ByteArray?
 
     /**
+     * The bytes of one kind of data that came with this frame, or null when it carries none (#568). When it carries
+     * several blocks of the kind, this is the first, and [allSideData] gives them all.
+     *
+     * The captions, the HDR10+ and the Dolby Vision data have calls of their own that read them for you.
+     * [FrameSideDataType] says what the bytes of a kind are.
+     *
+     * @return a new array with a copy of the bytes
+     * @throws FFmpegException if the data cannot be read, as for a negative number of a kind
+     */
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun sideData(type: FrameSideDataType): ByteArray?
+
+    /** Every block of one kind that came with this frame, in FFmpeg's order, or an empty list. See [sideData]. */
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public fun allSideData(type: FrameSideDataType): List<ByteArray>
+
+    /**
      * The Dolby Vision metadata of this video frame, from the RPU that FFmpeg's HEVC or AV1
      * decoder parsed and attached to it. A decoder attaches it on its own, with no option, to
      * every frame of a stream that carries an RPU, whether the decoder runs in software or hands

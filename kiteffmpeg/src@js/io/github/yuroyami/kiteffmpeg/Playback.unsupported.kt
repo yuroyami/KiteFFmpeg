@@ -77,6 +77,11 @@ public actual class PacketReader private constructor() : AutoCloseable {
     public actual fun reselect(streams: List<StreamInfo>): Unit =
         placeholderBackendUnavailable("Reselecting packet reader streams")
 
+    public actual val canSeekToByte: Boolean
+        get() = placeholderBackendUnavailable("Seeking a packet reader")
+
+    public actual fun seekToByte(position: Long): Unit = placeholderBackendUnavailable("Seeking a packet reader")
+
     internal actual fun rewindToFirstByte(): Int = placeholderBackendUnavailable("Rewinding a packet reader")
 
     actual override fun close(): Unit = Unit

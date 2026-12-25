@@ -17,6 +17,11 @@ public actual class Frame private constructor() : AutoCloseable {
 
     public actual fun closedCaptions(): ByteArray? = placeholderBackendUnavailable("Reading closed captions")
 
+    public actual fun sideData(type: FrameSideDataType): ByteArray? = placeholderBackendUnavailable("Reading frame side data")
+
+    public actual fun allSideData(type: FrameSideDataType): List<ByteArray> =
+        placeholderBackendUnavailable("Reading frame side data")
+
     public actual fun dolbyVision(): DolbyVisionMetadata? = placeholderBackendUnavailable("Reading Dolby Vision metadata")
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = placeholderBackendUnavailable("Reading HDR10+ metadata")
 

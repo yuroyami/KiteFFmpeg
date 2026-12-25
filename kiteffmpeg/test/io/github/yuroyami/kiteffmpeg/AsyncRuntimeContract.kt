@@ -1041,6 +1041,30 @@ abstract class AsyncRuntimeContract {
         assertLiveRecovery(name, run, livePlainRun(name, runtime, run.before))
     }
 
+    /** A reader goes on at a place in the file, and a refusal keeps the packets that were read ahead (#583). */
+    @Test
+    fun aReaderGoesOnAtAPlaceInTheFile() = eachRuntime { name, runtime ->
+        runtime.open(AsyncBytes(FrameDataFixtures.TWO_RECORDINGS)).useAsync { source ->
+            source.openPacketReader(source.info.streams).useAsync { reader ->
+                assertTrue(reader.canSeekToByte, name)
+                val all = reader.facts()
+                reader.seekToByte(FrameDataFixtures.SECOND_STARTS)
+                val second = reader.facts()
+                assertEquals(all.takeLast(second.size), second, name)
+                assertEquals(all.size / 2, second.size, name)
+            }
+        }
+        runtime.open(AsyncBytes(ClosedCaptionFixtures.CAPTIONED)).useAsync { source ->
+            val all = source.packetFacts()
+            source.openPacketReader(source.info.streams).useAsync { reader ->
+                reader.seek(0)
+                val refusal = assertFailsWith<FFmpegException>(name) { reader.seekToByte(0) }
+                assertIs<FFmpegError.SeekRefused>(refusal.error, name)
+                assertEquals(all, reader.facts(), name)
+            }
+        }
+    }
+
     private companion object {
         /**
          * A live run waits for FFmpeg's playlist reloads in real time, about 8 s on a desktop. Safari

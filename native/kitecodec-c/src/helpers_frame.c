@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 
 /* ════════════ AVFrame ════════════ */
@@ -91,6 +92,27 @@ KC_API int ffkmp_frame_a53_cc(AVFrame *f, uint8_t *dst, int dst_size) {
         memcpy(dst, sd->data, sd->size);
     }
     return (int)sd->size;
+}
+
+/* FrameSideDataType holds these numbers, so an FFmpeg that moves them must stop this build. */
+_Static_assert(KC_FRAME_SIDE_DATA_MOTION_VECTORS == AV_FRAME_DATA_MOTION_VECTORS, "FrameSideDataType.MotionVectors");
+_Static_assert(KC_FRAME_SIDE_DATA_ICC_PROFILE == AV_FRAME_DATA_ICC_PROFILE, "FrameSideDataType.IccProfile");
+_Static_assert(KC_FRAME_SIDE_DATA_SMPTE12M_TIMECODE == AV_FRAME_DATA_S12M_TIMECODE, "FrameSideDataType.Smpte12mTimecode");
+_Static_assert(KC_FRAME_SIDE_DATA_SEI_USER_DATA == AV_FRAME_DATA_SEI_UNREGISTERED, "FrameSideDataType.SeiUserData");
+_Static_assert(KC_FRAME_SIDE_DATA_FILM_GRAIN == AV_FRAME_DATA_FILM_GRAIN_PARAMS, "FrameSideDataType.FilmGrain");
+
+KC_API int ffkmp_frame_side_data(const AVFrame *f, int type, int index, uint8_t *dst, int dst_size) {
+    if (!f || type < 0 || index < 0 || dst_size < 0) return AVERROR(EINVAL);
+    for (int i = 0; i < f->nb_side_data; i++) {
+        const AVFrameSideData *sd = f->side_data[i];
+        if ((int)sd->type != type || index-- > 0) continue;
+        if (sd->size > INT_MAX) return AVERROR(ERANGE);
+        if (!dst) return (int)sd->size;
+        const size_t size = FFMIN((size_t)dst_size, sd->size);
+        if (size > 0) memcpy(dst, sd->data, size);
+        return (int)size;
+    }
+    return KC_FRAME_NO_SIDE_DATA;
 }
 
 /* Exact on every target (#164). Every caller in this library keeps what this returns, as an image

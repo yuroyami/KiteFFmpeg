@@ -334,6 +334,9 @@ internal external fun ffkmp_fmt_alloc_output2(module: JsAny, a0: Int, a1: Int, a
 @JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_fmt_alloc_output_io(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_alloc_output_io(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
+@JsFun("(m, a0) => { try { return m._ffkmp_fmt_can_seek_to_byte(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_fmt_can_seek_to_byte(module: JsAny, a0: Int): Int
+
 @JsFun("(m, a0) => { try { return m._ffkmp_fmt_chapter_count(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_fmt_chapter_count(module: JsAny, a0: Int): Int
 
@@ -555,6 +558,9 @@ internal external fun ffkmp_frame_set_color(module: JsAny, a0: Int, a1: Int, a2:
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_set_sample_aspect_ratio(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_set_sample_aspect_ratio(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3, a4) => { try { return m._ffkmp_frame_side_data(a0, a1, a2, a3, a4); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_side_data(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
 
 @JsFun("(m, a0, a1) => { try { return m._ffkmp_frame_suits_encoder(a0, a1); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_suits_encoder(module: JsAny, a0: Int, a1: Int): Int

@@ -25,6 +25,7 @@ import ffmpeg.ffkmp_codec_id
 import ffmpeg.ffkmp_codecpar_codec_id
 import ffmpeg.ffkmp_find_decoder_by_id
 import ffmpeg.ffkmp_find_decoder_by_name
+import ffmpeg.ffkmp_fmt_can_seek_to_byte
 import ffmpeg.ffkmp_fmt_read_frame
 import ffmpeg.ffkmp_fmt_seek_file
 import ffmpeg.ffkmp_fmt_stream
@@ -416,6 +417,19 @@ public actual class PacketReader internal constructor(
         }
         source.beginDemuxOperation()
         val rc = ffkmp_fmt_seek_file(ctx, -1, min, target, max, flags)
+        source.duration.refresh()
+        if (rc < 0) throw source.demuxFailure(rc)
+    }
+
+    public actual val canSeekToByte: Boolean = ffkmp_fmt_can_seek_to_byte(ctx) != 0
+
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
+    public actual fun seekToByte(position: Long) {
+        check(!closed) { "PacketReader is closed" }
+        checkByteSeek(position, canSeekToByte)
+        settleWaiting(seeking = true)
+        source.beginDemuxOperation()
+        val rc = ffkmp_fmt_seek_file(ctx, -1, position, position, position, AVSEEK_FLAG_BYTE)
         source.duration.refresh()
         if (rc < 0) throw source.demuxFailure(rc)
     }

@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_opt
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_set_threads
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_find_decoder_by_id
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_find_decoder_by_name
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_can_seek_to_byte
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_read_frame
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_seek_file
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_alloc
@@ -313,6 +314,26 @@ public actual class PacketReader internal constructor(
         source.beginDemuxOperation()
         val rc = seekFile(m, context, min, target, max, flags)
         if (rc < 0) throw source.demuxFailure(rc, "seeking to ${micros}us")
+    }
+
+    public actual val canSeekToByte: Boolean = ffkmp_fmt_can_seek_to_byte(module(), context) != 0
+
+    public actual fun seekToByte(position: Long) {
+        seekToByteUsing(position) { m, context, min, target, max, flags ->
+            ffkmp_fmt_seek_file(m, context, -1, min, target, max, flags)
+        }
+    }
+
+    /** [seekToByte] with FFmpeg's seek call given by the caller, which an asynchronous runtime waits for. */
+    internal inline fun seekToByteUsing(position: Long, seekFile: (JsAny, Int, Long, Long, Long, Int) -> Int) {
+        check(!closed) { "PacketReader is closed" }
+        lifetime.check("packet reader")
+        checkByteSeek(position, canSeekToByte)
+        val m = module()
+        settleWaiting(seeking = true)
+        source.beginDemuxOperation()
+        val rc = seekFile(m, context, position, position, position, AVSEEK_FLAG_BYTE)
+        if (rc < 0) throw source.demuxFailure(rc, "seeking to byte $position")
     }
 
     internal actual fun rewindToFirstByte(): Int =

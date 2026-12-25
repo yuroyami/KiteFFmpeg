@@ -103,6 +103,23 @@ public class AsyncPacketReader internal constructor(
         }
     }
 
+    /** Whether [seekToByte] can work. See [PacketReader.canSeekToByte]. */
+    public val canSeekToByte: Boolean get() = reader.canSeekToByte
+
+    /** Moves the read position to a place in the file. See [PacketReader.seekToByte]. */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun seekToByte(position: Long) {
+        handle.requireOpen()
+        // Refused before the packets that were read ahead go, so that the next read gives them.
+        checkByteSeek(position, canSeekToByte)
+        if (owner.input.recovers && lane.busyWith(owner.input)) lane.cut(owner.input)
+        lane.demux(owner.input, seeking = true) {
+            lane.engine.immediate { dropAhead() }
+            lane.engine.seekToByte(reader, position)
+            lane.engine.immediate { owner.refresh() }
+        }
+    }
+
     /** Moves the read position back to the first byte (#253): FFmpeg's answer, negative when it cannot. */
     internal suspend fun rewindToFirstByte(): Int {
         handle.requireOpen()
@@ -542,6 +559,14 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     /** The closed caption bytes the frame carries, or null. */
     @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun closedCaptions(): ByteArray? = read { it.closedCaptions() }
+
+    /** The bytes of one kind of data that came with the frame, or null. See [Frame.sideData]. */
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun sideData(type: FrameSideDataType): ByteArray? = read { it.sideData(type) }
+
+    /** Every block of one kind that came with the frame. See [Frame.allSideData]. */
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun allSideData(type: FrameSideDataType): List<ByteArray> = read { it.allSideData(type) }
 
     /** The Dolby Vision metadata the frame carries, or null. */
     @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)

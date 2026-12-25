@@ -1213,6 +1213,8 @@ static int kc_seek_bytes(AVFormatContext *ctx, int stream_index,
                          int64_t min_ts, int64_t ts, int64_t max_ts, int flags) {
     int64_t before = ctx->pb ? avio_tell(ctx->pb) : -1;
     int rc = avformat_seek_file(ctx, stream_index, min_ts, ts, max_ts, flags);
+    /* What a reader with a seek of its own says of a byte, such as the one of subtitle files (#583). */
+    if (rc == AVERROR(ENOSYS)) return KC_SEEK_REFUSED;
     if (rc < 0 || !ctx->pb || (ctx->pb->seekable & AVIO_SEEKABLE_NORMAL)) return rc;
     if (before > max_ts && avio_tell(ctx->pb) == before) return AVERROR(ESPIPE);
     return rc;

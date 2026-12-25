@@ -57,6 +57,8 @@ internal class HostAsyncEngine : AsyncEngine {
         withContext(thread) { reader.seek(micros, direction, notEarlierThan) }
     }
 
+    override suspend fun seekToByte(reader: PacketReader, position: Long): Unit = withContext(thread) { reader.seekToByte(position) }
+
     override suspend fun rewindToFirstByte(reader: PacketReader): Int = withContext(thread) { reader.rewindToFirstByte() }
 
     override suspend fun pause(source: MediaSource): Boolean = withContext(thread) { source.pause() }

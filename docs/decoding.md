@@ -1059,6 +1059,39 @@ fun cueSettings(packet: Packet): String? = packet.sideData(PacketSideDataType.We
 `PacketSideDataType.WebVttIdentifier` is the line before the times of a cue. For any other type, make a
 `PacketSideDataType` from the number of FFmpeg's `AV_PKT_DATA_*`.
 
+### Data that comes with a picture
+
+A picture can carry more than its pixels, such as the messages a drone writes into its video. `sideData` gives the
+bytes of one kind, and `allSideData` every block of it when a picture carries several:
+
+```kotlin
+/** The user data messages of [frame], each without the 16 bytes that name its writer. */
+fun messages(frame: Frame): List<String> =
+    frame.allSideData(FrameSideDataType.SeiUserData).map { it.decodeToString(startIndex = 16) }
+```
+
+`FrameSideDataType` names the common kinds, and takes the number of any other `AV_FRAME_DATA_*`. The bytes of
+`FilmGrain`, `MotionVectors` and most kinds without a name are a C structure of FFmpeg, which a later FFmpeg can lay
+out in another way. `MotionVectors` come only from a decoder with the option `flags2` set to `+export_mvs`.
+
+### Going on at a place in the file
+
+A time does not name one place when a file holds it twice, as two recordings in one transport stream do.
+`Packet.bytePosition` says where a packet stands, and `seekToByte` goes back there:
+
+```kotlin
+/** Reads the first whole packet at or after [position], or null where the format cannot go there. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun packetAt(reader: PacketReader, position: Long): Packet? {
+    if (!reader.canSeekToByte) return null
+    reader.seekToByte(position)
+    return reader.read()
+}
+```
+
+`canSeekToByte` is false for MP4, HLS, a file of subtitles and a pipe. The packet need not be a keyframe, and a raw
+format can give it without a time. Flush your decoders after it, as after `seek`.
+
 To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
 array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only
 the range you ask for:

@@ -202,6 +202,19 @@ public actual class PacketReader internal constructor(
         if (rc < 0) throw source.demuxFailure(rc)
     }
 
+    public actual val canSeekToByte: Boolean = Internals.fmtCanSeekToByte(formatToken)
+
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
+    public actual fun seekToByte(position: Long): Unit = synchronized(lock) {
+        check(scratch != 0L) { "PacketReader is closed" }
+        checkByteSeek(position, canSeekToByte)
+        settleWaiting(seeking = true)
+        source.beginDemuxOperation()
+        val rc = Internals.fmtSeekFile(formatToken, -1, position, position, position, AVSEEK_FLAG_BYTE)
+        source.duration.refresh()
+        if (rc < 0) throw source.demuxFailure(rc)
+    }
+
     internal actual fun rewindToFirstByte(): Int = synchronized(lock) {
         check(scratch != 0L) { "PacketReader is closed" }
         settleWaiting(seeking = true)

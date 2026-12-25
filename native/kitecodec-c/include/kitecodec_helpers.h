@@ -1679,6 +1679,10 @@ KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index,
  * An HLS stream answers by its demuxer alone, because a seek there opens another segment (#425). A plain
  * row of pictures without times, as a raw H.264 file is, answers 0, although its bytes can move (#581). */
 KC_API int ffkmp_fmt_is_seekable(kc_fmt_ctx *c);
+/* 1 when ffkmp_fmt_seek_file can take AVSEEK_FLAG_BYTE to any place of the input: its bytes can move, and
+ * its demuxer finds the next packet from any byte (#583). 0 for MP4, HLS and every other format that reads
+ * by an index, and for a file of subtitles, which is read whole at the open. */
+KC_API int ffkmp_fmt_can_seek_to_byte(kc_fmt_ctx *c);
 KC_API void ffkmp_stream_discard_all(kc_stream *s);
 KC_API void ffkmp_stream_discard_none(kc_stream *s);
 /* What the container says the stream is for: KC_DISPOSITION_* bits, 0 for none and for NULL. The bits
@@ -1815,6 +1819,24 @@ KC_API int ffkmp_frame_hdr10plus(const kc_frame *f, int *out, int capacity);
  * into dst when dst is not NULL; a dst_size below the count returns AVERROR(EINVAL) and copies
  * nothing. A NULL frame returns AVERROR(EINVAL). */
 KC_API int ffkmp_frame_a53_cc(kc_frame *f, uint8_t *dst, int dst_size);
+
+/* The numbers of FFmpeg that FrameSideDataType names (#568). */
+#define KC_FRAME_SIDE_DATA_MOTION_VECTORS 8
+#define KC_FRAME_SIDE_DATA_ICC_PROFILE 15
+#define KC_FRAME_SIDE_DATA_SMPTE12M_TIMECODE 16
+#define KC_FRAME_SIDE_DATA_SEI_USER_DATA 20
+#define KC_FRAME_SIDE_DATA_FILM_GRAIN 21
+
+/* What ffkmp_frame_side_data returns when the frame has no such block. One fixed number on every
+ * platform, as KC_PACKET_NO_SIDE_DATA is. */
+#define KC_FRAME_NO_SIDE_DATA (-1)
+
+/* Copies one block of the side data of type, any AV_FRAME_DATA_* number of FFmpeg, that frame f carries
+ * (#568). A frame can carry several blocks of one type, and index counts them from 0. A NULL destination
+ * queries the full byte count. A non-NULL destination receives at most dst_size bytes and the copied count
+ * is returned. With no block at index the answer is KC_FRAME_NO_SIDE_DATA. A NULL frame, a negative type,
+ * a negative index or a negative size is refused with AVERROR(EINVAL). */
+KC_API int ffkmp_frame_side_data(const kc_frame *f, int type, int index, uint8_t *dst, int dst_size);
 KC_API uint8_t* ffkmp_frame_plane(kc_frame *f, int p);
 KC_API int ffkmp_frame_plane_count(kc_frame *f);
 KC_API int ffkmp_frame_plane_height(kc_frame *f, int p);

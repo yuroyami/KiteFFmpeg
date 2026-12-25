@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import ffmpeg.KC_FRAME_NO_SIDE_DATA
 import ffmpeg.ffkmp_find_encoder_by_name
 import ffmpeg.ffkmp_frame_a53_cc
 import ffmpeg.ffkmp_frame_alloc
@@ -54,6 +55,7 @@ import ffmpeg.ffkmp_frame_set_pts
 import ffmpeg.ffkmp_frame_set_sample_aspect_ratio
 import ffmpeg.ffkmp_frame_set_sample_rate
 import ffmpeg.ffkmp_frame_set_width
+import ffmpeg.ffkmp_frame_side_data
 import ffmpeg.ffkmp_frame_unref
 import ffmpeg.ffkmp_frame_width
 import ffmpeg.ffkmp_image_get_buffer_size
@@ -238,6 +240,24 @@ public actual class Frame internal constructor(
         val written = bytes.usePinned { ffkmp_frame_a53_cc(nativeFrame, it.addressOf(0).reinterpret(), size) }
         check0(written, "frame closed captions")
         bytes
+    }
+
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun sideData(type: FrameSideDataType): ByteArray? = withNative { sideDataAt(it, type, 0) }
+
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun allSideData(type: FrameSideDataType): List<ByteArray> =
+        withNative { frame -> collectSideData { sideDataAt(frame, type, it) } }
+
+    private fun sideDataAt(frame: CPointer<kc_frame>, type: FrameSideDataType, index: Int): ByteArray? {
+        val size = ffkmp_frame_side_data(frame, type.avValue, index, null, 0)
+        if (size == KC_FRAME_NO_SIDE_DATA) return null
+        check0(size, "frame side data")
+        val bytes = ByteArray(size)
+        if (size == 0) return bytes
+        val copied = bytes.usePinned { ffkmp_frame_side_data(frame, type.avValue, index, it.addressOf(0).reinterpret(), size) }
+        check0(copied, "frame side data")
+        return bytes
     }
 
     @Throws(FFmpegException::class, IllegalStateException::class)

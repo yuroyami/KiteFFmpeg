@@ -248,6 +248,16 @@ internal fun checkPacketCopyRange(size: Int, destination: ByteArray, destination
  */
 internal const val NO_SIDE_DATA: Int = -1
 
+/** Refuses a [PacketReader.seekToByte] that cannot work, before anything moves. */
+internal fun checkByteSeek(position: Long, canSeekToByte: Boolean) {
+    require(position >= 0) { "a byte position is 0 or more, not $position" }
+    if (!canSeekToByte) {
+        throw FFmpegException(
+            FFmpegError.fromCode(FFmpegError.KC_SEEK_REFUSED, "this input cannot go on from a byte position"),
+        )
+    }
+}
+
 /** Which way a seek may land relative to the target. */
 @KiteFFmpegLowLevelApi
 public expect enum class SeekDirection {
@@ -359,6 +369,32 @@ public expect class PacketReader : AutoCloseable {
         direction: SeekDirection = SeekDirection.Backward,
         notEarlierThan: Long? = null,
     )
+
+    /**
+     * Whether [seekToByte] can work: the input can move, and FFmpeg finds the next packet of the format from any
+     * byte. True for MPEG-TS, MPEG-PS, Matroska and raw streams such as H.264, and false for MP4, HLS, a
+     * file of subtitles and a pipe. It is read when this reader opens.
+     */
+    public val canSeekToByte: Boolean
+
+    /**
+     * Moves the cursor to a place in the file rather than to a time, for a file that holds one time twice, such as
+     * two recordings in one transport stream (#583). [Packet.bytePosition] says where a packet stands.
+     *
+     * The next [read] gives the first whole packet FFmpeg finds at or after [position], of any selected stream and
+     * not always a keyframe. A position after the last packet leads to the end. As with [seek], the caller
+     * discards what it has queued and flushes every decoder.
+     *
+     * Look at the times after such a seek. In a raw format FFmpeg counts the times from the start of the file, so
+     * the packets after it can come without times, or with times that go on from where the reader stood.
+     *
+     * @param position a byte offset in the container, 0 or more
+     * @throws IllegalArgumentException when [position] is negative
+     * @throws FFmpegException with [FFmpegError.SeekRefused] when [canSeekToByte] is false. The reader stays where
+     *   it was, and the next [read] gives the packet that would have come anyway.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class)
+    public fun seekToByte(position: Long)
 
     /**
      * Moves the cursor back to the stream's first byte, for a stream that refuses a seek by time

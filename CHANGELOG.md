@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the profile, such as `Main 10` (#579).
 - `AudioStreamInfo.seekPrerollMicros` says how long before a place decoding has to start for the full level of the
   sound, and `initialPaddingSamples` how many samples at the start are the encoder's own (#584).
+- `PacketReader.seekToByte` goes on at a place in the file, for a file that holds one time twice, and `canSeekToByte`
+  says whether the format can. `AsyncPacketReader` has both (#583).
+- `Frame.sideData` and `allSideData` read every kind of data that comes with a frame, such as the user data messages of
+  a drone, the timecode, the film grain or the motion vectors. `AsyncFrame` has both (#568).
 
 ### Changed
 

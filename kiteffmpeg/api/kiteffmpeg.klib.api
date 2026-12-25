@@ -1361,6 +1361,7 @@ final class io.github.yuroyami.kiteffmpeg/AsyncFrame : io.github.yuroyami.kiteff
     final val ptsMicros // io.github.yuroyami.kiteffmpeg/AsyncFrame.ptsMicros|{}ptsMicros[0]
         final fun <get-ptsMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/AsyncFrame.ptsMicros.<get-ptsMicros>|<get-ptsMicros>(){}[0]
 
+    final suspend fun allSideData(io.github.yuroyami.kiteffmpeg/FrameSideDataType): kotlin.collections/List<kotlin/ByteArray> // io.github.yuroyami.kiteffmpeg/AsyncFrame.allSideData|allSideData(io.github.yuroyami.kiteffmpeg.FrameSideDataType){}[0]
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncFrame.close|close(){}[0]
     final suspend fun closedCaptions(): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/AsyncFrame.closedCaptions|closedCaptions(){}[0]
     final suspend fun convertTo(io.github.yuroyami.kiteffmpeg/PixelFormat): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncFrame.convertTo|convertTo(io.github.yuroyami.kiteffmpeg.PixelFormat){}[0]
@@ -1376,6 +1377,7 @@ final class io.github.yuroyami.kiteffmpeg/AsyncFrame : io.github.yuroyami.kiteff
     final suspend fun downloadFromHardware(): io.github.yuroyami.kiteffmpeg/AsyncFrame // io.github.yuroyami.kiteffmpeg/AsyncFrame.downloadFromHardware|downloadFromHardware(){}[0]
     final suspend fun hdr10Plus(): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata? // io.github.yuroyami.kiteffmpeg/AsyncFrame.hdr10Plus|hdr10Plus(){}[0]
     final suspend fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AsyncFrame.planesByteCount|planesByteCount(){}[0]
+    final suspend fun sideData(io.github.yuroyami.kiteffmpeg/FrameSideDataType): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/AsyncFrame.sideData|sideData(io.github.yuroyami.kiteffmpeg.FrameSideDataType){}[0]
     final suspend fun toFrame(): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/AsyncFrame.toFrame|toFrame(){}[0]
 }
 
@@ -1516,11 +1518,15 @@ final class io.github.yuroyami.kiteffmpeg/AsyncPacket : io.github.yuroyami.kitef
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncPacketReader : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncPacketReader|null[0]
+    final val canSeekToByte // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.canSeekToByte|{}canSeekToByte[0]
+        final fun <get-canSeekToByte>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.canSeekToByte.<get-canSeekToByte>|<get-canSeekToByte>(){}[0]
+
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.close|close(){}[0]
     final suspend fun read(): io.github.yuroyami.kiteffmpeg/AsyncPacket? // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.read|read(){}[0]
     final suspend fun read(kotlin/Int): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/AsyncPacket> // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.read|read(kotlin.Int){}[0]
     final suspend fun reselect(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>) // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.reselect|reselect(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>){}[0]
     final suspend fun seek(kotlin/Long, io.github.yuroyami.kiteffmpeg/SeekDirection = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.seek|seek(kotlin.Long;io.github.yuroyami.kiteffmpeg.SeekDirection;kotlin.Long?){}[0]
+    final suspend fun seekToByte(kotlin/Long) // io.github.yuroyami.kiteffmpeg/AsyncPacketReader.seekToByte|seekToByte(kotlin.Long){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/AsyncStreamDecoder|null[0]
@@ -2377,6 +2383,7 @@ final class io.github.yuroyami.kiteffmpeg/Frame : kotlin/AutoCloseable { // io.g
     final val tags // io.github.yuroyami.kiteffmpeg/Frame.tags|{}tags[0]
         final fun <get-tags>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteffmpeg/Frame.tags.<get-tags>|<get-tags>(){}[0]
 
+    final fun allSideData(io.github.yuroyami.kiteffmpeg/FrameSideDataType): kotlin.collections/List<kotlin/ByteArray> // io.github.yuroyami.kiteffmpeg/Frame.allSideData|allSideData(io.github.yuroyami.kiteffmpeg.FrameSideDataType){}[0]
     final fun beginDolbyVisionComposition(): io.github.yuroyami.kiteffmpeg/DolbyVisionComposition? // io.github.yuroyami.kiteffmpeg/Frame.beginDolbyVisionComposition|beginDolbyVisionComposition(){}[0]
     final fun close() // io.github.yuroyami.kiteffmpeg/Frame.close|close(){}[0]
     final fun closedCaptions(): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/Frame.closedCaptions|closedCaptions(){}[0]
@@ -2391,6 +2398,7 @@ final class io.github.yuroyami.kiteffmpeg/Frame : kotlin/AutoCloseable { // io.g
     final fun encodeImage(io.github.yuroyami.kiteffmpeg/CodecId, io.github.yuroyami.kiteffmpeg/ImageOptions): kotlin/ByteArray // io.github.yuroyami.kiteffmpeg/Frame.encodeImage|encodeImage(io.github.yuroyami.kiteffmpeg.CodecId;io.github.yuroyami.kiteffmpeg.ImageOptions){}[0]
     final fun hdr10Plus(): io.github.yuroyami.kiteffmpeg/Hdr10PlusMetadata? // io.github.yuroyami.kiteffmpeg/Frame.hdr10Plus|hdr10Plus(){}[0]
     final fun planesByteCount(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Frame.planesByteCount|planesByteCount(){}[0]
+    final fun sideData(io.github.yuroyami.kiteffmpeg/FrameSideDataType): kotlin/ByteArray? // io.github.yuroyami.kiteffmpeg/Frame.sideData|sideData(io.github.yuroyami.kiteffmpeg.FrameSideDataType){}[0]
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/Frame.Companion|null[0]
         final fun ofAudio(kotlin/ByteArray, kotlin/Int, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/SampleFormat, kotlin/Long = ...): io.github.yuroyami.kiteffmpeg/Frame // io.github.yuroyami.kiteffmpeg/Frame.Companion.ofAudio|ofAudio(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long){}[0]
@@ -3031,10 +3039,14 @@ final class io.github.yuroyami.kiteffmpeg/Packet : kotlin/AutoCloseable { // io.
 }
 
 final class io.github.yuroyami.kiteffmpeg/PacketReader : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/PacketReader|null[0]
+    final val canSeekToByte // io.github.yuroyami.kiteffmpeg/PacketReader.canSeekToByte|{}canSeekToByte[0]
+        final fun <get-canSeekToByte>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PacketReader.canSeekToByte.<get-canSeekToByte>|<get-canSeekToByte>(){}[0]
+
     final fun close() // io.github.yuroyami.kiteffmpeg/PacketReader.close|close(){}[0]
     final fun read(): io.github.yuroyami.kiteffmpeg/Packet? // io.github.yuroyami.kiteffmpeg/PacketReader.read|read(){}[0]
     final fun reselect(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/StreamInfo>) // io.github.yuroyami.kiteffmpeg/PacketReader.reselect|reselect(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.StreamInfo>){}[0]
     final fun seek(kotlin/Long, io.github.yuroyami.kiteffmpeg/SeekDirection = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg/PacketReader.seek|seek(kotlin.Long;io.github.yuroyami.kiteffmpeg.SeekDirection;kotlin.Long?){}[0]
+    final fun seekToByte(kotlin/Long) // io.github.yuroyami.kiteffmpeg/PacketReader.seekToByte|seekToByte(kotlin.Long){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg/Program { // io.github.yuroyami.kiteffmpeg/Program|null[0]
@@ -4180,6 +4192,30 @@ final value class io.github.yuroyami.kiteffmpeg/PacketSideDataType { // io.githu
 
     final val avValue // io.github.yuroyami.kiteffmpeg/PacketSideDataType.avValue|{}avValue[0]
         final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PacketSideDataType.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+final value class io.github.yuroyami.kiteffmpeg/FrameSideDataType { // io.github.yuroyami.kiteffmpeg/FrameSideDataType|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/FrameSideDataType.<init>|<init>(kotlin.Int){}[0]
+
+    final val avValue // io.github.yuroyami.kiteffmpeg/FrameSideDataType.avValue|{}avValue[0]
+        final fun <get-avValue>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FrameSideDataType.avValue.<get-avValue>|<get-avValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/FrameSideDataType.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/FrameSideDataType.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/FrameSideDataType.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion|null[0]
+        final val FilmGrain // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.FilmGrain|{}FilmGrain[0]
+            final fun <get-FilmGrain>(): io.github.yuroyami.kiteffmpeg/FrameSideDataType // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.FilmGrain.<get-FilmGrain>|<get-FilmGrain>(){}[0]
+        final val IccProfile // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.IccProfile|{}IccProfile[0]
+            final fun <get-IccProfile>(): io.github.yuroyami.kiteffmpeg/FrameSideDataType // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.IccProfile.<get-IccProfile>|<get-IccProfile>(){}[0]
+        final val MotionVectors // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.MotionVectors|{}MotionVectors[0]
+            final fun <get-MotionVectors>(): io.github.yuroyami.kiteffmpeg/FrameSideDataType // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.MotionVectors.<get-MotionVectors>|<get-MotionVectors>(){}[0]
+        final val SeiUserData // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.SeiUserData|{}SeiUserData[0]
+            final fun <get-SeiUserData>(): io.github.yuroyami.kiteffmpeg/FrameSideDataType // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.SeiUserData.<get-SeiUserData>|<get-SeiUserData>(){}[0]
+        final val Smpte12mTimecode // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.Smpte12mTimecode|{}Smpte12mTimecode[0]
+            final fun <get-Smpte12mTimecode>(): io.github.yuroyami.kiteffmpeg/FrameSideDataType // io.github.yuroyami.kiteffmpeg/FrameSideDataType.Companion.Smpte12mTimecode.<get-Smpte12mTimecode>|<get-Smpte12mTimecode>(){}[0]
+    }
+}
 
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PacketSideDataType.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PacketSideDataType.hashCode|hashCode(){}[0]

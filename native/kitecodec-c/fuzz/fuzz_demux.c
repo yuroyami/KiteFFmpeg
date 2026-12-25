@@ -250,6 +250,7 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     size_t total = 0;
     total += (size_t)ffkmp_fmt_duration(ctx) + (size_t)ffkmp_fmt_start_time(ctx);
     total += (size_t)ffkmp_fmt_bit_rate(ctx) + (size_t)ffkmp_fmt_is_seekable(ctx);
+    total += (size_t)ffkmp_fmt_can_seek_to_byte(ctx);
     /* An open input always has the demuxer that opened it. */
     if (ffkmp_fmt_iformat_name(ctx) == NULL) abort();
     total += (size_t)ffkmp_fmt_clock_restarts(ctx);

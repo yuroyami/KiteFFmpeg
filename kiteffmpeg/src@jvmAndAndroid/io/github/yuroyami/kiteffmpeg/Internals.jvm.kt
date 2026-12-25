@@ -143,6 +143,7 @@ internal object Internals {
     private external fun nativeFmtStartTime(token: Long): Long
     private external fun nativeFmtInputName(token: Long): String?
     private external fun nativeFmtIsSeekable(token: Long): Boolean
+    private external fun nativeFmtCanSeekToByte(token: Long): Boolean
     private external fun nativeFmtSeekFile(token: Long, stream: Int, min: Long, target: Long, max: Long, flags: Int): Int
     private external fun nativeFmtMetadata(token: Long): Long
     private external fun nativeFmtAllocOutput(path: String?, format: String?): Long
@@ -161,8 +162,8 @@ internal object Internals {
     @JvmStatic private external fun nativeFmtDtsStep(token: Long): Int
     @JvmStatic private external fun nativeFmtClockRestarts(token: Long): Boolean
     @JvmStatic private external fun nativeFmtGeneratePts(token: Long)
-    private external fun nativeStreamSetCover(token: Long, codec: String, width: Int, height: Int): Int
     private external fun nativeCodecParSetExtradata(token: Long, bytes: ByteArray): Int
+    private external fun nativeStreamSetCover(token: Long, codec: String, width: Int, height: Int): Int
     private external fun nativeStreamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray): Int
     private external fun nativeStreamCover(token: Long): ByteArray?
     private external fun nativePacketSetData(token: Long, bytes: ByteArray): Int
@@ -316,6 +317,7 @@ internal object Internals {
     private external fun nativeFramePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer?
     private external fun nativeFrameCopyPlanesInto(token: Long, destination: ByteArray): Int
     private external fun nativeFrameClosedCaptions(token: Long): ByteArray?
+    private external fun nativeFrameSideData(token: Long, type: Int, index: Int): ByteArray?
     private external fun nativeFrameUnref(token: Long)
     private external fun nativeFrameClone(token: Long): Long
     private external fun nativeFrameConvertPixfmt(token: Long, format: Int): Long
@@ -611,6 +613,7 @@ internal object Internals {
     internal fun fmtStartTime(token: Long) = checked { nativeFmtStartTime(token) }
     internal fun fmtInputName(token: Long) = checked { nativeFmtInputName(token) ?: "" }
     internal fun fmtIsSeekable(token: Long) = checked { nativeFmtIsSeekable(token) }
+    internal fun fmtCanSeekToByte(token: Long) = checked { nativeFmtCanSeekToByte(token) }
     internal fun fmtSeekFile(token: Long, stream: Int, min: Long, target: Long, max: Long, flags: Int) = checked { nativeFmtSeekFile(token, stream, min, target, max, flags) }
     internal fun fmtMetadata(token: Long) = checked { nativeFmtMetadata(token) }
     internal fun fmtAllocOutput(path: String?, format: String?) = token("output allocation") { nativeFmtAllocOutput(path?.forCArgument(), format?.forCArgument()) }
@@ -633,10 +636,10 @@ internal object Internals {
     internal fun fmtDtsStep(token: Long) = checked { nativeFmtDtsStep(token) }
     internal fun fmtClockRestarts(token: Long) = checked { nativeFmtClockRestarts(token) }
     internal fun fmtGeneratePts(token: Long) = checked { nativeFmtGeneratePts(token) }
+    internal fun codecParSetExtradata(token: Long, bytes: ByteArray) = checked { nativeCodecParSetExtradata(token, bytes) }
     internal fun streamSetCover(token: Long, codec: String, width: Int, height: Int) = checked { nativeStreamSetCover(token, codec, width, height) }
     internal fun streamSetAttachment(token: Long, name: String, mimeType: String, bytes: ByteArray) =
         checked { nativeStreamSetAttachment(token, name.forCArgument(), mimeType.forCArgument(), bytes) }
-    internal fun codecParSetExtradata(token: Long, bytes: ByteArray) = checked { nativeCodecParSetExtradata(token, bytes) }
     internal fun streamCover(token: Long): ByteArray? = checked { nativeStreamCover(token) }
     internal fun packetSetData(token: Long, bytes: ByteArray) = checked { nativePacketSetData(token, bytes) }
     internal fun packetSetHeaders(token: Long, headers: ByteArray) = checked { nativePacketSetHeaders(token, headers) }
@@ -808,6 +811,7 @@ internal object Internals {
     internal fun framePlaneBuffer(token: Long, plane: Int): java.nio.ByteBuffer? = checked { nativeFramePlaneBuffer(token, plane) }
     internal fun frameCopyPlanesInto(token: Long, destination: ByteArray) = checked { nativeFrameCopyPlanesInto(token, destination) }
     internal fun frameClosedCaptions(token: Long) = checked { nativeFrameClosedCaptions(token) }
+    internal fun frameSideData(token: Long, type: Int, index: Int): ByteArray? = checked { nativeFrameSideData(token, type, index) }
     internal fun frameUnref(token: Long) = checked { nativeFrameUnref(token) }
     internal fun frameClone(token: Long) = token("frame clone") { nativeFrameClone(token) }
     internal fun frameConvertPixfmt(token: Long, format: Int) = token("frame conversion") { nativeFrameConvertPixfmt(token, format) }

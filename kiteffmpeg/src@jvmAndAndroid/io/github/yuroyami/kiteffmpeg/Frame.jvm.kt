@@ -111,6 +111,13 @@ public actual class Frame internal constructor(
     public actual fun closedCaptions(): ByteArray? = locked { Internals.frameClosedCaptions(it) }
 
     @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun sideData(type: FrameSideDataType): ByteArray? = locked { Internals.frameSideData(it, type.avValue, 0) }
+
+    @Throws(FFmpegException::class, IllegalStateException::class)
+    public actual fun allSideData(type: FrameSideDataType): List<ByteArray> =
+        locked { frame -> collectSideData { Internals.frameSideData(frame, type.avValue, it) } }
+
+    @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = locked { Internals.frameHdr10Plus(it) }
 
     @Throws(FFmpegException::class, IllegalStateException::class)

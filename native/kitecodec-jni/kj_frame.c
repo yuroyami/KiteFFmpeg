@@ -236,6 +236,35 @@ JNIEXPORT jbyteArray JNICALL kj_frame_closed_captions(JNIEnv *env, jclass cls, j
     return out;
 }
 
+/* One block of the side data of one type a frame carries, copied (#568), or null when there is none at index. */
+JNIEXPORT jbyteArray JNICALL kj_frame_side_data(JNIEnv *env, jclass cls, jlong token, jint type, jint index)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    static const uint8_t empty = 0;
+    uint8_t *bytes;
+    jbyteArray out;
+    int size;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    size = ffkmp_frame_side_data(frame, (int)type, (int)index, NULL, 0);
+    if (size == KC_FRAME_NO_SIDE_DATA) return NULL;
+    if (size < 0) {
+        kj_throw_ffmpeg(env, size, "frame_side_data");
+        return NULL;
+    }
+    if (size == 0) return kj_bytes_new(env, &empty, 0);
+    bytes = (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) {
+        kj_throw_ffmpeg(env, -12, "frame_side_data");
+        return NULL;
+    }
+    size = ffkmp_frame_side_data(frame, (int)type, (int)index, bytes, size);
+    out = size < 0 ? NULL : kj_bytes_new(env, bytes, size);
+    if (size < 0) kj_throw_ffmpeg(env, size, "frame_side_data");
+    free(bytes);
+    return out;
+}
+
 JNIEXPORT void JNICALL kj_frame_unref(JNIEnv *env, jclass cls, jlong token)
 {
     kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);

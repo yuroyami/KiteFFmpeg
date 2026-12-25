@@ -54,6 +54,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_sample_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_width
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_side_data
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_width
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_image_get_buffer_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
@@ -226,6 +227,27 @@ public actual class Frame internal constructor(
             val written = ffkmp_frame_a53_cc(m, p, buffer, size)
             if (written != size) throw FFmpegException(FFmpegError.Internal("closed captions wrote $written of $size bytes"))
             return readBytes(m, buffer, size)
+        } finally {
+            wasmFree(m, buffer)
+        }
+    }
+
+    public actual fun sideData(type: FrameSideDataType): ByteArray? = sideDataAt(type, 0)
+
+    public actual fun allSideData(type: FrameSideDataType): List<ByteArray> = collectSideData { sideDataAt(type, it) }
+
+    private fun sideDataAt(type: FrameSideDataType, index: Int): ByteArray? {
+        val m = module()
+        val p = alive()
+        val size = ffkmp_frame_side_data(m, p, type.avValue, index, 0, 0)
+        if (size == NO_SIDE_DATA) return null
+        if (size < 0) throw FFmpegException(webAvError(m, size, "reading frame side data"))
+        if (size == 0) return ByteArray(0)
+        val buffer = wasmAlloc(m, size)
+        try {
+            val copied = ffkmp_frame_side_data(m, p, type.avValue, index, buffer, size)
+            if (copied < 0) throw FFmpegException(webAvError(m, copied, "reading frame side data"))
+            return readBytes(m, buffer, copied)
         } finally {
             wasmFree(m, buffer)
         }

@@ -203,32 +203,28 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
 
     override suspend fun seek(reader: PacketReader, micros: Long, direction: SeekDirection, notEarlierThan: Long?) {
         scoped {
-            reader.seekUsing(micros, direction, notEarlierThan) { m, context, min, target, max, flags ->
-                // The least, the target and the most, which the export reads from memory.
-                val range = wasmAlloc(m, 24)
-                try {
-                    writeInt64(m, range, min)
-                    writeInt64(m, range + 8, target)
-                    writeInt64(m, range + 16, max)
-                    parked("ffkmp_async_seek_file", context, -1, range, flags)
-                } finally {
-                    wasmFree(m, range)
-                }
-            }
+            reader.seekUsing(micros, direction, notEarlierThan) { m, context, min, target, max, flags -> parkedSeek(m, context, min, target, max, flags) }
         }
     }
 
+    override suspend fun seekToByte(reader: PacketReader, position: Long) {
+        scoped { reader.seekToByteUsing(position) { m, context, min, target, max, flags -> parkedSeek(m, context, min, target, max, flags) } }
+    }
+
     override suspend fun rewindToFirstByte(reader: PacketReader): Int = scoped {
-        reader.rewindUsing { m, context, min, target, max, flags ->
-            val range = wasmAlloc(m, 24)
-            try {
-                writeInt64(m, range, min)
-                writeInt64(m, range + 8, target)
-                writeInt64(m, range + 16, max)
-                parked("ffkmp_async_seek_file", context, -1, range, flags)
-            } finally {
-                wasmFree(m, range)
-            }
+        reader.rewindUsing { m, context, min, target, max, flags -> parkedSeek(m, context, min, target, max, flags) }
+    }
+
+    /** FFmpeg's seek with the least, the target and the most, which the export reads from memory. */
+    private suspend fun parkedSeek(m: JsAny, context: Int, min: Long, target: Long, max: Long, flags: Int): Int {
+        val range = wasmAlloc(m, 24)
+        try {
+            writeInt64(m, range, min)
+            writeInt64(m, range + 8, target)
+            writeInt64(m, range + 16, max)
+            return parked("ffkmp_async_seek_file", context, -1, range, flags)
+        } finally {
+            wasmFree(m, range)
         }
     }
 

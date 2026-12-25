@@ -18,6 +18,7 @@ public abstract interface class io/github/yuroyami/kiteffmpeg/AsyncCloseable {
 }
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncFrame : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
+	public final fun allSideData-0Y5q0a0 (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun closedCaptions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun convertTo-Ks1Gb6s (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -40,6 +41,7 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncFrame : io/github/yuroyami
 	public final fun getPtsMicros ()Ljava/lang/Long;
 	public final fun hdr10Plus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun planesByteCount (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sideData-0Y5q0a0 (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun toFrame (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -182,11 +184,13 @@ public final class io/github/yuroyami/kiteffmpeg/AsyncPacket : io/github/yuroyam
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncPacketReader : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCanSeekToByte ()Z
 	public final fun read (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reselect (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun seek (JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun seek$default (Lio/github/yuroyami/kiteffmpeg/AsyncPacketReader;JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun seekToByte (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/AsyncStreamDecoder : io/github/yuroyami/kiteffmpeg/AsyncCloseable {
@@ -1467,6 +1471,7 @@ public final class io/github/yuroyami/kiteffmpeg/FilterGraphKt {
 
 public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Frame$Companion;
+	public final fun allSideData-truJRvc (I)Ljava/util/List;
 	public final fun beginDolbyVisionComposition ()Lio/github/yuroyami/kiteffmpeg/DolbyVisionComposition;
 	public fun close ()V
 	public final fun closedCaptions ()[B
@@ -1484,6 +1489,7 @@ public final class io/github/yuroyami/kiteffmpeg/Frame : java/lang/AutoCloseable
 	public final fun getTags ()Ljava/util/Map;
 	public final fun hdr10Plus ()Lio/github/yuroyami/kiteffmpeg/Hdr10PlusMetadata;
 	public final fun planesByteCount ()I
+	public final fun sideData-truJRvc (I)[B
 }
 
 public final class io/github/yuroyami/kiteffmpeg/Frame$Companion {
@@ -1596,6 +1602,29 @@ public final class io/github/yuroyami/kiteffmpeg/FrameSamplesKt {
 	public static synthetic fun copyChannelInto$default (Lio/github/yuroyami/kiteffmpeg/Frame;I[FIILjava/lang/Object;)I
 	public static final fun copySamplesInto (Lio/github/yuroyami/kiteffmpeg/Frame;[FI)I
 	public static synthetic fun copySamplesInto$default (Lio/github/yuroyami/kiteffmpeg/Frame;[FIILjava/lang/Object;)I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FrameSideDataType {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/FrameSideDataType$Companion;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/FrameSideDataType;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getAvValue ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FrameSideDataType$Companion {
+	public final fun getFilmGrain-GrK-yHQ ()I
+	public final fun getIccProfile-GrK-yHQ ()I
+	public final fun getMotionVectors-GrK-yHQ ()I
+	public final fun getSeiUserData-GrK-yHQ ()I
+	public final fun getSmpte12mTimecode-GrK-yHQ ()I
 }
 
 public final class io/github/yuroyami/kiteffmpeg/HardwareAccel {
@@ -2208,10 +2237,12 @@ public final class io/github/yuroyami/kiteffmpeg/Packet$Companion {
 
 public final class io/github/yuroyami/kiteffmpeg/PacketReader : java/lang/AutoCloseable {
 	public fun close ()V
+	public final fun getCanSeekToByte ()Z
 	public final fun read ()Lio/github/yuroyami/kiteffmpeg/Packet;
 	public final fun reselect (Ljava/util/List;)V
 	public final fun seek (JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;)V
 	public static synthetic fun seek$default (Lio/github/yuroyami/kiteffmpeg/PacketReader;JLio/github/yuroyami/kiteffmpeg/SeekDirection;Ljava/lang/Long;ILjava/lang/Object;)V
+	public final fun seekToByte (J)V
 }
 
 public final class io/github/yuroyami/kiteffmpeg/PacketSideDataType {

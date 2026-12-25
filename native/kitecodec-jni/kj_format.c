@@ -465,6 +465,12 @@ JNIEXPORT jboolean JNICALL kj_fmt_is_seekable(JNIEnv *env, jclass cls, jlong tok
     (void)cls; return (ctx && ffkmp_fmt_is_seekable(ctx)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL kj_fmt_can_seek_to_byte(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls; return (ctx && ffkmp_fmt_can_seek_to_byte(ctx)) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL kj_fmt_seek_file(JNIEnv *env, jclass cls, jlong token, jint index,
                                         jlong min, jlong target, jlong max, jint flags)
 {

@@ -136,6 +136,24 @@ static size_t read_hdr10plus(kc_frame *frame) {
     return total;
 }
 
+/* Every block of side data, of every kind, whose sizes come from the file. */
+static size_t read_side_data(kc_frame *frame) {
+    size_t total = 0;
+    for (int type = 0; type < 64; type++) {
+        for (int index = 0; ; index++) {
+            int size = ffkmp_frame_side_data(frame, type, index, NULL, 0);
+            if (size == KC_FRAME_NO_SIDE_DATA) break;
+            if (size < 0) abort();
+            uint8_t *bytes = malloc((size_t)size + 1);
+            if (bytes == NULL) return total;
+            if (ffkmp_frame_side_data(frame, type, index, bytes, size) != size) abort();
+            if (size > 0) total += bytes[size - 1];
+            free(bytes);
+        }
+    }
+    return total;
+}
+
 /* The colour description and the shape of the pixels, plain reads that a renderer makes. */
 static size_t read_colour(kc_frame *frame) {
     int num = 0;
@@ -160,6 +178,7 @@ static size_t inspect_video(kc_frame *frame, int rgba) {
     total += read_captions(frame);
     total += read_dovi(frame);
     total += read_hdr10plus(frame);
+    total += read_side_data(frame);
     /* No hardware device is attached, so every frame is in memory. */
     if (ffkmp_frame_is_hardware(frame) || ffkmp_frame_hw_surface(frame) != NULL) abort();
     if (ffkmp_frame_crop_left(frame) != 0 || ffkmp_frame_crop_top(frame) != 0) abort();
