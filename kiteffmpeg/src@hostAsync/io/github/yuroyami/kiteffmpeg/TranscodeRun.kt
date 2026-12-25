@@ -12,10 +12,11 @@ internal suspend fun transcodeHere(
     request: TranscodeRequest,
     publish: ((TranscodeProgress) -> Unit)?,
 ) {
-    if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
-    // Before the input is opened, so a request that an encoder cannot fill costs nothing.
-    request.spec?.let { requireEncoderAbilities(it, request.passes, request.keyframesAtMicros.isNotEmpty(), platformHardwareHost()) }
-    if (request.passes == 1) return transcodeOnce(input, output, request, pass = null, publish)
+    requireTranscode(input, output, request)
+    if (request.passes == 1) {
+        transcodeOnce(input, output, request, pass = null, publish)
+        return
+    }
     if (!input.reopensSafely) {
         throw FFmpegException(
             FFmpegError.InvalidArgument(0, "Two passes read the input twice, and ${input.name} can be read only once. Encode in one pass, or from a file."),
@@ -24,9 +25,13 @@ internal suspend fun transcodeHere(
     // The first pass measures the video and writes nothing (#442).
     val first = EncodePass.first()
     var measured = 0L
-    transcodeOnce(input, nowhere(), request, first) { report ->
+    val hasStatistics = transcodeOnce(input, nowhere(), request, first) { report ->
         measured = report.framesEncoded
         publish?.invoke(report.copy(fraction = report.fraction?.div(2)))
+    }
+    if (!hasStatistics) {
+        transcodeOnce(input, output, request, pass = null, publish)
+        return
     }
     transcodeOnce(
         input, output, request, first.second(),
@@ -36,77 +41,109 @@ internal suspend fun transcodeHere(
     )
 }
 
-/** One reading of the input into [output]: the whole transcode, or one [pass] of two. */
+/** Refuses what no run can do, before the input is opened, so that it costs nothing. */
+internal fun requireTranscode(input: InputEnd, output: OutputEnd, request: TranscodeRequest) {
+    if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
+    request.spec?.let { requireEncoderAbilities(it, request.passes, request.keyframesAtMicros.isNotEmpty(), platformHardwareHost()) }
+}
+
+/**
+ * One reading of the input into [output]: the whole transcode, or one [pass] of two. Answers false when the pass has nothing
+ * to measure: a cover picture is as long as the sound, which that pass does not read.
+ */
 private suspend fun transcodeOnce(
     input: InputEnd,
     output: OutputEnd,
     request: TranscodeRequest,
     pass: EncodePass?,
     publish: ((TranscodeProgress) -> Unit)?,
-) {
+): Boolean {
     input.open().use { source ->
         source.corruptData = request.corruptData
         val measuring = pass != null && pass.statistics == null
         // Before the choice of the streams, which keeps what each of them is (#590).
         if (request.wantsAudio && !measuring) source.learnLateSound(source.streams)
         val streams = TranscodeStreams.of(source, request, input.name).let { if (measuring) it.videoOnly() else it }
+        if (measuring && streams.video?.disposition?.attachedPicture == true) return false
         // Before the seek and the peek, so a profile the device lacks costs no decode (#274).
         request.spec?.let { DeviceEncoders.requireProfile(codecLookups.encoderFor(it.codec, it.encoder), it) }
-        val landed = seekToStart(source, input.name, streams, request)
+        val landed = seekToStart(source, input.name, listOf(request to streams))
 
         // The pictures stay on the device only when VideoToolbox both decodes and encodes them (#273).
         val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, streams.video?.let { orientedFilter(request.videoFilter, request.orientation, it) })?.let { format ->
             openTranscodeFrames(format, streams.video!!.video!!.width, streams.video.video!!.height)
         }
         try {
-            // What the source declares and the specs leave open: the picture from the first frame the
-            // encoder will receive, the sound from its stream.
-            val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
-            val audioSpecs = request.audioSpec?.let { spec ->
-                val takes = audioEncoderTakes(codecLookups.encoderFor(spec.codec, spec.encoder))
-                streams.audio.filter { it.audio != null }.associate { it.index to spec.completed(it.audio, takes) }
-            }.orEmpty()
-
-            output.open(input.interrupt).useForRun { sink ->
-                sink.waitsForPictures = true
-                val encoded = setOfNotNull(MediaType.Video.takeIf { request.spec != null }, MediaType.Audio.takeIf { audioSpecs.isNotEmpty() })
-                sink.setMetadata(carriedFileTags(source.metadata, request.metadata, encoded, isCut = request.endMicros != Long.MAX_VALUE))
-                sink.carryTimecode(source, startsInside = request.startMicros > 0, request.metadata)
-                // Placed when the header is written, against the origin the copied or encoded media takes.
-                sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
-                TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device, pass).use { outputs ->
-                    outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
-                    val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
-                    val progress = TranscodeProgressReport(
-                        outputs, request.startMicros, InputProgress.of(source, listOfNotNull(streams.video) + streams.audio, request.startMicros, request.endMicros), framePath,
-                        skipped = source::corruptDataSkipped, publish,
-                    )
-                    withPacket { videoPacket ->
-                        withPacket { audioPacket ->
-                            TranscodeRun(
-                                source, input.name, streams, request, video, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket, landed,
-                            ).use { run ->
-                                run.openGraphs()
-                                run.pump()
-                                run.finish()
-                                // The copied packets a short source still holds go out here. A source
-                                // that yields no frames at all never reaches the drain loop that
-                                // would write the header, and the call would return with no file.
-                                sink.finishCopies()
-                                progress.tick(ended = true)
-                            }
-                        }
-                    }
-                }
-                // The encoders are the sink's: its close, which useForRun runs next, drains each one
-                // and then frees it. Closing them here first made that drain skip them, so a
-                // cancelled or failed transcode lost what they held (#202).
-            }
+            writeTranscode(input, source, output, request, streams, landed, device, pass, readOf(source), publish)
         } finally {
             // After the sink's close, which drains the encoder of the frames it holds. The pool is
             // closed already when the encoder refused its frames.
             device?.close()
         }
+    }
+    return true
+}
+
+/**
+ * Writes [streams] of [source], which [read] gives, into [output] as [request] says.
+ *
+ * @param landed what [seekToStart] answered.
+ * @param device where the pictures stay, or null for main memory.
+ */
+internal suspend fun writeTranscode(
+    input: InputEnd,
+    source: MediaSource,
+    output: OutputEnd,
+    request: TranscodeRequest,
+    streams: TranscodeStreams,
+    landed: Boolean,
+    device: DeviceFrames?,
+    pass: EncodePass?,
+    read: MediaRead,
+    publish: ((TranscodeProgress) -> Unit)?,
+) {
+    // What the source declares and the specs leave open: the picture from the first frame the
+    // encoder will receive, the sound from its stream.
+    val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
+    val audioSpecs = request.audioSpec?.let { spec ->
+        val takes = audioEncoderTakes(codecLookups.encoderFor(spec.codec, spec.encoder))
+        streams.audio.filter { it.audio != null }.associate { it.index to spec.completed(it.audio, takes) }
+    }.orEmpty()
+
+    output.open(input.interrupt).useForRun { sink ->
+        sink.waitsForPictures = true
+        val encoded = setOfNotNull(MediaType.Video.takeIf { request.spec != null }, MediaType.Audio.takeIf { audioSpecs.isNotEmpty() })
+        sink.setMetadata(carriedFileTags(source.metadata, request.metadata, encoded, isCut = request.endMicros != Long.MAX_VALUE))
+        sink.carryTimecode(source, startsInside = request.startMicros > 0, request.metadata)
+        // Placed when the header is written, against the origin the copied or encoded media takes.
+        sink.setSourceChapters(SourceChapters.of(source, request.startMicros, request.endMicros))
+        TranscodeOutputs.open(sink, source, streams, request, video?.spec, audioSpecs, device, pass).use { outputs ->
+            outputs.video?.core?.placeKeyframes(request.keyframesAtMicros)
+            val framePath = if (outputs.device != null) VideoFramePath.Device else VideoFramePath.Memory
+            val progress = TranscodeProgressReport(
+                outputs, request.startMicros, InputProgress.of(source, listOfNotNull(streams.video) + streams.audio, request.startMicros, request.endMicros), framePath,
+                skipped = source::corruptDataSkipped, publish,
+            )
+            withPacket { videoPacket ->
+                withPacket { audioPacket ->
+                    TranscodeRun(
+                        source, read, input.name, streams, request, video, outputs, progress, currentCoroutineContext(), videoPacket, audioPacket, landed,
+                    ).use { run ->
+                        run.openGraphs()
+                        run.pump()
+                        run.finish()
+                        // The copied packets a short source still holds go out here. A source
+                        // that yields no frames at all never reaches the drain loop that
+                        // would write the header, and the call would return with no file.
+                        sink.finishCopies()
+                        progress.tick(ended = true)
+                    }
+                }
+            }
+        }
+        // The encoders are the sink's: its close, which useForRun runs next, drains each one
+        // and then frees it. Closing them here first made that drain skip them, so a
+        // cancelled or failed transcode lost what they held (#202).
     }
 }
 
@@ -114,29 +151,33 @@ private suspend fun transcodeOnce(
 private fun nowhere(): OutputEnd = OutputEnd(path = null, opener = { MediaSink.open(Nowhere(seekable = true), "matroska", emptyMap()) })
 
 /** Answers whether the read starts at the keyframe of the cut, and not at the first byte (#362) or a little before (#584). */
-private fun seekToStart(source: MediaSource, inputName: String, streams: TranscodeStreams, request: TranscodeRequest): Boolean {
-    if (request.startMicros <= 0) return true
+internal fun seekToStart(source: MediaSource, inputName: String, runs: List<Pair<TranscodeRequest, TranscodeStreams>>): Boolean {
+    val startMicros = runs.first().first.startMicros
+    if (startMicros <= 0) return true
+    val copiesVideo = runs.any { (request, _) -> request.videoCopy }
     // Most lossy sound starts too quiet unless it is decoded from a little before the cut (#584).
-    val preroll = if (request.audioSpec == null) 0L else streams.audio.maxOfOrNull { it.audio?.seekPrerollMicros ?: 0L } ?: 0L
-    val copied = listOfNotNull(streams.video)
+    val preroll = runs.filter { (request, _) -> request.audioSpec != null }
+        .maxOfOrNull { (_, streams) -> streams.audio.maxOfOrNull { it.audio?.seekPrerollMicros ?: 0L } ?: 0L } ?: 0L
+    val video = runs.firstNotNullOfOrNull { (_, streams) -> streams.video }
+    val copied = listOfNotNull(video)
     // The read stands at the start already, and a seek there can land behind the first packet.
-    if (!request.videoCopy && request.startMicros <= preroll) return true
-    return if (request.videoCopy && preroll > 0L) {
+    if (!copiesVideo && startMicros <= preroll) return true
+    return if (copiesVideo && preroll > 0L) {
         // The keyframe that the seek lands on can then be one too early, so the copy looks for its own, as it does
         // in a stream that is read from the first byte.
-        source.seekToCut(request.startMicros, inputName, copied, (request.startMicros - preroll).coerceAtLeast(0L))
+        source.seekToCut(startMicros, inputName, copied, (startMicros - preroll).coerceAtLeast(0L))
         false
-    } else if (request.videoCopy) {
+    } else if (copiesVideo) {
         // A copied video stream deliberately keeps EVERY packet from the landing keyframe onwards,
         // so seeking extra-early would put that pre-roll in the output as real content. Take the
         // exact keyframe seek and its documented keyframe snap.
-        source.seekToCut(request.startMicros, inputName, copied)
+        source.seekToCut(startMicros, inputName, copied)
     } else {
         // Decoding paths discard forward to the exact start, so landing early is free. Landing late
         // (which indexless containers do) would silently cut content the caller asked for. Copied
         // audio and subtitles alongside a decoded video stream are unaffected: the beforeStart gate
         // drops their pre-roll.
-        source.seekForDecode(request.startMicros, inputName, streams.video, preroll)
+        source.seekForDecode(startMicros, inputName, video, preroll)
     }
 }
 
@@ -147,6 +188,7 @@ private fun seekToStart(source: MediaSource, inputName: String, streams: Transco
  */
 private class TranscodeRun(
     private val source: MediaSource,
+    private val read: MediaRead,
     inputName: String,
     private val streams: TranscodeStreams,
     private val request: TranscodeRequest,
@@ -252,13 +294,13 @@ private class TranscodeRun(
 
     /** Reads the source once, to its end or to the end of the trim window. */
     suspend fun pump() {
-        source.demux(
-            decode = listOfNotNull(streams.video?.takeIf { outputs.video != null }) + streams.audio.filter { it.index in outputs.audio },
-            copy = (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
+        read(
+            /* decode = */ listOfNotNull(streams.video?.takeIf { outputs.video != null }) + streams.audio.filter { it.index in outputs.audio },
+            /* copy = */ (listOfNotNull(streams.video) + streams.audio + streams.subtitles + streams.copied)
                 .filter { it.index in outputs.copies || it.index in outputs.subtitleConversions },
-            how = DecodeOptions(request.videoDecoding, threadCount = request.threadCount, hardwareDevice = request.hardwareDevice),
-            onDecoding = { sent += it },
-            onFrame = { received ->
+            /* how = */ DecodeOptions(request.videoDecoding, threadCount = request.threadCount, hardwareDevice = request.hardwareDevice),
+            /* onDecoding = */ { sent += it },
+            /* onFrame = */ { received ->
                 val info = received.info
                 decoded += info.streamIndex
                 if (info.hasPts) {
@@ -276,7 +318,7 @@ private class TranscodeRun(
                     inMemory(received, ::route)
                 }
             },
-            onPacket = { packet, info ->
+            /* onPacket = */ { packet, info ->
                 val time = copyTimes.of(packet, info)
                 if (startMicros > 0) soundWithoutTimes.accept(packet, info, time, ::take) else take(packet, info, time)
             },

@@ -233,4 +233,10 @@ public actual object Transcoder {
         options: TranscodeOptions,
         onProgress: ((TranscodeProgress) -> Unit)?,
     ): FittedTranscode = placeholderBackendUnavailable("Transcoding media")
+
+    public actual suspend fun transcodeAll(
+        input: MediaInput,
+        targets: List<TranscodeTarget>,
+        onProgress: ((TranscodeAllProgress) -> Unit)?,
+    ): List<TranscodeOutcome> = placeholderBackendUnavailable("Transcoding media")
 }

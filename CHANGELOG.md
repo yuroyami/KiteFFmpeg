@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Transcoder.transcodeAll` writes several outputs from one read of the input, such as three sizes of one film. A stream is
+  decoded once, and one output can copy what another encodes (#576).
 - `SplitSink` records into one file after another, by length, by size or when the caller asks. The encoders run on, so no packet
   is lost between two files, and a callback names each finished one (#541).
 - `PacketEncoder` encodes pictures or sound without a file and gives the packets to the caller, with their times, their

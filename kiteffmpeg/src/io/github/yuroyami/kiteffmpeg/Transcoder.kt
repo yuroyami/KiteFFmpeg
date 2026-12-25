@@ -451,6 +451,34 @@ public expect object Transcoder {
         options: TranscodeOptions,
         onProgress: ((TranscodeProgress) -> Unit)? = null,
     ): FittedTranscode
+
+    /**
+     * [transcode] into several outputs with one read of [input], such as three sizes of one film, or a film and its
+     * sound. The input is opened, read and decoded once, and the outputs are filtered and encoded at the same time.
+     *
+     * Each of [targets] has specs, filters, streams and tags of its own. What belongs to the read has to be the same in
+     * all of them: [TranscodeOptions.startMicros], [TranscodeOptions.endMicros], [TranscodeOptions.videoDecoding],
+     * [TranscodeOptions.hardwareDevice], [TranscodeOptions.corruptData] and [TranscodeOptions.dispatcher], with one pass.
+     * Pictures go through main memory, also when the hardware decodes them.
+     *
+     * For a stream with several qualities give each target the same [TranscodeOptions.keyframesAtMicros], or the same
+     * [VideoEncoderSpec.keyframeIntervalFrames] and an encoder that adds no keyframes of its own, as `x264` does without
+     * `sc_threshold=0`.
+     *
+     * An output that fails does not stop the others. The answer says how each of them ended, in the order of [targets].
+     * A failure to read the input ends them all, and so does a cancel.
+     *
+     * @throws FFmpegException when the input cannot be opened or read, or when every output failed, with the failure of
+     *   the first one.
+     * @throws IllegalArgumentException before anything is opened, when the targets do not go together, or as [transcode]
+     *   does for one of them.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun transcodeAll(
+        input: MediaInput,
+        targets: List<TranscodeTarget>,
+        onProgress: ((TranscodeAllProgress) -> Unit)? = null,
+    ): List<TranscodeOutcome>
 }
 
 /**

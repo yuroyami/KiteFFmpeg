@@ -439,7 +439,8 @@ public actual class MediaSource internal constructor(
         val all = decode + copy
         require(all.isNotEmpty()) { "Need at least one stream to demux" }
         require(decode.all { it.type.isAv }) { "Only video/audio streams can be decoded" }
-        require(all.distinctBy { it.index }.size == all.size) { "Duplicate stream indices" }
+        // A stream can be decoded for one output and copied into another.
+        for (streams in listOf(decode, copy)) require(streams.distinctBy { it.index }.size == streams.size) { "Duplicate stream indices" }
         all.forEach(::requireOwnStream)
 
         beginDemux()
@@ -514,20 +515,18 @@ public actual class MediaSource internal constructor(
                 throw failure
             }
             val decoder = decoderByIndex[index]
-            val copyInfo = if (decoder == null) copyByIndex[index] else null
+            val copyInfo = copyByIndex[index]
             try {
                 if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
-                when {
-                    decoder != null -> {
-                        onDecoding(index)
-                        val damaged = handle.isDamaged
-                        if (damaged) noteCorruptData { damagedPacket(index) }
-                        sendAndDrain(decoder, packet, damaged, frame, onFrame)
-                        // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
-                        if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, null, false, frame, onFrame)
-                        decoder.reportRoute()
-                    }
-                    copyInfo != null -> onPacket(handle, copyInfo)
+                if (copyInfo != null) onPacket(handle, copyInfo)
+                if (decoder != null) {
+                    onDecoding(index)
+                    val damaged = handle.isDamaged
+                    if (damaged) noteCorruptData { damagedPacket(index) }
+                    sendAndDrain(decoder, packet, damaged, frame, onFrame)
+                    // A cover picture is one packet, and the PNG decoder gives it only at the end (#588).
+                    if (decoder.stream.disposition.attachedPicture) sendAndDrain(decoder, null, false, frame, onFrame)
+                    decoder.reportRoute()
                 }
             } catch (stop: StopDemux) {
                 if (!stop.drainsDecoders) throw stop

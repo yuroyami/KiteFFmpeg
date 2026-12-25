@@ -175,6 +175,36 @@ Slow sources get a faster rate when you leave `frameRate` null. The cover of a s
 
 The `options` map passes settings that have no typed field to the encoder (`preset`, `crf`, `allow_sw`, and so on). KiteFFmpeg does not check those keys, and they reach the encoder unchanged. A key that sets the same thing as a typed field is refused with an `FFmpegException` that names both, for example `b` beside `bitrateBps` or `pix_fmt` beside `pixelFormat`, because the option would silently win over the field.
 
+### Several outputs from one read
+
+A film in three sizes, or a film and its sound, need the input read and decoded only once. `transcodeAll` does that, and
+encodes the outputs at the same time:
+
+```kotlin
+val sizes = listOf(VideoSize(1920, 1080) to 5_000_000L, VideoSize(1280, 720) to 2_500_000L, VideoSize(640, 360) to 700_000L)
+val outcomes = Transcoder.transcodeAll(
+    MediaInput.path("film.mp4"),
+    sizes.map { (size, bitRate) ->
+        TranscodeTarget(
+            MediaOutput.path("film-${size.height}.mp4"),
+            TranscodeOptions(
+                spec = VideoEncoderSpec(codec = CodecId.Mpeg4, maxSize = size, bitrateBps = bitRate, keyframeIntervalFrames = 48),
+                audioSpec = AudioEncoderSpec(CodecId.Aac),
+            ),
+        )
+    },
+) { progress -> println(progress.outputs.map { it?.framesEncoded }) }
+outcomes.filter { it.failure != null }.forEach { println("${it.target.output} failed: ${it.failure}") }
+```
+
+Each `TranscodeTarget` has specs, filters, streams and tags of its own, and one can copy a stream that another encodes. The
+settings of the read have to be the same in all of them: the cut, the decoder, `corruptData` and the dispatcher. An output
+that fails does not stop the others, and its `TranscodeOutcome` says why. The call itself throws when the input fails, when
+every output failed, or when you cancel it. `TranscodeAllProgress.fraction` is that of the slowest output.
+
+For a stream with several qualities the keyframes have to lie at the same times in every output. Give each one the same
+`keyframesAtMicros`, or the same `keyframeIntervalFrames` and an encoder that adds none of its own.
+
 ### A file of a given size
 
 Chat apps, mail servers and upload forms take files up to a limit. `transcodeToSize` takes that limit in place of a bit rate:
