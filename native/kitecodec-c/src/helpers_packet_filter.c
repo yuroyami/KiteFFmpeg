@@ -1,4 +1,4 @@
-/* The bitstream filters that a caller puts on a copied stream (#552). */
+/* The bitstream filters that a caller sets for a copied stream (#552). */
 
 #include "kitecodec_helpers.h"
 
