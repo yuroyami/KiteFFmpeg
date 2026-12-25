@@ -104,3 +104,6 @@ internal expect fun outputAt(path: String, format: String?, options: Map<String,
 
 internal fun outputInto(sink: MediaByteSink, format: String, options: Map<String, String>): OutputEnd =
     OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, sink, format, options)
+
+/** Refuses an [output] path that names the file at [input], which opening the output would empty. */
+internal expect fun refuseSameFile(input: String, output: String)

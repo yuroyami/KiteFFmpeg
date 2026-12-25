@@ -329,6 +329,13 @@ Encode what every call hands out. A graph gives what it can produce after any ca
 
 `feedInput` closes the frame you pass in. The graph keeps its own reference, so you must not touch that frame afterward. Output frames passed to the `onOutput` callback are valid **only for the duration of the callback**. Use [`Frame.copy`](decoding.md#frame-ownership) to keep one.
 
+In a coroutine, `feed` does the work of both calls. Its callback may suspend, and the graph makes no further frame until it returned, so a graph that never ends holds one frame in memory and stops with the coroutine. The frames that it hands over are yours to close, and null as the frame ends the input:
+
+```kotlin
+graph.feed(0, mainFrame) { composited -> composited.use { encode(it) } }
+graph.feed(0, null) { composited -> composited.use { encode(it) } }
+```
+
 ### Which input to feed next
 
 `feedInput` and `flushInput` return a `FeedResult`. It says how many frames the call produced, and what the graph needs next:
@@ -346,6 +353,8 @@ when (val result = graph.feedInput(0, mainFrame) { encode(it) }) {
 ```
 
 A frame that an input cannot take yet stays with the graph. It goes in first on the next call for the same input. An input that you flushed takes no more frames: a later `feedInput` for it fails with `IllegalStateException`.
+
+Before you open a `MediaSink` for the result, `MediaOutput.path(output).requireApartFrom(inputs)` refuses an output that is one of the input files, which the open would empty.
 
 ### Flushing
 

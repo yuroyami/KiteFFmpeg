@@ -73,6 +73,17 @@ public class MediaOutput private constructor(
     /** The output for one call. */
     internal val end: () -> OutputEnd,
 ) {
+    /**
+     * Refuses this output with [FFmpegError.InvalidArgument] when it is the file of one of [inputs], also under another
+     * path or as a link. Opening it would empty that input. [Transcoder] and [Remuxer] check it themselves, so this is for
+     * work that decodes its inputs and opens a [MediaSink].
+     */
+    @Throws(FFmpegException::class)
+    public fun requireApartFrom(inputs: List<MediaInput>) {
+        val output = end().path ?: return
+        inputs.forEach { input -> input.end(OpenInterrupt()).path?.let { refuseSameFile(it, output) } }
+    }
+
     /** Makes outputs. */
     public companion object {
         /**

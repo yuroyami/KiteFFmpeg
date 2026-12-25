@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Kotlin/JS (`js`) reads, decodes, seeks, filters and resamples with the same codec modules and the same code as `wasmJs` (#574).
   Every media call threw there before.
+- `FilterGraph.feed` feeds one input of a graph from a coroutine, with a callback that may suspend, so a graph without an end can be
+  stopped. `MediaOutput.requireApartFrom` refuses an output that is one of the inputs, for work that opens its own `MediaSink`.
 - `kiteffmpeg-command`, a new artifact that runs `ffmpeg` command lines. `FFmpegCommand.parse` reads one, `run()` does its work
   with typed calls and `toKotlin()` prints them. An option that it does not know is an error with the name of the option.
   `MediaComposer` writes one output from several inputs with filter graphs across them (#546).
@@ -68,10 +70,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- On `wasmJs`, bytes go into the module's memory about ten times faster, which every staged file and every packet does.
-- A cut copy of a picture track that FFmpeg would not pick itself starts at a keyframe of that track. In Matroska and MPEG-TS it
 - `RateControl.ConstantQuality` and the option `global_quality` work for MPEG-4, MJPEG and the other encoders of that family. Every
   quality gave the same file.
+- On `wasmJs`, bytes go into the module's memory about ten times faster, which every staged file and every packet does.
+- A cut copy of a picture track that FFmpeg would not pick itself starts at a keyframe of that track. In Matroska and MPEG-TS it
   started too late, or came out without a packet.
 - A transcode that copies the sound alone starts its cut on time. It lost up to 81 ms.
 - A transcode whose filter cannot be built leaves no frame in memory.

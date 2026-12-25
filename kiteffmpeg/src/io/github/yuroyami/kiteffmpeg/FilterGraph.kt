@@ -10,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.isActive
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Per-input description for [FilterGraph.buildVideoMulti]. */
 public class VideoInput(
@@ -384,6 +385,56 @@ public class FilterGraph internal constructor(private val backend: FilterBackend
             pump(call) { out -> out.use(onOutput) }
             return finish(call)
         } finally {
+            synchronized(lock) { leave() }
+        }
+    }
+
+    /**
+     * [feedInput] and [flushInput] for a coroutine: [onOutput] may suspend, and the graph makes no further frame until it
+     * returned. So a graph that never ends, such as one with a `color` source, holds one frame and not all of them, and a
+     * cancel of the coroutine stops it.
+     *
+     * @param frame the next frame of input [index], which this closes, or null at the end of that input
+     * @param onOutput receives each output frame, and has to close it
+     * @return how many frames came out, and whether the graph now waits for a particular input
+     * @throws IllegalStateException when input [index] was flushed and [frame] is not null
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun feed(index: Int, frame: Frame?, onOutput: suspend (Frame) -> Unit): FeedResult {
+        try {
+            synchronized(lock) {
+                enter()
+                try {
+                    requireUnspent()
+                    requireInput(index)
+                    if (frame != null) {
+                        check(!flushed[index]) { flushedMessage(index) }
+                    } else if (!flushed[index]) {
+                        flushed[index] = true
+                        waiting[index].addLast(null)
+                    }
+                } catch (failure: Throwable) {
+                    leave()
+                    throw failure
+                }
+            }
+        } catch (failure: Throwable) {
+            frame?.close()
+            throw failure
+        }
+        val call = Call(index, frame, endsOnClose = true)
+        try {
+            pump(call) { out ->
+                val context = currentCoroutineContext()
+                if (!context.isActive) {
+                    out.close()
+                    context.ensureActive()
+                }
+                onOutput(out)
+            }
+            return finish(call)
+        } finally {
+            frame?.close()
             synchronized(lock) { leave() }
         }
     }

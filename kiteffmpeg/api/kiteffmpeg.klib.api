@@ -2518,6 +2518,7 @@ final class io.github.yuroyami.kiteffmpeg/FilterGraph : kotlin/AutoCloseable { /
     final fun flushInput(kotlin/Int, kotlin/Function1<io.github.yuroyami.kiteffmpeg/Frame, kotlin/Unit>): io.github.yuroyami.kiteffmpeg/FeedResult // io.github.yuroyami.kiteffmpeg/FilterGraph.flushInput|flushInput(kotlin.Int;kotlin.Function1<io.github.yuroyami.kiteffmpeg.Frame,kotlin.Unit>){}[0]
     final fun process(kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/Frame>): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteffmpeg/Frame> // io.github.yuroyami.kiteffmpeg/FilterGraph.process|process(kotlinx.coroutines.flow.Flow<io.github.yuroyami.kiteffmpeg.Frame>){}[0]
     final fun setOutputFrameSize(kotlin/Int) // io.github.yuroyami.kiteffmpeg/FilterGraph.setOutputFrameSize|setOutputFrameSize(kotlin.Int){}[0]
+    final suspend fun feed(kotlin/Int, io.github.yuroyami.kiteffmpeg/Frame?, kotlin.coroutines/SuspendFunction1<io.github.yuroyami.kiteffmpeg/Frame, kotlin/Unit>): io.github.yuroyami.kiteffmpeg/FeedResult // io.github.yuroyami.kiteffmpeg/FilterGraph.feed|feed(kotlin.Int;io.github.yuroyami.kiteffmpeg.Frame?;kotlin.coroutines.SuspendFunction1<io.github.yuroyami.kiteffmpeg.Frame,kotlin.Unit>){}[0]
 
     final object Companion { // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion|null[0]
         final fun buildAudio(kotlin/String, io.github.yuroyami.kiteffmpeg/AudioInput, kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Int = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg/FilterGraph // io.github.yuroyami.kiteffmpeg/FilterGraph.Companion.buildAudio|buildAudio(kotlin.String;io.github.yuroyami.kiteffmpeg.AudioInput;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Int;kotlin.Long?){}[0]
@@ -3068,6 +3069,8 @@ final class io.github.yuroyami.kiteffmpeg/MediaInput { // io.github.yuroyami.kit
 }
 
 final class io.github.yuroyami.kiteffmpeg/MediaOutput { // io.github.yuroyami.kiteffmpeg/MediaOutput|null[0]
+    final fun requireApartFrom(kotlin.collections/List<io.github.yuroyami.kiteffmpeg/MediaInput>) // io.github.yuroyami.kiteffmpeg/MediaOutput.requireApartFrom|requireApartFrom(kotlin.collections.List<io.github.yuroyami.kiteffmpeg.MediaInput>){}[0]
+
     final object Companion { // io.github.yuroyami.kiteffmpeg/MediaOutput.Companion|null[0]
         final fun bytes(io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, io.github.yuroyami.kiteffmpeg.dsl/MuxOptions): io.github.yuroyami.kiteffmpeg/MediaOutput // io.github.yuroyami.kiteffmpeg/MediaOutput.Companion.bytes|bytes(io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;io.github.yuroyami.kiteffmpeg.dsl.MuxOptions){}[0]
         final fun bytes(io.github.yuroyami.kiteffmpeg/MediaByteSink, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): io.github.yuroyami.kiteffmpeg/MediaOutput // io.github.yuroyami.kiteffmpeg/MediaOutput.Companion.bytes|bytes(io.github.yuroyami.kiteffmpeg.MediaByteSink;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]

@@ -7,9 +7,6 @@ package io.github.yuroyami.kiteffmpeg
 /** Refuses to start when the FFmpeg at run time is not the one this library was built for. */
 internal expect fun requireCompatibleFFmpeg()
 
-/** Refuses an [output] path that names the file at [input], which opening the output would empty. */
-internal expect fun refuseSameFile(input: String, output: String)
-
 internal actual fun outputAt(path: String, format: String?, options: Map<String, String>): OutputEnd = OutputEnd(
     path,
     opener = { interrupt -> MediaSink.open(path, format, options, interrupt) },
