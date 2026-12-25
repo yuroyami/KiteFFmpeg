@@ -299,6 +299,54 @@ class TagsOfOtherProgramsContractTest {
         assertEquals("Somebody", read(note).metadata["artist"])
     }
 
+    /** Some programs set the flag of the escapes and write none. */
+    @Test
+    fun aTagThatOnlySaysItIsEscapedKeepsItsCover() {
+        val sound = bareMp3()
+        val cover = image("red") + byteArrayOf(-1, 0, 7, -1, -2, 1)
+        for (major in 3..4) {
+            val data = headerBytes { byte(0).latin1("image/png").byte(0).byte(3).byte(0).put(cover) }
+            val frame = headerBytes { latin1("APIC").put(if (major == 4) spread(data.size) else headerBytes { big32(data.size) }).big(0, 2).put(data) }
+            val file = holding("mp3", id3(major, 0x80, frame) + sound)
+            write(file, "title" to "New")
+            assertContentEquals(cover, read(file).cover)
+        }
+    }
+
+    @Test
+    fun aCancelDuringTheCopyLeavesNoSecondFile() {
+        val file = made("mp3", "-c:a", "libmp3lame")
+        var second = ""
+        var isDone = false
+        val files = TagFiles(open = { path, writes, creates ->
+            val opened = openLocalFile(path, writes, creates)
+            if (!creates) opened else object : LocalFile by opened {
+                override fun sync() = opened.sync().also { second = path; isDone = true }
+            }
+        })
+        assertFailsWith<IllegalStateException> {
+            writeTags(file, TagUpdate(mapOf("title" to "New")), inPlace = false, files = files) { check(!isDone) { "cancelled" } }
+        }
+        assertFailsWith<FFmpegException> { openLocalFile(second, writes = false, creates = false) }
+    }
+
+    @Test
+    fun aNameWithoutLettersIsRefused() {
+        for (file in listOf(made("mp3", "-c:a", "libmp3lame"), made("wav"), made("mkv", "-c:a", "flac"))) {
+            for (name in listOf("", "A\u0000B")) assertIs<FFmpegError.Unsupported>(assertFailsWith<FFmpegException> { write(file, name to "x") }.error)
+        }
+    }
+
+    @Test
+    fun aLongNameLeavesRoomForTheSecondFile() {
+        val made = made("mp3", "-c:a", "libmp3lame")
+        val long = made.substringBeforeLast("kiteffmpeg") + "日".repeat(80) + ".mp3"
+        writeContractBytes(long, readContractBytes(made))
+        paths += long
+        assertEquals(TagWrite.NewFile, runBlocking { TagEditor.write(long, TagUpdate(mapOf("title" to "New")), inPlace = false) })
+        assertEquals("New", read(long).metadata["title"])
+    }
+
     @Test
     fun everyListOfAWaveFileLosesTheOldTag() {
         val wave = readContractBytes(made("wav", "-metadata", "title=Old"))

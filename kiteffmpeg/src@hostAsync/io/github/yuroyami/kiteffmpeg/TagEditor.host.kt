@@ -54,6 +54,7 @@ internal class TagFiles(
 internal fun writeTags(path: String, changes: TagUpdate, inPlace: Boolean, files: TagFiles = TagFiles(), checkpoint: () -> Unit): TagWrite {
     val request = TagRequest(changes.metadata, changes.cover, changes.chapters)
     if (request.metadata.isEmpty() && request.cover == null && request.chapters == null) return TagWrite.InPlace
+    if (request.metadata.keys.any { it.isEmpty() || '\u0000' in it }) throw refusedTags("A tag needs a name without a zero in it")
     val target = resolvedPath(path)
     files.open(target, false, false).use { old ->
         val plan = planTags(old, request)
@@ -64,11 +65,11 @@ internal fun writeTags(path: String, changes: TagUpdate, inPlace: Boolean, files
         val new = besides(target)
         try {
             files.open(new, true, true).use { it.fill(old, plan, checkpoint) }
+            checkpoint()
         } catch (failure: Throwable) {
             deleteLocalFile(new)
             throw failure
         }
-        checkpoint()
         // Windows replaces no file that is open.
         try {
             old.close()
@@ -86,7 +87,11 @@ private fun besides(path: String): String {
     val name = path.substringAfterLast('/').substringAfterLast('\\')
     val end = name.substringAfterLast('.', "")
     val number = kotlin.random.Random.nextInt(0x10000000, Int.MAX_VALUE).toString(16)
-    return if (end.isEmpty() || end.length == name.length - 1) "$path.tags-$number" else "${path.dropLast(end.length + 1)}.tags-$number.$end"
+    val start = if (end.isEmpty() || end.length == name.length - 1) name else name.dropLast(end.length + 1)
+    val more = ".tags-$number" + if (start == name) "" else ".$end"
+    // A name has 255 bytes at most, and the old one can need all of them.
+    val kept = if (start.encodeToByteArray().size + more.encodeToByteArray().size <= 255) start else "kiteffmpeg"
+    return path.dropLast(name.length) + kept + more
 }
 
 /** Makes the edits of [plan], or none of them when one fails. */

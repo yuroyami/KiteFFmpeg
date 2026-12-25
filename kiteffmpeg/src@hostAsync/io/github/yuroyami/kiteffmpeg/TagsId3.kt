@@ -212,10 +212,16 @@ internal class Id3Tag private constructor(private val major: Int, private val fr
         private fun startsFrame(body: ByteArray, at: Int): Boolean =
             at == body.size || at in body.indices && (body[at] == 0.toByte() || at + 4 <= body.size && body.latin1(at, 4).all { it in 'A'..'Z' || it in '0'..'9' })
 
-        /** Without the zeros that keep a decoder from finding sound in the tag. */
-        private fun unescaped(bytes: ByteArray): ByteArray = headerBytes {
+        /**
+         * Without the zeros that keep a decoder from finding sound in the tag. Some programs say that they wrote them and did
+         * not, which shows where one is missing.
+         */
+        private fun unescaped(bytes: ByteArray): ByteArray = if (!isEscaped(bytes)) bytes else headerBytes {
             for (at in bytes.indices) if (at == 0 || bytes[at] != 0.toByte() || bytes[at - 1] != 0xFF.toByte()) byte(bytes[at].toInt())
         }
+
+        private fun isEscaped(bytes: ByteArray): Boolean =
+            bytes.indices.none { bytes[it] == 0xFF.toByte() && (it == bytes.lastIndex || bytes.unsigned(it + 1) >= 0xE0) }
 
         private fun upgraded(id: String, data: ByteArray): Frame {
             if (id == "PIC" && data.size > 5) {
@@ -242,6 +248,9 @@ internal fun mp3Plan(file: TagBytes, request: TagRequest): TagPlan {
 /** The tag of 128 bytes at the end of an old file, or null when it has none. */
 private fun id3v1Of(file: TagBytes): ByteArray? = if (file.size < 128) null else file.read(file.size - 128, 128).takeIf { it.startsWith("TAG") }
 
+/** The number of the last genre that has a name. */
+private const val LAST_GENRE = 191
+
 private fun id3v1Values(bytes: ByteArray): Map<String, String> {
     fun text(at: Int, length: Int): String {
         val end = (at until at + length).firstOrNull { bytes[it] == 0.toByte() } ?: (at + length)
@@ -261,7 +270,7 @@ private fun id3v1Values(bytes: ByteArray): Map<String, String> {
         put("comment", text(97, 30))
         if (bytes[125] == 0.toByte() && bytes[126] != 0.toByte()) put("track", bytes.unsigned(126).toString())
         // The number is a genre in the newer tag as well.
-        if (bytes[127] != (-1).toByte()) put("genre", bytes.unsigned(127).toString())
+        if (bytes.unsigned(127) <= LAST_GENRE) put("genre", bytes.unsigned(127).toString())
     }.filterValues { it.isNotEmpty() }
 }
 

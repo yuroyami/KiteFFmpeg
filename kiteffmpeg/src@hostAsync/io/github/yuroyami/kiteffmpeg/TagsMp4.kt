@@ -248,12 +248,12 @@ private class Mp4Index(
     }
 
     private companion object {
-        /** The atoms that FFmpeg reads as each tag. The first one of a tag that is in [WRITTEN] is what gets the new value. */
         /** What 3GPP calls the tags. */
         val PHONE_ATOMS = mapOf(
             "titl" to "title", "perf" to "artist", "auth" to "artist", "albm" to "album", "gnre" to "genre", "yrrc" to "date", "cprt" to "copyright", "dscp" to "comment",
         )
 
+        /** The atoms that FFmpeg reads as each tag. The first one of a tag that is in [WRITTEN] is what gets the new value. */
         val ATOMS = listOf(
             "\u00a9nam" to "title", "\u00a9ART" to "artist", "\u00a9aut" to "artist", "aART" to "album_artist", "\u00a9wrt" to "composer", "\u00a9com" to "composer",
             "\u00a9alb" to "album", "\u00a9day" to "date", "\u00a9too" to "encoder", "\u00a9swr" to "encoder", "\u00a9enc" to "encoder", "\u00a9cmt" to "comment",

@@ -33,8 +33,10 @@ internal fun wavePlan(file: TagBytes, request: TagRequest): TagPlan {
     }
     fun isList(chunk: WaveChunk, kind: String) = chunk.id == "LIST" && chunk.size >= 4 && file.read(chunk.at + 8, 4).startsWith(kind)
     val lists = chunks.filter { isList(it, "INFO") }
-    val list = lists.firstOrNull()
-    val tagged = chunks.firstOrNull { it.id == "id3 " || it.id == "ID3 " }
+    // A reader takes the last of several that says something.
+    val list = lists.lastOrNull()
+    val allTagged = chunks.filter { it.id == "id3 " || it.id == "ID3 " }
+    val tagged = allTagged.lastOrNull()
     fun bytesOf(chunk: WaveChunk) = file.read(chunk.at + 8, headerSize(chunk.size))
 
     val (listed, others) = request.metadata.entries.partition { (key, _) -> INFO_NAMES.any { it.second == key.lowercase() } }
@@ -45,13 +47,18 @@ internal fun wavePlan(file: TagBytes, request: TagRequest): TagPlan {
     val changes = mutableListOf<Pair<WaveChunk?, ByteArray>>()
     if (listed.isNotEmpty()) {
         changes += list to chunk("LIST", infoList(list?.let(::bytesOf), listed))
-        // A reader takes the last one that says something, so the others lose the old values.
+        // The others lose the old values, which would come back once this one has none.
         val removed = listed.associate { it.key to null }.entries.toList()
-        lists.drop(1).forEach { other ->
+        lists.dropLast(1).forEach { other ->
             val old = bytesOf(other)
             val new = infoList(old, removed)
             if (new.size != old.size) changes += other to if (new.size == 4) ByteArray(0) else chunk("LIST", new)
         }
+    }
+    allTagged.dropLast(1).forEach { other ->
+        val old = Id3Tag.parse(bytesOf(other))
+        old.change(TagRequest(request.metadata.mapValues { null }, request.cover?.let { ByteArray(0) }, request.chapters?.let { emptyList() }))
+        changes += other to if (old.isEmpty) ByteArray(0) else chunk("id3 ", checkNotNull(old.toBytes(null)))
     }
     // The marks in the sound and their names are chapters to a reader.
     if (request.chapters != null) chunks.filter { it.id == "cue " || isList(it, "adtl") }.forEach { changes += it to ByteArray(0) }
