@@ -318,10 +318,11 @@ internal class DefaultLayoutContractTest {
         for (channels in 1..32) {
             assertEquals(FFMPEG_DEFAULTS[channels] ?: 0L, defaultLayoutMask(channels), "the default for $channels channels")
         }
-        // A frame built from bytes takes its layout through another helper, and must agree.
+        // A frame built from bytes takes its layout through another helper, and must agree. Three and four channels have several
+        // common layouts, so there it names none, and an encoder gets the channels one by one.
         for (channels in 1..8) {
             Frame.ofAudio(ByteArray(64 * channels * 4), 64, 48_000, channels, SampleFormat.FltP, 0L).use { frame ->
-                assertEquals(frame.info.channelLayoutMask, defaultLayoutMask(channels), "a built frame of $channels channels")
+                assertEquals(defaultLayoutMask(channels).takeIf { channels !in 3..4 }, frame.info.channelLayoutMask, "a built frame of $channels channels")
             }
         }
     }

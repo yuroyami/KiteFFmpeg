@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Homebrew's prefixes first, where CONTRIBUTING puts the tools, then the system and the PATH. */
 private fun oracleExecutable(tool: String): String =
@@ -18,9 +19,19 @@ internal actual fun runMediaOracle(tool: String, arguments: List<String>): Strin
     } catch (missing: java.io.IOException) {
         throw IllegalStateException("The $tool oracle is not installed (brew install ffmpeg)", missing)
     }
-    val output = process.inputStream.bufferedReader().readText()
-    val errors = process.errorStream.bufferedReader().readText()
-    check(process.waitFor(120, TimeUnit.SECONDS)) { "$tool did not finish: $command" }
+    // Both pipes are read at once. A tool that fills the one nobody reads waits for ever, and on Windows a few kilobytes do it.
+    var output = ""
+    var errors = ""
+    val readers = listOf(
+        thread(isDaemon = true) { runCatching { output = process.inputStream.bufferedReader().readText() } },
+        thread(isDaemon = true) { runCatching { errors = process.errorStream.bufferedReader().readText() } },
+    )
+    if (!process.waitFor(120, TimeUnit.SECONDS)) {
+        process.destroyForcibly()
+        readers.forEach { it.join(1_000) }
+        error("$tool did not finish: $command\n$errors")
+    }
+    readers.forEach { it.join(10_000) }
     check(process.exitValue() == 0) { "$tool exited with ${process.exitValue()}: $command\n$errors" }
     return output
 }

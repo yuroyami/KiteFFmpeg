@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,6 +28,13 @@ class ChildProcessTest {
         val result = child("end").runWithin(60, "the child")
         assertEquals(3, result.exitCode)
         assertTrue("still here" in result.output, result.output)
+    }
+
+    /** Its warnings filled one pipe while the test read the other, and a run on Windows stood still until its time was up. */
+    @Test
+    fun anOracleWithManyWarningsEnds() {
+        val answer = CompletableFuture.supplyAsync { runMediaOracle("ffmpeg", listOf("-v", "info", "-f", "lavfi", "-i", "testsrc=d=60:s=64x48", "-vf", "showinfo", "-f", "null", "-")) }
+        answer.get(60, TimeUnit.SECONDS)
     }
 }
 
