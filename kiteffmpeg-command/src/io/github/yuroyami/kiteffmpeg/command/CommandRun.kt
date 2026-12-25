@@ -56,10 +56,17 @@ private suspend fun InputLine.requireOptionsTaken() {
     refuse(words[unused] ?: "-$unused", "the format of $address does not take it")
 }
 
-private suspend fun CommandJob.Transcode.options() = TranscodeOptions(
-    spec = video,
-    videoFilter = videoFilter?.let { videoFilters { raw(it) } },
-    videoCopy = copiesVideo,
+private suspend fun CommandJob.Transcode.options(): TranscodeOptions {
+    val streams = input.pickedStreams()
+    // A file with sound only goes into a container for films without a picture, as with ffmpeg.
+    val hasPicture = streams == null || streams.any { it.type == MediaType.Video }
+    return options(streams?.map { it.index }, hasPicture)
+}
+
+private fun CommandJob.Transcode.options(indices: List<Int>?, hasPicture: Boolean) = TranscodeOptions(
+    spec = video.takeIf { hasPicture },
+    videoFilter = videoFilter?.takeIf { hasPicture }?.let { videoFilters { raw(it) } },
+    videoCopy = copiesVideo && hasPicture,
     audioSpec = audio,
     audioFilter = audioFilter?.let { audioFilters { raw(it) } },
     audioCopy = copiesAudio,
@@ -69,7 +76,7 @@ private suspend fun CommandJob.Transcode.options() = TranscodeOptions(
     endMicros = input.endMicros,
     metadata = output.tags,
     videoDecoding = input.line.decoding,
-    streamIndices = input.streamIndices(),
+    streamIndices = indices,
     keepCover = MediaType.Video !in output.without,
     threadCount = output.threadCount,
     orientation = if (input.line.isTurned) Orientation.Upright else Orientation.Stored,
@@ -86,7 +93,9 @@ private fun InputLine.composeInput() = ComposeInput(address, demuxOptions, start
 private suspend fun InputPart.remuxInput(subtitles: io.github.yuroyami.kiteffmpeg.CodecId?) =
     RemuxInput(line.mediaInput(), streamIndices(), startMicros, endMicros, line.offsetMicros, subtitles)
 
-private suspend fun InputPart.streamIndices(): List<Int>? {
+private suspend fun InputPart.streamIndices(): List<Int>? = pickedStreams()?.map { it.index }
+
+private suspend fun InputPart.pickedStreams(): List<StreamInfo>? {
     val picks = picks ?: return null
     val streams = MediaSource.probeIn { MediaSource.probe(line.address, line.demuxOptions, it) }.streams
     return picks.flatMap { pick ->
@@ -95,8 +104,8 @@ private suspend fun InputPart.streamIndices(): List<Int>? {
         if (pick is PartPick.Named && pick.forOne != null && found.groupBy { it.type }.any { it.value.size > 1 }) {
             refuse(pick.forOne, "${line.address} has several such streams. Name each in a -map of its own")
         }
-        found.map { it.index }
-    }.distinct().ifEmpty { refuse(null, "${line.address} has no stream that the output takes") }
+        found
+    }.distinctBy { it.index }.ifEmpty { refuse(null, "${line.address} has no stream that the output takes") }
 }
 
 private fun PartPick.of(streams: List<StreamInfo>): List<StreamInfo> = when (this) {

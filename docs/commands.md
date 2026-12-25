@@ -58,6 +58,8 @@ An encoder or a filter has to be in the FFmpeg that is built in. The builds that
 - A film whose pictures change their size in the middle stops with an error there. `ffmpeg` scales the rest to the first size, and here `-vf scale=1280:720` does that.
 - The sound keeps the sample rate of the input behind a filter such as `loudnorm`, which `ffmpeg` leaves at 192 kHz. `aresample`, `asetrate`, `aformat` and `pan` set it, and so do `-ar` and `-ac`.
 - An option about raw media before an input, such as `-r`, `-s` or `-loop`, is refused when the format of the file has no use for it. `ffmpeg` lets `-r` change the speed of any file, and here `-vf setpts` does that.
+- An encoder writes a keyframe every two seconds unless `-g` says otherwise, where the `mpeg4` of `ffmpeg` writes one every 12 pictures, so the same `-q:v` gives a smaller file.
+- For an input without a picture, `run` leaves the picture out as `ffmpeg` does. The printed code does not look for one: remove its `spec` for such a file.
 - A graph cannot take pictures and sound together, except for a `concat` of whole inputs, which becomes a `Transcoder.join`.
 
 ## Several inputs in Kotlin

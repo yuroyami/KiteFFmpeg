@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg.command
 
+import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.AudioInput
 import io.github.yuroyami.kiteffmpeg.Chapter
 import io.github.yuroyami.kiteffmpeg.CodecId
@@ -490,7 +491,7 @@ internal class Composition(
                         suspend { copy(index, run, source, copy) }
                     }
                     is VideoTrack -> sink.addVideoEncoder(specOf(track, run)).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
-                    is AudioTrack -> sink.addAudioEncoder(specOf(track, run)).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
+                    is AudioTrack -> sink.addAudioEncoder(specOf(track, run), checkNotNull(run.first).info).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
                 }
             }
             coroutineScope { writers.map { launch { it() } }.joinAll() }
@@ -526,12 +527,9 @@ internal class Composition(
 
     private fun isRgb(format: PixelFormat): Boolean = listOf("rgb", "bgr", "gbr", "pal8").any { it in format.name }
 
-    private fun specOf(track: AudioTrack, run: Run) = checkNotNull(run.first).info.let { sound ->
+    private fun specOf(track: AudioTrack, run: Run): AudioEncoderSpec {
         val single = run.pads.singleOrNull()?.stream
-        track.spec.copy(
-            sampleRate = track.spec.sampleRate ?: sound.sampleRate,
-            channels = track.spec.channels ?: sound.channelCount,
-            channelLayoutMask = track.spec.channelLayoutMask ?: sound.channelLayoutMask.takeIf { track.spec.channels == null },
+        return track.spec.copy(
             options = withThreads(track.spec.options),
             language = track.spec.language ?: single?.language,
             title = track.spec.title ?: single?.title,

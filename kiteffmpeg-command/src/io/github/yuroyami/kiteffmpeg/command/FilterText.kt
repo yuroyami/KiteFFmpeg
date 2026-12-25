@@ -122,8 +122,14 @@ internal fun rateChangeOf(graph: String): RateChange {
             }
             else -> continue
         }
-        // A filter takes a formula too, as in `fps=source_fps*2`, and writes the name of one rate in another way than `-r` does.
-        rate = stated?.let { rateOrNull(it.replace('_', '-')) }
+        // `fps` takes a formula too, as in `fps=source_fps*2`, and there `ntsc-film` is a difference. A plain number has to be a rate.
+        rate = stated?.let {
+            when {
+                it.split('/').all { part -> part.trim().toDoubleOrNull() != null } -> rateOf(filter.name, it)
+                filter.name == "fps" -> if (it == "ntsc_film") rateOrNull("ntsc-film") else if (it == "ntsc-film") null else rateOrNull(it)
+                else -> rateOrNull(it)
+            }
+        }
         isRelative = rate == null
     }
     return RateChange(rate, isRelative)

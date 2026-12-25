@@ -192,6 +192,16 @@ class CommonCommandsTest {
         tolerance = 0.21,
     )
 
+    /** Files with sound only in containers for films, and surround sound that a graph hands out. */
+    @Test
+    fun soundWhereAPictureCouldBe() = checkAll(
+        "-i {voice} -c:a aac {out}.mp4",
+        "-i {voice} -c:a libopus {out}.webm",
+        "-i {voice} -c:v copy -c:a aac {out}.mkv",
+        "-i {film} -c:a libopus {out}.mka",
+        "-i {film} -filter_complex [0:a]pan=5.1|FL=FL|FR=FR|FC=FL|LFE=FL|BL=FL|BR=FR[a] -map 0:v -map [a] -c:v mpeg4 -c:a libopus -mapping_family 1 {out}.mkv",
+    )
+
     /** The program repeats the last picture up to two times at a slower rate. */
     @Test
     fun slowerPictures() = checkAll("-i {film} -r 10 -s 160x120 -c:v mpeg4 -g 10 -an {out}.mp4", tolerance = 0.21)
@@ -515,7 +525,7 @@ class CommonCommandsTest {
         )) {
             check(command, 0.15)
             val probe = MediaSource.probe(outputs.last().path)
-            val starts = probe.streams.map { it.startTimeMicros ?: 0L }
+            val starts = probe.streams.map { it.startTimeMicros }
             assertTrue(starts.max() - starts.min() < 100_000L, "$command: $starts")
         }
     }

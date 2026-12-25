@@ -28,6 +28,12 @@ class RefusedCommandTest {
         }
     }
 
+    /** A formula goes to FFmpeg, and a plain number is read here. */
+    @Test
+    fun aRateOfAFilterIsAboveZero() {
+        for (rate in listOf("0", "0/1", "-5", "1/0")) assertEquals("fps", refused("-i in.mp4 -vf fps=$rate -c:v mpeg4 out.mp4").option)
+    }
+
     @Test
     fun anOptionInTheWrongPlaceIsNamed() {
         for (option in listOf("-c:v h264", "-vf scale=1:1", "-map 0", "-vn", "-shortest", "-metadata a=b", "-b:v 1M")) {

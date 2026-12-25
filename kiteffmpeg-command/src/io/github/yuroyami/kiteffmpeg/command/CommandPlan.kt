@@ -66,7 +66,7 @@ private val USUAL_SUBTITLES = mapOf("srt" to "subrip", "vtt" to "webvtt", "webvt
 private val WITH_SUBTITLES = setOf("mkv", "matroska", "webm")
 private val WITH_FILES = setOf("mkv", "matroska")
 private val WITH_COVER = setOf("mp3", "m4a", "flac")
-private val SOUND_ONLY = setOf("m4a", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3")
+private val SOUND_ONLY = setOf("m4a", "mka", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3")
 private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png")
 
 /** Filters that change how long the output is, so that a cut of the output is not a cut of the input. */
@@ -389,7 +389,7 @@ internal class CommandPlan(private val line: CommandLine) {
             sampleRate = setting("ar")?.let { countOf(it.option, it.value) } ?: shape?.sampleRate?.let { nearestRate(codec.codec, it) },
             channels = setting("ac")?.let { countOf(it.option, it.value) } ?: shape?.channels,
             sampleFormat = setting("sample_fmt")?.let { SampleFormat(it.value) } ?: SampleFormat.None,
-            options = optionsOf(output, MediaType.Audio, number, listOf("profile", "vbr", "application", "compression_level", "strict")),
+            options = optionsOf(output, MediaType.Audio, number, listOf("profile", "vbr", "application", "mapping_family", "compression_level", "strict")),
             encoder = codec.encoder,
             language = setting("language")?.takeIf { it.type == MediaType.Audio }?.value,
             title = setting("title")?.takeIf { it.type == MediaType.Audio }?.value,

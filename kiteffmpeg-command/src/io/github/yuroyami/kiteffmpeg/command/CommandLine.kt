@@ -224,7 +224,7 @@ internal class CommandReader(words: List<String>) {
             "-maxrate" to "maxrate", "-bufsize" to "bufsize", "-minrate" to "minrate", "-qmin" to "qmin", "-qmax" to "qmax",
             "-keyint_min" to "keyint_min", "-sc_threshold" to "sc_threshold", "-x264-params" to "x264-params", "-x265-params" to "x265-params",
             "-ar" to "ar", "-ac" to "ac", "-sample_fmt" to "sample_fmt", "-deadline" to "deadline", "-cpu-used" to "cpu-used", "-row-mt" to "row-mt",
-            "-compression_level" to "compression_level", "-vbr" to "vbr", "-application" to "application", "-strict" to "strict",
+            "-compression_level" to "compression_level", "-vbr" to "vbr", "-application" to "application", "-mapping_family" to "mapping_family", "-strict" to "strict",
         )
 
         /** Options that only one kind of stream has. */
@@ -234,7 +234,7 @@ internal class CommandReader(words: List<String>) {
             "-x264-params" to MediaType.Video, "-x265-params" to MediaType.Video, "-deadline" to MediaType.Video, "-cpu-used" to MediaType.Video,
             "-row-mt" to MediaType.Video, "-qmin" to MediaType.Video, "-qmax" to MediaType.Video, "-maxrate" to MediaType.Video, "-minrate" to MediaType.Video,
             "-bufsize" to MediaType.Video, "-ar" to MediaType.Audio, "-ac" to MediaType.Audio, "-sample_fmt" to MediaType.Audio,
-            "-vbr" to MediaType.Audio, "-application" to MediaType.Audio, "-b" to MediaType.Video,
+            "-vbr" to MediaType.Audio, "-application" to MediaType.Audio, "-mapping_family" to MediaType.Audio, "-b" to MediaType.Video,
         )
 
         /** The old short names. */
