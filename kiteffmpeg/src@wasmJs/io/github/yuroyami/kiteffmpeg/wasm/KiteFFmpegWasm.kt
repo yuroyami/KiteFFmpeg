@@ -20,7 +20,7 @@ import kotlin.js.JsAny
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 4
+internal const val C_ABI_MINOR: Int = 5
 
 @JsFun("(m, a0) => { try { return m._ffkmp_codecpar_profile_name(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int
@@ -510,6 +510,9 @@ internal external fun ffkmp_frame_get_buffer(module: JsAny, a0: Int, a1: Int): I
 
 @JsFun("(m, a0, a1, a2) => { try { return m._ffkmp_frame_hdr10plus(a0, a1, a2); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_hdr10plus(module: JsAny, a0: Int, a1: Int, a2: Int): Int
+
+@JsFun("(m, a0, a1, a2, a3) => { try { return m._ffkmp_frame_hdr_message(a0, a1, a2, a3); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
+internal external fun ffkmp_frame_hdr_message(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int
 
 @JsFun("(m, a0) => { try { return m._ffkmp_frame_height(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }")
 internal external fun ffkmp_frame_height(module: JsAny, a0: Int): Int

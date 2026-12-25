@@ -379,6 +379,8 @@ KC_API kc_packet* ffkmp_packet_clone(const kc_packet *packet);
 /* The kinds of side data that PacketSideDataType names (#260), as FFmpeg's AV_PKT_DATA_* numbers. */
 #define KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER 16
 #define KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS 17
+/* PacketEncryption reads this one, whose layout is in libavutil/encryption_info.c (#538). */
+#define KC_PACKET_SIDE_DATA_ENCRYPTION_INFO 25
 
 /* What ffkmp_packet_side_data returns for a packet with no side data of the type asked. It is one
  * fixed number on every platform, unlike an errno: Emscripten numbers its errno values as WASI
@@ -1821,6 +1823,14 @@ KC_API int ffkmp_frame_content_light(kc_frame *f, int *max_cll, int *max_fall);
 #define KC_HDR10PLUS_WINDOW_INTS 94
 #define KC_HDR10PLUS_INTS (3 + 3 * KC_HDR10PLUS_WINDOW_INTS)
 KC_API int ffkmp_frame_hdr10plus(const kc_frame *f, int *out, int capacity);
+
+/* The HDR data that changes from frame to frame as the whole ITU-T T.35 message, from the country code on, which is
+ * what an encoder or a decoder of the system takes (#585). FFmpeg writes it anew from the values it read. A NULL
+ * destination queries the byte count, and one below that count is refused with AVERROR(EINVAL). With no such data on
+ * the frame the answer is KC_FRAME_NO_SIDE_DATA. */
+#define KC_HDR_MESSAGE_HDR10_PLUS 0
+#define KC_HDR_MESSAGE_ST2094_50 1
+KC_API int ffkmp_frame_hdr_message(const kc_frame *f, int message, uint8_t *dst, int dst_size);
 
 /* The closed captions a video frame carries: the cc_data of its ATSC A/53 part 4 side data, three
  * bytes per caption pair. Returns their byte count, and 0 when the frame carries none. Copies them

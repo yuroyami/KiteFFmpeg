@@ -34,6 +34,7 @@ import ffmpeg.ffkmp_frame_get_buffer
 import ffmpeg.ffkmp_frame_crop_left
 import ffmpeg.ffkmp_frame_crop_top
 import ffmpeg.ffkmp_frame_hdr10plus
+import ffmpeg.ffkmp_frame_hdr_message
 import ffmpeg.ffkmp_frame_height
 import ffmpeg.ffkmp_frame_hw_download
 import ffmpeg.ffkmp_frame_is_hardware
@@ -258,6 +259,15 @@ public actual class Frame internal constructor(
         val copied = bytes.usePinned { ffkmp_frame_side_data(frame, type.avValue, index, it.addressOf(0).reinterpret(), size) }
         check0(copied, "frame side data")
         return bytes
+    }
+
+    internal actual fun hdrMessage(message: Int): ByteArray? = withNative { frame ->
+        val size = ffkmp_frame_hdr_message(frame, message, null, 0)
+        if (size == KC_FRAME_NO_SIDE_DATA) return@withNative null
+        check0(size, "frame HDR message")
+        ByteArray(size).also { bytes ->
+            check0(bytes.usePinned { ffkmp_frame_hdr_message(frame, message, it.addressOf(0).reinterpret(), size) }, "frame HDR message")
+        }
     }
 
     @Throws(FFmpegException::class, IllegalStateException::class)

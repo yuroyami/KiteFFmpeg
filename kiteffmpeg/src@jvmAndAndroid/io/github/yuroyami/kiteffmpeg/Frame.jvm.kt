@@ -120,6 +120,8 @@ public actual class Frame internal constructor(
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = locked { Internals.frameHdr10Plus(it) }
 
+    internal actual fun hdrMessage(message: Int): ByteArray? = locked { Internals.frameHdrMessage(it, message) }
+
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun dolbyVision(): DolbyVisionMetadata? = locked { Internals.frameDolbyVision(it) }
 

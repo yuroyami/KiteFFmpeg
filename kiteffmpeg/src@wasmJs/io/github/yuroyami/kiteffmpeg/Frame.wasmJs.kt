@@ -29,6 +29,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_format
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_free
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_get_buffer
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_hdr10plus
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_hdr_message
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_height
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_hardware
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_is_damaged
@@ -248,6 +249,21 @@ public actual class Frame internal constructor(
             val copied = ffkmp_frame_side_data(m, p, type.avValue, index, buffer, size)
             if (copied < 0) throw FFmpegException(webAvError(m, copied, "reading frame side data"))
             return readBytes(m, buffer, copied)
+        } finally {
+            wasmFree(m, buffer)
+        }
+    }
+
+    internal actual fun hdrMessage(message: Int): ByteArray? {
+        val m = module()
+        val p = alive()
+        val size = ffkmp_frame_hdr_message(m, p, message, 0, 0)
+        if (size == NO_SIDE_DATA) return null
+        if (size < 0) throw FFmpegException(webAvError(m, size, "reading the HDR message"))
+        val buffer = wasmAlloc(m, size)
+        try {
+            ffkmp_frame_hdr_message(m, p, message, buffer, size)
+            return readBytes(m, buffer, size)
         } finally {
             wasmFree(m, buffer)
         }

@@ -1,5 +1,7 @@
 # Public members that no guide needs to name: the KDoc is enough. scripts/check-docs.py reads this file.
 # A new public member goes into a page of docs/, or into this list.
+AdaptiveHdrMetadata.minimumVersion
+AdaptiveToneMap.chromaticities
 Adelay.delaysMicros
 Adelay.filterName
 Afade.direction
@@ -78,6 +80,8 @@ ColorTransfer.logSqrt
 ColorTransfer.smpte240m
 ColorTransfer.smpteSt2084
 ColorTransfer.smpteSt428
+ComponentMix.min
+ComponentMix.red
 ContentLightLevel
 CopyStream.adjustedTimestamps
 Crop.filterName
@@ -255,6 +259,7 @@ Fps.filterName
 FrameBuffers
 FrameInfo.cropLeft
 FrameInfo.cropTop
+GainPoint.slope
 Gblur.filterName
 Gblur.verticalSigma
 Hdr10PlusBounds

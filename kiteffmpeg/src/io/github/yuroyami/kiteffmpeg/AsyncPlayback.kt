@@ -576,6 +576,18 @@ public class AsyncFrame internal constructor(internal val lane: AsyncLane, inter
     @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun hdr10Plus(): Hdr10PlusMetadata? = read { it.hdr10Plus() }
 
+    /** The HDR10+ metadata as the bytes of its message, or null. See [Frame.hdr10PlusMessage]. */
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun hdr10PlusMessage(): ByteArray? = read { it.hdr10PlusMessage() }
+
+    /** The SMPTE ST 2094-50 metadata of a video frame, or null when it carries none. See [Frame.adaptiveHdr]. */
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun adaptiveHdr(): AdaptiveHdrMetadata? = read { it.adaptiveHdr() }
+
+    /** The SMPTE ST 2094-50 metadata as the bytes of its message, or null. See [Frame.adaptiveHdrMessage]. */
+    @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
+    public suspend fun adaptiveHdrMessage(): ByteArray? = read { it.adaptiveHdrMessage() }
+
     /** The Dolby Vision RPU the frame carries, or null. */
     @Throws(FFmpegException::class, IllegalStateException::class, CancellationException::class)
     public suspend fun dolbyVisionRpu(): DolbyVisionRpu? = read { it.dolbyVisionRpu() }

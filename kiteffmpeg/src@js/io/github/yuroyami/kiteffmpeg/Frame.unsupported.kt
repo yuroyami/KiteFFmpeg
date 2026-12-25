@@ -23,6 +23,8 @@ public actual class Frame private constructor() : AutoCloseable {
         placeholderBackendUnavailable("Reading frame side data")
 
     public actual fun dolbyVision(): DolbyVisionMetadata? = placeholderBackendUnavailable("Reading Dolby Vision metadata")
+    internal actual fun hdrMessage(message: Int): ByteArray? = placeholderBackendUnavailable("Reading HDR metadata")
+
     public actual fun hdr10Plus(): Hdr10PlusMetadata? = placeholderBackendUnavailable("Reading HDR10+ metadata")
 
     public actual fun dolbyVisionRpu(): DolbyVisionRpu? = placeholderBackendUnavailable("Reading the Dolby Vision RPU")

@@ -71,6 +71,7 @@ KC_API void      ffkmp_packet_rescale_ts(AVPacket *p, int sn, int sd, int dn, in
 /* PacketSideDataType holds these two numbers, so an FFmpeg that moves them must stop this build. */
 _Static_assert(KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER == AV_PKT_DATA_WEBVTT_IDENTIFIER, "PacketSideDataType.WebVttIdentifier");
 _Static_assert(KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS == AV_PKT_DATA_WEBVTT_SETTINGS, "PacketSideDataType.WebVttSettings");
+_Static_assert(KC_PACKET_SIDE_DATA_ENCRYPTION_INFO == AV_PKT_DATA_ENCRYPTION_INFO, "PacketEncryption");
 
 KC_API int ffkmp_packet_side_data(const AVPacket *p, int type, uint8_t *dst, int dst_size) {
     const uint8_t *data;

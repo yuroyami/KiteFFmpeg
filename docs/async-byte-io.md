@@ -136,7 +136,7 @@ val jpeg = source.extractFrame(atMicros = 5_000_000).useAsync { it.toFrame() }.u
 | Call on an `AsyncFrame` | JVM, Android, native | Web |
 | --- | --- | --- |
 | `copyPlanesInto`, `copyPictureInto`, `copySamplesInto`, `convertTo`, `copy` | yes | yes |
-| `hdr10Plus`, `dolbyVision`, `dolbyVisionRpu`, `closedCaptions` | yes | yes |
+| `hdr10Plus`, `hdr10PlusMessage`, `adaptiveHdr`, `adaptiveHdrMessage`, `dolbyVision`, `dolbyVisionRpu`, `closedCaptions` | yes | yes |
 | `toFrame` | yes | `FFmpegError.Unsupported`, because the picture lies in the memory of the runtime's own codec module |
 
 On the web, those copies bring the pixels into Kotlin memory, which costs more than a frame's time

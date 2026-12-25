@@ -133,6 +133,13 @@ static size_t read_hdr10plus(kc_frame *frame) {
     int rc = ffkmp_frame_hdr10plus(frame, ints, KC_HDR10PLUS_INTS);
     if (rc != 0 && rc != 1 && rc != AVERROR_INVALIDDATA) abort();
     for (int i = 0; rc == 1 && i < KC_HDR10PLUS_INTS; i++) total += (size_t)ints[i];
+    for (int message = KC_HDR_MESSAGE_HDR10_PLUS; message <= KC_HDR_MESSAGE_ST2094_50; message++) {
+        uint8_t bytes[2048];
+        const int size = ffkmp_frame_hdr_message(frame, message, NULL, 0);
+        if (size < 0) continue;
+        if (size > (int)sizeof bytes || ffkmp_frame_hdr_message(frame, message, bytes, size) != size) abort();
+        total += bytes[size - 1];
+    }
     return total;
 }
 

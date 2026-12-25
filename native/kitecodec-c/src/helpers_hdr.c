@@ -168,3 +168,28 @@ KC_API int ffkmp_frame_hdr10plus(const AVFrame *f, int *out, int capacity) {
     }
     return 1;
 }
+
+KC_API int ffkmp_frame_hdr_message(const AVFrame *f, int message, uint8_t *dst, int dst_size) {
+    static const uint8_t plus_head[] = { 0xB5, 0x00, 0x3C, 0x00, 0x01, 0x04 }, st50_head[] = { 0xB5, 0x00, 0x90, 0x00, 0x01 };
+    const int plus = message == KC_HDR_MESSAGE_HDR10_PLUS;
+    if (!f || dst_size < 0 || (!plus && message != KC_HDR_MESSAGE_ST2094_50)) return AVERROR(EINVAL);
+    const AVFrameSideData *sd = av_frame_get_side_data(f, plus ? AV_FRAME_DATA_DYNAMIC_HDR_PLUS : AV_FRAME_DATA_DYNAMIC_HDR_SMPTE_2094_APP5);
+    if (!sd || sd->size < (plus ? sizeof(AVDynamicHDRPlus) : sizeof(AVDynamicHDRSmpte2094App5))) return KC_FRAME_NO_SIDE_DATA;
+    uint8_t *body = NULL;
+    size_t body_size = 0;
+    int rc = plus ? av_dynamic_hdr_plus_to_t35((const AVDynamicHDRPlus *)sd->data, &body, &body_size)
+                  : av_dynamic_hdr_smpte2094_app5_to_t35((const AVDynamicHDRSmpte2094App5 *)sd->data, &body, &body_size);
+    if (rc < 0) return rc;
+    const int head = plus ? (int)sizeof plus_head : (int)sizeof st50_head;
+    const int size = head + (int)body_size;
+    if (dst && dst_size < size) {
+        av_free(body);
+        return AVERROR(EINVAL);
+    }
+    if (dst) {
+        memcpy(dst, plus ? plus_head : st50_head, (size_t)head);
+        memcpy(dst + head, body, body_size);
+    }
+    av_free(body);
+    return size;
+}

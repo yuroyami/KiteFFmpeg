@@ -8,7 +8,7 @@ package io.github.yuroyami.kiteffmpeg
  * releases (#385). The first call refuses a library that [abiRefusal] refuses.
  */
 internal const val JNI_ABI_MAJOR: Int = 9
-internal const val JNI_ABI_MINOR: Int = 4
+internal const val JNI_ABI_MINOR: Int = 5
 
 /**
  * Why a library whose `kc_abi_version()` is [packed] cannot serve this code, or null when it can. A

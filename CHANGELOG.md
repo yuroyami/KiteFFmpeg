@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `Frame.adaptiveHdr` reads the HDR data of SMPTE ST 2094-50, which new phones record, and `Frame.adaptiveHdrMessage` and `Frame.hdr10PlusMessage` give the bytes of the T.35 message for a system decoder or another encoder. An encode to VP9 keeps the data (#585).
+- `Packet.encryption` tells how a packet of an encrypted MP4 is encrypted, and `MediaSource.protectionOf` gives the `pssh` boxes of the file, for an app that lets the system decrypt (#538).
 - `Timecode` counts pictures as `hh:mm:ss:ff`, with the skipped numbers of drop frame at 29.97 and 59.94.
   `MediaSource.startTimecode` reads the one of a recording, and `MediaSink.setStartTimecode` writes one. A cut states
   the one of its own first picture, for each camera of a file, and a transcode to another frame rate counts at the
@@ -42,9 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On the web, a short tag that is not UTF-8 is read as on every other target, with U+FFFD in place of what is damaged. It gave wrong letters.
 - A seek to the start of an MP4 keeps the first packet of AAC, which only primes the decoder. Without it the sound faded in (#572).
 - A copy into FLV of a sound that FLV has no form for, such as PCM with six channels, and of Opus or FLAC without a codec header, is refused. FFmpeg ended the whole process on it (#589).
-- On the web, a short tag that is not UTF-8 is read as on every other target, with U+FFFD in place of what is damaged. It gave wrong letters.
 - A sound that begins late in an MPEG-TS or an HLS stream stays in a copy, by a remux or a transcode. The choice of the streams asked before the sound had said its sample rate (#590).
 - AAC from MPEG-TS and AC-3 go into a fragmented MP4, which failed on them (#570).
 - A song with a cover no longer becomes a file with the cover alone, or with nothing, where the container cannot hold its sound. A cover that MOV or 3GP would lose is reported (#589).

@@ -590,6 +590,32 @@ JNIEXPORT jintArray JNICALL kj_frame_hdr10plus(JNIEnv *env, jclass cls, jlong to
     return kj_ints_new(env, packed, KC_HDR10PLUS_INTS);
 }
 
+/* The T.35 message of the frame's HDR data, or NULL when it carries none. */
+JNIEXPORT jbyteArray JNICALL kj_frame_hdr_message(JNIEnv *env, jclass cls, jlong token, jint message)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    uint8_t *bytes;
+    jbyteArray out;
+    int size;
+    (void)cls;
+    if (frame == NULL) return NULL;
+    size = ffkmp_frame_hdr_message(frame, (int)message, NULL, 0);
+    if (size == KC_FRAME_NO_SIDE_DATA) return NULL;
+    if (size < 0) {
+        kj_throw_ffmpeg(env, size, "frame_hdr_message");
+        return NULL;
+    }
+    bytes = (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) {
+        kj_throw_ffmpeg(env, -12, "frame_hdr_message");
+        return NULL;
+    }
+    ffkmp_frame_hdr_message(frame, (int)message, bytes, size);
+    out = kj_bytes_new(env, bytes, size);
+    free(bytes);
+    return out;
+}
+
 /* The frame's Dolby Vision metadata as eight ints, or NULL when it carries none. */
 JNIEXPORT jintArray JNICALL kj_frame_dovi_metadata(JNIEnv *env, jclass cls, jlong token)
 {

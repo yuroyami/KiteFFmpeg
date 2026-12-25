@@ -68,12 +68,39 @@ private fun IndexReader.boxes(from: Long, until: Long): Sequence<Box> = sequence
 
 private fun IndexReader.child(box: Box?, type: String): Box? = box?.let { boxes(it.start, it.end).firstOrNull { child -> child.type == type } }
 
+private fun IndexReader.trackOf(moov: Box, stream: StreamInfo): Box? =
+    boxes(moov.start, moov.end).firstOrNull { it.type == "trak" && trackId(it) == stream.containerId?.toLong() }
+
+private fun IndexReader.sampleTableOf(track: Box?): Box? = child(child(child(track, "mdia"), "minf"), "stbl")
+
+/** What an MP4 says about the encryption of [stream], or null when it is clear (#538). */
+internal fun MediaSource.mp4Protection(stream: StreamInfo): StreamProtection? = with(IndexReader(this)) {
+    val moov = boxes(0, Long.MAX_VALUE).firstOrNull { it.type == "moov" } ?: return null
+    val entry = child(sampleTableOf(trackOf(moov, stream)), "stsd")?.let { readAt(it.start + 8, 8) }?.takeIf { it.size == 8 } ?: return null
+    if (entry.decodeToString(4, 8) !in listOf("encv", "enca", "encs", "enct", "encm")) return null
+    val systems = boxes(moov.start, moov.end).filter { it.type == "pssh" && it.end - it.start in 24..MOST_BYTES }
+    return StreamProtection(systems.mapNotNull { systemOf(readAt(it.start, (it.end - it.start).toInt())) }.toList())
+}
+
+/** The content of a `pssh` box (ISO/IEC 23001-7, 8.1), or null when it is cut short. */
+private fun systemOf(box: ByteArray): ProtectionSystem? {
+    var at = 4 + KEY_ID_BYTES
+    val keys = if (box[0].toInt() == 0) 0L else box.number(at, 4).also { at += 4 }
+    if (at + keys * KEY_ID_BYTES + 4 > box.size) return null
+    val ids = List(keys.toInt()) { box.copyOfRange(at + it * KEY_ID_BYTES, at + (it + 1) * KEY_ID_BYTES) }
+    at += ids.size * KEY_ID_BYTES + 4
+    val size = box.number(at - 4, 4)
+    if (at + size > box.size) return null
+    return ProtectionSystem(box.copyOfRange(4, 4 + KEY_ID_BYTES), ids, box.copyOfRange(at, at + size.toInt()))
+}
+
+private const val KEY_ID_BYTES = 16
+
 private fun IndexReader.mp4Keyframes(stream: StreamInfo): List<Keyframe>? {
     val moov = boxes(0, Long.MAX_VALUE).firstOrNull { it.type == "moov" || it.type == "moof" }?.takeIf { it.type == "moov" } ?: return null
     // With this box the samples also lie in fragments, which the index does not know before they are read.
     if (child(moov, "mvex") != null) return null
-    val track = boxes(moov.start, moov.end).firstOrNull { it.type == "trak" && trackId(it) == stream.containerId?.toLong() }
-    val table = child(child(child(track, "mdia"), "minf"), "stbl")
+    val table = sampleTableOf(trackOf(moov, stream))
     val sizes = child(table, "stsz") ?: child(table, "stz2") ?: return null
     // Where an edit list drops samples, the entries of FFmpeg no longer count as the tables do.
     if (readAt(sizes.start, 12).takeIf { it.size == 12 }?.number(8, 4) != source.indexCount(stream.index).toLong()) return null

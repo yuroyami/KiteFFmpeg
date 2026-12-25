@@ -144,6 +144,29 @@ val several = DemuxOptions(
 The schemes `cenc`, `cens`, `cbc1` and `cbcs` decrypt. A wrong key gives damaged pictures and no error, because nothing in
 the file says that a key is wrong. The key shows in no message and no `toString`. There is no way here to ask a licence server.
 
+Without a key the packets come as they are, and you can hand them to a component of the system that decrypts them, such as
+Android's `MediaCrypto`. `protectionOf` says what the file tells every protection system, and `encryption` how each packet
+is encrypted:
+
+```kotlin
+val stream = source.streams.first()
+val protection = source.protectionOf(stream)   // null: the stream is clear
+protection?.systems?.forEach { println("${it.systemId.toHexString()} takes ${it.data.size} bytes") }
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+source.openPacketReader(listOf(stream)).use { reader ->
+    reader.read()?.use { packet ->
+        val how = packet.encryption()          // null: the packet is clear
+        println("${how?.scheme} with ${how?.initializationVector?.toHexString()}: ${how?.ranges}")
+    }
+}
+```
+
+A `StreamProtection` with no `ProtectionSystem` is an encrypted stream whose key your app has to know by itself. A
+`ProtectionSystem` names the keys it is for in `keyIds` when the file says them, and `keyId` is the key of one packet. Each
+`EncryptedRange` counts its `clearBytes` and then its `encryptedBytes`. A `PacketEncryption` with the scheme `cbcs` also has a
+pattern in `encryptedBlocks` and `clearBlocks`.
+
 ### The time of a camera
 
 `Packet.ptsMicros` of a live stream counts from the moment you joined. An RTSP camera also states the time of its own
@@ -903,6 +926,21 @@ val peak = scene?.maxScl?.max()?.times(10_000)  // candelas per square metre
 ```
 
 The first window is the whole picture. `toneCurve` is the curve that its author made for a display of `targetDisplayLuminance`.
+
+`frame.hdr10PlusMessage()` gives the same as the bytes of an ITU-T T.35 message, for a system decoder or another encoder.
+
+### SMPTE ST 2094-50
+
+New phones record HDR data that says how the picture changes for a screen with less or more brightness. `frame.adaptiveHdr()` reads it, and `frame.adaptiveHdrMessage()` gives its bytes:
+
+```kotlin
+val adaptive = frame.adaptiveHdr()
+adaptive?.toneMap?.alternates?.forEach { picture ->
+    println("for a headroom of ${picture.headroom} stops: ${picture.curve.size} points, mixed by ${picture.mix}")
+}
+```
+
+`AdaptiveToneMap.alternates` is null when the data asks for the tone mapping by the reference white that the standard describes. An `AlternatePicture` holds its `ComponentMix` and its curve of `GainPoint`s. `AdaptiveHdrMetadata.referenceWhite` is the brightness, in nits, that the white of a page has in the recorded picture. The library reads the data and does not apply it. `libvpx-vp9` keeps it in an encode to WebM or Matroska.
 
 ### Dolby Vision
 

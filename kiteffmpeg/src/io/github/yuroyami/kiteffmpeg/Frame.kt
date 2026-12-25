@@ -120,6 +120,9 @@ public expect class Frame : AutoCloseable {
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun hdr10Plus(): Hdr10PlusMetadata?
 
+    /** One kind of HDR data as its T.35 message, or null: 0 is HDR10+ and 1 is ST 2094-50, as the C header numbers them. */
+    internal fun hdrMessage(message: Int): ByteArray?
+
     /**
      * The whole Dolby Vision RPU of this video frame as FFmpeg's decoder parsed it: the reshaping
      * curves, the inverse quantization and the colour matrices, which [dolbyVision] leaves out.

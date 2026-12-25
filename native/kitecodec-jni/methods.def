@@ -353,6 +353,7 @@ KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameHwDownload",  "
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameHwUpload",    "(JJJ)I",                  kj_frame_hw_upload)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameHwPool",      "(JLjava/lang/String;Ljava/lang/String;III)I", kj_frame_hw_pool)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameHdr10Plus",  "(J)[I",                   kj_frame_hdr10plus)
+KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameHdrMessage",   "(JI)[B",                 kj_frame_hdr_message)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameDoviMetadata", "(J)[I",                  kj_frame_dovi_metadata)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameDoviRpu",      "(J)[I",                  kj_frame_dovi_rpu)
 KJ_METHOD("io/github/yuroyami/kiteffmpeg/Internals", "nativeFrameDoviComposePrepare","(JJ)I",            kj_frame_dovi_compose_prepare)

@@ -352,6 +352,7 @@ internal object Internals {
     private external fun nativeFrameHwDownload(source: Long, destination: Long): Int
     private external fun nativeFrameHwUpload(like: Long, source: Long, destination: Long): Int
     private external fun nativeFrameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int): Int
+    private external fun nativeFrameHdrMessage(token: Long, message: Int): ByteArray?
     private external fun nativeFrameHdr10Plus(token: Long): IntArray?
     private external fun nativeFrameDoviMetadata(token: Long): IntArray?
     private external fun nativeFrameDoviRpu(token: Long): IntArray?
@@ -853,6 +854,7 @@ internal object Internals {
     internal fun frameHwUpload(like: Long, source: Long, destination: Long) = checked { nativeFrameHwUpload(like, source, destination) }
     internal fun frameHwPool(destination: Long, type: String, device: String?, swFormat: Int, width: Int, height: Int) =
         checked { nativeFrameHwPool(destination, type, device?.forCArgument(), swFormat, width, height) }
+    internal fun frameHdrMessage(token: Long, message: Int): ByteArray? = checked { nativeFrameHdrMessage(token, message) }
     internal fun frameHdr10Plus(token: Long): Hdr10PlusMetadata? = checked { nativeFrameHdr10Plus(token) }?.let(::hdr10PlusMetadataOf)
     internal fun frameDolbyVision(token: Long): DolbyVisionMetadata? =
         checked { nativeFrameDoviMetadata(token) }?.let(::dolbyVisionMetadataOf)
