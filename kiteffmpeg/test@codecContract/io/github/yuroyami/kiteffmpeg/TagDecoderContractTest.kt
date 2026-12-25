@@ -15,7 +15,6 @@ class TagDecoderContractTest : TagDecoderContract() {
     @AfterTest
     fun cleanup() = paths.forEach(::deleteContractPath)
 
-    /** The title of the file, of a stream and of a chapter, through every way to open a file. */
     /** An answer in plain letters goes out as well, and without a function the tags go out as the file has them now. */
     @OptIn(KiteFFmpegLowLevelApi::class)
     @Test
@@ -47,6 +46,7 @@ class TagDecoderContractTest : TagDecoderContract() {
         assertEquals("plain", MediaSource.open(output).use { it.streams[0].metadata["title"] })
     }
 
+    /** The title of the file, of a stream and of a chapter, through every way to open a file. */
     @Test
     fun everyKindOfTagIsRead() {
         val chapters = path("txt").also { writeContractBytes(it, ";FFMETADATA1\ntitle=FFFF\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=900\ntitle=CCCC\n".encodeToByteArray()) }
