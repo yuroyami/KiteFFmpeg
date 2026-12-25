@@ -36,7 +36,7 @@ picked.
 
 ## Set up the web
 
-A browser cannot link FFmpeg into the Kotlin binary, so `wasmJs` loads FFmpeg as a separate
+A browser cannot link FFmpeg into the Kotlin binary, so `wasmJs` and `js` load FFmpeg as a separate
 WebAssembly module:
 
 1. Download `kiteffmpeg-web-<version>.jar` from Maven Central (`io.github.yuroyami:kiteffmpeg-web`)

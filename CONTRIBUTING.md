@@ -1,6 +1,6 @@
 # Contributing to KiteFFmpeg
 
-KiteFFmpeg is a Kotlin Multiplatform binding to FFmpeg's libav\* libraries, with Kotlin/Native, JVM, Android and wasmJs backends, so contributing means having an FFmpeg to link against. The repository builds with the Kotlin Toolchain: the `./kotlin` script in the root (`kotlin.bat` on Windows) downloads the toolchain, a JDK and Kotlin/Native on first use.
+KiteFFmpeg is a Kotlin Multiplatform binding to FFmpeg's libav\* libraries, with Kotlin/Native, JVM, Android and web backends, so contributing means having an FFmpeg to link against. The repository builds with the Kotlin Toolchain: the `./kotlin` script in the root (`kotlin.bat` on Windows) downloads the toolchain, a JDK and Kotlin/Native on first use.
 
 ## Ground rules
 
@@ -203,7 +203,7 @@ first, or you are testing yesterday's binaries.
 
 - Standard Kotlin style (official code style, four-space indent); match the formatting of the file you are editing.
 - Public API lives in `io.github.yuroyami.kiteffmpeg`, except the option and filter builders, which live in `io.github.yuroyami.kiteffmpeg.dsl`.
-- `kiteffmpeg/src` (the common code) declares `expect`. The `actual`s live in `src@native` and the platform folders under it, `src@jvmAndAndroid`, `src@wasmJs`, `src@web` and `src@js`. Do not leak `kotlinx.cinterop` types (or the `ffmpeg.*` package) into the common code.
+- `kiteffmpeg/src` (the common code) declares `expect`. The `actual`s live in `src@native` and the platform folders under it, `src@jvmAndAndroid`, and `src@web`, where `src@wasmJs` and `src@js` hold the little in which the two web targets differ. Do not leak `kotlinx.cinterop` types (or the `ffmpeg.*` package) into the common code.
 - C helpers live in `native/kitecodec-c/src`, are prefixed `ffkmp_*`, and are exported with `KC_API`. Keep each one single-purpose.
 - Native resources follow the `AutoCloseable` + `use { }` pattern; anything acquiring native memory must free it in `finally`.
 - The public API is compiled in [explicit API mode](https://kotlinlang.org/docs/whatsnew14.html#explicit-api-mode-for-library-authors), every public declaration states `public` and its return type.

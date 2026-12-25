@@ -105,7 +105,7 @@ prints the Kotlin code of the same work ([ffmpeg commands](https://yuroyami.gith
 | An iOS or tvOS app with a static framework (`isStatic = true`) | Linker flags in Xcode ([iOS setup](#ios-setup)) |
 | Any iOS or tvOS app | An entry in the privacy manifest ([iOS setup](#ios-setup)) |
 | A macOS app for the JVM that you sign yourself | Your own signature on the FFmpeg library ([Platform support](docs/platforms.md#a-macos-app-that-you-sign-yourself)) |
-| A web app (`wasmJs`) | The FFmpeg WebAssembly module beside the page ([Web setup](#web-setup)) |
+| A web app (`wasmJs` or `js`) | The FFmpeg WebAssembly module beside the page ([Web setup](#web-setup)) |
 
 <a name="ios-setup"></a>
 <details name="setup">
@@ -298,17 +298,16 @@ player.
 | Android | The Android library (`minSdk` 26, with `arm64-v8a`, `armeabi-v7a` and `x86_64`), and `androidNativeArm32`, `androidNativeArm64` and `androidNativeX64` for Kotlin/Native on Android |
 | Apple | `iosArm64`, `iosSimulatorArm64`, `iosX64`, `tvosArm64`, `tvosSimulatorArm64`, `macosArm64` |
 | Desktop | `jvm` (Java 11 or later), `linuxX64`, `linuxArm64`, `mingwX64` |
-| Web | `wasmJs` with the [web module](#web-setup), and `js` as a placeholder |
+| Web | `wasmJs` and `js`, with the [web module](#web-setup) |
 
 - The JVM gets FFmpeg for macOS (Apple silicon and Intel), Linux (x64 and arm64) and Windows
   (x64), one jar per platform. An app that ships for one platform can depend on that jar alone
   ([one jar per platform](docs/platforms.md#one-jar-per-platform)).
   On any other platform, the first call throws `UnsatisfiedLinkError`, unless
   `-Dkiteffmpeg.jni.path` or `java.library.path` names a native library that you built.
-- `wasmJs` reads, decodes and seeks, and it filters with the few filters its module carries, such as
-  `bwdif` and `scale`. It cannot write a file, so `Transcoder`, `Remuxer` and `MediaSink` throw
+- `wasmJs` and `js` read, decode and seek, and they filter with the few filters their module carries, such as
+  `bwdif` and `scale`. They cannot write a file, so `Transcoder`, `Remuxer` and `MediaSink` throw
   `FFmpegError.Unsupported` there.
-- `js` compiles, and every media call throws `FFmpegError.Unsupported`.
 
 [Platform support](docs/platforms.md) has the detail for each target.
 

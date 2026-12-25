@@ -28,7 +28,7 @@ class LinkKiteFFmpegWasmModuleTaskTest {
     @Test
     fun theModuleHasEveryRuntimePieceAttachChecks() {
         // The list KiteFFmpegWeb.kt's missingRuntimeMethods checks, besides _malloc and _free.
-        val web = repoRoot.resolve("kiteffmpeg/src@wasmJs/io/github/yuroyami/kiteffmpeg/KiteFFmpegWeb.kt").readText()
+        val web = repoRoot.resolve("kiteffmpeg/src@web/io/github/yuroyami/kiteffmpeg/KiteFFmpegWeb.kt").readText()
         val checked = Regex("""\[("[A-Za-z0-9_]+"(?:,\s*"[A-Za-z0-9_]+")*)]\.filter""").find(web)
             ?.groupValues?.get(1)?.split(',')?.map { it.trim().trim('"') }
             ?: error("KiteFFmpegWeb.kt no longer lists the runtime pieces it checks")

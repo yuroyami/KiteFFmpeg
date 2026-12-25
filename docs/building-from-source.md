@@ -221,8 +221,8 @@ If emscripten's LLVM is not at the Homebrew path, set `KITEFFMPEG_EMSCRIPTEN_LLV
 folder.
 
 `./kotlin test` cannot run the JS tests, and its browser page cannot reach the codec modules. Run
-the web tests with `python3 scripts/web-tests/run.py` instead. `--platform` picks `js`, `wasmJs`,
-`wasmJsBrowser` or `worker`, and `--require-modules` fails a test that needs a codec module that is
+the web tests with `python3 scripts/web-tests/run.py` instead. `--platform` picks `js`, `jsBrowser`,
+`wasmJs`, `wasmJsBrowser` or `worker`, and `--require-modules` fails a test that needs a codec module that is
 not linked.
 
 ## Use a GPL FFmpeg of your own

@@ -43,7 +43,7 @@ and a web app need one more step each, which [Getting started](getting-started.m
 ## How it works
 
 Kotlin/Native calls FFmpeg's libraries through cinterop. The JVM and Android call them through a
-small JNI library that the artifact carries. `wasmJs` calls a WebAssembly build of FFmpeg that the
+small JNI library that the artifact carries. `wasmJs` and `js` call a WebAssembly build of FFmpeg that the
 page loads. Every target shares the same common API, so the code you write in `commonMain` runs on
 each of them.
 

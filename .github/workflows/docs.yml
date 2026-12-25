@@ -91,7 +91,7 @@ jobs:
           KOTLIN_CLI_NO_WELCOME_BANNER: 1
 
       # Dokka reads the standard libraries of the documented platform folders (src@native and
-      # src@wasmJs) from the toolchain cache, so one build of each kind comes first.
+      # src@web) from the toolchain cache, so one build of each kind comes first.
       - name: Build linuxX64 and wasmJs
         run: ./kotlin build -m kiteffmpeg -p linuxX64 -p wasmJs
         env:

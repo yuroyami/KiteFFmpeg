@@ -1448,7 +1448,7 @@ A stretch of the file itself can be damaged too, as when a download left a run o
 
 ## Platforms
 
-Decoding works on Kotlin/Native, the JVM, Android and `wasmJs`. Native code calls FFmpeg through
+Decoding works on Kotlin/Native, the JVM, Android, `wasmJs` and `js`. Native code calls FFmpeg through
 cinterop, and the JVM and Android call it through JNI. The JVM has the library for macOS
 arm64, macOS x64, Linux x64, Linux arm64 and Windows x64, one jar per platform. On any other platform, the first call throws
 `UnsatisfiedLinkError`, as [Platform support](platforms.md) describes.

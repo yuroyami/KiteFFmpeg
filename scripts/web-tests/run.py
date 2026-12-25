@@ -4,9 +4,8 @@
 `./kotlin test` cannot run JS tests. It runs wasmJs tests in Chrome, but its page cannot reach the codec
 modules or the Worker program. This script links the tests with the toolchain, then runs them:
 
-- js: the JS tests of kiteffmpeg, in Node, through runner.mjs.
-- wasmJs: the wasmJs tests of kiteffmpeg, in Node, with the codec modules named in the environment.
-- wasmJsBrowser: the same tests in a browser, through browser.mjs, which serves the codec modules.
+- js, wasmJs: the tests of kiteffmpeg for that target, in Node, with the codec modules named in the environment.
+- jsBrowser, wasmJsBrowser: the same tests in a browser, through browser.mjs, which serves the codec modules.
   --browser picks headless Chrome (the default), headless Firefox, or Safari through safaridriver.
 - worker: the test of kiteffmpeg-web-worker-test in headless Chrome, with the probe program it starts.
 
@@ -59,26 +58,28 @@ def linked(pattern):
     return found[-1]
 
 
-def js_tests(executable):
-    kotlin("task", f":{MODULE}:linkJsTest")
-    run(executable, HERE / "runner.mjs", linked(f"{MODULE}jsTest*/kotlin-output/{MODULE}_test.mjs"))
+# The link task and the folder of the test module for each web target.
+LINKS = {"js": ("linkJsTest", "jsTest"), "wasmJs": ("linkWasmJsTestDebug", "wasmJsTest")}
 
 
-def wasm_js_tests(executable, require_modules):
-    kotlin("task", f":{MODULE}:linkWasmJsTestDebug")
+def linked_tests(module, target):
+    task, folder = LINKS[target]
+    kotlin("task", f":{module}:{task}")
+    return linked(f"{module}{folder}*/kotlin-output/{module}_test.mjs")
+
+
+def node_tests(executable, target, require_modules):
     env = dict(os.environ)
     env["KITEFFMPEG_WEB_MODULE"] = str(ROOT / "build/kite-web/kite.mjs")
     env["KITEFFMPEG_WEB_ASYNC_MODULES"] = str(ROOT / "build/kite-web-async")
     env["KITEFFMPEG_WEB_HLS_FIXTURE"] = str(ROOT / "native/kitecodec-web/tests/hls-fixture.json")
     env["KITEFFMPEG_WEB_MODULE_REQUIRED"] = "true" if require_modules else "false"
-    entry = linked(f"{MODULE}wasmJsTest*/kotlin-output/{MODULE}_test.mjs")
     # WebReaperTest forces a collection to watch the registry free a dropped frame.
-    run(executable, "--expose-gc", HERE / "runner.mjs", entry, env=env)
+    run(executable, "--expose-gc", HERE / "runner.mjs", linked_tests(MODULE, target), env=env)
 
 
-def browser(executable, module, config, mounts, kind="chrome"):
-    kotlin("task", f":{module}:linkWasmJsTestDebug")
-    entry = linked(f"{module}wasmJsTest*/kotlin-output/{module}_test.mjs")
+def browser(executable, module, config, mounts, kind="chrome", target="wasmJs"):
+    entry = linked_tests(module, target)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
         json.dump(config, file)
     env = dict(os.environ, KITE_BROWSER=kind)
@@ -105,9 +106,9 @@ def modules_config(require_modules):
     return config, served(web, "kite.mjs", "/kite-web/kite.mjs"), mounts
 
 
-def wasm_js_browser_tests(executable, require_modules, kind):
+def browser_tests(executable, target, require_modules, kind):
     config, module, mounts = modules_config(require_modules)
-    browser(executable, MODULE, {"kiteModules": dict(config, module=module)}, mounts, kind)
+    browser(executable, MODULE, {"kiteModules": dict(config, module=module)}, mounts, kind, target)
 
 
 def worker_tests(executable, require_modules):
@@ -123,21 +124,20 @@ def worker_tests(executable, require_modules):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--platform", choices=("js", "wasmJs", "wasmJsBrowser", "worker"), action="append",
+    parser.add_argument("--platform", choices=("js", "wasmJs", "jsBrowser", "wasmJsBrowser", "worker"), action="append",
                         help="run one platform; repeat it for more (default: js and wasmJs)")
     parser.add_argument("--browser", choices=("chrome", "firefox", "safari"), default="chrome",
-                        help="the browser of the wasmJsBrowser platform (default: chrome)")
+                        help="the browser of the browser platforms (default: chrome)")
     parser.add_argument("--require-modules", action="store_true",
-                        help="fail the wasmJs tests that need a codec module when it is not linked")
+                        help="fail the tests that need a codec module when it is not linked")
     args = parser.parse_args()
     platforms = args.platform or ["js", "wasmJs"]
     executable = node()
-    if "js" in platforms:
-        js_tests(executable)
-    if "wasmJs" in platforms:
-        wasm_js_tests(executable, args.require_modules)
-    if "wasmJsBrowser" in platforms:
-        wasm_js_browser_tests(executable, args.require_modules, args.browser)
+    for target in LINKS:
+        if target in platforms:
+            node_tests(executable, target, args.require_modules)
+        if f"{target}Browser" in platforms:
+            browser_tests(executable, target, args.require_modules, args.browser)
     if "worker" in platforms:
         worker_tests(executable, args.require_modules)
 

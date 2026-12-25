@@ -36,7 +36,7 @@ fun checkWasmBindingMirror(moduleDir: String, repoRoot: String) {
     CheckWasmBindingMirrorTask().apply {
         signatureBaseline.set(File(repoRoot, "native/kitecodec-c/signature-baseline.txt"))
         abiHeader.set(File(repoRoot, "native/kitecodec-c/include/kitecodec_abi.h"))
-        mirrorFile.set(File(moduleDir, "src@wasmJs/io/github/yuroyami/kiteffmpeg/wasm/KiteFFmpegWasm.kt"))
+        mirrorFile.set(File(moduleDir, "src@web/io/github/yuroyami/kiteffmpeg/wasm/KiteFFmpegWasm.kt"))
     }.check()
 }
 

@@ -5,7 +5,7 @@ package io.github.yuroyami.kiteffmpeg.buildtools
  * Holds the COMPILED wasm binding equal to the one the generator would write.
  *
  * [GenerateWasmBindingTask] writes `KiteFFmpegWasm.kt` into `native-libs/`, which is gitignored, so
- * the file that actually COMPILES is a committed copy under `src@wasmJs`. Two copies with nothing
+ * the file that actually COMPILES is a committed copy under `src@web`. Two copies with nothing
  * comparing them is a drift that surfaces at runtime in a browser, which is the most expensive place
  * this project has to find anything.
  *
@@ -21,7 +21,7 @@ open class CheckWasmBindingMirrorTask : BuildStep() {
     /** `kitecodec_abi.h`, whose version both copies carry. */
     val abiHeader = RegularFileProperty()
 
-    /** The committed copy that the wasmJs compilation actually reads. */
+    /** The committed copy that the web compilations actually read. */
     val mirrorFile = RegularFileProperty()
 
     fun check() {

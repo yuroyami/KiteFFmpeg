@@ -285,7 +285,7 @@ jobs:
       # reach the codec modules, so scripts/web-tests/run.py links the tests with the toolchain and
       # runs them. The JS tests run here too.
       - name: Web backend tests (js and wasmJs, node and browser)
-        run: scripts/check-test-skips.sh web-no-modules python3 scripts/web-tests/run.py --platform js --platform wasmJs --platform wasmJsBrowser
+        run: scripts/check-test-skips.sh web-no-modules python3 scripts/web-tests/run.py --platform js --platform jsBrowser --platform wasmJs --platform wasmJsBrowser
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -361,11 +361,11 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do checkKiteFFmpegAsyncWasmModules
       - name: Web tests against the linked module (node)
-        run: scripts/check-test-skips.sh web-node python3 scripts/web-tests/run.py --platform wasmJs --require-modules
+        run: scripts/check-test-skips.sh web-node python3 scripts/web-tests/run.py --platform wasmJs --platform js --require-modules
       # The same tests in a page of headless Chrome, which loads the modules over HTTP as a site
       # does. scripts/web-tests/browser.mjs serves them.
       - name: Web tests against the linked module (headless browser)
-        run: scripts/check-test-skips.sh web-chrome python3 scripts/web-tests/run.py --platform wasmJsBrowser --require-modules
+        run: scripts/check-test-skips.sh web-chrome python3 scripts/web-tests/run.py --platform wasmJsBrowser --platform jsBrowser --require-modules
       # The asynchronous runtime in a Web Worker: a second wasm binary reads a real HLS stream on
       # both modules, and the page checks what it posts.
       - name: Asynchronous runtime in a Web Worker (headless browser)

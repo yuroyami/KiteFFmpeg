@@ -122,10 +122,14 @@ settings@android:
 settings@js:
   kotlin:
     freeCompilerArgs: [ -Xir-module-name=io.github.yuroyami:kiteffmpeg ]
+    # JsAny and js() in the code that both web targets share.
+    optIns: [ kotlin.js.ExperimentalWasmJsInterop ]
 
 settings@wasmJs:
   kotlin:
     freeCompilerArgs: [ -Xir-module-name=io.github.yuroyami:kiteffmpeg ]
+    # JsAny and js() in the code that both web targets share.
+    optIns: [ kotlin.js.ExperimentalWasmJsInterop ]
 
 settings@macosArm64:
   kotlin:
@@ -271,6 +275,6 @@ plugins:
     templatesDir: ../dokka-templates
     footerMessage: Apache-2.0 · KiteFFmpeg is part of the Kite family.
     # The public declarations that only these platforms have.
-    platformSourceDirs: [ src@native, src@wasmJs ]
+    platformSourceDirs: [ src@native, src@web ]
     siteName: KiteFFmpeg
     siteModules: [ kiteffmpeg ]

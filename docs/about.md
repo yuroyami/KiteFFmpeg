@@ -2,8 +2,7 @@
 
 KiteFFmpeg is one Kotlin API for video and audio over FFmpeg's libav\* libraries. Kotlin/Native
 reaches them through cinterop, the JVM and Android through a JNI library over the same C helpers,
-and `wasmJs` through a generated binding over a WebAssembly build. `js` is a placeholder. There is
-no `ffmpeg` process.
+and `wasmJs` and `js` through a generated binding over a WebAssembly build. There is no `ffmpeg` process.
 
 This page covers the design, the native boundary and the license. For the API itself, start with
 [Getting started](getting-started.md) or the

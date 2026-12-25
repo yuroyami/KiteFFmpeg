@@ -152,7 +152,7 @@ definition parses only the three public headers. The libav headers are private t
 3. Run `./scripts/symbol-audit.sh --write-signature-baseline`. It reads the headers only.
 4. Run `./kotlin do generateWasmBinding` in the repository root, because the web binding is written
    from that file and from the version in `kitecodec_abi.h`, and copy `native-libs/deps/wasm32/binding/KiteFFmpegWasm.kt` over
-   `kiteffmpeg/src@wasmJs/io/github/yuroyami/kiteffmpeg/wasm/KiteFFmpegWasm.kt`.
+   `kiteffmpeg/src@web/io/github/yuroyami/kiteffmpeg/wasm/KiteFFmpegWasm.kt`.
 5. Add its cases to a suite in `tests/`, and to `tests/test_ownership.c` when it allocates, frees or
    moves a reference.
 6. When it reads data from a media file, call it from the fuzz target of its kind.

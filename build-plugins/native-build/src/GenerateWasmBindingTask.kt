@@ -70,13 +70,12 @@ open class GenerateWasmBindingTask : BuildStep() {
         val HAND_WRITTEN = setOf("ffkmp_fmt_open_input_io", "kc_jvm_attach", "ffkmp_log_set_sink")
 
         /**
-         * Maps a C type to the Kotlin/Wasm type that crosses `@JsFun`.
+         * Maps a C type to the Kotlin type of the binding.
          *
          * Every pointer is `Int`, because a wasm32 address is 32 bits and emscripten hands it over
          * as a plain number; the binding treats pointers as opaque offsets and never dereferences
-         * one on the Kotlin side. `int64_t` is `Long`, which Kotlin/Wasm does carry across the
-         * boundary. That was verified by compiling one before this was written rather than assumed,
-         * because a type that silently truncated would corrupt every timestamp in the player.
+         * one on the Kotlin side. `int64_t` is `Long`, and crosses as a JavaScript BigInt: Kotlin/JS
+         * has a class of its own for a `Long`, which the module cannot read (#574).
          *
          * A type that is not listed fails the generator, so that no function gets a wrong binding (#510).
          */
@@ -105,7 +104,7 @@ open class GenerateWasmBindingTask : BuildStep() {
             return p.split(",").map { raw -> raw.trim().replace(trailingName, "").trim() }
         }
 
-        /** The Kotlin/wasmJs side of the binding, one `@JsFun` external per exported entry point. */
+        /** The Kotlin side of the binding, one function per exported entry point, for Kotlin/JS and Kotlin/Wasm. */
         fun kotlinBinding(declarations: List<Declaration>, abi: AbiVersion): String = buildString {
             appendLine("@file:Suppress(\"FunctionName\", \"unused\")")
             appendLine("@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)")
@@ -113,17 +112,21 @@ open class GenerateWasmBindingTask : BuildStep() {
             appendLine("package io.github.yuroyami.kiteffmpeg.wasm")
             appendLine()
             appendLine("import kotlin.js.JsAny")
+            appendLine("import kotlin.js.JsBigInt")
+            appendLine("import kotlin.js.js")
+            appendLine("import kotlin.js.toJsBigInt")
+            appendLine("import kotlin.js.toLong")
             appendLine()
             appendLine("/*")
             appendLine(" * GENERATED from native/kitecodec-c/signature-baseline.txt. Do not edit.")
             appendLine(" *")
-            appendLine(" * One external per exported C entry point. Each takes the emscripten module as its")
+            appendLine(" * One function per exported C entry point. Each takes the emscripten module as its")
             appendLine(" * first argument, because the codec lives in a SEPARATE wasm module with its own linear")
-            appendLine(" * memory: Kotlin/Wasm cannot link to it directly and calls across through JS.")
+            appendLine(" * memory: Kotlin cannot link to it directly and calls across through JS.")
             appendLine(" * Pointers are Int, which is what a wasm32 address is, and stay opaque on this side.")
             appendLine(" *")
             appendLine(" * INTERNAL. This is the module's own wiring, not its API: a consumer calls MediaSource")
-            appendLine(" * and Frame, never these. Publishing the generated externals would commit the library")
+            appendLine(" * and Frame, never these. Publishing the generated functions would commit the library")
             appendLine(" * to a surface that exists only because the codec lives in another wasm module.")
             appendLine(" */")
             appendLine()
@@ -132,12 +135,23 @@ open class GenerateWasmBindingTask : BuildStep() {
             appendLine("internal const val C_ABI_MINOR: Int = ${abi.minor}")
             declarations.forEach { d ->
                 val params = parameterTypes(d.parameters)
-                val args = params.indices.joinToString(", ") { "a$it" }
-                val ktParams = params.mapIndexed { i, t -> "a$i: " + kotlinType(t) }
-                val signature = (listOf("module: JsAny") + ktParams).joinToString(", ")
+                val types = params.map(::kotlinType)
+                val returned = kotlinType(d.returns)
+                fun signature(typeOf: (String) -> String) =
+                    (listOf("module: JsAny") + types.mapIndexed { i, t -> "a$i: " + typeOf(t) }).joinToString(", ")
+                fun crossing(type: String) = if (type == "Long") "JsBigInt" else type
+                val call = "js(\"" + guardedCall(d.name, params.indices.joinToString(", ") { "a$it" }) + "\")"
                 appendLine()
-                appendLine("@JsFun(\"" + guardedCall(d.name, args) + "\")")
-                appendLine("internal external fun " + d.name + "(" + signature + "): " + kotlinType(d.returns))
+                if ("Long" !in types && returned != "Long") {
+                    appendLine("internal fun ${d.name}(${signature { it }}): $returned =")
+                } else {
+                    val args = listOf("module") + types.mapIndexed { i, t -> if (t == "Long") "a$i.toJsBigInt()" else "a$i" }
+                    appendLine("internal fun ${d.name}(${signature { it }}): $returned =")
+                    appendLine("    ${d.name}_js(${args.joinToString(", ")})" + if (returned == "Long") ".toLong()" else "")
+                    appendLine()
+                    appendLine("private fun ${d.name}_js(${signature(::crossing)}): ${crossing(returned)} =")
+                }
+                appendLine("    $call")
             }
         }
 
@@ -150,13 +164,11 @@ open class GenerateWasmBindingTask : BuildStep() {
         }
 
         /**
-         * The JavaScript of one external. The `catch` is what keeps a trap in the module from passing
+         * The JavaScript of one function. The `catch` is what keeps a trap in the module from passing
          * through every Kotlin frame: `kiteFault` marks the module as failed and throws from Kotlin (#337).
          */
-        fun guardedCall(name: String, args: String): String {
-            val parameters = if (args.isEmpty()) "(m)" else "(m, $args)"
-            return "$parameters => { try { return m._$name($args); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }"
-        }
+        fun guardedCall(name: String, args: String): String =
+            "{ try { return module._$name($args); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }"
 
         /**
          * Parses the normalized baseline. Pure, so the tests can hand it text and no build runs.

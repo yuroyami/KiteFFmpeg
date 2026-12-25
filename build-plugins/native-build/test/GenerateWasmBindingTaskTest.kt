@@ -51,11 +51,11 @@ class GenerateWasmBindingTaskTest {
     @Test
     fun everyExternalCatchesATrapInJavaScript() {
         val declarations = GenerateWasmBindingTask.parse(real).filterNot { it.name in GenerateWasmBindingTask.HAND_WRITTEN }
-        val externals = GenerateWasmBindingTask.kotlinBinding(declarations, GenerateWasmBindingTask.AbiVersion(1, 2)).lines().filter { it.startsWith("@JsFun(") }
+        val externals = GenerateWasmBindingTask.kotlinBinding(declarations, GenerateWasmBindingTask.AbiVersion(1, 2)).lines().filter { "module._" in it }
         assertEquals(declarations.size, externals.size)
-        externals.forEach { assertTrue("catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; }" in it, it) }
+        externals.forEach { assertTrue("catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; }" in it, it) }
         assertEquals(
-            "(m, a0) => { try { return m._ffkmp_packet_unref(a0); } catch (e) { throw m.kiteFault ? m.kiteFault(e) : e; } }",
+            "{ try { return module._ffkmp_packet_unref(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }",
             GenerateWasmBindingTask.guardedCall("ffkmp_packet_unref", "a0"),
         )
     }

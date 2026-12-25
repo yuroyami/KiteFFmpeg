@@ -5264,7 +5264,7 @@ final val io.github.yuroyami.kiteffmpeg/hardwareSurface // io.github.yuroyami.ki
 // Targets: [native]
 final fun <#A: kotlin/Any?> (io.github.yuroyami.kiteffmpeg/Frame).io.github.yuroyami.kiteffmpeg/withPlanes(kotlin/Function3<kotlin.collections/List<kotlinx.cinterop/CPointer<kotlinx.cinterop/UByteVarOf<kotlin/UByte>>>, kotlin.collections/List<kotlin/Int>, kotlin.collections/List<kotlin/Int>, #A>): #A // io.github.yuroyami.kiteffmpeg/withPlanes|withPlanes@io.github.yuroyami.kiteffmpeg.Frame(kotlin.Function3<kotlin.collections.List<kotlinx.cinterop.CPointer<kotlinx.cinterop.UByteVarOf<kotlin.UByte>>>,kotlin.collections.List<kotlin.Int>,kotlin.collections.List<kotlin.Int>,0:0>){0§<kotlin.Any?>}[0]
 
-// Targets: [wasmJs]
+// Targets: [js, wasmJs]
 final class io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts { // io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts|null[0]
     constructor <init>(kotlin/String? = ..., kotlin/String? = ...) // io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts.<init>|<init>(kotlin.String?;kotlin.String?){}[0]
 
@@ -5274,25 +5274,45 @@ final class io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts { // io.github.
         final fun <get-jspiUrl>(): kotlin/String? // io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts.jspiUrl.<get-jspiUrl>|<get-jspiUrl>(){}[0]
 }
 
-// Targets: [wasmJs]
+// Targets: [js, wasmJs]
 final class io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter : io.github.yuroyami.kiteffmpeg/AsyncCloseable { // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter|null[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime) // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.<init>|<init>(io.github.yuroyami.kiteffmpeg.AsyncMediaRuntime){}[0]
 
     final suspend fun close() // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.close|close(){}[0]
+
+    // Targets: [js]
+    final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin/Any): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.Any){}[0]
+
+    // Targets: [js]
+    final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin/Any, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.Any;kotlin.Int;kotlin.Int){}[0]
+
+    // Targets: [wasmJs]
     final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin.js/JsAny): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.js.JsAny){}[0]
+
+    // Targets: [wasmJs]
     final suspend fun copyInto(io.github.yuroyami.kiteffmpeg/AsyncFrame, kotlin.js/JsAny, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebAsyncRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.AsyncFrame;kotlin.js.JsAny;kotlin.Int;kotlin.Int){}[0]
 }
 
-// Targets: [wasmJs]
+// Targets: [js, wasmJs]
 final class io.github.yuroyami.kiteffmpeg/WebRgbaConverter : kotlin/AutoCloseable { // io.github.yuroyami.kiteffmpeg/WebRgbaConverter|null[0]
     constructor <init>() // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.<init>|<init>(){}[0]
 
     final fun close() // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.close|close(){}[0]
+
+    // Targets: [js]
+    final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin/Any): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.Any){}[0]
+
+    // Targets: [js]
+    final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin/Any, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.Any;kotlin.Int;kotlin.Int){}[0]
+
+    // Targets: [wasmJs]
     final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin.js/JsAny): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.js.JsAny){}[0]
+
+    // Targets: [wasmJs]
     final fun copyInto(io.github.yuroyami.kiteffmpeg/Frame, kotlin.js/JsAny, kotlin/Int, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/WebRgbaConverter.copyInto|copyInto(io.github.yuroyami.kiteffmpeg.Frame;kotlin.js.JsAny;kotlin.Int;kotlin.Int){}[0]
 }
 
-// Targets: [wasmJs]
+// Targets: [js, wasmJs]
 final object io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb { // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb|null[0]
     final const val DEFAULT_URL // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.DEFAULT_URL|{}DEFAULT_URL[0]
         final fun <get-DEFAULT_URL>(): kotlin/String // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.DEFAULT_URL.<get-DEFAULT_URL>|<get-DEFAULT_URL>(){}[0]
@@ -5302,9 +5322,6 @@ final object io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb { // io.github.yuroyami
     final val isLoaded // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.isLoaded|{}isLoaded[0]
         final fun <get-isLoaded>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.isLoaded.<get-isLoaded>|<get-isLoaded>(){}[0]
 
-    final fun attach(kotlin.js/JsAny) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attach|attach(kotlin.js.JsAny){}[0]
-    final fun attachAsyncRuntime(kotlin.js/JsAny): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny){}[0]
-    final fun attachAsyncRuntime(kotlin.js/JsAny, kotlin.coroutines/CoroutineContext = ...): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny;kotlin.coroutines.CoroutineContext){}[0]
     final fun unload() // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.unload|unload(){}[0]
     final suspend fun load(kotlin/String = ...) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.load|load(kotlin.String){}[0]
     final suspend fun loadAsyncRuntime(io.github.yuroyami.kiteffmpeg/WebAsyncCodecArtifacts): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.loadAsyncRuntime|loadAsyncRuntime(io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts){}[0]
@@ -5315,4 +5332,22 @@ final object io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb { // io.github.yuroyami
     final class NotLoaded : kotlin/IllegalStateException { // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.NotLoaded|null[0]
         constructor <init>() // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.NotLoaded.<init>|<init>(){}[0]
     }
+
+    // Targets: [js]
+    final fun attach(kotlin/Any) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attach|attach(kotlin.Any){}[0]
+
+    // Targets: [js]
+    final fun attachAsyncRuntime(kotlin/Any): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.Any){}[0]
+
+    // Targets: [js]
+    final fun attachAsyncRuntime(kotlin/Any, kotlin.coroutines/CoroutineContext = ...): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.Any;kotlin.coroutines.CoroutineContext){}[0]
+
+    // Targets: [wasmJs]
+    final fun attach(kotlin.js/JsAny) // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attach|attach(kotlin.js.JsAny){}[0]
+
+    // Targets: [wasmJs]
+    final fun attachAsyncRuntime(kotlin.js/JsAny): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny){}[0]
+
+    // Targets: [wasmJs]
+    final fun attachAsyncRuntime(kotlin.js/JsAny, kotlin.coroutines/CoroutineContext = ...): io.github.yuroyami.kiteffmpeg/AsyncMediaRuntime // io.github.yuroyami.kiteffmpeg/KiteFFmpegWeb.attachAsyncRuntime|attachAsyncRuntime(kotlin.js.JsAny;kotlin.coroutines.CoroutineContext){}[0]
 }

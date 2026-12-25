@@ -6,7 +6,7 @@ read, write and filter. To build FFmpeg yourself, see [Building from source](bui
 ## Targets
 
 Every target shares the API in `commonMain`. Kotlin/Native calls FFmpeg through cinterop, the JVM
-and Android call it through a small JNI library, and `wasmJs` calls a WebAssembly build of FFmpeg
+and Android call it through a small JNI library, and `wasmJs` and `js` call a WebAssembly build of FFmpeg
 that the page loads.
 
 | Target | What it carries |
@@ -18,8 +18,7 @@ that the page loads.
 | `macosArm64` | FFmpeg inside the klib. Kotlin 2.5.0 removed `macosX64`, so Intel Macs use the JVM. |
 | `linuxX64`, `linuxArm64`, `mingwX64` | FFmpeg inside the klib |
 | `jvm` | The API, for Kotlin code on Java 11 or later, and [for Java code](#java-callers) with one more artifact. FFmpeg and the JNI library come in one jar per platform: macOS arm64, macOS x64, Linux x64, Linux arm64 and Windows x64 ([The JVM](#the-jvm)). |
-| `wasmJs` | The API only. The page serves the FFmpeg module ([Getting started](getting-started.md#set-up-the-web)). |
-| `js` | A placeholder. It compiles, and every media call throws `FFmpegError.Unsupported`. |
+| `wasmJs`, `js` | The API only. The page serves the FFmpeg module ([Getting started](getting-started.md#set-up-the-web)). |
 
 Some targets build but have not played media yet: `iosX64`, `tvosArm64`, `tvosSimulatorArm64`,
 `linuxArm64`, the Android `x86_64` library, and the `androidNative*` targets. The Android
@@ -214,7 +213,7 @@ sandbox of the Mac App Store was not examined.
 
 ### The web
 
-`wasmJs` reads, decodes, seeks, filters and resamples. It cannot write a file, so `Transcoder`,
+`wasmJs` and `js` read, decode, seek, filter and resample with the same modules and the same code. They cannot write a file, so `Transcoder`,
 `Remuxer` and `MediaSink` throw `FFmpegError.Unsupported` there. `FilterGraph` and `Resampler` work on
 the frames of the page's module, and not yet on the frames of an asynchronous runtime. The web module
 is single-threaded and opens no address by itself. Every byte comes from a `MediaByteSource` of yours,
@@ -223,6 +222,10 @@ as [Decoding frames](decoding.md) describes.
 Everything runs on the one thread that calls it. A decode in a page takes that thread for up to about
 50 ms at a time, then lets the page paint and answer events. For smooth playback, decode in a Web Worker,
 or use the [asynchronous runtime](async-byte-io.md), whose reads wait without the thread.
+
+The bytes of a picture that the app reads itself, as with `copyPlanesToByteArray()`, cross from the module's memory into a
+`ByteArray`. For one 1080p picture (3 MB) in Node that takes 21 ms on `wasmJs`, and 0.2 ms on `js`, whose arrays the engine
+copies in one step. A canvas needs no such copy with `WebRgbaConverter`.
 
 The memory of the module grows and never shrinks. On a page's main thread, a source is copied into it,
 up to 512 MiB. After a large file, close everything and call `KiteFFmpegWeb.unload()`, which lets the
