@@ -53,7 +53,10 @@ internal class TranscodeOutputs private constructor(
                 sink.inheritOrientation(video, source, streams.video)
             }
             val copies = mutableMapOf<Int, CopyStream>()
-            fun copy(stream: StreamInfo): CopyStream = sink.addCopyStream(source, stream).also { copies[stream.index] = it }
+            fun copy(stream: StreamInfo): CopyStream = sink.addCopyStream(source, stream).also {
+                copies[stream.index] = it
+                if (request.startMicros > 0 || request.endMicros != Long.MAX_VALUE) it.holdsAPart()
+            }
             // The picture is the first stream of the output, copied or encoded (#459).
             val videoCopy = if (request.videoCopy && streams.video != null) copy(streams.video) else null
             val audio = audioSpecs.mapValues { (index, spec) -> sink.addAudioEncoder(spec, streams.audio.first { it.index == index }) }

@@ -281,8 +281,8 @@ internal data class SeekWindow(val min: Long, val target: Long, val max: Long)
  */
 @OptIn(KiteFFmpegLowLevelApi::class)
 internal fun seekWindow(micros: Long, direction: SeekDirection, notEarlierThan: Long?, origin: Long): SeekWindow {
-    val target = micros + origin
-    val floor = notEarlierThan?.plus(origin)
+    val target = micros.onClockFrom(origin)
+    val floor = notEarlierThan?.onClockFrom(origin)
     if (direction == SeekDirection.Forward) {
         val wanted = maxOf(target, floor ?: target)
         return SeekWindow(wanted, wanted, Long.MAX_VALUE)
@@ -291,6 +291,12 @@ internal fun seekWindow(micros: Long, direction: SeekDirection, notEarlierThan: 
         "notEarlierThan is $notEarlierThan and lies after the target $micros, so a $direction seek has no place to land"
     }
     return SeekWindow(floor ?: Long.MIN_VALUE, target, if (direction == SeekDirection.Backward) target else Long.MAX_VALUE)
+}
+
+/** This time of the content on a clock that starts at [origin], where a time beyond every content stays beyond it. */
+internal fun Long.onClockFrom(origin: Long): Long {
+    val sum = this + origin
+    return if ((this xor sum) and (origin xor sum) >= 0L) sum else if (this < 0L) Long.MIN_VALUE + 1 else Long.MAX_VALUE
 }
 
 /**

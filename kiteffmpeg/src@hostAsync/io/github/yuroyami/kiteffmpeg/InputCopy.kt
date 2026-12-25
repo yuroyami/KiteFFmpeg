@@ -49,7 +49,10 @@ internal class InputCopy(
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
 
-    private val evenEnd = selected.leadingPicture?.takeIf { endMicros != Long.MAX_VALUE }?.let { EvenEnd(it, endMicros, ::put) }
+    /** One for each stream of moving pictures, by its index. */
+    private val evenEnds = if (endMicros == Long.MAX_VALUE) emptyMap() else {
+        selected.filter { it.type == MediaType.Video && !it.disposition.attachedPicture }.associate { it.index to EvenEnd(it, endMicros, ::put) }
+    }
 
     private val untilReached = reach?.takeIf { landed }?.let { HeldUntilReached(it, ::write) }
 
@@ -67,13 +70,14 @@ internal class InputCopy(
         // Gate the end bound on the decode time (monotonic in demux order); the time a
         // picture shows reorders around B-frames and would stop the demux a GOP early.
         val micros = time.decodes
-        if (micros != CopyTime.UNKNOWN && micros >= endMicros && !(stream.index == picture && evenEnd?.holds(packet) == true)) {
+        val evenEnd = evenEnds[stream.index]
+        if (micros != CopyTime.UNKNOWN && micros >= endMicros && evenEnd?.holds(packet) != true) {
             // Before the stop, which can come from this very packet.
-            if (stream.index == picture) evenEnd?.finish()
+            evenEnd?.finish()
             if (cut.passed(stream.index, micros)) throw StopDemux()
             return
         }
-        if (stream.index == picture && evenEnd != null) evenEnd.accept(packet, time) else put(packet, stream, time)
+        if (evenEnd != null) evenEnd.accept(packet, time) else put(packet, stream, time)
     }
 
     private fun put(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
@@ -108,11 +112,11 @@ internal class InputCopy(
         } catch (_: StopDemux) {
             // The input ended past the end of its cut.
         }
-        evenEnd?.finish()
+        evenEnds.values.forEach(EvenEnd::finish)
     }
 
     override fun close() {
-        evenEnd?.close()
+        evenEnds.values.forEach(EvenEnd::close)
         untilReached?.close()
         fromFirstByte.close()
     }

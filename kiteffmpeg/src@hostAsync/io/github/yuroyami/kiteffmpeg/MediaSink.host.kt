@@ -398,6 +398,7 @@ public actual class MediaSink internal constructor(
     ): CopyStream {
         val sampleRate = stream.audio?.sampleRate ?: 0
         val isCover = stream.disposition.attachedPicture
+        val isFlacFile = stream.codec == CodecId.Flac && muxer.name == "flac"
         val countsSamples = sampleRate > 0 && (joined || AudioCopyTimeline.counts(stream.timeBase, sampleRate))
         return CopyStream(
             sink = this,
@@ -418,7 +419,8 @@ public actual class MediaSink internal constructor(
             pictureMicros = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.den * 1_000_000L / it.num } ?: 0L,
             before = before,
             videoDelay = from.videoDelay,
-            flac = if (!joined || stream.codec != CodecId.Flac || muxer.name != "flac") null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
+            flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
+            flacHeaders = if (isFlacFile) stream.codecExtradata else null,
         ).also { copies += it }
     }
 

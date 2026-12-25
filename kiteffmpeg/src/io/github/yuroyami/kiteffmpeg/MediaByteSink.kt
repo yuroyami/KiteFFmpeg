@@ -65,6 +65,9 @@ internal inline fun MediaByteSink.closedOnFailure(open: () -> MediaSink): MediaS
 /** FFmpeg's AVERROR(EINVAL), the same on every target this library builds for. */
 private const val AVERROR_EINVAL = -22
 
+/** What the C layer refuses a stream with that no player could read back. */
+private const val AVERROR_INVALIDDATA = -1094995529
+
 /**
  * The error for an output that could not be set up for [format], or, with no format, for the
  * extension of [path]. Once its arguments are checked, FFmpeg's output allocation fails with
@@ -90,7 +93,7 @@ internal fun outputAllocFailure(failure: FFmpegException, format: String?, path:
  * message naming the cause and the way out. Every other failure is [failure].
  */
 internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, refused: () -> String? = { null }): FFmpegException {
-    if (failure.code != AVERROR_EINVAL) return failure
+    if (failure.code != AVERROR_EINVAL && failure.code != AVERROR_INVALIDDATA) return failure
     val lines = failure.logged.map { it.message.trim() }
     refused()?.let { streams ->
         val reason = lines.lastOrNull()?.let { ": $it" }.orEmpty()
@@ -98,6 +101,10 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, ref
     }
     lines.firstOrNull(::refusesCodec)?.let { line ->
         return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "The container cannot hold one of the streams: $line"))
+    }
+    // A header is invalid data only for what a stream is. Inside another call the lines come later, with the failure.
+    if (failure.code == AVERROR_INVALIDDATA) {
+        return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "The container cannot hold one of the streams"))
     }
     if (sinkSeekable == false && lines.any { "seekable" in it.lowercase() }) {
         return retyped(
@@ -121,6 +128,7 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, ref
 private fun refusesCodec(line: String): Boolean {
     val lower = line.lowercase()
     return "not currently supported in container" in lower || "codec" in lower && "supported" in lower ||
+        "no player could read" in lower || "does not say which" in lower ||
         "exactly one" in lower && "stream is required" in lower
 }
 

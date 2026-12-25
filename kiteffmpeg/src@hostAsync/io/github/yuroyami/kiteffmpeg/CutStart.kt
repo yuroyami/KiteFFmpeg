@@ -76,6 +76,35 @@ internal fun MediaSource.seekToCut(startMicros: Long, inputName: String, copied:
 }
 
 /**
+ * Has a stream say its sample rate whose sound begins after the open has looked. MPEG-TS states it only in the
+ * sound itself, and a seek reads the last times of the file. For a copy that starts at the first byte.
+ */
+internal fun MediaSource.learnLateSound(streams: List<StreamInfo>) {
+    if (isSeekable && streams.any { it.type == MediaType.Audio && it.audio?.sampleRate == 0 }) seekOrRewindMicros(0L)
+}
+
+/**
+ * Fails when a cut of [streams] starts where the stated length says that nothing is any more, and nothing is (#592).
+ * For an input that is read after the output is opened. The caller seeks afterwards.
+ */
+internal suspend fun MediaSource.requireContentAt(startMicros: Long, inputName: String, streams: List<StreamInfo>) {
+    val length = durationMicros ?: return
+    if (startMicros <= 0L || startMicros < length || !seekToCut(startMicros, inputName, streams)) return
+    val reach = CutReach.of(this, streams, startMicros, inputName)
+    val times = CopyTimes(this)
+    demux(
+        decode = emptyList(),
+        copy = streams,
+        onFrame = { it.close() },  // unreachable: nothing decodes
+        onPacket = { packet, stream ->
+            reach.note(stream, times.of(packet, stream).shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
+            if (reach.isReached) throw StopDemux()
+        },
+    )
+    reach.requireReached()
+}
+
+/**
  * Holds the packets of a cut that a seek landed on until one of them shows inside the cut (#592). A copy
  * starts at the keyframe before the cut, and writing that opens the output. Without this, a cut past the
  * end replaced the file at the output with the last pictures of the input.
@@ -89,10 +118,12 @@ internal class HeldUntilReached(
     private class Held(val packet: PacketHandle, val stream: StreamInfo, val time: CopyTime)
 
     private val held = ArrayDeque<Held>()
+    private var heldBytes = 0L
     private var isOpen = reach.isReached
 
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
-        if (!isOpen && !reach.isReached && held.size < MAX_HELD) {
+        if (!isOpen && !reach.isReached && held.size < MAX_HELD && heldBytes < MAX_HELD_BYTES) {
+            heldBytes += packet.size
             held.addLast(Held(packet.reference(), stream, time))
             return
         }
@@ -120,5 +151,8 @@ internal class HeldUntilReached(
     private companion object {
         /** A keyframe that lies further back than this many packets is not waited out. */
         const val MAX_HELD = 16_384
+
+        /** Nor than this many bytes, which are 32 MB. */
+        const val MAX_HELD_BYTES = 32L shl 20
     }
 }

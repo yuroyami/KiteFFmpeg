@@ -26,6 +26,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A copy into FLV of a sound that FLV has no form for, such as PCM with six channels, and of Opus or FLAC without a codec header, is refused. FFmpeg ended the whole process on it (#589).
+- A sound that begins late in an MPEG-TS stays in a copy. The choice of the streams asked before the sound had said its sample rate (#590).
+- A song with a cover no longer becomes a file with the cover alone, or with nothing, where the container cannot hold its sound. A cover that MOV or 3GP would lose is reported (#589).
+- A TrueHD sound that MP4 refuses no longer fails the copy of the other streams (#590).
+- A cut of a FLAC file states its own length, and not the length and the digest of the whole song (#596).
+- A join and a remux of several inputs check that each input reaches its start before they open the output (#592).
+- Each video stream of a cut ends without a hole, and not only the first one (#597).
+- A seek to the largest time there is goes to the last keyframe also where the content does not begin at 0.
+
 - A remux to MPEG-TS or MOV leaves out a track that the file could not name, and reports it (#589). It once wrote
   the track as private data that nothing reads.
 - When a track alone makes the output refuse, the remux leaves it out and copies the rest, also where FFmpeg answers

@@ -1413,14 +1413,13 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
 static int kc_mpegts_names(enum AVCodecID id, int m2ts) {
     switch (id) {
     case AV_CODEC_ID_MPEG1VIDEO: case AV_CODEC_ID_MPEG2VIDEO: case AV_CODEC_ID_MPEG4: case AV_CODEC_ID_H264:
-    case AV_CODEC_ID_HEVC: case AV_CODEC_ID_VVC: case AV_CODEC_ID_LCEVC: case AV_CODEC_ID_CAVS:
-    case AV_CODEC_ID_AVS2: case AV_CODEC_ID_AVS3: case AV_CODEC_ID_VC1:
+    case AV_CODEC_ID_HEVC: case AV_CODEC_ID_VVC: case AV_CODEC_ID_LCEVC: case AV_CODEC_ID_VC1:
     case AV_CODEC_ID_MP2: case AV_CODEC_ID_MP3: case AV_CODEC_ID_AAC: case AV_CODEC_ID_AAC_LATM:
     case AV_CODEC_ID_AC3: case AV_CODEC_ID_EAC3: case AV_CODEC_ID_DTS: case AV_CODEC_ID_TRUEHD:
     case AV_CODEC_ID_OPUS: case AV_CODEC_ID_S302M:
     case AV_CODEC_ID_DVB_SUBTITLE: case AV_CODEC_ID_DVB_TELETEXT: case AV_CODEC_ID_ARIB_CAPTION:
         return 1;
-    case AV_CODEC_ID_DIRAC:
+    case AV_CODEC_ID_DIRAC: case AV_CODEC_ID_CAVS: case AV_CODEC_ID_AVS2: case AV_CODEC_ID_AVS3:
         return !m2ts;
     case AV_CODEC_ID_PCM_BLURAY: case AV_CODEC_ID_HDMV_PGS_SUBTITLE: case AV_CODEC_ID_HDMV_TEXT_SUBTITLE:
         return m2ts;
@@ -1479,6 +1478,22 @@ static int kc_mux_is_m2ts(AVFormatContext *ctx) {
     return mode >= 0 ? mode != 0 : av_match_ext(ctx->url ? ctx->url : "", "m2ts");
 }
 
+/* Whether flvenc.c would end the process on par, which it does with an assertion where it has no name
+   for a sound of several channels, and for Opus and FLAC without a header. */
+static int kc_flv_aborts(const AVCodecParameters *par) {
+    const AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO, mono = AV_CHANNEL_LAYOUT_MONO;
+    if (par->codec_type != AVMEDIA_TYPE_AUDIO) return 0;
+    switch (par->codec_id) {
+    case AV_CODEC_ID_OPUS: case AV_CODEC_ID_FLAC:
+        return par->extradata_size <= 0;
+    case AV_CODEC_ID_AAC: case AV_CODEC_ID_MP3: case AV_CODEC_ID_AC3: case AV_CODEC_ID_EAC3:
+        return 0;
+    default:
+        return av_channel_layout_compare(&par->ch_layout, &stereo) == 1 &&
+               av_channel_layout_compare(&par->ch_layout, &mono) == 1;
+    }
+}
+
 /* Refuses the tracks that the muxer would write and that nothing could read, which FFmpeg only
    warns about at most. */
 static int kc_mux_refuse_lost(AVFormatContext *ctx) {
@@ -1487,21 +1502,31 @@ static int kc_mux_refuse_lost(AVFormatContext *ctx) {
     for (unsigned int i = 0; i < ctx->nb_streams; i++) {
         const AVCodecParameters *par = ctx->streams[i]->codecpar;
         if (kc_mux_loses(muxer, par->codec_id, par->codec_type, m2ts)) {
-            av_log(ctx, AV_LOG_ERROR, "%s has no name for %s, so no player could read stream %u.\n",
-                   muxer, avcodec_get_name(par->codec_id), i);
+            av_log(ctx, AV_LOG_ERROR, "%s has no name for %s, so no player could read it.\n",
+                   muxer, avcodec_get_name(par->codec_id));
             return AVERROR_INVALIDDATA;
         }
         if (!strcmp(muxer, "mov") && par->codec_id == AV_CODEC_ID_RAWVIDEO && !kc_mov_names_raw(par->format)) {
             const char *pixels = av_get_pix_fmt_name(par->format);
-            av_log(ctx, AV_LOG_ERROR, "mov has no name for raw pictures in %s, so no player could read stream %u.\n",
-                   pixels ? pixels : "an unknown format", i);
+            av_log(ctx, AV_LOG_ERROR, "mov has no name for raw pictures in %s, so no player could read them.\n",
+                   pixels ? pixels : "an unknown format");
             return AVERROR_INVALIDDATA;
         }
         /* MP4 has to say where each channel goes, and its muxer says only "invalid argument" (#591). */
         if (!strcmp(muxer, "mp4") && av_get_bits_per_sample(par->codec_id) &&
             par->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC && par->ch_layout.nb_channels > 1) {
-            av_log(ctx, AV_LOG_ERROR, "stream %u has %d channels and does not say which, and that number has no usual layout.\n",
-                   i, par->ch_layout.nb_channels);
+            av_log(ctx, AV_LOG_ERROR, "the sound has %d channels and does not say which, and that number has no usual layout.\n",
+                   par->ch_layout.nb_channels);
+            return AVERROR_INVALIDDATA;
+        }
+        /* movenc.c writes a cover into the tags of MP4, and QuickTime and 3GP have none of those. */
+        if (ctx->streams[i]->disposition == AV_DISPOSITION_ATTACHED_PIC && (!strcmp(muxer, "mov") || !strcmp(muxer, "3gp"))) {
+            av_log(ctx, AV_LOG_ERROR, "%s has no place for a cover picture, so no player could read it.\n", muxer);
+            return AVERROR_INVALIDDATA;
+        }
+        if (!strcmp(muxer, "flv") && kc_flv_aborts(par)) {
+            av_log(ctx, AV_LOG_ERROR, "flv has no form for %s with %d channels%s, so no player could read it.\n",
+                   avcodec_get_name(par->codec_id), par->ch_layout.nb_channels, par->extradata_size > 0 ? "" : " and no codec header");
             return AVERROR_INVALIDDATA;
         }
     }

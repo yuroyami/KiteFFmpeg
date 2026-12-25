@@ -148,7 +148,10 @@ public actual object Remuxer {
             require(inputs.all { it.subtitleCodec == null }) { "A join copies its subtitles, so subtitleCodec has to be null" }
         },
     ) { ends, sources, end, interrupt, publish ->
+        // Before the choice of the streams, which asks what each of them is.
+        if (inputs[0].startMicros > 0) sources[0].seekToCut(inputs[0].startMicros, ends[0].name, sources[0].streams) else sources[0].learnLateSound(sources[0].streams)
         val streams = JoinedStreams.of(sources, ends.map { it.name }, inputs, end)
+        for (number in 1 until sources.size) sources[number].requireContentAt(inputs[number].startMicros, "input $number", streams.clips[number])
         joinClips(inputs, sources, streams.clips, end, interrupt, options.metadata, publish)
         streams.leftOut
     }
@@ -249,9 +252,12 @@ public actual object Remuxer {
         publish: ((RemuxProgress) -> Unit)?,
     ): List<LeftOutStream> {
         input.open().use { source ->
-            val streams = RemuxStreams.of(listOf(RemuxChoice.of(source, input.name, streamIndices)), output)
+            val choice = RemuxChoice.of(source, input.name, streamIndices)
+            // Before the choice of the streams, which asks what each of them is.
+            val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, choice.wanted)
+            if (startMicros <= 0) source.learnLateSound(choice.wanted)
+            val streams = RemuxStreams.of(listOf(choice), output)
             val selected = streams.copied.map { it.stream }
-            val landed = startMicros <= 0 || source.seekToCut(startMicros, input.name, selected)
 
             output.open(input.interrupt).useForRun { sink ->
                 sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
@@ -259,6 +265,7 @@ public actual object Remuxer {
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
                 if (startMicros > 0) copies.values.forEach(CopyStream::startsAtCut)
+                if (startMicros > 0 || endMicros != Long.MAX_VALUE) copies.values.forEach(CopyStream::holdsAPart)
                 val report = RemuxReport()
                 val times = CopyTimes(source)
                 lateinit var copy: InputCopy

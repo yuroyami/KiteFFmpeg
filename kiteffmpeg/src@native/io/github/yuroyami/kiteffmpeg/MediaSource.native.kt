@@ -231,7 +231,7 @@ public actual class MediaSource internal constructor(
         FFmpegException(avError(code), ioState?.takeFailure())
 
     /** Media-relative microseconds → the absolute microsecond timestamp the demuxer speaks. */
-    internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros + startTimeMicros
+    internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros.onClockFrom(startTimeMicros)
 
     /**
      * Guards the {closed, demuxing} state machine. The demuxer is a single cursor, so exactly

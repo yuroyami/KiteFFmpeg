@@ -44,8 +44,9 @@ internal class FlacFrames(private val first: ByteArray?) {
         if (first == null || first.size != STREAMINFO || samples == 0L) return null
         val headers = first.copyOf()
         fun put(at: Int, bytes: Int, value: Long) = repeat(bytes) { headers[at + it] = (value shr 8 * (bytes - 1 - it)).toByte() }
-        put(0, 2, minOf(smallest, largest).toLong())
-        put(2, 2, largest.toLong())
+        // A short last block of a clip lies inside the file, and the format allows no number below 16.
+        put(0, 2, minOf(smallest, largest).coerceAtLeast(16).toLong())
+        put(2, 2, largest.coerceAtLeast(16).toLong())
         put(4, 3, if (fewestBytes < 1 shl 24) fewestBytes.toLong() else 0L)
         put(7, 3, if (mostBytes < 1 shl 24) mostBytes.toLong() else 0L)
         // 36 bits, of which the upper four share a byte with the sample format. Zero says that nothing knows the length.

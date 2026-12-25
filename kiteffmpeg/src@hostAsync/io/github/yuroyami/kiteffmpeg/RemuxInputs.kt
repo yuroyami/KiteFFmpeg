@@ -9,8 +9,9 @@ import kotlinx.coroutines.ensureActive
  */
 
 /** One input of the run, of which [tracks] go into the output. */
-private class MergedInput(asked: RemuxInput, val source: MediaSource, val tracks: List<RemuxTrack>) {
-    val streams: List<StreamInfo> = tracks.map { it.stream }
+private class MergedInput(asked: RemuxInput, val source: MediaSource, val name: String) {
+    var tracks: List<RemuxTrack> = emptyList()
+    val streams: List<StreamInfo> get() = tracks.map { it.stream }
 
     /**
      * The content of a file starts at the first thing that it shows, except when that is a subtitle. A film
@@ -41,12 +42,18 @@ internal suspend fun remuxInputs(
         val asked = inputs[number]
         RemuxChoice.of(source, ends[number].name, asked.streamIndices, asked.subtitleCodec, asked.subtitleCharacterSet)
     }
-    val streams = RemuxStreams.of(choices, output)
-    val merged = sources.mapIndexed { number, source ->
-        MergedInput(inputs[number], source, streams.copied.filter { it.input == number })
+    val merged = sources.mapIndexed { number, source -> MergedInput(inputs[number], source, ends[number].name) }
+    // Before the choice of the streams, which asks what each of them is.
+    val hasLanded = merged.mapIndexed { number, input ->
+        val wanted = choices[number].wanted
+        input.source.requireContentAt(input.startMicros, input.name, wanted)
+        if (input.startMicros <= 0) input.source.learnLateSound(wanted)
+        input.startMicros <= 0 || input.source.seekToCut(input.startMicros, input.name, wanted)
     }
+    val streams = RemuxStreams.of(choices, output)
+    merged.forEachIndexed { number, input -> input.tracks = streams.copied.filter { it.input == number } }
     val reading = merged.filter { it.tracks.isNotEmpty() }
-    val landed = reading.map { it.startMicros <= 0 || it.source.seekToCut(it.startMicros, ends[merged.indexOf(it)].name, it.streams) }
+    val landed = reading.map { hasLanded[merged.indexOf(it)] }
     // The sink counts on the clock of the first input it gets a stream of, and the chapters on their own input's.
     val chaptered = merged.firstOrNull { it.source.chapters.isNotEmpty() } ?: merged.first()
     val chapterClock = chaptered.source.startTimeMicros - reading.first().source.startTimeMicros - chaptered.aheadMicros
@@ -66,6 +73,7 @@ internal suspend fun remuxInputs(
                     val write: (PacketHandle) -> Boolean = if (track.convertTo == null) {
                         val copy = sink.addCopyStream(input.source, track.stream, placed)
                         if (input.startMicros > 0) copy.startsAtCut()
+                        if (input.startMicros > 0 || input.endMicros != Long.MAX_VALUE) copy.holdsAPart()
                         copy::writeCopyPacket
                     } else {
                         val conversion = sink.addSubtitleConversion(input.source, track.stream, track.convertTo, track.characterSet, placed)
@@ -81,7 +89,7 @@ internal suspend fun remuxInputs(
                     input.source, input.streams, input.startMicros, input.endMicros, outputs, landed[at], report, input.aheadMicros,
                     trimsStart = input.streams.leadingPicture == null,
                     // The others may end earlier: subtitles say nothing after the last line.
-                    reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, ends[merged.indexOf(input)].name) else null,
+                    reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, input.name) else null,
                     afterWrite = reporting(report, publish) { copies[leading].fraction },
                 )
             }

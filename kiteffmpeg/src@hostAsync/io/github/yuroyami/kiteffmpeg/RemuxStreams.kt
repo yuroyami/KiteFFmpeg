@@ -95,7 +95,9 @@ internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<Left
                     copied += track
                 }
             }
-            if (copied.isEmpty()) throw strictRefusal(wanted, trial, last!!)
+            // A cover belongs to a song, so a file of nothing but the cover holds nothing of it.
+            val lostContent = leftOut.any { (track, _) -> track.stream.isContent }
+            if (last != null && (copied.isEmpty() || (lostContent && copied.all { it.stream.disposition.attachedPicture }))) throw strictRefusal(wanted, trial, last)
             return RemuxStreams(
                 copied.sortedBy(wanted::indexOf),
                 leftOut.sortedBy { wanted.indexOf(it.first) }.map { (track, reason) -> LeftOutStream(track.stream, reason, track.input) },
@@ -114,6 +116,13 @@ internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<Left
         private val ORDER = listOf(MediaType.Audio, MediaType.Video, MediaType.Subtitle)
     }
 }
+
+/** True for sound and for pictures that move. */
+private val StreamInfo.isContent: Boolean
+    get() = type == MediaType.Audio || (type == MediaType.Video && !disposition.attachedPicture)
+
+/** What a muxer answers for a codec that its container takes only when asked to, as MP4 does for TrueHD. */
+private const val AVERROR_EXPERIMENTAL = -733130664
 
 /** The streams of [source] that [indices] name, in that order. An index that is not there, or is there twice, is refused. */
 internal fun namedStreams(source: MediaSource, indices: List<Int>, inputName: String): List<StreamInfo> {
@@ -143,7 +152,7 @@ internal fun namedStreams(source: MediaSource, indices: List<Int>, inputName: St
  */
 private val FFmpegException.isAboutAStream: Boolean
     get() = error is FFmpegError.MuxerNotFound || error is FFmpegError.InvalidData ||
-        (error is FFmpegError.Unsupported && code != FFmpegError.KC_CHARSET_NO_ICONV)
+        code == AVERROR_EXPERIMENTAL || (error is FFmpegError.Unsupported && code != FFmpegError.KC_CHARSET_NO_ICONV)
 
 /**
  * Asks an output's own muxer which streams it takes, by a header that goes nowhere. FFmpeg's answer

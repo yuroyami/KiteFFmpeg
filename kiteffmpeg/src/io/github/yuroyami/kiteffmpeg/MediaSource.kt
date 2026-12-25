@@ -146,7 +146,8 @@ public expect class MediaSource : AutoCloseable {
     /**
      * Whether this input can seek at all, read from the input rather than assumed.
      *
-     * False for a pipe, a capture device and anything else whose bytes only move forward. A player
+     * False for a pipe, a capture device and anything else whose bytes only move forward, and for a raw stream
+     * that states no times, such as motion JPEG, H.264 or HEVC without a container. A player
      * must ask before it offers a seek bar, because on such an input every [seekMicros] and every
      * `PacketReader.seek` fails.
      *

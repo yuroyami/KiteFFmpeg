@@ -33,7 +33,9 @@ public actual class CopyStream internal constructor(
     /** How many pictures at most show after one that decodes later. */
     private val videoDelay: Int = 0,
     /** For FLAC that a join writes into a FLAC file, what numbers its frames (#596). */
-    private val flac: FlacFrames? = null,
+    private var flac: FlacFrames? = null,
+    /** The headers of FLAC that goes from its stream into a FLAC file. */
+    private val flacHeaders: ByteArray? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -105,6 +107,15 @@ public actual class CopyStream internal constructor(
     internal fun startsAtCut() {
         if (type == MediaType.Video && leading == null) leading = LeadingPictures()
     }
+
+    /** Says that the output holds only a part of the stream, so the headers of a FLAC file have to be made anew. */
+    internal fun holdsAPart() {
+        if (flac == null && flacHeaders != null) flac = FlacFrames(flacHeaders)
+    }
+
+    /** True once a packet went to the muxer that does not say when it shows. */
+    internal var lacksTimes = false
+        private set
 
     /**
      * Writes [packet], or holds it, and answers whether the output gets it. Packets before the
@@ -194,7 +205,7 @@ public actual class CopyStream internal constructor(
      * encoded streams survives, rescales it and writes it.
      */
     private fun writeRebased(packet: PacketHandle) {
-        if (flac != null) numberFrame(flac, packet)
+        flac?.let { numberFrame(it, packet) }
         val pts = packet.pts
         val dts = packet.dts
         if (baseTs == FrameInfo.NOPTS) {
@@ -240,6 +251,7 @@ public actual class CopyStream internal constructor(
             val lasts = if (packet.duration > 0L) rescaleQ(packet.duration, outputTimeBase, Rational.Microseconds) else pictureMicros
             shownUntil = maxOf(shownUntil, rescaleQ(packet.pts, outputTimeBase, Rational.Microseconds) + lasts)
         }
+        if (packet.pts == FrameInfo.NOPTS) lacksTimes = true
         sink.writePacket(packet)
     }
 
@@ -271,7 +283,7 @@ public actual class CopyStream internal constructor(
         val whole = flac?.headers() ?: return@withPacket
         check0(packet.setHeaders(whole), "the headers of the FLAC file")
         packet.setStreamIndex(streamIndex)
-        packet.pts = rescaleQ(soundEnd, Rational(1, sampleRate), stream.timeBase)
+        packet.pts = rescaleQ(endMicros, Rational.Microseconds, stream.timeBase)
         packet.dts = packet.pts
         sink.writePacket(packet)
     }

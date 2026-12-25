@@ -87,7 +87,7 @@ public actual class MediaSource internal constructor(
         formatToken
     }
 
-    internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros + startTimeMicros
+    internal fun toAbsoluteMicros(relativeMicros: Long): Long = relativeMicros.onClockFrom(startTimeMicros)
 
     /**
      * The exception for a read, seek or probe on this source that failed with [code]. When the
