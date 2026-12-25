@@ -381,7 +381,7 @@ public actual class MediaSink internal constructor(
         source.withStream(stream) { from ->
             // Before the stream goes in too, so a filter that refuses it leaves the sink usable (#552).
             // The copy takes the ADTS headers off itself, and knows what they say before the header of the file goes out.
-            val filters = PacketFilters.open(from, stream, bitstreamFilters.filterNot { stream.takesAdtsOff && it.name == "aac_adtstoasc" })
+            val filters = PacketFilters.open(from, stream, bitstreamFilters.filterNot { stream.takesAdtsOff && it.name == "aac_adtstoasc" }, source::noteDamage)
             var isTaken = false
             try {
                 configureNewStream(DeclaredStream(stream, containerId = containerId)) { output ->

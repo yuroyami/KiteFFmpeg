@@ -289,7 +289,7 @@ A common cause is a codec the target container does not accept. If `remux` rejec
 | `atMicros` | Where the cut lies. All inputs count from the same moment, so 0 lets them start together. |
 | `subtitleCodec` | Converts the text subtitles of the input, for example to `CodecId.MovText` for MP4. |
 | `subtitleCharacterSet` | What those subtitles are written in when they are not UTF-8, for example `"windows-1251"`. |
-| `bitstreamFilters` | What to change in the compressed packets of a stream, by its index. |
+| `bitstreamFilters` | What to change in the compressed packets of a stream, by its index. A packet too damaged for a filter is left out. |
 
 The streams of the output come in the order of the inputs. The tags come from the first input, and the chapters from the first one that has any. The output is as long as its longest input. `LeftOutStream.input` says which input a stream that stayed behind is of. [Recipes](recipes.md#replace-the-sound-of-a-clip) replaces the sound of a clip and adds the subtitles beside a film this way.
 

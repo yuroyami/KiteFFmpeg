@@ -1460,7 +1460,9 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
         AVCodecParameters *par = ctx->streams[i]->codecpar;
         unsigned int other = 0;
         if (par->codec_tag && table && av_codec_get_id(table, par->codec_tag) != par->codec_id &&
-            av_codec_get_tag2(table, par->codec_id, &other))
+            (av_codec_get_tag2(table, par->codec_id, &other) ||
+             /* The dvh1 of Dolby Vision is DV in AVI, and Matroska has no tag for HEVC to say so instead. */
+             (par->codec_type == AVMEDIA_TYPE_VIDEO && av_codec_get_id(table, par->codec_tag) != AV_CODEC_ID_NONE)))
             par->codec_tag = 0;
         if (!par->codec_tag && par->codec_id == AV_CODEC_ID_HEVC && par->extradata_size > 0 &&
             kc_mux_is_iso(ctx) && table && av_codec_get_id(table, MKTAG('h', 'v', 'c', '1')) == AV_CODEC_ID_HEVC)

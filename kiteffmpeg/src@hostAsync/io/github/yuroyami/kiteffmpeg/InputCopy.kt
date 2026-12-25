@@ -39,13 +39,15 @@ internal class InputCopy(
     private val landed: Boolean,
     private val report: RemuxReport,
     private val placedMicros: Long = 0L,
-    private val trimsStart: Boolean = false,
     private val reach: CutReach? = null,
     private val afterWrite: () -> Unit,
 ) : AutoCloseable {
     // Each stream stops at its own end, and a cover picture or a sparse subtitle stream is not waited for (#233).
     private val cut = CutEnd.of(selected, endMicros)
     private val picture = selected.leadingPicture?.index
+
+    /** Without a picture no keyframe has to come first, so nothing shows before the start of a cut. */
+    private val trimsStart = picture == null
     private val progress = InputProgress.of(source, selected, startMicros, endMicros)
     private val fromFirstByte = CopyFromFirstByte(picture, startMicros, ::write)
 

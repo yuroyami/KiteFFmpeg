@@ -132,6 +132,79 @@ class BitstreamFilterContractTest {
         }
     }
 
+    /** Neither the record nor the tag of Dolby Vision is left, also in Matroska, which writes the record that FFmpeg keeps. */
+    @Test
+    fun nothingSaysDolbyVisionAfterwards() {
+        val input = materializeContractMedia(DolbyVisionFixtures.CLIP, DolbyVisionFixtures.CLIP_SHA256).also(paths::add)
+        val output = path("mkv")
+        remux(input, output, BitstreamFilter.withoutDolbyVision(CodecId.Hevc))
+        assertNull(MediaSource.open(output).use { assertNotNull(it.streams[0].video) }.dolbyVision)
+    }
+
+    /** MP4 calls a HEVC stream with Dolby Vision `dvh1`, and in AVI's list, which Matroska uses, that is DV. */
+    @Test
+    fun aFilmTaggedDvh1KeepsItsPictureInMatroska() {
+        val clip = materializeContractMedia(DolbyVisionFixtures.CLIP, DolbyVisionFixtures.CLIP_SHA256).also(paths::add)
+        val input = path("mp4").also { MediaOracle.generate(listOf("-i", clip, "-c", "copy", "-tag:v", "dvh1"), it) }
+        val output = path("mkv")
+        remux(input, output)
+        assertEquals(CodecId.Hevc, MediaSource.open(output).use { it.streams.single().codec })
+    }
+
+    /** The stream says 1:1 already, and only the container says 4:3. */
+    @Test
+    fun aWrongPixelShapeOfTheContainerIsTakenBack() {
+        val square = film("libx264", "mp4", "-vf", "setsar=1")
+        val wide = path("mp4").also { MediaOracle.generate(listOf("-i", square, "-c", "copy", "-aspect", "16:9"), it) }
+        fun shape(file: String) = MediaSource.open(file).use { assertNotNull(it.streams[0].video).sampleAspectRatio }
+        assertTrue(shape(wide) != Rational(1, 1))
+        val output = path("mkv")
+        remux(wide, output, BitstreamFilter.pixelShape(CodecId.H264, Rational(1, 1)))
+        assertEquals(Rational(1, 1), shape(output))
+    }
+
+    /** A letter of two UTF-16 halves goes through whole. */
+    @Test
+    fun anOptionKeepsEveryLetter() {
+        val output = path("mkv")
+        val text = "086f3693-b7b3-4f2c-9653-21492feee5b8+a: b='c' \\ \uD83D\uDE00"
+        remux(film("libx264", "mp4"), output, BitstreamFilter("h264_metadata", mapOf("sei_user_data" to text)))
+        MediaSource.open(output).use { source ->
+            source.openPacketReader(source.streams).use { reader ->
+                val bytes = checkNotNull(reader.read()).use(Packet::copyBytes).toList()
+                val wanted = "a: b='c' \\ \uD83D\uDE00".encodeToByteArray().toList()
+                assertTrue(bytes.windowed(wanted.size).any { it == wanted })
+            }
+        }
+    }
+
+    /** VP9 has RGB only with 4:4:4 pictures. */
+    @Test
+    fun rgbIsRefusedForAStreamThatCannotHoldIt() {
+        val input = path("webm").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:d=0.2", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p"), it) }
+        val failure = assertFailsWith<FFmpegException> {
+            remux(input, path("webm"), BitstreamFilter.colorTags(CodecId.Vp9, ColorInfo(matrix = ColorMatrix.Rgb)))
+        }
+        assertIs<FFmpegError.InvalidArgument>(failure.error)
+    }
+
+    /** The packet that the filter cannot read is left out and counted, and the rest is copied. */
+    @Test
+    fun aDamagedPictureDoesNotEndTheCopy() {
+        val input = film("libx264", "ts", "-bf", "0")
+        val bytes = readContractBytes(input)
+        // The type of a slice in the middle becomes one that no slice has.
+        val starts = (0 until bytes.size - 5).filter { bytes[it].toInt() == 0 && bytes[it + 1].toInt() == 0 && bytes[it + 2].toInt() == 1 && bytes[it + 3].toInt() and 0x1f == 1 }
+        val at = starts[starts.size / 2] + 4
+        for (i in at until at + 6) bytes[i] = 0
+        writeContractBytes(input, bytes)
+        val output = path("mkv")
+        val tags = BitstreamFilter.colorTags(CodecId.H264, ColorInfo(matrix = ColorMatrix.Bt709))
+        remux(input, output, tags)
+        fun count(file: String) = MediaSource.open(file).use { source -> source.openPacketReader(source.streams).use { reader -> generateSequence { reader.read()?.also(Packet::close) }.count() } }
+        assertEquals(count(input) - 1, count(output))
+    }
+
     /** The filters run in the order of the list, and the last one says what the file holds. */
     @Test
     fun filtersRunOneBehindTheOther() {

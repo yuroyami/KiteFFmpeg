@@ -89,7 +89,6 @@ internal suspend fun remuxInputs(
                 }
                 copies += InputCopy(
                     input.source, input.streams, input.startMicros, input.endMicros, outputs, landed[at], report, input.aheadMicros,
-                    trimsStart = input.streams.leadingPicture == null,
                     // The others may end earlier: subtitles say nothing after the last line.
                     reach = if (at == leading) CutReach.of(input.source, input.streams, input.startMicros, input.name) else null,
                     afterWrite = reporting(report, publish) { copies[leading].fraction },

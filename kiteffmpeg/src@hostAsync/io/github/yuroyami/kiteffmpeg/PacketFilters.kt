@@ -13,7 +13,13 @@ internal interface PacketFilter : AutoCloseable {
 }
 
 /** The bitstream filters that a caller put on one copied stream, one behind the other (#552). */
-internal class PacketFilters private constructor(private val asked: List<BitstreamFilter>, private val filters: List<PacketFilter>, private val streamTimeBase: Rational) : AutoCloseable {
+internal class PacketFilters private constructor(
+    private val asked: List<BitstreamFilter>,
+    private val filters: List<PacketFilter>,
+    private val streamTimeBase: Rational,
+    /** Hears of each packet that a filter could not read, and throws when the caller wants no damage. */
+    private val onDamage: () -> Unit,
+) : AutoCloseable {
     private var hasEnded = false
 
     /** Describes [output] as what comes out. */
@@ -33,7 +39,17 @@ internal class PacketFilters private constructor(private val asked: List<Bitstre
         val filter = filters[at]
         check0(filter.send(packet), "the bitstream filter ${asked[at].name}")
         withPacket { filtered ->
-            while (filter.receive(filtered).also { check0(it, "the bitstream filter ${asked[at].name}") } > 0) {
+            var hadDamage = false
+            while (true) {
+                val code = filter.receive(filtered)
+                if (code == FFmpegError.AVERROR_INVALIDDATA && !hadDamage) {
+                    // As FFmpeg's command line does it: a packet that the filter cannot read is left out.
+                    hadDamage = true
+                    onDamage()
+                    continue
+                }
+                check0(code, "the bitstream filter ${asked[at].name}")
+                if (code == 0) break
                 if (at + 1 < filters.size) {
                     pass(at + 1, filtered, deliver)
                 } else {
@@ -49,7 +65,7 @@ internal class PacketFilters private constructor(private val asked: List<Bitstre
 
     companion object {
         /** Sets [asked] up for [stream], or null for none. Fails with the name of the filter that does not take the stream. */
-        fun open(from: SourceStream, stream: StreamInfo, asked: List<BitstreamFilter>): PacketFilters? {
+        fun open(from: SourceStream, stream: StreamInfo, asked: List<BitstreamFilter>, onDamage: () -> Unit = {}): PacketFilters? {
             if (asked.isEmpty()) return null
             val opened = ArrayList<PacketFilter>()
             try {
@@ -65,7 +81,7 @@ internal class PacketFilters private constructor(private val asked: List<Bitstre
                         throw FFmpegException(error, failure.cause).also { it.attachLogged(failure.logged) }
                     }
                 }
-                return PacketFilters(asked, opened, stream.timeBase)
+                return PacketFilters(asked, opened, stream.timeBase, onDamage)
             } catch (failure: Throwable) {
                 opened.forEach(PacketFilter::close)
                 throw failure

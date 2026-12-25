@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteffmpeg
 /**
  * A filter of FFmpeg that changes compressed packets without decoding them, for [RemuxInput.bitstreamFilters] and
  * [MediaSink.addCopyStream]. It corrects a wrong colour tag or takes something out of a stream in the time of a copy.
+ * A packet that is too damaged for a filter to read is left out and counted in [MediaSource.corruptDataSkipped], and with
+ * [CorruptData.Fail] it ends the copy.
  * FFmpeg puts in the filters that a container needs by itself, so name only what you want to change.
  * [FFmpeg.components] of [FFmpegComponent.BitstreamFilters] lists the ones of this build, and
  * [FFmpeg.componentOptions] what each of them takes.
@@ -26,7 +28,7 @@ public class BitstreamFilter(
 
     /** The options as the one text that FFmpeg reads. */
     internal fun optionText(): String = options.entries.joinToString(":") { (key, value) ->
-        "$key=" + value.map { if (it.isLetterOrDigit()) "$it" else "\\$it" }.joinToString("")
+        "$key=" + value.map { if (it in "\\':=" || it.isWhitespace()) "\\$it" else "$it" }.joinToString("")
     }
 
     /** The common jobs, with the filter that each codec has for them. */
@@ -40,6 +42,7 @@ public class BitstreamFilter(
          * A VP9 stream holds the matrix and the range only.
          *
          * @throws IllegalArgumentException for another codec, and for a colour that a VP9 stream cannot hold.
+         * A copy refuses [ColorMatrix.Rgb] for a VP9 stream of profile 0 or 2, which has no such pictures.
          */
         @Throws(IllegalArgumentException::class)
         public fun colorTags(codec: CodecId, color: ColorInfo): BitstreamFilter {
