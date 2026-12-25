@@ -66,7 +66,33 @@ public class StreamInfo(
      * a scan. MP4, MOV and AVI say it. Null when the container does not, and a damaged file can be wrong.
      */
     public val declaredFrameCount: Long? = null,
+    /**
+     * FFmpeg's name for [codecProfile], such as `Main 10`, `LC` or `Dolby Digital Plus + Dolby Atmos`. Null when it has
+     * none. It is a text to show, and a new FFmpeg can change it, so compare [codecProfile].
+     */
+    public val codecProfileName: String? = null,
 ) {
+    @Deprecated("Kept for callers compiled before codecProfileName existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        index: Int,
+        type: MediaType,
+        codec: CodecId,
+        timeBase: Rational,
+        durationMicros: Long?,
+        bitrateBps: Long?,
+        video: VideoStreamInfo? = null,
+        audio: AudioStreamInfo? = null,
+        metadata: Map<String, String> = emptyMap(),
+        disposition: Disposition = Disposition.None,
+        rotationDegrees: Int = 0,
+        startTimeMicros: Long = 0,
+        codecExtradata: ByteArray? = null,
+        codecProfile: Int? = null,
+        mirrored: Boolean = false,
+        containerId: Int? = null,
+        declaredFrameCount: Long? = null,
+    ) : this(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount, null)
+
     @Deprecated("Kept for callers compiled before containerId existed.", level = DeprecationLevel.HIDDEN)
     public constructor(
         index: Int,
@@ -84,7 +110,7 @@ public class StreamInfo(
         codecExtradata: ByteArray? = null,
         codecProfile: Int? = null,
         mirrored: Boolean = false,
-    ) : this(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, null, null)
+    ) : this(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, null, null, null)
 
     /** BCP 47 or the raw three letter code, whichever the container provided. Null when absent. */
     public val language: String? get() = metadata["language"]
@@ -115,7 +141,8 @@ public class StreamInfo(
             codecProfile == other.codecProfile &&
             mirrored == other.mirrored &&
             containerId == other.containerId &&
-            declaredFrameCount == other.declaredFrameCount
+            declaredFrameCount == other.declaredFrameCount &&
+            codecProfileName == other.codecProfileName
     }
 
     override fun hashCode(): Int {
@@ -136,6 +163,7 @@ public class StreamInfo(
         result = 31 * result + mirrored.hashCode()
         result = 31 * result + containerId.hashCode()
         result = 31 * result + declaredFrameCount.hashCode()
+        result = 31 * result + codecProfileName.hashCode()
         return result
     }
 
@@ -148,7 +176,7 @@ public class StreamInfo(
     }
 
     override fun toString(): String =
-        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=${codecExtradata?.let { "${it.size} bytes" }}, codecProfile=$codecProfile, mirrored=$mirrored, containerId=$containerId, declaredFrameCount=$declaredFrameCount)"
+        "StreamInfo(index=$index, type=$type, codec=$codec, timeBase=$timeBase, durationMicros=$durationMicros, bitrateBps=$bitrateBps, video=$video, audio=$audio, metadata=$metadata, disposition=$disposition, rotationDegrees=$rotationDegrees, startTimeMicros=$startTimeMicros, codecExtradata=${codecExtradata?.let { "${it.size} bytes" }}, codecProfile=$codecProfile, mirrored=$mirrored, containerId=$containerId, declaredFrameCount=$declaredFrameCount, codecProfileName=$codecProfileName)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -169,7 +197,29 @@ public class StreamInfo(
         mirrored: Boolean = this.mirrored,
         containerId: Int? = this.containerId,
         declaredFrameCount: Long? = this.declaredFrameCount,
-    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount)
+        codecProfileName: String? = this.codecProfileName,
+    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount, codecProfileName)
+
+    @Deprecated("Kept for callers compiled before codecProfileName existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        index: Int = this.index,
+        type: MediaType = this.type,
+        codec: CodecId = this.codec,
+        timeBase: Rational = this.timeBase,
+        durationMicros: Long? = this.durationMicros,
+        bitrateBps: Long? = this.bitrateBps,
+        video: VideoStreamInfo? = this.video,
+        audio: AudioStreamInfo? = this.audio,
+        metadata: Map<String, String> = this.metadata,
+        disposition: Disposition = this.disposition,
+        rotationDegrees: Int = this.rotationDegrees,
+        startTimeMicros: Long = this.startTimeMicros,
+        codecExtradata: ByteArray? = this.codecExtradata,
+        codecProfile: Int? = this.codecProfile,
+        mirrored: Boolean = this.mirrored,
+        containerId: Int? = this.containerId,
+        declaredFrameCount: Long? = this.declaredFrameCount,
+    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount, codecProfileName)
 
     @Deprecated("Kept for callers compiled before containerId existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -188,7 +238,7 @@ public class StreamInfo(
         codecExtradata: ByteArray? = this.codecExtradata,
         codecProfile: Int? = this.codecProfile,
         mirrored: Boolean = this.mirrored,
-    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount)
+    ): StreamInfo = StreamInfo(index, type, codec, timeBase, durationMicros, bitrateBps, video, audio, metadata, disposition, rotationDegrees, startTimeMicros, codecExtradata, codecProfile, mirrored, containerId, declaredFrameCount, codecProfileName)
 }
 
 /** What the container declares about a video stream. */
@@ -527,7 +577,38 @@ public class AudioStreamInfo(
      * a FLAC, Ogg, MP4, AIFF or MP3 file. Null when it says nothing (#515).
      */
     public val replayGain: ReplayGain? = null,
+    /**
+     * How many bits each sample of the file holds, such as 16 or 24. [sampleFormat] is what the decoder gives, and a
+     * 24-bit FLAC decodes to 32-bit samples. Null for a lossy codec, which has no such number.
+     */
+    public val bitsPerSample: Int? = null,
+    /**
+     * How long before a place the decoder has to start for the sound to have its full level there, in microseconds.
+     *
+     * Most lossy codecs build a sample from more than one packet, so the first ones after a seek are silent or too
+     * quiet. Seek this much earlier, decode, and drop what lies before the place. [Transcoder] does it by itself.
+     *
+     * For Opus it is what the file states. For MP3 no file states it, and it is worked out from the bit rate, because
+     * a frame may take up to 511 bytes from the frames before it. In a file whose bit rate varies a lot, a frame can
+     * need more. Null when every packet decodes alone, and for a codec that nothing is known about.
+     */
+    public val seekPrerollMicros: Long? = null,
+    /**
+     * How many samples at the start of the stream are the encoder's own and no part of the sound. Decoding drops them
+     * already. 0 when the file states none.
+     */
+    public val initialPaddingSamples: Int = 0,
 ) {
+    @Deprecated("Kept for callers compiled before bitsPerSample existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        sampleRate: Int,
+        channels: Int,
+        sampleFormat: SampleFormat,
+        channelLayoutMask: Long? = null,
+        channelLayout: String? = null,
+        replayGain: ReplayGain? = null,
+    ) : this(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain, null, null, 0)
+
     @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
     public constructor(
         sampleRate: Int,
@@ -544,7 +625,10 @@ public class AudioStreamInfo(
             sampleFormat == other.sampleFormat &&
             channelLayoutMask == other.channelLayoutMask &&
             channelLayout == other.channelLayout &&
-            replayGain == other.replayGain
+            replayGain == other.replayGain &&
+            bitsPerSample == other.bitsPerSample &&
+            seekPrerollMicros == other.seekPrerollMicros &&
+            initialPaddingSamples == other.initialPaddingSamples
     }
 
     override fun hashCode(): Int {
@@ -554,11 +638,14 @@ public class AudioStreamInfo(
         result = 31 * result + channelLayoutMask.hashCode()
         result = 31 * result + channelLayout.hashCode()
         result = 31 * result + replayGain.hashCode()
+        result = 31 * result + bitsPerSample.hashCode()
+        result = 31 * result + seekPrerollMicros.hashCode()
+        result = 31 * result + initialPaddingSamples
         return result
     }
 
     override fun toString(): String =
-        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout, replayGain=$replayGain)"
+        "AudioStreamInfo(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, channelLayoutMask=$channelLayoutMask, channelLayout=$channelLayout, replayGain=$replayGain, bitsPerSample=$bitsPerSample, seekPrerollMicros=$seekPrerollMicros, initialPaddingSamples=$initialPaddingSamples)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -568,7 +655,20 @@ public class AudioStreamInfo(
         channelLayoutMask: Long? = this.channelLayoutMask,
         channelLayout: String? = this.channelLayout,
         replayGain: ReplayGain? = this.replayGain,
-    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain)
+        bitsPerSample: Int? = this.bitsPerSample,
+        seekPrerollMicros: Long? = this.seekPrerollMicros,
+        initialPaddingSamples: Int = this.initialPaddingSamples,
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain, bitsPerSample, seekPrerollMicros, initialPaddingSamples)
+
+    @Deprecated("Kept for callers compiled before bitsPerSample existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        sampleRate: Int = this.sampleRate,
+        channels: Int = this.channels,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+        channelLayout: String? = this.channelLayout,
+        replayGain: ReplayGain? = this.replayGain,
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain, bitsPerSample, seekPrerollMicros, initialPaddingSamples)
 
     @Deprecated("Kept for callers compiled before channelLayout existed.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -576,7 +676,7 @@ public class AudioStreamInfo(
         channels: Int = this.channels,
         sampleFormat: SampleFormat = this.sampleFormat,
         channelLayoutMask: Long? = this.channelLayoutMask,
-    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain)
+    ): AudioStreamInfo = AudioStreamInfo(sampleRate, channels, sampleFormat, channelLayoutMask, channelLayout, replayGain, bitsPerSample, seekPrerollMicros, initialPaddingSamples)
 }
 
 /**
