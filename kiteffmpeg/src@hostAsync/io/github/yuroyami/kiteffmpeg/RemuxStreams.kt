@@ -68,7 +68,7 @@ internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<Left
             val refusal = trial.refusal(wanted) ?: return RemuxStreams(wanted, emptyList())
             return when {
                 // The output's own header fails the same way, with its own message.
-                !refusal.isAboutAStream -> RemuxStreams(wanted, emptyList())
+                !trial.blamesAStream(refusal, wanted) -> RemuxStreams(wanted, emptyList())
                 wanted.all { it.isStrict } -> throw strictRefusal(wanted, trial, refusal)
                 else -> fitting(wanted, trial)
             }
@@ -82,29 +82,30 @@ internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<Left
          */
         private fun fitting(wanted: List<RemuxTrack>, trial: HeaderTrial): RemuxStreams {
             val copied = wanted.filter { it.isStrict }.toMutableList()
-            if (copied.isNotEmpty()) trial.refusal(copied)?.takeIf { it.isAboutAStream }?.let { throw strictRefusal(copied, trial, it) }
+            if (copied.isNotEmpty()) trial.refusal(copied)?.takeIf { trial.blamesAStream(it, copied) }?.let { throw strictRefusal(copied, trial, it) }
             val leftOut = mutableListOf<Pair<RemuxTrack, String>>()
             var last: FFmpegException? = null
             for (track in wanted.filterNot { it.isStrict }.sortedBy { ORDER.indexOf(it.stream.type).let { at -> if (at < 0) ORDER.size else at } }) {
-                val refusal = trial.refusal((copied + track).sortedBy(wanted::indexOf))
-                if (refusal != null && refusal.isAboutAStream) {
+                val tried = (copied + track).sortedBy(wanted::indexOf)
+                val refusal = trial.refusal(tried)
+                if (refusal != null && trial.blamesAStream(refusal, tried)) {
                     last = refusal
                     leftOut += track to refusal.error.message
                 } else {
                     copied += track
                 }
             }
-            if (copied.isEmpty()) throw last!!
+            if (copied.isEmpty()) throw strictRefusal(wanted, trial, last!!)
             return RemuxStreams(
                 copied.sortedBy(wanted::indexOf),
                 leftOut.sortedBy { wanted.indexOf(it.first) }.map { (track, reason) -> LeftOutStream(track.stream, reason, track.input) },
             )
         }
 
-        /** The failure of a remux that names its streams, which says which of them does not fit. */
+        /** The failure of a remux that has to keep [wanted], which says which of them does not fit. */
         private fun strictRefusal(wanted: List<RemuxTrack>, trial: HeaderTrial, refusal: FFmpegException): FFmpegException {
             // One stream that fails alone is the culprit. Streams that only fail together share the refusal.
-            val refused = wanted.filter { track -> trial.refusal(listOf(track))?.isAboutAStream == true }.ifEmpty { wanted }
+            val refused = wanted.filter { track -> trial.refusal(listOf(track))?.let { trial.blamesAStream(it, listOf(track)) } == true }.ifEmpty { wanted }
             val names = refused.joinToString(" and ") { it.description }
             val error = FFmpegError.MuxerNotFound(refusal.code, "The output cannot hold $names: ${refusal.error.message}")
             return FFmpegException(error, refusal.cause).also { it.attachLogged(refusal.logged) }
@@ -154,8 +155,18 @@ private class HeaderTrial(
     private val options: Map<String, String>,
     private val seekable: Boolean,
 ) {
+    /**
+     * Whether [refusal], which the header with [tracks] failed with, is about what the container holds.
+     * FFmpeg says "invalid argument" for a codec that a muxer does not take and for an option with a
+     * bad value alike. The options are to blame only when the same tracks pass without them (#590).
+     */
+    fun blamesAStream(refusal: FFmpegException, tracks: List<RemuxTrack>): Boolean =
+        refusal.isAboutAStream || (refusal.error is FFmpegError.InvalidArgument && refusal.code != FFmpegError.KC_CHARSET_UNKNOWN && (options.isEmpty() || refusal(tracks, emptyMap()) != null))
+
     /** What the header with [tracks] fails with, or null when it is written. */
-    fun refusal(tracks: List<RemuxTrack>): FFmpegException? {
+    fun refusal(tracks: List<RemuxTrack>): FFmpegException? = refusal(tracks, options)
+
+    private fun refusal(tracks: List<RemuxTrack>, options: Map<String, String>): FFmpegException? {
         val sink = MediaSink.open(Nowhere(seekable), format, options)
         val conversions = ArrayList<SubtitleConversion>()
         return try {
@@ -197,7 +208,13 @@ private class HeaderTrial(
             }
             try {
                 if (muxer.opensItsFiles) return null
-                return HeaderTrial(muxer.name, withoutSecondPass(output.options), output.sink?.seekable ?: true)
+                // The muxer takes its Blu-ray form from the name of the file, which a trial does not have.
+                val blurayForm = if (muxer.name == "mpegts" && output.path.orEmpty().endsWith(".m2ts", ignoreCase = true)) {
+                    mapOf("mpegts_m2ts_mode" to "1")
+                } else {
+                    emptyMap()
+                }
+                return HeaderTrial(muxer.name, blurayForm + withoutSecondPass(output.options), output.sink?.seekable ?: true)
             } finally {
                 muxer.free()
             }

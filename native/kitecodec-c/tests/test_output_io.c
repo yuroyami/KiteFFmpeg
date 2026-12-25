@@ -229,6 +229,22 @@ static void case_what_a_muxer_holds(void)
     KC_EQ_INT(ffkmp_muxer_holds(NULL, "aac"), AVERROR(EINVAL));
     KC_EQ_INT(ffkmp_muxer_holds("mp4", NULL), AVERROR(EINVAL));
 
+    /* FFmpeg writes these without a name, and nothing reads them back (#589). */
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "h264"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "opus"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "dvb_teletext"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "vp9"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "flac"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "subrip"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "scte_35"), KC_MUXER_DOES_NOT_SAY);
+    KC_EQ_INT(ffkmp_muxer_holds("mpegts", "pcm_bluray"), KC_MUXER_DOES_NOT_SAY);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "prores"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "pcm_s16le"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "rv20"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "wmav2"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "opus"), 0);
+    KC_EQ_INT(ffkmp_muxer_holds("mp4", "opus"), 1);
+
     KC_NULL(ffkmp_fmt_muxer_name(NULL));
     KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "kc.mkv", NULL), 0);
     KC_CHECK(strcmp(ffkmp_fmt_muxer_name(ctx), "matroska") == 0);

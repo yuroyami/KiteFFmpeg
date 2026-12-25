@@ -104,10 +104,16 @@ KC_API int ffkmp_codecpar_copy_display_matrix(AVCodecParameters *dst, const AVCo
 }
 /* Stream-copy parameter clone. The codec tag is kept: it is container-specific, so the header
    write keeps it only where the output maps it to the same codec and clears it otherwise, as
-   ffmpeg.c does (#232). Clearing it here turned every hvc1 track into hev1. */
+   ffmpeg.c does (#232). Clearing it here turned every hvc1 track into hev1. A WAV file can state a
+   number of channels and no layout, which MP4 refuses, so such a track gets the usual layout for the
+   number, as ffmpeg.c does it (#591). A number without a usual one stays as it is. */
 KC_API int ffkmp_codecpar_copy_for_mux(AVCodecParameters *dst, const AVCodecParameters *src) {
+    int rc;
     if (!dst || !src) return AVERROR(EINVAL);
-    return avcodec_parameters_copy(dst, src);
+    if ((rc = avcodec_parameters_copy(dst, src)) < 0) return rc;
+    if (dst->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC && dst->ch_layout.nb_channels > 0)
+        av_channel_layout_default(&dst->ch_layout, dst->ch_layout.nb_channels);
+    return rc;
 }
 
 KC_API int ffkmp_codecpar_replay_gain(const AVCodecParameters *p, int *out) {

@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A remux to MPEG-TS or MOV leaves out a track that the file could not name, and reports it (#589). It once wrote
+  the track as private data that nothing reads.
+- When a track alone makes the output refuse, the remux leaves it out and copies the rest, also where FFmpeg answers
+  with "invalid argument" (#590).
+- Sound that states how many channels it has and not where they go, as many WAV files do, copies into MP4 and MOV with
+  the usual layout (#591). With no usual layout the error says so.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

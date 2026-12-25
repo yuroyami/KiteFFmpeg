@@ -439,7 +439,8 @@ KC_API int ffkmp_codecpar_from_context(kc_codec_par *par, kc_codec_ctx *ctx);
 
 /* Ownership. Replaces the destination's contents with a copy of the source, freeing what the
  * destination held, codec_tag included; the header write keeps that tag only where the output
- * maps it to the same codec (#232). The destination stays owned by its stream. A NULL
+ * maps it to the same codec (#232). A track that states only its number of channels gets the usual
+ * layout for that number. The destination stays owned by its stream. A NULL
  * destination or source is refused with AVERROR(EINVAL).
  */
 KC_API int ffkmp_codecpar_copy_for_mux(kc_codec_par *dst, const kc_codec_par *src);
@@ -1400,6 +1401,9 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
  * A context with no output open yet opens the path it was allocated with, as ffkmp_fmt_io_open
  * does. A plain file is opened only once the header is made, so a header that fails leaves the file
  * at that path as it was.
+ *
+ * AVERROR_INVALIDDATA for a track that mpegts or mov would write without a name, so that no player
+ * could read it back. FFmpeg writes such a track and reports success.
  */
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 
@@ -1431,7 +1435,8 @@ KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
  * Negative for a failure: AVERROR_MUXER_NOT_FOUND without such a muxer, AVERROR(EINVAL) for a NULL.
  *
  * avformat_query_codec says no to a codec that Matroska holds under the tag of an AVI or a QuickTime
- * file, such as H.263. This function says yes to it.
+ * file, such as H.263. This function says yes to it. It says no to a codec that mov and mpegts write
+ * and no player reads back, and KC_MUXER_DOES_NOT_SAY to one that mpegts names only in its M2TS form.
  */
 #define KC_MUXER_DOES_NOT_SAY 2
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec);

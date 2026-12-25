@@ -20,6 +20,7 @@
 #include <libavutil/error.h>
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
 
 /* ════════════ AVFormatContext (input + output) ════════════ */
 
@@ -1259,6 +1260,106 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
     }
 }
 
+/* What MPEG-TS names in its program map, from get_dvb_stream_type and get_m2ts_stream_type in
+   mpegtsenc.c. Every other codec goes in as private data without a name, and comes back as data. */
+static int kc_mpegts_names(enum AVCodecID id, int m2ts) {
+    switch (id) {
+    case AV_CODEC_ID_MPEG1VIDEO: case AV_CODEC_ID_MPEG2VIDEO: case AV_CODEC_ID_MPEG4: case AV_CODEC_ID_H264:
+    case AV_CODEC_ID_HEVC: case AV_CODEC_ID_VVC: case AV_CODEC_ID_LCEVC: case AV_CODEC_ID_CAVS:
+    case AV_CODEC_ID_AVS2: case AV_CODEC_ID_AVS3: case AV_CODEC_ID_VC1:
+    case AV_CODEC_ID_MP2: case AV_CODEC_ID_MP3: case AV_CODEC_ID_AAC: case AV_CODEC_ID_AAC_LATM:
+    case AV_CODEC_ID_AC3: case AV_CODEC_ID_EAC3: case AV_CODEC_ID_DTS: case AV_CODEC_ID_TRUEHD:
+    case AV_CODEC_ID_OPUS: case AV_CODEC_ID_S302M:
+    case AV_CODEC_ID_DVB_SUBTITLE: case AV_CODEC_ID_DVB_TELETEXT: case AV_CODEC_ID_ARIB_CAPTION:
+        return 1;
+    case AV_CODEC_ID_DIRAC:
+        return !m2ts;
+    case AV_CODEC_ID_PCM_BLURAY: case AV_CODEC_ID_HDMV_PGS_SUBTITLE: case AV_CODEC_ID_HDMV_TEXT_SUBTITLE:
+        return m2ts;
+    default:
+        return 0;
+    }
+}
+
+/* What a QuickTime file gives back. The writer falls back to the tags of AVI and WAV for a codec
+   without one of its own: the reader knows those of pictures, but of sound only the two named here.
+   It writes a codec without any tag too, and nothing reads that. */
+static int kc_mov_names(enum AVCodecID id, enum AVMediaType type) {
+    const struct AVCodecTag *const video[] = { avformat_get_mov_video_tags(), avformat_get_riff_video_tags(), NULL };
+    const struct AVCodecTag *const audio[] = { avformat_get_mov_audio_tags(), NULL };
+    switch (id) {
+    case AV_CODEC_ID_VP8: case AV_CODEC_ID_VP9: case AV_CODEC_ID_AV1:
+    case AV_CODEC_ID_FLAC: case AV_CODEC_ID_TRUEHD: case AV_CODEC_ID_OPUS:
+        return 0; /* movenc.c takes them in MP4 only. */
+    case AV_CODEC_ID_VORBIS: case AV_CODEC_ID_ADPCM_SWF:
+        return 1;
+    default:
+        return av_codec_get_tag(type == AVMEDIA_TYPE_VIDEO ? video : audio, id) != 0;
+    }
+}
+
+/* The pixel formats of mov_pix_fmt_tags in movenc.c. Raw pictures in another one get no tag that
+   says what they are. */
+static int kc_mov_names_raw(int format) {
+    switch (format) {
+    case AV_PIX_FMT_NONE:
+    case AV_PIX_FMT_YUYV422: case AV_PIX_FMT_UYVY422: case AV_PIX_FMT_VYU444: case AV_PIX_FMT_UYVA:
+    case AV_PIX_FMT_V30XLE: case AV_PIX_FMT_RGB555BE: case AV_PIX_FMT_RGB555LE: case AV_PIX_FMT_RGB565LE:
+    case AV_PIX_FMT_RGB565BE: case AV_PIX_FMT_GRAY16BE: case AV_PIX_FMT_RGB24: case AV_PIX_FMT_BGR24:
+    case AV_PIX_FMT_ARGB: case AV_PIX_FMT_BGRA: case AV_PIX_FMT_RGBA: case AV_PIX_FMT_ABGR:
+    case AV_PIX_FMT_RGB48BE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* Whether the muxer takes a track of id that no reader gets back out of the file (#589). */
+static int kc_mux_loses(const char *muxer, enum AVCodecID id, enum AVMediaType type, int m2ts) {
+    if (type != AVMEDIA_TYPE_VIDEO && type != AVMEDIA_TYPE_AUDIO && type != AVMEDIA_TYPE_SUBTITLE) return 0;
+    if (!strcmp(muxer, "mpegts")) return !kc_mpegts_names(id, m2ts);
+    if (!strcmp(muxer, "mov") && type != AVMEDIA_TYPE_SUBTITLE) return !kc_mov_names(id, type);
+    return 0;
+}
+
+/* Whether mpegtsenc.c will write the variant of a Blu-ray disc, by the rule it has itself. The other
+   muxers are not asked: the private data of one without options is no option object. */
+static int kc_mux_is_m2ts(AVFormatContext *ctx) {
+    int64_t mode = -1;
+    if (!ctx->oformat || strcmp(ctx->oformat->name, "mpegts") || !ctx->priv_data) return 0;
+    if (av_opt_get_int(ctx->priv_data, "mpegts_m2ts_mode", 0, &mode) < 0) return 0;
+    return mode >= 0 ? mode != 0 : av_match_ext(ctx->url ? ctx->url : "", "m2ts");
+}
+
+/* Refuses the tracks that the muxer would write and that nothing could read, which FFmpeg only
+   warns about at most. */
+static int kc_mux_refuse_lost(AVFormatContext *ctx) {
+    const char *muxer = ctx->oformat ? ctx->oformat->name : "";
+    const int m2ts = kc_mux_is_m2ts(ctx);
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        const AVCodecParameters *par = ctx->streams[i]->codecpar;
+        if (kc_mux_loses(muxer, par->codec_id, par->codec_type, m2ts)) {
+            av_log(ctx, AV_LOG_ERROR, "%s has no name for %s, so no player could read stream %u.\n",
+                   muxer, avcodec_get_name(par->codec_id), i);
+            return AVERROR_INVALIDDATA;
+        }
+        if (!strcmp(muxer, "mov") && par->codec_id == AV_CODEC_ID_RAWVIDEO && !kc_mov_names_raw(par->format)) {
+            const char *pixels = av_get_pix_fmt_name(par->format);
+            av_log(ctx, AV_LOG_ERROR, "mov has no name for raw pictures in %s, so no player could read stream %u.\n",
+                   pixels ? pixels : "an unknown format", i);
+            return AVERROR_INVALIDDATA;
+        }
+        /* MP4 has to say where each channel goes, and its muxer says only "invalid argument" (#591). */
+        if (!strcmp(muxer, "mp4") && av_get_bits_per_sample(par->codec_id) &&
+            par->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC && par->ch_layout.nb_channels > 1) {
+            av_log(ctx, AV_LOG_ERROR, "stream %u has %d channels and does not say which, and that number has no usual layout.\n",
+                   i, par->ch_layout.nb_channels);
+            return AVERROR_INVALIDDATA;
+        }
+    }
+    return 0;
+}
+
 /* Whether url is a file on disk or a name that is still free, where a header can be made in memory
    first. A FIFO or a device is opened before the header, because the muxer asks whether it can seek. */
 static int kc_url_is_plain_file(const char *url) {
@@ -1294,7 +1395,9 @@ static int kc_write_header_then_open(AVFormatContext *ctx) {
 
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
+    int lost;
     if (!ctx) return AVERROR(EINVAL);
+    if ((lost = kc_mux_refuse_lost(ctx)) < 0) return lost;
     kc_mux_settle_codec_tags(ctx);
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         int rc;
@@ -1339,6 +1442,9 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
     if (!(muxer = av_guess_format(format, NULL, NULL))) return AVERROR_MUXER_NOT_FOUND;
     if (!strcmp(codec, "none")) return 0;
     if (!(known = avcodec_descriptor_get_by_name(codec))) return KC_MUXER_DOES_NOT_SAY;
+    if (kc_mux_loses(muxer->name, known->id, known->type, 0))
+        return kc_mux_loses(muxer->name, known->id, known->type, 1) ? 0 : KC_MUXER_DOES_NOT_SAY;
+    if (!strcmp(muxer->name, "mpegts") && kc_mpegts_names(known->id, 1)) return 1;
     rc = avformat_query_codec(muxer, known->id, FF_COMPLIANCE_NORMAL);
     if (rc < 0) return KC_MUXER_DOES_NOT_SAY;
     if (rc == 0 && !strcmp(muxer->name, "matroska")) return kc_matroska_holds_by_tag(known->id);
