@@ -215,7 +215,7 @@ The local build plugin `build-plugins/abi-check` keeps two committed dumps in th
 The klib checks read the klib of every platform in that list, so build all of them first. Check and dump like this:
 
 ```bash
-./kotlin build -m kiteffmpeg
+./kotlin build -m kiteffmpeg -m kiteffmpeg-command
 ./kotlin check abi klibAbi
 ./kotlin do updateAbi        # after a deliberate API change
 ./kotlin do updateKlibAbi

@@ -36,7 +36,7 @@ Each line is something that bit someone. Delete a line when it stops being true.
 ### Build and toolchain
 
 - `./kotlin check klibAbi` reads the klibs of all fifteen platforms in `klibPlatforms`, so run
-  `./kotlin build -m kiteffmpeg` with all thirteen native trees present first. A machine with one
+  `./kotlin build -m kiteffmpeg -m kiteffmpeg-command` with all thirteen native trees present first. A machine with one
   FFmpeg tree builds with `-p` for that platform only.
 - A toolchain publish builds every platform in one run, so a `./kotlin publish mavenLocal -m
   kiteffmpeg -m kiteffmpeg-android-natives` for the sibling player needs every FFmpeg tree, and an

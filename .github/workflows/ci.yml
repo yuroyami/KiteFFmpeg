@@ -151,10 +151,10 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do checkAllFFmpegRecipes
       # The ratchets.
-      # - `./kotlin build -m kiteffmpeg` compiles every platform and every shared native folder
+      # - `./kotlin build` of both modules with klibs compiles every platform and every shared native folder
       #   (src@native, src@apple and the others). A publish compiles them too, and the 0.3.0 publish
       #   once failed there, before any upload.
-      # - abi and klibAbi compare the JVM and klib API with the committed dumps in kiteffmpeg/api, so
+      # - abi and klibAbi compare the JVM and klib API with the committed dumps in the api folder of each module, so
       #   a public API change fails here instead of shipping. Re-dump with `./kotlin do updateAbi`
       #   and `./kotlin do updateKlibAbi` after a full build.
       # - wasmBindingMirror regenerates the web binding in memory from signature-baseline.txt and
@@ -164,7 +164,7 @@ jobs:
       - name: Public API baseline + wasm mirror + dependency hygiene
         run: |
           ANDROID_NDK_HOME="$(bash .github/scripts/pinned-ndk.sh)"; export ANDROID_NDK_HOME
-          ./kotlin build -m kiteffmpeg
+          ./kotlin build -m kiteffmpeg -m kiteffmpeg-command
           ./kotlin check abi klibAbi wasmBindingMirror releaseTargetMirror jniRegistration ffmpegRefs
           ./native/kitecodec-jni/scripts/source-discipline.sh
           ./scripts/check-dependency-hygiene.sh

@@ -58,9 +58,9 @@ base() {
     run scan_em_dashes
 }
 ratchets() {
-    # The committed API dump covers every klib platform, so this needs the FFmpeg tree of every native target.
+    # The committed API dump of each module covers every klib platform, so this needs the FFmpeg tree of every native target.
     # The build also compiles the shared native folders, such as src@native and src@apple.
-    kotlin build -m kiteffmpeg
+    kotlin build -m kiteffmpeg -m kiteffmpeg-command
     kotlin check abi klibAbi wasmBindingMirror releaseTargetMirror jniRegistration ffmpegRefs
     run ./scripts/check-dependency-hygiene.sh
 }
