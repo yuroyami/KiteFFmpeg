@@ -25,6 +25,7 @@ public actual class MediaSource internal constructor(
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
     internal val tagDecoder: TagDecoder? = null,
+    public actual val streamGroups: List<StreamGroup> = emptyList(),
 ) : AutoCloseable {
     private val stateLock = Any()
 
@@ -908,6 +909,7 @@ private fun assembleMediaSource(
         jniIo = jniIo,
         inputPath = inputPath,
         tagDecoder = options.tagDecoder,
+        streamGroups = streamGroupsOf(Internals.fmtStreamGroups(context)),
     )
 }
 

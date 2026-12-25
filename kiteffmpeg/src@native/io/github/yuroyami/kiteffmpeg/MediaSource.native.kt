@@ -190,6 +190,7 @@ public actual class MediaSource internal constructor(
     // toRelativeMicros, toAbsoluteMicros and seekWindow are the only places that apply this offset.
     public actual val startTimeMicros: Long,
     public actual val chapters: List<Chapter> = emptyList(),
+    public actual val streamGroups: List<StreamGroup> = emptyList(),
     public actual val matroska: MatroskaSegment? = null,
     openPrograms: List<Program> = emptyList(),
     public actual val unusedOpenOptions: List<String> = emptyList(),
@@ -1215,6 +1216,7 @@ private fun assembleMediaSource(
     val chapters: List<Chapter>
     val matroska: MatroskaSegment?
     val programs: List<Program>
+    val streamGroups: List<StreamGroup>
     try {
         // The streams' and the source's metadata below already hold what the probe's reads applied,
         // so only a change after the open reaches a packet (#135).
@@ -1226,6 +1228,7 @@ private fun assembleMediaSource(
         chapters = readChapters(ctx, tagDecoder)
         matroska = MatroskaReader.read(formatName) { readExportedBytes(ctx, it) }
         programs = readPrograms(ctx, streams, tagDecoder)
+        streamGroups = readStreamGroups(ctx)
     } catch (failure: Throwable) {
         unwindAndThrow(failure)
     }
@@ -1233,6 +1236,7 @@ private fun assembleMediaSource(
     return MediaSource(
         ctx, streams, formatName, metadata, startTime,
         chapters = chapters,
+        streamGroups = streamGroups,
         matroska = matroska,
         openPrograms = programs,
         unusedOpenOptions = unusedKeys,

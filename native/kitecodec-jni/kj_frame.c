@@ -838,3 +838,39 @@ JNIEXPORT jlong JNICALL kj_swr_default_layout_mask(JNIEnv *env, jclass cls, jint
     (void)env; (void)cls;
     return (jlong)ffkmp_ch_layout_default_mask((int)channels);
 }
+/* The mask that a layout name stands for, 0 for a name without one. */
+JNIEXPORT jlong JNICALL kj_layout_mask_of(JNIEnv *env, jclass cls, jstring layout)
+{
+    char *c = kj_string_dup(env, layout);
+    jlong mask;
+    (void)cls;
+    if (c == NULL) return 0;
+    mask = (jlong)ffkmp_ch_layout_mask_of(c);
+    free(c);
+    return mask;
+}
+/* The levels of ffkmp_ch_layout_mix. */
+JNIEXPORT jbyteArray JNICALL kj_layout_mix(JNIEnv *env, jclass cls, jlong from, jlong to)
+{
+    /* At most 64 channels on each side. */
+    int size = ffkmp_ch_layout_mix(from, to, NULL, 0);
+    uint8_t *bytes = size > 0 ? (uint8_t *)malloc((size_t)size) : NULL;
+    jbyteArray result = NULL;
+    (void)cls;
+    if (size < 0) {
+        kj_throw_ffmpeg(env, size, "swr_build_matrix2");
+    } else if (bytes == NULL) {
+        kj_throw_handle(env, "out of memory mixing channels");
+    } else {
+        ffkmp_ch_layout_mix(from, to, bytes, size);
+        result = kj_bytes_new(env, bytes, size);
+    }
+    free(bytes);
+    return result;
+}
+JNIEXPORT jint JNICALL kj_frame_set_layout_mask(JNIEnv *env, jclass cls, jlong token, jlong mask)
+{
+    kc_frame *frame = (kc_frame *)kj_handle_get(env, token, KJ_KIND_FRAME);
+    (void)cls;
+    return frame != NULL ? (jint)ffkmp_frame_set_ch_layout_mask(frame, mask) : 0;
+}

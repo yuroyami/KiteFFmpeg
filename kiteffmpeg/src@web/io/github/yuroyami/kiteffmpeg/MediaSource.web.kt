@@ -251,6 +251,8 @@ public actual class MediaSource internal constructor(
 
     public actual val programs: List<Program> get() = table.programs
 
+    public actual val streamGroups: List<StreamGroup> by lazy { readStreamGroups(module(), alive()) }
+
     public actual val unusedOpenOptions: List<String> get() = unused
 
     public actual val startTimeMicros: Long

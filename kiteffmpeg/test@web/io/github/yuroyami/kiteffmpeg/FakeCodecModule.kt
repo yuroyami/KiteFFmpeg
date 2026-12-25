@@ -80,6 +80,7 @@ internal fun fakeCodecModule(): JsAny =
             // No container unless a surface names one, and one that cannot seek.
             _ffkmp_fmt_iformat_name: () => 0,
             _ffkmp_fmt_is_seekable: () => 0,
+            _ffkmp_fmt_stream_groups: () => 0,
             _ffkmp_fmt_duration: () => -BigInt('9223372036854775808'),
             // No HDR metadata unless a surface scripts some: a stream or frame that declares none.
             _ffkmp_codecpar_mastering_display: () => 0,

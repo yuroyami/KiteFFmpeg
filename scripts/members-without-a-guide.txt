@@ -275,6 +275,17 @@ Hdr10PlusWindow.averageMaxRgb
 Hdr10PlusWindow.percentiles
 Hflip.filterName
 Hue.filterName
+IamfLayer
+IamfLoudness.albumLufs
+IamfLoudness.dialogueLufs
+IamfLoudness.digitalPeakDbfs
+IamfLoudness.integratedLufs
+IamfLoudness.truePeakDbfs
+IamfSubmix.gainDb
+IamfSubmixElement
+IamfSubmixElement.elementId
+IamfSubmixElement.gainDb
+IamfSubmixElement.isBinauralOnHeadphones
 LibraryCompatibility.ConfigurationDisagrees
 LibraryCompatibility.MicroOlder
 LibraryCompatibility.RuntimeOlder
@@ -385,6 +396,9 @@ Stereo3DType.TopBottom
 StereoEye
 StreamDecoder.isDrained
 StreamDivergence
+StreamGroup.groupIndices
+StreamGroupKind.Lcevc
+StreamGroupKind.TrackReference
 Transpose.filterName
 Trim.filterName
 Versions.avcodec

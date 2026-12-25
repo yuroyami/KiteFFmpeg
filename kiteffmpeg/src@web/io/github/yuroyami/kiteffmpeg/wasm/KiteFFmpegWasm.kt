@@ -24,7 +24,7 @@ import kotlin.js.toLong
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 10
+internal const val C_ABI_MINOR: Int = 11
 
 internal fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_profile_name(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -118,6 +118,12 @@ internal fun ffkmp_caption_decoder_open(module: JsAny, a0: Int, a1: Int): Int =
 
 internal fun ffkmp_caption_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
     js("{ try { return module._ffkmp_caption_decoder_open2(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_ch_layout_mix(module: JsAny, a0: Long, a1: Long, a2: Int, a3: Int): Int =
+    ffkmp_ch_layout_mix_js(module, a0.toJsBigInt(), a1.toJsBigInt(), a2, a3)
+
+private fun ffkmp_ch_layout_mix_js(module: JsAny, a0: JsBigInt, a1: JsBigInt, a2: Int, a3: Int): Int =
+    js("{ try { return module._ffkmp_ch_layout_mix(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_codec_first_sample_fmt(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codec_first_sample_fmt(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -467,6 +473,9 @@ internal fun ffkmp_fmt_set_metadata(module: JsAny, a0: Int, a1: Int, a2: Int): I
 internal fun ffkmp_fmt_set_opt(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
     js("{ try { return module._ffkmp_fmt_set_opt(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_fmt_stream_groups(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
+    js("{ try { return module._ffkmp_fmt_stream_groups(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_fmt_take_tag_changes(module: JsAny, a0: Int, a1: Int): Int =
     js("{ try { return module._ffkmp_fmt_take_tag_changes(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
@@ -605,6 +614,12 @@ internal fun ffkmp_frame_sample_rate(module: JsAny, a0: Int): Int =
 internal fun ffkmp_frame_samples_to_float(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int =
     js("{ try { return module._ffkmp_frame_samples_to_float(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_frame_set_ch_layout_mask(module: JsAny, a0: Int, a1: Long): Int =
+    ffkmp_frame_set_ch_layout_mask_js(module, a0, a1.toJsBigInt())
+
+private fun ffkmp_frame_set_ch_layout_mask_js(module: JsAny, a0: Int, a1: JsBigInt): Int =
+    js("{ try { return module._ffkmp_frame_set_ch_layout_mask(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_frame_set_color(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int =
     js("{ try { return module._ffkmp_frame_set_color(a0, a1, a2, a3, a4, a5); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
@@ -728,6 +743,9 @@ internal fun ffkmp_packet_parser_open(module: JsAny, a0: Int, a1: Int): Int =
 internal fun ffkmp_packet_parser_read(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int =
     js("{ try { return module._ffkmp_packet_parser_read(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_packet_scene_parameter(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int =
+    js("{ try { return module._ffkmp_packet_scene_parameter(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_packet_set_data(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
     js("{ try { return module._ffkmp_packet_set_data(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
@@ -847,6 +865,12 @@ internal fun ffkmp_ch_layout_default_mask(module: JsAny, a0: Int): Long =
 
 private fun ffkmp_ch_layout_default_mask_js(module: JsAny, a0: Int): JsBigInt =
     js("{ try { return module._ffkmp_ch_layout_default_mask(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_ch_layout_mask_of(module: JsAny, a0: Int): Long =
+    ffkmp_ch_layout_mask_of_js(module, a0).toLong()
+
+private fun ffkmp_ch_layout_mask_of_js(module: JsAny, a0: Int): JsBigInt =
+    js("{ try { return module._ffkmp_ch_layout_mask_of(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_codecctx_ch_layout_mask(module: JsAny, a0: Int): Long =
     ffkmp_codecctx_ch_layout_mask_js(module, a0).toLong()

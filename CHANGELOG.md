@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSource.streamGroups` says which streams belong together, and gives the parts, the mixes and the loudness of an immersive
+  IAMF track as types. `MediaSource.decodedMix` plays one mix for the speakers that the caller names (#545).
 - `VideoStreamInfo.views` lists the views of a spatial video (MV-HEVC) and the eye of each. `DecoderOptions.views` decodes one of
   them or all, and `FrameInfo.view` says which one a frame shows (#560).
 - Kotlin/JS (`js`) reads, decodes, seeks, filters and resamples with the same codec modules and the same code as `wasmJs` (#574).

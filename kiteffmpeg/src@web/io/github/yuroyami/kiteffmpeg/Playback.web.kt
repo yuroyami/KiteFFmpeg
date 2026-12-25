@@ -83,6 +83,9 @@ public actual class Packet internal constructor(
         return pointer
     }
 
+    /** Reads an IAMF parameter for [sceneParameter]. */
+    internal inline fun <R> scene(read: (JsAny, Int) -> R): R = read(module(), alive())
+
     public actual val timeBase: Rational get() = base
     public actual val streamIndex: Int get() = ffkmp_packet_stream_index(module(), alive())
     public actual val pts: Long get() = ffkmp_packet_pts(module(), alive())

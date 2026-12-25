@@ -115,6 +115,12 @@ public expect class MediaSource : AutoCloseable {
     public val programs: List<Program>
 
     /**
+     * The groups of streams that belong together, such as the parts of an immersive IAMF sound track, or an empty list
+     * for most files (#545). They are what the open found.
+     */
+    public val streamGroups: List<StreamGroup>
+
+    /**
      * The pre-open option keys FFmpeg did NOT consume on this open. Always empty for the plain
      * [open]; a non-empty list after an options open is a caller mistake worth reading back and
      * logging.

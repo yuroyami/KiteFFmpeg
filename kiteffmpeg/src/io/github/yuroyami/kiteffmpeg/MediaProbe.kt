@@ -45,7 +45,29 @@ public class MediaProbe(
     public val durationOrigin: DurationOrigin? = null,
     /** The option keys that the probe's open did not use; see [MediaSource.unusedOpenOptions]. */
     public val unusedOpenOptions: List<String> = emptyList(),
+    /** The groups of [streams] that belong together; see [MediaSource.streamGroups]. */
+    public val streamGroups: List<StreamGroup> = emptyList(),
 ) {
+    /** The constructor before [streamGroups], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with streamGroups.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        formatName: String,
+        durationMicros: Long?,
+        startTimeMicros: Long,
+        isSeekable: Boolean,
+        bitrateBps: Long?,
+        metadata: Map<String, String>,
+        chapters: List<Chapter>,
+        streams: List<StreamInfo>,
+        programs: List<Program> = emptyList(),
+        matroska: MatroskaSegment? = null,
+        durationOrigin: DurationOrigin? = null,
+        unusedOpenOptions: List<String> = emptyList(),
+    ) : this(
+        formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska,
+        durationOrigin, unusedOpenOptions, emptyList(),
+    )
+
     /** The constructor before [durationOrigin] and [unusedOpenOptions], kept so that compiled callers still link. */
     @Deprecated("Use the constructor with durationOrigin and unusedOpenOptions.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -92,7 +114,8 @@ public class MediaProbe(
             programs == other.programs &&
             matroska == other.matroska &&
             durationOrigin == other.durationOrigin &&
-            unusedOpenOptions == other.unusedOpenOptions
+            unusedOpenOptions == other.unusedOpenOptions &&
+            streamGroups == other.streamGroups
     }
 
     override fun hashCode(): Int {
@@ -108,11 +131,12 @@ public class MediaProbe(
         result = 31 * result + matroska.hashCode()
         result = 31 * result + durationOrigin.hashCode()
         result = 31 * result + unusedOpenOptions.hashCode()
+        result = 31 * result + streamGroups.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "MediaProbe(formatName=$formatName, durationMicros=$durationMicros, startTimeMicros=$startTimeMicros, isSeekable=$isSeekable, bitrateBps=$bitrateBps, metadata=$metadata, chapters=$chapters, streams=$streams, programs=$programs, matroska=$matroska, durationOrigin=$durationOrigin, unusedOpenOptions=$unusedOpenOptions)"
+        "MediaProbe(formatName=$formatName, durationMicros=$durationMicros, startTimeMicros=$startTimeMicros, isSeekable=$isSeekable, bitrateBps=$bitrateBps, metadata=$metadata, chapters=$chapters, streams=$streams, programs=$programs, matroska=$matroska, durationOrigin=$durationOrigin, unusedOpenOptions=$unusedOpenOptions, streamGroups=$streamGroups)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -128,7 +152,25 @@ public class MediaProbe(
         matroska: MatroskaSegment? = this.matroska,
         durationOrigin: DurationOrigin? = this.durationOrigin,
         unusedOpenOptions: List<String> = this.unusedOpenOptions,
-    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions)
+        streamGroups: List<StreamGroup> = this.streamGroups,
+    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions, streamGroups)
+
+    /** The [copy] before [streamGroups], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with streamGroups.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        formatName: String = this.formatName,
+        durationMicros: Long? = this.durationMicros,
+        startTimeMicros: Long = this.startTimeMicros,
+        isSeekable: Boolean = this.isSeekable,
+        bitrateBps: Long? = this.bitrateBps,
+        metadata: Map<String, String> = this.metadata,
+        chapters: List<Chapter> = this.chapters,
+        streams: List<StreamInfo> = this.streams,
+        programs: List<Program> = this.programs,
+        matroska: MatroskaSegment? = this.matroska,
+        durationOrigin: DurationOrigin? = this.durationOrigin,
+        unusedOpenOptions: List<String> = this.unusedOpenOptions,
+    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions, streamGroups)
 
     /** The [copy] before [durationOrigin] and [unusedOpenOptions], kept so that compiled callers still link. */
     @Deprecated("Use the copy with durationOrigin and unusedOpenOptions.", level = DeprecationLevel.HIDDEN)
@@ -143,7 +185,7 @@ public class MediaProbe(
         streams: List<StreamInfo> = this.streams,
         programs: List<Program> = this.programs,
         matroska: MatroskaSegment? = this.matroska,
-    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions)
+    ): MediaProbe = MediaProbe(formatName, durationMicros, startTimeMicros, isSeekable, bitrateBps, metadata, chapters, streams, programs, matroska, durationOrigin, unusedOpenOptions, streamGroups)
 }
 
 /**
@@ -221,4 +263,5 @@ public fun MediaSource.toProbe(): MediaProbe = MediaProbe(
     matroska = matroska,
     durationOrigin = durationOrigin,
     unusedOpenOptions = unusedOpenOptions,
+    streamGroups = streamGroups,
 )

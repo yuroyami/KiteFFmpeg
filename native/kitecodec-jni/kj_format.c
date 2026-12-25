@@ -267,6 +267,32 @@ JNIEXPORT jbyteArray JNICALL kj_fmt_exported_bytes(JNIEnv *env, jclass cls, jlon
     return result;
 }
 
+/* What ffkmp_fmt_stream_groups says, or null when the container has no groups and nothing to say. */
+JNIEXPORT jbyteArray JNICALL kj_fmt_stream_groups(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    jbyteArray result;
+    uint8_t *bytes;
+    int size;
+    (void)cls;
+    if (ctx == NULL) return NULL;
+    size = ffkmp_fmt_stream_groups(ctx, NULL, 0);
+    if (size < 0) {
+        kj_throw_ffmpeg(env, size, "fmt_stream_groups");
+        return NULL;
+    }
+    if (size <= 4) return NULL;
+    bytes = (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) {
+        kj_throw_handle(env, "out of memory reading the stream groups");
+        return NULL;
+    }
+    ffkmp_fmt_stream_groups(ctx, bytes, size);
+    result = kj_bytes_new(env, bytes, size);
+    free(bytes);
+    return result;
+}
+
 JNIEXPORT void JNICALL kj_fmt_close_input(JNIEnv *env, jclass cls, jlong token)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_close(token, KJ_KIND_FMT_CTX);

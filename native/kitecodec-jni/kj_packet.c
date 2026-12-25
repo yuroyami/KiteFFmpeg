@@ -107,6 +107,29 @@ JNIEXPORT jlong JNICALL kj_packet_skip_start(JNIEnv *env, jclass cls, jlong toke
     return p ? (jlong)ffkmp_packet_skip_start(p) : 0;
 }
 
+/* An IAMF parameter of the packet, or null when it carries none. */
+JNIEXPORT jbyteArray JNICALL kj_packet_scene_parameter(JNIEnv *env, jclass cls, jlong token, jint kind)
+{
+    kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);
+    jbyteArray result;
+    uint8_t *bytes;
+    int size;
+    (void)cls;
+    if (p == NULL) return NULL;
+    size = ffkmp_packet_scene_parameter(p, (int)kind, NULL, 0);
+    if (size < 0) kj_throw_ffmpeg(env, size, "packet_scene_parameter");
+    if (size <= 0) return NULL;
+    bytes = (uint8_t *)malloc((size_t)size);
+    if (bytes == NULL) {
+        kj_throw_handle(env, "out of memory reading a scene parameter");
+        return NULL;
+    }
+    ffkmp_packet_scene_parameter(p, (int)kind, bytes, size);
+    result = kj_bytes_new(env, bytes, size);
+    free(bytes);
+    return result;
+}
+
 JNIEXPORT jlong JNICALL kj_packet_position(JNIEnv *env, jclass cls, jlong token)
 {
     kc_packet *p = (kc_packet *)kj_handle_get(env, token, KJ_KIND_PACKET);

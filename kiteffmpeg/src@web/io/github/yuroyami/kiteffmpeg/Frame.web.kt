@@ -462,7 +462,7 @@ public actual class Frame internal constructor(
         }
 
         /** A frame of the geometry [shape] sets, filled from [bytes] by way of the module's memory. */
-        private inline fun author(
+        internal inline fun author(
             m: JsAny,
             bytes: ByteArray,
             ptsMicros: Long,

@@ -249,6 +249,31 @@ static void read_exported(kc_fmt_ctx *ctx, const char *name) {
     }
 }
 
+/* The stream groups, asked for by size and then written into a block of that size and of half of it. */
+static void read_groups(const kc_fmt_ctx *ctx) {
+    int size = ffkmp_fmt_stream_groups(ctx, NULL, 0);
+    if (size < 4) abort();
+    for (int part = size; part > 0; part = part == size ? size / 2 : 0) {
+        uint8_t *bytes = (uint8_t *)malloc((size_t)part);
+        if (bytes == NULL) return;
+        if (ffkmp_fmt_stream_groups(ctx, bytes, part) != size) abort();
+        free(bytes);
+    }
+}
+
+/* The parameters of a sound scene that a packet carries, read the same way. */
+static void read_scene_parameters(const kc_packet *packet) {
+    for (int kind = 0; kind < 3; kind++) {
+        int size = ffkmp_packet_scene_parameter(packet, kind, NULL, 0);
+        for (int part = size; part > 0; part = part == size ? size / 2 : 0) {
+            uint8_t *bytes = (uint8_t *)malloc((size_t)part);
+            if (bytes == NULL) return;
+            if (ffkmp_packet_scene_parameter(packet, kind, bytes, part) != size) abort();
+            free(bytes);
+        }
+    }
+}
+
 static size_t read_container(kc_fmt_ctx *ctx) {
     size_t total = 0;
     total += (size_t)ffkmp_fmt_duration(ctx) + (size_t)ffkmp_fmt_start_time(ctx);
@@ -293,6 +318,7 @@ static size_t read_container(kc_fmt_ctx *ctx) {
     /* The two payloads that the patched Matroska reader exports. */
     read_exported(ctx, "info_payload");
     read_exported(ctx, "chapters_payload");
+    read_groups(ctx);
     /* Nothing is read between the two calls, so the tables cannot have moved. */
     if (ffkmp_fmt_layout_stamp(ctx) != ffkmp_fmt_layout_stamp(ctx)) abort();
     /* An open forgets the tag changes that it already read. */
@@ -390,6 +416,7 @@ static size_t read_packets(kc_fmt_ctx *ctx, kc_packet *packet, int limit) {
         total += (size_t)order + (size_t)samples;
         read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_SETTINGS);
         read_side_data(packet, KC_PACKET_SIDE_DATA_WEBVTT_IDENTIFIER);
+        read_scene_parameters(packet);
         kc_codec_par *par = ffkmp_stream_codecpar(ffkmp_fmt_stream(ctx, (unsigned)index));
         if (ffkmp_codecpar_audio_frame_samples(par, size) < 0) abort();
 

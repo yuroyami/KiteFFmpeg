@@ -485,6 +485,24 @@ source.decodedFrames(stream, both).collect { frame ->
 
 Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection. `Transcoder` always encodes the first view, and `Remuxer` copies the stream with all of its layers.
 
+### Immersive sound (IAMF)
+
+A track in the format IAMF, also called Eclipsa Audio, comes as several mono and stereo streams that make up one sound scene, so no single stream of it is worth playing. `source.streamGroups` says how they belong together. A group with an `audioElement` is one part of the scene (`IamfAudioElement`), either loudspeaker channels, with every layout that the part can be played as in `layers`, or a sphere of sound with an `ambisonicsOrder`. A group with a `mixPresentation` is a way to mix the parts (`IamfMixPresentation`): a name in each language, and `submixes` whose `elements` name the parts with their gains, beside the loudness that the author measured for each speaker layout (`IamfLoudness`). `decodedMix` plays one for the speakers that you name:
+
+```kotlin
+val mix = source.streamGroups.firstOrNull { it.mixPresentation != null }
+if (mix != null) {
+    println(mix.mixPresentation?.annotations?.values?.firstOrNull())
+    source.decodedMix(mix, "5.1").collect { frame ->
+        frame.use { println("${it.ptsMicros}: ${it.info.sampleCount} samples") }
+    }
+}
+```
+
+The frames hold planar floats. A part that has a layer for these speakers is played as that layer, and any other is mixed with the levels that FFmpeg's resampler uses. Samples can go above full scale, because `decodedMix` neither limits the sound nor brings it to a loudness: `IamfSubmix.loudness` has the numbers for that. It renders nothing for headphones, so `binaural` is refused and headphones get `stereo`. The web modules open such a track in an MP4, and not as a bare `.iamf` file. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes several at the same time loses all but the last.
+
+Other files have groups too: the tiles of an HEIC photo, a picture with its gain map, or the two layers of a Dolby Vision video. `StreamGroup.kind` names what the streams make up as a `StreamGroupKind`, such as `TileGrid` or `GainMap`, and most files have no group at all.
+
 ### The loudness that a file states
 
 Many music files say how loud they are. Add the gain to the sound, and every song plays equally loud:

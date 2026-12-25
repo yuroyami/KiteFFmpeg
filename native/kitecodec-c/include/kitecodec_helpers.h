@@ -809,6 +809,40 @@ KC_API void ffkmp_swr_free(kc_swr **s);
  * ffkmp_swr_create takes for no layout. Returns 0 when the linked FFmpeg has no native layout
  * with that count, and for a count that is not positive. */
 KC_API int64_t ffkmp_ch_layout_default_mask(int channels);
+/* The native channel mask of the layout that `layout` names, or 0 when no mask describes it, and for NULL
+ * and for a text that names no layout (#545). */
+KC_API int64_t ffkmp_ch_layout_mask_of(const char *layout);
+/* How a resampler mixes the channels of the mask `from` into those of the mask `to`, for floats, which it
+ * does not turn down (#545): for each output channel the level of every input channel, as little-endian ints
+ * of four bytes in 1/2^24. Answers the size, and writes what fits into size bytes at out, which may be NULL
+ * with size 0. An AVERROR for a mask of no channels, and for one that FFmpeg cannot mix, such as one without
+ * front speakers. */
+KC_API int ffkmp_ch_layout_mix(int64_t from, int64_t to, uint8_t *out, int size);
+/* Gives an audio frame the channels of a native mask, before its buffer is allocated. */
+KC_API int ffkmp_frame_set_ch_layout_mask(kc_frame *f, int64_t mask);
+
+/* The stream groups of a container, and what an IAMF track says about its sound scene (#545). Every value is
+ * a little-endian int of four bytes, and a text is its length and its UTF-8 bytes. The number of groups, and
+ * for each: the low and the high half of its id, its type (AVStreamGroupParamsType), the number of entries,
+ * and for each of those 1 with the index of a group or 0 with the index of a stream. Then, for an IAMF audio
+ * element, its type, default_w, the default demixing mode or -1, the ids of the demixing and the recon gain
+ * parameter or -1, the number of layers, and for each layer the layout, the flags, the output gain flags, the
+ * output gain in 1/256 dB, the ambisonics mode, a counted list with the ambisonic channel of each channel, and
+ * a counted demixing matrix in 1/32768. For an IAMF mix presentation,
+ * its counted annotations as pairs of texts, the number of submixes, and for each of them the default gain in
+ * 1/256 dB, the id of the gain parameter or -1, the counted elements (id, default gain, parameter id,
+ * headphones mode, annotations) and the counted layouts (type, layout, and five times 1 and a loudness in
+ * 1/256, or 0 and 0: integrated, digital peak, true peak, dialogue, album). A layout is its number of
+ * channels, the low and the high half of its mask, which is 0 when no mask describes it, and its name.
+ * Answers the size of all of it, and writes what fits into size bytes at out, which may be NULL with size 0.
+ * AVERROR(EINVAL) for a NULL context. */
+KC_API int ffkmp_fmt_stream_groups(const kc_fmt_ctx *ctx, uint8_t *out, int size);
+/* An IAMF parameter that a packet carries, in the form of ffkmp_fmt_stream_groups: kind 0 for a mix gain, 1
+ * for the demixing and 2 for the recon gain. The parameter id, its rate, the number of blocks, and for each
+ * block its duration, and then: the animation (0 step, 1 linear, 2 Bezier) with its start, end and control
+ * value in 1/256 dB and its control time in 1/256; the demixing mode; or the gains of 6 layers with 12
+ * channels each. Answers the size, 0 when the packet carries none, and AVERROR(EINVAL) for a wrong argument. */
+KC_API int ffkmp_packet_scene_parameter(const kc_packet *p, int kind, uint8_t *out, int size);
 
 /* Subtitle decoding. A decoded subtitle is FFmpeg's AVSubtitle behind kc_subtitle: its times, and
  * rectangles that are images or text. */

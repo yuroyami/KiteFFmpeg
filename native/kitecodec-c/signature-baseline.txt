@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.10
+# abi-version 9.11
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -40,6 +40,7 @@ KC_API int ffkmp_avseek_flag_backward(void);
 KC_API int ffkmp_caption_decode(kc_codec_ctx *c, const uint8_t *data, int size, int64_t pts_us, kc_subtitle **out);
 KC_API int ffkmp_caption_decoder_open(kc_codec_ctx **out, int real_time);
 KC_API int ffkmp_caption_decoder_open2(kc_codec_ctx **out, int channel, int real_time);
+KC_API int ffkmp_ch_layout_mix(int64_t from, int64_t to, uint8_t *out, int size);
 KC_API int ffkmp_codec_first_sample_fmt(const kc_codec *codec);
 KC_API int ffkmp_codec_has_hwaccel(const kc_codec *codec, const char *type);
 KC_API int ffkmp_codec_id(const kc_codec *codec);
@@ -150,6 +151,7 @@ KC_API int ffkmp_fmt_seek_file(kc_fmt_ctx *ctx, int stream_index, int64_t min_ts
 KC_API int ffkmp_fmt_seek_micros(kc_fmt_ctx *ctx, int stream_index, int64_t micros);
 KC_API int ffkmp_fmt_set_metadata(kc_fmt_ctx *c, const char *key, const char *value);
 KC_API int ffkmp_fmt_set_opt(kc_fmt_ctx *c, const char *k, const char *v);
+KC_API int ffkmp_fmt_stream_groups(const kc_fmt_ctx *ctx, uint8_t *out, int size);
 KC_API int ffkmp_fmt_take_tag_changes(kc_fmt_ctx *ctx, int stream_index);
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
@@ -196,6 +198,7 @@ KC_API int ffkmp_frame_plane_row_bytes(kc_frame *f, int p);
 KC_API int ffkmp_frame_refused_matrix(const kc_frame *src, int dst_fmt, const kc_codec_ctx *enc, char *buf, int size);
 KC_API int ffkmp_frame_sample_rate(kc_frame *f);
 KC_API int ffkmp_frame_samples_to_float(const kc_frame *f, int channel, float *dst, int capacity);
+KC_API int ffkmp_frame_set_ch_layout_mask(kc_frame *f, int64_t mask);
 KC_API int ffkmp_frame_set_color(kc_frame *f, int primaries, int transfer, int matrix, int range, int chroma_location);
 KC_API int ffkmp_frame_set_sample_aspect_ratio(kc_frame *f, int num, int den);
 KC_API int ffkmp_frame_side_data(const kc_frame *f, int type, int index, uint8_t *dst, int dst_size);
@@ -235,6 +238,7 @@ KC_API int ffkmp_packet_is_discard(const kc_packet *p);
 KC_API int ffkmp_packet_is_keyframe(kc_packet *p);
 KC_API int ffkmp_packet_parser_open(const kc_codec_par *par, kc_packet_parser **out);
 KC_API int ffkmp_packet_parser_read(kc_packet_parser *r, const kc_packet *p, int *order, int *samples);
+KC_API int ffkmp_packet_scene_parameter(const kc_packet *p, int kind, uint8_t *out, int size);
 KC_API int ffkmp_packet_set_data(kc_packet *p, const uint8_t *bytes, int size);
 KC_API int ffkmp_packet_set_headers(kc_packet *p, const uint8_t *headers, int size);
 KC_API int ffkmp_packet_set_skip_start(kc_packet *p, int samples);
@@ -275,6 +279,7 @@ KC_API int kc_init(void);
 KC_API int kc_jvm_attach(void *java_vm);
 KC_API int32_t ffkmp_codecpar_field_order(const kc_codec_par *p);
 KC_API int64_t ffkmp_ch_layout_default_mask(int channels);
+KC_API int64_t ffkmp_ch_layout_mask_of(const char *layout);
 KC_API int64_t ffkmp_codecctx_ch_layout_mask(kc_codec_ctx *c);
 KC_API int64_t ffkmp_codecpar_bit_rate(kc_codec_par *p);
 KC_API int64_t ffkmp_codecpar_ch_layout_mask(kc_codec_par *p);

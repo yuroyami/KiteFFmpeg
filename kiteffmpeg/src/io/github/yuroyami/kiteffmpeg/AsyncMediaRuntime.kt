@@ -130,6 +130,8 @@ public class AsyncMediaInfo internal constructor(
     public val matroska: MatroskaSegment? get() = probe.matroska
     /** The programmes of a broadcast, each a set of [streams]. Empty for most containers. */
     public val programs: List<Program> get() = probe.programs
+    /** The groups of [streams] that belong together; see [MediaSource.streamGroups]. */
+    public val streamGroups: List<StreamGroup> get() = probe.streamGroups
     /** The option keys that no part of FFmpeg took at the open, such as a misspelled one. */
     public val unusedOpenOptions: List<String> get() = probe.unusedOpenOptions
     /** What the container claims in bits per second, or null when it claims nothing. */
@@ -167,6 +169,7 @@ internal fun captureInfo(source: MediaSource, previous: AsyncMediaInfo?): AsyncM
         matroska = if (previous != null) previous.matroska else source.matroska,
         durationOrigin = source.durationOrigin,
         unusedOpenOptions = previous?.unusedOpenOptions ?: source.unusedOpenOptions,
+        streamGroups = previous?.streamGroups ?: source.streamGroups,
     )
     return AsyncMediaInfo(
         probe = probe,

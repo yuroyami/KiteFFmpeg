@@ -44,6 +44,7 @@ internal object Internals {
     private external fun nativePacketIsDiscard(token: Long): Boolean
     private external fun nativePacketIsDamaged(token: Long): Boolean
     private external fun nativePacketSkipStart(token: Long): Long
+    private external fun nativePacketSceneParameter(token: Long, kind: Int): ByteArray?
     private external fun nativePacketSetSkipStart(token: Long, samples: Int): Int
     private external fun nativePacketPosition(token: Long): Long
     private external fun nativePacketCaptureTime(token: Long): Long
@@ -99,6 +100,8 @@ internal object Internals {
     private external fun nativeSwrConvertFrame(swrToken: Long, outToken: Long, inToken: Long): Int
     private external fun nativeSwrFree(token: Long)
     private external fun nativeSwrDefaultLayoutMask(channels: Int): Long
+    private external fun nativeLayoutMaskOf(layout: String): Long
+    private external fun nativeLayoutMix(from: Long, to: Long): ByteArray
     private external fun nativeComponentNames(kind: Int): String
     private external fun nativeComponentOptions(kind: Int, name: String): String?
     private external fun nativeStreamCopyIdentity(dstToken: Long, srcToken: Long): Int
@@ -124,6 +127,7 @@ internal object Internals {
     private external fun nativeFmtProgramStream(token: Long, index: Int, position: Int): Int
     private external fun nativeFmtProgramMetadata(token: Long, index: Int): Long
     private external fun nativeFmtExportedBytes(token: Long, name: String): ByteArray?
+    private external fun nativeFmtStreamGroups(token: Long): ByteArray?
     private external fun nativeFmtCloseInput(token: Long)
     private external fun nativeFmtInterrupt(token: Long)
     private external fun nativeFmtCut(token: Long): Int
@@ -381,6 +385,7 @@ internal object Internals {
     private external fun nativeFrameSetSampleRate(token: Long, value: Int)
     private external fun nativeFrameSetSampleCount(token: Long, value: Int)
     private external fun nativeFrameSetChannels(token: Long, value: Int)
+    private external fun nativeFrameSetLayoutMask(token: Long, mask: Long): Int
     private external fun nativeFrameGetBuffer(token: Long, align: Int): Int
     private external fun nativeFrameVideoBytes(format: Int, width: Int, height: Int): Int
     private external fun nativeFrameFillVideo(token: Long, bytes: ByteArray): Int
@@ -525,6 +530,7 @@ internal object Internals {
     internal fun packetIsDiscard(token: Long) = checked { nativePacketIsDiscard(token) }
     internal fun packetIsDamaged(token: Long) = checked { nativePacketIsDamaged(token) }
     internal fun packetSkipStart(token: Long) = checked { nativePacketSkipStart(token) }
+    internal fun packetSceneParameter(token: Long, kind: Int): ByteArray? = checked { nativePacketSceneParameter(token, kind) }
     internal fun packetSetSkipStart(token: Long, samples: Int) = checked { nativePacketSetSkipStart(token, samples) }
     internal fun packetPosition(token: Long) = checked { nativePacketPosition(token) }
     internal fun packetCaptureTime(token: Long) = checked { nativePacketCaptureTime(token) }
@@ -583,6 +589,8 @@ internal object Internals {
         checked { nativeSwrConvertFrame(swrToken, outToken, inToken) }
     internal fun swrFree(token: Long) = checked { nativeSwrFree(token) }
     internal fun swrDefaultLayoutMask(channels: Int): Long = checked { nativeSwrDefaultLayoutMask(channels) }
+    internal fun layoutMaskOf(layout: String): Long = checked { nativeLayoutMaskOf(layout) }
+    internal fun layoutMix(from: Long, to: Long): ByteArray = checked { nativeLayoutMix(from, to) }
     internal fun componentNames(kind: Int): String = checked { nativeComponentNames(kind) }
     internal fun componentOptions(kind: Int, name: String): String? = checked { nativeComponentOptions(kind, name.forCArgument()) }
     internal fun streamSetMetadata(token: Long, key: String, value: String) = checked { nativeStreamSetMetadata(token, key, value) }
@@ -611,6 +619,7 @@ internal object Internals {
     internal fun fmtProgramStream(token: Long, index: Int, position: Int) = checked { nativeFmtProgramStream(token, index, position) }
     internal fun fmtProgramMetadata(token: Long, index: Int) = checked { nativeFmtProgramMetadata(token, index) }
     internal fun fmtExportedBytes(token: Long, name: String) = checked { nativeFmtExportedBytes(token, name) }
+    internal fun fmtStreamGroups(token: Long): ByteArray? = checked { nativeFmtStreamGroups(token) }
     internal fun fmtCloseInput(token: Long) = checked { nativeFmtCloseInput(token) }
     internal fun fmtFindStreamInfo(token: Long) = checked { nativeFmtFindStreamInfo(token) }
     internal fun fmtNbStreams(token: Long) = checked { nativeFmtNbStreams(token) }
@@ -907,6 +916,7 @@ internal object Internals {
     internal fun frameSetSampleRate(token: Long, value: Int) = checked { nativeFrameSetSampleRate(token, value) }
     internal fun frameSetSampleCount(token: Long, value: Int) = checked { nativeFrameSetSampleCount(token, value) }
     internal fun frameSetChannels(token: Long, value: Int) = checked { nativeFrameSetChannels(token, value) }
+    internal fun frameSetLayoutMask(token: Long, mask: Long): Int = checked { nativeFrameSetLayoutMask(token, mask) }
     internal fun frameGetBuffer(token: Long, align: Int) = checked { nativeFrameGetBuffer(token, align) }
     /** The bytes of the packed planes of a picture, or a negative error code. */
     internal fun frameVideoBytes(format: Int, width: Int, height: Int) = checked { nativeFrameVideoBytes(format, width, height) }
