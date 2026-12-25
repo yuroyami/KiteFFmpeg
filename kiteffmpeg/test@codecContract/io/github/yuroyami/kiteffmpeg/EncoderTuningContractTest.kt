@@ -54,6 +54,25 @@ class EncoderTuningContractTest {
         }
     }
 
+    /** The MPEG encoders read the quality from the frame, and got that of the source. */
+    @Test
+    fun aConstantQualityChangesTheSize() {
+        val spec = VideoEncoderSpec(CodecId.Mpeg4, width = 320, height = 240, frameRate = Rational.Fps25, encoder = EncoderId.Mpeg4)
+        val sizes = listOf(2, 10, 31).map { quality ->
+            val path = contractOutputPath("mkv").also(paths::add)
+            MediaSink.open(path).use { sink ->
+                val encoder = sink.addVideoEncoder(VideoEncoderTuning(rateControl = RateControl.ConstantQuality(quality)).applyTo(spec))
+                repeat(10) { at ->
+                    val pixels = ByteArray(320 * 240 * 3 / 2) { ((it * 31L * (it % 97) + at * 7) % 251).toByte() }
+                    encoder.encode(Frame.ofVideo(pixels, 320, 240, PixelFormat.Yuv420p, at * 40_000L))
+                }
+                encoder.finish()
+            }
+            readContractBytes(path).size
+        }
+        assertTrue(sizes[0] > sizes[1] * 3 / 2 && sizes[1] > sizes[2] * 3 / 2, "$sizes")
+    }
+
     @Test
     fun aConstantBitrateFillsUpBlackPictures() {
         val spec = VideoEncoderSpec(CodecId.Mpeg4, width = 320, height = 240, frameRate = Rational.Fps25, encoder = EncoderId.Mpeg4)

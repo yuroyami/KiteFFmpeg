@@ -428,6 +428,18 @@ KC_API void ffkmp_codecctx_flush(AVCodecContext *c) {
         kc_alpha_flush(c);
     }
 }
+/* The MPEG encoders read a constant quality from the frame, where a decoder left that of the source, so the
+   frame carries the encoder's while it is sent, as FFmpeg's command line does it. */
+static int send_picture_(AVCodecContext *ctx, AVFrame *frame, enum AVPictureType type) {
+    enum AVPictureType old_type = frame->pict_type;
+    int old_quality = frame->quality;
+    frame->pict_type = type;
+    frame->quality = ctx->global_quality;
+    int rc = avcodec_send_frame(ctx, frame);
+    frame->pict_type = old_type;
+    frame->quality = old_quality;
+    return rc;
+}
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
     KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
@@ -437,22 +449,12 @@ KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame) {
      * clears it before every video encode (fftools/ffmpeg_enc.c), and so does this, leaving the
      * GOP to the encoder (#196). avcodec_send_frame takes its own reference, so the caller's
      * frame gets its type back. */
-    AVFrame *own = (AVFrame *)frame;
-    enum AVPictureType type = own->pict_type;
-    own->pict_type = AV_PICTURE_TYPE_NONE;
-    int rc = avcodec_send_frame(ctx, own);
-    own->pict_type = type;
-    return rc;
+    return send_picture_(ctx, (AVFrame *)frame, AV_PICTURE_TYPE_NONE);
 }
 KC_API int ffkmp_codecctx_send_keyframe(kc_codec_ctx *ctx, const kc_frame *frame) {
     KC_C_LOCALE;
     if (!ctx || !frame || ctx->codec_type != AVMEDIA_TYPE_VIDEO) return AVERROR(EINVAL);
-    AVFrame *own = (AVFrame *)frame;
-    enum AVPictureType type = own->pict_type;
-    own->pict_type = AV_PICTURE_TYPE_I;
-    int rc = avcodec_send_frame(ctx, own);
-    own->pict_type = type;
-    return rc;
+    return send_picture_(ctx, (AVFrame *)frame, AV_PICTURE_TYPE_I);
 }
 KC_API int ffkmp_codecctx_change_bit_rate(kc_codec_ctx *ctx, int64_t bits_per_second) {
     if (!ctx || !avcodec_is_open(ctx) || !av_codec_is_encoder(ctx->codec) || ctx->bit_rate <= 0 || bits_per_second <= 0) return AVERROR(EINVAL);
