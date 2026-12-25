@@ -2790,6 +2790,39 @@ public final class io/github/yuroyami/kiteffmpeg/SubtitleImage {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/Timecode : java/lang/Comparable {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/Timecode$Companion;
+	public final fun afterMicros (J)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public fun compareTo (Lio/github/yuroyami/kiteffmpeg/Timecode;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrameNumber ()J
+	public final fun getFrames ()I
+	public final fun getHours ()I
+	public final fun getMinutes ()I
+	public final fun getRate ()Lio/github/yuroyami/kiteffmpeg/Rational;
+	public final fun getSeconds ()I
+	public fun hashCode ()I
+	public final fun isDropFrame ()Z
+	public final fun minus (J)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public final fun plus (J)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public final fun toMicros ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/Timecode$Companion {
+	public final fun of (IIIILio/github/yuroyami/kiteffmpeg/Rational;Z)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public static synthetic fun of$default (Lio/github/yuroyami/kiteffmpeg/Timecode$Companion;IIIILio/github/yuroyami/kiteffmpeg/Rational;ZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public final fun ofFrame (JLio/github/yuroyami/kiteffmpeg/Rational;Z)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public static synthetic fun ofFrame$default (Lio/github/yuroyami/kiteffmpeg/Timecode$Companion;JLio/github/yuroyami/kiteffmpeg/Rational;ZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public final fun parse (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Rational;)Lio/github/yuroyami/kiteffmpeg/Timecode;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/TimecodeKt {
+	public static final fun getStartTimecode (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Lio/github/yuroyami/kiteffmpeg/Timecode;
+	public static final fun setStartTimecode (Lio/github/yuroyami/kiteffmpeg/MediaSink;Lio/github/yuroyami/kiteffmpeg/Timecode;)V
+}
+
 public final class io/github/yuroyami/kiteffmpeg/TimelineKt {
 	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/AsyncFrame;)Ljava/lang/Long;
 	public static final fun positionMicros (Lio/github/yuroyami/kiteffmpeg/AsyncMediaSource;Lio/github/yuroyami/kiteffmpeg/Chapter;)J

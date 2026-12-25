@@ -3344,6 +3344,38 @@ final class io.github.yuroyami.kiteffmpeg/SubtitleImage { // io.github.yuroyami.
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/SubtitleImage.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg/Timecode : kotlin/Comparable<io.github.yuroyami.kiteffmpeg/Timecode> { // io.github.yuroyami.kiteffmpeg/Timecode|null[0]
+    final val frameNumber // io.github.yuroyami.kiteffmpeg/Timecode.frameNumber|{}frameNumber[0]
+        final fun <get-frameNumber>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/Timecode.frameNumber.<get-frameNumber>|<get-frameNumber>(){}[0]
+    final val frames // io.github.yuroyami.kiteffmpeg/Timecode.frames|{}frames[0]
+        final fun <get-frames>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.frames.<get-frames>|<get-frames>(){}[0]
+    final val hours // io.github.yuroyami.kiteffmpeg/Timecode.hours|{}hours[0]
+        final fun <get-hours>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.hours.<get-hours>|<get-hours>(){}[0]
+    final val isDropFrame // io.github.yuroyami.kiteffmpeg/Timecode.isDropFrame|{}isDropFrame[0]
+        final fun <get-isDropFrame>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Timecode.isDropFrame.<get-isDropFrame>|<get-isDropFrame>(){}[0]
+    final val minutes // io.github.yuroyami.kiteffmpeg/Timecode.minutes|{}minutes[0]
+        final fun <get-minutes>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.minutes.<get-minutes>|<get-minutes>(){}[0]
+    final val rate // io.github.yuroyami.kiteffmpeg/Timecode.rate|{}rate[0]
+        final fun <get-rate>(): io.github.yuroyami.kiteffmpeg/Rational // io.github.yuroyami.kiteffmpeg/Timecode.rate.<get-rate>|<get-rate>(){}[0]
+    final val seconds // io.github.yuroyami.kiteffmpeg/Timecode.seconds|{}seconds[0]
+        final fun <get-seconds>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.seconds.<get-seconds>|<get-seconds>(){}[0]
+
+    final fun afterMicros(kotlin/Long): io.github.yuroyami.kiteffmpeg/Timecode // io.github.yuroyami.kiteffmpeg/Timecode.afterMicros|afterMicros(kotlin.Long){}[0]
+    final fun compareTo(io.github.yuroyami.kiteffmpeg/Timecode): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.compareTo|compareTo(io.github.yuroyami.kiteffmpeg.Timecode){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/Timecode.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/Timecode.hashCode|hashCode(){}[0]
+    final fun minus(kotlin/Long): io.github.yuroyami.kiteffmpeg/Timecode // io.github.yuroyami.kiteffmpeg/Timecode.minus|minus(kotlin.Long){}[0]
+    final fun plus(kotlin/Long): io.github.yuroyami.kiteffmpeg/Timecode // io.github.yuroyami.kiteffmpeg/Timecode.plus|plus(kotlin.Long){}[0]
+    final fun toMicros(): kotlin/Long // io.github.yuroyami.kiteffmpeg/Timecode.toMicros|toMicros(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/Timecode.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/Timecode.Companion|null[0]
+        final fun of(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/Rational, kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/Timecode // io.github.yuroyami.kiteffmpeg/Timecode.Companion.of|of(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Boolean){}[0]
+        final fun ofFrame(kotlin/Long, io.github.yuroyami.kiteffmpeg/Rational, kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg/Timecode // io.github.yuroyami.kiteffmpeg/Timecode.Companion.ofFrame|ofFrame(kotlin.Long;io.github.yuroyami.kiteffmpeg.Rational;kotlin.Boolean){}[0]
+        final fun parse(kotlin/String, io.github.yuroyami.kiteffmpeg/Rational): io.github.yuroyami.kiteffmpeg/Timecode? // io.github.yuroyami.kiteffmpeg/Timecode.Companion.parse|parse(kotlin.String;io.github.yuroyami.kiteffmpeg.Rational){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteffmpeg/TrackSelector { // io.github.yuroyami.kiteffmpeg/TrackSelector|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteffmpeg/TrackSelector.<init>|<init>(kotlin.collections.List<kotlin.String>){}[0]
     constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteffmpeg/TrackSelector.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
@@ -4648,6 +4680,8 @@ final val io.github.yuroyami.kiteffmpeg/mediaInfo // io.github.yuroyami.kiteffmp
     final fun (io.github.yuroyami.kiteffmpeg/MediaSource).<get-mediaInfo>(): io.github.yuroyami.kiteffmpeg/MediaInfo // io.github.yuroyami.kiteffmpeg/mediaInfo.<get-mediaInfo>|<get-mediaInfo>@io.github.yuroyami.kiteffmpeg.MediaSource(){}[0]
 final val io.github.yuroyami.kiteffmpeg/ptsMicros // io.github.yuroyami.kiteffmpeg/ptsMicros|@io.github.yuroyami.kiteffmpeg.Frame{}ptsMicros[0]
     final fun (io.github.yuroyami.kiteffmpeg/Frame).<get-ptsMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/ptsMicros.<get-ptsMicros>|<get-ptsMicros>@io.github.yuroyami.kiteffmpeg.Frame(){}[0]
+final val io.github.yuroyami.kiteffmpeg/startTimecode // io.github.yuroyami.kiteffmpeg/startTimecode|@io.github.yuroyami.kiteffmpeg.StreamInfo{}startTimecode[0]
+    final fun (io.github.yuroyami.kiteffmpeg/StreamInfo).<get-startTimecode>(): io.github.yuroyami.kiteffmpeg/Timecode? // io.github.yuroyami.kiteffmpeg/startTimecode.<get-startTimecode>|<get-startTimecode>@io.github.yuroyami.kiteffmpeg.StreamInfo(){}[0]
 
 final fun (io.github.yuroyami.kiteffmpeg/AsyncMediaSource).io.github.yuroyami.kiteffmpeg/positionMicros(io.github.yuroyami.kiteffmpeg/AsyncFrame): kotlin/Long? // io.github.yuroyami.kiteffmpeg/positionMicros|positionMicros@io.github.yuroyami.kiteffmpeg.AsyncMediaSource(io.github.yuroyami.kiteffmpeg.AsyncFrame){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/AsyncMediaSource).io.github.yuroyami.kiteffmpeg/positionMicros(io.github.yuroyami.kiteffmpeg/Chapter): kotlin/Long // io.github.yuroyami.kiteffmpeg/positionMicros|positionMicros@io.github.yuroyami.kiteffmpeg.AsyncMediaSource(io.github.yuroyami.kiteffmpeg.Chapter){}[0]
@@ -4662,6 +4696,7 @@ final fun (io.github.yuroyami.kiteffmpeg/Frame).io.github.yuroyami.kiteffmpeg/co
 final fun (io.github.yuroyami.kiteffmpeg/Frame).io.github.yuroyami.kiteffmpeg/copyPictureInto(kotlin/ByteArray, io.github.yuroyami.kiteffmpeg/PixelFormat = ...): kotlin/Int // io.github.yuroyami.kiteffmpeg/copyPictureInto|copyPictureInto@io.github.yuroyami.kiteffmpeg.Frame(kotlin.ByteArray;io.github.yuroyami.kiteffmpeg.PixelFormat){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/Frame).io.github.yuroyami.kiteffmpeg/copyPictureInto(kotlin/ByteArray, kotlin/Int, kotlin/Int, io.github.yuroyami.kiteffmpeg/PixelFormat = ...): kotlin/Int // io.github.yuroyami.kiteffmpeg/copyPictureInto|copyPictureInto@io.github.yuroyami.kiteffmpeg.Frame(kotlin.ByteArray;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.PixelFormat){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/Frame).io.github.yuroyami.kiteffmpeg/copySamplesInto(kotlin/FloatArray, kotlin/Int = ...): kotlin/Int // io.github.yuroyami.kiteffmpeg/copySamplesInto|copySamplesInto@io.github.yuroyami.kiteffmpeg.Frame(kotlin.FloatArray;kotlin.Int){}[0]
+final fun (io.github.yuroyami.kiteffmpeg/MediaSink).io.github.yuroyami.kiteffmpeg/setStartTimecode(io.github.yuroyami.kiteffmpeg/Timecode) // io.github.yuroyami.kiteffmpeg/setStartTimecode|setStartTimecode@io.github.yuroyami.kiteffmpeg.MediaSink(io.github.yuroyami.kiteffmpeg.Timecode){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/openFrameExtractor(io.github.yuroyami.kiteffmpeg/StreamInfo? = ...): io.github.yuroyami.kiteffmpeg/FrameExtractor // io.github.yuroyami.kiteffmpeg/openFrameExtractor|openFrameExtractor@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.StreamInfo?){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/openFrameExtractor(io.github.yuroyami.kiteffmpeg/StreamInfo? = ..., io.github.yuroyami.kiteffmpeg/DecodeOptions = ...): io.github.yuroyami.kiteffmpeg/FrameExtractor // io.github.yuroyami.kiteffmpeg/openFrameExtractor|openFrameExtractor@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.StreamInfo?;io.github.yuroyami.kiteffmpeg.DecodeOptions){}[0]
 final fun (io.github.yuroyami.kiteffmpeg/MediaSource).io.github.yuroyami.kiteffmpeg/positionMicros(io.github.yuroyami.kiteffmpeg/Chapter): kotlin/Long // io.github.yuroyami.kiteffmpeg/positionMicros|positionMicros@io.github.yuroyami.kiteffmpeg.MediaSource(io.github.yuroyami.kiteffmpeg.Chapter){}[0]
