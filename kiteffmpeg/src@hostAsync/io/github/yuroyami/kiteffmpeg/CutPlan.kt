@@ -1,0 +1,203 @@
+package io.github.yuroyami.kiteffmpeg
+
+/** One picture of the source as its packet states it. The times are on the time base of the stream. */
+internal class SourcePicture(val pts: Long, val dts: Long, val isKeyframe: Boolean, val sizeBytes: Int, val micros: Long, val decodes: Long)
+
+/** What an exact cut does with each picture (#553). */
+internal class CutPlan(
+    /** The pictures to encode before the copied part, in the order they show. */
+    val head: List<SourcePicture>,
+    /** The keyframe that the copied part starts with, or null when nothing is copied. */
+    val keyframe: SourcePicture?,
+    /** The payload of [keyframe]. */
+    val keyframeBytes: ByteArray?,
+    /** The first picture behind the copied part, in the order of the packets, or null when the copy goes on to the end. */
+    val stop: SourcePicture?,
+    /** The pictures to encode behind the copied part, in the order they show. */
+    val tail: List<SourcePicture>,
+    /** Which time the first picture gets: the start of the cut, when it is on the screen before that. */
+    val firstPts: Long,
+    /** How much earlier than it shows a picture of the source decodes, on the time base of the stream. */
+    val delay: Long,
+    /** How long a picture shows, on the time base of the stream. */
+    val step: Long,
+    /** The bit rate of the source around the cut, or null when nothing tells it. */
+    val bitrateBps: Long?,
+) {
+    val encodes: Boolean get() = head.isNotEmpty() || tail.isNotEmpty()
+}
+
+/** A cut asks for a picture by its time, and a container rounds the times that it states. */
+private const val ROUNDING_MICROS = 1_000L
+
+/** Reads the packets of [stream] around both ends of a cut, and decides which of its pictures have to be encoded. */
+internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, startMicros: Long, endMicros: Long): CutPlan {
+    // The end lies before the first picture that is not in the cut, so two cuts that meet hold each picture once.
+    val before = if (endMicros == Long.MAX_VALUE) Long.MAX_VALUE else endMicros - ROUNDING_MICROS
+    var keyframeBytes: ByteArray? = null
+    var keyframe: SourcePicture? = null
+    val read = mutableListOf<SourcePicture>()
+
+    seekForDecode(startMicros, inputName, stream, prerollMicros = 0L)
+    fun onScreen(): SourcePicture? = read.filter { it.micros <= startMicros + ROUNDING_MICROS }.maxByOrNull { it.micros }
+    readPictures(stream) { picture, packet ->
+        if (read.isEmpty() && !picture.isKeyframe) return@readPictures true
+        val found = keyframe
+        // Everything that shows by the start of the cut has been read, and what shows before the keyframe has too.
+        if (picture.decodes > startMicros + ROUNDING_MICROS && found != null && picture.decodes > found.micros) return@readPictures false
+        if (picture.decodes >= before && read.isNotEmpty()) return@readPictures false
+        read += picture
+        val first = onScreen()
+        if (picture.isKeyframe && first != null && picture.micros <= startMicros + ROUNDING_MICROS && picture === first) {
+            keyframe = picture
+            keyframeBytes = packet.bytes()
+        } else if (found != null && first != null && first.micros > found.micros) {
+            // Another picture is on the screen by the start.
+            keyframe = null
+        }
+        if (keyframe == null && picture.isKeyframe && picture.micros > startMicros + ROUNDING_MICROS) {
+            keyframe = picture
+            keyframeBytes = packet.bytes()
+        }
+        true
+    }
+    val shown = read.sortedBy { it.micros }
+    val first = onScreen() ?: shown.firstOrNull() ?: throw startsPastEnd(startMicros, inputName, durationMicros)
+    if (first.micros + maxOf(stepOf(shown), pictureMicros(stream)) <= startMicros && first === shown.last()) throw startsPastEnd(startMicros, inputName, first.micros)
+    val copied = keyframe?.takeIf { it.micros < before }
+    val head = shown.filter { it.micros >= first.micros && it.micros < before && (copied == null || it.micros < copied.micros) }
+        // The cut holds the picture on the screen however short it is.
+        .ifEmpty { if (copied == null) listOf(first) else emptyList() }
+    val next = shown.firstOrNull { it.micros > first.micros }
+    val asked = rescaleQ(startMicros + startTimeMicros, Rational.Microseconds, stream.timeBase)
+    val firstPts = if (first.pts < asked && (next == null || next.pts > asked)) asked else first.pts
+    val step = rescaleQ(maxOf(stepOf(shown), 1L).takeIf { shown.size > 1 } ?: pictureMicros(stream), Rational.Microseconds, stream.timeBase).coerceAtLeast(1L)
+
+    var stop: SourcePicture? = null
+    var tail = emptyList<SourcePicture>()
+    if (copied != null && before != Long.MAX_VALUE) {
+        val end = planEnd(stream, inputName, copied, before)
+        stop = end.first
+        tail = end.second
+    }
+    val length = shown.last().micros - shown.first().micros
+    return CutPlan(
+        head, copied, keyframeBytes.takeIf { copied != null }, stop, tail, firstPts,
+        delay = copied?.let { delayAt(it, read, step) } ?: 0L,
+        step = step,
+        bitrateBps = if (length > 0) (read.sumOf { it.sizeBytes.toLong() } - shown.last().sizeBytes) * 8_000_000L / length else null,
+    )
+}
+
+/**
+ * Where the copy ends: behind the last picture that needs none from after the cut, and before the first one that would show behind a
+ * hole. Answers the first picture that is not copied, and those that show before the end and are not copied.
+ */
+private suspend fun MediaSource.planEnd(stream: StreamInfo, inputName: String, keyframe: SourcePicture, before: Long): Pair<SourcePicture?, List<SourcePicture>> {
+    var aim = before
+    var back = 1_000_000L
+    while (true) {
+        val read = mutableListOf<SourcePicture>()
+        seekForDecode(maxOf(aim, keyframe.micros), inputName, stream, prerollMicros = 0L)
+        readPictures(stream) { picture, _ ->
+            when {
+                read.isEmpty() && !picture.isKeyframe -> true
+                picture.decodes >= before && read.isNotEmpty() -> {
+                    // The one behind the end tells where to stop.
+                    read += picture
+                    false
+                }
+                else -> {
+                    read += picture
+                    true
+                }
+            }
+        }
+        // What shows before the keyframe is encoded, and not part of the copy.
+        val begins = read.indexOfFirst { it.pts == keyframe.pts }
+        val part = (if (begins < 0) read else read.drop(begins)).filter { it.micros >= keyframe.micros }
+        var earliest = Long.MAX_VALUE
+        val from = LongArray(part.size + 1) { Long.MAX_VALUE }
+        for (at in part.indices.reversed()) {
+            earliest = minOf(earliest, part[at].micros)
+            from[at] = earliest
+        }
+        var latest = Long.MIN_VALUE
+        var count = 0
+        for (at in part.indices) {
+            latest = maxOf(latest, part[at].micros)
+            if (latest >= before) break
+            if (latest < from[at + 1]) count = at + 1
+        }
+        if (count > 0 || begins >= 0 || aim <= keyframe.micros) {
+            return part.getOrNull(count) to part.drop(count).filter { it.micros < before }.sortedBy { it.micros }
+        }
+        // The first pictures of this group show before its keyframe and need the group before.
+        aim = (part.minOfOrNull { it.micros } ?: aim) - back
+        back *= 2
+    }
+}
+
+/** How much earlier the pictures behind [keyframe] decode than they show, on the time base of the stream. */
+private fun delayAt(keyframe: SourcePicture, read: List<SourcePicture>, step: Long): Long {
+    if (keyframe.dts != FrameInfo.NOPTS) return (keyframe.pts - keyframe.dts).coerceAtLeast(0L)
+    val group = read.drop(read.indexOf(keyframe)).filter { it.micros >= keyframe.micros }
+    val shown = group.sortedBy { it.micros }
+    return group.indices.maxOf { it - shown.indexOf(group[it]) }.coerceAtLeast(0) * step
+}
+
+/** How long the pictures [shown] show, in microseconds: the middle of what lies between two. */
+private fun stepOf(shown: List<SourcePicture>): Long = shown.zipWithNext { one, next -> next.micros - one.micros }.sorted().let { it.getOrElse(it.size / 2) { 0L } }
+
+private fun pictureMicros(stream: StreamInfo): Long = stream.frameRateOr25.let { it.den * 1_000_000L / it.num }
+
+/** Hands each packet of [stream] that shows a picture to [take], until that answers false. The packet is valid only during the call. */
+private suspend fun MediaSource.readPictures(stream: StreamInfo, take: (SourcePicture, PacketHandle) -> Boolean) {
+    var last = Long.MIN_VALUE
+    demux(
+        decode = emptyList(),
+        copy = listOf(stream),
+        onFrame = { it.close() },  // unreachable: nothing decodes
+        onPacket = { packet, _ ->
+            if (!packet.isDiscard) {
+                val pts = packet.pts
+                if (pts == FrameInfo.NOPTS) throw PartsDiffer("the source does not say when its pictures show")
+                val dts = packet.dts
+                val micros = toRelativeMicros(pts, stream.timeBase)
+                // Matroska leaves out when the first pictures behind a seek decode. Nothing decodes after it shows.
+                if (dts != FrameInfo.NOPTS) last = toRelativeMicros(dts, stream.timeBase)
+                if (!take(SourcePicture(pts, dts, packet.isKeyframe, packet.size, micros, minOf(micros, last)), packet)) throw StopDemux()
+            }
+        },
+    )
+}
+
+/** Hands [take] the decoded frame of each of [pictures], which stand in the order they show. The frame is the callee's. */
+internal suspend fun MediaSource.decodePictures(stream: StreamInfo, inputName: String, pictures: List<SourcePicture>, take: (Frame) -> Unit) {
+    seekForDecode(pictures.first().micros, inputName, stream, prerollMicros = 0L)
+    var next = 0
+    demux(
+        decode = listOf(stream),
+        copy = emptyList(),
+        onFrame = { frame ->
+            val micros = toRelativeMicros(frame.info.pts, frame.info.timeBase)
+            when {
+                !frame.info.hasPts || micros < pictures[next].micros -> frame.close()
+                micros > pictures[next].micros || frame.info.isDamaged -> {
+                    frame.close()
+                    throw undecoded(pictures[next], inputName)
+                }
+                else -> {
+                    next++
+                    take(frame)
+                    if (next == pictures.size) throw StopDemux()
+                }
+            }
+        },
+        onPacket = { _, _ -> },
+    )
+    if (next < pictures.size) throw undecoded(pictures[next], inputName)
+}
+
+private fun undecoded(picture: SourcePicture, inputName: String): FFmpegException =
+    FFmpegException(FFmpegError.InvalidData(0, "The picture of $inputName at ${picture.micros} us has to be encoded and does not decode"))

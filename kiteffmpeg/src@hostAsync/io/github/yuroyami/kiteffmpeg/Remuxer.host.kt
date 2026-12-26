@@ -151,8 +151,20 @@ public actual object Remuxer {
             require(input.subtitleCodec == null && input.subtitleCharacterSet == null) { "A cut copies its subtitles, so subtitleCodec has to be null" }
             require(input.bitstreamFilters.isEmpty()) { "A cut takes no bitstreamFilters. Put them on a remux of its output" }
             require(options.bitrateBps == null || options.bitrateBps > 0) { "bitrateBps has to be positive, got ${options.bitrateBps}" }
-            val reason = "nothing encodes the pictures yet"
-            throw FFmpegException(FFmpegError.CutRefused("The cut cannot be exact: $reason", listOf(reason)))
+            val interrupt = OpenInterrupt()
+            val from = input.input.end(interrupt)
+            if (from.path != null && end.path != null) refuseSameFile(from.path, end.path)
+            var leftOut = emptyList<LeftOutStream>()
+            var result = CutResult(0L, 0L)
+            runTranscode(options.dispatcher ?: blockingDispatcher, onProgress, interrupt) { publish ->
+                from.open().use { source ->
+                    val cut = ExactCut(source, from, input, end, options, publish)
+                    result = cut.run()
+                    leftOut = cut.leftOut
+                }
+            }
+            if (onStreamLeftOut != null) leftOut.forEach(onStreamLeftOut)
+            result
         }
     }
 

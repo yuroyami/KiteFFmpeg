@@ -203,7 +203,8 @@ Remuxer.remux(input = "movie.mp4", output = "clip.mp4", startMicros = 10_000_000
 
 Times are microseconds from the start of the content, not the raw timestamps stored in the file. A
 cut without re-encoding starts at the keyframe at or before `startMicros`, because a copy cannot
-make a new keyframe. `Transcoder.transcode` takes the same two times when you need the exact frame.
+make a new keyframe. `Remuxer.cut` starts at the exact frame and encodes only up to the next keyframe,
+and `Transcoder.transcode` takes the same two times and encodes all of it.
 See [Remuxing](docs/remuxing.md) and [Transcoding](docs/transcoding.md).
 
 ### Grab one frame

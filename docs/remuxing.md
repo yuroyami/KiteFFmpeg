@@ -75,12 +75,13 @@ Remuxing is the right tool when the streams you already have are acceptable and 
 | Cut a clip without re-encoding (keyframe-aligned) | [`Remuxer.remux`](#keyframe-snapped-trim) with `startMicros` / `endMicros` |
 | Edit container metadata only | [`Remuxer.remux`](#setting-metadata) with `metadata` |
 | Resize, change codec, change bitrate, or apply a filter | [`Transcoder.transcode`](transcoding.md) |
-| Cut a frame-exact clip (any start time, not just keyframes) | [`Transcoder.transcode`](transcoding.md) with `startMicros` / `endMicros` |
+| Cut an exact clip and encode only a few pictures | [`Remuxer.cut`](#cut-at-the-exact-picture) |
+| Cut an exact clip of any codec, or change it as well | [`Transcoder.transcode`](transcoding.md) with `startMicros` / `endMicros` |
 
 The deciding question is whether the encoded bitstream has to be rebuilt. Remuxing keeps every packet exactly as it was. Transcoding decodes, processes, and re-encodes, which costs time and CPU and is lossy for lossy codecs. If you do not need to touch the pixels or samples, remux.
 
 !!! tip "Need a frame-exact cut?"
-    Remux trim snaps the start to the nearest preceding keyframe, because copied packets cannot begin mid-GOP. If you need the clip to start on an exact, arbitrary timestamp, use [`Transcoder.transcode`](transcoding.md) with the same `startMicros` / `endMicros`. It re-encodes from the start point, so the cut is frame-exact, at the cost of decode and encode.
+    Remux trim snaps the start to the nearest preceding keyframe, because copied packets cannot begin mid-GOP. If you need the clip to start on an exact, arbitrary timestamp, use [`Remuxer.cut`](#cut-at-the-exact-picture), which encodes the pictures up to the next keyframe only, or [`Transcoder.transcode`](transcoding.md) with the same `startMicros` / `endMicros`, which encodes all of them.
 
 ## Lossless container rewrite
 
@@ -195,7 +196,7 @@ Remuxer.remux(
 The result keeps the start on a keyframe boundary, so the clip may begin slightly earlier than the exact `startMicros` you asked for, and that keyframe shows at zero. In video with B-frames, the pictures that follow the keyframe in decode order but show before it are predicted from a picture before the keyframe, which the clip does not have, so no decoder could show them; the remux leaves them out, as a player that starts on that keyframe would. This is the copy-mode equivalent of `ffmpeg -ss ... -to ... -c copy`, which copies those pictures and starts its output on them.
 
 !!! warning "Start lands on a keyframe, not your exact timestamp"
-    With stream copy there is no way to begin in the middle of a GOP, so `startMicros` is snapped to the keyframe at or before it. The first frames of the clip are the frames between that keyframe and your requested start. If you need the clip to start on the exact frame, [transcode the range](transcoding.md) instead.
+    With stream copy there is no way to begin in the middle of a GOP, so `startMicros` is snapped to the keyframe at or before it. The first frames of the clip are the frames between that keyframe and your requested start. If you need the clip to start on the exact frame, use [`Remuxer.cut`](#cut-at-the-exact-picture) or [transcode the range](transcoding.md) instead.
 
 A file of sound alone has no keyframes. A decoder gives the first packets of most lossy codecs silent or too quiet, so the copy starts that much earlier, by 20 to 190 ms, and the range you asked for is heard whole. `AudioStreamInfo.seekPrerollMicros` says by how much. The cover of a song stays in the cut.
 
@@ -217,6 +218,50 @@ Pass `readPackets = false` to get `FFmpegError.Unsupported` instead of a long re
 // From 60s to the end, lossless
 Remuxer.remux("input.mp4", "tail.mp4", startMicros = 60_000_000)
 ```
+
+## Cut at the exact picture
+
+`Remuxer.cut` starts at the picture that you name, and still copies nearly everything. It encodes the pictures from `startMicros` to the next keyframe, copies every packet behind it as it is, and encodes the last few pictures where the source reorders them. A clip of an hour with a keyframe every ten seconds costs an encode of ten seconds at most.
+
+```kotlin
+val result = Remuxer.cut(
+    RemuxInput("input.mp4", startMicros = 63_200_000, endMicros = 91_500_000),
+    MediaOutput.path("clip.mp4"),
+)
+println("${result.picturesEncoded} encoded, ${result.picturesCopied} copied")
+```
+
+The `CutResult` counts both kinds of pictures, and a cut that starts at a keyframe encodes none at its start. The first picture is the one that is on the screen at `startMicros`. Sound is copied in whole packets, as `remux` does it. `CutOptions` names the encoder, its bit rate, the tags and the dispatcher. Without an encoder the call tries those of the system, and takes the first one that fits.
+
+The encoded pictures stand in the same stream as the copied ones, so an encoder has to agree with the source in more than the codec:
+
+| Codec | When it works |
+|---|---|
+| H.264 | The next keyframe is an IDR picture, the video is progressive, and the encoder makes no pictures that a decoder of the source could not take. |
+| HEVC | Main and Main 10, and the encoder uses coding tree blocks of the same size as the source. Hardware encoders often use 32, and x265 uses 64. |
+| VP8, VP9 | With an encoder of the same bit depth. The builds make VP9 with 8 bits. |
+| MPEG-4 Part 2 | The encoder writes the same headers, as the one that made the source does. |
+| Others | Where nothing has to be encoded, such as in ProRes and Motion JPEG, whose pictures are all keyframes. |
+
+No build has a software encoder for H.264 or HEVC, so these need the encoder of the system: VideoToolbox, MediaCodec, or the one of the graphics card.
+
+The call checks all of this before it opens the output. When no encoder fits, it fails with `FFmpegError.CutRefused`, and `reasons` says why. You can then encode the whole range, or start at the keyframe:
+
+```kotlin
+val part = RemuxInput("input.mp4", startMicros = 63_200_000, endMicros = 91_500_000)
+try {
+    Remuxer.cut(part, MediaOutput.path("clip.mp4"))
+} catch (failure: FFmpegException) {
+    val error = failure.error
+    if (error !is FFmpegError.CutRefused) throw failure
+    println(error.reasons)   // [hevc_videotoolbox: the size of a coding tree block: 64 in the source and 32 from the encoder]
+    Remuxer.remux(part, MediaOutput.path("clip.mp4"))
+}
+```
+
+- Closed captions and the scenes of HDR10+ are lost in the encoded pictures. The colours, the size and the light of an HDR master stay. Dolby Vision is refused.
+- The input has to be able to seek, and the cut takes one stream of moving pictures. Name one in `streamIndices` when there are more.
+- `atMicros`, `subtitleCodec`, `subtitleCharacterSet` and `bitstreamFilters` do not apply and are refused.
 
 ## Setting metadata
 
@@ -294,6 +339,7 @@ Failures surface as `FFmpegException`, carrying an `FFmpegError`:
 - `FFmpegError.AvError` carries any code without a dedicated category.
 - `FFmpegError.StreamNotFound` means that no stream has a requested index, or that the input has no stream to copy.
 - `FFmpegError.InputsDiffer` means that the clips of a [`join`](#join-clips) do not fit into one stream.
+- `FFmpegError.CutRefused` means that no encoder fits beside the source of a [`cut`](#cut-at-the-exact-picture).
 - `FFmpegError.Internal` signals a library-side invariant failure.
 
 ```kotlin

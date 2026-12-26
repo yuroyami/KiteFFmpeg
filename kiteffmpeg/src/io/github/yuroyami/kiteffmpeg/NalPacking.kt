@@ -9,7 +9,8 @@ internal class NalPacking private constructor(
     private val codec: CodecId,
     /** How many bytes the size before each unit has, or 0 for start codes. */
     private val sizeBytes: Int,
-    private val parameterSets: List<ByteArray>,
+    /** The parameter sets that the headers of the codec hold. */
+    val parameterSets: List<ByteArray>,
 ) {
     /** Whether a decoder set up for one stream decodes the other too. */
     fun decodesLike(other: NalPacking): Boolean =
@@ -18,22 +19,34 @@ internal class NalPacking private constructor(
     /** The payload [packet] of this stream as [target] holds it, or null when nothing changes. */
     fun repack(packet: ByteArray, isKeyframe: Boolean, target: NalPacking): ByteArray? {
         if (sizeBytes == target.sizeBytes) return null
-        val units = (if (sizeBytes == 0) betweenStartCodes(packet) else behindSizes(packet, sizeBytes)) ?: return null
+        val units = unitsOf(packet) ?: return null
         // Behind start codes nothing else tells the parameter sets to a player that begins here.
         val isBare = target.sizeBytes == 0 && isKeyframe && units.none { isParameterSet(codec, it) }
         // The sets of a stream stay in its samples also where the header has them. A stream can change them and change
         // back, and only its samples say so then.
         val all = if (isBare) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
-        val prefix = if (target.sizeBytes == 0) START_CODE.size else target.sizeBytes
-        if (target.sizeBytes in 1..3) {
-            all.firstOrNull { it.size shr (8 * prefix) != 0 }?.let {
-                throw FFmpegException(FFmpegError.Unsupported(0, "A part of a picture has ${it.size} bytes, and the first clip states sizes in $prefix bytes only"))
-            }
+        all.firstOrNull { it.size > target.largestUnit }?.let {
+            throw FFmpegException(FFmpegError.Unsupported(0, "A part of a picture has ${it.size} bytes, and the first clip states sizes in ${target.sizeBytes} bytes only"))
         }
-        val packed = ByteArray(all.sumOf { it.size + prefix })
+        return target.pack(all)
+    }
+
+    /** The units of [packet] of this stream, or null when it is not made that way. */
+    fun unitsOf(packet: ByteArray): List<ByteArray>? = if (sizeBytes == 0) betweenStartCodes(packet) else behindSizes(packet, sizeBytes)
+
+    /** Whether the packets hold start codes, and have to repeat the parameter sets. */
+    val hasStartCodes: Boolean get() = sizeBytes == 0
+
+    /** How many bytes a unit can have in a packet of this stream. */
+    val largestUnit: Long get() = if (sizeBytes == 0 || sizeBytes == 4) Int.MAX_VALUE.toLong() else (1L shl (8 * sizeBytes)) - 1
+
+    /** A packet of this stream that holds [units]. */
+    fun pack(units: List<ByteArray>): ByteArray {
+        val prefix = if (sizeBytes == 0) START_CODE.size else sizeBytes
+        val packed = ByteArray(units.sumOf { it.size + prefix })
         var at = 0
-        for (unit in all) {
-            if (target.sizeBytes == 0) START_CODE.copyInto(packed, at)
+        for (unit in units) {
+            if (sizeBytes == 0) START_CODE.copyInto(packed, at)
             else for (byte in 0 until prefix) packed[at + byte] = (unit.size shr (8 * (prefix - 1 - byte))).toByte()
             unit.copyInto(packed, at + prefix)
             at += prefix + unit.size
@@ -44,14 +57,15 @@ internal class NalPacking private constructor(
     private fun isDelimiter(unit: ByteArray): Boolean = typeOf(codec, unit) == if (codec == CodecId.H264) 9 else 35
 
     companion object {
-        private val START_CODE = byteArrayOf(0, 0, 0, 1)
+        val START_CODE = byteArrayOf(0, 0, 0, 1)
 
         /** What the headers of [stream] say, or null for another codec and for headers that say nothing. */
-        fun of(stream: StreamInfo): NalPacking? {
-            val codec = stream.codec
+        fun of(stream: StreamInfo): NalPacking? = of(stream.codec, stream.codecExtradata)
+
+        /** What the [headers] of a stream of [codec] say. */
+        fun of(codec: CodecId, headers: ByteArray?): NalPacking? {
             if (codec != CodecId.H264 && codec != CodecId.Hevc) return null
-            val headers = stream.codecExtradata ?: return null
-            if (headers.size < 7) return null
+            if (headers == null || headers.size < 7) return null
             val hasStartCode = headers[0] == 0.toByte() && headers[1] == 0.toByte() && (headers[2] == 1.toByte() || headers[2] == 0.toByte() && headers[3] == 1.toByte())
             val sizeBytes = if (hasStartCode) 0 else (headers.byte(if (codec == CodecId.H264) 4 else SIZE_IN_HVCC) and 3) + 1
             val units = when {
@@ -114,7 +128,7 @@ internal class NalPacking private constructor(
         }
 
         /** The units of [packet] between its start codes, or null when it has none. */
-        private fun betweenStartCodes(packet: ByteArray): List<ByteArray>? {
+        fun betweenStartCodes(packet: ByteArray): List<ByteArray>? {
             val units = mutableListOf<ByteArray>()
             var start = -1
             fun end(at: Int) {
