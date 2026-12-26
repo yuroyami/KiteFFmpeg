@@ -3,6 +3,7 @@
 # when its tests run. Add one only for a test that really cannot run in that suite.
 
 [macos-native]
+a check for Linux only
 this system does not name its threads
 this system has no list of encoders to try in turn
 no AV1 encoder opens on this machine
@@ -54,6 +55,7 @@ no AV1 encoder opens on this machine
 the harness names no mismatch library
 
 [windows-native]
+a check for Linux only
 # Kotlin/Native has no listening socket in the test support for Windows.
 cannot listen on the loopback
 no h264_videotoolbox encoder in this build

@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -207,6 +208,30 @@ class SegmentedStreamContractTest {
             failure?.let { "$sizes: ${it.message}" }
         }
         assertEquals(emptyList(), refused)
+    }
+
+    /** FFmpeg drops what the close of a segment answers, and the close is what writes most of a short one. */
+    @Test
+    fun aPlainPathOnAFullDiskFails() {
+        if (platformHardwareHost() != HardwareHost.Linux) return skipped("a check for Linux only")
+        val input = film()
+        val failure = assertFailsWith<FFmpegException> {
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(path("m3u8"), options = mapOf("hls_segment_filename" to "/dev/full", "strftime" to "1"))) }
+        }
+        assertIs<FFmpegError.StorageFull>(failure.error, "$failure")
+    }
+
+    /** A playlist that is to grow is read first, and is not there the first time. */
+    @Test
+    fun aPlainPathCanGrowAPlaylist() {
+        val input = film()
+        val list = path("m3u8")
+        val options = mapOf("hls_time" to "1", "hls_list_size" to "0", "hls_flags" to "append_list")
+        val counts = List(2) {
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(list, options = options)) }
+            segments(readContractBytes(list).decodeToString()).also { names -> paths += names.map { folderOf(list) + it } }.size
+        }
+        assertTrue(counts[0] > 1 && counts[1] == 2 * counts[0], "$counts")
     }
 
     /** What the header was refused for is what every quality of the stream answers, whichever comes first. */

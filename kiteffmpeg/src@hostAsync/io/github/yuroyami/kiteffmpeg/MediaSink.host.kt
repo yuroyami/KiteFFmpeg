@@ -743,7 +743,10 @@ public actual class MediaSink internal constructor(
     }
 
     /** What a call of the muxer that answered [code] came to. A file that failed is why, whatever the muxer says of it. */
-    private fun outcome(code: Int): Int = if (segmented == null) code else muxer.filesError.takeIf { it < 0 } ?: code
+    private fun outcome(code: Int): Int = if (writesFiles) muxer.filesError.takeIf { it < 0 } ?: code else code
+
+    /** Whether the muxer opens files of its own, whose errors it can drop. Read once, because a second close finds the muxer freed. */
+    private val writesFiles = muxer.name == "hls" || muxer.name == "dash"
 
     /** Refuses a number that the container cannot give a track. MPEG-TS replaces one below 16 without a word (#521). */
     private fun requireContainerId(id: Int?) {
@@ -1353,8 +1356,14 @@ public actual class MediaSink internal constructor(
             // No extension says so for the address of a server.
             val container = format ?: RTSP.takeIf { isRtsp(path) }
             val muxer = try {
-                val isStream = if (container == null) path.endsWith(".m3u8") || path.endsWith(".mpd") else container == "hls" || container == "dash"
-                allocateMuxer(if (isStream) forwardSlashes(path) else path, container)
+                val stream = streamMuxerOf(path, container)
+                when {
+                    stream == null -> allocateMuxer(path, container)
+                    // FFmpeg drops the error of a file that it cannot close, as on a full disk, so the files are watched. A
+                    // server can end an upload in many ways, and the caller can ask to go on whatever fails.
+                    localFileOf(path) != null && !ignoresFileErrors(options) -> allocateStreamMuxer(forwardSlashes(path), stream, null)
+                    else -> allocateMuxer(forwardSlashes(path), container)
+                }
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, container, path)
             }

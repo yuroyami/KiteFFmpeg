@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An HLS or a DASH stream at a plain path fails with `FFmpegError.StorageFull` when the disk is full, as `MediaOutput.stream` does. The
+  call ended well and left segments without content (#540).
 - An MP4 or a MOV of a film with a timecode ended the process of the app at the end when the film was longer than 19 hours at 29.97
   pictures a second, 24 at 23.976 or 9 at 59.94, which is all that a timecode track counts. A copy and a transcode leave the timecode
   out now, and `onStreamLeftOut` names it. When nothing says how long the film is, the picture behind the limit is refused with

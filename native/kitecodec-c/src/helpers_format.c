@@ -3479,7 +3479,11 @@ static int kc_files_io_open(AVFormatContext *s, AVIOContext **pb, const char *ur
     if (!pb || !url || !files) return AVERROR(EINVAL);
     *pb = NULL;
     if (files->error) return files->error;
-    if (!files->has_sink) return kc_files_fail(files, files->default_io_open(s, pb, url, flags, options));
+    if (!files->has_sink) {
+        const int rc = files->default_io_open(s, pb, url, flags, options);
+        /* hlsenc.c reads the playlist that it is to go on with, and goes on without one that is not there. */
+        return flags & AVIO_FLAG_WRITE ? kc_files_fail(files, rc) : rc;
+    }
     /* A raw option can name a file without the address. */
     if (!av_strstart(url, KC_FILES_ADDRESS, &name)) name = url;
     if (!name[0] || !(flags & AVIO_FLAG_WRITE)) return kc_files_fail(files, AVERROR(EINVAL));
@@ -3516,7 +3520,10 @@ static int kc_files_io_close2(AVFormatContext *s, AVIOContext *pb) {
     kc_files_open **at;
     if (!pb) return 0;
     if (!files) return AVERROR(EINVAL);
-    if (!files->has_sink) return kc_files_fail(files, files->default_io_close2(s, pb));
+    if (!files->has_sink) {
+        const int is_written = pb->write_flag, rc = files->default_io_close2(s, pb);
+        return is_written ? kc_files_fail(files, rc) : rc;
+    }
     for (at = &files->open; *at; at = &(*at)->next) {
         kc_files_open *f = *at;
         if (f->pb != pb) continue;

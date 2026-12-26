@@ -114,6 +114,18 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
     }
 }
 
+/** FFmpeg's muxer for an HLS or a DASH stream at a plain [path], when [container] or the end of the path asks for one, else null. */
+internal fun streamMuxerOf(path: String, container: String?): String? = when {
+    container != null -> container.takeIf { it == "hls" || it == "dash" }
+    path.endsWith(".m3u8") -> "hls"
+    path.endsWith(".mpd") -> "dash"
+    else -> null
+}
+
+/** Whether [options] tell FFmpeg's hls and dash muxers to go on when a file cannot be written. */
+internal fun ignoresFileErrors(options: Map<String, String>): Boolean =
+    options["ignore_io_errors"]?.lowercase()?.let { it !in setOf("0", "false", "n", "no", "disable", "disabled", "off") } == true
+
 /**
  * What FFmpeg's hls and dash muxers need beside [options] for a plain [path], so that the stream there is whole and its
  * files carry the name of the playlist. FFmpeg lists the last five segments of an HLS stream alone, and gives the files of

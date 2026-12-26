@@ -1342,7 +1342,8 @@ typedef struct kc_file_sink {
 KC_API int ffkmp_fmt_alloc_output_files(kc_fmt_ctx **out, const char *format, const char *path,
                                         const kc_file_sink *sink);
 
-/* The first error that a file of this output met, or 0. 0 for any other context, and for NULL. */
+/* The first error that a file which this output writes met, or 0. A file that the muxer reads, such as
+ * a playlist that is to grow, is the muxer's own to judge. 0 for any other context, and for NULL. */
 KC_API int ffkmp_fmt_output_files_error(const kc_fmt_ctx *ctx);
 
 /* Ownership. The one free for ffkmp_fmt_alloc_output_files contexts: closes the files that are still
