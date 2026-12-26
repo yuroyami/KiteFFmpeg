@@ -152,22 +152,29 @@ class RtspPublishContractTest {
     /** Writes to [sink] on another thread until that fails, waits until [isStuck], and gives the time that [end] takes and the failure of the write. */
     private fun endOfAStuckWrite(sink: MediaSink, isStuck: () -> Boolean, end: () -> Unit): Pair<Duration, FFmpegException> = runBlocking {
         val writer = async(blockingDispatcher) { assertFailsWith<FFmpegException> { sendNoise(sink) } }
-        withTimeout(20.seconds) { while (!isStuck()) if (writer.isCompleted) fail("the write ended before anybody gave it up", writer.await()) else delay(10) }
+        try {
+            withTimeout(20.seconds) { while (!isStuck()) if (writer.isCompleted) fail("the write ended before anybody gave it up", writer.await()) else delay(10) }
+        } catch (failure: Throwable) {
+            // Else the writer keeps the failure from being seen, because the test waits for it.
+            val _ = runCatching { sink.discard() }
+            throw failure
+        }
         val start = TimeSource.Monotonic.markNow()
         val ended = async(blockingDispatcher) { end() }
         withTimeout(20.seconds) { ended.await() }
         start.elapsedNow() to withTimeout(5.seconds) { writer.await() }
     }
 
-    private val sent = atomic(0)
+    private val begun = atomic(0)
 
     /** Pictures that take far more than the buffers of a connection hold. */
     private fun sendNoise(sink: MediaSink) {
         val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, 640, 480, frameRate = Rational(25, 1), keyframeIntervalFrames = 1, options = mapOf("bf" to "0", "qmin" to "1", "qmax" to "1")))
         val noise = Random(1).nextBytes(640 * 480 * 3 / 2)
         repeat(500) {
+            // Counted before the write, because one picture alone can be more than the buffers of a Mac hold.
+            val _ = begun.incrementAndGet()
             encoder.encode(Frame.ofVideo(noise, 640, 480, PixelFormat.Yuv420p, it * 40_000L))
-            val _ = sent.incrementAndGet()
         }
     }
 
@@ -176,8 +183,8 @@ class RtspPublishContractTest {
         var seen = -1
         var since = TimeSource.Monotonic.markNow()
         return {
-            if (sent.value != seen) {
-                seen = sent.value
+            if (begun.value != seen) {
+                seen = begun.value
                 since = TimeSource.Monotonic.markNow()
             }
             seen > 0 && since.elapsedNow() > 2.seconds
