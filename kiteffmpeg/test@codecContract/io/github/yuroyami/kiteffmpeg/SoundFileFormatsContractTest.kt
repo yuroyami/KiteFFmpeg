@@ -125,6 +125,64 @@ class SoundFileFormatsContractTest : ContractFiles() {
         assertTrue("48khz" in failure.error.message, failure.error.message)
     }
 
+    /** FFmpeg writes each of these, and no reader gets anything back out. A copy, an encode and [FFmpeg.canStore] agree on it. */
+    @Test
+    fun aFileThatNothingCouldReadIsNotWritten() {
+        val sound = listOf("-f", "lavfi", "-i", "sine=duration=1:sample_rate=44100", "-c:a")
+        val picture = listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=1", "-c:v")
+        val lost = listOf("pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le", "adpcm_ms", "adpcm_ima_wav", "wmav2", "ac3").map { Triple(it, "mka", "aiff") } +
+            listOf("wav", "w64").flatMap { listOf(Triple("aac", "mka", it), Triple("vorbis", "mka", it)) } + Triple("adpcm_ima_qt", "mov", "caf") +
+            listOf("mkv", "mov").map { Triple("gif", "gif", it) }
+        val written = lost.filter { (codec, from, to) ->
+            val input = contractOutput(from)
+            // FFmpeg's own Vorbis encoder is experimental.
+            val more = if (codec == "vorbis") listOf("-ac", "2", "-strict", "-2") else emptyList()
+            MediaOracle.generate((if (codec == "gif") picture else sound) + codec + more, input)
+            val failure = runCatching { runBlocking { Remuxer.remux(input, contractOutput(to)) } }.exceptionOrNull()
+            FFmpeg.canStore(CodecId(codec), if (to == "mkv") "matroska" else to) == true || (failure as? FFmpegException)?.error !is FFmpegError.MuxerNotFound
+        }
+        assertEquals(emptyList(), written.map { (codec, _, to) -> "$codec in $to" })
+        for ((codec, format) in listOf("pcm_s24be" to "aiff", "adpcm_ima_qt" to "aiff", "pcm_f32be" to "aiff", "ac3" to "wav", "gif" to "gif", "png" to "matroska")) {
+            assertEquals(true, FFmpeg.canStore(CodecId(codec), format), "$codec in $format")
+        }
+    }
+
+    /** The header of an AVI and of a WAV states bytes for a block that hold for no packet of the copy. */
+    @Test
+    fun aCopyOutOfAnAviOrAWavKeepsItsLength() {
+        for (codec in listOf("mp3", "ac3")) for (rate in if (codec == "mp3") listOf(22_050, 44_100) else listOf(44_100)) for (from in listOf("avi", "wav")) {
+            val input = contractOutput(from)
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=duration=6:sample_rate=$rate", "-c:a", codec), input)
+            for (to in listOf("avi", "caf")) {
+                val output = contractOutput(to)
+                runBlocking { Remuxer.remux(input, output) }
+                val ends = listOf(input, output).map { path ->
+                    MediaSource.open(path).use { source ->
+                        runBlocking { source.decodedFrames(source.primaryAudio!!).toList() }.map { frame -> frame.use { it.ptsMicros!! } }.last() / 1e6
+                    }
+                }
+                assertEquals(ends[0], ends[1], 0.08, "the last sound of $codec at $rate from $from in $to")
+            }
+        }
+    }
+
+    /** AVI wants start codes in H.264, and MP4 and Matroska have none. */
+    @Test
+    fun h264GoesFromAnMp4IntoAnAvi() {
+        for (from in listOf("mp4", "mkv")) {
+            val input = contractOutput(from)
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=2", "-c:v", "libx264", "-g", "10", "-bf", "0", "-pix_fmt", "yuv420p"), input)
+            fun pictures(path: String) = runMediaOracle("ffmpeg", listOf("-v", "error", "-i", path, "-fps_mode", "passthrough", "-f", "framemd5", "-"))
+                .lineSequence().filterNot { it.startsWith("#") }.map { it.substringAfterLast(',').trim() }.filter { it.isNotEmpty() }.toList()
+            val whole = contractOutput("avi")
+            runBlocking { Remuxer.remux(input, whole) }
+            assertEquals(pictures(input), pictures(whole), from)
+            val twice = contractOutput("avi")
+            runBlocking { Remuxer.join(List(2) { RemuxInput(MediaInput.path(input)) }, MediaOutput.path(twice)) }
+            assertEquals(pictures(input) + pictures(input), pictures(twice), "twice from $from")
+        }
+    }
+
     /** FFmpeg writes these without a name, and a reader takes them for pictures that nothing compressed. */
     @Test
     fun anAviIsNotWrittenWithPicturesThatItHasNoNameFor() {

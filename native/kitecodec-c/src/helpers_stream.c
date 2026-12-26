@@ -1,6 +1,7 @@
 /* The stream part of the FFmpeg helper layer: AVStream. */
 
 #include "kitecodec_helpers.h"
+#include "kc_times.h"
 
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
@@ -80,6 +81,22 @@ KC_API int ffkmp_stream_set_avg_frame_rate(AVStream *s, int num, int den) {
     return 0;
 }
 
+/* Whether each picture of src has a step of its own at r_frame_rate, which FFmpeg guesses from the first seconds of the file.
+   The index of an MP4 or a MOV has the time of every picture, and there the smallest distance says it. The clock of the file
+   can round a distance, so a tenth may lack. Other files list no more than their keyframes, and nb_frames is 0 there. */
+static int kc_has_step_for_each(const AVStream *src) {
+    AVStream *s = (AVStream *)src;
+    const AVRational rate = src->r_frame_rate, clock = src->time_base;
+    const int count = avformat_index_get_entries_count(s);
+    int64_t least = INT64_MAX;
+    if (rate.num <= 0 || rate.den <= 0 || src->nb_frames <= 0 || count < 2) return 0;
+    for (int i = 1; i < count; i++) {
+        const AVIndexEntry *before = avformat_index_get_entry(s, i - 1), *entry = avformat_index_get_entry(s, i);
+        if (before && entry) least = FFMIN(least, entry->timestamp - before->timestamp);
+    }
+    return least > 0 && least < INT32_MAX && (double)least * av_q2d(clock) * av_q2d(rate) > 0.9;
+}
+
 /* Copies what names src into dst: every tag, language and title among them, and the disposition
    flags. Also the stream-level pixel shape, which a Matroska demuxer reads from the container and
    never stores in the codec parameters, and the frame rates, which the muxers read from the stream
@@ -98,6 +115,9 @@ KC_API int ffkmp_stream_copy_identity(AVStream *dst, const AVStream *src) {
     dst->codecpar->sample_aspect_ratio = shape;
     dst->avg_frame_rate = kc_average_rate(src);
     dst->r_frame_rate = src->r_frame_rate;
+    /* AVI takes this rate as the step of its pictures, so there it has to be sure. A writer has no use for the field, which says
+       so to kc_mux_settle_avi_rate (#565). */
+    if (kc_has_step_for_each(src)) dst->discard = KC_RATE_IS_SURE;
     return 0;
 }
 

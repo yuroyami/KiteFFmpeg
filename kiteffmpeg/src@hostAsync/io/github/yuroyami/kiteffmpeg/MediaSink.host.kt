@@ -427,7 +427,12 @@ public actual class MediaSink internal constructor(
                     val placed = placedMicros(source) + atMicros
                     noteTimecode(output, lane, source, stream, placed, rate = null)
                     if (source.repeatsTimecode(stream)) copiesTimecodes = true
-                    copyOf(source, stream, from, output, lane, placed, joined, before = null, filters, takesAdtsOff).also { isTaken = true }
+                    // The packets are packed as the filters say. The output gets its own headers last, because the parsers of the copy read the packets.
+                    val headers = if (filters == null) stream.codecExtradata else output.codecHeaders
+                    copyOf(source, stream, from, output, lane, placed, joined, before = null, filters, takesAdtsOff, headers = headers).also {
+                        isTaken = true
+                        it.describePacking()
+                    }
                 }
             } finally {
                 if (!isTaken) filters?.close()
@@ -441,6 +446,17 @@ public actual class MediaSink internal constructor(
 
     private val isFragmented: Boolean
         get() = muxer.name == "ismv" || options.keys.any { it.startsWith("frag_") } || movflags(options).any { it.startsWith("frag_") || it in FRAGMENTED }
+
+    /** How the output holds the pictures that come as [from]: AVI takes H.264 with start codes alone, and an MP4 and a Matroska file hold it without (#565). */
+    private fun packingFor(codec: CodecId, from: NalPacking): NalPacking =
+        if (muxer.name == "avi" && codec == CodecId.H264) from.withStartCodes() else from
+
+    /** What packs the pictures of a stream with these [headers] as the output holds them, or null when they always go in as they are. */
+    private fun repackingOf(codec: CodecId, headers: ByteArray?): Repacking? {
+        val from = NalPacking.of(codec, headers) ?: return null
+        val to = packingFor(codec, from)
+        return if (keepsNewHeaders && !from.isPackedUnlike(to)) null else Repacking(codec, from, to, hasOneHeader = !keepsNewHeaders, statesBoth = muxer.name == "flv")
+    }
 
     private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
 
@@ -493,7 +509,7 @@ public actual class MediaSink internal constructor(
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
             takesAdtsOff = takesAdtsOff,
-            repacking = repacking ?: NalPacking.of(stream)?.takeUnless { keepsNewHeaders }?.let { Repacking(stream.codec, it, it, hasOneHeader = true, statesBoth = muxer.name == "flv") },
+            repacking = repacking ?: repackingOf(stream.codec, headers),
             headers = headers,
             filters = filters,
             facts = facts,
@@ -509,7 +525,7 @@ public actual class MediaSink internal constructor(
     internal fun continueCopy(before: CopyStream, source: MediaSource, stream: StreamInfo, first: StreamInfo?): CopyStream = withMuxLockOpen {
         refuseCopyFromOwnFile(source)
         source.withStream(stream) { from ->
-            val target = first?.let(NalPacking::of)
+            val target = first?.let(NalPacking::of)?.let { packingFor(stream.codec, it) }
             val repacking = if (target == null) null else NalPacking.of(stream)?.let { Repacking(stream.codec, it, target, hasOneHeader = !keepsNewHeaders) }
             copyOf(
                 source, stream, from, before.stream, before.lane, 0L, joined = true, before,

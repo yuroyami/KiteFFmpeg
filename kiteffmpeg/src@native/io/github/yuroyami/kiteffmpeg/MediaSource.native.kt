@@ -1737,7 +1737,7 @@ private fun readVp9CodecInfo(parameters: CPointer<kc_codec_par>): Vp9CodecInfo =
     chromaSubsampling = Vp9ChromaSubsampling.fromCode(ffkmp_codecpar_chroma_subsampling(parameters)),
 )
 
-private fun readCodecExtradata(parameters: CPointer<kc_codec_par>): ByteArray? {
+internal fun readCodecExtradata(parameters: CPointer<kc_codec_par>): ByteArray? {
     val size = ffkmp_codecpar_extradata(parameters, null, 0)
     check0(size, "codec parameter extradata size")
     if (size == 0) return null

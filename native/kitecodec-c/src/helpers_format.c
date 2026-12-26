@@ -1511,6 +1511,8 @@ static int kc_mov_names(enum AVCodecID id, enum AVMediaType type) {
     case AV_CODEC_ID_VP8: case AV_CODEC_ID_VP9: case AV_CODEC_ID_AV1:
     case AV_CODEC_ID_FLAC: case AV_CODEC_ID_TRUEHD: case AV_CODEC_ID_OPUS:
         return 0; /* movenc.c takes them in MP4 only. */
+    case AV_CODEC_ID_GIF:
+        return 0; /* It has a name, and the reader makes no pictures of it. */
     case AV_CODEC_ID_VORBIS: case AV_CODEC_ID_ADPCM_SWF:
         return 1;
     default:
@@ -1539,6 +1541,19 @@ static int kc_mux_loses(const char *muxer, enum AVCodecID id, enum AVMediaType t
     if (type != AVMEDIA_TYPE_VIDEO && type != AVMEDIA_TYPE_AUDIO && type != AVMEDIA_TYPE_SUBTITLE) return 0;
     if (!strcmp(muxer, "mpegts")) return !kc_mpegts_names(id, m2ts);
     if (!strcmp(muxer, "mov") && type != AVMEDIA_TYPE_SUBTITLE) return !kc_mov_names(id, type);
+    /* The writer says "NONE" for a sound without a name, and the reader takes that for plain samples (#565). A cover has no
+     * name in the list either and is no loss. */
+    if (!strcmp(muxer, "aiff") && type == AVMEDIA_TYPE_AUDIO) {
+        const AVOutputFormat *aiff = av_guess_format("aiff", NULL, NULL);
+        unsigned int tag;
+        return aiff && !av_codec_get_tag2(aiff->codec_tag, id, &tag);
+    }
+    /* The packets of AAC lose their bounds there, and those of Vorbis their headers. */
+    if (!strcmp(muxer, "wav") || !strcmp(muxer, "w64")) return id == AV_CODEC_ID_AAC || id == AV_CODEC_ID_VORBIS;
+    /* The reader makes packets of 64 blocks from it, and the decoder takes one block at a time. */
+    if (!strcmp(muxer, "caf")) return id == AV_CODEC_ID_ADPCM_IMA_QT;
+    /* It goes in under a name of AVI, and the bits that say how to read it are not there. */
+    if (!strcmp(muxer, "matroska")) return id == AV_CODEC_ID_GIF;
     return 0;
 }
 
@@ -1642,7 +1657,7 @@ static int kc_write_header_then_open(AVFormatContext *ctx) {
 /* AVI has no times: a picture lies on a step of the rate in the header, and each step without one takes an empty entry. A
    copied stream has the clock of its source, such as 1/12800, for which FFmpeg writes 600 steps a second. A step for each
    picture is enough, and r_frame_rate is the rate that has a step for every one, also when the rate varies. Only a copy
-   states it. A clock that is as coarse as 1/600 already was chosen, by an encoder or by a join of clips (#565). */
+   states it, and ffkmp_stream_copy_identity says whether it is sure. A clock that is as coarse as 1/600 already was chosen, by an encoder or by a join of clips (#565). */
 static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
     if (!ctx->oformat || strcmp(ctx->oformat->name, "avi")) return;
     for (unsigned i = 0; i < ctx->nb_streams; i++) {
@@ -1651,8 +1666,20 @@ static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
         if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) continue;
         if ((int64_t)st->time_base.num * 600 >= st->time_base.den) continue;
         if (rate.num <= 0 || rate.den <= 0 || rate.num > 600LL * rate.den) continue;
+        if (st->discard != KC_RATE_IS_SURE) continue;
         if (average.num > 0 && average.den > 0 && av_cmp_q(rate, average) < 0) continue;
         st->time_base = av_inv_q(rate);
+    }
+}
+
+/* A copy brings the size of a block along that its AVI or WAV file states. For MP3 and AC-3 that is no size of a packet,
+   and a writer that divides by it puts the sound at wrong times. FFmpeg's command line clears it too (#565). */
+static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        AVCodecParameters *par = ctx->streams[i]->codecpar;
+        const int size = par->block_align;
+        if (par->codec_id == AV_CODEC_ID_AC3 || (par->codec_id == AV_CODEC_ID_MP3 && (size == 1 || size == 576 || size == 1152)))
+            par->block_align = 0;
     }
 }
 
@@ -1663,6 +1690,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     if ((lost = kc_mux_refuse_lost(ctx)) < 0) return lost;
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
+    kc_mux_settle_block_sizes(ctx);
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         int rc;
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);

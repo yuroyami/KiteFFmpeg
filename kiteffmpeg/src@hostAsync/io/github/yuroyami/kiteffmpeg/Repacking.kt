@@ -14,9 +14,16 @@ internal class Repacking(
     /** Whether the output takes the headers beside the packet too, as FLV does. */
     val statesBoth: Boolean = false,
 ) {
-    /** Says that the output has these [headers] instead. */
-    fun writes(headers: ByteArray) {
-        NalPacking.of(codec, headers)?.let { to = it }
+    /** The headers of the output, when it holds the pictures behind start codes and the source does not, or null. */
+    val ownHeaders: ByteArray? get() = headersFor(from)
+
+    private fun headersFor(packing: NalPacking): ByteArray? = if (to.hasStartCodes && !packing.hasStartCodes) to.pack(to.parameterSets) else null
+
+    /** Says that the output starts with these [headers] instead, and answers them in its form. */
+    fun writes(headers: ByteArray): ByteArray {
+        val packing = NalPacking.of(codec, headers) ?: return headers
+        to = if (to.hasStartCodes) packing.withStartCodes() else packing
+        return headersFor(packing) ?: headers
     }
 
     /**

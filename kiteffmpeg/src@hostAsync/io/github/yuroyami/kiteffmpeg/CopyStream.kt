@@ -330,14 +330,19 @@ public actual class CopyStream internal constructor(
 
     /** Gives the stream these [headers] in the output, before its header is written. */
     internal fun describe(headers: ByteArray) {
-        check0(stream.setCodecHeaders(headers), "the headers of both parts")
-        describesAs(headers)
+        check0(stream.setCodecHeaders(describesAs(headers)), "the headers of both parts")
     }
 
-    private fun describesAs(headers: ByteArray) {
+    /** Gives the stream its headers in the form that the output takes, when that is another one than the source has. */
+    internal fun describePacking() {
+        repacking?.ownHeaders?.let { check0(stream.setCodecHeaders(it), "the headers in the form of the output") }
+    }
+
+    /** Says that the output starts with these [headers], and answers them in its form. */
+    private fun describesAs(headers: ByteArray): ByteArray {
         newHeaders = headers
-        repacking?.writes(headers)
         sound?.startsWith(headers)
+        return repacking?.writes(headers) ?: headers
     }
 
     private var isStartDescribed = before != null || facts == null
@@ -348,8 +353,7 @@ public actual class CopyStream internal constructor(
         val stated = packet.statedHeaders ?: return
         if (facts == null || sink.hasHeader || stated.contentEquals(facts.codecExtradata)) return
         val headers = newHeaders ?: stated
-        check0(stream.describe(facts.startingWith(packet, stated).copy(codecExtradata = headers)), "the headers of the first packet")
-        describesAs(headers)
+        check0(stream.describe(facts.startingWith(packet, stated).copy(codecExtradata = describesAs(headers))), "the headers of the first packet")
     }
 
     /** Puts headers that a packet states, or says [inAdts], where the output keeps them. */

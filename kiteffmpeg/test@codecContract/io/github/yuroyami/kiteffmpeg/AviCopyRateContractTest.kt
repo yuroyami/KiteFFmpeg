@@ -24,7 +24,7 @@ class AviCopyRateContractTest : ContractFiles() {
 
     @Test
     fun aCopyHasOneEntryForEachPicture() {
-        for ((extension, rate, step) in listOf(Triple("mp4", "25", "1/25"), Triple("mkv", "30000/1001", "1001/30000"), Triple("mp4", "60", "1/60"))) {
+        for ((extension, rate, step) in listOf(Triple("mp4", "25", "1/25"), Triple("mov", "30000/1001", "1001/30000"), Triple("mp4", "60", "1/60"))) {
             for (more in listOf(emptyList(), listOf("-bf", "2"))) {
                 val film = film(extension, rate, *more.toTypedArray())
                 val output = contractOutput("avi")
@@ -48,6 +48,26 @@ class AviCopyRateContractTest : ContractFiles() {
         val before = probe(film, "packet=dts_time").map { it.toDouble() }
         assertEquals(before.size, times.size)
         before.zip(times).forEach { (a, b) -> assertTrue(kotlin.math.abs(a - b) < 0.001, "$a became $b") }
+    }
+
+    /**
+     * The rate at the start is not that of the rest: six seconds at 25 pictures a second, 30 at one and four at 50. A file whose
+     * index says nothing of the pictures between its keyframes keeps its own clock too.
+     */
+    @Test
+    fun aRateThatTurnsOutWrongLaterIsNotTaken() {
+        for (extension in listOf("mp4", "mkv")) {
+            val film = contractOutput(extension)
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=50:duration=40", "-vf", "select='if(lt(t,6),not(mod(n,2)),if(lt(t,36),not(mod(n,50)),1))'", "-vsync", "vfr", "-c:v", "mpeg4"), film,
+            )
+            val output = contractOutput("avi")
+            runBlocking { Remuxer.remux(film, output) }
+            val before = probe(film, "packet=dts_time").map { it.toDouble() }
+            val times = read(output).third
+            assertEquals(before.size, times.size, extension)
+            before.zip(times).forEach { (a, b) -> assertTrue(kotlin.math.abs(a - before[0] - b + times[0]) < 0.005, "$extension: $a became $b") }
+        }
     }
 
     /** The reader has to find the sound beside its picture to the end. */

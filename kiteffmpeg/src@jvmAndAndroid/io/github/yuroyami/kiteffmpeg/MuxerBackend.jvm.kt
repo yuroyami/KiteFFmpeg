@@ -86,6 +86,7 @@ private class JvmMuxerStream(private val token: Long) : MuxerStream {
     }
 
     override fun copyParameters(source: SourceStream): Int = withParameters { Internals.codecParCopy(it, source.parameters) }
+    override val codecHeaders: ByteArray? get() = withParameters(Internals::codecParExtradata)
     override fun setCodecHeaders(headers: ByteArray): Int = withParameters { Internals.codecParSetExtradata(it, headers) }
     override fun setInitialPadding(samples: Int): Int = withParameters { Internals.codecParSetInitialPadding(it, samples) }
     override fun copyIdentity(source: SourceStream): Int = Internals.streamCopyIdentity(token, source.stream)

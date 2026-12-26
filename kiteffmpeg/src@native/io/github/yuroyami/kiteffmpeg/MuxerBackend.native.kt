@@ -213,6 +213,7 @@ private class NativeMuxerStream(private val stream: CPointer<kc_stream>) : Muxer
     }
 
     override fun copyParameters(source: SourceStream): Int = ffkmp_codecpar_copy_for_mux(parameters, source.parameters)
+    override val codecHeaders: ByteArray? get() = readCodecExtradata(parameters)
     override fun setCodecHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_codecpar_set_extradata(parameters, data, size) }
     override fun setInitialPadding(samples: Int): Int = ffkmp_codecpar_set_initial_padding(parameters, samples)
     override fun copyIdentity(source: SourceStream): Int = ffkmp_stream_copy_identity(stream, source.stream)

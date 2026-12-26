@@ -103,6 +103,9 @@ internal interface MuxerStream {
     /** As [SourceStream.openPacketParser], for a stream that is described already. */
     fun openPacketParser(): PacketParser?
 
+    /** The configuration of the codec, or null when nothing states it. */
+    val codecHeaders: ByteArray?
+
     /** Replaces the configuration of the codec with [headers]. */
     fun setCodecHeaders(headers: ByteArray): Int
 

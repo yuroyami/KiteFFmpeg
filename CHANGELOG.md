@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
+- MP3 and AC-3 out of an AVI or a WAV keep their times in an AVI or a CAF, and H.264 from an MP4 or an MKV goes into an AVI. A copy
+  that no program could read again fails with `FFmpegError.MuxerNotFound`, such as AAC into a WAV (#565).
 - A constant frame rate behind `overlay`, another filter that joins pictures or `zoompan` ends where the pictures end. It could
   repeat the last picture for minutes.
 - Two layered parts of an IAMF track each play with their own numbers, and a fade no longer plays again in each later unit of an

@@ -26,4 +26,7 @@ static inline int kc_has_no_times(const AVFormatContext *ctx) {
     return st->start_time == AV_NOPTS_VALUE && (!strcmp(name, "h264") || !strcmp(name, "hevc") || !strcmp(name, "vvc"));
 }
 
+/* What AVStream.discard of an output says when r_frame_rate has a step for each picture. Only a reader has a use for it. */
+#define KC_RATE_IS_SURE AVDISCARD_NONE
+
 #endif
