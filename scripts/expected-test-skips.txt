@@ -5,6 +5,7 @@
 [macos-native]
 this system does not name its threads
 this system has no list of encoders to try in turn
+no AV1 encoder opens on this machine
 
 [macos-jvm]
 a check for Linux only
@@ -12,10 +13,12 @@ a check for Windows only
 a check for a Linux machine that is known to have no GPU
 this system does not name its threads
 this system has no list of encoders to try in turn
+no AV1 encoder opens on this machine
 
 [linux-native]
 no h264_videotoolbox encoder in this build
 this build carries no AV1 accelerator
+no AV1 encoder opens on this machine
 
 [linux-x64-jvm]
 a check for Windows only
@@ -24,6 +27,7 @@ a check for an arm64 Mac only
 no h264_videotoolbox encoder in this build
 the harness names no mismatch library
 this build carries no AV1 accelerator
+no AV1 encoder opens on this machine
 
 [linux-x64-jvm-no-gpu]
 
@@ -34,6 +38,7 @@ no desktop bundle for this host on the classpath
 no h264_videotoolbox encoder in this build
 the harness names no mismatch library
 this build carries no AV1 accelerator
+no AV1 encoder opens on this machine
 
 # The JVM of Alpine Linux, on musl (#557).
 [alpine-x64-jvm]
@@ -43,6 +48,7 @@ a check for an arm64 Mac only
 no h264_videotoolbox encoder in this build
 the harness names no mismatch library
 this build carries no AV1 accelerator
+no AV1 encoder opens on this machine
 
 [alpine-arm64-jvm]
 the harness names no mismatch library
@@ -56,6 +62,7 @@ this system does not name its threads
 # The runner has no GPU, so Direct3D 11 has no video decoder there.
 Direct3D 11 did not open here
 the Direct3D 11 decode fell back to software
+no AV1 encoder opens on this machine
 
 [windows-jvm]
 -Dkiteffmpeg.av1.clip names no AV1 file
@@ -67,6 +74,7 @@ no h264_videotoolbox encoder in this build
 the harness names no mismatch library
 this build carries D3D11VA, so it does not refuse it
 this system does not name its threads
+no AV1 encoder opens on this machine
 
 [android]
 

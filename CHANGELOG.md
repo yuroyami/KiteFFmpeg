@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   as in two joined TS files. Transcodes and remuxes do that already. Several sources of one file agree about the times.
 - `TranscodeOptions.filterClock` lets the times inside a filter count from the start of a part, as `ffmpeg` does for `-ss` in front
   of `-i`.
+- A path that ends in `.avif` gives an AVIF picture: copied from a keyframe of an AV1 clip, or from the AV1 encoder of the
+  machine where it has one. `Frame.encodeImage` still writes JPEG and PNG only (#549).
 - `AudioEncoderSpec.aacProfile` picks the kind of AAC, and `AacProfile.He` writes HE-AAC for 32 to 64 kbit/s on Apple systems. Their
   builds carry the encoders of the system now, `aac_at` and `alac_at`. `FFmpeg.encodersFor(AacProfile.He)` says beforehand whether
   a build can (#566).

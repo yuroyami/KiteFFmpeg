@@ -1372,6 +1372,30 @@ val thumbnail = frame.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 320, ma
 
 A JPEG has no field for HDR, so a PQ or HLG frame is tone mapped to SDR for it. A PNG keeps the HDR samples, the transparency and, as 16 bits, the depth of the frame.
 
+`encodeImage` writes neither WebP nor AVIF. An AVIF file is one AV1 picture, so a `MediaSink` writes one where the machine has an AV1 encoder. `FFmpeg.usableEncoders` says beforehand whether it has:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.FFmpeg
+import io.github.yuroyami.kiteffmpeg.Frame
+import io.github.yuroyami.kiteffmpeg.MediaSink
+import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
+import kotlinx.coroutines.flow.flowOf
+
+/** Writes [frame] and closes it. False when no AV1 encoder opens on this machine for it. */
+suspend fun saveAvif(frame: Frame, path: String): Boolean {
+    val info = frame.info
+    val encoder = FFmpeg.usableEncoders(CodecId.Av1, info.width, info.height, info.pixelFormat).firstOrNull()
+        ?: return false.also { frame.close() }
+    MediaSink.open(path).use { sink ->   // a path that ends in .avif
+        val spec = VideoEncoderSpec(CodecId.Av1, info.width, info.height, info.pixelFormat, bitrateBps = 8_000_000, encoder = encoder)
+        sink.addVideoEncoder(spec).drive(flowOf(frame))
+    }
+    return true
+}
+```
+
+No build has an AV1 encoder in software, so this needs the video hardware of the machine. A keyframe of an AV1 clip needs no encoder: `Remuxer.remux("clip.mkv", "still.avif", endMicros = 1)` copies the first one. WebP needs a library that no build carries.
+
 Both `MediaSource` and the extracted `Frame` are `AutoCloseable`, so the `use { }` blocks above release everything once you have the bytes.
 
 !!! tip
