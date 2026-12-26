@@ -1,0 +1,16 @@
+# The smallest page that takes kite.mjs and kite.wasm from the npm package through a bundler. Nothing here is published.
+# It decodes clip.mp4 from beside the page. scripts/web-tests/bundlers.py builds it with Vite and webpack and runs it.
+product: wasm-js/app
+
+dependencies:
+  - //kiteffmpeg
+  - $libs.kotlinx.coroutines.core
+
+settings:
+  jvm:
+    jdk:
+      version: 25
+    # The bytecode target it had before the JDK was pinned.
+    release: 25
+  kotlin:
+    version: 2.5.0

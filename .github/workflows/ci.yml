@@ -377,6 +377,10 @@ jobs:
           python3 scripts/check-npm-package.py build/npm/*.tgz \
             build/tasks/_kiteffmpeg-web_jarJvm/kiteffmpeg-web-jvm.jar \
             build/tasks/_kiteffmpeg-web-async_jarJvm/kiteffmpeg-web-async-jvm.jar
+      # Vite and webpack come from the npm registry, at the versions and digests of the sample's
+      # package-lock.json. The library depends on neither.
+      - name: A page from Vite and one from webpack decode with the npm package (headless browser)
+        run: python3 scripts/web-tests/bundlers.py
       # The asynchronous runtime in a Web Worker: a second wasm binary reads a real HLS stream on
       # both modules, and the page checks what it posts.
       - name: Asynchronous runtime in a Web Worker (headless browser)

@@ -26,6 +26,7 @@ modules:
   - kiteffmpeg-sample-windows
   - kiteffmpeg-web
   - kiteffmpeg-web-async
+  - kiteffmpeg-web-npm-sample
   - kiteffmpeg-web-worker-probe
   - kiteffmpeg-web-worker-test
 

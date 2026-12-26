@@ -1,0 +1,10 @@
+{
+  "name": "kiteffmpeg-web-npm-sample",
+  "private": true,
+  "description": "The bundlers that scripts/web-tests/bundlers.py runs. An app also names kiteffmpeg-web in its dependencies. The script installs that one from build/npm.",
+  "devDependencies": {
+    "vite": "8.4.6",
+    "webpack": "5.113.0",
+    "webpack-cli": "8.0.0"
+  }
+}
