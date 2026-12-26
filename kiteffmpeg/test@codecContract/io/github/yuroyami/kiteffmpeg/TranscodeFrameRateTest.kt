@@ -60,6 +60,20 @@ internal class TranscodeFrameRateTest {
         return output to shown
     }
 
+    /** DirectShow writes 30 pictures a second as 33333 units of 100 ns. MPEG-4 has 16 bits for each part of a rate. */
+    @Test
+    fun anAviWithARateOfLargePartsIsEncodedToMpeg4() {
+        for (rate in listOf("1000000/33333", "10000000/333667", "2997003/100000")) {
+            val input = path("avi")
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x48:r=$rate", "-frames:v", "90", "-c:v", "mjpeg"), input)
+            val output = path("mp4")
+            runBlocking { Transcoder.transcode(input, output, VideoEncoderSpec(CodecId.Mpeg4)) }
+            assertEquals(90, MediaOracle.videoFrameCount(output), rate)
+            val length = MediaSource.open(output).use { checkNotNull(it.durationMicros) }
+            assertTrue(abs(length - 3_000_000) < 10_000, "$rate: $length")
+        }
+    }
+
     /** The issue's reproduction. Red when every input frame gets its own tick: 60 frames, 2.36 s. */
     @Test
     fun sixtyToTwentyFiveDropsFramesAndKeepsTheDuration() {

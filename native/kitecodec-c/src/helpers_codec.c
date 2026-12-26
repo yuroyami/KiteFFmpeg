@@ -490,6 +490,10 @@ KC_API void  ffkmp_codecctx_set_video(
     c->pix_fmt = (enum AVPixelFormat)pix_fmt;
     c->framerate.num = fr_num; c->framerate.den = fr_den ? fr_den : 1;
     c->time_base.num = tb_num; c->time_base.den = tb_den ? tb_den : 1;
+    /* MPEG-4 has 16 bits for each part, and an AVI from DirectShow counts in 33333/1000000. */
+    if (c->codec_id == AV_CODEC_ID_MPEG4) {
+        av_reduce(&c->time_base.num, &c->time_base.den, c->time_base.num, c->time_base.den, 65535);
+    }
     c->bit_rate = bit_rate; c->gop_size = gop_size;
 }
 KC_API void  ffkmp_codecctx_set_audio(

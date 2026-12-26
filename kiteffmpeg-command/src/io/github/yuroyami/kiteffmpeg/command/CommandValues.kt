@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.command
 
-import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.EncoderId
+import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.Rational
 import kotlin.math.abs
 import kotlin.math.floor
@@ -45,14 +45,8 @@ internal fun rateOrNull(text: String): Rational? {
     if (numbers.size > 2) return null
     val rate = numbers.reduce(Double::div)
     if (!(rate > 0 && rate < 100_000)) return null
-    return (if (numbers.size == 1) ntscRate(rate) else null) ?: nearestFraction(rate, MOST_IN_A_RATE)
+    return (if (numbers.size == 1) ntscRate(rate) else null) ?: nearestFraction(rate)
 }
-
-/** [rate] as the encoder of [codec] takes it. MPEG-4 has 16 bits for each part of its time base. */
-internal fun rateFor(codec: CodecId, rate: Rational): Rational =
-    if (codec != CodecId.Mpeg4 || maxOf(rate.num, rate.den) <= 65_535) rate else nearestFraction(rate.num.toDouble() / rate.den, 65_535) ?: rate
-
-private const val MOST_IN_A_RATE = 1_001_000L
 
 private val DECIMAL = Regex("""\+?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 
@@ -62,30 +56,23 @@ private fun ntscRate(rate: Double): Rational? {
     return if (rate != floor(rate) && abs(whole * 1000.0 / 1001 - rate) < 0.0002 * rate && abs(whole - rate) > 0.0005 * rate) Rational((whole * 1000).toInt(), 1001) else null
 }
 
-/** The fraction nearest to [rate] with no part above [most], found as FFmpeg finds it: `0.3333333333333333` is 1/3. */
-private fun nearestFraction(rate: Double, most: Long): Rational? {
-    var over = (rate * (1L shl 44)).roundToLong()
-    var under = 1L shl 44
-    var before = 0L to 1L
-    var last = 1L to 0L
-    while (under != 0L) {
-        val times = over / under
-        val next = times * last.first + before.first to times * last.second + before.second
-        if (next.first > most || next.second > most) {
-            var fit = Long.MAX_VALUE
-            if (last.first != 0L) fit = (most - before.first) / last.first
-            if (last.second != 0L) fit = minOf(fit, (most - before.second) / last.second)
-            if (under * (2 * fit * last.second + before.second) > over * last.second) {
-                last = fit * last.first + before.first to fit * last.second + before.second
-            }
-            break
-        }
-        before = last
-        last = next
-        over = under.also { under = over % under }
+/** The simplest fraction that is nearest to [rate], so `0.3333333333333333` is 1/3. FFmpeg allows the same size of the parts. */
+private fun nearestFraction(rate: Double): Rational? {
+    var nearest: Rational? = null
+    var least = Double.MAX_VALUE
+    for (under in 1..MOST_IN_A_RATE) {
+        val over = (rate * under).roundToLong()
+        if (over > MOST_IN_A_RATE) break
+        val error = abs(over.toDouble() / under - rate)
+        if (over == 0L || error >= least) continue
+        nearest = Rational(over.toInt(), under)
+        least = error
+        if (error == 0.0) break
     }
-    return if (last.first == 0L || last.second == 0L) null else Rational(last.first.toInt(), last.second.toInt())
+    return nearest
 }
+
+private const val MOST_IN_A_RATE = 1_001_000
 
 private val SIZES = mapOf(
     "qvga" to (320 to 240), "vga" to (640 to 480), "svga" to (800 to 600), "hd480" to (852 to 480), "hd720" to (1280 to 720),

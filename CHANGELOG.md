@@ -83,6 +83,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `extractFrame` and `FrameExtractor.extract` answer the cover of a song at every time. Without a `pick` they failed for the cover
+  of most MP3 files, also at 0 (#486).
+- A film whose rate has large parts, such as the 1000000/33333 of many AVI files, can be encoded to MPEG-4. It failed with
+  "timebase not supported" (#588).
 - A filter graph that names a filter which this build lacks fails with `FilterNotFound` also when its option has no name, as in `framestep=3`.
 - `Remuxer.join` joins the same MP2 sound from two containers. It refused them for the sample format of the decoder.
 - `Resampler` takes frames whose channels have no names when its input layout says so, as in `3C`. It failed with "Input changed".

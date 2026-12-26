@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteffmpeg.command
 
-import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.Rational
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,14 +18,6 @@ class FrameRateTest {
             "24000.000000/1001.000000" to Rational(24_000, 1001), "29.9999" to Rational(299_999, 10_000),
             "90000" to Rational(90_000, 1), "120000/1001" to Rational(120_000, 1001),
         )) assertEquals(rate, rateOrNull(text), text)
-    }
-
-    @Test
-    fun mpeg4GetsARateThatItsTimeBaseHolds() {
-        for ((text, rate) in listOf("29.9999" to Rational(30, 1), "24.9999" to Rational(25, 1), "10000000/333333" to Rational(30, 1), "30000/1001" to Rational(30_000, 1001))) {
-            assertEquals(rate, rateFor(CodecId.Mpeg4, checkNotNull(rateOrNull(text))), text)
-        }
-        assertEquals(Rational(120_000, 1001), rateFor(CodecId.H264, Rational(120_000, 1001)))
     }
 
     @Test

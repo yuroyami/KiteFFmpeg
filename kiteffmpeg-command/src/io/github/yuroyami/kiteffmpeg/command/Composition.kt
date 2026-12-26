@@ -505,7 +505,7 @@ internal class Composition(
         track.spec.copy(
             width = track.spec.width ?: picture.width,
             height = track.spec.height ?: picture.height,
-            frameRate = rateFor(track.spec.codec, run.rate),
+            frameRate = run.rate,
             color = track.spec.color ?: colorOf(track, picture),
             hdr = track.spec.hdr ?: picture.hdr,
             sampleAspectRatio = track.spec.sampleAspectRatio ?: picture.sampleAspectRatio,
