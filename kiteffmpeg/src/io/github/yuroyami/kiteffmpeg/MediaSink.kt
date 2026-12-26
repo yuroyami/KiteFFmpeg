@@ -178,6 +178,9 @@ public expect class MediaSink : AutoCloseable {
      * write fails with [IllegalStateException]. A close from inside this sink's own
      * [MediaByteSink] call fails with [IllegalStateException] too, which fails that write.
      *
+     * An RTSP server that stops answering holds a close for 10 seconds. The close then gives it up, ends a write that waits for it
+     * on another thread, and fails with [FFmpegError.Interrupted].
+     *
      * @throws FFmpegException when the trailer fails. The file on disk is then broken, for
      *         example an mp4 whose moov atom was never written.
      */
@@ -220,6 +223,8 @@ public expect class MediaSink : AutoCloseable {
          * header connects, so the server's refusal is a failure of the first write. The media goes over the same TCP
          * connection, or over UDP with the option `rtsp_transport` set to `udp`. A write after the server ended the
          * connection fails with [FFmpegError.ConnectionReset], and [close] and [discard] end the session on the server.
+         * A write waits as long as the server does. [close] gives the server up when it takes nothing for 10 seconds, and
+         * [discard] after one, and a write that waits on another thread then fails with [FFmpegError.Interrupted].
          *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). Null infers the
          *               format from the [path] extension, and is `rtsp` for an `rtsp://` address.

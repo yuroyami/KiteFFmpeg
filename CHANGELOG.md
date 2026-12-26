@@ -28,7 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   qualities of one stream. A plain path that ends in `.m3u8` or `.mpd` gives a finished stream that lists every segment. A copy
   leaves out what the segments cannot hold, such as a cover picture and subtitles, and names it in `onStreamLeftOut` (#540).
 - A stream is published to an RTSP server when the output is an `rtsp://` address, over TCP or, with `rtsp_transport` set to
-  `udp`, over UDP. The user and the password of the address sign in, and no error and no log line of FFmpeg shows them (#543).
+  `udp`, over UDP. The user and the password of the address sign in, and no error and no log line of FFmpeg shows them. A server
+  that stops answering does not hold `close` for more than 10 seconds, or `discard` for more than one (#543).
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).

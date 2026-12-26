@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlin.time.Duration
 
 /**
  * Runs [block] over this sink and closes it. When [block] fails, [MediaSink.endAfter] decides how the
@@ -28,6 +29,8 @@ public actual class MediaSink internal constructor(
     /** What the output is when it is many files (#540), and the folder for them when there is one. */
     private val segmented: SegmentedStream? = null,
     private val folder: String? = null,
+    /** The wait for the receiver of an output that is no local file. */
+    private val receiver: ReceiverWait? = null,
 ) : AutoCloseable {
 
     /** How many threads the encoders added from now on may use. 0 lets FFmpeg choose (#368). */
@@ -1096,7 +1099,7 @@ public actual class MediaSink internal constructor(
         // them, so the failure is typed outside it (#200).
         try {
             withLoggedReason {
-                val rc = outcome(muxer.writeHeader())
+                val rc = outcome(waiting { muxer.writeHeader() })
                 if (rc < 0) throw explained(avError(rc))
             }
         } catch (failure: FFmpegException) {
@@ -1111,7 +1114,7 @@ public actual class MediaSink internal constructor(
         check(!closed) { "MediaSink is closed" }
         ensureHeaderWritten()
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
-        val rc = outcome(muxer.writePacket(packet))
+        val rc = outcome(waiting { muxer.writePacket(packet) })
         // An animated PNG turns out to need its start again at the second picture.
         if (rc == -22 && muxer.name == "apng" && (byteSink as? ByteSinkBridge)?.seekable == false) throw explained(sinkHasToSeek(rc))
         if (rc < 0) throw explained(missingTime(avError(rc)))
@@ -1134,10 +1137,36 @@ public actual class MediaSink internal constructor(
     private fun explained(error: FFmpegError): FFmpegException = FFmpegException(error, byteSink?.takeFailure())
 
     actual override fun close() {
+        // Only a server gets a limit. Another receiver, such as a slow upload, can need longer for what is left.
+        ending(ReceiverWait.CLOSE_LIMIT.takeIf { goesToServer }) { closeOnce() }
+    }
+
+    /** Read once, because a second close finds the muxer freed. */
+    private val goesToServer = receiver != null && muxer.name == RTSP
+
+    private fun ending(limit: Duration?, end: () -> Unit) {
+        // Outside the locks, because the write that waits can hold them.
+        if (receiver == null) endAlone(end) else receiver.ending(limit) { endAlone(end) }
+    }
+
+    private fun endAlone(end: () -> Unit) {
         // The check runs before closeLock and holds nothing else, so the refusal never waits on a
         // close in progress.
         checkNotInCallback("A MediaSink")
-        synchronized(closeLock) { closeOnce() }
+        synchronized(closeLock) { end() }
+    }
+
+    /** Runs [call], which can wait for the receiver of the output. */
+    private inline fun waiting(call: () -> Int): Int = if (receiver == null) call() else receiver.during(call)
+
+    private fun freeMuxer(): Int {
+        receiver?.begin()
+        return try {
+            muxer.free()
+        } finally {
+            receiver?.end()
+            receiver?.close()
+        }
     }
 
     private fun closeOnce() {
@@ -1176,7 +1205,7 @@ public actual class MediaSink internal constructor(
                     if (headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) failures.run { settleOrigin() }
                 }
                 if (headerState == HeaderState.Written) {
-                    rc = outcome(muxer.writeTrailer())
+                    rc = outcome(waiting { muxer.writeTrailer() })
                     finishedSize = muxer.size.takeIf { rc >= 0 && it >= 0 }
                 }
             } finally {
@@ -1188,7 +1217,7 @@ public actual class MediaSink internal constructor(
                 // when the final flush hits a full disk, and discarding this reported that
                 // file as written. The trailer's own error wins when both fail:
                 // it happened first and describes the container, not the medium.
-                val closeRc = muxer.free()
+                val closeRc = freeMuxer()
                 if (rc >= 0 && closeRc < 0) rc = closeRc
                 closed = true
             }
@@ -1210,8 +1239,7 @@ public actual class MediaSink internal constructor(
 
     @Throws(FFmpegException::class, IllegalStateException::class)
     public actual fun discard() {
-        checkNotInCallback("A MediaSink")
-        synchronized(closeLock) { discardOnce() }
+        ending(ReceiverWait.DISCARD_LIMIT) { discardOnce() }
     }
 
     private fun discardOnce() {
@@ -1225,8 +1253,8 @@ public actual class MediaSink internal constructor(
             dropCover()
             closed = true
             // FFmpeg closes the connection to an RTSP server there and nowhere else, and tells the server that it is over.
-            if (muxer.name == RTSP && headerState == HeaderState.Written) muxer.writeTrailer()
-            muxer.free()
+            if (muxer.name == RTSP && headerState == HeaderState.Written) waiting { muxer.writeTrailer() }
+            freeMuxer()
         }
         val sinkFailure = byteSink?.let { sink -> runCatching { sink.abandon() }.exceptionOrNull() }
         if (rc < 0) throw explained(avError(rc)).also { e -> sinkFailure?.let(e::addSuppressed) }
@@ -1282,7 +1310,16 @@ public actual class MediaSink internal constructor(
          * run still finishes it (#440).
          */
         internal fun open(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink =
-            withLoggedReason { openPath(path, format, options, interrupt.takeIf { localFileOf(path) == null }) }
+            withLoggedReason {
+                if (localFileOf(path) != null) return@withLoggedReason openPath(path, format, options, null)
+                val receiver = ReceiverWait(interrupt)
+                try {
+                    openPath(path, format, options, receiver)
+                } catch (failure: Throwable) {
+                    receiver.close()
+                    throw failure
+                }
+            }
 
         @Throws(FFmpegException::class)
         public actual fun openStream(folder: String, stream: SegmentedStream): MediaSink =
@@ -1304,7 +1341,7 @@ public actual class MediaSink internal constructor(
             return MediaSink(muxer, folder?.let { streamPath(it, stream) }, files, stream.options, stream, folder)
         }
 
-        private fun openPath(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink {
+        private fun openPath(path: String, format: String?, options: Map<String, String>, receiver: ReceiverWait?): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
             // No extension says so for the address of a server.
@@ -1315,8 +1352,8 @@ public actual class MediaSink internal constructor(
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, container, path)
             }
-            muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) { interrupt?.let(muxer::stopOn) }
-            return MediaSink(muxer, path, options = options)
+            muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) { receiver?.let { muxer.stopOn(it.interrupt) } }
+            return MediaSink(muxer, path, options = options, receiver = receiver)
         }
 
         /**

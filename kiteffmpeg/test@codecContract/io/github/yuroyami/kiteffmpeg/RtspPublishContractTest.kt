@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -20,6 +21,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -146,6 +149,79 @@ class RtspPublishContractTest {
         assertEquals("TEARDOWN", server.methods.last())
     }
 
+    /** Writes to [sink] on another thread until that fails, waits until [isStuck], and gives the time that [end] takes and the failure of the write. */
+    private fun endOfAStuckWrite(sink: MediaSink, isStuck: () -> Boolean, end: () -> Unit): Pair<Duration, FFmpegException> = runBlocking {
+        val writer = async(blockingDispatcher) { assertFailsWith<FFmpegException> { sendNoise(sink) } }
+        withTimeout(20.seconds) { while (!isStuck()) if (writer.isCompleted) fail("the write ended before anybody gave it up", writer.await()) else delay(10) }
+        val start = TimeSource.Monotonic.markNow()
+        val ended = async(blockingDispatcher) { end() }
+        withTimeout(20.seconds) { ended.await() }
+        start.elapsedNow() to withTimeout(5.seconds) { writer.await() }
+    }
+
+    private val sent = atomic(0)
+
+    /** Pictures that take far more than the buffers of a connection hold. */
+    private fun sendNoise(sink: MediaSink) {
+        val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, 640, 480, frameRate = Rational(25, 1), keyframeIntervalFrames = 1, options = mapOf("bf" to "0", "qmin" to "1", "qmax" to "1")))
+        val noise = Random(1).nextBytes(640 * 480 * 3 / 2)
+        repeat(500) {
+            encoder.encode(Frame.ofVideo(noise, 640, 480, PixelFormat.Yuv420p, it * 40_000L))
+            val _ = sent.incrementAndGet()
+        }
+    }
+
+    @Test
+    fun aServerThatNeverAnswersCanBeGivenUp() {
+        server { server ->
+            server.ignoresFrom = "ANNOUNCE"
+            val sink = MediaSink.open(server.url)
+            val (time, failure) = endOfAStuckWrite(sink, { "ANNOUNCE" in server.methods }, sink::discard)
+            assertTrue(time < 5.seconds, "the discard took $time")
+            assertIs<FFmpegError.Interrupted>(failure.error, "$failure")
+        }
+        server { server ->
+            server.ignoresFrom = "OPTIONS"
+            val sink = MediaSink.open(server.url)
+            val (time, failure) = endOfAStuckWrite(sink, { "OPTIONS" in server.methods }, { val _ = runCatching { sink.close() } })
+            assertTrue(time in 9.seconds..15.seconds, "the close took $time")
+            assertIs<FFmpegError.Interrupted>(failure.error, "$failure")
+        }
+    }
+
+    @Test
+    fun aServerThatStopsReadingCanBeGivenUp() {
+        for (discards in listOf(true, false)) server { server ->
+            server.ignoresFrom = "RECORD"
+            val sink = MediaSink.open(server.url)
+            // The buffers between the two take some pictures, and then no more goes through.
+            var seen = 0
+            var since = TimeSource.Monotonic.markNow()
+            val isStuck = {
+                if (sent.value != seen) {
+                    seen = sent.value
+                    since = TimeSource.Monotonic.markNow()
+                }
+                "RECORD" in server.methods && since.elapsedNow() > 2.seconds
+            }
+            val (time, failure) = endOfAStuckWrite(sink, isStuck) { if (discards) sink.discard() else { val _ = runCatching { sink.close() } } }
+            assertTrue(if (discards) time < 5.seconds else time in 9.seconds..15.seconds, "discard $discards took $time")
+            assertIs<FFmpegError.Interrupted>(failure.error, "$failure")
+        }
+    }
+
+    /** Nobody else writes here: the close sends the header itself. */
+    @Test
+    fun aCloseAloneGivesASilentServerUp() = server { server ->
+        server.ignoresFrom = "OPTIONS"
+        val sink = MediaSink.open(server.url)
+        val _ = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, 64, 64, frameRate = Rational(25, 1)))
+        val start = TimeSource.Monotonic.markNow()
+        val failure = assertFailsWith<FFmpegException> { sink.close() }
+        assertIs<FFmpegError.Interrupted>(failure.error, "$failure")
+        assertTrue(start.elapsedNow() in 9.seconds..15.seconds, "the close took ${start.elapsedNow()}")
+    }
+
     /** FFmpeg's own listening reader takes UDP only here, so a stream that arrives went over it. */
     @Test
     fun aStreamGoesOverUdpWhenAsked() {
@@ -232,6 +308,19 @@ private class PublishServer(private val listener: LoopbackListener, private val 
         while (served.value == before) runBlocking { delay(5) }
     }
 
+    /** From this method on the server keeps the connection, and reads and says nothing. It still answers a RECORD. */
+    var ignoresFrom: String?
+        get() = ignored.value
+        set(value) {
+            ignored.value = value
+        }
+    private val ignored = atomic<String?>(null)
+
+    private fun ignore(): Boolean {
+        while (!stopping.value) runBlocking { delay(5) }
+        return false
+    }
+
     /** Waits for the end of the first connection, because the goodbye of a client does not wait for an answer. */
     fun awaitEnd() {
         val start = TimeSource.Monotonic.markNow()
@@ -298,6 +387,7 @@ private class PublishServer(private val listener: LoopbackListener, private val 
             return true
         }
         synchronized(lock) { seen += method }
+        if (method == ignoresFrom && method != "RECORD") return ignore()
         if (method == refuses) {
             reply("403 Forbidden")
             return true
@@ -320,6 +410,10 @@ private class PublishServer(private val listener: LoopbackListener, private val 
             "TEARDOWN" -> {
                 reply("200 OK", "Session: 24680")
                 return false
+            }
+            "RECORD" -> {
+                reply("200 OK", "Session: 24680")
+                if (ignoresFrom == "RECORD") return ignore()
             }
             else -> reply("200 OK", "Session: 24680", "Public: OPTIONS, ANNOUNCE, DESCRIBE, SETUP, RECORD, PLAY, TEARDOWN")
         }
