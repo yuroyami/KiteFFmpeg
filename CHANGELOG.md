@@ -140,6 +140,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   A later clip of a join that starts behind the change keeps its sound too.
 - An HLS stream whose initialization section changes, as stitched ads make it, keeps its picture and its sound. Behind the change the
   pictures came damaged or not at all, with no error. `StreamInfo` keeps the size of the first section, and each frame states its own.
+- A missing last segment of an HLS stream over plain http ends the stream. It ended the whole app since FFmpeg 9.1.
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.

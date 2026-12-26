@@ -1,0 +1,44 @@
+Keep an HLS reader alive when a request on a kept connection fails.
+
+Over HTTP the HLS reader keeps the connection of a segment that it read to its end, for the next request. A
+request that fails closes that connection. When no other segment followed, because the last segment of the
+playlist or its initialization section was missing, the reader gave the end of its input but still noted that a
+connection waits. The next read asserted that there is one, which ended the whole program. A data: address
+behind a kept connection, which EXT-X-MAP can name, met another assertion.
+
+The next read now goes on between the two segments, with or without the connection, and a kept connection that
+cannot serve the next address is closed.
+
+Applied by BuildFFmpegTask before configure, after 0039.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -958,7 +958,8 @@
+             ret = s->io_open(s, pb, url, AVIO_FLAG_READ, &tmp);
+         }
+     } else {
+-        av_assert0(!*pb);
++        /* KiteFFmpeg: a connection that was kept for the next request cannot serve this one. */
++        ff_format_io_close(s, pb);
+         ret = s->io_open(s, pb, url, AVIO_FLAG_READ, &tmp);
+     }
+     if (ret >= 0) {
+@@ -2263,15 +2264,8 @@
+     int segment_retries = 0;
+     struct segment *seg;
+ 
+-    if (c->http_persistent && v->input_read_done) {
+-        av_assert0(v->input);
+-        ret = reload_playlist(v, c);
+-        if (ret < 0)
+-            return ret;
+-    }
+-
+-    v->input_read_done = 0;
+-
++    /* KiteFFmpeg: an error that came between two segments leaves input_read_done set, with or
++     * without the connection, so the reading goes on there. */
+ restart:
+     ret = reload_playlist(v, c);
+     if (ret < 0)

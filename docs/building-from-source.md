@@ -144,6 +144,7 @@ gets these:
 | `0037` | States the changed headers of an MP4 track again after a seek, and after its stream was switched off |
 | `0038` | Frees the encryption tables of an HLS stream of encrypted fragmented MP4 at each seek |
 | `0039` | Opens a new MP4 reader where an HLS playlist names another initialization section |
+| `0040` | Reads on where the last segment of an HLS playlist is missing on a kept http connection |
 
 ## Apple targets
 
