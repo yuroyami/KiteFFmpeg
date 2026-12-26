@@ -195,7 +195,7 @@ class RtspPublishContractTest {
     @Test
     fun aDiscardEndsACloseThatWaitsForAnyReceiver() {
         for (scheme in listOf("tcp", "http")) {
-            val listener = listenOnLoopback() ?: return
+            val listener = listenOnLoopback() ?: return skipped("cannot listen on the loopback")
             listener.use {
                 val sink = MediaSink.open("$scheme://127.0.0.1:${listener.port}/film", format = "mpegts")
                 var connection: LoopbackConnection? = null
