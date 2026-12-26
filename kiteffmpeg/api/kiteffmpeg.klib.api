@@ -62,6 +62,20 @@ final enum class io.github.yuroyami.kiteffmpeg.dsl/DemuxFlag : kotlin/Enum<io.gi
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg.dsl/DemuxFlag> // io.github.yuroyami.kiteffmpeg.dsl/DemuxFlag.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile : kotlin/Enum<io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile> { // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile|null[0]
+    enum entry Dnxhr444 // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.Dnxhr444|null[0]
+    enum entry Hq // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.Hq|null[0]
+    enum entry Hqx // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.Hqx|null[0]
+    enum entry Lb // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.Lb|null[0]
+    enum entry Sq // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.Sq|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile> // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile> // io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteffmpeg.dsl/EncoderPreset : kotlin/Enum<io.github.yuroyami.kiteffmpeg.dsl/EncoderPreset> { // io.github.yuroyami.kiteffmpeg.dsl/EncoderPreset|null[0]
     enum entry Fast // io.github.yuroyami.kiteffmpeg.dsl/EncoderPreset.Fast|null[0]
     enum entry Faster // io.github.yuroyami.kiteffmpeg.dsl/EncoderPreset.Faster|null[0]
@@ -118,6 +132,21 @@ final enum class io.github.yuroyami.kiteffmpeg.dsl/Mp4Layout : kotlin/Enum<io.gi
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg.dsl/Mp4Layout // io.github.yuroyami.kiteffmpeg.dsl/Mp4Layout.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg.dsl/Mp4Layout> // io.github.yuroyami.kiteffmpeg.dsl/Mp4Layout.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteffmpeg.dsl/ProResProfile : kotlin/Enum<io.github.yuroyami.kiteffmpeg.dsl/ProResProfile> { // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile|null[0]
+    enum entry Hq // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.Hq|null[0]
+    enum entry Lt // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.Lt|null[0]
+    enum entry ProRes4444 // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.ProRes4444|null[0]
+    enum entry ProRes4444Xq // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.ProRes4444Xq|null[0]
+    enum entry Proxy // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.Proxy|null[0]
+    enum entry Standard // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.Standard|null[0]
+
+    final val entries // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteffmpeg.dsl/ProResProfile> // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteffmpeg.dsl/ProResProfile // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteffmpeg.dsl/ProResProfile> // io.github.yuroyami.kiteffmpeg.dsl/ProResProfile.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn : kotlin/Enum<io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn> { // io.github.yuroyami.kiteffmpeg.dsl/QuarterTurn|null[0]
@@ -1009,6 +1038,19 @@ final class io.github.yuroyami.kiteffmpeg.dsl/DemuxOptions { // io.github.yuroya
     }
 }
 
+final class io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning { // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile = ...) // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.<init>|<init>(io.github.yuroyami.kiteffmpeg.dsl.DnxhrProfile){}[0]
+
+    final val profile // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.profile|{}profile[0]
+        final fun <get-profile>(): io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.profile.<get-profile>|<get-profile>(){}[0]
+
+    final fun applyTo(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.applyTo|applyTo(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+    final fun copy(io.github.yuroyami.kiteffmpeg.dsl/DnxhrProfile = ...): io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.copy|copy(io.github.yuroyami.kiteffmpeg.dsl.DnxhrProfile){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/DnxhrTuning.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg.dsl/DrawBox : io.github.yuroyami.kiteffmpeg.dsl/VideoStep { // io.github.yuroyami.kiteffmpeg.dsl/DrawBox|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/String = ..., kotlin/Int = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Boolean){}[0]
 
@@ -1063,6 +1105,21 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Fade : io.github.yuroyami.kiteffmp
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Fade.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Fade.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Fade.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning { // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning|null[0]
+    constructor <init>(kotlin/Int? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.<init>|<init>(kotlin.Int?;kotlin.Boolean){}[0]
+
+    final val hasChecksums // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.hasChecksums|{}hasChecksums[0]
+        final fun <get-hasChecksums>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.hasChecksums.<get-hasChecksums>|<get-hasChecksums>(){}[0]
+    final val slices // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.slices|{}slices[0]
+        final fun <get-slices>(): kotlin/Int? // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.slices.<get-slices>|<get-slices>(){}[0]
+
+    final fun applyTo(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.applyTo|applyTo(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+    final fun copy(kotlin/Int? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.copy|copy(kotlin.Int?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Ffv1Tuning.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg.dsl/Format : io.github.yuroyami.kiteffmpeg.dsl/VideoStep { // io.github.yuroyami.kiteffmpeg.dsl/Format|null[0]
@@ -1234,6 +1291,21 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Pan : io.github.yuroyami.kiteffmpe
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Pan.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Pan.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Pan.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.dsl/ProResTuning { // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg.dsl/ProResProfile = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.<init>|<init>(io.github.yuroyami.kiteffmpeg.dsl.ProResProfile;kotlin.Boolean){}[0]
+
+    final val keepsAlpha // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.keepsAlpha|{}keepsAlpha[0]
+        final fun <get-keepsAlpha>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.keepsAlpha.<get-keepsAlpha>|<get-keepsAlpha>(){}[0]
+    final val profile // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.profile|{}profile[0]
+        final fun <get-profile>(): io.github.yuroyami.kiteffmpeg.dsl/ProResProfile // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.profile.<get-profile>|<get-profile>(){}[0]
+
+    final fun applyTo(io.github.yuroyami.kiteffmpeg/VideoEncoderSpec): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.applyTo|applyTo(io.github.yuroyami.kiteffmpeg.VideoEncoderSpec){}[0]
+    final fun copy(io.github.yuroyami.kiteffmpeg.dsl/ProResProfile = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/ProResTuning // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.copy|copy(io.github.yuroyami.kiteffmpeg.dsl.ProResProfile;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/ProResTuning.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg.dsl/Raw : io.github.yuroyami.kiteffmpeg.dsl/AudioStep, io.github.yuroyami.kiteffmpeg.dsl/VideoStep { // io.github.yuroyami.kiteffmpeg.dsl/Raw|null[0]
@@ -4499,8 +4571,12 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
             final fun <get-Ass>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ass.<get-Ass>|<get-Ass>(){}[0]
         final val Av1 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Av1|{}Av1[0]
             final fun <get-Av1>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Av1.<get-Av1>|<get-Av1>(){}[0]
+        final val Dnxhd // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Dnxhd|{}Dnxhd[0]
+            final fun <get-Dnxhd>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Dnxhd.<get-Dnxhd>|<get-Dnxhd>(){}[0]
         final val Eac3 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Eac3|{}Eac3[0]
             final fun <get-Eac3>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Eac3.<get-Eac3>|<get-Eac3>(){}[0]
+        final val Ffv1 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ffv1|{}Ffv1[0]
+            final fun <get-Ffv1>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ffv1.<get-Ffv1>|<get-Ffv1>(){}[0]
         final val Flac // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Flac|{}Flac[0]
             final fun <get-Flac>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Flac.<get-Flac>|<get-Flac>(){}[0]
         final val H264 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.H264|{}H264[0]
@@ -4525,6 +4601,8 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
             final fun <get-PcmS24>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.PcmS24.<get-PcmS24>|<get-PcmS24>(){}[0]
         final val Png // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Png|{}Png[0]
             final fun <get-Png>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Png.<get-Png>|<get-Png>(){}[0]
+        final val ProRes // io.github.yuroyami.kiteffmpeg/CodecId.Companion.ProRes|{}ProRes[0]
+            final fun <get-ProRes>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.ProRes.<get-ProRes>|<get-ProRes>(){}[0]
         final val SubRip // io.github.yuroyami.kiteffmpeg/CodecId.Companion.SubRip|{}SubRip[0]
             final fun <get-SubRip>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.SubRip.<get-SubRip>|<get-SubRip>(){}[0]
         final val Vorbis // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Vorbis|{}Vorbis[0]
@@ -4731,6 +4809,10 @@ final value class io.github.yuroyami.kiteffmpeg/EncoderId { // io.github.yuroyam
             final fun <get-Av1Nvenc>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1Nvenc.<get-Av1Nvenc>|<get-Av1Nvenc>(){}[0]
         final val Av1Vaapi // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1Vaapi|{}Av1Vaapi[0]
             final fun <get-Av1Vaapi>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1Vaapi.<get-Av1Vaapi>|<get-Av1Vaapi>(){}[0]
+        final val Dnxhd // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Dnxhd|{}Dnxhd[0]
+            final fun <get-Dnxhd>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Dnxhd.<get-Dnxhd>|<get-Dnxhd>(){}[0]
+        final val Ffv1 // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Ffv1|{}Ffv1[0]
+            final fun <get-Ffv1>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Ffv1.<get-Ffv1>|<get-Ffv1>(){}[0]
         final val Flac // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Flac|{}Flac[0]
             final fun <get-Flac>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Flac.<get-Flac>|<get-Flac>(){}[0]
         final val H264Amf // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.H264Amf|{}H264Amf[0]
@@ -4781,6 +4863,8 @@ final value class io.github.yuroyami.kiteffmpeg/EncoderId { // io.github.yuroyam
             final fun <get-PcmS16>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.PcmS16.<get-PcmS16>|<get-PcmS16>(){}[0]
         final val Png // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Png|{}Png[0]
             final fun <get-Png>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Png.<get-Png>|<get-Png>(){}[0]
+        final val ProResKs // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.ProResKs|{}ProResKs[0]
+            final fun <get-ProResKs>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.ProResKs.<get-ProResKs>|<get-ProResKs>(){}[0]
         final val Vp8MediaCodec // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Vp8MediaCodec|{}Vp8MediaCodec[0]
             final fun <get-Vp8MediaCodec>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Vp8MediaCodec.<get-Vp8MediaCodec>|<get-Vp8MediaCodec>(){}[0]
         final val Vp9MediaCodec // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Vp9MediaCodec|{}Vp9MediaCodec[0]

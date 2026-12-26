@@ -17,12 +17,19 @@ import kotlin.jvm.JvmInline
 public value class EncoderId(public val name: String) {
     /**
      * FFmpeg's own encoders, which every build with an encoder has, and the libraries and the hardware encoders of some
-     * builds. Any other name works too: `EncoderId("prores_ks")`.
+     * builds. Any other name works too: `EncoderId("h264_qsv")`.
      */
     public companion object {
         public val Mpeg4: EncoderId = EncoderId("mpeg4")
         public val Mjpeg: EncoderId = EncoderId("mjpeg")
         public val Png: EncoderId = EncoderId("png")
+
+        /** FFmpeg's ProRes encoder. The builds have no other one. */
+        public val ProResKs: EncoderId = EncoderId("prores_ks")
+
+        /** FFmpeg's encoder of DNxHD and DNxHR. */
+        public val Dnxhd: EncoderId = EncoderId("dnxhd")
+        public val Ffv1: EncoderId = EncoderId("ffv1")
         public val Aac: EncoderId = EncoderId("aac")
         public val Opus: EncoderId = EncoderId("opus")
         public val Flac: EncoderId = EncoderId("flac")

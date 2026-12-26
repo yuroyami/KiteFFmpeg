@@ -80,12 +80,18 @@ public value class SampleFormat(public val name: String) {
  */
 @JvmInline
 public value class CodecId(public val name: String) {
-    /** The formats that apps meet most. Any other FFmpeg name works too: `CodecId("prores")`. */
+    /** The formats that apps meet most. Any other FFmpeg name works too: `CodecId("vvc")`. */
     public companion object {
         public val H264   : CodecId = CodecId("h264");        public val Hevc   : CodecId = CodecId("hevc")
         public val Av1    : CodecId = CodecId("av1");         public val Vp9    : CodecId = CodecId("vp9")
         public val Vp8    : CodecId = CodecId("vp8");         public val Mpeg4  : CodecId = CodecId("mpeg4")
         public val Mjpeg  : CodecId = CodecId("mjpeg");       public val Png    : CodecId = CodecId("png")
+        /** Apple's format for editing, in a MOV or an MXF. [io.github.yuroyami.kiteffmpeg.dsl.ProResTuning] sets it up. */
+        public val ProRes : CodecId = CodecId("prores")
+        /** Avid's DNxHD and DNxHR, in a MOV or an MXF. [io.github.yuroyami.kiteffmpeg.dsl.DnxhrTuning] sets DNxHR up. */
+        public val Dnxhd  : CodecId = CodecId("dnxhd")
+        /** The format without loss of many archives, in Matroska. [io.github.yuroyami.kiteffmpeg.dsl.Ffv1Tuning] sets it up. */
+        public val Ffv1   : CodecId = CodecId("ffv1")
         public val Aac    : CodecId = CodecId("aac");         public val Mp3    : CodecId = CodecId("mp3")
         public val Opus   : CodecId = CodecId("opus");        public val Vorbis : CodecId = CodecId("vorbis")
         public val Flac   : CodecId = CodecId("flac");        public val PcmS16 : CodecId = CodecId("pcm_s16le")
