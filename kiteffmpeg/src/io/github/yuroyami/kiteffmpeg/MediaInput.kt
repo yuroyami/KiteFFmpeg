@@ -118,5 +118,18 @@ public class MediaOutput private constructor(
         @Throws(FFmpegException::class)
         public fun bytes(sink: MediaByteSink, format: String, options: MuxOptions): MediaOutput =
             bytes(sink, format, options.compile().toMap())
+
+        /**
+         * The files of [stream], HLS or DASH, in [folder], which has to be there.
+         *
+         * Give one such value to several targets of [Transcoder.transcodeAll], and each target is one quality of this one
+         * stream. One of them carries the sound, and the others leave [TranscodeOptions.audioSpec] null.
+         */
+        public fun stream(folder: String, stream: SegmentedStream = SegmentedStream()): MediaOutput =
+            MediaOutput { streamAt(folder, stream) }
+
+        /** The files of [stream], which [files] receives one by one. */
+        public fun stream(files: MediaFileSink, stream: SegmentedStream = SegmentedStream()): MediaOutput =
+            MediaOutput { streamInto(files, stream) }
     }
 }

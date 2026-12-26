@@ -2,7 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 /** One output of [Transcoder.transcodeAll]: where it goes, and what it holds. */
 public class TranscodeTarget(
-    /** Where this output goes. */
+    /** Where this output goes. Several targets with the same [MediaOutput.stream] write one stream in as many qualities. */
     public val output: MediaOutput,
     /** What goes into it. The settings that belong to the read of the input are the same in every target. */
     public val options: TranscodeOptions,

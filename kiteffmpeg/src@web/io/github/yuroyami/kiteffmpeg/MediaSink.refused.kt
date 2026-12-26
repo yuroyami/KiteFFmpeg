@@ -74,6 +74,12 @@ public actual class MediaSink private constructor() : AutoCloseable {
         @Throws(FFmpegException::class)
         public actual fun open(sink: MediaByteSink, format: String, options: Map<String, String>): MediaSink =
             sink.closedOnFailure { placeholderBackendUnavailable("Opening a media sink") }
+
+        @Throws(FFmpegException::class)
+        public actual fun openStream(folder: String, stream: SegmentedStream): MediaSink = placeholderBackendUnavailable("Opening a media sink")
+
+        @Throws(FFmpegException::class)
+        public actual fun openStream(files: MediaFileSink, stream: SegmentedStream): MediaSink = placeholderBackendUnavailable("Opening a media sink")
     }
 }
 

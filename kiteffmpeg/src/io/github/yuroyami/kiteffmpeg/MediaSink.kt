@@ -239,6 +239,27 @@ public expect class MediaSink : AutoCloseable {
          */
         @Throws(FFmpegException::class)
         public fun open(sink: MediaByteSink, format: String, options: Map<String, String> = emptyMap()): MediaSink
+
+        /**
+         * Open a sink that writes [stream], HLS or DASH, into [folder], which has to be there. Files of an earlier stream with
+         * the same names are replaced, and the others stay.
+         *
+         * Add one video encoder for each quality. Their keyframes fall together at the start of every segment, except on
+         * Android, where MediaCodec takes no such request. There give each spec the same rate and the same
+         * [VideoEncoderSpec.keyframeIntervalFrames].
+         *
+         * The close ends the stream: it writes the last segments and says in the playlists that no more will come. A segment or
+         * a playlist that cannot be written fails the write that caused it, or the close.
+         */
+        @Throws(FFmpegException::class)
+        public fun openStream(folder: String, stream: SegmentedStream = SegmentedStream()): MediaSink
+
+        /**
+         * Open a sink that hands each file of [stream] to [files]. [files] has no close of its own, so it can serve several
+         * streams one after the other.
+         */
+        @Throws(FFmpegException::class)
+        public fun openStream(files: MediaFileSink, stream: SegmentedStream = SegmentedStream()): MediaSink
     }
 }
 

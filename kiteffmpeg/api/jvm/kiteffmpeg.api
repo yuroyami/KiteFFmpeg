@@ -2349,6 +2349,15 @@ public final class io/github/yuroyami/kiteffmpeg/MediaChannelsKt {
 	public static final fun of (Lio/github/yuroyami/kiteffmpeg/MediaByteSource$Companion;Ljava/nio/channels/FileChannel;)Lio/github/yuroyami/kiteffmpeg/MediaByteSource;
 }
 
+public abstract interface class io/github/yuroyami/kiteffmpeg/MediaFileSink {
+	public abstract fun create (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/MediaByteSink;
+	public fun delete (Ljava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/MediaFileSink$DefaultImpls {
+	public static fun delete (Lio/github/yuroyami/kiteffmpeg/MediaFileSink;Ljava/lang/String;)V
+}
+
 public final class io/github/yuroyami/kiteffmpeg/MediaInfo {
 	public fun <init> (Ljava/lang/Long;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)V
 	public final fun copy (Ljava/lang/Long;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)Lio/github/yuroyami/kiteffmpeg/MediaInfo;
@@ -2389,6 +2398,10 @@ public final class io/github/yuroyami/kiteffmpeg/MediaOutput$Companion {
 	public final fun path (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public static synthetic fun path$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/dsl/MuxOptions;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 	public static synthetic fun path$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public final fun stream (Lio/github/yuroyami/kiteffmpeg/MediaFileSink;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public final fun stream (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public static synthetic fun stream$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Lio/github/yuroyami/kiteffmpeg/MediaFileSink;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
+	public static synthetic fun stream$default (Lio/github/yuroyami/kiteffmpeg/MediaOutput$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaOutput;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaProbe {
@@ -2461,6 +2474,10 @@ public final class io/github/yuroyami/kiteffmpeg/MediaSink$Companion {
 	public final fun open (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Lio/github/yuroyami/kiteffmpeg/MediaByteSink;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
 	public static synthetic fun open$default (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public final fun openStream (Lio/github/yuroyami/kiteffmpeg/MediaFileSink;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public final fun openStream (Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public static synthetic fun openStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Lio/github/yuroyami/kiteffmpeg/MediaFileSink;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
+	public static synthetic fun openStream$default (Lio/github/yuroyami/kiteffmpeg/MediaSink$Companion;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/SegmentedStream;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/MediaSink;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/MediaSource : java/lang/AutoCloseable {
@@ -2958,6 +2975,33 @@ public final class io/github/yuroyami/kiteffmpeg/SeekDirection : java/lang/Enum 
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/SeekDirection;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/SegmentType : java/lang/Enum {
+	public static final field FragmentedMp4 Lio/github/yuroyami/kiteffmpeg/SegmentType;
+	public static final field MpegTs Lio/github/yuroyami/kiteffmpeg/SegmentType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/SegmentType;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/SegmentType;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/SegmentedStream {
+	public fun <init> ()V
+	public fun <init> (Lio/github/yuroyami/kiteffmpeg/StreamFormat;Lio/github/yuroyami/kiteffmpeg/StreamKind;JLio/github/yuroyami/kiteffmpeg/SegmentType;Ljava/lang/Integer;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/StreamFormat;Lio/github/yuroyami/kiteffmpeg/StreamKind;JLio/github/yuroyami/kiteffmpeg/SegmentType;Ljava/lang/Integer;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Lio/github/yuroyami/kiteffmpeg/StreamFormat;Lio/github/yuroyami/kiteffmpeg/StreamKind;JLio/github/yuroyami/kiteffmpeg/SegmentType;Ljava/lang/Integer;Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteffmpeg/SegmentedStream;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/SegmentedStream;Lio/github/yuroyami/kiteffmpeg/StreamFormat;Lio/github/yuroyami/kiteffmpeg/StreamKind;JLio/github/yuroyami/kiteffmpeg/SegmentType;Ljava/lang/Integer;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/SegmentedStream;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFormat ()Lio/github/yuroyami/kiteffmpeg/StreamFormat;
+	public final fun getKeptSegments ()Ljava/lang/Integer;
+	public final fun getKind ()Lio/github/yuroyami/kiteffmpeg/StreamKind;
+	public final fun getMainFile ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/Map;
+	public final fun getSegmentMicros ()J
+	public final fun getSegmentType ()Lio/github/yuroyami/kiteffmpeg/SegmentType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/SphericalMapping {
 	public fun <init> (Lio/github/yuroyami/kiteffmpeg/SphericalProjection;DDD)V
 	public final fun component1 ()Lio/github/yuroyami/kiteffmpeg/SphericalProjection;
@@ -3259,6 +3303,14 @@ public final class io/github/yuroyami/kiteffmpeg/StreamDivergence {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/StreamFormat : java/lang/Enum {
+	public static final field Dash Lio/github/yuroyami/kiteffmpeg/StreamFormat;
+	public static final field Hls Lio/github/yuroyami/kiteffmpeg/StreamFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/StreamFormat;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/StreamFormat;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/StreamGroup {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudioElement ()Lio/github/yuroyami/kiteffmpeg/IamfAudioElement;
@@ -3323,6 +3375,15 @@ public final class io/github/yuroyami/kiteffmpeg/StreamInfo {
 	public final fun getVideo ()Lio/github/yuroyami/kiteffmpeg/VideoStreamInfo;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/StreamKind : java/lang/Enum {
+	public static final field Event Lio/github/yuroyami/kiteffmpeg/StreamKind;
+	public static final field Live Lio/github/yuroyami/kiteffmpeg/StreamKind;
+	public static final field OnDemand Lio/github/yuroyami/kiteffmpeg/StreamKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/StreamKind;
+	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/StreamKind;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/StreamProtection {

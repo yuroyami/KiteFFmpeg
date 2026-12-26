@@ -1209,6 +1209,12 @@ public actual class MediaSink internal constructor(
         internal fun open(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink =
             withLoggedReason { openPath(path, format, options, interrupt.takeIf { localFileOf(path) == null }) }
 
+        @Throws(FFmpegException::class)
+        public actual fun openStream(folder: String, stream: SegmentedStream): MediaSink = TODO("declared, and not built yet")
+
+        @Throws(FFmpegException::class)
+        public actual fun openStream(files: MediaFileSink, stream: SegmentedStream): MediaSink = TODO("declared, and not built yet")
+
         private fun openPath(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()

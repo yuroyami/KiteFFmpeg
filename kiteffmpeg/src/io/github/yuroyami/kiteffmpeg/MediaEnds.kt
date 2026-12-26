@@ -41,6 +41,8 @@ internal class OutputEnd(
     val sink: MediaByteSink? = null,
     val format: String? = null,
     val options: Map<String, String> = emptyMap(),
+    /** The stream that this output is, when it is many files and not one. */
+    val stream: SegmentedStream? = null,
 ) {
     /** Set once [open] was called or [sink] was closed; either way, never again. */
     private var settled = false
@@ -104,6 +106,16 @@ internal expect fun outputAt(path: String, format: String?, options: Map<String,
 
 internal fun outputInto(sink: MediaByteSink, format: String, options: Map<String, String>): OutputEnd =
     OutputEnd(null, opener = { MediaSink.open(sink, format, options) }, sink, format, options)
+
+internal fun streamAt(folder: String, stream: SegmentedStream): OutputEnd =
+    OutputEnd(streamPath(folder, stream), opener = { MediaSink.openStream(folder, stream) }, stream = stream)
+
+internal fun streamInto(files: MediaFileSink, stream: SegmentedStream): OutputEnd =
+    OutputEnd(null, opener = { MediaSink.openStream(files, stream) }, stream = stream)
+
+/** The main file of [stream] in [folder]. */
+internal fun streamPath(folder: String, stream: SegmentedStream): String =
+    if (folder.isEmpty() || folder.endsWith('/') || folder.endsWith('\\')) folder + stream.mainFile else folder + "/" + stream.mainFile
 
 /** Refuses an [output] path that names the file at [input], which opening the output would empty. */
 internal expect fun refuseSameFile(input: String, output: String)
