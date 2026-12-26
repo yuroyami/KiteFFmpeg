@@ -50,7 +50,7 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false, val language: String? = null) {
+    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false, val language: String? = null, val frameRate: Rational? = null) {
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
             this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture, source.language)
@@ -293,14 +293,27 @@ public actual class MediaSink internal constructor(
     internal fun addDeviceVideoEncoder(spec: VideoEncoderSpec, softwareFormat: PixelFormat, source: StreamInfo?): VideoEncoder =
         withLoggedReason { addVideoEncoderLogged(spec, softwareFormat, null, source) }
 
+    /** The display shape that the first encoded pictures of a DASH stream have, and all others have to have. */
+    private var dashShape: Rational? = null
+
+    /** [spec] with the display shape of the qualities before it, when it is that shape but for the rounding to whole pixels. */
+    private fun inDashShape(spec: VideoEncoderSpec, width: Int, height: Int): VideoEncoderSpec {
+        if (segmented?.format != StreamFormat.Dash) return spec
+        val own = spec.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 } ?: Rational(1, 1)
+        val shape = dashShape ?: displayShape(own, width, height).also { dashShape = it } ?: return spec
+        val fitting = sampleForShape(shape, own, width, height)
+        return if (fitting == null || fitting == own) spec else spec.copy(sampleAspectRatio = fitting)
+    }
+
     private fun addVideoEncoderLogged(
-        spec: VideoEncoderSpec,
+        given: VideoEncoderSpec,
         deviceFormat: PixelFormat?,
         pass: EncodePass?,
         source: StreamInfo?,
     ): VideoEncoder = synchronized(muxLock) {
-        requireNoTypedVideoOptionCollision(spec)
-        val asked = spec.settings()
+        requireNoTypedVideoOptionCollision(given)
+        val asked = given.settings()
+        val spec = inDashShape(given, asked.width, asked.height)
         val settings = if (segmented == null || spec.keyframeIntervalFrames != null) asked else asked.with(segmented.keyframeInterval(asked.frameRate))
         checkOpenForStreams("encoders")
         requireContainerId(spec.containerId)
@@ -314,7 +327,7 @@ public actual class MediaSink internal constructor(
         val names = TrackNames.of(source, spec.language, spec.title, spec.disposition)
         val stream = try {
             newStreamFor(
-                opened.context, encoded(MediaType.Video, spec.codec, spec.containerId, names),
+                opened.context, encoded(MediaType.Video, spec.codec, spec.containerId, names, settings.frameRate),
                 names, spec.sampleAspectRatio, settings.frameRate,
             )
         } catch (failure: Throwable) {
@@ -698,13 +711,13 @@ public actual class MediaSink internal constructor(
     }
 
     /** The next stream of the container, which an encoder of [codec] writes. */
-    private fun encoded(type: MediaType, codec: CodecId, containerId: Int?, names: TrackNames): DeclaredStream =
-        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId, language = names.tags["language"])
+    private fun encoded(type: MediaType, codec: CodecId, containerId: Int?, names: TrackNames, frameRate: Rational? = null): DeclaredStream =
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId, language = names.tags["language"], frameRate = frameRate)
 
     /** Tells the muxer which files its streams make. It has to know all of them for that. */
     private fun describeSegments() {
         val stream = segmented ?: return
-        val tracks = declared.map { StreamTrack(it.name, it.type, it.codec, it.isCover, it.language) }
+        val tracks = declared.map { StreamTrack(it.name, it.type, it.codec, it.isCover, it.language, it.frameRate) }
         stream.muxerOptions(tracks, folder).forEach { (key, value) -> check0(muxer.setOption(key, value), "av_opt_set (muxer option '$key')") }
     }
 
@@ -1019,9 +1032,9 @@ public actual class MediaSink internal constructor(
         checkUsable()
         when (headerState) {
             HeaderState.Written -> return
-            HeaderState.Failed -> throw FFmpegException(
-                FFmpegError.Internal("The muxer header failed to write earlier, so this sink is unusable")
-            )
+            // Several runs can write into one stream, and any of them can be the first to come back (#540).
+            HeaderState.Failed -> headerRefusal?.let { throw FFmpegException(it.error, it.cause ?: it) }
+                ?: throw FFmpegException(FFmpegError.Internal("The muxer header failed to write earlier, so this sink is unusable"))
             HeaderState.NotWritten -> {}
         }
         // A source's chapters are placed against the origin, so a header that carries them decides
@@ -1034,6 +1047,21 @@ public actual class MediaSink internal constructor(
         // NOT call av_write_trailer on a context whose header never landed (undefined
         // behavior in FFmpeg). Only a successful write_header reaches Written.
         headerState = HeaderState.Failed
+        try {
+            writeHeader()
+        } catch (refusal: FFmpegException) {
+            headerRefusal = refusal
+            throw refusal
+        }
+        headerState = HeaderState.Written
+        writeCover()
+        releaseHeld()
+    }
+
+    /** Why the header was refused, if it was. */
+    private var headerRefusal: FFmpegException? = null
+
+    private fun writeHeader() {
         requireTrackIds()
         requireEncryptable()
         requireNamesInAvi()
@@ -1054,9 +1082,6 @@ public actual class MediaSink internal constructor(
         } catch (failure: FFmpegException) {
             throw headerFailure(failure, (byteSink as? ByteSinkBridge)?.seekable, muxer.name, ::refusedStreams)
         }
-        headerState = HeaderState.Written
-        writeCover()
-        releaseHeld()
     }
 
     internal fun writePacket(packet: PacketHandle): Unit = synchronized(muxLock) {

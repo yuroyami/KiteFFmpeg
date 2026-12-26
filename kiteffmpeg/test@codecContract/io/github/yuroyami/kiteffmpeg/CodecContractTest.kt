@@ -584,13 +584,13 @@ internal class CodecContractTest {
                 ),
             )
             try {
-                assertFailsWith<FFmpegException> {
+                val refusal = assertFailsWith<FFmpegException> {
                     runBlocking { encoder.drive(flowOf()) }
                 }
                 val repeatedFailure = assertFailsWith<FFmpegException> {
                     runBlocking { encoder.drive(flowOf()) }
                 }
-                assertTrue(repeatedFailure.message.contains("header failed"))
+                assertEquals(refusal.error, repeatedFailure.error)
             } finally {
                 encoder.close()
             }

@@ -167,6 +167,43 @@ class SegmentedStreamContractTest {
         assertTrue(segments(lists.getValue(second)).size > 5, lists.getValue(second))
     }
 
+    /** Two seconds of 1/1001 rates, whose segments no whole number of pictures fills, in sizes that round to other shapes. */
+    @Test
+    fun aDashStreamTakesTheUsualSizesAndRates() {
+        val input = path("mp4")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30000/1001:d=20", "-c:v", "mpeg4", "-g", "300"), input)
+        val files = Files()
+        val output = MediaOutput.stream(files, SegmentedStream(StreamFormat.Dash, segmentMicros = 1_000_000))
+        val outcomes = runBlocking {
+            Transcoder.transcodeAll(MediaInput.path(input), listOf(640, 426, 400, 240).map { TranscodeTarget(output, quality(it)) })
+        }
+        outcomes.forEach { outcome -> outcome.failure?.let { throw it } }
+        val manifest = files.text("main.mpd")
+        for (size in listOf("640", "426", "400", "240")) assertTrue("width=\"$size\"" in manifest, manifest)
+        val scale = Regex("timescale=\"([0-9]+)\"").find(manifest)!!.groupValues[1].toDouble()
+        val lengths = Regex("<S (?:t=\"[0-9]+\" )?d=\"([0-9]+)\"").findAll(manifest).map { it.groupValues[1].toDouble() / scale }.toList()
+        assertTrue(lengths.isNotEmpty() && lengths.all { it < 1.05 }, manifest)
+        for (number in 0 until 4) assertTrue(files.whole.keys.count { it.startsWith("main_${number}_") } in 20..22, "${files.whole.keys}")
+    }
+
+    /** What the header was refused for is what every quality of the stream answers, whichever comes first. */
+    @Test
+    fun aSinkThatFailedItsHeaderSaysWhyEachTime() {
+        val sink = MediaSink.openStream(Files(), SegmentedStream(StreamFormat.Dash))
+        val encoders = listOf(320 to 240, 320 to 120).map { (width, height) ->
+            sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, width = width, height = height, frameRate = Rational(25, 1)))
+        }
+        val reasons = encoders.mapIndexed { number, encoder ->
+            val height = if (number == 0) 240 else 120
+            assertFailsWith<FFmpegException> {
+                Frame.ofVideo(ByteArray(320 * height * 3 / 2), 320, height, PixelFormat.Yuv420p, ptsMicros = 0).use(encoder::encode)
+                encoder.finish()
+            }.message.orEmpty()
+        }
+        runCatching { sink.close() }
+        for (reason in reasons) assertTrue("aspect ratio" in reason, "$reasons")
+    }
+
     /** Copies [input] as [stream] and answers its files. */
     private fun copied(input: String, stream: SegmentedStream): Files =
         Files().also { files -> runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(files, stream)) } }

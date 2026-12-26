@@ -1,13 +1,17 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /*
  * How a [SegmentedStream] becomes the options of FFmpeg's hls and dash muxers (#540). Both open every file themselves.
  */
 
-/** One track of a stream: [type], its [codec], how a refusal names it, and its [language]. */
-internal class StreamTrack(val name: String, val type: MediaType, val codec: CodecId?, val isCover: Boolean, val language: String?)
+/**
+ * One track of a stream: [type], its [codec], how a refusal names it, and its [language]. [frameRate] is the one of
+ * pictures that are encoded for it.
+ */
+internal class StreamTrack(val name: String, val type: MediaType, val codec: CodecId?, val isCover: Boolean, val language: String?, val frameRate: Rational? = null)
 
 internal val SegmentedStream.muxerName: String get() = if (format == StreamFormat.Hls) "hls" else "dash"
 
@@ -92,7 +96,17 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
     // A player changes between the qualities of one set, so the pictures share one and each sound has its own.
     val pictures = tracks.indices.filter { tracks[it].type == MediaType.Video }
     val sets = listOfNotNull(pictures.takeIf { it.isNotEmpty() }) + tracks.indices.filter { tracks[it].type == MediaType.Audio }.map { listOf(it) }
-    put("adaptation_sets", sets.mapIndexed { number, streams -> "id=$number,streams=${streams.joinToString(",")}" }.joinToString(" "))
+    // FFmpeg starts a segment on the first keyframe that is this far from the last one. The keyframes of an encoder stand on whole
+    // segments from the start (EncoderCore.startsSegment), so two of them can be nearly one picture closer (#540).
+    val longestPicture = pictures.mapNotNull { tracks[it].frameRate }.maxOfOrNull { ceil(1_000_000.0 / it.asDouble).toLong() } ?: 0L
+    val shortest = if (longestPicture * 2 < segmentMicros && "seg_duration" !in options) segmentMicros - longestPicture else null
+    put(
+        "adaptation_sets",
+        sets.mapIndexed { number, streams ->
+            val length = if (shortest != null && streams === pictures) "seg_duration=${shortest}us," else ""
+            "id=$number,${length}streams=${streams.joinToString(",")}"
+        }.joinToString(" "),
+    )
     if (kind == StreamKind.Live) {
         put("window_size", keeps.toString())
         put("extra_window_size", (keeps + 1).toString())
@@ -133,6 +147,27 @@ internal fun forwardSlashes(path: String): String = if (platformHardwareHost() =
 
 /** `KC_FILES_ADDRESS` of helpers_format.c, which the C side takes off every name. */
 private const val FILES_ADDRESS = "http://files.invalid/"
+
+/** The display shape of a [width] x [height] picture whose samples are [sample], or null when no [Rational] holds it. */
+internal fun displayShape(sample: Rational, width: Int, height: Int): Rational? = ratioOf(sample.num.toLong() * width, sample.den.toLong() * height)
+
+/**
+ * The sample aspect ratio that gives a [width] x [height] picture of [sample] the display shape [shape], or null when it has
+ * another shape and not the same one rounded to whole pixels. DASH wants one shape for all qualities, and 426x240 is not
+ * quite 16:9 (#540).
+ */
+internal fun sampleForShape(shape: Rational, sample: Rational, width: Int, height: Int): Rational? {
+    val fitting = ratioOf(shape.num.toLong() * height, shape.den.toLong() * width) ?: return null
+    return fitting.takeIf { abs(it.asDouble / sample.asDouble - 1.0) <= 2.0 / width + 2.0 / height }
+}
+
+private fun ratioOf(num: Long, den: Long): Rational? {
+    var common = num
+    var rest = den
+    while (rest != 0L) common = rest.also { rest = common % rest }
+    if (common <= 0L || num / common > Int.MAX_VALUE || den / common > Int.MAX_VALUE) return null
+    return Rational((num / common).toInt(), (den / common).toInt())
+}
 
 /** How many frames at [rate] may lie between two keyframes, so that each segment is whole parts of two seconds at most. */
 internal fun SegmentedStream.keyframeInterval(rate: Rational): Int {
