@@ -6,6 +6,10 @@ package io.github.yuroyami.kiteffmpeg.dsl
  * The region stands still; for one that moves, use a step for each stretch of time. It grows by up to a pixel on each side to
  * lie on even numbers, so nothing at its edge shows. On a picture with transparency the region becomes opaque. Blocks that are
  * small against what they hide can still be read, so take about a quarter of the height of the region or more.
+ *
+ * [startMicros] and [endMicros] are times as the frames carry them ([Frame.ptsMicros]), and those need not start at 0. Most
+ * MPEG-TS files start at about 1.4 seconds, and a transcode with a `startMicros` hands the filter the times of the film, not of
+ * the cut. A wrong time shows what was to be hidden, so look at the time of the first frame, add it, and check the result.
  */
 public class HideRegion @Throws(IllegalArgumentException::class) public constructor(
     /** The left edge of the region, in pixels from the left of the picture. */
@@ -18,9 +22,9 @@ public class HideRegion @Throws(IllegalArgumentException::class) public construc
     public val height: Int,
     /** The width and the height of a block, 1 to 1024 pixels. */
     public val blockSize: Int = 32,
-    /** When the region starts to be hidden, on the clock of the graph. Null hides it from the start. */
+    /** When the region starts to be hidden, as a time of the frames, which can start above 0. Null hides it from the start. */
     public val startMicros: Long? = null,
-    /** When it shows again. Null hides it until the end. */
+    /** When it shows again, on the same clock. Null hides it until the end. */
     public val endMicros: Long? = null,
 ) : VideoStep {
     init {
@@ -44,8 +48,12 @@ public class HideRegion @Throws(IllegalArgumentException::class) public construc
             // The picture at the end shows again, as [Trim] leaves it out.
             else -> ":enable='gte(t,${seconds(startMicros ?: 0L)})*lt(t,${seconds(endMicros)})'"
         }
-        return "split[whole][part];[part]crop=w='min($wide,iw-$left)':h='min($high,ih-$top)':x=$left:y=$top:exact=1," +
-            "pixelize=w=$blockSize:h=$blockSize,lut=a=maxval[hidden];[whole][hidden]overlay=x=$left:y=$top:format=auto$time"
+        // The scalers change nothing by themselves. They let each part take the format that is nearest to its input. Without them
+        // one format has to suit all of the filters, and that one has 8 bits.
+        // A region outside of the picture still needs a part of some size. The overlay lies outside too, so nothing of it shows.
+        fun inside(length: Long, of: String, from: Int) = "'max(min(2,$of),min($length,$of-$from))'"
+        return "scale,split[whole][part];[part]scale,crop=w=${inside(wide, "iw", left)}:h=${inside(high, "ih", top)}:x=$left:y=$top:exact=1," +
+            "pixelize=w=$blockSize:h=$blockSize,lut=a=maxval,scale[hidden];[whole][hidden]overlay=x=$left:y=$top:format=auto$time"
     }
 
     /** Half a microsecond early, because FFmpeg counts 200000 microseconds as a little less than 0.2 seconds. */
@@ -106,11 +114,12 @@ public class Duck @Throws(IllegalArgumentException::class) public constructor(
 
     override val filterName: String get() = "sidechaincompress"
 
-    // The filter ends with the shorter of its inputs, so the voice is first laid over silence as long as the music.
+    // The filter ends with the shorter of its inputs, so the voice is first laid over silence as long as the music. It listens
+    // to the loudest channel, because a voice is in one or two of them, and the mean of six is far lower.
     override fun compile(): String = "[in0]asplit[music][length];[length]volume=0[silence];" +
-        (if (mixesVoice) "[in1]asplit[voice][words];[silence][words]" else "[silence][in1]") + "amix=inputs=2:duration=first:normalize=0[key];" +
+        (if (mixesVoice) "[in1]asplit[voice][words];[silence][words]" else "[silence][in1]") + "amix=inputs=2:duration=longest:normalize=0[key];" +
         "[music][key]sidechaincompress=threshold=${threshold.ffmpegText()}:ratio=${ratio.ffmpegText()}:" +
-        "attack=${(attackMicros / 1000.0).ffmpegText()}:release=${(releaseMicros / 1000.0).ffmpegText()}" +
+        "attack=${(attackMicros / 1000.0).ffmpegText()}:release=${(releaseMicros / 1000.0).ffmpegText()}:link=maximum" +
         if (mixesVoice) "[low];[low][voice]amix=inputs=2:duration=longest:normalize=0" else ""
 
     private val parts get() = listOf(threshold, ratio, attackMicros, releaseMicros, mixesVoice)

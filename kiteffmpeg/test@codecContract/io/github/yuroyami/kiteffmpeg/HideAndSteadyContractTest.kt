@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
 import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
@@ -131,14 +132,86 @@ class HideAndSteadyContractTest {
 
     // The sound.
 
-    private fun sound(seconds: Double, wave: (Double) -> Double): List<Frame> = List((seconds * 50).toInt()) { block ->
-        val bytes = ByteArray(BLOCK * 2)
-        for (i in 0 until BLOCK) {
-            val value = (wave((block * BLOCK + i) / RATE.toDouble()) * 32767).toInt()
+    /** Sound in frames of [size] samples, of which the last one can be shorter. */
+    private fun sound(seconds: Double, wave: (Double) -> Double, size: Int = BLOCK): List<Frame> = List(((seconds * RATE).toInt() + size - 1) / size) { block ->
+        val count = minOf(size, (seconds * RATE).toInt() - block * size)
+        val bytes = ByteArray(count * 2)
+        for (i in 0 until count) {
+            val value = (wave((block * size + i) / RATE.toDouble()) * 32767).toInt()
             bytes[i * 2] = value.toByte()
             bytes[i * 2 + 1] = (value shr 8).toByte()
         }
-        Frame.ofAudio(bytes, BLOCK, RATE, 1, SampleFormat.S16, ptsMicros = block * 20_000L)
+        Frame.ofAudio(bytes, count, RATE, 1, SampleFormat.S16, ptsMicros = block * size * 1_000_000L / RATE)
+    }
+
+    /** The 10 bits of a camera's or a decoder's picture stay 10 bits. */
+    @Test
+    fun tenBitsStayTenBits() {
+        val levels = { x: Int -> 64 + x * 2 }
+        val luma = ByteArray(256 * 64 * 2).also { bytes ->
+            for (i in 0 until 256 * 64) levels(i % 256).let { value -> bytes[i * 2] = value.toByte(); bytes[i * 2 + 1] = (value shr 8).toByte() }
+        }
+        val grey = ByteArray(256 * 64) { if (it % 2 == 0) 0 else 2 }
+        for (format in listOf("yuv420p10le", "p010le", "p016le", "yuv422p10le", "p210le", "yuv444p10le", "yuv420p12le")) {
+            val out = mutableListOf<ByteArray>()
+            FilterGraph.buildVideo("format=$format,${HideRegion(0, 32, 64, 32).compile()},format=yuv420p10le", 256, 64, PixelFormat("yuv420p10le"), Rational.Microseconds, Rational(10, 1)).use { graph ->
+                graph.feedInput(0, Frame.ofVideo(luma + grey, 256, 64, PixelFormat("yuv420p10le"), ptsMicros = 0L)) { out += it.copyPlanesToByteArray() }
+                graph.flushInput(0) { out += it.copyPlanesToByteArray() }
+            }
+            val bytes = out.single()
+            val line = List(256) { (bytes[it * 2].toInt() and 0xff) or (bytes[it * 2 + 1].toInt() shl 8) }
+            assertEquals(List(256, levels), line, format)
+        }
+    }
+
+    /** A region that lies outside of the picture hides nothing. */
+    @Test
+    fun aRegionOutsideOfThePictureLeavesItAsItIs() {
+        val original = scene()
+        for ((x, y) in listOf(400 to 10, 10 to 300, 400 to 300, WIDTH to HEIGHT)) {
+            val picture = run(HideRegion(x, y, 50, 50).compile(), listOf(frame(0, luma = original))).single()
+            for (line in 0 until HEIGHT) for (column in 0 until WIDTH) assertEquals(original(column, line), picture.at(column, line), "$column,$line for a region at $x,$y")
+        }
+    }
+
+    /** All of the music comes out, to its last sample, also under a voice that goes on. Its packets lie across each other. */
+    @Test
+    fun aLongerVoiceCutsNothingOfTheMusic() {
+        for (seconds in listOf(4.5, 5.0, 6.0)) for (block in listOf(BLOCK, 1024)) {
+            val voice = { sound(seconds, tone(300.0, 0.5), block) }
+            assertEquals(4 * RATE, mix(audioFilters { duck(mixesVoice = false) }, sound(4.0, tone(1000.0, 0.1), block), voice()).size, "$seconds s of voice")
+            assertEquals((seconds * RATE).toInt(), mix(audioFilters { duck() }, sound(4.0, tone(1000.0, 0.1), block), voice()).size, "$seconds s of voice")
+        }
+    }
+
+    /** The voice has one channel and is in one of the six, and all of them go down by it. */
+    @Test
+    fun musicInSurroundGoesDownAsFarAsInStereo() {
+        fun quieter(channels: Int): Double {
+            val music = List(100) { block ->
+                val bytes = ByteArray(BLOCK * channels * 2)
+                for (i in 0 until BLOCK) for (channel in 0 until channels) {
+                    val value = (tone(1000.0, 0.1)((block * BLOCK + i) / RATE.toDouble()) * 32767).toInt()
+                    bytes[2 * (i * channels + channel)] = value.toByte()
+                    bytes[2 * (i * channels + channel) + 1] = (value shr 8).toByte()
+                }
+                Frame.ofAudio(bytes, BLOCK, RATE, channels, SampleFormat.S16, ptsMicros = block * 20_000L)
+            }
+            val out = mutableListOf<Double>()
+            val keep = { frame: Frame ->
+                val bytes = frame.copyPlanesToByteArray()
+                for (i in 0 until frame.info.sampleCount) out += ((bytes[2 * i * channels].toInt() and 0xff) or (bytes[2 * i * channels + 1].toInt() shl 8)) / 32768.0
+            }
+            val inputs = listOf(channels, 1).map { AudioInput(RATE, SampleFormat.S16, it, Rational.Microseconds) }
+            FilterGraph.buildAudioMulti(audioFilters { duck(mixesVoice = false) }, inputs, RATE, SampleFormat.S16, channels).use { graph ->
+                music.zip(sound(2.0, tone(300.0, 0.5))).forEach { (a, b) -> graph.feedInput(0, a, keep); graph.feedInput(1, b, keep) }
+                graph.flushInput(0, keep)
+                graph.flushInput(1, keep)
+            }
+            return 20 * log10(out.level(1.0, 1.9) / (0.1 / sqrt(2.0)))
+        }
+        val (stereo, surround) = quieter(2) to quieter(6)
+        assertTrue(stereo < -15 && abs(stereo - surround) < 4, "stereo goes down by $stereo dB and 5.1 by $surround dB")
     }
 
     private fun mix(chain: FilterChain<AudioStep>, music: List<Frame>, voice: List<Frame>): List<Double> {
@@ -181,7 +254,7 @@ class HideAndSteadyContractTest {
 
     @Test
     fun theVoiceLiesOverTheMusicUntilTheLongerOneEnds() {
-        val both = mix(audioFilters { duck() }, sound(2.0, tone(1000.0, 0.1)), sound(3.0) { t -> tone(300.0, 0.5)(t) })
+        val both = mix(audioFilters { duck() }, sound(2.0, tone(1000.0, 0.1)), sound(3.0, tone(300.0, 0.5)))
         assertEquals(3.0, both.size / RATE.toDouble(), 0.03)
         assertEquals(0.5 / sqrt(2.0), both.level(1.0, 1.9), 0.01)
         assertEquals(0.5 / sqrt(2.0), both.level(2.2, 2.9), 0.003)

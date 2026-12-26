@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
+- `hideRegion` keeps 10 bits in pictures of a decoder or a camera (`p010le`) and takes a region outside of the picture. `duck` lowers
+  5.1 as far as stereo and cuts nothing off the end (#573).
 - AIFF, Wave64 and an animated PNG fail with `FFmpegError.InvalidArgument` on a `MediaByteSink` that cannot seek. They ended well,
   and nothing opened the file (#565, #548).
 - MP3 and AC-3 out of an AVI or a WAV keep their times in an AVI or a CAF, and H.264 from an MP4 or an MKV goes into an AVI. A copy

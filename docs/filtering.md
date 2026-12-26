@@ -186,6 +186,7 @@ val steady = videoFilters { raw("deshake=edge=mirror") }                        
 val smooth = videoFilters { raw("minterpolate=fps=50") }                                // pictures in between
 ```
 
+- `startMicros` and `endMicros` of `hideRegion` are times as the frames carry them, and those often do not start at 0. Most MPEG-TS files begin at about 1.4 seconds, and with `startMicros` of a transcode the frames keep the times of the film. A wrong time leaves a face in view, so look at `ptsMicros` of the first frame, and watch the result.
 - `hideRegion` puts large blocks over a region that stands still. For something that moves, use one step for each stretch of time, or one region that is large enough. The hidden pixels are gone from the output, so nobody can bring them back, but small blocks can let a reader guess. `raw("pixelize=w=16:h=16")` does the whole picture.
 - `deshake` compares each picture with the one before and moves it back. It takes away shakes of up to 16 pixels, or 64 with `rx=64:ry=64`, and keeps a slow pan. The edge that comes free is filled as `edge` says.
 - `minterpolate` makes the pictures in between from the motion, for slow motion or a higher rate. It is slow and uses one core. On a 2.1 GHz Xeon, two seconds of film from 25 to 50 pictures a second took 2.2 s at 640x360, 10 s at 1280x720 and 23 s at 1920x1080. So a minute of 1080p takes over 11 minutes there, and longer on a phone. `minterpolate=fps=50:mi_mode=blend` only mixes two neighbours and took 0.8 s at 1920x1080.
