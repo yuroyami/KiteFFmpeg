@@ -7,9 +7,10 @@ package io.github.yuroyami.kiteffmpeg.dsl
  * lie on even numbers, so nothing at its edge shows. On a picture with transparency the region becomes opaque. Blocks that are
  * small against what they hide can still be read, so take about a quarter of the height of the region or more.
  *
- * [startMicros] and [endMicros] are times as the frames carry them ([Frame.ptsMicros]), and those need not start at 0. Most
- * MPEG-TS files start at about 1.4 seconds, and a transcode with a `startMicros` hands the filter the times of the film, not of
- * the cut. A wrong time shows what was to be hidden, so look at the time of the first frame, add it, and check the result.
+ * In a transcode [startMicros] and [endMicros] count from the start of the content, or of the cut with
+ * [io.github.yuroyami.kiteffmpeg.FilterClock.Cut]. In a [io.github.yuroyami.kiteffmpeg.FilterGraph] of your own they are times
+ * as the frames carry them, and those need not start at 0: most MPEG-TS files start at about 1.4 seconds. A wrong time shows
+ * what was to be hidden, so check the result.
  */
 public class HideRegion @Throws(IllegalArgumentException::class) public constructor(
     /** The left edge of the region, in pixels from the left of the picture. */
@@ -22,7 +23,7 @@ public class HideRegion @Throws(IllegalArgumentException::class) public construc
     public val height: Int,
     /** The width and the height of a block, 1 to 1024 pixels. */
     public val blockSize: Int = 32,
-    /** When the region starts to be hidden, as a time of the frames, which can start above 0. Null hides it from the start. */
+    /** When the region starts to be hidden, on the clock that the class text names. Null hides it from the start. */
     public val startMicros: Long? = null,
     /** When it shows again, on the same clock. Null hides it until the end. */
     public val endMicros: Long? = null,

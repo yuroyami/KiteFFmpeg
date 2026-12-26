@@ -114,6 +114,42 @@ internal class FilterClockContractTest {
         }
     }
 
+    /** A region that is hidden at the wrong time shows a face (#573). */
+    @Test
+    fun aHiddenRegionCountsFromTheContentOrTheCut() {
+        for (input in listOf(film("mkv", 0), film("ts", 40_000_000))) for (clock in FilterClock.entries) {
+            val output = path("mkv")
+            runBlocking {
+                Transcoder.transcode(
+                    MediaInput.path(input), MediaOutput.path(output),
+                    TranscodeOptions(
+                        spec = TranscodeFixtures.videoSpec(Rational(25, 1)),
+                        videoFilter = videoFilters {
+                            hideRegion(0, 0, TranscodeFixtures.WIDTH, TranscodeFixtures.HEIGHT, blockSize = 1024, startMicros = 1_200_000, endMicros = 1_600_000)
+                        },
+                        startMicros = 800_000,
+                        filterClock = clock,
+                    ),
+                )
+            }
+            val hidden = mutableListOf<Int>()
+            var index = 0
+            MediaSource.open(output).use { source ->
+                runBlocking {
+                    source.decodedFrames(source.primaryVideo!!).collect { frame ->
+                        frame.use {
+                            val plane = it.copyPlanesToByteArray()
+                            val luma = List(TranscodeFixtures.WIDTH * TranscodeFixtures.HEIGHT) { at -> plane[at].toInt() and 0xFF }
+                            if (luma.max() - luma.min() < 8) hidden += index
+                        }
+                        index++
+                    }
+                }
+            }
+            assertEquals(if (clock == FilterClock.Cut) (30..39).toList() else (10..19).toList(), hidden, "$input, $clock")
+        }
+    }
+
     /** Both filters move their stream by the same time, so the output has to start with both. */
     @Test
     fun filtersThatStartTheTimesAtZeroKeepThePictureWithTheSound() {
