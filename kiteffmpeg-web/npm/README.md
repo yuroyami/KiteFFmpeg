@@ -16,8 +16,18 @@ Install the version of the KiteFFmpeg library that your app depends on:
 npm install --save-exact kiteffmpeg-web@<version>
 ```
 
-[Getting started](https://yuroyami.github.io/KiteFFmpeg/getting-started/#set-up-the-web) shows the few
-lines of Kotlin that hand a module to the library.
+Name the default export of `kite.mjs` in your Kotlin code, and give the module that it makes to the library:
+
+```kotlin
+@JsModule("kiteffmpeg-web/kite.mjs")
+private external fun codecModule(): Promise<JsAny>
+
+suspend fun loadCodec() = KiteFFmpegWeb.attach(codecModule().await())
+```
+
+The bundler finds `kite.wasm` through `kite.mjs`. Give the files to `attach()` and not their address to `load()`, because
+a bundler renames both. webpack 5.114.0 to 5.114.4 break `kite.mjs` in a production build, so use 5.113.0, or set
+`optimization.minimizeOptions.javascript` to `{ compress: { passes: 2, inline: false } }`.
 
 ## Licences
 

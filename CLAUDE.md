@@ -175,7 +175,11 @@ Each line is something that bit someone. Delete a line when it stops being true.
   bigger and the gzipped one only about 6% bigger, so judge web size gzipped.
 - A bundler can rewrite a dynamic import at build time, and the loader then fails with "Cannot find
   module" even though the file serves. The `webpackIgnore` comment in `loadModule` stops webpack, and
-  it must stay. Nobody checked Vite and Rollup, so applications under those two use the attach path.
+  it must stay. Vite 8.4.6 leaves the import alone in a build and in its dev server. Rollup itself is
+  not checked.
+- webpack 5.114.0 to 5.114.4 turn `(await f()).instance` of `kite.mjs` into `await f().instance` in a
+  production build, so the module fails to start. The npm sample pins 5.113.0. Raise it only when
+  `scripts/web-tests/bundlers.py` passes with the newer version (#562).
 - Without cross-origin isolation headers, importing a threaded module hangs rather than erroring,
   which is why every web module is single-threaded. The threaded bake is gone (#351).
 - C struct fields are read from JavaScript by byte offset, and those offsets come only from the

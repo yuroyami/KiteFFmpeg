@@ -55,7 +55,7 @@ Promise Integration, because its `kite-jspi` stalls on a live HLS stream
 `WebAsyncCodecArtifacts` refuses no address and a blank address. A module that fails to load or to
 validate fails the call, and the loader never tries the other address instead. Each call creates a
 new runtime with a module of its own. A relative address starts at the page, or in a worker at the
-worker's own script. Under Vite or Rollup, instantiate the module yourself and pass it to
+worker's own script. Under a bundler that rewrites the import, instantiate the module yourself and pass it to
 `KiteFFmpegWeb.attachAsyncRuntime(codecModule)`. A module has one owner, so a second attach of the
 same module throws `IllegalStateException`.
 

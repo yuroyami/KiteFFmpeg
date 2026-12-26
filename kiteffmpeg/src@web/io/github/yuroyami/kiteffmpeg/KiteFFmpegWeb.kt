@@ -54,11 +54,11 @@ public object KiteFFmpegWeb {
     /**
      * Adopts a codec module the page has already instantiated.
      *
-     * Use it when Vite or Rollup bundles the application. Such a bundler can rewrite `import(url)` at
-     * BUILD time, and then [load] fails with "Cannot find module" even though the file is served
-     * correctly. webpack leaves the import of [load] alone, except in Kotlin/JS on a page
-     * whose content security policy has no `'unsafe-eval'`. Loading the module from a plain
-     * `<script type="module">` on the page and handing it here works under every bundler:
+     * Use it when a bundler rewrites `import(url)` at BUILD time. [load] then fails with "Cannot
+     * find module" even though the file is served correctly. webpack and Vite leave the import of
+     * [load] alone, except in Kotlin/JS on a page whose content security policy has no `'unsafe-eval'`.
+     * Loading the module from a plain `<script type="module">` on the page and handing it here works
+     * under every bundler:
      *
      * ```html
      * <script type="module">
@@ -120,7 +120,7 @@ public object KiteFFmpegWeb {
      *
      * A relative address resolves against the page, wherever the script of the application is, and in
      * a worker against the worker's own script. Node resolves it against the module that holds this
-     * code. Under Vite or Rollup prefer [attach], for the reason given there. A call after the
+     * code. Under a bundler that rewrites the import use [attach]. A call after the
      * module is loaded does nothing, for any [url]. A call while the first one still loads waits for that same module. A call that stops waiting, because its coroutine was cancelled, leaves the load
      * running for the others, and a load that fails is forgotten, so the next call sends a new
      * request.

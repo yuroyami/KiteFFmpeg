@@ -29,6 +29,8 @@
 #     A trusted publisher of the package on npmjs.com: this repository, publish.yml, with the right to
 #       run `npm publish`. npm needs the package to exist first, so the first version goes up by hand
 #       or with the secret NPM_TOKEN, a token that may publish. Delete the secret afterwards.
+#     The guides do not name the package before it is on npm, because until then anybody can take the
+#     name. kiteffmpeg-web/npm/README.md holds the text for them.
 #
 # VERSIONING: the library version is static in library.module-template.yaml (publishing.version). The
 # check-version job compares it with the version input and fails when they differ, so a stale

@@ -222,6 +222,10 @@ checkout and the same patches. Then:
   two published jars. `kiteffmpeg-web` holds `kite.mjs`, `kite.wasm`, `build-info/` and `licenses/`
   at its root. `kiteffmpeg-web-async` holds the asynchronous modules in the same layout.
   `./kotlin check webPackage` fails while a jar has no codec module.
+- `python3 scripts/npm-package.py` packs the files of the two jars into the npm package, as
+  `build/npm/kiteffmpeg-web-<version>.tgz`, and `scripts/check-npm-package.py` compares each file with the
+  one in the jar. `python3 scripts/web-tests/bundlers.py` then builds the page of
+  `kiteffmpeg-web-npm-sample` with Vite and webpack and runs it in headless Chrome.
 - `./kotlin do kiteffmpegWebZip` packs the files of the `kiteffmpeg-web` jar into
   `build/kite-web-zip/web/kiteffmpeg-wasm-js-<version>-web.zip`.
 - `./kotlin do kiteffmpegWebAsyncZip` packs the files of the `kiteffmpeg-web-async` jar into
