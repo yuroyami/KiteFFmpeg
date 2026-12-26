@@ -138,6 +138,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   get the new headers in each packet, and a source of those formats gives them to MP4, MOV and FLV. Matroska, WebM, AVI, a fragmented
   MP4 and a stream of MP4 segments cannot store them, so the copy fails with `FFmpegError.Unsupported`. Such an MKV was once damaged as a whole, with no error.
   A later clip of a join that starts behind the change keeps its sound too.
+- An HLS stream whose initialization section changes, as stitched ads make it, keeps its picture and its sound. Behind the change the
+  pictures came damaged or not at all, with no error. `StreamInfo` keeps the size of the first section, and each frame states its own.
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.

@@ -143,6 +143,7 @@ gets these:
 | `0036` | Knows AAC ELD, iLBC and GSM of AudioToolbox on iOS and tvOS too, where an AAC ELD encoder wrote plain AAC |
 | `0037` | States the changed headers of an MP4 track again after a seek, and after its stream was switched off |
 | `0038` | Frees the encryption tables of an HLS stream of encrypted fragmented MP4 at each seek |
+| `0039` | Opens a new MP4 reader where an HLS playlist names another initialization section |
 
 ## Apple targets
 

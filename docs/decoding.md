@@ -301,6 +301,9 @@ Here `fetch` stands for your own HTTP client, and it returns a `MediaByteSource`
   break and a seek counts from the start of the playlist. Separate audio and WebVTT subtitles move
   with the picture. An audio playlist has to carry the same tags as its video. This holds for a
   playlist opened by path or address too, and it needs the FFmpeg patch `0022`.
+- Another initialization section inside a playlist (`EXT-X-MAP`), as stitched ads have, brings its own codec headers. Its pictures
+  and its sound decode with them. The facts in `StreamInfo`, such as the size and the sample rate, stay those of the first
+  section, and each decoded frame states its own.
 - A segment that cannot be opened is skipped, and so is a segment whose initialization section
   cannot be opened.
 - A segment or an initialization section cut by a byte range (`EXT-X-BYTERANGE`, or `BYTERANGE`

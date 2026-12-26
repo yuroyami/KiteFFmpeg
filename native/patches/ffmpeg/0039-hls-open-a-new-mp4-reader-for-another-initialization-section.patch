@@ -1,0 +1,308 @@
+Open a new MP4 reader for another initialization section of an HLS playlist.
+
+EXT-X-MAP can name another initialization section for the segments behind it (RFC 8216, section
+4.3.2.5), for example for an ad that another encoder made. FFmpeg's HLS reader pushed that section
+into the MP4 reader that was already open, and an MP4 reader skips the headers of a second section.
+So the later segments were read with the headers of the first one. The decoder got codec settings
+that do not belong to its pictures and gave damaged ones or none. When the tracks had other numbers,
+no packet came out any more, also not behind the next change back. Nothing reported an error.
+
+The reader now keeps the length and the CRC of the section that its MP4 reader was opened with. When
+the next segment needs a section with other bytes, the MP4 reader gets the end of its input, so that
+its last packets come out, and a new one is opened with that section, its segments and their key.
+Each stream of the new reader goes on in the next main stream of its codec, or gets a new one. Its
+packets get the time base of the main stream. When the codec settings differ from those of the main
+stream, the first packet states them as new extradata, and from then on so does the first packet
+behind each change of the section and behind each seek.
+
+A section that does not open takes the path of a failed segment: the reader logs it, leaves its
+segments out and goes on with the next section that opens. Segments that keep their section,
+sections with the same bytes, MPEG-TS and packed audio are read as before. This removes the last
+limit that the text of 0022 names.
+
+Limits: the fields of codecpar, such as the size and the sample rate, stay those of the first
+section. A track whose codec changes goes on in a main stream of its own.
+
+Applied by BuildFFmpegTask before configure, after 0022.
+
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -34,6 +34,7 @@
+ #include "libavutil/avstring.h"
+ #include "libavutil/bprint.h"
+ #include "libavutil/avassert.h"
++#include "libavutil/crc.h"
+ #include "libavutil/intreadwrite.h"
+ #include "libavutil/mathematics.h"
+ #include "libavutil/mem.h"
+@@ -231,6 +232,17 @@
+     int64_t prev_shift;
+     int lead_stream;
+     int64_t lead_end;
++
++    /* KiteFFmpeg: the initialization section that the MP4 reader was opened with, whether the next
++     * segment needs another one, and whether the reader was opened again for one. Bit n of untold
++     * is set until stream n of the reader gives its next packet, and bit n of changed once the
++     * main stream n got a packet whose headers are not those of its codecpar. */
++    int open_sec_len;
++    uint32_t open_sec_crc;
++    int section_ended;
++    int reopened;
++    uint64_t untold;
++    uint64_t changed;
+ };
+ 
+ /*
+@@ -2226,6 +2238,22 @@
+     return ret;
+ }
+ 
++/* KiteFFmpeg: whether the initialization section that was just loaded differs from the one that the
++ * MP4 reader was opened with. That reader takes one, and skips the headers of a second. */
++static int needs_other_reader(struct playlist *pls)
++{
++    uint32_t crc;
++
++    if (!pls->cur_init_section || !pls->init_sec_data_len || pls->init_sec_buf_read_offset)
++        return 0;
++    crc = av_crc(av_crc_get_table(AV_CRC_32_IEEE), UINT32_MAX, pls->init_sec_buf, pls->init_sec_data_len);
++    if (pls->ctx->iformat && strstr(pls->ctx->iformat->name, "mov") && pls->open_sec_len)
++        return pls->init_sec_data_len != pls->open_sec_len || crc != pls->open_sec_crc;
++    pls->open_sec_len = pls->init_sec_data_len;
++    pls->open_sec_crc = crc;
++    return 0;
++}
++
+ static int read_data_continuous(void *opaque, uint8_t *buf, int buf_size)
+ {
+     struct playlist *v = opaque;
+@@ -2268,6 +2296,12 @@
+              * a segment that failed. A request for it that is already open ends here. */
+             ff_format_io_close(v->parent, &v->input_next);
+             v->input_next_requested = 0;
++        } else if (needs_other_reader(v)) {
++            /* KiteFFmpeg: the reader gives its last packets, and hls_read_packet opens the next. The
++             * section took the connection of the segments, so none is open here. */
++            v->input_read_done = 0;
++            v->section_ended   = 1;
++            return AVERROR_EOF;
+         } else if (c->http_multiple == 1 && v->input_next_requested) {
+             FFSWAP(AVIOContext *, v->input, v->input_next);
+             FFSWAP(int64_t, v->input_end, v->input_next_end);
+@@ -3399,16 +3433,20 @@
+     return 0;
+ }
+ 
+-/* KiteFFmpeg: starts the subdemuxer of a playlist again for the part that follows the one that
+- * ended, as a seek does. The initialization section stays, unless the part names another. */
+-static void start_next_part(struct playlist *pls)
++/* KiteFFmpeg: lets a subdemuxer read on behind the end of its input. */
++static void restart_reading(AVIOContext *pb)
+ {
+-    AVIOContext *const pb = &pls->pb.pub;
+-
+     pb->eof_reached = 0;
+     pb->error       = 0;
+     pb->buf_end     = pb->buf_ptr = pb->buffer;
+     pb->pos         = 0;
++}
++
++/* KiteFFmpeg: starts the subdemuxer of a playlist again for the part that follows the one that
++ * ended, as a seek does. The initialization section stays, unless the part names another. */
++static void start_next_part(struct playlist *pls)
++{
++    restart_reading(&pls->pb.pub);
+     ff_read_frame_flush(pls->ctx);
+     for (unsigned i = 0; i < pls->ctx->nb_streams; i++)
+         ffstream(pls->ctx->streams[i])->pts_wrap_reference = AV_NOPTS_VALUE;
+@@ -3418,6 +3456,114 @@
+     pls->part_ended = 0;
+ }
+ 
++/* KiteFFmpeg: opens a new MP4 reader for the segments behind another initialization section, which
++ * can hold other codec settings, time scales and track numbers. Each of its streams goes on in the
++ * next main stream of its codec, or gets a new one, and stands at the same index as that. */
++static int open_next_reader(AVFormatContext *s, struct playlist *pls)
++{
++    HLSContext *c = s->priv_data;
++    AVIOContext *const pb = &pls->pb.pub;
++    const struct segment *seg = current_segment(pls);
++    const AVStream *lead, *seek;
++    AVFormatContext *ctx;
++    AVDictionary *options = NULL;
++    int ret;
++
++    pls->section_ended = 0;
++    restart_reading(pb);
++    pls->open_sec_len = pls->init_sec_data_len;
++    pls->open_sec_crc = av_crc(av_crc_get_table(AV_CRC_32_IEEE), UINT32_MAX,
++                               pls->init_sec_buf, pls->init_sec_data_len);
++
++    if (seg->key_type == KEY_SAMPLE_AES) {
++        char key[33];
++        if (strcmp(seg->key, pls->key_url) && (ret = read_key(c, pls, current_segment(pls))) < 0)
++            return ret;
++        ff_data_to_hex(key, pls->key, sizeof(pls->key), 0);
++        av_dict_set(&options, "decryption_key", key, 0);
++    }
++    if (!(ctx = avformat_alloc_context())) {
++        av_dict_free(&options);
++        return AVERROR(ENOMEM);
++    }
++    ctx->pb                   = pb;
++    ctx->io_open              = nested_io_open;
++    ctx->interrupt_callback   = s->interrupt_callback;
++    ctx->flags               |= s->flags & ~AVFMT_FLAG_CUSTOM_IO;
++    if ((ret = ff_copy_whiteblacklists(ctx, s)) < 0) {
++        avformat_free_context(ctx);
++        av_dict_free(&options);
++        return ret;
++    }
++    av_dict_copy(&options, c->seg_format_opts, 0);
++    ret = avformat_open_input(&ctx, seg->url, pls->ctx->iformat, &options);
++    av_dict_free(&options);
++    if (ret < 0)
++        return ret;
++    pls->ctx->pb = NULL;
++    avformat_close_input(&pls->ctx);
++    pls->ctx      = ctx;
++    pls->reopened = 1;
++    pls->untold   = UINT64_MAX;
++
++    lead = pls->lead_stream < pls->n_main_streams ? pls->main_streams[pls->lead_stream] : NULL;
++    seek = pls->seek_stream_index >= 0 && pls->seek_stream_index < pls->n_main_streams ?
++           pls->main_streams[pls->seek_stream_index] : NULL;
++    for (int i = 0; i < ctx->nb_streams; i++) {
++        AVStream *ist = ctx->streams[i], *st;
++        int k = i;
++        while (k < pls->n_main_streams &&
++               (pls->main_streams[k]->codecpar->codec_type != ist->codecpar->codec_type ||
++                pls->main_streams[k]->codecpar->codec_id   != ist->codecpar->codec_id))
++            k++;
++        if (k == pls->n_main_streams) {
++            if (!(st = avformat_new_stream(s, NULL)))
++                return AVERROR(ENOMEM);
++            st->id = pls->index;
++            dynarray_add(&pls->main_streams, &pls->n_main_streams, st);
++            if (k >= pls->n_main_streams)
++                return AVERROR(ENOMEM);
++            add_stream_to_programs(s, pls, st);
++            if ((ret = set_stream_info_from_input_stream(st, pls, ist)) < 0)
++                return ret;
++        }
++        st = pls->main_streams[k];
++        memmove(pls->main_streams + i + 1, pls->main_streams + i, (k - i) * sizeof(*pls->main_streams));
++        pls->main_streams[i] = st;
++    }
++    for (int i = 0; i < pls->n_main_streams; i++) {
++        if (pls->main_streams[i] == lead)
++            pls->lead_stream = i;
++        if (pls->main_streams[i] == seek)
++            pls->seek_stream_index = i;
++    }
++    return 0;
++}
++
++/* KiteFFmpeg: gives a packet of a reader that open_next_reader opened the time base of its main
++ * stream. Once a section changed the headers of the stream, the first packet of each section and the
++ * first behind a seek state the headers they need. */
++static int fit_to_main_stream(struct playlist *pls, int index, const AVStream *ist, const AVStream *st, AVPacket *pkt)
++{
++    const AVCodecParameters *par = ist->codecpar, *main = st->codecpar;
++    const uint64_t own = index < 64 ? UINT64_C(1) << index : 0, bit = st->index < 64 ? UINT64_C(1) << st->index : 0;
++    uint8_t *side;
++
++    av_packet_rescale_ts(pkt, ist->time_base, st->time_base);
++    if (!(pls->untold & own) || st->discard >= AVDISCARD_ALL)
++        return 0;
++    pls->untold &= ~own;
++    if (par->extradata_size != main->extradata_size ||
++        par->extradata_size && memcmp(par->extradata, main->extradata, par->extradata_size))
++        pls->changed |= bit;
++    if (!(pls->changed & bit) || !par->extradata_size || av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, NULL))
++        return 0;
++    if (!(side = av_packet_new_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, par->extradata_size)))
++        return AVERROR(ENOMEM);
++    memcpy(side, par->extradata, par->extradata_size);
++    return 0;
++}
++
+ /* KiteFFmpeg: finds what moves the part that a playlist began to read to its place, from its first
+  * packet, which starts at ts on the clock of the part. A part that another playlist placed keeps
+  * that shift, so that sound and picture stay together. */
+@@ -3535,6 +3681,27 @@
+                     start_next_part(pls);
+                     continue;
+                 }
++                if (ret < 0 && pls->section_ended) {
++                    ret = open_next_reader(s, pls);
++                    if (ret >= 0)
++                        continue;
++                    /* The reader does not fit the section, so the next segment loads its own again. */
++                    ff_format_io_close(pls->parent, &pls->input);
++                    ff_format_io_close(pls->parent, &pls->input_next);
++                    restart_reading(&pls->pb.pub);
++                    pls->input_read_done  = pls->input_next_requested = 0;
++                    pls->section_ended    = 0;
++                    pls->cur_init_section = NULL;
++                    pls->open_sec_len     = -1;
++                    if (ff_check_interrupt(c->interrupt_callback))
++                        return AVERROR_EXIT;
++                    if (ret == AVERROR(ENOMEM))
++                        return ret;
++                    av_log(s, AV_LOG_WARNING, "Failed to open the initialization section of segment %"PRId64
++                           " of playlist %d, skipping\n", pls->cur_seq_no, pls->index);
++                    pls->cur_seq_no++;
++                    continue;
++                }
+                 if (ret < 0) {
+                     if (!avio_feof(&pls->pb.pub) && ret != AVERROR_EOF)
+                         return ret;
+@@ -3618,7 +3785,8 @@
+                 if (pls->seek_timestamp == AV_NOPTS_VALUE)
+                     break;
+ 
+-                if (pls->seek_stream_index < 0 ||
++                /* KiteFFmpeg: a main stream that the reader of this section lacks ends no seek. */
++                if (pls->seek_stream_index < 0 || pls->seek_stream_index >= pls->ctx->nb_streams ||
+                     pls->seek_stream_index == pls->pkt->stream_index) {
+ 
+                     if (pls->pkt->dts == AV_NOPTS_VALUE) {
+@@ -3675,6 +3843,7 @@
+         struct playlist *pls = c->playlists[minplaylist];
+         AVStream *ist;
+         AVStream *st;
++        int inner_index;
+ 
+         ret = update_streams_from_subdemuxer(s, pls);
+         if (ret < 0) {
+@@ -3706,6 +3875,7 @@
+             return AVERROR_BUG;
+         }
+ 
++        inner_index = pls->pkt->stream_index;
+         ist = pls->ctx->streams[pls->pkt->stream_index];
+         st = pls->main_streams[pls->pkt->stream_index];
+ 
+@@ -3744,6 +3914,9 @@
+             }
+         }
+ 
++        if (pls->reopened)
++            return fit_to_main_stream(pls, inner_index, ist, st, pkt);
++
+         return 0;
+     }
+     return AVERROR_EOF;
+@@ -3874,6 +4047,10 @@
+         pls->shift      = AV_NOPTS_VALUE;
+         pls->prev_shift = AV_NOPTS_VALUE;
+ 
++        /* KiteFFmpeg: the packets that stated the headers can have been dropped before the seek. */
++        pls->section_ended = 0;
++        pls->untold        = UINT64_MAX;
++
+         /* The discard in hls_read_packet compares this playlist's packet DTS
+          * against seek_timestamp, but seek_timestamp is on c->first_timestamp's
+          * baseline (whichever stream produced the first packet). Streams can
