@@ -82,6 +82,9 @@ Transcoder.transcode(
 )
 ```
 
+A filter that sets a frame rate, such as `fps`, places its pictures on whole steps of the clock. `FilterClock.Cut` puts the first one
+exactly on the cut, and `FilterClock.Content` up to half a step beside it.
+
 A `FilterGraph` of your own reads the times that you give its frames. Frames of a `MediaSource` carry the times of the file.
 
 What to know about some of them:

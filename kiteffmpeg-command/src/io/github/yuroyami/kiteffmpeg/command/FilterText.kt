@@ -43,6 +43,32 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
 }
 
+/** [filter] with [stage] behind it. A text that names its output is read from that name on, and one can end in a `,` or a `;`. */
+internal fun chained(filter: String?, stage: String?): String? {
+    val text = filter?.trimEnd { it.isWhitespace() || it == ',' || it == ';' }?.ifEmpty { null } ?: return stage
+    if (stage == null) return text
+    if (!text.endsWith(']')) return "$text,$stage"
+    // The new end is the output now, so the old one gives its name up.
+    val inner = relabelled(text) { if (it == "out") "filtered" else null }
+    return "$inner;${inner.substring(inner.lastIndexOf('['))}$stage"
+}
+
+/** [filter] as a part of a larger graph, from the label [from] to the label [to]. It can name its own ends `in` and `out`. */
+internal fun between(from: String, filter: String, to: String): String {
+    val labels = chainsOf(filter).flatMap { it.labels }
+    val text = relabelled(filter) { if (it == "in") from else if (it == "out") to else null }
+    return (if ("in" in labels) "" else "[$from]") + text + (if ("out" in labels) "" else "[$to]")
+}
+
+/** Whether a filter of [graph] counts the frames that go through it. */
+internal fun countsFrames(graph: String): Boolean = filtersOf(graph).any { filter ->
+    filter.options.any { FRAME_NUMBER.containsMatchIn(it) } ||
+        (filter.name == "fade" && filter.options.withIndex().any { (at, option) -> (at in 1..2 && option.trim().toIntOrNull() != null) || option.substringBefore('=').trim() in FADE_FRAMES })
+}
+
+private val FRAME_NUMBER = Regex("\\bn\\b")
+private val FADE_FRAMES = setOf("s", "start_frame", "nb_frames")
+
 /** Whether the input [index] of [graph] goes into a `scale` to a size in numbers first, which gives that size whatever comes in. */
 internal fun scalesToOneSize(graph: String, index: Int): Boolean {
     var before = 0

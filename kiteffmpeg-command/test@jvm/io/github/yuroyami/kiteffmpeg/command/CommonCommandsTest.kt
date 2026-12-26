@@ -605,6 +605,7 @@ class CommonCommandsTest {
             "-i {film} -an -c:v mpeg4 -r 5 -frames:v 4 {out}.mp4",
             "-i {film} -ss 1 -c:v mpeg4 -c:a aac -frames:v 10 {out}.mp4",
         )
+        for (filter in listOf("", "-vf scale=160:-2 ", "-vf thumbnail=10 ")) check("-i {film} -ss 1 ${filter}-frames:v 1 {out}.png")
         val pattern = File(CommandFiles.folder, "still-%03d.jpg").path
         runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {film} -r 1 -frames:v 3 {out}", pattern)).run() }
         val written = CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("still-") }.onEach { outputs += it }
@@ -675,6 +676,13 @@ class CommonCommandsTest {
             "-ss 1.2 -i {film} -vf fps=1/0.7 -af anull $end",
             "-i {film} -ss 1 -t 1.5 -vf fade=in:0:25 -af volume='if(lt(n,30),0,1)':eval=frame $end",
             "-i {film} -ss 1 -vf fps=3 -af anull $end",
+            "-i {film} -ss 1 -vf [in]fade=in:st=1:d=1[out] -af [in]afade=in:st=1:d=1[out]; $end",
+            "-i {film} -t 1 -vf [in]setpts=0.5*PTS[out] -af atempo=2, $end",
+            "-i {film} -ss 1 -frames:v 40 -an $end",
+            "-i {film} -ss 1 -frames:v 15 -r 10 -an $end",
+            "-i {film} -ss 1 -t 1 -frames:v 40 -an $end",
+            "-i {film} -vf [in]hue=s=0[out] -s 320x240 -frames:v 5 -an $end",
+            "-i {film} -ss 1 -vf fade=in:st=1:d=1 -c:a copy -c:v mpeg4 -q:v 3 {out}.mkv",
             "-i {late} -vf fade=out:st=1:d=0.5 -af afade=out:st=1:d=0.5 $end",
             "-ss 1 -i {late} -vf fade=in:st=0.5:d=0.5 -af afade=in:st=0.5:d=0.5 $end",
         ).mapNotNull { command ->
@@ -690,8 +698,15 @@ class CommonCommandsTest {
             if (differs(light, ownLight, 14, 2) || differs(loud, ownLoud, 900, 1)) "$command:\n  $light\n  $ownLight\n  $loud\n  $ownLoud" else null
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
-        val withText = "-i {many} -ss 1 -vf fade=in:st=1:d=1 $end"
-        assertEquals("-ss", assertFailsWith<CommandException> { runBlocking { FFmpegCommand.parse(CommandFiles.words(withText, path("mkv").removeSuffix(".mkv"))).run() } }.option)
+        for ((command, option) in listOf(
+            "-i {many} -ss 1 -vf fade=in:st=1:d=1 $end" to "-ss",
+            "-i {many} -t 1 -vf setpts=0.5*PTS $end" to "-t",
+            // A copied stream is cut in front of the filter, which then counts from the cut.
+            "-i {film} -ss 1 -vf fade=in:0:25 -c:v mpeg4 -c:a copy {out}.mkv" to "-ss",
+            "-i {film} -ss 1 -af volume='if(lt(n,40),0,1)':eval=frame -c:v copy -c:a pcm_s16le {out}.mkv" to "-ss",
+        )) {
+            assertEquals(option, assertFailsWith<CommandException>(command) { runBlocking { FFmpegCommand.parse(CommandFiles.words(command, path("mkv").removeSuffix(".mkv"))).run() } }.option, command)
+        }
     }
 
     /** A server that says nothing holds neither the caller nor a cancel. */

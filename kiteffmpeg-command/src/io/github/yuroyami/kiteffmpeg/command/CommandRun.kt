@@ -59,8 +59,8 @@ private suspend fun InputLine.requireOptionsTaken() {
 
 private suspend fun CommandJob.Transcode.options(): TranscodeOptions {
     val streams = input.pickedStreams()
-    if (cutsBehindFilter && streams.orEmpty().any { it.type == MediaType.Subtitle }) {
-        refuse("-ss", "a filter that reads or changes the time and subtitles need the cut before the input. -sn leaves the subtitles out")
+    if (cutBehindFilter != null && streams.orEmpty().any { it.type == MediaType.Subtitle }) {
+        refuse(cutBehindFilter, "a filter that reads or changes the time and subtitles need the cut before the input. -sn leaves the subtitles out")
     }
     // A file with sound only goes into a container for films without a picture, as with ffmpeg.
     val hasPicture = streams == null || streams.any { it.type == MediaType.Video }

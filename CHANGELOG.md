@@ -94,6 +94,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.
+- The command module writes a picture for `-i film.mp4 -ss 2 -frames:v 1 out.png`. It counted the pictures from the start of the film,
+  so the output was empty or too short. A filter text with `[in]` and `[out]` works beside `-t`, `-s` and `-frames:v`, and a filter that
+  counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
 - Writing VP9 on Windows can no longer stand still for ever. In 0.7.0 to 0.9.0 the threads of libvpx could miss a signal of each

@@ -45,8 +45,8 @@ internal sealed class CommandJob {
         val subtitles: CodecId?,
         /** Whether the times in the filters count from the start of [input], and not of its file. */
         val countsFromCut: Boolean,
-        /** Whether the filters cut the output, which no subtitle goes through. */
-        val cutsBehindFilter: Boolean,
+        /** The option whose cut lies behind the filters, which no subtitle goes through, or null for a cut of the input. */
+        val cutBehindFilter: String?,
     ) : CommandJob()
 
     class Join(override val output: OutputLine, val inputs: List<InputPart>, val video: VideoEncoderSpec?, val audio: AudioEncoderSpec?) : CommandJob()
@@ -216,7 +216,7 @@ internal class CommandPlan(private val line: CommandLine) {
         val picture = treatments[MediaType.Video]
         val sound = treatments[MediaType.Audio]
         val subtitle = treatments[MediaType.Subtitle]
-        var videoFilter = videoFilterOf(output, 0).takeIf { picture is Treatment.Encode }
+        var videoFilter = output.setting("filter", MediaType.Video, 0)?.value.takeIf { picture is Treatment.Encode }
         var audioFilter = output.setting("filter", MediaType.Audio, 0)?.value.takeIf { sound is Treatment.Encode }
         // A filter that changes the time makes a cut of the output another one than a cut of the input.
         val filters = listOfNotNull(videoFilter, audioFilter)
@@ -225,17 +225,22 @@ internal class CommandPlan(private val line: CommandLine) {
         val readsBeforeCut = start > 0 && filters.any(::readsTime)
         val hasCopy = listOf(picture, sound, subtitle).any { it is Treatment.Copy }
         if (readsBeforeCut && hasCopy && line.inputs[number].startMicros > 0) refuse("-ss", "a filter that reads the time and a stream without one need one cut, before the input")
+        // Beside a copied stream the cut is one of the input. A time in the filter is still right there, and a number of frames is not.
+        if (start > 0 && hasCopy && filters.any(::countsFrames)) refuse("-ss", "a filter that counts the frames and a copied stream need the cut before the input")
         val movesTime = filters.any { TIME_FILTERS.containsMatchIn(it) } || (readsBeforeCut && !hasCopy)
         val end = output.durationMicros?.let { start + it }
-        if (movesTime && (start > 0 || end != null)) {
+        val isCutBehind = movesTime && (start > 0 || end != null)
+        if (isCutBehind) {
             if (picture is Treatment.Copy || sound is Treatment.Copy) refuse(if (end != null) "-t" else "-ss", "a filter that changes the time and a copied stream need the cut before the input")
             fun cut(letter: String) = listOfNotNull(
                 "${letter}trim=" + listOfNotNull("start=${seconds(start)}".takeIf { start > 0 }, end?.let { "end=${seconds(it)}" }).joinToString(":"),
                 "${letter}setpts=PTS-${seconds(start)}/TB".takeIf { start > 0 },
             ).joinToString(",")
-            if (picture is Treatment.Encode) videoFilter = listOfNotNull(videoFilter, cut("")).joinToString(",")
-            if (sound is Treatment.Encode) audioFilter = listOfNotNull(audioFilter, cut("a")).joinToString(",")
+            if (picture is Treatment.Encode) videoFilter = chained(videoFilter, cut(""))
+            if (sound is Treatment.Encode) audioFilter = chained(audioFilter, cut("a"))
         }
+        // The pictures that count are those behind the cut.
+        if (picture is Treatment.Encode) videoFilter = chained(videoFilter, endOf(output))
         // The call keeps the cover beside the sound only when it picks the streams.
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
@@ -245,7 +250,7 @@ internal class CommandPlan(private val line: CommandLine) {
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
             // ffmpeg starts the clock at the cut before the input, and not at the one behind it.
             countsFromCut = filters.isNotEmpty() && line.inputs[number].startMicros > 0,
-            cutsBehindFilter = movesTime && (start > 0 || end != null),
+            cutBehindFilter = if (!isCutBehind) null else if (start > 0) "-ss" else "-t",
         )
     }
 
@@ -366,17 +371,19 @@ internal class CommandPlan(private val line: CommandLine) {
     /** [graph] and the filter of the output behind it, with its encoder. */
     private fun encoded(output: OutputLine, kind: MediaType, number: Int, graph: String): ComposedTrack {
         val treatment = treatmentOf(output, kind, number) as? Treatment.Encode ?: refuse("-c", "what comes out of a graph cannot be copied")
-        val filter = if (kind == MediaType.Video) videoFilterOf(output, number, isCounted = false) else output.setting("filter", kind, number)?.value
-        val whole = if (filter == null) graph else relabelled(graph) { if (it == "out") "graph" else null } + ";[graph]$filter[out]"
+        val filter = if (kind == MediaType.Video) chained(output.setting("filter", kind, number)?.value, scaleOf(output)) else output.setting("filter", kind, number)?.value
+        val whole = if (filter == null) graph else relabelled(graph) { if (it == "out") "graph" else null } + ";" + between("graph", filter, "out")
         return if (kind == MediaType.Video) VideoTrack(whole, videoSpec(output, treatment.codec, number, whole), output.pictures) else AudioTrack(whole, audioSpec(output, treatment.codec, number))
     }
 
-    /** The filter of a picture, with what `-s` and `-frames:v` add behind it. */
-    private fun videoFilterOf(output: OutputLine, number: Int, isCounted: Boolean = true): String? = listOfNotNull(
-        output.setting("filter", MediaType.Video, number)?.value,
-        output.size?.let { (width, height) -> "scale=$width:$height" },
+    private fun scaleOf(output: OutputLine): String? = output.size?.let { (width, height) -> "scale=$width:$height" }
+
+    /** What `-s` and `-frames:v` do behind the filter of a picture. */
+    private fun endOf(output: OutputLine): String? = listOfNotNull(
+        scaleOf(output),
         // The pictures that count are those of the output, so the rate comes first.
-        output.pictures?.takeIf { isCounted }?.let { count -> listOfNotNull(output.rate?.let { "fps=${it.num}/${it.den}" }, "trim=end_frame=$count").joinToString(",") },
+        output.rate?.takeIf { output.pictures != null }?.let { "fps=${it.num}/${it.den}" },
+        output.pictures?.let { "trim=end_frame=$it" },
     ).joinToString(",").ifEmpty { null }
 
     private fun videoSpec(output: OutputLine, codec: NamedCodec, number: Int, filter: String = "", rate: Rational? = null): VideoEncoderSpec {
