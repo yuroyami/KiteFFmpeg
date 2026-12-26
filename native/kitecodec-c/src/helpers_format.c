@@ -21,6 +21,7 @@
 #include <libavutil/common.h>
 #include <libavutil/avstring.h>
 #include <libavutil/error.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
@@ -1376,6 +1377,9 @@ KC_API int  ffkmp_fmt_set_opt(AVFormatContext *c, const char *k, const char *v) 
     c->flags = (c->flags & ~AVFMT_FLAG_CUSTOM_IO) | own;
     return rc;
 }
+static int kc_mov_prepare_text(AVFormatContext *ctx);
+static void kc_mov_free_text(AVFormatContext *ctx);
+
 KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
     KC_C_LOCALE;
     int rc = 0;
@@ -1387,6 +1391,7 @@ KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
         if (!((*ctx)->oformat && ((*ctx)->oformat->flags & AVFMT_NOFILE)) && (*ctx)->pb) {
             rc = avio_closep(&(*ctx)->pb);
         }
+        kc_mov_free_text(*ctx);
         avformat_free_context(*ctx);
         *ctx = NULL;
     }
@@ -1712,15 +1717,15 @@ static int kc_refuse_unseekable(AVFormatContext *ctx) {
 
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
-    int lost;
+    int rc;
     if (!ctx) return AVERROR(EINVAL);
-    if ((lost = kc_mux_refuse_lost(ctx)) < 0) return lost;
+    if ((rc = kc_mux_refuse_lost(ctx)) < 0) return rc;
     ctx->start_time = AV_NOPTS_VALUE; /* For kc_mov_check_time. */
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
+    if ((rc = kc_mov_prepare_text(ctx)) < 0) return rc;
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
-        int rc;
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
         /* A receiver that stops reading blocks a write for ever, so the write polls the cell (#440). */
         if ((rc = avio_open2(&ctx->pb, ctx->url, AVIO_FLAG_WRITE, &ctx->interrupt_callback, NULL)) < 0) return rc;
@@ -1779,6 +1784,9 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
 
 /* What movenc.c can count in 31 bits. A little is left for the packets that do not say how long they last. */
 #define KC_MOV_TICKS (INT_MAX / 64 * 63)
+
+/* Whether movenc.c writes the file, with tracks for video, sound and text. */
+static int kc_mov_has_tracks(const AVFormatContext *ctx) { return ctx->oformat && av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v"); }
 
 /* Whether movenc.c writes a MOV in fragments, as its mov_init decides it. frag_custom alone is left out: with it nothing here ends
    a fragment before the file does. */
@@ -1878,7 +1886,7 @@ static int kc_mov_count(kc_mux_notes *notes, int64_t at, int64_t length) {
 static int kc_mov_check_time(AVFormatContext *ctx, const AVPacket *p) {
     if (!ctx->oformat || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
-    const int is_mov = av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v");
+    const int is_mov = kc_mov_has_tracks(ctx);
     if (!is_mov && (kc_mux_is_dash(ctx) || !kc_mux_has_mp4_segments(ctx, st))) return 0;
     const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts, micros = av_rescale_q(at, st->time_base, AV_TIME_BASE_Q);
     if (at == AV_NOPTS_VALUE) return 0;
@@ -1892,8 +1900,8 @@ static int kc_mov_check_time(AVFormatContext *ctx, const AVPacket *p) {
         }
         ctx->start_time = micros;
     }
-    /* A cover has no place in time, and a film is no worse for a long pause between two of its subtitles. */
-    if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
+    /* A cover has no place in time, and kc_mov_feed_text sees to the pauses of text. */
+    if (st->codecpar->codec_id == AV_CODEC_ID_MOV_TEXT || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
     kc_mux_notes *notes = kc_mux_notes_of(st);
     if (!notes) return AVERROR(ENOMEM);
     if (notes->count == 0) {
@@ -1952,6 +1960,348 @@ static int kc_mux_drop_empty_playlists(AVFormatContext *ctx) {
     return rc;
 }
 
+/* ── Subtitles in MP4 and MOV ──
+
+   A player shows a text sample until the next one, so an empty sample has to end each subtitle. movenc.c writes that sample itself,
+   when the next packet of any track lies behind the end of the subtitle. It compares the two as bare numbers, each in the units of
+   its own track, and that goes wrong in two ways. Text in milliseconds looks older than every picture. The empty sample then goes in
+   at once, and a subtitle that starts before the one on the screen ends counts as a step back, so it moves behind it. In a file of
+   fragments the empty sample gets no length, and movenc.c guesses one when the fragment ends. The next subtitle then starts late,
+   and when it ends before the guessed time, an assertion ends the process.
+
+   So text counts here in units at least as fine as those of the other tracks, which makes the comparison true too late and never too
+   early. In a file of fragments FFmpeg also gets each sample with its true length, before the other tracks get as far. */
+
+/* What movenc.c still has to get of one text track. Of another track with subtitles, start and until are those of its last packet, in
+   the units of that track. */
+typedef struct kc_mov_text {
+    AVPacket *cue;   /* The subtitle that waits until its end is certain, blank when none does. NULL for a track of another kind. */
+    int64_t   start; /* Where the track starts. Nothing can show before that. */
+    int64_t   until; /* Where the samples that FFmpeg has end. */
+    int       shows; /* Whether the last of them is a subtitle that no empty sample follows yet. */
+} kc_mov_text;
+
+/* What an output with text has at AVFormatContext.opaque. All times in it are in units of clock. */
+typedef struct kc_mov_texts {
+    AVRational  clock;     /* The time base of every text track. */
+    int         is_split;  /* Whether the file consists of fragments. */
+    int         has_begun; /* Whether it is decided where the text tracks start. */
+    AVPacket  **early;     /* The text that came before that, in its order. */
+    int         n_early;
+    int64_t     first;     /* The earliest time of a packet that is no text, or AV_NOPTS_VALUE. */
+    int64_t     newest;    /* The latest one. */
+    int64_t     latest;    /* The latest time of any packet, or AV_NOPTS_VALUE. */
+    int         given;     /* The stream of the last packet, or -1. */
+    int         waits;     /* Whether no fragment may end yet, and the min_frag_duration for later. */
+    int64_t     shortest;
+    int         count;
+    kc_mov_text track[];   /* One for each stream. */
+} kc_mov_texts;
+
+/* The most samples that fill one pause or hold one subtitle. In microseconds they last for 244 days. */
+#define KC_MOV_PARTS 10000
+
+/* How long a subtitle waits for the one after it, in microseconds. FFmpeg holds back the packets of the other tracks for as long as
+   max_interleave_delta when a track has none, and the text has to be in before those packets are. */
+#define KC_MOV_PATIENCE 9000000
+
+/* What an output keeps of its text, or NULL. Outputs of files have something else at opaque. */
+static kc_mov_texts *kc_mov_texts_of(const AVFormatContext *ctx) { return kc_mov_has_tracks(ctx) ? ctx->opaque : NULL; }
+
+/* Whether the packets of st move the time of the file on. A cover has no place in time, and FFmpeg does not wait for text. */
+static int kc_mov_moves_on(const AVStream *st) {
+    const enum AVMediaType type = st->codecpar->codec_type;
+    return type != AVMEDIA_TYPE_SUBTITLE && type != AVMEDIA_TYPE_ATTACHMENT && !(st->disposition & AV_DISPOSITION_ATTACHED_PIC);
+}
+
+static int64_t kc_packet_time(const AVPacket *p) { return p->dts != AV_NOPTS_VALUE ? p->dts : p->pts; }
+
+static void kc_mov_free_text(AVFormatContext *ctx) {
+    kc_mov_texts *texts = kc_mov_texts_of(ctx);
+    if (!texts) return;
+    for (int i = 0; i < texts->count; i++) av_packet_free(&texts->track[i].cue);
+    for (int i = 0; i < texts->n_early; i++) av_packet_free(&texts->early[i]);
+    av_freep(&texts->early);
+    av_freep(&ctx->opaque);
+}
+
+/* Before the header: gives the text tracks their clock, and room for what they wait for. All of them count alike, because movenc.c
+   compares them with each other too. The clock also counts every time of their sources exactly, unless that would take it far
+   beyond what the other tracks need. */
+static int kc_mov_prepare_text(AVFormatContext *ctx) {
+    int64_t finest = AV_TIME_BASE, unit = 1, pictures = 0, longest = 0, largest = 0;
+    int has_subtitles = 0;
+    if (!kc_mov_has_tracks(ctx)) return 0;
+    kc_mov_free_text(ctx);
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        const AVStream *st = ctx->streams[i];
+        const int64_t own = st->time_base.num > 0 ? st->time_base.den : 1;
+        has_subtitles |= st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE;
+        if (st->codecpar->codec_id != AV_CODEC_ID_MOV_TEXT) {
+            finest = FFMAX3(finest, own, st->codecpar->sample_rate);
+            /* Subtitles that are pictures have pauses too. At 90 kHz, 31 bits count six hours of them. */
+            if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE && own > 90000) ctx->streams[i]->time_base = (AVRational){ 1, 90000 };
+        } else {
+            unit = unit > INT_MAX ? unit : unit / av_gcd(unit, own) * own;
+        }
+    }
+    if (!has_subtitles) return 0;
+    /* With a fragment for each packet movenc.c gives a subtitle the time of the next one that waits, and can end the process. A fragment
+       that ends as soon as one of its tracks gets a second packet comes to the same, and does not. */
+    av_opt_get_int(ctx->priv_data, "frag_duration", 0, &longest);
+    av_opt_get_int(ctx->priv_data, "frag_size", 0, &largest);
+    if (av_opt_flag_is_set(ctx->priv_data, "movflags", "frag_every_frame") || (longest > 0 && longest < 1000) || (largest > 0 && largest < 1000)) {
+        av_opt_set(ctx->priv_data, "movflags", "-frag_every_frame", 0);
+        av_opt_set_int(ctx->priv_data, "frag_size", 0, 0);
+        av_opt_set_int(ctx->priv_data, "frag_duration", 1000, 0);
+    }
+    av_opt_get_int(ctx->priv_data, "video_track_timescale", 0, &pictures);
+    finest = FFMAX(finest, pictures);
+    if (unit <= finest && finest <= INT_MAX - unit) finest = (finest + unit - 1) / unit * unit;
+
+    kc_mov_texts *texts = av_mallocz(sizeof(*texts) + ctx->nb_streams * sizeof(*texts->track));
+    if (!texts) return AVERROR(ENOMEM);
+    ctx->opaque = texts;
+    texts->clock = (AVRational){ 1, (int) finest };
+    texts->is_split = kc_mov_is_split(ctx) || av_opt_flag_is_set(ctx->priv_data, "movflags", "frag_custom");
+    texts->first = texts->newest = texts->latest = AV_NOPTS_VALUE;
+    texts->given = -1;
+    texts->count = ctx->nb_streams;
+    for (int i = 0; i < texts->count; i++) {
+        texts->track[i].start = texts->track[i].until = INT64_MIN;
+        if (ctx->streams[i]->codecpar->codec_id != AV_CODEC_ID_MOV_TEXT) continue;
+        ctx->streams[i]->time_base = texts->clock;
+        if (!(texts->track[i].cue = av_packet_alloc())) return AVERROR(ENOMEM);
+    }
+    return 0;
+}
+
+/* Gives FFmpeg text from `from` to `to`, or an empty sample when what is NULL. What 31 bits cannot count becomes several samples. */
+static int kc_text_give(AVFormatContext *ctx, int index, const AVPacket *what, int64_t from, int64_t to) {
+    AVPacket *sample = av_packet_alloc();
+    int rc = sample ? 0 : AVERROR(ENOMEM);
+    while (rc >= 0 && from < to) {
+        if ((rc = what ? av_packet_ref(sample, what) : av_new_packet(sample, 2)) < 0) break;
+        if (!what) {
+            memset(sample->data, 0, 2);
+            sample->flags |= AV_PKT_FLAG_KEY;
+        }
+        sample->stream_index = index;
+        sample->pts = sample->dts = from;
+        sample->duration = FFMIN(to - from, KC_MOV_TICKS);
+        from += sample->duration;
+        rc = av_interleaved_write_frame(ctx, sample);
+    }
+    av_packet_free(&sample);
+    return rc;
+}
+
+/* Gives FFmpeg the subtitle that waits, up to `to`. What is left of it waits on, as a subtitle of its own. */
+static int kc_text_show(AVFormatContext *ctx, int index, kc_mov_text *text, int64_t to) {
+    AVPacket *cue = text->cue;
+    if (!cue->data || to <= cue->pts) return 0;
+    const int rc = kc_text_give(ctx, index, cue, cue->pts, to);
+    cue->duration -= to - cue->pts;
+    cue->pts = text->until = to;
+    text->shows = 1;
+    if (cue->duration <= 0) av_packet_unref(cue);
+    return rc;
+}
+
+/* Ends the last subtitle that FFmpeg has. Nobody knows how long the pause behind it is, and a subtitle that comes later than it
+   should must still find its place, so the empty sample is as short as it can be. movenc.c lengthens it when it has to, by guessing
+   from the sample itself, which adds one unit of time. */
+static int kc_text_hide(AVFormatContext *ctx, int index, kc_mov_text *text) {
+    const int rc = kc_text_give(ctx, index, NULL, text->until, text->until + 1);
+    text->until += 3;
+    text->shows = 0;
+    return rc;
+}
+
+/* Gives FFmpeg the text that began, or ended, more than `wait` before `now`. It goes in the order of its time, because FFmpeg does not
+   sort what comes long after the other tracks, and movenc.c ends a subtitle as soon as it gets a later packet of any track. */
+static int kc_text_keep_up(AVFormatContext *ctx, kc_mov_texts *texts, int64_t now, int64_t wait) {
+    int rc = 0;
+    if (!texts->is_split || !texts->has_begun || now == AV_NOPTS_VALUE) return 0;
+    while (rc >= 0) {
+        int64_t earliest = now - wait;
+        int next = -1;
+        for (int i = 0; i < texts->count; i++) {
+            const kc_mov_text *text = &texts->track[i];
+            if (!text->cue || !(text->cue->data || text->shows)) continue;
+            const int64_t due = text->cue->data ? text->cue->pts : text->until;
+            if (due < earliest) {
+                earliest = due;
+                next = i;
+            }
+        }
+        if (next < 0) break;
+        kc_mov_text *text = &texts->track[next];
+        /* A long subtitle goes in up to a moment ago, because the one after it can come a little late. */
+        const int64_t end = FFMIN(text->cue->pts + text->cue->duration, now - wait / 8);
+        rc = text->cue->data ? kc_text_show(ctx, next, text, end) : kc_text_hide(ctx, next, text);
+    }
+    return rc;
+}
+
+/* Takes a packet of text for a track whose start is known. In a file of fragments it waits until the one after it comes or the other
+   tracks are far ahead. In another file it goes on at once, and only a pause or a length beyond 31 bits needs more than one sample. */
+static int kc_text_take(AVFormatContext *ctx, kc_mov_texts *texts, AVPacket *p) {
+    kc_mov_text *text = &texts->track[p->stream_index];
+    const int64_t at = kc_packet_time(p), end = av_sat_add64(at, av_clip64(p->duration, 1, (int64_t) KC_MOV_TICKS * KC_MOV_PARTS));
+    int rc = 0;
+    if (text->cue->data) {
+        /* What waited ends where this one starts, as it does in a file without fragments. */
+        rc = kc_text_show(ctx, p->stream_index, text, FFMIN(at, text->cue->pts + text->cue->duration));
+        av_packet_unref(text->cue);
+    }
+    /* A sample without text only says that nothing shows, which a file of fragments gets without it. */
+    if (rc < 0 || end <= text->start || (texts->is_split && (p->size < 2 || !AV_RB16(p->data)))) return rc;
+    const int64_t from = FFMAX(at, texts->is_split ? text->until : text->start), pause = av_sat_sub64(from, text->until);
+    if (pause / KC_MOV_TICKS >= KC_MOV_PARTS) return KC_GAP_TOO_LONG;
+    if (pause > (texts->is_split ? 0 : KC_MOV_TICKS)) {
+        rc = kc_text_give(ctx, p->stream_index, NULL, text->until, from);
+        text->shows = 0;
+    }
+    if (rc < 0 || end <= from) return rc;
+    if (!texts->is_split) {
+        text->until = end;
+        if (from == at && p->duration <= KC_MOV_TICKS) return av_interleaved_write_frame(ctx, p);
+        return kc_text_give(ctx, p->stream_index, p, from, end);
+    }
+    text->until = from;
+    av_packet_move_ref(text->cue, p);
+    text->cue->pts = text->cue->dts = from;
+    text->cue->duration = end - from;
+    return 0;
+}
+
+/* Whether FFmpeg may get text. When it moves the times of a file to zero, it takes the earliest of the packets that it has when it
+   writes the first one. So the text waits until every track has a packet, or until FFmpeg would not wait any longer. */
+static int kc_text_can_begin(const AVFormatContext *ctx, const kc_mov_texts *texts, int64_t wait) {
+    if (ctx->avoid_negative_ts == AVFMT_AVOID_NEG_TS_DISABLED) return 1;
+    if (texts->newest != AV_NOPTS_VALUE && texts->newest - texts->first >= wait) return 1;
+    for (int i = 0; i < texts->count; i++) if (kc_mov_moves_on(ctx->streams[i]) && !ctx->streams[i]->attached_pic.data) return 0;
+    return 1;
+}
+
+/* Decides where the text tracks start, and lets the text in that has come so far. A track starts where the file does, which is at
+   zero unless FFmpeg moves its times. A cut inside a subtitle leaves one that starts below zero, and what lies there before the film
+   is not shown. A file without edit lists would else hold its first picture for that long. In a file of fragments each track gets an
+   empty sample at its start, past the queue of FFmpeg: a fragment that ends while a track has text in the queue and no sample yet
+   makes movenc.c count from a time that nobody set, which ends the process. */
+static int kc_text_begin(AVFormatContext *ctx, kc_mov_texts *texts) {
+    static const uint8_t empty[2 + AV_INPUT_BUFFER_PADDING_SIZE];
+    int is_decided = 0, rc = 0;
+    int64_t start = texts->first == AV_NOPTS_VALUE ? INT64_MAX : texts->first;
+    if (texts->has_begun) return 0;
+    texts->has_begun = 1;
+    for (int i = 0; i < texts->count; i++) is_decided |= ctx->streams[i]->nb_frames > 0;
+    for (int i = 0; !is_decided && i < texts->n_early; i++) start = FFMIN(start, FFMAX(kc_packet_time(texts->early[i]), 0));
+    if (ctx->avoid_negative_ts == AVFMT_AVOID_NEG_TS_DISABLED) start = 0;
+    if (ctx->avoid_negative_ts != AVFMT_AVOID_NEG_TS_MAKE_ZERO || texts->first == AV_NOPTS_VALUE) start = FFMIN(start, 0);
+
+    AVPacket *sample = av_packet_alloc();
+    if (!sample) return AVERROR(ENOMEM);
+    for (int i = 0; rc >= 0 && i < texts->count; i++) {
+        kc_mov_text *text = &texts->track[i];
+        if (!text->cue) continue;
+        text->start = text->until = start;
+        if (!texts->is_split) continue;
+        sample->data = (uint8_t *) empty;
+        sample->size = 2;
+        sample->stream_index = i;
+        sample->pts = sample->dts = start;
+        sample->flags = AV_PKT_FLAG_KEY;
+        rc = av_write_frame(ctx, sample);
+    }
+    av_packet_free(&sample);
+    for (int i = 0; i < texts->n_early; i++) {
+        if (rc >= 0) rc = kc_text_take(ctx, texts, texts->early[i]);
+        av_packet_free(&texts->early[i]);
+    }
+    texts->n_early = 0;
+    return rc;
+}
+
+/* Lets no fragment end before every track has a packet, unless the header of the file is out. movenc.c writes that header with the first
+   fragment, and until then it tries in vain. Each try leaves a mark on the track that asked for it, and with that mark movenc.c believes
+   the length of a packet although it has the next one. */
+static void kc_mov_time_fragments(AVFormatContext *ctx, kc_mov_texts *texts) {
+    int waits = 0;
+    for (int i = 0; i < texts->count; i++) waits |= !ctx->streams[i]->nb_frames && !(ctx->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC);
+    waits &= !av_opt_flag_is_set(ctx->priv_data, "movflags", "empty_moov") || av_opt_flag_is_set(ctx->priv_data, "movflags", "delay_moov");
+    if (waits == texts->waits) return;
+    texts->waits = waits;
+    if (waits) av_opt_get_int(ctx->priv_data, "min_frag_duration", 0, &texts->shortest);
+    av_opt_set_int(ctx->priv_data, "min_frag_duration", waits ? INT_MAX : texts->shortest, 0);
+}
+
+/* Sees to a subtitle that is no text but a picture, in a file of fragments. No empty sample can end it, so it goes to FFmpeg as it comes.
+   FFmpeg holds the other tracks back for up to max_interleave_delta while this one has no packet. After that a fragment can end, and
+   movenc.c believes the length of the last subtitle in it. The next one then starts where that ends, and when the one behind it is
+   earlier still, an assertion ends the process.
+   So a picture of a DVD, which says itself how long it shows, never states more than `wait`, for which FFmpeg waits too. That leaves the
+   subtitles that come too late, and those of another format that overlap a long one. They start where the one before them ends.
+   follows says that p comes right behind that one, with no packet of another track between them that could end a fragment. */
+static void kc_mov_space_out(const AVFormatContext *ctx, kc_mov_texts *texts, AVPacket *p, int64_t wait, int follows) {
+    kc_mov_text *track = &texts->track[p->stream_index];
+    const AVRational unit = ctx->streams[p->stream_index]->time_base;
+    const int is_dvd = ctx->streams[p->stream_index]->codecpar->codec_id == AV_CODEC_ID_DVD_SUBTITLE;
+    const int64_t waited = av_sat_sub64(texts->latest, av_rescale_q(track->start, unit, texts->clock));
+    const int is_settled = !follows && ctx->max_interleave_delta > 0 && waited > av_rescale_q(ctx->max_interleave_delta, AV_TIME_BASE_Q, texts->clock);
+    /* movenc.c guesses a length for a subtitle that starts together with the next one, so none does. */
+    const int64_t from = FFMAX(p->dts, is_settled ? track->until : track->start + 1), end = av_sat_add64(p->dts, FFMAX(p->duration, 1));
+    if (p->dts < from) p->pts = p->dts = from;
+    p->duration = av_clip64(av_sat_sub64(end, from), 1, is_dvd ? av_rescale_q(wait, texts->clock, unit) : INT64_MAX);
+    track->start = from;
+    track->until = av_sat_add64(from, p->duration);
+}
+
+/* Sees to the subtitles before p goes to FFmpeg. Answers 1 when p is text that has gone its way, and 0 when FFmpeg is to have p. */
+static int kc_mov_feed_text(AVFormatContext *ctx, AVPacket *p) {
+    kc_mov_texts *texts = kc_mov_texts_of(ctx);
+    const int64_t longest = p && ctx->max_interleave_delta > 0 ? ctx->max_interleave_delta / 10 * 9 : KC_MOV_PATIENCE;
+    int rc = 0;
+    if (!texts || (p && (p->stream_index < 0 || p->stream_index >= texts->count))) return 0;
+    const int64_t wait = p ? av_rescale_q(FFMIN(longest, KC_MOV_PATIENCE), AV_TIME_BASE_Q, texts->clock) : 0;
+    if (p) {
+        const AVStream *st = ctx->streams[p->stream_index];
+        const int is_text = texts->track[p->stream_index].cue != NULL, follows = texts->given == p->stream_index;
+        texts->given = p->stream_index;
+        if (texts->is_split) kc_mov_time_fragments(ctx, texts);
+        if (kc_packet_time(p) == AV_NOPTS_VALUE) return is_text ? AVERROR(EINVAL) : 0;
+        const int64_t at = av_rescale_q(kc_packet_time(p), st->time_base, texts->clock);
+        texts->latest = FFMAX(texts->latest, at);
+        if (is_text && !texts->has_begun) {
+            AVPacket *early = av_packet_alloc();
+            if (!early) return AVERROR(ENOMEM);
+            av_packet_move_ref(early, p);
+            if ((rc = av_dynarray_add_nofree(&texts->early, &texts->n_early, early)) < 0) av_packet_free(&early);
+            else if (kc_text_can_begin(ctx, texts, wait)) rc = kc_text_begin(ctx, texts);
+        } else if (is_text) {
+            /* Behind the other tracks nothing waits any longer, so the other text goes in up to here first. */
+            if (texts->newest != AV_NOPTS_VALUE && texts->newest - at > wait) rc = kc_text_keep_up(ctx, texts, at, 0);
+            if (rc >= 0) rc = kc_text_take(ctx, texts, p);
+        }
+        if (is_text) return rc < 0 ? rc : 1;
+        if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE && texts->is_split && p->dts != AV_NOPTS_VALUE) kc_mov_space_out(ctx, texts, p, wait, follows);
+        if (!kc_mov_moves_on(st)) return 0;
+        texts->first = texts->first == AV_NOPTS_VALUE ? at : FFMIN(texts->first, at);
+        texts->newest = FFMAX(texts->newest, at);
+    }
+    /* A file of fragments does not wait for its first text, because movenc.c writes no header before every track has a sample. */
+    if (!texts->has_begun && (texts->n_early || texts->is_split) && kc_text_can_begin(ctx, texts, wait)) rc = kc_text_begin(ctx, texts);
+    return rc < 0 ? rc : FFMIN(kc_text_keep_up(ctx, texts, texts->newest, wait), 0);
+}
+
+/* Gives FFmpeg the last of the text before the trailer. */
+static int kc_mov_finish_text(AVFormatContext *ctx) {
+    kc_mov_texts *texts = kc_mov_texts_of(ctx);
+    const int rc = texts && texts->n_early ? kc_text_begin(ctx, texts) : 0;
+    return !texts || rc < 0 ? rc : kc_text_keep_up(ctx, texts, INT64_MAX, 0);
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
@@ -1963,16 +2313,17 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
         return kc_refuse_unseekable(ctx);
     int rc = p ? kc_mov_check_time(ctx, p) : 0;
     if (p && rc >= 0) rc = kc_mux_settle_length(ctx, p);
-    if (rc >= 0) return av_interleaved_write_frame(ctx, p);
-    av_packet_unref(p);
-    return rc;
+    if (rc >= 0) rc = kc_mov_feed_text(ctx, p);
+    if (rc == 0) return av_interleaved_write_frame(ctx, p);
+    if (p) av_packet_unref(p);
+    return FFMIN(rc, 0);
 }
 KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
     KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
-    const int flushed = kc_mux_drop_empty_playlists(ctx);
+    const int text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
     const int rc = av_write_trailer(ctx);
-    return flushed < 0 ? flushed : rc;
+    return text < 0 ? text : flushed < 0 ? flushed : rc;
 }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;
@@ -3043,6 +3394,7 @@ KC_API int ffkmp_fmt_free_output_io(AVFormatContext **ctx) {
         avio_context_free(&pb);
         c->pb = NULL;
     }
+    kc_mov_free_text(c);
     avformat_free_context(c);
     *ctx = NULL;
     return rc;

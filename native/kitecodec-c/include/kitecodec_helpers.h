@@ -1599,6 +1599,7 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  * than 31 bits of units can count. In a file of fragments and in segments both count from the end of the packet
  * before, so that a gap counts together with the packet behind it and with a gap behind that. Without an edit
  * list the first packet of a stream counts from the start of the file, so it can come too late.
+ * A pause between two texts is no gap, because empty samples fill it.
  * KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
  * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P') and
  * FFERRTAG('K','T','M','C'), the same numbers on every platform. */
@@ -1611,8 +1612,17 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  *
  * FFmpeg's dash muxer divides by the length of a segment. So a packet for it that has no length gets the one
  * that FFmpeg would guess, or a microsecond, and a sound packet or a keyframe ends after all packets of its
- * stream before it. One that lasts for over INT_MAX units is refused with AVERROR(EINVAL). Every other
- * muxer gets its packets as they are.
+ * stream before it. One that lasts for over INT_MAX units is refused with AVERROR(EINVAL).
+ *
+ * MP4 and MOV show a text until the next sample of its track, and FFmpeg guesses where that should be. So text
+ * for them gets samples of its true length, and empty ones for the pauses. In a file of fragments it waits here
+ * until the next one comes or the other streams are nine seconds ahead, and one that shows for longer becomes
+ * several samples that touch. One that starts while another shows ends that one, and one that starts before the
+ * file does, as behind a cut inside a subtitle, loses that part. Text without a time is refused with
+ * AVERROR(EINVAL). Subtitles that are pictures have no empty samples and do not wait here. One that comes long
+ * after the other streams have passed it starts where the one before it ends.
+ *
+ * Every other muxer gets its packets as they are.
  */
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);
 

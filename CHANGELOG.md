@@ -130,6 +130,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   whole up to it. A fragmented MP4 ended the process of the app there, and an ordinary one gave everything behind the gap wrong times.
   The MP4 segments of an HLS and a DASH stream refuse it too (#540). `Mp4Layout.Fragmented` also refuses a stream that starts that
   much later than the first one, where it ended the process or lost the times of the stream. The other layouts hold such a stream.
+- Text subtitles in a fragmented or a crash safe MP4 keep their times (#570, #86). Two lines without a pause between them could end the
+  process of the app, and others came late. In a crash safe file, the pictures and the sound beside them could get wrong times too.
+  Subtitles that are pictures, as on a DVD, could end the process as well.
+- A text subtitle that starts before the one on the screen ends takes its place in every MP4 and MOV. It started behind that one instead,
+  and so did all after it, later and later (#86).
+- Subtitles of an MP4 that the `ffmpeg` program wrote keep their times in a copy and a join when more than 35 minutes lie between two of
+  them. All after such a pause came right behind the last one before it (#86).
+- A copy of an MP4 that starts while a subtitle shows keeps the times of the subtitles behind it. They came too early in players that read
+  MP4 with FFmpeg, by the time that the subtitle had shown before the start, and a fragmented copy held its first picture for that long (#86).
 - Where an input starts its clock again part way and the sound of its first part ended well before the picture, or the other way
   round, a transcode and a remux keep picture and sound together. The second part came apart by the difference.
 - An MP4 or MOV track whose codec headers change inside, as the export of an edited film can have, decodes from every place. Behind

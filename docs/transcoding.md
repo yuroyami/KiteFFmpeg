@@ -774,6 +774,10 @@ Transcoder.transcode(
 subtitle converts to any of them. An image subtitle, such as a DVD or Blu-ray track, has no text to
 encode, and the transcode fails with `FFmpegError.Unsupported`.
 
+A text track of an MP4 shows one subtitle at a time, so one that starts while another shows ends that one.
+In `Mp4Layout.CrashSafe` and `Mp4Layout.Fragmented` a subtitle that shows for more than nine seconds is stored
+in parts that follow each other without a pause.
+
 An older `.srt` file is often not UTF-8, and its cues with letters outside ASCII are then left out as
 damaged. Name what it is written in with `subtitleCharacterSet`, such as `"windows-1251"`. See
 [Subtitles that are not UTF-8](decoding.md#subtitles-that-are-not-utf-8) for the names that each build knows.

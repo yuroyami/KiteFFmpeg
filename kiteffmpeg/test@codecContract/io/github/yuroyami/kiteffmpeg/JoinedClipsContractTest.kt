@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.Mp4Layout
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -33,7 +35,8 @@ class JoinedClipsContractTest {
         "-c:v", codec, "-g", "25", "-bf", "3", "-pix_fmt", "yuv420p",
     )
 
-    private fun join(clips: List<RemuxInput>, output: String): Unit = runBlocking { Remuxer.join(clips, MediaOutput.path(output)); Unit }
+    private fun join(clips: List<RemuxInput>, output: String, options: MuxOptions = MuxOptions()): Unit =
+        runBlocking { Remuxer.join(clips, MediaOutput.path(output, options)); Unit }
 
     private class Piece(val shows: Long, val lasts: Long, val decodes: Long)
 
@@ -182,6 +185,25 @@ class JoinedClipsContractTest {
         join(pieces.map { (from, to) -> RemuxInput(clip, startMicros = from, endMicros = to) }, output)
         assertEquals(75, pieces(output, MediaType.Video).size)
         assertEquals(75, TranscodeFixtures.decodedFrameTimes(output).size)
+    }
+
+    /** The ffmpeg program counts the text of an MP4 in microseconds. FFmpeg gives the time between two of them 31 bits, and put later ones right behind the last (#86). */
+    @Test
+    fun subtitlesBehindALongPauseKeepTheirTimes() {
+        val text = path("srt").also { writeContractBytes(it, "1\n00:00:01,000 --> 00:00:03,000\nOne\n\n2\n00:01:00,250 --> 00:01:02,000\nTwo\n".encodeToByteArray()) }
+        val clip = generated("mp4", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1:d=2700", "-i", text, "-c:v", "mpeg4", "-g", "30", "-c:s", "mov_text")
+        for (layout in listOf(null, Mp4Layout.CrashSafe, Mp4Layout.Fragmented)) {
+            val output = path("mp4")
+            join(listOf(RemuxInput(clip), RemuxInput(clip)), output, MuxOptions(layout))
+            // An empty sample stands for each pause, and the others have a text behind its length.
+            val shows = MediaSource.open(output).use { source ->
+                val stream = source.streams.single { it.type == MediaType.Subtitle }
+                source.openPacketReader(listOf(stream)).use { reader ->
+                    generateSequence { reader.read() }.map { it.use { p -> rescaleQ(p.pts, stream.timeBase, Rational.Microseconds) to p.copyBytes().size } }.filter { it.second > 2 }.map { it.first }.toList()
+                }
+            }
+            assertEquals(listOf(1_000_000L, 60_250_000L, 2_701_000_000L, 2_760_250_000L), shows, "$layout")
+        }
     }
 
     /** Each frame of FLAC holds its own place in the file, and the head of the file its length (#596). */

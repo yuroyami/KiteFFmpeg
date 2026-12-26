@@ -1060,6 +1060,227 @@ static void case_a_full_timecode_track_refuses_the_picture(void)
     }
 }
 
+/* One subtitle, from and to in milliseconds. */
+typedef struct { int64_t from, to; } subtitle;
+#define MOST_SUBTITLES 64
+
+/* A file with a text track, the last one, behind one of pictures when it has some. */
+static kc_fmt_ctx *open_text_film(const char *format, const char *movflags, const char *frag_duration, int has_pictures)
+{
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *text;
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, format), 0);
+    if (movflags) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "movflags", movflags), 0);
+    if (frag_duration) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "frag_duration", frag_duration), 0);
+    if (has_pictures) {
+        AVStream *video = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+        KC_NOT_NULL(video);
+        video->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+        video->codecpar->codec_id = AV_CODEC_ID_MJPEG;
+        video->codecpar->width = 16;
+        video->codecpar->height = 16;
+        video->codecpar->format = AV_PIX_FMT_YUVJ420P;
+        video->time_base = (AVRational){ 1, 90000 };
+    }
+    text = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(text);
+    text->codecpar->codec_type = AVMEDIA_TYPE_SUBTITLE;
+    text->codecpar->codec_id = AV_CODEC_ID_MOV_TEXT;
+    text->time_base = (AVRational){ 1, 1000 };
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    return ctx;
+}
+
+/* Writes a film of one picture a second, when seconds is not 0, and its subtitles, each when its time comes. */
+static void write_text_film(const char *format, const char *movflags, const char *frag_duration, int seconds, const subtitle *cues, int count)
+{
+    kc_fmt_ctx *ctx = open_text_film(format, movflags, frag_duration, seconds > 0);
+    const AVStream *text = ((AVFormatContext *)ctx)->streams[seconds > 0];
+    AVPacket *p = av_packet_alloc();
+    int second = 0, index = 0;
+
+    KC_NOT_NULL(p);
+    while (second < seconds || index < count) {
+        if (index < count && (second >= seconds || cues[index].from <= second * 1000LL)) {
+            KC_EQ_INT(av_new_packet(p, 5), 0);
+            memcpy(p->data, "\0\3", 2);
+            snprintf((char *)p->data + 2, 3, "%02d", index % 100);
+            p->data[4] = '.';
+            p->stream_index = text->index;
+            p->pts = p->dts = av_rescale_q(cues[index].from, (AVRational){ 1, 1000 }, text->time_base);
+            p->duration = av_rescale_q(cues[index].to - cues[index].from, (AVRational){ 1, 1000 }, text->time_base);
+            p->flags |= AV_PKT_FLAG_KEY;
+            KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), 0);
+            KC_EQ_INT(p->size, 0);
+            index++;
+        } else {
+            KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+            second++;
+        }
+    }
+    av_packet_free(&p);
+    KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+}
+
+/* Reads the subtitles back into cues, by their number, and answers how many samples hold text. A subtitle can lie in several samples that touch.
+   Checks that each sample lasts until the next one, because that is how long a player shows it. */
+static int read_text_film(subtitle cues[MOST_SUBTITLES], int count)
+{
+    AVFormatContext *in = NULL;
+    AVPacket *p = av_packet_alloc();
+    int64_t end = AV_NOPTS_VALUE;
+    int samples = 0, last = -1, i;
+
+    KC_NOT_NULL(p);
+    KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+    for (i = 0; i < count; i++) cues[i] = (subtitle){ -1, -1 };
+    while (av_read_frame(in, p) >= 0) {
+        const AVStream *st = in->streams[p->stream_index];
+        if (st->codecpar->codec_id == AV_CODEC_ID_MOV_TEXT) {
+            const int64_t from = av_rescale_q(p->pts, st->time_base, (AVRational){ 1, 1000 }), to = av_rescale_q(p->pts + p->duration, st->time_base, (AVRational){ 1, 1000 });
+            if (last >= 0) KC_CHECKF(from == end, "subtitle %d ends at %lld ms, and the next sample starts at %lld", last, (long long)end, (long long)from);
+            last = -1;
+            end = to;
+            if (p->size == 5 && to > from) {
+                last = (p->data[2] - '0') * 10 + p->data[3] - '0';
+                KC_CHECK(last < count);
+                if (cues[last].from < 0) cues[last].from = from;
+                else KC_EQ_INT(from, cues[last].to);
+                cues[last].to = to;
+                samples++;
+            }
+        }
+        av_packet_unref(p);
+    }
+    av_packet_free(&p);
+    avformat_close_input(&in);
+    remove(OUTPUT_PATH);
+    return samples;
+}
+
+/* FFmpeg guessed how long the pause behind a subtitle is when a fragment ended there. The next one came too late then, and mostly the process ended.
+   In an ordinary file a subtitle that starts before the last one ends moved behind it, and one behind a pause of 36 minutes moved to the last one. */
+static void case_subtitles_keep_their_times_in_mov(void)
+{
+    static const struct { const char *format, *movflags, *frag_duration; } ways[] = {
+        { "mp4", NULL, NULL }, { "mov", NULL, NULL }, { "mp4", "+frag_keyframe+empty_moov", "2000000" },
+        { "mp4", "+hybrid_fragmented+frag_keyframe+delay_moov", "2000000" }, { "mov", "+hybrid_fragmented+frag_keyframe+delay_moov", "2000000" },
+        { "mp4", "+frag_every_frame+empty_moov", NULL }, { "mp4", "+frag_custom", NULL },
+    };
+    static const struct { const char *name; int seconds, first, step, length, count, samples; } films[] = {
+        { "much dialogue", 60, 500, 1500, 1300, 40, 40 }, { "subtitles that touch", 60, 0, 1500, 1500, 40, 40 },
+        { "subtitles that overlap", 60, 1000, 2000, 4000, 28, 28 }, { "few subtitles", 60, 7000, 20000, 1000, 3, 3 },
+        { "text that ends early", 60, 200, 2000, 1000, 3, 3 }, { "text that starts late", 60, 45000, 3000, 1000, 5, 5 },
+        { "text of an hour", 4000, 1000, 5000, 4000, 60, 60 }, { "a pause of 42 minutes", 3000, 1000, 2500000, 2000, 2, 2 },
+        { "long subtitles", 60, 1000, 30000, 25000, 2, 0 }, { "a subtitle of 42 minutes", 3000, 1000, 2600000, 2500000, 2, 0 },
+        { "nothing but text", 0, 5000, 3000, 1000, 10, 10 }, { "nothing but text, in one hour", 0, 5000, 2500000, 1000, 2, 2 },
+    };
+    size_t way, film;
+
+    kc_case("a subtitle in MP4 and MOV has the time and the length that it was given, in fragments too");
+    for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        kc_detail("%s %s", ways[way].format, ways[way].movflags ? ways[way].movflags : "");
+        for (film = 0; film < sizeof(films) / sizeof(films[0]); film++) {
+            subtitle given[MOST_SUBTITLES], read[MOST_SUBTITLES];
+            const int count = films[film].count;
+            int samples, i;
+            for (i = 0; i < count; i++) {
+                given[i].from = films[film].first + (int64_t)i * films[film].step;
+                given[i].to = given[i].from + films[film].length;
+            }
+            write_text_film(ways[way].format, ways[way].movflags, ways[way].frag_duration, films[film].seconds, given, count);
+            samples = read_text_film(read, count);
+            KC_CHECKF(!films[film].samples || samples == films[film].samples, "%s %s, %s: %d samples of text",
+                      ways[way].format, ways[way].movflags ? ways[way].movflags : "", films[film].name, samples);
+            for (i = 0; i < count; i++) {
+                /* A text track shows one sample at a time, so the next subtitle ends the one before. */
+                const int64_t to = i + 1 < count && given[i + 1].from < given[i].to ? given[i + 1].from : given[i].to;
+                KC_CHECKF(read[i].from == given[i].from && read[i].to == to, "%s %s, %s: subtitle %d is at %lld to %lld ms, and not at %lld to %lld",
+                          ways[way].format, ways[way].movflags ? ways[way].movflags : "", films[film].name, i,
+                          (long long)read[i].from, (long long)read[i].to, (long long)given[i].from, (long long)to);
+            }
+        }
+    }
+}
+
+/* movenc.c writes the header of a crash safe file when every track has a sample. */
+static void case_fragments_do_not_wait_for_text(void)
+{
+    kc_fmt_ctx *ctx = open_text_film("mp4", CRASH_SAFE, "2000000", 1);
+    int counts[2], lasts[2], second;
+    char timecode[32];
+
+    kc_case("an unfinished crash safe file opens before its text track has a subtitle");
+    for (second = 0; second < 60; second++) KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+    avio_flush(((AVFormatContext *)ctx)->pb);
+    read_film(counts, lasts, timecode, sizeof(timecode));
+    /* FFmpeg holds back what the last ten seconds brought. */
+    KC_CHECKF(lasts[0] >= 45, "the file ends after %d s", lasts[0]);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+}
+
+/* A subtitle that is a picture can say that it lasts beyond the next one, or start together with it. movenc.c started that next one late when
+   a fragment ended in between, and an assertion ended the process when the third one began earlier. */
+static void case_pictures_as_subtitles_keep_their_times(void)
+{
+    static const char *const movflags[] = { NULL, FRAGMENTED, CRASH_SAFE };
+    /* In seconds. The one of the second track keeps the first fragment of a crash safe file open for thirteen of them. */
+    static const struct { int stream, at, length; } given[] = {
+        { 1, 0, 2 }, { 1, 5, 25 }, { 2, 13, 2 }, { 1, 14, 5 }, { 1, 15, 5 }, { 1, 16, 5 }, { 1, 20, 2 }, { 1, 20, 2 }, { 1, 23, 2 },
+    };
+    const int count = sizeof(given) / sizeof(given[0]);
+    size_t way;
+
+    kc_case("a subtitle that is a picture keeps its time in fragments, behind one that says it lasts longer");
+    for (way = 0; way < sizeof(movflags) / sizeof(movflags[0]); way++) {
+        kc_fmt_ctx *ctx = NULL;
+        AVFormatContext *in = NULL;
+        AVPacket *p = av_packet_alloc();
+        int second, next = 0, i;
+        kc_detail("%s", movflags[way] ? movflags[way] : "ordinary");
+        KC_NOT_NULL(p);
+        KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, "mp4"), 0);
+        if (movflags[way]) {
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "movflags", movflags[way]), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "frag_duration", "2000000"), 0);
+        }
+        for (i = 0; i < 3; i++) {
+            AVStream *st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+            KC_NOT_NULL(st);
+            st->codecpar->codec_type = i ? AVMEDIA_TYPE_SUBTITLE : AVMEDIA_TYPE_VIDEO;
+            st->codecpar->codec_id = i ? AV_CODEC_ID_DVD_SUBTITLE : AV_CODEC_ID_MJPEG;
+            st->codecpar->width = st->codecpar->height = 16;
+            st->time_base = (AVRational){ 1, 90000 };
+        }
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        for (second = 0; second < 40; second++) {
+            for (; next < count && given[next].at == second; next++) {
+                KC_EQ_INT(write_second(ctx, given[next].stream, second, given[next].length), 0);
+            }
+            KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+        }
+        KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+        KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+        KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+        next = 0;
+        while (av_read_frame(in, p) >= 0) {
+            if (p->stream_index == 1) {
+                const int at = (int)av_rescale_q(p->pts, in->streams[1]->time_base, (AVRational){ 1, 1 });
+                while (next < count && given[next].stream != 1) next++;
+                KC_CHECKF(next < count && at == given[next].at, "subtitle %d is at %d s", next, at);
+                next++;
+            }
+            av_packet_unref(p);
+        }
+        KC_EQ_INT(next, count);
+        av_packet_free(&p);
+        avformat_close_input(&in);
+        remove(OUTPUT_PATH);
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_output_io");
@@ -1085,6 +1306,9 @@ int main(void)
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
     case_a_full_timecode_track_refuses_the_picture();
+    case_subtitles_keep_their_times_in_mov();
+    case_fragments_do_not_wait_for_text();
+    case_pictures_as_subtitles_keep_their_times();
 
     return kc_suite_end();
 }
