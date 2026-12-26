@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.12
+# abi-version 9.13
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -117,6 +117,7 @@ KC_API int ffkmp_component_options(int kind, const char *name, char *buf, int ca
 KC_API int ffkmp_filter_exists(const char *name);
 KC_API int ffkmp_fmt_add_chapter(kc_fmt_ctx *ctx, int64_t id, int64_t start_us, int64_t end_us, const char *const *keys, const char *const *values, int n);
 KC_API int ffkmp_fmt_alloc_output2(kc_fmt_ctx **out, const char *path, const char *format);
+KC_API int ffkmp_fmt_alloc_output_files(kc_fmt_ctx **out, const char *format, const char *path, const kc_file_sink *sink);
 KC_API int ffkmp_fmt_alloc_output_io(kc_fmt_ctx **out, const char *format, void *opaque, kc_io_write_fn write_fn, kc_io_seek_fn seek_fn);
 KC_API int ffkmp_fmt_can_seek_to_byte(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_chapter_count(const kc_fmt_ctx *ctx);
@@ -127,6 +128,7 @@ KC_API int ffkmp_fmt_duration_origin(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_exported_bytes(const kc_fmt_ctx *ctx, const char *name, uint8_t *dst, int dst_size);
 KC_API int ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_free_output(kc_fmt_ctx **ctx);
+KC_API int ffkmp_fmt_free_output_files(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_free_output_io(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_index_count(const kc_fmt_ctx *c, int stream);
 KC_API int ffkmp_fmt_io_open(kc_fmt_ctx *ctx, const char *path);
@@ -138,6 +140,7 @@ KC_API int ffkmp_fmt_open_input(kc_fmt_ctx **out, const char *path);
 KC_API int ffkmp_fmt_open_input2(kc_fmt_ctx **out, const char *path, const char *const *keys, const char *const *values, int n, kc_dict **unused, kc_interrupt *interrupt);
 KC_API int ffkmp_fmt_open_input_io(kc_fmt_ctx **out, void *opaque, kc_io_read_fn read_fn, kc_io_seek_fn seek_fn, int64_t size, const char *const *keys, const char *const *values, int n, kc_dict **unused, kc_interrupt *interrupt);
 KC_API int ffkmp_fmt_open_input_io2(kc_fmt_ctx **out, void *opaque, kc_io_read_fn read_fn, kc_io_seek_fn seek_fn, kc_io_tags_fn tags_fn, int64_t size, const char *url, const char *location, const char *mime_type, const kc_io_opener *opener, const char *const *keys, const char *const *values, int n, kc_dict **unused, kc_interrupt *interrupt);
+KC_API int ffkmp_fmt_output_files_error(const kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_program_count(const kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_program_get(const kc_fmt_ctx *ctx, int index, int *out_id, int *out_number, int *out_stream_count);
 KC_API int ffkmp_fmt_program_stream(const kc_fmt_ctx *ctx, int index, int position);
@@ -329,6 +332,7 @@ KC_API uint8_t* ffkmp_frame_plane(kc_frame *f, int p);
 KC_API uint8_t* ffkmp_packet_data(kc_packet *p);
 KC_API unsigned ffkmp_fmt_nb_streams(kc_fmt_ctx *c);
 KC_API void *ffkmp_fmt_io_opaque(kc_fmt_ctx *ctx);
+KC_API void *ffkmp_fmt_output_files_opaque(kc_fmt_ctx *ctx);
 KC_API void *ffkmp_fmt_output_io_opaque(kc_fmt_ctx *ctx);
 KC_API void ffkmp_buffersink_frame_rate(kc_filter_ctx *sink, int *n, int *d);
 KC_API void ffkmp_buffersink_set_frame_size(kc_filter_ctx *sink, unsigned n);

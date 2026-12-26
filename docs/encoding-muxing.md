@@ -462,6 +462,63 @@ suspend fun record(pictures: Flow<Frame>, voice: Flow<Frame>) {
 - Each `add` call gives a `SplitTrack`, and the callback a `SplitFile`. `finish()` on a track says that nothing more comes from it. A track that is silent for ten seconds holds no file open.
 - `Remuxer.join` puts the files together again, with every packet in its place. See [Join clips](remuxing.md#join-clips).
 
+## HLS and DASH: `openStream`
+
+A browser and a phone play a stream of short segments over plain HTTP. `MediaSink.openStream` writes one into a folder, and any web server can hand it out:
+
+```kotlin
+suspend fun stream(pictures: Flow<Frame>, sound: Flow<Frame>) {
+    MediaSink.openStream("/srv/www/show", SegmentedStream(kind = StreamKind.Live, segmentMicros = 2_000_000)).use { sink ->
+        val picture = sink.addVideoEncoder(VideoEncoderSpec(CodecId.H264, width = 1280, height = 720, frameRate = Rational(30, 1)))
+        val voice = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000, channels = 2))
+        coroutineScope {
+            launch { picture.drive(pictures) }
+            launch { voice.drive(sound) }
+        }
+    }
+}
+```
+
+The player opens `SegmentedStream.mainFile`, here `/srv/www/show/main.m3u8`. The folder has to be there before.
+
+| `SegmentedStream` | What it sets |
+|---|---|
+| `format` | `StreamFormat.Hls`, or `StreamFormat.Dash` with `main.mpd`. KiteFFmpeg reads HLS back, and has no reader for DASH |
+| `kind` | `StreamKind.OnDemand` for a finished film, `StreamKind.Event` for one that is watched while it grows, `StreamKind.Live` for one that drops its old segments |
+| `segmentMicros` | the length of a segment, 6 seconds if you say nothing. A shorter one brings a live stream closer to its source |
+| `segmentType` | `SegmentType.FragmentedMp4`, or `SegmentType.MpegTs` for old HLS players |
+| `keptSegments` | how many segments the playlist of a live stream names. A file is deleted later, when no player can still ask for it |
+| `name` | what the name of every file starts with |
+| `options` | raw options of FFmpeg's `hls` or `dash` muxer, which win over all of these |
+
+- Each video encoder of the sink is one quality. With several, the sound is a track of its own that all of them share, and each further one is another language. For a film in several qualities, see [An HLS stream in several qualities](transcoding.md#an-hls-stream-in-several-qualities).
+- An encoder of the sink writes a keyframe at the start of each segment. On Android MediaCodec takes no such request, so there the segments follow `keyframeIntervalFrames`, which fits the segments when you leave it null. A copied stream has its own keyframes, and a segment ends at the first one after its time.
+- A subtitle, a cover picture or a data track is refused with `FFmpegError.MuxerNotFound`. A remux leaves them behind.
+- A plain path that ends in `.m3u8` or `.mpd` gives a whole stream of one quality too: every segment is listed, and the files carry the name of the playlist, so two streams fit into one folder. Raw options such as `hls_list_size` change that.
+- Two streams with the same `name` in one folder write over each other's segments, for HLS and for DASH. Give each its own `name`, or its own folder. The same goes for segment names of your own in the options, such as `init_seg_name` and `hls_segment_filename`.
+- FFmpeg has no HTTPS in these builds, so upload the files yourself, with a `MediaFileSink`.
+
+`MediaFileSink` gets each segment, and each update of a playlist, by name:
+
+```kotlin
+class Upload(private val put: (name: String, bytes: ByteArray) -> Unit, private val remove: (name: String) -> Unit) : MediaFileSink {
+    override fun create(name: String): MediaByteSink = object : MediaByteSink {
+        private var bytes = ByteArray(0)
+        override val seekable get() = false                    // never asked here
+        override fun seek(position: Long) = Unit
+        override fun write(bytes: ByteArray, offset: Int, length: Int) { this.bytes += bytes.copyOfRange(offset, offset + length) }
+        override fun flush() = put(name, bytes)                // the file is whole
+        override fun close() = Unit
+    }
+
+    override fun delete(name: String) = remove(name)           // a live stream dropped this segment
+}
+```
+
+- A playlist comes after the segments that it names, so a player never asks for one that is not there. The same name again replaces the file.
+- Every call arrives on the thread that writes the output, one at a time. An exception fails the write and is the `cause` of the `FFmpegException`. No other file is opened after it.
+- `close` without `flush` means that the file is not whole.
+
 ## Stream copy: `addCopyStream`
 
 When a stream should pass through untouched, do not decode and re-encode it. `addCopyStream` declares a verbatim copy of one input stream into the output. This is FFmpeg's `-c copy`: no decode, no encode, only timestamp rescaling into the output's time-base.

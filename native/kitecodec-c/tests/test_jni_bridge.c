@@ -206,6 +206,11 @@ static int java_seek_throws;
 static struct _jobject java_opener = { .kind = FAKE_PLAIN };
 static struct _jobject nested_source = { .kind = FAKE_PLAIN };
 
+/* The JniFileSink and the JniByteSink that it answers for every name (#540). */
+static struct _jobject java_files = { .kind = FAKE_PLAIN };
+static struct _jobject java_file = { .kind = FAKE_PLAIN };
+static int file_closes;
+
 /* The method, lookup or allocation that fails, by name, or NULL for none. A failed global reference is
  * counted down instead, because the bridge makes several. */
 static const char *throwing_getter;
@@ -229,6 +234,10 @@ static jint env_call_int(JNIEnv *caller, jobject object, jmethodID method, ...)
     jint count;
     (void)caller;
     needs_no_exception("CallIntMethod");
+    if (object == &java_files) {
+        if (strcmp(method->name, "close") == 0) file_closes++;
+        return 0;
+    }
     KC_CHECK(object == &java_source && method == &read_method);
     va_start(args, method);
     into = va_arg(args, jbyteArray);
@@ -326,6 +335,7 @@ static jobject env_call_object(JNIEnv *caller, jobject object, jmethodID method,
     (void)caller;
     needs_no_exception("CallObjectMethod");
     if (object == &java_opener) return &nested_source;
+    if (object == &java_files) return &java_file;
     KC_CHECK(object == &nested_source);
     KC_EQ_STR(method->name, "location");
     if (is_failing(throwing_getter, "location")) raise_pending("the location getter threw");
@@ -860,6 +870,68 @@ static void case_output_open_fails_cleanly(void)
     }
 }
 
+static void case_file_sink_open_fails_cleanly(void)
+{
+    static const char *const lookups[] = { "open", "close", "delete" };
+    size_t i;
+
+    kc_case("a sink of files whose methods are not found names the keep rules, with no call in between");
+    for (i = 0; i < sizeof lookups / sizeof lookups[0]; i++) {
+        begin_failing_open();
+        failing_lookup = lookups[i];
+        KC_EQ_I64(kj_fmt_alloc_output_files(env, NULL, NULL, NULL, &java_files), 0);
+        KC_EQ_STR(pending_reason, "file sink: JniFileSink methods not found (keep rules?)");
+        end_failing_open();
+    }
+
+    kc_case("a sink of files whose reference cannot be made fails the same way");
+    begin_failing_open();
+    failing_global = 1;
+    KC_EQ_I64(kj_fmt_alloc_output_files(env, NULL, NULL, NULL, &java_files), 0);
+    KC_CHECK(pending);
+    end_failing_open();
+}
+
+/* One file through the bridge's own callbacks. */
+static void case_a_file_of_a_sink_ends_once(void)
+{
+    kj_files_state *fs;
+    void *file;
+    int step;
+
+    kc_case("a file that cannot be set up is a failure with nothing pending and nothing kept");
+    for (step = 0; step < 4; step++) {
+        begin_failing_open();
+        fs = kj_files_state_new(env, &java_files);
+        KC_NOT_NULL(fs);
+        file = (void *)fs;
+        file_closes = 0;
+        if (step == 0) failing_lookup = "write";
+        if (step == 1) failing_bytes = 1;
+        if (step >= 2) failing_global = step - 1; /* the file, then its array */
+        KC_EQ_INT(kj_files_open(fs, "main.m3u8", &file), KC_IO_ERR);
+        KC_NULL(file);
+        KC_EQ_INT(pending, 0);
+        KC_EQ_INT(file_closes, 1);
+        failing_lookup = NULL;
+        kj_files_state_free(env, fs);
+        end_failing_open();
+    }
+
+    kc_case("a file that is set up lets go of its references when it closes");
+    begin_failing_open();
+    fs = kj_files_state_new(env, &java_files);
+    KC_NOT_NULL(fs);
+    KC_EQ_INT(kj_files_open(fs, "main.m3u8", &file), 0);
+    KC_NOT_NULL(file);
+    KC_EQ_INT(global_refs, 3);
+    KC_EQ_INT(kj_files_close(fs, file, 1), 0);
+    KC_EQ_INT(global_refs, 1);
+    KC_EQ_INT(kj_files_delete(fs, "main_00000.ts"), 0);
+    kj_files_state_free(env, fs);
+    end_failing_open();
+}
+
 static jlong open_input_io(void)
 {
     return kj_fmt_open_input_io(env, NULL, &java_source, JNI_TRUE, 64, NULL, NULL, NULL, &java_opener,
@@ -966,6 +1038,8 @@ int main(void)
     case_open_whose_report_fails_keeps_nothing();
 
     case_output_open_fails_cleanly();
+    case_file_sink_open_fails_cleanly();
+    case_a_file_of_a_sink_ends_once();
     case_input_open_fails_cleanly();
     case_nested_open_fails_cleanly();
     case_nested_getter_that_throws_fails_the_address();

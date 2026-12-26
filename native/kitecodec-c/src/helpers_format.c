@@ -2902,3 +2902,191 @@ KC_API void *ffkmp_fmt_output_io_opaque(AVFormatContext *ctx) {
     if (!writer || writer->magic != KC_IO_WRITER_MAGIC) return NULL;
     return writer->opaque;
 }
+
+/* ── An output of many files: hls and dash open them through the context's io_open. ── */
+
+#define KC_FILES_MAGIC 0x4B434653u /* "KCFS" */
+
+/* The muxers see an http address, because only for one do both of them drop an old segment through
+   io_open, with the option method=DELETE. For any other address they delete a local file. Nothing
+   here ever opens the address. */
+#define KC_FILES_ADDRESS "http://files.invalid/"
+
+struct kc_files;
+
+typedef struct kc_files_open {
+    struct kc_files      *parent;
+    AVIOContext          *pb;
+    void                 *file; /* NULL for a delete, which has no bytes */
+    struct kc_files_open *next;
+} kc_files_open;
+
+typedef struct kc_files {
+    uint32_t        magic;
+    int             has_sink;
+    int             ending; /* the context is being freed, so what is still open is not whole */
+    int             error;
+    kc_file_sink    sink;
+    kc_files_open  *open;
+    int           (*default_io_open)(AVFormatContext *s, AVIOContext **pb, const char *url, int flags,
+                                     AVDictionary **options);
+    int           (*default_io_close2)(AVFormatContext *s, AVIOContext *pb);
+} kc_files;
+
+static kc_files *kc_files_of(const AVFormatContext *s);
+
+static int kc_files_fail(kc_files *files, int rc) {
+    if (rc < 0 && !files->error) files->error = rc;
+    return rc;
+}
+
+static int kc_files_write(void *opaque, const uint8_t *buf, int len) {
+    kc_files_open *f = (kc_files_open *)opaque;
+    if (!f->file) return len;
+    if (f->parent->error) return f->parent->error;
+    if (f->parent->sink.write_fn(f->file, buf, len) < 0) return kc_files_fail(f->parent, AVERROR(EIO));
+    return len;
+}
+
+/* Hands the last bytes over, unless the file is given up, and lets go of the file. */
+static int kc_files_close(kc_files_open *f) {
+    kc_files *files = f->parent;
+    int rc = 0;
+    if (!files->ending) {
+        avio_flush(f->pb);
+        rc = kc_files_fail(files, f->pb->error);
+    }
+    if (f->file) {
+        const int whole = !files->ending && !files->error;
+        if (files->sink.close_fn(files->sink.opaque, f->file, whole) < 0 && whole) rc = kc_files_fail(files, AVERROR(EIO));
+    }
+    av_freep(&f->pb->buffer);
+    avio_context_free(&f->pb);
+    av_free(f);
+    return rc;
+}
+
+static int kc_files_io_open(AVFormatContext *s, AVIOContext **pb, const char *url, int flags, AVDictionary **options) {
+    kc_files *files = kc_files_of(s);
+    const AVDictionaryEntry *method = options ? av_dict_get(*options, "method", NULL, 0) : NULL;
+    const char *name = NULL;
+    kc_files_open *f;
+    unsigned char *buffer;
+    if (!pb || !url || !files) return AVERROR(EINVAL);
+    *pb = NULL;
+    if (files->error) return files->error;
+    if (!files->has_sink) return kc_files_fail(files, files->default_io_open(s, pb, url, flags, options));
+    /* A raw option can name a file without the address. */
+    if (!av_strstart(url, KC_FILES_ADDRESS, &name)) name = url;
+    if (!name[0] || !(flags & AVIO_FLAG_WRITE)) return kc_files_fail(files, AVERROR(EINVAL));
+
+    f = av_mallocz(sizeof(*f));
+    buffer = av_malloc(KC_IO_BUFFER_SIZE);
+    if (f && buffer) f->pb = avio_alloc_context(buffer, KC_IO_BUFFER_SIZE, 1, f, NULL, kc_files_write, NULL);
+    if (!f || !f->pb) {
+        av_free(buffer);
+        av_free(f);
+        return kc_files_fail(files, AVERROR(ENOMEM));
+    }
+    f->pb->seekable = 0;
+    f->parent = files;
+    if (method && !strcmp(method->value, "DELETE")) {
+        if (files->sink.delete_fn && files->sink.delete_fn(files->sink.opaque, name) < 0) kc_files_fail(files, AVERROR(EIO));
+    } else if (files->sink.open_fn(files->sink.opaque, name, &f->file) < 0 || !f->file) {
+        kc_files_fail(files, AVERROR(EIO));
+    }
+    if (files->error) {
+        av_freep(&f->pb->buffer);
+        avio_context_free(&f->pb);
+        av_free(f);
+        return files->error;
+    }
+    f->next = files->open;
+    files->open = f;
+    *pb = f->pb;
+    return 0;
+}
+
+static int kc_files_io_close2(AVFormatContext *s, AVIOContext *pb) {
+    kc_files *files = kc_files_of(s);
+    kc_files_open **at;
+    if (!pb) return 0;
+    if (!files) return AVERROR(EINVAL);
+    if (!files->has_sink) return kc_files_fail(files, files->default_io_close2(s, pb));
+    for (at = &files->open; *at; at = &(*at)->next) {
+        kc_files_open *f = *at;
+        if (f->pb != pb) continue;
+        *at = f->next;
+        return kc_files_close(f);
+    }
+    return AVERROR(EINVAL);
+}
+
+static kc_files *kc_files_of(const AVFormatContext *s) {
+    kc_files *files = s && s->io_open == kc_files_io_open ? (kc_files *)s->opaque : NULL;
+    return files && files->magic == KC_FILES_MAGIC ? files : NULL;
+}
+
+KC_API int ffkmp_fmt_alloc_output_files(AVFormatContext **out, const char *format, const char *path,
+                                        const kc_file_sink *sink) {
+    KC_C_LOCALE;
+    AVFormatContext *c = NULL;
+    kc_files *files;
+    char *address = NULL;
+    int rc;
+    if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
+    if (!out) return AVERROR(EINVAL);
+    *out = NULL;
+    if (!format || !format[0] || !path || !path[0]) return AVERROR(EINVAL);
+    if (sink && (!sink->open_fn || !sink->write_fn || !sink->close_fn || strchr(path, '/'))) return AVERROR(EINVAL);
+    if (sink && !(address = av_asprintf("%s%s", KC_FILES_ADDRESS, path))) return AVERROR(ENOMEM);
+    rc = avformat_alloc_output_context2(&c, NULL, format, address ? address : path);
+    av_free(address);
+    if (rc < 0 || !c) return rc < 0 ? rc : AVERROR_UNKNOWN;
+    files = c->oformat->flags & AVFMT_NOFILE ? av_mallocz(sizeof(*files)) : NULL;
+    if (!files) {
+        rc = c->oformat->flags & AVFMT_NOFILE ? AVERROR(ENOMEM) : AVERROR(EINVAL);
+        avformat_free_context(c);
+        return rc;
+    }
+    files->magic = KC_FILES_MAGIC;
+    files->has_sink = sink != NULL;
+    if (sink) files->sink = *sink;
+    files->default_io_open = c->io_open;
+    files->default_io_close2 = c->io_close2;
+    c->opaque = files;
+    c->io_open = kc_files_io_open;
+    c->io_close2 = kc_files_io_close2;
+    *out = c;
+    return 0;
+}
+
+KC_API int ffkmp_fmt_output_files_error(const AVFormatContext *ctx) {
+    const kc_files *files = kc_files_of(ctx);
+    return files ? files->error : 0;
+}
+
+KC_API int ffkmp_fmt_free_output_files(AVFormatContext **ctx) {
+    KC_C_LOCALE;
+    kc_files *files;
+    int rc;
+    if (!ctx || !*ctx) return 0;
+    if (!(files = kc_files_of(*ctx))) return AVERROR(EINVAL);
+    files->ending = 1;
+    /* The muxer closes some of its files while it is freed, so the state goes last. */
+    avformat_free_context(*ctx);
+    *ctx = NULL;
+    while (files->open) {
+        kc_files_open *f = files->open;
+        files->open = f->next;
+        kc_files_close(f);
+    }
+    rc = files->error;
+    av_free(files);
+    return rc;
+}
+
+KC_API void *ffkmp_fmt_output_files_opaque(AVFormatContext *ctx) {
+    kc_files *files = kc_files_of(ctx);
+    return files && files->has_sink ? files->sink.opaque : NULL;
+}

@@ -288,8 +288,10 @@ public actual object Transcoder {
         targets: List<TranscodeTarget>,
         onProgress: ((TranscodeAllProgress) -> Unit)?,
     ): List<TranscodeOutcome> {
-        val outputs = targets.map { it.output.end() }
-        return owningAll(outputs) { transcodeTargets(input.end(OpenInterrupt()), targets, outputs, onProgress) }
+        // The targets with the same stream write one output. With the same byte sink they are two, which is refused.
+        val streams = targets.map { it.output }.distinct().mapNotNull { output -> output.end().takeIf { it.stream != null }?.let { output to it } }.toMap()
+        val outputs = targets.map { streams[it.output] ?: it.output.end() }
+        return owningAll(outputs.distinct()) { transcodeTargets(input.end(OpenInterrupt()), targets, outputs, onProgress) }
     }
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)

@@ -101,6 +101,7 @@ internal suspend fun writeTranscode(
     pass: EncodePass?,
     read: MediaRead,
     publish: ((TranscodeProgress) -> Unit)?,
+    shared: SharedStream? = null,
 ) {
     // What the source declares and the specs leave open: the picture from the first frame the
     // encoder will receive, the sound from its stream.
@@ -111,7 +112,7 @@ internal suspend fun writeTranscode(
         streams.audio.filter { it.audio != null }.associate { it.index to spec.completed(it.audio, takes) }
     }.orEmpty()
 
-    output.open(input.interrupt).useForRun { sink ->
+    suspend fun write(sink: MediaSink) {
         sink.waitsForPictures = true
         val encoded = setOfNotNull(MediaType.Video.takeIf { request.spec != null }, MediaType.Audio.takeIf { audioSpecs.isNotEmpty() })
         sink.setMetadata(carriedFileTags(source.metadata, request.metadata, encoded, isCut = request.endMicros != Long.MAX_VALUE))
@@ -136,7 +137,8 @@ internal suspend fun writeTranscode(
                         // The copied packets a short source still holds go out here. A source
                         // that yields no frames at all never reaches the drain loop that
                         // would write the header, and the call would return with no file.
-                        sink.finishCopies()
+                        // Others may still write into a shared one, so its end does this.
+                        if (shared == null) sink.finishCopies()
                         progress.tick(ended = true)
                     }
                 }
@@ -146,6 +148,7 @@ internal suspend fun writeTranscode(
         // and then frees it. Closing them here first made that drain skip them, so a
         // cancelled or failed transcode lost what they held (#202).
     }
+    if (shared == null) output.open(input.interrupt).useForRun { write(it) } else write(shared.open(input.interrupt))
 }
 
 /** Takes the pictures and the sound of a clip that would go into the encoders. Both frames stay the caller's. */

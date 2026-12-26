@@ -17,7 +17,9 @@ internal class VideoSettings(
     val frameRate: Rational,
     val bitrateBps: Long,
     val keyframeIntervalFrames: Int,
-)
+) {
+    fun with(keyframeIntervalFrames: Int): VideoSettings = VideoSettings(width, height, frameRate, bitrateBps, keyframeIntervalFrames)
+}
 
 /** The numbers of this spec, or a refusal that names what an encoder without a source is missing (#454). */
 internal fun VideoEncoderSpec.settings(): VideoSettings {

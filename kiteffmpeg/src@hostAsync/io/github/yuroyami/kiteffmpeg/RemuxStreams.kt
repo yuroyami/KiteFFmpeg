@@ -196,6 +196,8 @@ private class HeaderTrial(
     private val format: String,
     private val options: Map<String, String>,
     private val seekable: Boolean,
+    /** The stream of segments that the output is. A trial then writes one segment. */
+    private val stream: SegmentedStream? = null,
 ) {
     /**
      * Whether [refusal], which the header with [tracks] failed with, is about what the container holds.
@@ -209,6 +211,11 @@ private class HeaderTrial(
     fun refusal(tracks: List<RemuxTrack>): FFmpegException? = refusal(tracks, options)
 
     private fun refusal(tracks: List<RemuxTrack>, options: Map<String, String>): FFmpegException? {
+        for (track in tracks) {
+            stream?.refusalOf(track.stream.type, track.convertTo ?: track.stream.codec, track.stream.disposition.attachedPicture)?.let {
+                return FFmpegException(FFmpegError.MuxerNotFound(0, it))
+            }
+        }
         val sink = MediaSink.open(Nowhere(seekable), format, options)
         val conversions = ArrayList<SubtitleConversion>()
         return try {
@@ -242,6 +249,7 @@ private class HeaderTrial(
     companion object {
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
         fun of(output: OutputEnd): HeaderTrial? {
+            output.stream?.let { return HeaderTrial(it.segmentMuxer, emptyMap(), seekable = true, it) }
             val muxer = try {
                 allocateMuxer(output.path.orEmpty(), output.format)
             } catch (_: FFmpegException) {

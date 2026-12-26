@@ -1306,6 +1306,54 @@ KC_API int ffkmp_fmt_free_output_io(kc_fmt_ctx **ctx);
  * the JNI adapter recovers its callback state here before the free. */
 KC_API void *ffkmp_fmt_output_io_opaque(kc_fmt_ctx *ctx);
 
+/* An output of many files (#540): the hls and dash muxers open every segment and every update of a
+ * playlist themselves. This is where those files go instead of a folder.
+ *
+ * open_fn gets the name of a file, which is how the playlists name it. It sets *file to the caller's
+ * state for it and returns 0, or KC_IO_ERR. write_fn takes the
+ * file's bytes from first to last with *file as its opaque, as the custom output bridge above does.
+ * close_fn releases a *file exactly once. whole is 1 when every byte arrived, and 0 when the file is
+ * given up; it returns 0, or KC_IO_ERR when the bytes of a whole file did not arrive after all.
+ * delete_fn, which may be NULL, says that the muxer dropped a segment. It returns 0 or KC_IO_ERR.
+ *
+ * Several files can be open at a time, but every call comes from the thread that drives the muxer,
+ * one at a time. After the first KC_IO_ERR no function but close_fn is called again. */
+typedef struct kc_file_sink {
+    void *opaque;
+    int (*open_fn)(void *opaque, const char *name, void **file);
+    kc_io_write_fn write_fn;
+    int (*close_fn)(void *opaque, void *file, int whole);
+    int (*delete_fn)(void *opaque, const char *name);
+} kc_file_sink;
+
+/* Ownership. On success *out is a new output context for a muxer that opens its files itself, and
+ * the caller must release it with ffkmp_fmt_free_output_files and NOTHING ELSE. path is the address
+ * of its first file. With a sink, path is a bare name, and the files go to the sink, whose struct is
+ * copied and whose opaque must stay valid until that free returns. With a NULL sink they go where
+ * path says, and this context only watches them.
+ *
+ * The hls and dash muxers drop the error of a file that failed to close, so a full disk or a sink
+ * that failed goes unseen by their return codes. This context keeps the first one: ask
+ * ffkmp_fmt_output_files_error after each write and after the trailer.
+ *
+ * A NULL out, format or path, an empty one, a sink without open_fn, write_fn or close_fn, a path with
+ * a slash beside a sink, and a format that opens no files are refused with AVERROR(EINVAL); an
+ * unknown format with FFmpeg's own error. *out is NULL on every failure. */
+KC_API int ffkmp_fmt_alloc_output_files(kc_fmt_ctx **out, const char *format, const char *path,
+                                        const kc_file_sink *sink);
+
+/* The first error that a file of this output met, or 0. 0 for any other context, and for NULL. */
+KC_API int ffkmp_fmt_output_files_error(const kc_fmt_ctx *ctx);
+
+/* Ownership. The one free for ffkmp_fmt_alloc_output_files contexts: closes the files that are still
+ * open, which are not whole, frees the context and writes NULL through ctx. Returns the first error
+ * that a file met, or 0. Safe on NULL and on an already-NULL pointer. */
+KC_API int ffkmp_fmt_free_output_files(kc_fmt_ctx **ctx);
+
+/* The opaque of the sink given to ffkmp_fmt_alloc_output_files, or NULL without one and for any other
+ * context. Borrowed, like ffkmp_fmt_output_io_opaque. */
+KC_API void *ffkmp_fmt_output_files_opaque(kc_fmt_ctx *ctx);
+
 /* The chapter table. count answers AVERROR(EINVAL) on NULL; get writes the chapter's id
  * and its bounds rescaled to microseconds, refusing NULL outputs and out-of-range indices.
  * The metadata accessor returns a borrowed dictionary owned by the context (NULL on any bad

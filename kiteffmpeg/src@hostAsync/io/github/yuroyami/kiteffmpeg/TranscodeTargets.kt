@@ -1,10 +1,12 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlin.concurrent.Volatile
 
 /*
  * Several outputs from one read of an input (#576). Each output is a run of its own, with its own sink, encoders and
@@ -130,6 +132,56 @@ internal class SharedRead(private val source: MediaSource) {
     }
 }
 
+/**
+ * One [SegmentedStream] that several runs write, each of them one quality (#540). They are one output, so what fails for one
+ * fails for all of them.
+ */
+internal class SharedStream(private val end: OutputEnd) {
+    private var sink: MediaSink? = null
+
+    /** Why the stream failed, if it did. */
+    @Volatile
+    var failure: FFmpegException? = null
+        private set
+
+    fun fail(cause: FFmpegException) {
+        if (failure == null) failure = cause
+    }
+
+    /** The sink of all the runs. They open one after the other. */
+    fun open(interrupt: OpenInterrupt): MediaSink {
+        failure?.let { throw it }
+        return sink ?: end.open(interrupt).also { sink = it }
+    }
+
+    /** [read], which stops as soon as another run failed the stream. */
+    fun watching(read: MediaRead): MediaRead = { decode, copy, how, onDecoding, onFrame, onPacket ->
+        read(
+            decode, copy, how, onDecoding,
+            { frame ->
+                failure?.let { frame.close(); throw it }
+                onFrame(frame)
+            },
+            { packet, stream ->
+                failure?.let { throw it }
+                onPacket(packet, stream)
+            },
+        )
+    }
+
+    /** Ends the stream once every run is over. [cause] is what stopped all of them. */
+    fun end(cause: Throwable?) {
+        val sink = sink ?: return
+        val stop = cause ?: failure
+        if (stop != null) return sink.endAfter(stop)
+        try {
+            sink.useForRun { it.finishCopies() }
+        } catch (last: FFmpegException) {
+            fail(last)
+        }
+    }
+}
+
 /** Runs [block] while every one of [outputs] is owned: see [OutputEnd.owning]. */
 internal suspend fun <R> owningAll(outputs: List<OutputEnd>, block: suspend () -> R): R =
     if (outputs.isEmpty()) block() else outputs.first().owning { owningAll(outputs.drop(1), block) }
@@ -167,7 +219,12 @@ internal suspend fun transcodeTargets(
     requireCompatibleFFmpeg()
     targets.requireOneRead()
     val requests = targets.map { it.options.request().also(TranscodeRequest::validate) }
-    val paths = outputs.mapNotNull { it.path }
+    val streams = outputs.sharedStreams()
+    for (shared in streams.filterNotNull().distinct()) {
+        val sounds = requests.indices.filter { streams[it] === shared && requests[it].wantsAudio }
+        require(sounds.size <= 1) { "Targets ${sounds.joinToString(" and ")} both write sound into the same stream. All its qualities share one, so leave the sound to one of them" }
+    }
+    val paths = outputs.distinct().mapNotNull { it.path }
     require(paths.distinct().size == paths.size) { "Two targets have the same path" }
     val sinks = outputs.mapNotNull { it.sink }
     require(sinks.indices.none { number -> sinks.drop(number + 1).any { it === sinks[number] } }) { "Two targets have the same byte sink" }
@@ -175,10 +232,16 @@ internal suspend fun transcodeTargets(
     runTranscode<TranscodeAllProgress>(targets.first().options.dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
         requireOwnFiles(paths)
         requests.forEachIndexed { number, request -> requireTranscode(input, outputs[number], request) }
-        failures = transcodeShared(input, outputs, requests, publish)
+        failures = transcodeShared(input, outputs, streams, requests, publish)
         failures.firstOrNull()?.let { first -> if (null !in failures) throw first }
     }
     return targets.mapIndexed { number, target -> TranscodeOutcome(target, failures[number]) }
+}
+
+/** For each output the stream that it shares with another one, or null when it is its own. */
+private fun List<OutputEnd>.sharedStreams(): List<SharedStream?> {
+    val shared = filter { end -> count { it === end } > 1 }.distinct().associateWith(::SharedStream)
+    return map(shared::get)
 }
 
 /** Fails when two of [paths] lead to one file, as `film.mp4` and `./film.mp4` do. */
@@ -202,6 +265,7 @@ private fun placeOf(path: String): String {
 private suspend fun transcodeShared(
     input: InputEnd,
     outputs: List<OutputEnd>,
+    streamsShared: List<SharedStream?>,
     requests: List<TranscodeRequest>,
     publish: ((TranscodeAllProgress) -> Unit)?,
 ): List<FFmpegException?> = input.open().use { source ->
@@ -212,7 +276,11 @@ private suspend fun transcodeShared(
     /** [block] for one output, whose failure stops no other. */
     suspend fun <T> attempt(number: Int, block: suspend () -> T): Pair<T?, FFmpegException?> = try {
         block() to null
-    } catch (failure: FFmpegException) {
+    } catch (thrown: Exception) {
+        val shared = streamsShared[number]
+        // A run on a stream that another one failed stops for that reason, whatever it met itself.
+        val failure = shared?.failure?.takeIf { thrown !is CancellationException } ?: thrown as? FFmpegException ?: throw thrown
+        shared?.fail(failure)
         progress?.fail(number)
         null to failure
     }
@@ -228,7 +296,7 @@ private suspend fun transcodeShared(
     val landed = seekToStart(source, input.name, wanted)
     val read = SharedRead(source)
     var readFailure: Throwable? = null
-    val outcomes = coroutineScope {
+    val outcomes = endingStreams(streamsShared) { coroutineScope {
         // One after the other up to the read, because each of them looks into the source.
         val runs = requests.indices.map { number ->
             val streams = chosen[number].first
@@ -238,7 +306,9 @@ private suspend fun transcodeShared(
                     if (streams == null) return@async chosen[number].second
                     attempt(number) {
                         val report = progress?.let { all -> { one: TranscodeProgress -> all.report(number, one) } }
-                        writeTranscode(input, source, outputs[number], requests[number], streams, landed, device = null, pass = null, read.share { joined.complete(Unit) }, report)
+                        val share = read.share { joined.complete(Unit) }
+                        val shared = streamsShared[number]
+                        writeTranscode(input, source, outputs[number], requests[number], streams, landed, device = null, pass = null, shared?.watching(share) ?: share, report, shared)
                     }.second
                 } finally {
                     joined.complete(Unit)
@@ -253,7 +323,20 @@ private suspend fun transcodeShared(
             readFailure = failure
         }
         runs.awaitAll()
-    }
+    } }
     readFailure?.let { throw it }
-    outcomes
+    outcomes.mapIndexed { number, failure -> streamsShared[number]?.failure ?: failure }
+}
+
+/** Runs [block], every run of a call, and ends the [streams] that several of them share. */
+private suspend fun <R> endingStreams(streams: List<SharedStream?>, block: suspend () -> R): R {
+    val shared = streams.filterNotNull().distinct()
+    val result = try {
+        block()
+    } catch (failure: Throwable) {
+        shared.forEach { it.end(failure) }
+        throw failure
+    }
+    shared.forEach { it.end(null) }
+    return result
 }

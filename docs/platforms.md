@@ -143,6 +143,12 @@ the app:
     int write(byte[], int);
     long seek(long);
 }
+
+-keep class io.github.yuroyami.kiteffmpeg.JniFileSink {
+    io.github.yuroyami.kiteffmpeg.JniByteSink open(java.lang.String);
+    int close(io.github.yuroyami.kiteffmpeg.JniByteSink, boolean);
+    int delete(java.lang.String);
+}
 ```
 
 Then name the file in the build script:

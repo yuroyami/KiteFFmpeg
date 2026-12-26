@@ -148,16 +148,32 @@ internal class EncoderCore(
         keyframesDue += atMicros.sorted()
     }
 
+    /** How long a segment of the stream is that the frames go into, or null when they go into one file (#540). */
+    var segmentMicros: Long? = null
+
+    /** The end of the segment that the last frame is in. It counts from the first frame, as FFmpeg's muxers do. */
+    private var segmentEnd = 0L
+
+    /** Whether the frame that was just stamped is the first one of a segment. */
+    private fun startsSegment(): Boolean {
+        val length = segmentMicros ?: return false
+        val at = rescaleQ(lastPts, codecTimeBase, Rational.Microseconds)
+        if (at < segmentEnd) return false
+        segmentEnd = (at / length + 1) * length
+        return true
+    }
+
     /** Whether the frame that was just stamped is the first one at or after a time that a keyframe is due. */
     private fun keyframeDue(): Boolean {
-        if (keyframesDue.isEmpty()) return false
+        val startsSegment = startsSegment()
+        if (keyframesDue.isEmpty()) return startsSegment
         val at = rescaleQ(lastPts, codecTimeBase, Rational.Microseconds) + (baseMicros?.let(sink::sinceOrigin) ?: 0L)
         var due = false
         while (keyframesDue.isNotEmpty() && keyframesDue.first() <= at) {
             keyframesDue.removeFirst()
             due = true
         }
-        return due
+        return due || startsSegment
     }
 
     /** Gives the open encoder another bit rate from the next frame on, or refuses with why it cannot (#542). */

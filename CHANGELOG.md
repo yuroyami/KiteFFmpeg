@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The web module decodes ALAC, MP2, MPEG-1 and MPEG-2 video, TrueHD and MLP, and reads MPEG program streams and FLV. It grows by
   2 percent. The new module `kite-full` in the same jar and npm package also decodes DTS, Windows Media and the Flash codecs,
   and a page names it in `KiteFFmpegWeb.load` (#561).
+- `MediaSink.openStream` and `MediaOutput.stream` write an HLS or a DASH stream, into a folder or file by file into a
+  `MediaFileSink` of your own. `SegmentedStream` says whether it is live, how long a segment is, how many are kept and whether
+  they are fragmented MP4 or MPEG-TS. Several targets of `Transcoder.transcodeAll` with the same `MediaOutput.stream` are the
+  qualities of one stream. A plain path that ends in `.m3u8` or `.mpd` gives a finished stream that lists every segment (#540).
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).

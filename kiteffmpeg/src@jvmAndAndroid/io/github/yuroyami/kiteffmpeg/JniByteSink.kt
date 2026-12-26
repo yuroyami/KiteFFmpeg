@@ -9,7 +9,7 @@ package io.github.yuroyami.kiteffmpeg
  * [write] returns 0, or -2 on failure; [seek] returns the new position or -2. Exceptions never
  * cross into C: the bridge parks them for the error FFmpeg reports.
  */
-internal class JniByteSink(private val bridge: ByteSinkBridge) {
+internal class JniByteSink(val bridge: ByteSinkBridge) {
 
     val seekable: Boolean get() = bridge.seekable
 

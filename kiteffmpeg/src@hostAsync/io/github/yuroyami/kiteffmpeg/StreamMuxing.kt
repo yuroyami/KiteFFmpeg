@@ -1,0 +1,138 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlin.math.ceil
+
+/*
+ * How a [SegmentedStream] becomes the options of FFmpeg's hls and dash muxers (#540). Both open every file themselves.
+ */
+
+/** One track of a stream: [type], its [codec], how a refusal names it, and its [language]. */
+internal class StreamTrack(val name: String, val type: MediaType, val codec: CodecId?, val isCover: Boolean, val language: String?)
+
+internal val SegmentedStream.muxerName: String get() = if (format == StreamFormat.Hls) "hls" else "dash"
+
+/** The container of each segment, by FFmpeg's name. */
+internal val SegmentedStream.segmentMuxer: String get() = if (segmentType == SegmentType.MpegTs) "mpegts" else "mp4"
+
+/** What the muxer is opened with in [folder], or for a sink of files when that is null. HLS puts the name of each playlist in the place of `%v`. */
+internal fun SegmentedStream.muxerPath(folder: String?): String {
+    val file = if (format == StreamFormat.Hls) "${name}_%v.m3u8" else mainFile
+    if (folder == null) return file
+    if (format == StreamFormat.Hls && '%' in folder) {
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "FFmpeg reads a % in the folder of an HLS stream as a pattern, so choose another folder than $folder"))
+    }
+    return forwardSlashes(streamPath(folder, this)).removeSuffix(mainFile) + file
+}
+
+/** Why a stream of [type] and [codec] does not fit into this one, or null when it does. */
+internal fun SegmentedStream.refusalOf(type: MediaType, codec: CodecId?, isCover: Boolean): String? = when {
+    isCover || type != MediaType.Video && type != MediaType.Audio -> "HLS and DASH segments hold pictures that move and sound"
+    codec != null && muxerHolds(segmentMuxer, codec) == false -> "segments of ${segmentType.name} do not hold ${codec.name}"
+    else -> null
+}
+
+/** The options for a stream of [tracks] in [folder], or for a sink of files when that is null. What the caller asked for in [SegmentedStream.options] is left out. */
+internal fun SegmentedStream.muxerOptions(tracks: List<StreamTrack>, folder: String?): Map<String, String> {
+    val refused = tracks.mapNotNull { track -> refusalOf(track.type, track.codec, track.isCover)?.let { track.name to it } }
+    if (refused.isNotEmpty()) {
+        throw FFmpegException(FFmpegError.MuxerNotFound(0, "The stream cannot hold ${refused.joinToString(" and ") { it.first }}: ${refused.first().second}"))
+    }
+    return (if (format == StreamFormat.Hls) hlsOptions(tracks, folder) else dashOptions(tracks)) - options.keys
+}
+
+private val SegmentedStream.keeps: Int get() = if (kind == StreamKind.Live) keptSegments ?: 5 else 0
+
+private fun SegmentedStream.hlsOptions(tracks: List<StreamTrack>, folder: String?): Map<String, String> = buildMap {
+    val playlists = hlsPlaylists(tracks)
+    val isFragmented = segmentType == SegmentType.FragmentedMp4
+    put("hls_time", "${segmentMicros}us")
+    put("hls_list_size", keeps.toString())
+    put("hls_segment_type", if (isFragmented) "fmp4" else "mpegts")
+    put("var_stream_map", playlists.joinToString(" "))
+    put("master_pl_name", mainFile)
+    // Nothing opens the address that a sink of files has. The muxer drops old segments through the sink only for one of http.
+    val place = if (folder == null) FILES_ADDRESS else forwardSlashes(streamPath(folder, this@hlsOptions)).removeSuffix(mainFile)
+    put("hls_segment_filename", "$place${name}_%v_%05d${if (isFragmented) ".m4s" else ".ts"}")
+    if (folder == null) put("method", "PUT")
+    // With one playlist FFmpeg does not fill in this pattern.
+    val only = playlists.singleOrNull()?.substringAfter("name:")
+    if (isFragmented) put("hls_fmp4_init_filename", "${name}_${only ?: "%v"}_init.mp4")
+    when (kind) {
+        StreamKind.OnDemand -> put("hls_playlist_type", "vod")
+        StreamKind.Event -> put("hls_playlist_type", "event")
+        // A player that read the last playlist may still ask for each segment in it.
+        StreamKind.Live -> put("hls_delete_threshold", (keeps + 1).toString())
+    }
+    put("hls_flags", listOfNotNull("independent_segments", "delete_segments".takeIf { kind == StreamKind.Live }, "temp_file".takeIf { folder != null }).joinToString("+"))
+}
+
+/** Each playlist of the stream, in the words of `var_stream_map`. */
+private fun hlsPlaylists(tracks: List<StreamTrack>): List<String> {
+    val sounds = tracks.filter { it.type == MediaType.Audio }
+    val pictures = tracks.size - sounds.size
+    return when {
+        pictures == 1 && sounds.size <= 1 -> listOf("v:0," + (if (sounds.isEmpty()) "" else "a:0,") + "name:video0")
+        pictures == 0 -> sounds.indices.map { "a:$it,name:audio$it" }
+        else -> {
+            val group = if (sounds.isEmpty()) "" else "agroup:sound,"
+            List(pictures) { "v:$it,${group}name:video$it" } + sounds.mapIndexed { number, sound ->
+                val language = sound.language?.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }.orEmpty()
+                // Without a default one FFmpeg lists the sound as a quality of its own too.
+                "a:$number,$group" + (if (number == 0) "default:yes," else "") + (if (language.isEmpty()) "" else "language:$language,") + "name:audio$number"
+            }
+        }
+    }
+}
+
+private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, String> = buildMap {
+    put("seg_duration", "${segmentMicros}us")
+    put("dash_segment_type", "mp4")
+    put("init_seg_name", name + "_\$RepresentationID\$" + "_init.mp4")
+    put("media_seg_name", name + "_\$RepresentationID\$" + "_\$Number%05d\$" + ".m4s")
+    // A player changes between the qualities of one set, so the pictures share one and each sound has its own.
+    val pictures = tracks.indices.filter { tracks[it].type == MediaType.Video }
+    val sets = listOfNotNull(pictures.takeIf { it.isNotEmpty() }) + tracks.indices.filter { tracks[it].type == MediaType.Audio }.map { listOf(it) }
+    put("adaptation_sets", sets.mapIndexed { number, streams -> "id=$number,streams=${streams.joinToString(",")}" }.joinToString(" "))
+    if (kind == StreamKind.Live) {
+        put("window_size", keeps.toString())
+        put("extra_window_size", (keeps + 1).toString())
+    }
+}
+
+/**
+ * What FFmpeg's hls and dash muxers need beside [options] for a plain [path], so that the stream there is whole and its
+ * files carry the name of the playlist. FFmpeg lists the last five segments of an HLS stream alone, and gives the files of
+ * every DASH stream in a folder the same names.
+ */
+internal fun wholeStreamOptions(muxer: String, path: String, options: Map<String, String>): Map<String, String> = buildMap {
+    val flags = options["hls_flags"].orEmpty()
+    val file = path.substringAfterLast('/')
+    val name = file.substringBeforeLast('.', file)
+    if (muxer == "hls") {
+        val isFragmented = options["hls_segment_type"] in setOf("fmp4", "1")
+        if (LIVE_OPTIONS.none { it in options } && "delete_segments" !in flags) put("hls_playlist_type", "vod")
+        // A pattern of the caller, or one that the path happens to hold, stays in FFmpeg's hands.
+        if ('%' in path || NAMING_OPTIONS.any { it in options } || "single_file" in flags) return@buildMap
+        put("hls_segment_filename", path.dropLast(file.length) + name + "_%05d" + if (isFragmented) ".m4s" else ".ts")
+        if (isFragmented) put("hls_fmp4_init_filename", name + "_init.mp4")
+    }
+    if (muxer == "dash" && '$' !in name) {
+        put("init_seg_name", name + "_\$RepresentationID\$" + "_init.\$" + "ext\$")
+        put("media_seg_name", name + "_\$RepresentationID\$" + "_\$Number%05d\$" + ".\$" + "ext\$")
+    }
+} - options.keys
+
+private val LIVE_OPTIONS = setOf("hls_list_size", "hls_playlist_type")
+private val NAMING_OPTIONS = setOf("hls_segment_filename", "hls_fmp4_init_filename", "strftime", "var_stream_map")
+
+/** [path] as the muxers that open their files themselves take it: they find the folder by the last `/` alone, on Windows too. */
+internal fun forwardSlashes(path: String): String = if (platformHardwareHost() == HardwareHost.Windows) path.replace('\\', '/') else path
+
+/** `KC_FILES_ADDRESS` of helpers_format.c, which the C side takes off every name. */
+private const val FILES_ADDRESS = "http://files.invalid/"
+
+/** How many frames at [rate] may lie between two keyframes, so that each segment is whole parts of two seconds at most. */
+internal fun SegmentedStream.keyframeInterval(rate: Rational): Int {
+    val parts = ((segmentMicros + 1_999_999L) / 2_000_000L).coerceAtLeast(1L)
+    return ceil(rate.asDouble * segmentMicros / 1_000_000.0 / parts - 1e-6).toInt().coerceAtLeast(1)
+}

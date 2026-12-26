@@ -49,6 +49,15 @@
         { "name": "write", "parameterTypes": ["byte[]", "int"] },
         { "name": "seek", "parameterTypes": ["long"] }
       ]
+    },
+    {
+      "type": "io.github.yuroyami.kiteffmpeg.JniFileSink",
+      "jniAccessible": true,
+      "methods": [
+        { "name": "open", "parameterTypes": ["java.lang.String"] },
+        { "name": "close", "parameterTypes": ["io.github.yuroyami.kiteffmpeg.JniByteSink", "boolean"] },
+        { "name": "delete", "parameterTypes": ["java.lang.String"] }
+      ]
     }
   ]
 }

@@ -20,11 +20,14 @@ internal inline fun <R> MediaSink.useForRun(block: (MediaSink) -> R): R {
 
 public actual class MediaSink internal constructor(
     private val muxer: MuxerBackend,
-    /** Where the output goes; null when [byteSink] takes the bytes instead. */
+    /** Where the output goes, or its main file; null when [byteSink] takes the bytes instead. */
     private val outputPath: String?,
-    private val byteSink: ByteSinkBridge? = null,
+    private val byteSink: OutputBridge? = null,
     /** The muxer options that the output opened with. */
     private val options: Map<String, String> = emptyMap(),
+    /** What the output is when it is many files (#540), and the folder for them when there is one. */
+    private val segmented: SegmentedStream? = null,
+    private val folder: String? = null,
 ) : AutoCloseable {
 
     /** How many threads the encoders added from now on may use. 0 lets FFmpeg choose (#368). */
@@ -47,10 +50,10 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false) {
+    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false, val language: String? = null) {
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
-            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture)
+            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture, source.language)
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -297,7 +300,8 @@ public actual class MediaSink internal constructor(
         source: StreamInfo?,
     ): VideoEncoder = synchronized(muxLock) {
         requireNoTypedVideoOptionCollision(spec)
-        val settings = spec.settings()
+        val asked = spec.settings()
+        val settings = if (segmented == null || spec.keyframeIntervalFrames != null) asked else asked.with(segmented.keyframeInterval(asked.frameRate))
         checkOpenForStreams("encoders")
         requireContainerId(spec.containerId)
         // The same encoders in the same order as a transcode with no encoder named (#477).
@@ -307,10 +311,11 @@ public actual class MediaSink internal constructor(
         } else {
             openVideoEncoder(spec, candidates) { withLoggedReason { muxer.openVideoEncoder(it, settings, deviceFormat, pass, threadCount) } }.first
         }
+        val names = TrackNames.of(source, spec.language, spec.title, spec.disposition)
         val stream = try {
             newStreamFor(
-                opened.context, encoded(MediaType.Video, spec.codec, spec.containerId),
-                TrackNames.of(source, spec.language, spec.title, spec.disposition), spec.sampleAspectRatio, settings.frameRate,
+                opened.context, encoded(MediaType.Video, spec.codec, spec.containerId, names),
+                names, spec.sampleAspectRatio, settings.frameRate,
             )
         } catch (failure: Throwable) {
             opened.context.free()
@@ -319,7 +324,10 @@ public actual class MediaSink internal constructor(
         }
         val lane = origin.addLane(awaited = true, if (waitsForPictures) Long.MAX_VALUE else OutputOrigin.SETTLE_MICROS)
         noteTimecode(stream, lane, timecodeSources.keys.firstOrNull(), source, 0L, settings.frameRate)
-        VideoEncoder(EncoderCore(this, opened.context, stream, lane, isAudio = false, opened.name, opened.frames, pass)).also {
+        val core = EncoderCore(this, opened.context, stream, lane, isAudio = false, opened.name, opened.frames, pass)
+        // An encoder that writes no keyframe on request has its interval alone.
+        if (core.takesKeyframes) core.segmentMicros = segmented?.segmentMicros
+        VideoEncoder(core).also {
             encoders += SinkEncoder(it::finishAtClose, it::free)
         }
     }
@@ -645,8 +653,9 @@ public actual class MediaSink internal constructor(
         requireContainerId(spec.containerId)
         val opened = muxer.openAudioEncoder(spec, threadCount)
         val context = opened.context
+        val names = TrackNames.of(source, spec.language, spec.title, spec.disposition)
         val stream = try {
-            newStreamFor(context, encoded(MediaType.Audio, spec.codec, spec.containerId), TrackNames.of(source, spec.language, spec.title, spec.disposition))
+            newStreamFor(context, encoded(MediaType.Audio, spec.codec, spec.containerId, names), names)
         } catch (failure: Throwable) {
             context.free()
             throw failure
@@ -682,8 +691,18 @@ public actual class MediaSink internal constructor(
     }
 
     /** The next stream of the container, which an encoder of [codec] writes. */
-    private fun encoded(type: MediaType, codec: CodecId, containerId: Int?): DeclaredStream =
-        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId)
+    private fun encoded(type: MediaType, codec: CodecId, containerId: Int?, names: TrackNames): DeclaredStream =
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId, language = names.tags["language"])
+
+    /** Tells the muxer which files its streams make. It has to know all of them for that. */
+    private fun describeSegments() {
+        val stream = segmented ?: return
+        val tracks = declared.map { StreamTrack(it.name, it.type, it.codec, it.isCover, it.language) }
+        stream.muxerOptions(tracks, folder).forEach { (key, value) -> check0(muxer.setOption(key, value), "av_opt_set (muxer option '$key')") }
+    }
+
+    /** What a call of the muxer that answered [code] came to. A file that failed is why, whatever the muxer says of it. */
+    private fun outcome(code: Int): Int = if (segmented == null) code else muxer.filesError.takeIf { it < 0 } ?: code
 
     /** Refuses a number that the container cannot give a track. MPEG-TS replaces one below 16 without a word (#521). */
     private fun requireContainerId(id: Int?) {
@@ -743,7 +762,7 @@ public actual class MediaSink internal constructor(
 
     /** Whether FFmpeg leaves the ADTS headers of AAC in the packets, because the index goes out before it saw one. */
     private val keepsAdts: Boolean
-        get() = muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
+        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
@@ -1012,6 +1031,7 @@ public actual class MediaSink internal constructor(
         requireEncryptable()
         requireNamesInAvi()
         delayHeaderForDolby()
+        describeSegments()
         writeTimecodes()
         sourceChapters?.let { pending ->
             sourceChapters = null
@@ -1021,11 +1041,11 @@ public actual class MediaSink internal constructor(
         // them, so the failure is typed outside it (#200).
         try {
             withLoggedReason {
-                val rc = muxer.writeHeader()
+                val rc = outcome(muxer.writeHeader())
                 if (rc < 0) throw explained(avError(rc))
             }
         } catch (failure: FFmpegException) {
-            throw headerFailure(failure, byteSink?.seekable, ::refusedStreams)
+            throw headerFailure(failure, (byteSink as? ByteSinkBridge)?.seekable, ::refusedStreams)
         }
         headerState = HeaderState.Written
         writeCover()
@@ -1039,9 +1059,9 @@ public actual class MediaSink internal constructor(
         check(!closed) { "MediaSink is closed" }
         ensureHeaderWritten()
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
-        val rc = muxer.writePacket(packet)
+        val rc = outcome(muxer.writePacket(packet))
         // An animated PNG turns out to need its start again at the second picture.
-        if (rc == -22 && muxer.name == "apng" && byteSink?.seekable == false) throw explained(sinkHasToSeek(rc))
+        if (rc == -22 && muxer.name == "apng" && (byteSink as? ByteSinkBridge)?.seekable == false) throw explained(sinkHasToSeek(rc))
         if (rc < 0) throw explained(missingTime(avError(rc)))
     }
 
@@ -1104,7 +1124,7 @@ public actual class MediaSink internal constructor(
                     if (headerState != HeaderState.Failed && (owesHeader || origin.isHolding)) failures.run { settleOrigin() }
                 }
                 if (headerState == HeaderState.Written) {
-                    rc = muxer.writeTrailer()
+                    rc = outcome(muxer.writeTrailer())
                     finishedSize = muxer.size.takeIf { rc >= 0 && it >= 0 }
                 }
             } finally {
@@ -1168,7 +1188,8 @@ public actual class MediaSink internal constructor(
         try {
             if (headerWritten) close() else discard()
         } catch (failure: Throwable) {
-            if (failure !== cause) cause.addSuppressed(failure)
+            // A sink of files fails every call after the first with the exception that [cause] carries already.
+            if (failure !== cause && (failure.cause == null || failure.cause !== cause.cause)) cause.addSuppressed(failure)
         }
     }
 
@@ -1210,20 +1231,35 @@ public actual class MediaSink internal constructor(
             withLoggedReason { openPath(path, format, options, interrupt.takeIf { localFileOf(path) == null }) }
 
         @Throws(FFmpegException::class)
-        public actual fun openStream(folder: String, stream: SegmentedStream): MediaSink = TODO("declared, and not built yet")
+        public actual fun openStream(folder: String, stream: SegmentedStream): MediaSink =
+            withLoggedReason { openSegmented(stream, folder, null) }
 
         @Throws(FFmpegException::class)
-        public actual fun openStream(files: MediaFileSink, stream: SegmentedStream): MediaSink = TODO("declared, and not built yet")
+        public actual fun openStream(files: MediaFileSink, stream: SegmentedStream): MediaSink =
+            withLoggedReason { openSegmented(stream, null, FileSinkBridge(files)) }
+
+        private fun openSegmented(stream: SegmentedStream, folder: String?, files: FileSinkBridge?): MediaSink {
+            // The FFmpeg identity gate. Before the first allocation.
+            requireCompatibleFFmpeg()
+            val muxer = try {
+                allocateStreamMuxer(stream.muxerPath(folder), stream.muxerName, files)
+            } catch (failure: FFmpegException) {
+                throw outputAllocFailure(failure, stream.muxerName, null)
+            }
+            muxer.configure(stream.options)
+            return MediaSink(muxer, folder?.let { streamPath(it, stream) }, files, stream.options, stream, folder)
+        }
 
         private fun openPath(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
             val muxer = try {
-                allocateMuxer(path, format)
+                val isStream = if (format == null) path.endsWith(".m3u8") || path.endsWith(".mpd") else format == "hls" || format == "dash"
+                allocateMuxer(if (isStream) forwardSlashes(path) else path, format)
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, format, path)
             }
-            muxer.configure(options) { interrupt?.let(muxer::stopOn) }
+            muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) { interrupt?.let(muxer::stopOn) }
             return MediaSink(muxer, path, options = options)
         }
 
@@ -1238,7 +1274,7 @@ public actual class MediaSink internal constructor(
         private inline fun MuxerBackend.configure(options: Map<String, String>, check: () -> Unit = {}) {
             try {
                 check()
-                if (name == "mpegts" && "max_delay" !in options) {
+                if ((name == "mpegts" || name == "hls") && "max_delay" !in options) {
                     check0(setOption("max_delay", TS_DELAY_MICROS), "av_opt_set (muxer option 'max_delay')")
                 }
                 options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set (muxer option '$key')") }

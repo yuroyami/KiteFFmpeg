@@ -183,6 +183,237 @@ static void case_a_refused_write_fails_the_operation(void)
     free(m.data);
 }
 
+/* ── An output of many files ── */
+
+#define FILES_MAX 64
+
+/* What a sink of files saw: each file's name, bytes and end, and the names it was told to drop. */
+typedef struct {
+    struct {
+        char name[64];
+        char text[2048]; /* the start of the file, as a string */
+        size_t size;
+        int closes;
+        int whole;
+    } file[FILES_MAX];
+    int count;
+    char deleted[FILES_MAX][64];
+    int deletes;
+    int fail_open;  /* the number of the open that fails, or 0 */
+    int fail_write;
+    int fail_close; /* likewise for the close of a whole file */
+    int calls_after_failure;
+    int failed;
+} file_sink;
+
+static file_sink sink_of_files;
+
+static int files_open(void *opaque, const char *name, void **file)
+{
+    file_sink *s = (file_sink *)opaque;
+    if (s->failed) s->calls_after_failure++;
+    if (s->count + 1 == s->fail_open) { s->failed = 1; return KC_IO_ERR; }
+    KC_CHECK(s->count < FILES_MAX);
+    snprintf(s->file[s->count].name, sizeof s->file[0].name, "%s", name);
+    *file = &s->file[s->count++];
+    return 0;
+}
+
+static int files_write(void *file, const unsigned char *buf, int len)
+{
+    file_sink *s = &sink_of_files;
+    size_t at = ((size_t)((char *)file - (char *)s->file)) / sizeof s->file[0];
+    size_t room = sizeof s->file[at].text - 1;
+    if (s->failed) s->calls_after_failure++;
+    if (s->fail_write) { s->failed = 1; return KC_IO_ERR; }
+    if (s->file[at].size < room) {
+        size_t piece = room - s->file[at].size < (size_t)len ? room - s->file[at].size : (size_t)len;
+        memcpy(s->file[at].text + s->file[at].size, buf, piece);
+    }
+    s->file[at].size += (size_t)len;
+    return 0;
+}
+
+static int files_close(void *opaque, void *file, int whole)
+{
+    file_sink *s = (file_sink *)opaque;
+    size_t at = ((size_t)((char *)file - (char *)s->file)) / sizeof s->file[0];
+    s->file[at].closes++;
+    s->file[at].whole = whole;
+    if (whole && s->fail_close == (int)at + 1) { s->failed = 1; return KC_IO_ERR; }
+    return 0;
+}
+
+static int files_delete(void *opaque, const char *name)
+{
+    file_sink *s = (file_sink *)opaque;
+    KC_CHECK(s->deletes < FILES_MAX);
+    snprintf(s->deleted[s->deletes++], sizeof s->deleted[0], "%s", name);
+    return 0;
+}
+
+static const kc_file_sink FILE_SINK = { &sink_of_files, files_open, files_write, files_close, files_delete };
+
+/* Half a second of made-up MP3 in each packet, so a segment of one second holds two. */
+static void add_sound_stream(kc_fmt_ctx *ctx)
+{
+    AVStream *st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    st->codecpar->codec_id = AV_CODEC_ID_MP3;
+    st->codecpar->sample_rate = 48000;
+    st->codecpar->frame_size = 1152;
+    av_channel_layout_default(&st->codecpar->ch_layout, 1);
+    st->time_base = (AVRational){ 1, 1000 };
+}
+
+/* Writes packets until one fails or the context met an error, and returns that error. */
+static int write_sound(kc_fmt_ctx *ctx, int count)
+{
+    int i, rc = 0;
+    for (i = 0; i < count && rc >= 0; i++) {
+        AVStream *st = ((AVFormatContext *)ctx)->streams[0];
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        KC_EQ_INT(av_new_packet(p, 400), 0);
+        memset(p->data, i, 400);
+        p->pts = p->dts = av_rescale_q((int64_t)i * 500, (AVRational){ 1, 1000 }, st->time_base);
+        p->duration = av_rescale_q(500, (AVRational){ 1, 1000 }, st->time_base);
+        p->flags |= AV_PKT_FLAG_KEY;
+        rc = ffkmp_fmt_write_frame(ctx, p);
+        av_packet_free(&p);
+        if (rc >= 0) rc = ffkmp_fmt_output_files_error(ctx);
+    }
+    return rc;
+}
+
+static kc_fmt_ctx *open_hls(const char *kept)
+{
+    kc_fmt_ctx *ctx = NULL;
+    memset(&sink_of_files, 0, sizeof sink_of_files);
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "main.m3u8", &FILE_SINK), 0);
+    KC_EQ_PTR(ffkmp_fmt_output_files_opaque(ctx), &sink_of_files);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_list_size", kept), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_filename", "http://files.invalid/main_%05d.ts"), 0);
+    if (strcmp(kept, "0") != 0) {
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_flags", "delete_segments"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_delete_threshold", "1"), 0);
+    }
+    add_sound_stream(ctx);
+    return ctx;
+}
+
+static void case_files_are_refused(void)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)0x1;
+    kc_file_sink none = { 0 };
+
+    kc_case("an output of files refuses NULL arguments, half a sink, a folder beside a sink and a format of one file");
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(NULL, "hls", "a.m3u8", NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, NULL, "a.m3u8", NULL), AVERROR(EINVAL));
+    KC_NULL(ctx);
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "", NULL), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "a.m3u8", &none), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "b/a.m3u8", &FILE_SINK), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "matroska", "a.mkv", NULL), AVERROR(EINVAL));
+    KC_CHECK(ffkmp_fmt_alloc_output_files(&ctx, "no_such_format", "a", NULL) < 0);
+    KC_NULL(ctx);
+    KC_EQ_INT(ffkmp_fmt_free_output_files(NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_output_files_error(NULL), 0);
+    KC_NULL(ffkmp_fmt_output_files_opaque(NULL));
+}
+
+static void case_each_file_arrives_by_name(void)
+{
+    kc_fmt_ctx *ctx = open_hls("2");
+    int i, playlists = 0, segments = 0;
+
+    kc_case("a sink gets each segment and each update of the playlist by name, whole and closed once");
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    KC_EQ_INT(write_sound(ctx, 12), 0);
+    KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_output_files_error(ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+    KC_NULL(ctx);
+    for (i = 0; i < sink_of_files.count; i++) {
+        char expected[64];
+        snprintf(expected, sizeof expected, "main_%05d.ts", segments);
+        kc_detail("%s, %zu bytes", sink_of_files.file[i].name, sink_of_files.file[i].size);
+        KC_EQ_INT(sink_of_files.file[i].closes, 1);
+        KC_EQ_INT(sink_of_files.file[i].whole, 1);
+        if (strcmp(sink_of_files.file[i].name, "main.m3u8") == 0) {
+            playlists++;
+            /* A playlist names the segment that came before it. */
+            snprintf(expected, sizeof expected, "main_%05d.ts", segments - 1);
+            KC_CHECK(strstr(sink_of_files.file[i].text, expected) != NULL);
+            KC_CHECK(strstr(sink_of_files.file[i].text, "files.invalid") == NULL);
+        } else {
+            KC_EQ_STR(sink_of_files.file[i].name, expected);
+            KC_CHECK(sink_of_files.file[i].size > 0);
+            segments++;
+        }
+    }
+    KC_EQ_INT(segments, 6);
+    KC_CHECK(playlists >= segments);
+    KC_CHECK(strstr(sink_of_files.file[sink_of_files.count - 1].text, "#EXT-X-ENDLIST") != NULL);
+
+    kc_case("a dropped segment is named to the sink and not deleted from a disk");
+    KC_CHECK(sink_of_files.deletes > 0);
+    KC_EQ_STR(sink_of_files.deleted[0], "main_00000.ts");
+}
+
+static void case_a_failing_sink_of_files(void)
+{
+    int way;
+    static const char *const ways[] = { "an open", "a write", "a close" };
+
+    for (way = 0; way < 3; way++) {
+        kc_fmt_ctx *ctx = open_hls("0");
+        int i, rc;
+        kc_case("a sink of files that fails is reported, and nothing is opened after it");
+        kc_detail("%s fails", ways[way]);
+        if (way == 0) sink_of_files.fail_open = 3;
+        if (way == 1) sink_of_files.fail_write = 1;
+        if (way == 2) sink_of_files.fail_close = 1;
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        rc = write_sound(ctx, 12);
+        KC_EQ_INT(rc, AVERROR(EIO));
+        ffkmp_fmt_write_trailer(ctx);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), AVERROR(EIO));
+        KC_EQ_INT(sink_of_files.calls_after_failure, 0);
+        for (i = 0; i < sink_of_files.count; i++) KC_EQ_INT(sink_of_files.file[i].closes, 1);
+    }
+
+    kc_case("an output of files that is given up closes what is open as not whole");
+    {
+        kc_fmt_ctx *ctx = open_hls("0");
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        KC_EQ_INT(write_sound(ctx, 1), 0);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        for (int i = 0; i < sink_of_files.count; i++) {
+            KC_EQ_INT(sink_of_files.file[i].closes, 1);
+            KC_EQ_INT(sink_of_files.file[i].whole, 0);
+        }
+    }
+
+    kc_case("a folder that is not there is reported too");
+    {
+        kc_fmt_ctx *ctx = NULL;
+        int rc;
+        KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "no/such/folder/main.m3u8", NULL), 0);
+        KC_NULL(ffkmp_fmt_output_files_opaque(ctx));
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
+        add_sound_stream(ctx);
+        rc = ffkmp_fmt_write_header(ctx);
+        if (rc >= 0) rc = write_sound(ctx, 6);
+        KC_EQ_INT(rc, AVERROR(ENOENT));
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), AVERROR(ENOENT));
+    }
+}
+
 static const char *const OUTPUT_PATH = "kc_output_io_header.tmp";
 
 static long file_size(const char *path)
@@ -448,6 +679,9 @@ int main(void)
     case_a_muxer_that_seeks_refuses_an_unseekable_sink();
     case_a_refused_write_fails_the_operation();
     case_a_header_that_fails_keeps_the_old_file();
+    case_files_are_refused();
+    case_each_file_arrives_by_name();
+    case_a_failing_sink_of_files();
     case_what_a_muxer_holds();
     case_a_chapter_track_is_told_from_telemetry();
     case_a_gap_that_mov_cannot_hold_is_refused();

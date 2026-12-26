@@ -84,6 +84,9 @@ internal object Internals {
     private external fun nativeFmtNestedIoAvailable(): Boolean
     private external fun nativeFmtAllocOutputIo(cb: JniByteSink, format: String, seekable: Boolean): Long
     private external fun nativeFmtFreeOutputIo(token: Long): Int
+    private external fun nativeFmtAllocOutputFiles(format: String, path: String, sink: JniFileSink?): Long
+    private external fun nativeFmtOutputFilesError(token: Long): Int
+    private external fun nativeFmtFreeOutputFiles(token: Long): Int
     private external fun nativeInterruptNew(): Long
     private external fun nativeInterruptRaise(token: Long)
     private external fun nativeInterruptFree(token: Long)
@@ -583,6 +586,10 @@ internal object Internals {
     internal fun fmtAllocOutputIo(cb: JniByteSink, format: String) =
         token("custom io output") { nativeFmtAllocOutputIo(cb, format.forCArgument(), cb.seekable) }
     internal fun fmtFreeOutputIo(token: Long) = checked { nativeFmtFreeOutputIo(token) }
+    internal fun fmtAllocOutputFiles(format: String, path: String, sink: JniFileSink?) =
+        token("the files of a stream") { nativeFmtAllocOutputFiles(format.forCArgument(), path.forCArgument(), sink) }
+    internal fun fmtOutputFilesError(token: Long) = checked { nativeFmtOutputFilesError(token) }
+    internal fun fmtFreeOutputFiles(token: Long) = checked { nativeFmtFreeOutputFiles(token) }
     internal fun interruptNew() = token("interrupt cell") { nativeInterruptNew() }
     internal fun interruptRaise(token: Long) = checked { nativeInterruptRaise(token) }
     internal fun interruptFree(token: Long) = checked { nativeInterruptFree(token) }

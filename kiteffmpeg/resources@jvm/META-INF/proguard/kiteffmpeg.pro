@@ -49,3 +49,10 @@
     int write(byte[], int);
     long seek(long);
 }
+
+# The files of a stream, resolved when an HLS or DASH output with a file sink opens.
+-keep class io.github.yuroyami.kiteffmpeg.JniFileSink {
+    io.github.yuroyami.kiteffmpeg.JniByteSink open(java.lang.String);
+    int close(io.github.yuroyami.kiteffmpeg.JniByteSink, boolean);
+    int delete(java.lang.String);
+}

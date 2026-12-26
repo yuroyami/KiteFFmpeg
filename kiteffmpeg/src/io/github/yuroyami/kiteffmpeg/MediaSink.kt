@@ -213,6 +213,9 @@ public expect class MediaSink : AutoCloseable {
          * An MPEG-TS leaves 0.7 s between its clock and its decode times, so a receiver has each picture in
          * time. The option `max_delay` sets another delay, in microseconds.
          *
+         * A path that ends in `.m3u8` or `.mpd` gives a finished HLS or DASH stream of one quality, whose segments lie beside
+         * it and start with its name. [openStream] writes a live stream and several qualities.
+         *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). Null infers the
          *               format from the [path] extension.
          * @param options muxer private options applied before the header is written, such as
@@ -840,7 +843,7 @@ public expect class AudioEncoder : AutoCloseable {
 internal fun refuseReopenedByteSink(muxer: String, opensItsFiles: Boolean, seekable: Boolean, options: Map<String, String>) {
     val reason = when {
         opensItsFiles -> "the $muxer muxer opens its files itself by name, and a byte sink has none, so nothing would reach it. " +
-            "Write to a path."
+            "Write to a path, or an HLS or DASH stream to a MediaFileSink with MediaSink.openStream."
         !seekable && HYBRID in movflags(options) ->
             "$HYBRID writes the index into the finished file, and this byte sink cannot seek. Take Mp4Layout.Fragmented instead."
         else -> {

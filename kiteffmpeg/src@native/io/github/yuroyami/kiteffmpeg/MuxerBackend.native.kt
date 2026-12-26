@@ -49,7 +49,9 @@ import ffmpeg.ffkmp_fmt_add_chapter
 import ffmpeg.ffkmp_fmt_alloc_output2
 import ffmpeg.ffkmp_fmt_avoid_negative_ts
 import ffmpeg.ffkmp_fmt_free_output
+import ffmpeg.ffkmp_fmt_free_output_files
 import ffmpeg.ffkmp_fmt_free_output_io
+import ffmpeg.ffkmp_fmt_output_files_error
 import ffmpeg.ffkmp_fmt_is_nofile
 import ffmpeg.ffkmp_fmt_muxer_name
 import ffmpeg.ffkmp_fmt_new_stream
@@ -106,6 +108,7 @@ import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cstr
@@ -121,8 +124,8 @@ import kotlinx.cinterop.value
 /** The native half of a [MediaSink]: the muxer's own calls over its pointers. */
 private class NativeMuxer(
     private val ctx: CPointer<kc_fmt_ctx>,
-    /** The callbacks' state when the output is a byte sink. */
-    private val byteSink: ByteSinkState?,
+    /** The one free that belongs to how [ctx] was made. */
+    private val freeOutput: (CPointer<CPointerVar<kc_fmt_ctx>>) -> Int,
 ) : MuxerBackend {
 
     override val wantsGlobalHeader: Boolean get() = ffkmp_oformat_global_header(ctx) == 1
@@ -161,6 +164,7 @@ private class NativeMuxer(
     override fun writeHeader(): Int = ffkmp_fmt_write_header(ctx)
     override fun writePacket(packet: PacketHandle): Int = ffkmp_fmt_write_frame(ctx, packet.pointer)
     override fun writeTrailer(): Int = ffkmp_fmt_write_trailer(ctx)
+    override val filesError: Int get() = ffkmp_fmt_output_files_error(ctx)
     override val size: Long get() = ffkmp_fmt_size(ctx)
 
     private var interruptCell: BoundInterruptCell<CPointer<kc_interrupt>>? = null
@@ -173,8 +177,7 @@ private class NativeMuxer(
 
     override fun free(): Int = memScoped {
         val slot = alloc<CPointerVar<kc_fmt_ctx>>().also { it.value = ctx }
-        if (byteSink == null) return ffkmp_fmt_free_output(slot.ptr).also { interruptCell?.close() }
-        ffkmp_fmt_free_output_io(slot.ptr).also { byteSink.ref.dispose() }
+        freeOutput(slot.ptr).also { interruptCell?.close() }
     }
 }
 
@@ -442,7 +445,7 @@ internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
     val slot = alloc<CPointerVar<kc_fmt_ctx>>()
     val rc = ffkmp_fmt_alloc_output2(slot.ptr, path.forCArgument(), format?.forCArgument())
     if (rc < 0) throw FFmpegException(avError(rc))
-    muxerOver(slot.value ?: throw FFmpegException(FFmpegError.Internal("alloc_output returned NULL")), null)
+    muxerOver(slot.value ?: throw FFmpegException(FFmpegError.Internal("alloc_output returned NULL")), { ffkmp_fmt_free_output(it) })
 }
 
 internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend {
@@ -453,7 +456,18 @@ internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBa
         state.ref.dispose()
         throw failure
     }
-    return muxerOver(ctx, state)
+    return muxerOver(ctx) { slot -> ffkmp_fmt_free_output_io(slot).also { state.ref.dispose() } }
+}
+
+internal actual fun allocateStreamMuxer(path: String, format: String, files: FileSinkBridge?): MuxerBackend {
+    val state = files?.let { StableRef.create(it) }
+    val ctx = try {
+        allocOutputFiles(path, format, state)
+    } catch (failure: Throwable) {
+        state?.dispose()
+        throw failure
+    }
+    return muxerOver(ctx) { slot -> ffkmp_fmt_free_output_files(slot).also { state?.dispose() } }
 }
 
 /**
@@ -462,9 +476,9 @@ internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBa
  * source, and its negative start is what tells a decoder to drop it, so each muxer keeps its own
  * policy (see the C helper).
  */
-private fun muxerOver(ctx: CPointer<kc_fmt_ctx>, byteSink: ByteSinkState?): MuxerBackend {
+private fun muxerOver(ctx: CPointer<kc_fmt_ctx>, freeOutput: (CPointer<CPointerVar<kc_fmt_ctx>>) -> Int): MuxerBackend {
     ffkmp_fmt_avoid_negative_ts(ctx)
-    return NativeMuxer(ctx, byteSink)
+    return NativeMuxer(ctx, freeOutput)
 }
 
 @KiteFFmpegLowLevelApi

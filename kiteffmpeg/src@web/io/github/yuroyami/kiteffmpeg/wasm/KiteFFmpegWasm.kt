@@ -24,7 +24,7 @@ import kotlin.js.toLong
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 12
+internal const val C_ABI_MINOR: Int = 13
 
 internal fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_profile_name(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -362,6 +362,9 @@ private fun ffkmp_fmt_add_chapter_js(module: JsAny, a0: Int, a1: JsBigInt, a2: J
 internal fun ffkmp_fmt_alloc_output2(module: JsAny, a0: Int, a1: Int, a2: Int): Int =
     js("{ try { return module._ffkmp_fmt_alloc_output2(a0, a1, a2); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
+internal fun ffkmp_fmt_alloc_output_files(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int): Int =
+    js("{ try { return module._ffkmp_fmt_alloc_output_files(a0, a1, a2, a3); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
 internal fun ffkmp_fmt_alloc_output_io(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int =
     js("{ try { return module._ffkmp_fmt_alloc_output_io(a0, a1, a2, a3, a4); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
@@ -391,6 +394,9 @@ internal fun ffkmp_fmt_find_stream_info(module: JsAny, a0: Int): Int =
 
 internal fun ffkmp_fmt_free_output(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_free_output(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_fmt_free_output_files(module: JsAny, a0: Int): Int =
+    js("{ try { return module._ffkmp_fmt_free_output_files(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_fmt_free_output_io(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_free_output_io(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -424,6 +430,9 @@ internal fun ffkmp_fmt_open_input_io2(module: JsAny, a0: Int, a1: Int, a2: Int, 
 
 private fun ffkmp_fmt_open_input_io2_js(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: JsBigInt, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Int): Int =
     js("{ try { return module._ffkmp_fmt_open_input_io2(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_fmt_output_files_error(module: JsAny, a0: Int): Int =
+    js("{ try { return module._ffkmp_fmt_output_files_error(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_fmt_program_count(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_program_count(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -1084,6 +1093,9 @@ internal fun ffkmp_fmt_nb_streams(module: JsAny, a0: Int): Int =
 
 internal fun ffkmp_fmt_io_opaque(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_io_opaque(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_fmt_output_files_opaque(module: JsAny, a0: Int): Int =
+    js("{ try { return module._ffkmp_fmt_output_files_opaque(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_fmt_output_io_opaque(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_output_io_opaque(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")

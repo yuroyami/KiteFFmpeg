@@ -1658,6 +1658,194 @@ JNIEXPORT jint JNICALL kj_fmt_free_output_io(JNIEnv *env, jclass cls, jlong toke
     return rc;
 }
 
+/* ── The files of a stream ──────────────────────────────────────────────────────────────────────
+ * Each segment and playlist goes to a JniByteSink that the Kotlin JniFileSink answers for its name.
+ * Method names and signatures are the other half of JniFileSink.kt's pinned contract. */
+
+typedef struct kj_files_state {
+    JavaVM   *vm;
+    jobject   sink;   /* global ref: the JniFileSink */
+    jmethodID open;   /* (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/JniByteSink; */
+    jmethodID close;  /* (Lio/github/yuroyami/kiteffmpeg/JniByteSink;Z)I */
+    jmethodID remove; /* (Ljava/lang/String;)I */
+} kj_files_state;
+
+/* The state of the file name, which has no seek, or NULL. No exception is pending afterwards. */
+static kj_out_state *kj_files_open_with(JNIEnv *env, kj_files_state *fs, const char *name)
+{
+    kj_out_state *st = (kj_out_state *)calloc(1, sizeof(kj_out_state));
+    jstring jname = st != NULL ? kj_string_new(env, name) : NULL;
+    jobject cb = jname != NULL ? (*env)->CallObjectMethod(env, fs->sink, fs->open, jname) : NULL;
+    jclass cb_class;
+    jbyteArray buffer;
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); cb = NULL; }
+    if (jname != NULL) (*env)->DeleteLocalRef(env, jname);
+    if (cb == NULL) { free(st); return NULL; }
+    st->vm = fs->vm;
+    cb_class = (*env)->GetObjectClass(env, cb);
+    st->write = (*env)->GetMethodID(env, cb_class, "write", "([BI)I");
+    if (st->write == NULL) (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, cb_class);
+    st->cb = st->write != NULL ? (*env)->NewGlobalRef(env, cb) : NULL;
+    buffer = st->cb != NULL ? (*env)->NewByteArray(env, KJ_IO_BUFFER_SIZE) : NULL;
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); buffer = NULL; }
+    if (buffer != NULL) {
+        st->buffer = (*env)->NewGlobalRef(env, buffer);
+        (*env)->DeleteLocalRef(env, buffer);
+    }
+    if (st->buffer == NULL) {
+        /* The Kotlin side opened the file, so it hears that it is over. */
+        (*env)->CallIntMethod(env, fs->sink, fs->close, cb, JNI_FALSE);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        kj_out_state_free(env, st);
+        st = NULL;
+    }
+    (*env)->DeleteLocalRef(env, cb);
+    return st;
+}
+
+static int kj_files_open(void *opaque, const char *name, void **file)
+{
+    kj_files_state *fs = (kj_files_state *)opaque;
+    int attached;
+    JNIEnv *env = kj_io_env(fs->vm, &attached);
+    *file = env != NULL ? kj_files_open_with(env, fs, name) : NULL;
+    kj_io_release(fs->vm, attached);
+    return *file != NULL ? 0 : KC_IO_ERR;
+}
+
+static int kj_files_close(void *opaque, void *file, int whole)
+{
+    kj_files_state *fs = (kj_files_state *)opaque;
+    kj_out_state *st = (kj_out_state *)file;
+    int attached;
+    JNIEnv *env = kj_io_env(fs->vm, &attached);
+    jint r = KC_IO_ERR;
+    if (env == NULL) return KC_IO_ERR;
+    r = (*env)->CallIntMethod(env, fs->sink, fs->close, st->cb, whole ? JNI_TRUE : JNI_FALSE);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r = KC_IO_ERR; }
+    kj_out_state_free(env, st);
+    kj_io_release(fs->vm, attached);
+    return r != 0 ? KC_IO_ERR : 0;
+}
+
+static int kj_files_delete(void *opaque, const char *name)
+{
+    kj_files_state *fs = (kj_files_state *)opaque;
+    int attached;
+    JNIEnv *env = kj_io_env(fs->vm, &attached);
+    jstring jname = env != NULL ? kj_string_new(env, name) : NULL;
+    jint r = KC_IO_ERR;
+    if (jname != NULL) r = (*env)->CallIntMethod(env, fs->sink, fs->remove, jname);
+    if (env != NULL && (*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r = KC_IO_ERR; }
+    if (jname != NULL) (*env)->DeleteLocalRef(env, jname);
+    kj_io_release(fs->vm, attached);
+    return r != 0 ? KC_IO_ERR : 0;
+}
+
+static void kj_files_state_free(JNIEnv *env, kj_files_state *fs)
+{
+    if (fs == NULL) return;
+    if (fs->sink != NULL) (*env)->DeleteGlobalRef(env, fs->sink);
+    free(fs);
+}
+
+static kj_files_state *kj_files_state_new(JNIEnv *env, jobject sink)
+{
+    kj_files_state *fs = (kj_files_state *)calloc(1, sizeof(kj_files_state));
+    jclass sink_class;
+    if (fs == NULL) { kj_throw_handle(env, "file sink: out of memory"); return NULL; }
+    if ((*env)->GetJavaVM(env, &fs->vm) != 0) {
+        free(fs);
+        kj_throw_handle(env, "file sink: GetJavaVM failed");
+        return NULL;
+    }
+    sink_class = (*env)->GetObjectClass(env, sink);
+    fs->open = (*env)->GetMethodID(env, sink_class, "open",
+                                   "(Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/JniByteSink;");
+    /* A failed lookup leaves NoSuchMethodError pending, and no JNI call may follow it. */
+    fs->close = fs->open != NULL
+        ? (*env)->GetMethodID(env, sink_class, "close", "(Lio/github/yuroyami/kiteffmpeg/JniByteSink;Z)I")
+        : NULL;
+    fs->remove = fs->close != NULL ? (*env)->GetMethodID(env, sink_class, "delete", "(Ljava/lang/String;)I") : NULL;
+    (*env)->DeleteLocalRef(env, sink_class);
+    if (fs->remove == NULL) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        free(fs);
+        kj_throw_handle(env, "file sink: JniFileSink methods not found (keep rules?)");
+        return NULL;
+    }
+    fs->sink = (*env)->NewGlobalRef(env, sink);
+    if (fs->sink == NULL) {
+        free(fs);
+        kj_throw_handle(env, "file sink: global ref allocation failed");
+        return NULL;
+    }
+    return fs;
+}
+
+/* An output that opens its own files at path, or hands them to sink when that is not NULL. */
+JNIEXPORT jlong JNICALL kj_fmt_alloc_output_files(JNIEnv *env, jclass cls, jstring format, jstring path, jobject sink)
+{
+    kj_files_state *fs = NULL;
+    kc_file_sink files = { 0 };
+    kc_fmt_ctx *ctx = NULL;
+    char *cformat, *cpath;
+    jlong token;
+    int rc;
+    (void)cls;
+    if (sink != NULL && (fs = kj_files_state_new(env, sink)) == NULL) return 0;
+    cformat = kj_string_dup(env, format);
+    cpath = !(*env)->ExceptionCheck(env) ? kj_string_dup(env, path) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        free(cformat);
+        free(cpath);
+        kj_files_state_free(env, fs);
+        return 0;
+    }
+    files.opaque = fs;
+    files.open_fn = kj_files_open;
+    files.write_fn = kj_out_write;
+    files.close_fn = kj_files_close;
+    files.delete_fn = kj_files_delete;
+    rc = ffkmp_fmt_alloc_output_files(&ctx, cformat, cpath, fs != NULL ? &files : NULL);
+    free(cformat);
+    free(cpath);
+    if (rc < 0 || ctx == NULL) {
+        kj_files_state_free(env, fs);
+        kj_throw_ffmpeg(env, rc < 0 ? rc : -12, "fmt_alloc_output_files");
+        return 0;
+    }
+    token = kj_handle_put_checked(env, KJ_KIND_FMT_CTX, ctx);
+    if (token == 0) {
+        ffkmp_fmt_free_output_files(&ctx);
+        kj_files_state_free(env, fs);
+    }
+    return token;
+}
+
+/* The first error that a file of the output met, or 0. */
+JNIEXPORT jint JNICALL kj_fmt_output_files_error(JNIEnv *env, jclass cls, jlong token)
+{
+    const kc_fmt_ctx *ctx = (const kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
+    (void)cls;
+    return ctx ? ffkmp_fmt_output_files_error(ctx) : -22;
+}
+
+/* Frees the output and its bridge; returns the first error that a file met, or 0. */
+JNIEXPORT jint JNICALL kj_fmt_free_output_files(JNIEnv *env, jclass cls, jlong token)
+{
+    kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_close(token, KJ_KIND_FMT_CTX);
+    kj_files_state *fs;
+    int rc;
+    (void)cls;
+    if (ctx == NULL) return 0;
+    fs = (kj_files_state *)ffkmp_fmt_output_files_opaque(ctx);
+    rc = ffkmp_fmt_free_output_files(&ctx);
+    kj_files_state_free(env, fs);
+    return rc;
+}
+
 JNIEXPORT jint JNICALL kj_stream_set_sar(JNIEnv *env, jclass cls, jlong token, jint num, jint den)
 {
     kc_stream *s = (kc_stream *)kj_handle_get(env, token, KJ_KIND_STREAM);

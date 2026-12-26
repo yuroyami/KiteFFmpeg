@@ -40,6 +40,7 @@ private class JvmMuxer(private val format: Long, private val freeOutput: (Long) 
     override fun writeHeader(): Int = Internals.fmtWriteHeader(format)
     override fun writePacket(packet: PacketHandle): Int = Internals.fmtWriteFrame(format, packet.token)
     override fun writeTrailer(): Int = Internals.fmtWriteTrailer(format)
+    override val filesError: Int get() = Internals.fmtOutputFilesError(format)
     override val size: Long get() = Internals.fmtSize(format)
 
     private var interruptCell: BoundInterruptCell<Long>? = null
@@ -277,6 +278,9 @@ internal actual fun allocateMuxer(path: String, format: String?): MuxerBackend =
 
 internal actual fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend =
     muxerOver(Internals.fmtAllocOutputIo(JniByteSink(sink), format), Internals::fmtFreeOutputIo)
+
+internal actual fun allocateStreamMuxer(path: String, format: String, files: FileSinkBridge?): MuxerBackend =
+    muxerOver(Internals.fmtAllocOutputFiles(format, path, files?.let(::JniFileSink)), Internals::fmtFreeOutputFiles)
 
 /** Each muxer keeps its own policy for the negative times that priming brings (see the C helper). */
 private fun muxerOver(format: Long, freeOutput: (Long) -> Int): MuxerBackend {

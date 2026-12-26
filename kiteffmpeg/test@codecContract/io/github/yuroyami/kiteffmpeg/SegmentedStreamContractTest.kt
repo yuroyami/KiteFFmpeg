@@ -1,0 +1,400 @@
+package io.github.yuroyami.kiteffmpeg
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** HLS and DASH outputs in a folder and in the caller's own sink (#540). */
+@OptIn(KiteFFmpegLowLevelApi::class)
+class SegmentedStreamContractTest {
+    private val paths = mutableListOf<String>()
+
+    private fun path(extension: String): String = contractOutputPath(extension).also { paths += it }
+
+    @AfterTest
+    fun cleanup() {
+        paths.forEach(::deleteContractPath)
+        paths.clear()
+    }
+
+    /** Four seconds at 25 pictures a second, whose own keyframes fall on no second. */
+    private fun film(seconds: Int = 4): String = path("mp4").also {
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=$seconds", "-f", "lavfi", "-i", "sine=r=48000:d=$seconds",
+                "-c:v", "mpeg4", "-g", "33", "-c:a", "aac", "-metadata:s:a:0", "language=eng",
+            ),
+            it,
+        )
+    }
+
+    /** Keeps every file, as a server in the app would, and the order in which they came. */
+    private open class Files : MediaFileSink {
+        val whole = LinkedHashMap<String, ByteArray>()
+        val order = mutableListOf<String>()
+        val deleted = mutableListOf<String>()
+        val abandoned = mutableListOf<String>()
+        var open = 0
+
+        override fun create(name: String): MediaByteSink {
+            open++
+            return object : MediaByteSink {
+                private val pieces = mutableListOf<ByteArray>()
+                private var isWhole = false
+                override val seekable: Boolean get() = error("a file of a stream is never asked whether it seeks")
+                override fun seek(position: Long): Unit = error("a file of a stream is never sought")
+                override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                    pieces += bytes.copyOfRange(offset, offset + length)
+                }
+
+                override fun flush() {
+                    isWhole = true
+                    whole[name] = pieces.fold(ByteArray(0)) { all, one -> all + one }
+                    order += name
+                }
+
+                override fun close() {
+                    open--
+                    if (!isWhole) abandoned += name
+                }
+            }
+        }
+
+        override fun delete(name: String) {
+            deleted += name
+        }
+
+        fun text(name: String): String = assertNotNull(whole[name], "no file $name in ${whole.keys}").decodeToString()
+
+        fun open(playlist: String): MediaSource = MediaSource.open(
+            MediaByteSource.of(assertNotNull(whole[playlist])), url = "https://kite.test/$playlist", mimeType = "application/vnd.apple.mpegurl",
+            nestedOpener = { url -> whole[url.substringAfterLast('/')]?.let(MediaByteSource::of) },
+        )
+    }
+
+    private fun quality(width: Int, sound: Boolean = false) = TranscodeOptions(
+        spec = VideoEncoderSpec(CodecId.Mpeg4, maxSize = VideoSize(width, width), bitrateBps = width * 2_000L),
+        audioSpec = if (sound) AudioEncoderSpec(CodecId.Aac) else null,
+    )
+
+    /** How many pictures and how many tracks of sound [source] has, the pictures by the width of their stream. */
+    private fun pictures(source: MediaSource): Map<Int, Int> {
+        val videos = source.streams.filter { it.type == MediaType.Video }
+        val counts = videos.associate { it.video!!.width to 0 }.toMutableMap()
+        runBlocking {
+            source.openPacketReader(videos).use { reader ->
+                generateSequence(reader::read).forEach { packet ->
+                    packet.use { one -> val width = videos.first { it.index == one.streamIndex }.video!!.width; counts[width] = counts.getValue(width) + 1 }
+                }
+            }
+        }
+        return counts
+    }
+
+    private fun lengths(playlist: String): List<Double> = Regex("#EXTINF:([0-9.]+)").findAll(playlist).map { it.groupValues[1].toDouble() }.toList()
+
+    private fun segments(playlist: String): List<String> = playlist.lines().filter { it.isNotBlank() && !it.startsWith("#") }
+
+    @Test
+    fun severalQualitiesOfOneEncodeShareOneMainPlaylistInAFolder() {
+        val input = film()
+        for (type in SegmentType.entries) {
+            val main = path("m3u8")
+            val folder = main.dropLast(main.substringAfterLast('/').substringAfterLast('\\').length)
+            val name = main.drop(folder.length).removeSuffix(".m3u8")
+            val stream = SegmentedStream(segmentMicros = 1_000_000, segmentType = type, name = name)
+            assertEquals("$name.m3u8", stream.mainFile)
+            val output = MediaOutput.stream(folder, stream)
+            val outcomes = runBlocking {
+                Transcoder.transcodeAll(MediaInput.path(input), listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, quality(160))))
+            }
+            outcomes.forEach { outcome -> outcome.failure?.let { throw it } }
+            val playlists = listOf("${name}_video0", "${name}_video1", "${name}_audio0")
+            val listed = playlists.associateWith { readContractBytes("$folder$it.m3u8").decodeToString() }
+            for ((playlist, text) in listed) {
+                paths += "$folder$playlist.m3u8"
+                paths += "$folder${playlist}_init.mp4"
+                paths += segments(text).map { folder + it }
+            }
+            for (playlist in playlists.take(2)) {
+                assertEquals(listOf(1.0, 1.0, 1.0, 1.0), lengths(listed.getValue(playlist)), "$type $playlist")
+                val extension = if (type == SegmentType.MpegTs) "ts" else "m4s"
+                assertEquals(List(4) { "${playlist}_0000$it.$extension" }, segments(listed.getValue(playlist)))
+                assertTrue("#EXT-X-ENDLIST" in listed.getValue(playlist))
+            }
+            MediaSource.open(main).use { source ->
+                assertEquals(mapOf(320 to 100, 160 to 100), pictures(source), "$type")
+                assertEquals(1, source.streams.count { it.type == MediaType.Audio })
+            }
+            val text = readContractBytes(main).decodeToString()
+            assertEquals(2, Regex("#EXT-X-STREAM-INF").findAll(text).count(), text)
+            for (part in listOf("LANGUAGE=\"eng\"", "RESOLUTION=320x240", "RESOLUTION=160x120", "BANDWIDTH=")) assertTrue(part in text, text)
+        }
+    }
+
+    @Test
+    fun aPlainPathGivesAWholePlaylistWithItsOwnSegments() {
+        val input = film(seconds = 12)
+        val first = path("m3u8")
+        // The second one starts with the name of the first, so names without a border between them would meet.
+        val second = first.removeSuffix(".m3u8") + "1.m3u8"
+        val third = first.removeSuffix(".m3u8") + "2.m3u8"
+        paths += listOf(second, third, third.removeSuffix(".m3u8") + "_init.mp4")
+        runBlocking {
+            Transcoder.transcode(MediaInput.path(input), MediaOutput.path(first), quality(160, sound = true))
+            Remuxer.remux(MediaInput.path(input), MediaOutput.path(second))
+            Remuxer.remux(MediaInput.path(input), MediaOutput.path(third, options = mapOf("hls_segment_type" to "fmp4")))
+        }
+        val lists = listOf(first, second, third).associateWith { readContractBytes(it).decodeToString() }
+        for ((playlist, text) in lists) {
+            val folder = playlist.dropLast(playlist.substringAfterLast('/').substringAfterLast('\\').length)
+            paths += segments(text).map { folder + it }
+            val name = playlist.drop(folder.length).removeSuffix(".m3u8")
+            assertTrue(segments(text).all { it.startsWith("${name}_") }, text)
+            assertEquals(12.0, lengths(text).sum(), 0.2, text)
+            assertTrue("#EXT-X-ENDLIST" in text, text)
+            MediaSource.open(playlist).use { assertEquals(300, pictures(it).values.sum(), text) }
+        }
+        assertTrue("_init.mp4\"" in lists.getValue(third), lists.getValue(third))
+        assertTrue(segments(lists.getValue(second)).size > 5, lists.getValue(second))
+    }
+
+    @Test
+    fun aPlainPathGivesAWholeManifestWithItsOwnSegments() {
+        val main = path("mpd")
+        val stem = main.removeSuffix(".mpd")
+        val mains = listOf(main, "${stem}1.mpd").also { paths += it }
+        val inputs = listOf(film(seconds = 12), film(seconds = 8))
+        runBlocking {
+            Transcoder.transcode(MediaInput.path(inputs[0]), MediaOutput.path(mains[0]), quality(160))
+            Remuxer.remux(MediaInput.path(inputs[1]), MediaOutput.path(mains[1], options = mapOf("seg_duration" to "1")))
+        }
+        for ((index, manifest) in mains.withIndex()) {
+            val text = readContractBytes(manifest).decodeToString()
+            assertTrue("type=\"static\"" in text, text)
+            val own = manifest.removeSuffix(".mpd")
+            assertTrue("media=\"${own.substringAfterLast('/').substringAfterLast('\\')}_" in text, text)
+            val sets = text.split("<Representation ").drop(1)
+            for ((track, set) in sets.withIndex()) {
+                val count = Regex("<S [^>]*?(?:r=\"([0-9]+)\")?[^>r]*/>").findAll(set).sumOf { 1 + (it.groupValues[1].toIntOrNull() ?: 0) }
+                val files = listOf("${own}_${track}_init.m4s") + List(count) { "${own}_${track}_${(it + 1).toString().padStart(5, '0')}.m4s" }
+                paths += files
+                // The files of one track, one after the other, are an MP4.
+                if ("video/mp4" in set) {
+                    val whole = files.map(::readContractBytes).fold(ByteArray(0)) { all, one -> all + one }
+                    MediaSource.open(MediaByteSource.of(whole)).use { assertEquals(if (index == 0) 300 else 200, pictures(it).values.sum(), text) }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theCallersSinkGetsEachSegmentAndEachPlaylistByName() {
+        val files = Files()
+        val output = MediaOutput.stream(files, SegmentedStream(kind = StreamKind.Event, segmentMicros = 1_000_000))
+        val outcomes = runBlocking {
+            Transcoder.transcodeAll(MediaInput.path(film()), listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, quality(160))))
+        }
+        outcomes.forEach { outcome -> outcome.failure?.let { throw it } }
+        assertEquals(0, files.open)
+        assertEquals(emptyList(), files.abandoned)
+        assertEquals(emptyList(), files.deleted)
+        for (video in listOf("main_video0", "main_video1")) {
+            val seen = files.order.filter { it.startsWith(video) }
+            assertEquals("${video}_init.mp4", seen.first())
+            // A playlist follows each segment that it adds, and the last one says that the stream is over.
+            for (number in 0..3) {
+                val segment = seen.indexOf("${video}_0000$number.m4s")
+                assertTrue(segment > 0, "$seen")
+                assertEquals("$video.m3u8", seen[segment + 1], "$seen")
+            }
+            assertEquals(4, segments(files.text("$video.m3u8")).size)
+            assertTrue("#EXT-X-ENDLIST" in files.text("$video.m3u8"))
+        }
+        files.open("main.m3u8").use { assertEquals(mapOf(320 to 100, 160 to 100), pictures(it)) }
+    }
+
+    @Test
+    fun aLiveStreamKeepsItsLastSegmentsAndNamesTheOnesItDrops() {
+        val files = Files()
+        runBlocking {
+            Transcoder.transcode(
+                MediaInput.path(film(seconds = 8)),
+                MediaOutput.stream(files, SegmentedStream(kind = StreamKind.Live, segmentMicros = 1_000_000, keptSegments = 2)), quality(160, sound = true),
+            )
+        }
+        assertEquals(listOf("main_video0_00006.m4s", "main_video0_00007.m4s"), segments(files.text("main_video0.m3u8")))
+        assertTrue(files.deleted.isNotEmpty())
+        assertEquals(List(files.deleted.size) { "main_video0_0000$it.m4s" }, files.deleted)
+        assertTrue(files.deleted.size <= 6)
+        // One picture and one sound make one playlist, which holds both.
+        files.open("main.m3u8").use { assertEquals(listOf(MediaType.Audio, MediaType.Video), it.streams.map { stream -> stream.type }.sortedBy { type -> type.name }) }
+    }
+
+    @Test
+    fun aDashStreamHasItsQualitiesInOneManifest() {
+        val files = Files()
+        // FFmpeg's own playlists over the same segments let the test read them, because this build reads no DASH.
+        val stream = SegmentedStream(StreamFormat.Dash, segmentMicros = 1_000_000, options = mapOf("hls_playlist" to "1", "hls_master_name" to "check.m3u8"))
+        val output = MediaOutput.stream(files, stream)
+        val outcomes = runBlocking {
+            Transcoder.transcodeAll(MediaInput.path(film()), listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, quality(160))))
+        }
+        outcomes.forEach { outcome -> outcome.failure?.let { throw it } }
+        val manifest = files.text("main.mpd")
+        assertTrue("type=\"static\"" in manifest, manifest)
+        assertEquals(2, Regex("<AdaptationSet ").findAll(manifest).count(), manifest)
+        assertEquals(3, Regex("<Representation ").findAll(manifest).count(), manifest)
+        for (track in 0..2) assertTrue("main_${track}_init.mp4" in files.whole, "${files.whole.keys}")
+        assertEquals((1..4).map { "main_0_0000$it.m4s" }, files.whole.keys.filter { it.startsWith("main_0_") && it.endsWith(".m4s") })
+        files.open("check.m3u8").use { assertEquals(mapOf(320 to 100, 160 to 100), pictures(it)) }
+    }
+
+    @Test
+    fun aSinkThatFailsFailsTheStreamWithItsOwnException() {
+        val refusal = IllegalStateException("the server is full")
+        val input = film()
+        for (way in listOf("create", "write", "flush")) {
+            val files = object : Files() {
+                var after = 0
+                var failed = false
+                override fun create(name: String): MediaByteSink {
+                    if (failed) after++
+                    val broken = name == "main_video0_00001.m4s"
+                    if (broken) failed = true
+                    if (broken && way == "create") throw refusal
+                    val file = super.create(name)
+                    return if (!broken) file else object : MediaByteSink by file {
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) = if (way == "write") throw refusal else file.write(bytes, offset, length)
+                        override fun flush() = if (way == "flush") throw refusal else file.flush()
+                    }
+                }
+            }
+            val failure = assertFailsWith<FFmpegException>(way) {
+                runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, SegmentedStream(segmentMicros = 1_000_000)), quality(160, sound = true)) }
+            }
+            assertSame(refusal, failure.cause, "$way: $failure")
+            assertTrue(failure.error is FFmpegError.Io, "$way: $failure")
+            assertEquals(0, files.after, way)
+            assertEquals(0, files.open, way)
+        }
+    }
+
+    @Test
+    fun oneQualityThatFailsFailsTheWholeStreamAndNoOtherOutput() {
+        val files = Files()
+        val other = path("mp4")
+        val output = MediaOutput.stream(files, SegmentedStream(segmentMicros = 1_000_000))
+        val refused = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4, maxSize = VideoSize(160, 160), options = mapOf("no_such_option" to "1")))
+        val outcomes = runBlocking {
+            Transcoder.transcodeAll(
+                MediaInput.path(film()),
+                listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, refused), TranscodeTarget(MediaOutput.path(other), quality(160))),
+            )
+        }
+        assertNotNull(outcomes[1].failure)
+        assertSame(outcomes[1].failure, outcomes[0].failure)
+        assertNull(outcomes[2].failure)
+        assertEquals(0, files.open)
+        assertEquals(mapOf(160 to 100), MediaSource.open(other).use(::pictures))
+    }
+
+    @Test
+    fun aStreamRefusesWhatItCannotHold() {
+        val input = film()
+        val output = MediaOutput.stream(Files(), SegmentedStream())
+        val twoSounds = listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, quality(160, sound = true)))
+        val message = assertFailsWith<IllegalArgumentException> { runBlocking { Transcoder.transcodeAll(MediaInput.path(input), twoSounds) } }.message.orEmpty()
+        assertTrue("Targets 0 and 1" in message, message)
+
+        val flacInTs = assertFailsWith<FFmpegException> {
+            MediaSink.openStream(Files(), SegmentedStream(segmentType = SegmentType.MpegTs)).use { sink ->
+                sink.addAudioEncoder(AudioEncoderSpec(CodecId.Flac, sampleRate = 48_000, channels = 1))
+            }
+        }
+        assertTrue(flacInTs.error is FFmpegError.MuxerNotFound && "flac" in flacInTs.message.orEmpty(), "$flacInTs")
+        assertFailsWith<FFmpegException> { MediaSink.openStream("a%d", SegmentedStream()).close() }
+        assertFailsWith<FFmpegException> { MediaSink.openStream(Files(), SegmentedStream(options = mapOf("no_such_option" to "1"))).close() }
+        assertFailsWith<IllegalArgumentException> { SegmentedStream(StreamFormat.Dash, segmentType = SegmentType.MpegTs) }
+        assertFailsWith<IllegalArgumentException> { SegmentedStream(keptSegments = 3) }
+        assertFailsWith<IllegalArgumentException> { SegmentedStream(name = "../main") }
+        assertFailsWith<IllegalArgumentException> { SegmentedStream(segmentMicros = 0) }
+        assertFailsWith<FFmpegException> {
+            runBlocking { Transcoder.transcodeToSize(MediaInput.path(input), output, 1_000_000, quality(160)) }
+        }
+    }
+
+    @Test
+    fun aFolderThatIsNotThereFailsTheStream() {
+        val nowhere = path("folder")
+        val failure = assertFailsWith<FFmpegException> {
+            runBlocking { Transcoder.transcode(MediaInput.path(film()), MediaOutput.stream(nowhere, SegmentedStream(segmentMicros = 1_000_000)), quality(160)) }
+        }
+        assertTrue(failure.error is FFmpegError.FileNotFound, "$failure")
+    }
+
+    @Test
+    fun aCopyIntoAStreamKeepsItsPicturesAndLeavesTheRestBehind() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=4", "-f", "lavfi", "-i", "sine=r=48000:d=4", "-f", "lavfi", "-i", "sine=r=48000:f=880:d=4", "-map", "0", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-g", "25", "-c:a", "aac"),
+            input,
+        )
+        for (type in SegmentType.entries) {
+            val files = Files()
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(files, SegmentedStream(segmentMicros = 1_000_000, segmentType = type))) }
+            files.open("main.m3u8").use { source ->
+                assertEquals(mapOf(160 to 100), pictures(source))
+                assertEquals(2, source.streams.count { it.type == MediaType.Audio }, "$type")
+            }
+        }
+    }
+
+    @Test
+    fun aStreamIsNotClosedFromItsOwnSink() {
+        var sink: MediaSink? = null
+        var refusal: Throwable? = null
+        val files = object : Files() {
+            override fun create(name: String): MediaByteSink {
+                if (refusal == null) refusal = runCatching { sink?.close() }.exceptionOrNull()
+                return super.create(name)
+            }
+        }
+        sink = MediaSink.openStream(files, SegmentedStream(segmentMicros = 1_000_000))
+        val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, 64, 64, frameRate = Rational(25, 1)))
+        repeat(50) { number -> encoder.encode(Frame.ofVideo(ByteArray(64 * 64 * 3 / 2), 64, 64, PixelFormat.Yuv420p, number * 40_000L)) }
+        sink.close()
+        assertTrue(refusal is IllegalStateException, "$refusal")
+        files.open("main.m3u8").use { assertEquals(mapOf(64 to 50), pictures(it)) }
+    }
+
+    @Test
+    fun aCancelledStreamClosesEveryFile() {
+        val files = Files()
+        val output = MediaOutput.stream(files, SegmentedStream(kind = StreamKind.Event, segmentMicros = 1_000_000))
+        assertFailsWith<CancellationException> {
+            runBlocking {
+                Transcoder.transcodeAll(MediaInput.path(film(seconds = 8)), listOf(TranscodeTarget(output, quality(320, sound = true)), TranscodeTarget(output, quality(160)))) { progress ->
+                    if ((progress.fraction ?: 0.0) > 0.3) throw CancellationException("enough")
+                }
+            }
+        }
+        assertEquals(0, files.open)
+    }
+
+    @Test
+    fun theFilesOfAStreamArePlainValues() {
+        val live = SegmentedStream(kind = StreamKind.Live, keptSegments = 4)
+        assertEquals(live, SegmentedStream().copy(kind = StreamKind.Live, keptSegments = 4))
+        assertEquals("main.mpd", SegmentedStream(StreamFormat.Dash).mainFile)
+        assertContentEquals(listOf(true), listOf("keptSegments=4" in live.toString()))
+    }
+}

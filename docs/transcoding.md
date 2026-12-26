@@ -211,7 +211,36 @@ that fails does not stop the others, and its `TranscodeOutcome` says why. The ca
 every output failed, or when you cancel it. `TranscodeAllProgress.fraction` is that of the slowest output.
 
 For a stream with several qualities the keyframes have to lie at the same times in every output. Give each one the same
-`keyframesAtMicros`, or the same `keyframeIntervalFrames` and an encoder that adds none of its own.
+`keyframesAtMicros`, or the same `keyframeIntervalFrames` and an encoder that adds none of its own. A `MediaOutput.stream`
+does that by itself.
+
+### An HLS stream in several qualities
+
+Give several targets the same `MediaOutput.stream`, and each of them is one quality of one stream. A player reads the main
+playlist and changes between them as its connection changes:
+
+```kotlin
+val stream = MediaOutput.stream("/srv/www/film", SegmentedStream(segmentMicros = 4_000_000))
+val qualities = listOf(VideoSize(1920, 1080) to 5_000_000L, VideoSize(1280, 720) to 2_500_000L, VideoSize(640, 360) to 700_000L)
+Transcoder.transcodeAll(
+    MediaInput.path("film.mp4"),
+    qualities.mapIndexed { number, (size, bitRate) ->
+        TranscodeTarget(
+            stream,
+            TranscodeOptions(
+                spec = VideoEncoderSpec(codec = CodecId.H264, maxSize = size, bitrateBps = bitRate),
+                audioSpec = if (number == 0) AudioEncoderSpec(CodecId.Aac) else null,      // all of them share one sound
+            ),
+        )
+    },
+)
+```
+
+- The input is decoded once, and the keyframes of all qualities lie at the start of each segment.
+- One target writes the sound. A second one with sound is refused.
+- They are one output: when one quality fails, every target of the stream has that `failure`.
+- `Transcoder.transcode` and `Remuxer.remux` take a `MediaOutput.stream` too. [HLS and DASH](encoding-muxing.md#hls-and-dash-openstream)
+  says what `SegmentedStream` sets, and how a sink of your own gets the files.
 
 ### Join clips of different kinds
 

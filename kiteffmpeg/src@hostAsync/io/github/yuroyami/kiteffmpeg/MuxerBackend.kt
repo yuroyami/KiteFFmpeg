@@ -56,6 +56,9 @@ internal interface MuxerBackend {
     fun writePacket(packet: PacketHandle): Int
     fun writeTrailer(): Int
 
+    /** The first error that a file of [allocateStreamMuxer] met, or 0. FFmpeg drops the one of a close. */
+    val filesError: Int
+
     /** How many bytes the output has, or -1 when it cannot tell. Behind the trailer. */
     val size: Long
 
@@ -297,6 +300,9 @@ internal expect fun allocateMuxer(path: String, format: String?): MuxerBackend
 
 /** A container of [format] that writes into [sink]. */
 internal expect fun allocateMuxer(sink: ByteSinkBridge, format: String): MuxerBackend
+
+/** A container of [format] that writes many files: the first one at [path], or into [files], which knows them by name. */
+internal expect fun allocateStreamMuxer(path: String, format: String, files: FileSinkBridge?): MuxerBackend
 
 /** [packet] as one that the caller owns, whose times count in [timeBase]. */
 @KiteFFmpegLowLevelApi

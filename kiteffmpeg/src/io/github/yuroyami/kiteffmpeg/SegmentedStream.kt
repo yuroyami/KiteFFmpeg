@@ -26,7 +26,7 @@ public enum class StreamKind {
     /** While it is written and afterwards. Every segment stays, and the playlist grows with each one. */
     Event,
 
-    /** While it is written. The playlist names the last [SegmentedStream.keptSegments], and older segments are deleted. */
+    /** While it is written. The playlist names the last [SegmentedStream.keptSegments]. A segment is deleted once no player can still ask for it. */
     Live,
 }
 
