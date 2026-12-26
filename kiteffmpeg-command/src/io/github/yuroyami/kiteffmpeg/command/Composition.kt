@@ -267,18 +267,25 @@ internal class Composition(
             run.pads.forEach { sources += MediaSource.open(it.input.address, it.input.options, interrupt) }
             // The scope ends when its decoders have ended, so nothing reads from a source that closes.
             coroutineScope {
-                graphOf(run, sources).use { graph ->
-                    graph.outputFrameRate?.let { run.graphRate = it }
-                    val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
-                    if (run.track is VideoTrack) {
-                        Pacer(run).use { pacer ->
-                            feed(graph, run.pads, sources, inputs, pacer::take)
-                            pacer.finish()
+                val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
+                val shapers = mutableListOf<Shaper>()
+                try {
+                    // The headers of a file can say another shape than its frames have, so the graph takes that of the first ones.
+                    run.pads.forEachIndexed { index, pad -> shapers += shaperOf(run, index, sources[index].streams[pad.stream.index], inputs[index].peek()?.info) }
+                    graphOf(run, sources, shapers).use { graph ->
+                        graph.outputFrameRate?.let { run.graphRate = it }
+                        if (run.track is VideoTrack) {
+                            Pacer(run).use { pacer ->
+                                feed(graph, run.pads, sources, inputs, shapers, pacer::take)
+                                pacer.finish()
+                            }
+                        } else {
+                            feed(graph, run.pads, sources, inputs, shapers, run.frames::send)
                         }
-                    } else {
-                        feed(graph, run.pads, sources, inputs, run.frames::send)
                     }
+                } finally {
                     inputs.forEach { it.cancel() }
+                    shapers.forEach { it.close() }
                 }
             }
             run.frames.close()
@@ -324,7 +331,34 @@ internal class Composition(
         }
     }
 
-    private fun decode(scope: CoroutineScope, source: MediaSource, pad: Pad): ReceiveChannel<Frame> {
+    /** The frames of one input, of which the first can be looked at before it is taken. */
+    private inner class Frames(private val rest: ReceiveChannel<Frame>) {
+        private var first: Frame? = null
+
+        /** The first frame, which stays the next one, or null when there is none. */
+        suspend fun peek(): Frame? = first ?: next(rest).also { first = it }
+
+        suspend fun take(): Frame? = first?.also { first = null } ?: next(rest)
+
+        fun cancel() {
+            first?.close()
+            first = null
+            rest.cancel()
+        }
+    }
+
+    private fun shaperOf(run: Run, index: Int, stream: StreamInfo, first: FrameInfo?): Shaper {
+        val name = "stream ${stream.index} of ${run.pads[index].input.address}"
+        return if (run.track is AudioTrack) {
+            SoundShaper(name, AudioInput.of(stream).let { if (first == null) it else it.like(first) })
+        } else {
+            val declared = VideoInput.of(stream).let { if (run.hasOneClock) it.copy(timeBase = Rational.Microseconds) else it }
+            val scales = run.track is VideoTrack && scalesToOneSize(run.track.graph, index) && !(run.pads[index].input.isTurned && turnOf(stream) != null)
+            PictureShaper(name, if (first == null) declared else declared.like(first), scales)
+        }
+    }
+
+    private fun decode(scope: CoroutineScope, source: MediaSource, pad: Pad): Frames {
         val frames = Channel<Frame>(onUndeliveredElement = { it.close() })
         scope.launch {
             if (pad.input.startMicros > 0) source.seekMicros(pad.input.startMicros)
@@ -332,17 +366,28 @@ internal class Composition(
             source.decodedFrames(stream, DecodeOptions(video = pad.input.videoDecoding, threadCount = threadCount)).collect { frames.send(it) }
             frames.close()
         }
-        return frames
+        return Frames(frames)
     }
 
-    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<ReceiveChannel<Frame>>, take: suspend (Frame) -> Unit) {
+    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<Frames>, shapers: List<Shaper>, take: suspend (Frame) -> Unit) {
+        suspend fun give(at: Int, frame: Frame?): FeedResult? {
+            var result: FeedResult? = null
+            val pass: suspend (Frame) -> Unit = { if (graph.hasEnded) it.close() else result = graph.feed(at, it, take) }
+            if (frame != null) {
+                shapers[at].feed(frame, pass)
+            } else {
+                shapers[at].finish(pass)
+                result = graph.feed(at, null, take)
+            }
+            return result
+        }
         val last = LongArray(pads.size) { Long.MIN_VALUE }
         val isOpen = BooleanArray(pads.size) { true }
         val held = pads.mapIndexed { index, pad -> if (pad.stream.type == MediaType.Video && pad.input.startMicros > 0) ShownAtCut(pad, sources[index].startTimeMicros) else null }.toMutableList()
         var at = 0
         try {
             while (isOpen.any { it } && !graph.hasEnded) {
-                val frame = next(inputs[at])
+                val frame = inputs[at].take()
                 val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
                 val shown = held[at]
                 if (frame != null && shown != null && micros!! < pads[at].input.startMicros) {
@@ -355,7 +400,7 @@ internal class Composition(
                     shown.close()
                     held[at] = null
                     try {
-                        if (before != null) graph.feed(at, before, take)
+                        if (before != null) give(at, before)
                     } catch (failure: Throwable) {
                         frame?.close()
                         throw failure
@@ -365,10 +410,10 @@ internal class Composition(
                     frame?.close()
                     inputs[at].cancel()
                     isOpen[at] = false
-                    graph.feed(at, null, take)
+                    give(at, null)
                 } else {
                     last[at] = micros
-                    graph.feed(at, frame, take)
+                    give(at, frame)
                 }
                 val wanted = (result as? FeedResult.NeedsInput)?.index?.takeIf { isOpen[it] }
                 at = wanted ?: isOpen.indices.filter { isOpen[it] }.minByOrNull { last[it] } ?: break
@@ -417,7 +462,7 @@ internal class Composition(
         return result.getOrNull()
     }
 
-    private fun graphOf(run: Run, sources: List<MediaSource>): FilterGraph {
+    private fun graphOf(run: Run, sources: List<MediaSource>, shapers: List<Shaper>): FilterGraph {
         val isSound = run.track is AudioTrack
         val letter = if (isSound) "a" else ""
         val graph = when (val track = run.track) {
@@ -456,9 +501,9 @@ internal class Composition(
         }
         val description = (before + inside + "[made]$after[out]").joinToString(";")
         return if (isSound) {
-            FilterGraph.buildAudioMulti(description, run.pads.mapIndexed { index, one -> AudioInput.of(sources[index].streams[one.stream.index]) })
+            FilterGraph.buildAudioMulti(description, shapers.map { (it as SoundShaper).shape })
         } else {
-            FilterGraph.buildVideoMulti(description, run.pads.mapIndexed { index, one -> VideoInput.of(sources[index].streams[one.stream.index]).let { if (run.hasOneClock) it.copy(timeBase = Rational.Microseconds) else it } })
+            FilterGraph.buildVideoMulti(description, shapers.map { (it as PictureShaper).shape })
         }
     }
 

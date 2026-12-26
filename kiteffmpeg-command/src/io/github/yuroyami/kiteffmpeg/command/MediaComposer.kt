@@ -101,6 +101,9 @@ public object MediaComposer {
      * and [metadata] adds to them or replaces them. An empty value removes a tag. The chapters are those of the first input that has
      * some. A picture gets a constant frame rate.
      *
+     * A graph takes each input in the shape of its first frame: the size and the pixel format, or the sample rate, the format and the
+     * channels. Frames that change on the way are converted to that shape in front of the filters.
+     *
      * @param output the file to write
      * @param format the container, such as `mp4`, or null to take it from the name of [output]
      * @param outputOptions muxer options, as [io.github.yuroyami.kiteffmpeg.MediaSink.open] takes them

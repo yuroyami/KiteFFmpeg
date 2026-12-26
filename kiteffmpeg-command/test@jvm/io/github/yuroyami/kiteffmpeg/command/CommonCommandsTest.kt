@@ -72,7 +72,23 @@ internal object CommandFiles {
         // A recording of a screen on which nothing moves for a while.
         val still = file("still.mkv")
         ffmpeg("-f lavfi -i testsrc=d=4:s=320x240:r=25 -f lavfi -i sine=440:d=4:r=44100 -vf select='lt(t,1.2)+gte(t,2.8)' -fps_mode vfr -c:v mpeg4 -g 12 -pix_fmt yuv420p -c:a aac".words() + still)
-        mapOf("still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        // The header of MP2 sound in a TS says nothing of the sample format that its decoder gives.
+        val dvb = file("dvb.ts")
+        ffmpeg("-i".words() + film + "-c:v mpeg2video -g 12 -c:a mp2 -ar 48000".words() + dvb)
+        fun joined(name: String, parts: List<String>) = file(name).also { whole ->
+            File(whole).writeBytes(ByteArray(0))
+            parts.forEachIndexed { index, part ->
+                val piece = file("part$index-$name")
+                ffmpeg(part.words() + piece)
+                File(whole).appendBytes(File(piece).readBytes())
+            }
+        }
+        // Broadcasts change their sound and their pictures between two programmes.
+        val surround = joined("surround.ac3", listOf("-f lavfi -i sine=440:d=1:r=48000 -ac 2 -c:a ac3", "-f lavfi -i sine=440:d=1:r=48000 -ac 6 -c:a ac3"))
+        val stereo = joined("stereo.ac3", listOf("-f lavfi -i sine=440:d=1:r=48000 -ac 6 -c:a ac3", "-f lavfi -i sine=440:d=1:r=44100 -ac 2 -c:a ac3"))
+        val grows = joined("grows.h264", listOf("320x240 -pix_fmt yuv420p", "640x480 -pix_fmt yuv420p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
+        val shrinks = joined("shrinks.h264", listOf("640x480 -pix_fmt yuv420p", "320x240 -pix_fmt yuv422p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
+        mapOf("dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -449,6 +465,49 @@ class CommonCommandsTest {
     }
 
     /** A broadcast can change the size of its pictures. The guide says what then helps. */
+    /** The headers of a file can say another shape than the frames have, and a graph takes only the shape that it was built for. */
+    @Test
+    fun framesThatAreNotAsTheHeaderSaysAreFiltered() = checkAll(
+        "-i {dvb} -i {logo} -filter_complex [0:v][1:v]overlay=5:5[v] -map [v] -map 0:a -c:v mpeg4 -c:a aac {out}.mkv",
+        "-i {dvb} -i {film} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
+    )
+
+    /** Frames that change on the way come in as the first ones did, so the logo stays, and both halves of the file are there. */
+    @Test
+    fun soundThatChangesItsShapeIsConverted() = checkAll(
+        "-i {surround} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
+        "-i {stereo} -i {voice} -filter_complex [0:a][1:a]amix=inputs=2[a] -map [a] -c:a aac {out}.m4a",
+        "-i {stereo} -i {film} -filter_complex [0:a]volume=0.5[a] -map 1:v -map [a] -c:v copy -c:a aac {out}.mp4",
+    )
+
+    @Test
+    fun aFilmThatChangesItsPicturesIsConverted() {
+        checkAll(
+            "-i {grows} -i {voice} -filter_complex [0:v]hue=s=0[v] -map [v] -map 1:a -c:v mpeg4 -c:a aac {out}.mp4",
+            "-i {shrinks} -i {voice} -filter_complex [0:v]scale=640:480,hue=s=0[v] -map [v] -map 1:a -c:v mpeg4 -c:a aac {out}.mp4",
+            "-i {grows} -i {logo} -filter_complex [0:v][1:v]overlay=5:5[v] -map [v] -c:v mpeg4 {out}.mp4",
+            "-i {shrinks} -i {logo} -filter_complex [0:v][1:v]overlay=5:5[v] -map [v] -c:v mpeg4 {out}.mp4",
+        )
+        // The logo stays to the last picture.
+        for (film in listOf("grows", "shrinks")) {
+            val out = path("mkv")
+            runBlocking {
+                FFmpegCommand.parse(CommandFiles.words("-i {$film} -i {logo} -filter_complex [0:v][1:v]overlay=5:5,crop=40:40:10:10[v] -map [v] -c:v mpeg4 -q:v 2 $out", "")).run()
+                var number = 0
+                MediaSource.open(out).use { source ->
+                    source.decodedFrames(checkNotNull(source.primaryVideo)).collect { frame ->
+                        frame.use {
+                            // Red is dark, and the film has other colours there.
+                            assertTrue((it.copyPlanesToByteArray()[0].toInt() and 0xFF) in 60..95, "$film: picture $number shows no logo")
+                        }
+                        number++
+                    }
+                }
+                assertEquals(50, number)
+            }
+        }
+    }
+
     @Test
     fun aFilmThatChangesItsSizeTakesOneSizeFromAFilter() {
         val changing = path("h264")

@@ -43,6 +43,23 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
     eachPiece(graph) { piece, isLabel -> append(if (isLabel) name(piece.substring(1, piece.length - 1))?.let { "[$it]" } ?: piece else piece) }
 }
 
+/** Whether the input [index] of [graph] goes into a `scale` to a size in numbers first, which gives that size whatever comes in. */
+internal fun scalesToOneSize(graph: String, index: Int): Boolean {
+    var before = 0
+    for (chain in chainsOf(graph)) {
+        val inputs = chain.labels.count { streamPickOf(it) != null }
+        if (index < before + inputs) {
+            val filter = filtersOf(chain.text).first()
+            val size = filter.options.map { it.trim() }.filterNot { it.startsWith("flags=") }
+            val names = listOf(listOf("w=", "width="), listOf("h=", "height="))
+            return chain.inputCount == 1 && filter.name == "scale" && size.size == 2 &&
+                size.withIndex().all { (at, value) -> names[at].fold(value) { rest, name -> rest.removePrefix(name) }.toIntOrNull()?.let { it > 0 } == true }
+        }
+        before += inputs
+    }
+    return false
+}
+
 /** Filters that make another rate of the one that comes in, or can. */
 private val RELATIVE = setOf(
     "separatefields", "tile", "framestep", "decimate", "telecine", "detelecine", "pullup", "tinterlace",

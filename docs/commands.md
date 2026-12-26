@@ -55,7 +55,8 @@ An encoder or a filter has to be in the FFmpeg that is built in. The builds that
 - A picture is encoded as `yuv420p` when `-pix_fmt` says nothing, also one with more bits or more colour, except that a PNG keeps its transparency and a GIF the palette that `paletteuse` made.
 - With one input that is encoded, the picture is the first track and the sound the second one, whatever the order of the `-map` options is, and the tags of the file are those of the input that is mapped.
 - `-map 0` keeps the fonts of an MKV beside encoded tracks only while the subtitles are copied, as with `-c:s copy`.
-- A film whose pictures change their size in the middle stops with an error there. `ffmpeg` scales the rest to the first size, and here `-vf scale=1280:720` does that.
+- With one input and `-vf` or no filter, a film whose pictures change their size in the middle stops with an error there. `ffmpeg` scales the rest to the first size, and here `-vf scale=1280:720` does that.
+- In a `-filter_complex`, a stream that changes its picture size, its channels or its sample rate on the way is converted to the shape of its first frame in front of the filters. `ffmpeg` builds the graph again there, and loses a logo that has one picture only.
 - The sound keeps the sample rate of the input behind a filter such as `loudnorm`, which `ffmpeg` leaves at 192 kHz. `aresample`, `asetrate`, `aformat` and `pan` set it, and so do `-ar` and `-ac`.
 - An option about raw media before an input, such as `-r`, `-s` or `-loop`, is refused when the format of the file has no use for it. `ffmpeg` lets `-r` change the speed of any file, and here `-vf setpts` does that.
 - An encoder writes a keyframe every two seconds unless `-g` says otherwise, where the `mpeg4` of `ffmpeg` writes one every 12 pictures, so the same `-q:v` gives a smaller file.
