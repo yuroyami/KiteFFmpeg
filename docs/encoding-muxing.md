@@ -233,7 +233,7 @@ audio.drive(audioFrames)         // audioFrames: Flow<Frame>
 
 Six channels are 5.1 with back surrounds or 5.1 with side surrounds, and the count alone cannot say which. `0x60FL` is 5.1 with side surrounds, the layout AC-3 decodes to. A mask whose channel count differs from `channels` is refused.
 
-The audio encoders in every native build are FFmpeg's own `aac`, `opus`, `flac`, `alac`, `ac3` and `eac3`, three PCM formats, and two encoder libraries: libopus (`libopus`) and LAME (`libmp3lame`). The web build encodes nothing.
+The audio encoders in every native build are FFmpeg's own `aac`, `opus`, `flac`, `alac`, `ac3` and `eac3`, five PCM formats, and two encoder libraries: libopus (`libopus`) and LAME (`libmp3lame`). The web build encodes nothing.
 
 - Opus: `codec = CodecId.Opus` opens libopus, because FFmpeg prefers it to its own experimental encoder. Opus takes 48, 24, 16, 12 and 8 kHz.
 - MP3: `codec = CodecId.Mp3` opens LAME, the only MP3 encoder.

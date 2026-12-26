@@ -315,13 +315,13 @@ player.
 
 ## A few limitations to know about
 
-- The software video encoders are `mpeg4`, `h263`, `mjpeg`, `png` and `gif`. The desktop builds (macOS,
-  Linux and Windows, on the JVM and natively) also encode VP9 with `libvpx-vp9`. No software AV1
+- The software video encoders are `mpeg4`, `h263`, `mjpeg`, `png`, `gif`, `apng`, `prores_ks`, `dnxhd` and
+  `ffv1`. The desktop builds (macOS, Linux and Windows, on the JVM and natively) also encode VP9 with `libvpx-vp9`. No software AV1
   encoder is linked, because SVT-AV1 would add about 7 MB to a desktop library (measured on Linux
   x64). No software H.264 or HEVC encoder is linked either: `libx264` and `libx265` are GPL, and
   OpenH264's patent cover is only for Cisco's own binary. H.264 comes from the hardware encoders.
   The audio encoders are `aac`, `libopus` (the default for Opus), FFmpeg's own `opus`,
-  `libmp3lame` (LAME, for MP3), `flac`, `alac`, `ac3`, `eac3` and three PCM formats. The web build
+  `libmp3lame` (LAME, for MP3), `flac`, `alac`, `ac3`, `eac3` and five PCM formats. The web build
   encodes nothing. The hardware encoders are VideoToolbox H.264 and HEVC on macOS, the iPhone and
   the Apple TV (not the simulators), MediaCodec H.264, HEVC, VP8, VP9 and AV1 on Android, NVENC and
   VA-API H.264, HEVC and AV1 on Linux, and NVENC, AMF and Media Foundation H.264, HEVC and AV1 on

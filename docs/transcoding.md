@@ -404,7 +404,7 @@ A spec names two different things with two types:
 
 An encoder that writes another format than `codec` is refused with `FFmpegError.InvalidArgument`. What exists depends on the build:
 
-- In every published build: the `mpeg4`, `h263`, `mjpeg`, `png` and `gif` encoders. `mpeg4` is the software video encoder that every build carries.
+- In every published build: the `mpeg4`, `h263`, `mjpeg`, `png`, `gif`, `apng`, `prores_ks`, `dnxhd` and `ffv1` encoders. `mpeg4` is the software video encoder that every build carries.
 - Software H.264 and HEVC encoders: `EncoderId.Libx264` and `EncoderId.Libx265`. Both are GPL, and no published build has them.
 - Hardware video encoders: `EncoderId.H264VideoToolbox` and `EncoderId.HevcVideoToolbox` on macOS and the iPhone, and `EncoderId.H264MediaCodec` and `EncoderId.HevcMediaCodec` on Android. On Linux, the NVENC and VA-API encoders for H.264, HEVC and AV1. On Windows, the NVENC, AMF and Media Foundation encoders for H.264, HEVC and AV1. [Platform support](platforms.md#encoders) lists where each one has run.
 

@@ -471,7 +471,9 @@ open class BuildFFmpegTask : BuildStep() {
         // to its own file. They need no other library.
         // adts (.aac), ac3, eac3, tgp (.3gp), oga, ogv, gif and flv (.flv and rtmp://) joined on
         // 2026-12-23 (#410). They need no other library either.
-        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv",
+        // apng joined on 2026-12-26 (#548), and with it aiff, caf, avi, mxf, w64 and au (#565), and
+        // hls, dash, rtsp and rtp (#540, #543). All are FFmpeg's own code.
+        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv,apng,aiff,caf,avi,mxf,w64,au,hls,dash,rtsp,rtp",
         // Encoders that need no third-party library, so every profile (desktop LGPL, desktop GPL,
         // Android) has them. mpeg4 is the dependency-free video baseline: without it an LGPL build
         // can only encode video via libsvtav1 (slow) or mjpeg (intra-only), and the library's own
@@ -497,7 +499,11 @@ open class BuildFFmpegTask : BuildStep() {
         // experimental, so it opens only with the encoder option `strict` set to `experimental`.
         // gif joined on 2026-12-23 (#410), with the palettegen and paletteuse filters, because a GIF
         // has 256 colours and looks poor with a fixed set of them.
-        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3,gif",
+        //
+        // apng (#548), prores_ks, dnxhd and ffv1 (#564), and pcm_s16be and pcm_s24be for AIFF, CAF and
+        // AU (#565) joined on 2026-12-26. All are FFmpeg's own code. The three picture encoders are in
+        // the mobile trees too, because of their measured size: the commit that added them has it.
+        "--enable-encoder=mpeg4,aac,flac,pcm_s16le,pcm_s24le,pcm_f32le,png,mjpeg,movtext,srt,subrip,ass,webvtt,opus,alac,ac3,eac3,gif,apng,prores_ks,dnxhd,ffv1,pcm_s16be,pcm_s24be",
 
         // buffer/buffersink/abuffer/abuffersink are how KiteFFmpeg feeds and drains every graph.
         // Without them ffkmp_graph_build_* returns AVERROR_FILTER_NOT_FOUND.
@@ -531,7 +537,9 @@ open class BuildFFmpegTask : BuildStep() {
         // .cube files. None needs a library or the GPL. reverse and areverse stay out, because they
         // hold the whole clip in memory, and showwavespic stays out, because a FilterGraph hands out
         // the kind of frame that it takes, and it makes a picture from sound.
-        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse,concat,xfade,scdet,blackdetect,freezedetect,color,chromakey,colorkey,zoompan,hstack,vstack,xstack,select,thumbnail,tile,lut3d,acrossfade,asplit,silencedetect,silenceremove,astats,volumedetect,highpass,lowpass,equalizer,bass,treble,acompressor,agate,dynaudnorm,afftdn,join,amerge,channelsplit,anullsrc",
+        // ssim and psnr (#547), and deshake, minterpolate, pixelize and sidechaincompress (#573) joined
+        // on 2026-12-26. None needs a library or the GPL.
+        "--enable-filter=buffer,buffersink,abuffer,abuffersink,trim,setpts,setparams,scale,pad,overlay,hue,unsharp,vignette,colorbalance,colorlevels,curves,lut,format,colorchannelmixer,split,null,atrim,asetpts,asetrate,aresample,volume,atempo,adelay,afade,amix,anull,aformat,loop,tpad,yadif,bwdif,loudnorm,ebur128,alimiter,crop,transpose,hflip,vflip,fps,drawbox,fade,setsar,setdar,pan,gblur,avgblur,rotate,palettegen,paletteuse,concat,xfade,scdet,blackdetect,freezedetect,color,chromakey,colorkey,zoompan,hstack,vstack,xstack,select,thumbnail,tile,lut3d,acrossfade,asplit,silencedetect,silenceremove,astats,volumedetect,highpass,lowpass,equalizer,bass,treble,acompressor,agate,dynaudnorm,afftdn,join,amerge,channelsplit,anullsrc,ssim,psnr,deshake,minterpolate,pixelize,sidechaincompress",
 
         "--enable-pthreads",
         "--enable-pic",

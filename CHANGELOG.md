@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).
+- Every native build carries more of FFmpeg: the encoders `apng`, `prores_ks`, `dnxhd`, `ffv1`, `pcm_s16be` and `pcm_s24be`, the
+  writers `apng`, `aiff`, `caf`, `avi`, `mxf`, `w64`, `au`, `hls`, `dash`, `rtsp` and `rtp`, and the filters `ssim`, `psnr`,
+  `deshake`, `minterpolate`, `pixelize` and `sidechaincompress`. A Linux x64 library grows by about 0.5 MB
+  (#547, #548, #564, #565, #573).
 - The JVM runs on Alpine Linux and on other systems with musl, on x64 and arm64. The Linux libraries of the JVM load on glibc
   and on musl now, so there is no other artifact to add (#557).
 - `MediaSink.addAudioEncoder(spec, like)` takes what the spec leaves open from a frame, as near as the encoder takes it.
