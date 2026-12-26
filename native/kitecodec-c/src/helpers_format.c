@@ -1683,6 +1683,16 @@ static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
     }
 }
 
+static int kc_cannot_go_back(const AVFormatContext *ctx) {
+    return ctx->pb && ctx->oformat && !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL);
+}
+
+/* The library looks for "seekable" in the line and then says what to do. */
+static int kc_refuse_unseekable(AVFormatContext *ctx) {
+    av_log(ctx, AV_LOG_ERROR, "%s writes its length at the start when it knows it, and the output is not seekable\n", ctx->oformat->name);
+    return AVERROR(EINVAL);
+}
+
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
     int lost;
@@ -1697,6 +1707,9 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
         /* A receiver that stops reading blocks a write for ever, so the write polls the cell (#440). */
         if ((rc = avio_open2(&ctx->pb, ctx->url, AVIO_FLAG_WRITE, &ctx->interrupt_callback, NULL)) < 0) return rc;
     }
+    /* The length stands at the start of both. FFmpeg leaves a 0 there without a word, and nothing opens such a file (#565). */
+    if (kc_cannot_go_back(ctx) && (!strcmp(ctx->oformat->name, "aiff") || !strcmp(ctx->oformat->name, "w64")))
+        return kc_refuse_unseekable(ctx);
     return avformat_write_header(ctx, NULL);
 }
 KC_API const char *ffkmp_fmt_muxer_name(AVFormatContext *ctx) {
@@ -1799,6 +1812,10 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
     if (kc_tiles_is_part(p)) return AVERROR_PATCHWELCOME;
     if (!ctx) return AVERROR(EINVAL);
+    /* The number of its pictures stands at the start. One picture is a PNG, which has no number, and the muxer holds that one
+       back until the next, so nothing is written yet (#548). */
+    if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
+        return kc_refuse_unseekable(ctx);
     const int rc = p ? kc_mov_check_time(ctx, p) : 0;
     if (rc >= 0) return av_interleaved_write_frame(ctx, p);
     av_packet_unref(p);

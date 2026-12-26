@@ -117,18 +117,18 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, ref
         return retyped(failure, FFmpegError.InvalidArgument(failure.code, "The container refuses one of the streams: ${lines.last()}"))
     }
     if (sinkSeekable == false && lines.any { "seekable" in it.lowercase() }) {
-        return retyped(
-            failure,
-            FFmpegError.InvalidArgument(
-                failure.code,
-                "This container has to seek back to finish its header, and the MediaByteSink cannot " +
-                    "seek. Use a seekable sink, or a streamable form of the container, such as " +
-                    "\"movflags\" to \"frag_keyframe+empty_moov\" for MP4.",
-            ),
-        )
+        return retyped(failure, sinkHasToSeek(failure.code))
     }
     return failure
 }
+
+/** What a container answers that writes a part of its start at the end, on a sink that cannot seek. */
+internal fun sinkHasToSeek(code: Int): FFmpegError = FFmpegError.InvalidArgument(
+    code,
+    "This container has to seek back to finish its header, and the MediaByteSink cannot " +
+        "seek. Use a seekable sink, or a streamable form of the container, such as " +
+        "\"movflags\" to \"frag_keyframe+empty_moov\" for MP4.",
+)
 
 /**
  * Whether [line] is a muxer refusing a stream's codec: the generic "codec not currently supported

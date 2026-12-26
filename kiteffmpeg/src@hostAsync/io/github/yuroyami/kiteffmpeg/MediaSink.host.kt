@@ -1040,6 +1040,8 @@ public actual class MediaSink internal constructor(
         ensureHeaderWritten()
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
         val rc = muxer.writePacket(packet)
+        // An animated PNG turns out to need its start again at the second picture.
+        if (rc == -22 && muxer.name == "apng" && byteSink?.seekable == false) throw explained(sinkHasToSeek(rc))
         if (rc < 0) throw explained(missingTime(avError(rc)))
     }
 

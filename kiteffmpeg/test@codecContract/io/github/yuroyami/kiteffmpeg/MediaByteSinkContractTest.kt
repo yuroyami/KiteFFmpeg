@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -150,6 +152,28 @@ internal class MediaByteSinkContractTest {
         assertIs<FFmpegError.InvalidArgument>(failure.error, "was ${failure.error}")
         assertTrue("movflags" in (failure.message ?: ""), "the refusal names the way out: ${failure.message}")
         assertEquals(1, memory.closes, "the sink is still closed once")
+    }
+
+    /** AIFF, W64 and an animated PNG hold their length at the start, and a file without it is a file that nobody opens (#565, #548). */
+    @Test
+    fun aLengthThatCannotBeWrittenLaterIsRefused() {
+        val input = fixture()
+        val picture = VideoEncoderSpec(CodecId.Apng, pixelFormat = PixelFormat.Rgb24)
+        fun write(format: String, sink: MediaByteSink, frames: String? = null) = runBlocking {
+            val options = if (format == "apng") {
+                TranscodeOptions(picture, videoFilter = frames?.let { videoFilters { raw(it) } })
+            } else {
+                TranscodeOptions(audioSpec = AudioEncoderSpec(if (format == "aiff") CodecId("pcm_s16be") else CodecId("pcm_s16le")))
+            }
+            Transcoder.transcode(MediaInput.path(input), MediaOutput.bytes(sink, format), options)
+        }
+        for (format in listOf("aiff", "w64", "apng")) {
+            val failure = assertFailsWith<FFmpegException>(format) { write(format, MemorySink(seekable = false)) }
+            assertIs<FFmpegError.InvalidArgument>(failure.error, "$format was ${failure.error}")
+            assertTrue("seek" in (failure.message ?: ""), "$format: ${failure.message}")
+            assertTrue(MemorySink(seekable = true).also { write(format, it) }.bytes.isNotEmpty(), format)
+        }
+        assertTrue(MemorySink(seekable = false).also { write("apng", it, "trim=end_frame=1") }.bytes.isNotEmpty(), "one picture")
     }
 
     /** FFmpeg answers a format it has no muxer for with EINVAL, which the open types as MuxerNotFound (#200). */
