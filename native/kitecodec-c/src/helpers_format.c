@@ -1715,6 +1715,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     int lost;
     if (!ctx) return AVERROR(EINVAL);
     if ((lost = kc_mux_refuse_lost(ctx)) < 0) return lost;
+    ctx->start_time = AV_NOPTS_VALUE; /* For kc_mov_check_time. */
     kc_mux_settle_codec_tags(ctx);
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
@@ -1779,17 +1780,28 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
 /* What movenc.c can count in 31 bits. A little is left for the packets that do not say how long they last. */
 #define KC_MOV_TICKS (INT_MAX / 64 * 63)
 
-/* Whether a MOV has an index at its end, which lists all of its samples. */
-static int kc_mov_ends_with_index(const AVFormatContext *ctx) {
-    /* frag_custom alone splits only when it is asked to, which nothing here does. */
-    static const char *const SPLITS[] = { "empty_moov", "frag_keyframe", "frag_every_frame" };
+/* Whether movenc.c writes a MOV in fragments, as its mov_init decides it. frag_custom alone is left out: with it nothing here ends
+   a fragment before the file does. */
+static int kc_mov_is_split(const AVFormatContext *ctx) {
+    static const char *const SPLITS[] = { "empty_moov", "delay_moov", "frag_keyframe", "frag_every_frame", "hybrid_fragmented", "dash", "cmaf" };
     int64_t longest = 0, largest = 0;
-    int is_split = 0;
-    if (av_opt_flag_is_set(ctx->priv_data, "movflags", "hybrid_fragmented")) return 1;
-    for (size_t i = 0; i < FF_ARRAY_ELEMS(SPLITS); i++) is_split |= av_opt_flag_is_set(ctx->priv_data, "movflags", SPLITS[i]);
+    for (size_t i = 0; i < FF_ARRAY_ELEMS(SPLITS); i++) if (av_opt_flag_is_set(ctx->priv_data, "movflags", SPLITS[i])) return 1;
     av_opt_get_int(ctx->priv_data, "frag_duration", 0, &longest);
     av_opt_get_int(ctx->priv_data, "frag_size", 0, &largest);
-    return !is_split && longest <= 0 && largest <= 0;
+    return longest > 0 || largest > 0;
+}
+
+/* Whether a MOV has an index at its end, which lists all of its samples. */
+static int kc_mov_ends_with_index(const AVFormatContext *ctx) {
+    return !kc_mov_is_split(ctx) || av_opt_flag_is_set(ctx->priv_data, "movflags", "hybrid_fragmented");
+}
+
+/* Whether every track of a MOV starts where the file does. Without an edit list no track can say that it starts later, so
+   movenc.c makes its first packet last from the start of the file. */
+static int kc_mov_starts_as_one(const AVFormatContext *ctx) {
+    int64_t has_edits = 1;
+    av_opt_get_int(ctx->priv_data, "use_editlist", 0, &has_edits);
+    return !has_edits && ctx->avoid_negative_ts == AVFMT_AVOID_NEG_TS_MAKE_ZERO;
 }
 
 /* How long the pictures of st may last before the timecode track that movenc.c makes for them is full, in the units of st. That
@@ -1820,25 +1832,76 @@ static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *s
     return type == 1 || (type == 0 && codec != AV_CODEC_ID_OPUS && codec != AV_CODEC_ID_VORBIS && codec != AV_CODEC_ID_VP8 && codec != AV_CODEC_ID_VP9);
 }
 
-/* Refuses a packet that MP4 and MOV cannot hold. movenc.c counts the time from one packet of a track to the next in 31 bits. It
-   ends the process on a longer one in a file of fragments, and in another file it gives every packet behind it the time of the
-   one before. A full timecode track ends the process too, when the index is written. FFmpeg does not use the duration and the
-   start_time of an output stream: here they hold the time of the last packet, and the time at which the timecode track is full.
-   The MP4 segments of HLS come here too: each stream of the muxer has the units of its segments once the header is written. Those
-   of DASH go to kc_mux_settle_length, which keeps other notes in the same two places. */
-static int kc_mov_check_time(const AVFormatContext *ctx, const AVPacket *p) {
+/* What kc_mov_check_time and kc_mux_settle_length remember of a stream, in its units. AV_NOPTS_VALUE is none yet. It lies in the
+   data of AVStream.attached_pic, which FFmpeg does not use on an output and frees with the stream. */
+typedef struct kc_mux_notes {
+    int     is_split; /* Whether its packets go into fragments, as those of a segment do. */
+    int     count;    /* How many packets came, up to two. */
+    int64_t last;     /* The decode time of the last packet. */
+    int64_t from;     /* From where movenc.c counts that packet. */
+    int64_t until;    /* Where that packet ends. */
+    int64_t head;     /* Where the first packet ends. */
+    int64_t shown;    /* Where the last of them ends on the screen. */
+    int64_t full;     /* When the timecode track is full. */
+} kc_mux_notes;
+
+static kc_mux_notes *kc_mux_notes_of(AVStream *st) {
+    AVPacket *place = &st->attached_pic;
+    if (!place->data) {
+        if (av_new_packet(place, sizeof(kc_mux_notes)) < 0) return NULL;
+        *(kc_mux_notes *) place->data = (kc_mux_notes) {
+            .is_split = 1, .last = AV_NOPTS_VALUE, .from = AV_NOPTS_VALUE, .until = AV_NOPTS_VALUE, .head = AV_NOPTS_VALUE,
+            .shown = AV_NOPTS_VALUE, .full = INT64_MAX,
+        };
+    }
+    return (kc_mux_notes *) place->data;
+}
+
+/* Refuses a packet that MP4 and MOV cannot hold, and notes any other. movenc.c counts the time from one packet of a track to the
+   next in 31 bits. It ends the process on a longer one in a file of fragments, and in another file it gives every packet behind it
+   the time of the one before. The first packet of a fragment counts from the end of the packet before it, because the fragment
+   before says how long that one is. So a pause counts together with the packet behind it, and with a pause behind that. */
+static int kc_mov_count(kc_mux_notes *notes, int64_t at, int64_t length) {
+    const int64_t end = av_sat_add64(at, FFMAX(length, 0));
+    const int64_t from = (notes->is_split || !notes->count) && notes->until != AV_NOPTS_VALUE ? FFMIN(at, notes->until) : at;
+    if (av_sat_sub64(end, from) > KC_MOV_TICKS || (notes->from != AV_NOPTS_VALUE && av_sat_sub64(at, notes->from) > KC_MOV_TICKS)) return KC_GAP_TOO_LONG;
+    if (end > notes->full) return KC_TIMECODE_FULL;
+    if (notes->count < 2) notes->head = notes->count++ ? FFMAX(at, notes->head) : end;
+    notes->from = from;
+    notes->until = end;
+    return 0;
+}
+
+/* Sees that MP4 and MOV can hold a packet. A full timecode track ends the process too, when the index is written. The MP4 segments
+   of HLS come here as well: each stream of the muxer has the units of its segments once the header is written. Those of DASH go
+   to kc_mux_settle_length. FFmpeg does not use the start_time of an output: here it is where the file starts, in microseconds. */
+static int kc_mov_check_time(AVFormatContext *ctx, const AVPacket *p) {
     if (!ctx->oformat || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
-    if (!av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v") && (kc_mux_is_dash(ctx) || !kc_mux_has_mp4_segments(ctx, st))) return 0;
-    const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts;
+    const int is_mov = av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v");
+    if (!is_mov && (kc_mux_is_dash(ctx) || !kc_mux_has_mp4_segments(ctx, st))) return 0;
+    const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts, micros = av_rescale_q(at, st->time_base, AV_TIME_BASE_Q);
+    if (at == AV_NOPTS_VALUE) return 0;
+    if (ctx->start_time == AV_NOPTS_VALUE || micros < ctx->start_time) {
+        /* The tracks that have begun last from here too, when they can only start as one. */
+        for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+            const AVStream *other = ctx->streams[i];
+            const kc_mux_notes *begun = (const kc_mux_notes *) other->attached_pic.data;
+            if (begun && av_sat_sub64(begun->head, av_rescale_q(micros, AV_TIME_BASE_Q, other->time_base)) > KC_MOV_TICKS && kc_mov_starts_as_one(ctx))
+                return KC_GAP_TOO_LONG;
+        }
+        ctx->start_time = micros;
+    }
     /* A cover has no place in time, and a film is no worse for a long pause between two of its subtitles. */
-    if (at == AV_NOPTS_VALUE || st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
-    const int64_t end = av_sat_add64(at, FFMAX(p->duration, 0));
-    if (st->duration == AV_NOPTS_VALUE) st->start_time = av_sat_add64(at, kc_mov_timecode_room(ctx, st));
-    if (av_sat_sub64(end, st->duration == AV_NOPTS_VALUE ? at : st->duration) > KC_MOV_TICKS) return KC_GAP_TOO_LONG;
-    if (end > st->start_time) return KC_TIMECODE_FULL;
-    st->duration = at;
-    return 0;
+    if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
+    kc_mux_notes *notes = kc_mux_notes_of(st);
+    if (!notes) return AVERROR(ENOMEM);
+    if (notes->count == 0) {
+        notes->is_split = !is_mov || kc_mov_is_split(ctx);
+        notes->full = av_sat_add64(at, kc_mov_timecode_room(ctx, st));
+        if (kc_mov_starts_as_one(ctx)) notes->until = av_rescale_q(ctx->start_time, AV_TIME_BASE_Q, st->time_base);
+    }
+    return kc_mov_count(notes, at, p->duration);
 }
 
 /* The length of a packet that states none, as mux.c and dashenc.c guess it: one picture, one block of sound, or the distance to
@@ -1854,12 +1917,13 @@ static int64_t kc_mux_guess_length(const AVStream *st, const AVPacket *p, int64_
 
 /* Sees that no segment of a DASH stream lasts for no time. dashenc.c divides by the length of a segment, which ends the process
    when that is one packet without a length, such as a slide of a Matroska file, or when it lies inside a packet before it whose
-   length is wrong. So a packet that can start a segment ends after all packets before it. FFmpeg does not use the start_time and
-   the duration of an output stream: here they hold the end of its packets and the decode time of the last one. */
+   length is wrong. So a packet that can start a segment ends after all packets before it. */
 static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     if (!kc_mux_is_dash(ctx) || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
-    const int64_t end = st->start_time, last = st->duration;
+    kc_mux_notes *notes = kc_mux_notes_of(st);
+    if (!notes) return AVERROR(ENOMEM);
+    const int64_t end = notes->shown, last = notes->last;
     /* The muxer counts in microseconds, and less than half of one is none to it. */
     const int64_t least = av_rescale_q_rnd(1, AV_TIME_BASE_Q, st->time_base, AV_ROUND_UP);
     p->duration = FFMAX(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, last), least);
@@ -1869,12 +1933,13 @@ static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     if (end != AV_NOPTS_VALUE && (type == AVMEDIA_TYPE_AUDIO || (type == AVMEDIA_TYPE_VIDEO && p->flags & AV_PKT_FLAG_KEY))) {
         p->duration = FFMAX(p->duration, av_sat_add64(av_sat_sub64(end, p->pts), least));
     }
-    /* The same limit as in kc_mov_check_time, where the start of a segment can add the length of this packet to the gap. */
-    if (last != AV_NOPTS_VALUE && av_sat_sub64(av_sat_add64(p->dts, p->duration), last) > KC_MOV_TICKS && kc_mux_has_mp4_segments(ctx, st)) return KC_GAP_TOO_LONG;
-    /* MP4 refuses it too, but only after dashenc.c has counted it. */
+    if (kc_mux_has_mp4_segments(ctx, st)) {
+        const int rc = kc_mov_count(notes, p->dts, p->duration);
+        if (rc < 0) return rc;
+    }
     if (p->duration > INT_MAX) return AVERROR(EINVAL);
-    st->start_time = FFMAX(end, av_sat_add64(p->pts, p->duration));
-    st->duration = p->dts;
+    notes->shown = FFMAX(end, av_sat_add64(p->pts, p->duration));
+    notes->last = p->dts;
     return 0;
 }
 

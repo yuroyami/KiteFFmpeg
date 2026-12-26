@@ -681,15 +681,17 @@ static void case_a_chapter_track_is_told_from_telemetry(void)
     ffkmp_fmt_free_output(&ctx);
 }
 
-/* A film of made-up packets: MJPEG at 59.94 pictures a second in stream 0 and AAC in stream 1. */
-static kc_fmt_ctx *open_film(const char *format, const char *option, const char *value, const char *timecode)
+/* A film of made-up packets: MJPEG at 59.94 pictures a second in stream 0 and AAC in each stream after it. */
+static kc_fmt_ctx *open_film(const char *format, const char *option, const char *value, const char *timecode, int sounds)
 {
     kc_fmt_ctx *ctx = NULL;
-    AVStream *video, *sound;
+    AVStream *video;
     static const uint8_t headers[2] = { 0x11, 0x88 };
 
     KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, format), 0);
     if (option) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, option, value), 0);
+    /* Mp4Layout ends a fragment after two seconds too. */
+    if (value && strstr(value, "frag_keyframe")) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "frag_duration", "2000000"), 0);
     video = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
     KC_NOT_NULL(video);
     video->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
@@ -700,15 +702,17 @@ static kc_fmt_ctx *open_film(const char *format, const char *option, const char 
     video->time_base = (AVRational){ 1, 60000 };
     video->avg_frame_rate = (AVRational){ 60000, 1001 };
     if (timecode) av_dict_set(&video->metadata, "timecode", timecode, 0);
-    sound = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
-    KC_NOT_NULL(sound);
-    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
-    sound->codecpar->codec_id = AV_CODEC_ID_AAC;
-    sound->codecpar->sample_rate = 48000;
-    sound->codecpar->frame_size = 1024;
-    av_channel_layout_default(&sound->codecpar->ch_layout, 1);
-    KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)sound->codecpar, headers, sizeof(headers)), 0);
-    sound->time_base = (AVRational){ 1, 48000 };
+    while (sounds-- > 0) {
+        AVStream *sound = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+        KC_NOT_NULL(sound);
+        sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        sound->codecpar->codec_id = AV_CODEC_ID_AAC;
+        sound->codecpar->sample_rate = 48000;
+        sound->codecpar->frame_size = 1024;
+        av_channel_layout_default(&sound->codecpar->ch_layout, 1);
+        KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)sound->codecpar, headers, sizeof(headers)), 0);
+        sound->time_base = (AVRational){ 1, 48000 };
+    }
     KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
     return ctx;
 }
@@ -771,7 +775,7 @@ static void case_a_gap_that_mov_cannot_hold_is_refused(void)
     kc_case("a gap that MP4 and MOV cannot hold is refused, and the file before it is whole");
     for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
         const int holds = !strcmp(ways[way].format, "matroska");
-        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].movflags ? "movflags" : NULL, ways[way].movflags, NULL);
+        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].movflags ? "movflags" : NULL, ways[way].movflags, NULL, 1);
         int counts[2], lasts[2], second;
         char timecode[32];
         kc_detail("%s %s", ways[way].format, ways[way].movflags ? ways[way].movflags : "");
@@ -787,6 +791,121 @@ static void case_a_gap_that_mov_cannot_hold_is_refused(void)
         KC_EQ_INT(counts[0], 3);
         KC_EQ_INT(counts[1], holds ? 4 : 3);
         KC_EQ_INT(lasts[1], holds ? behind : 2);
+    }
+}
+
+#define FRAGMENTED "+frag_keyframe+empty_moov"
+#define CRASH_SAFE "+hybrid_fragmented+frag_keyframe+delay_moov"
+static const struct { const char *format, *movflags; } LAYOUTS[] = {
+    { "mp4", NULL }, { "mov", NULL }, { "mp4", FRAGMENTED }, { "mp4", CRASH_SAFE },
+};
+#define LAYOUT_COUNT (sizeof(LAYOUTS) / sizeof(LAYOUTS[0]))
+
+static int is_layout(size_t way, const char *movflags) { return LAYOUTS[way].movflags && !strcmp(LAYOUTS[way].movflags, movflags); }
+
+static kc_fmt_ctx *open_layout(size_t way, int sounds)
+{
+    kc_detail("%s %s", LAYOUTS[way].format, LAYOUTS[way].movflags ? LAYOUTS[way].movflags : "ordinary");
+    return open_film(LAYOUTS[way].format, LAYOUTS[way].movflags ? "movflags" : NULL, LAYOUTS[way].movflags, NULL, sounds);
+}
+
+static void close_layout(kc_fmt_ctx *ctx, int counts[2], int lasts[2])
+{
+    char timecode[32];
+    KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+    read_film(counts, lasts, timecode, sizeof(timecode));
+}
+
+/* 31 bits have to count each picture, and not two of them together. */
+static void case_long_pictures_in_a_row_are_held(void)
+{
+    const int length = 9 * 3600;
+    size_t way;
+
+    kc_case("four pictures that last for nine hours each go into every layout of MP4");
+    for (way = 0; way < LAYOUT_COUNT; way++) {
+        kc_fmt_ctx *ctx = open_layout(way, 1);
+        int counts[2], lasts[2], i;
+        for (i = 0; i < 4; i++) {
+            KC_EQ_INT(write_second(ctx, 0, i * length, length), 0);
+            KC_EQ_INT(write_second(ctx, 1, i * length, length), 0);
+        }
+        close_layout(ctx, counts, lasts);
+        KC_EQ_INT(counts[0], 4);
+        KC_EQ_INT(lasts[0], 3 * length);
+        KC_EQ_INT(lasts[1], 3 * length);
+    }
+}
+
+/* Mp4Layout.Fragmented has no edit list, so FFmpeg counts the first packet of each track from the start of the file. */
+static void case_a_track_that_starts_too_late_is_refused(void)
+{
+    const int late = 13 * 3600;
+    size_t way;
+
+    kc_case("a track that starts later than a fragmented MP4 can count is refused, and the other layouts hold it");
+    for (way = 0; way < LAYOUT_COUNT; way++) {
+        const int holds = !is_layout(way, FRAGMENTED);
+        kc_fmt_ctx *ctx = open_layout(way, 1);
+        int counts[2], lasts[2], second;
+        for (second = 0; second < 3; second++) KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+        KC_EQ_INT(write_second(ctx, 1, late, 1), holds ? 0 : KC_GAP_TOO_LONG);
+        close_layout(ctx, counts, lasts);
+        KC_EQ_INT(counts[0], 3);
+        KC_EQ_INT(counts[1], holds);
+        KC_EQ_INT(lasts[1], holds ? late : 0);
+
+        /* The late track can come first. */
+        ctx = open_layout(way, 1);
+        KC_EQ_INT(write_second(ctx, 1, late, 1), 0);
+        KC_EQ_INT(write_second(ctx, 0, 0, 1), holds ? 0 : KC_GAP_TOO_LONG);
+        close_layout(ctx, counts, lasts);
+        KC_EQ_INT(counts[0], holds);
+        KC_EQ_INT(counts[1], 1);
+
+        /* A file whose tracks are all as late as that starts with them. */
+        ctx = open_layout(way, 1);
+        for (second = 0; second < 3; second++) {
+            KC_EQ_INT(write_second(ctx, 0, late + second, 1), 0);
+            KC_EQ_INT(write_second(ctx, 1, late + second, 1), 0);
+        }
+        close_layout(ctx, counts, lasts);
+        KC_EQ_INT(counts[0], 3);
+        KC_EQ_INT(counts[1], 3);
+        KC_EQ_INT(lasts[0], holds ? late + 2 : 2);
+        KC_EQ_INT(lasts[1], holds ? late + 2 : 2);
+    }
+}
+
+/* A fragment says how long its last packet is, so the first one of the next fragment can count from there, and lasts for both gaps. */
+static void case_two_gaps_around_one_packet_are_refused(void)
+{
+    enum { FIRST = 23400, SECOND = 46800, NONE = -1 };
+    /* Packets of a second in the order in which they come. The process ended in Fragmented where the pictures start behind the first
+       gap, and in CrashSafe where a keyframe ends a fragment while the second sound has nothing behind the gap yet. */
+    static const struct { int sounds, refused_in_crash_safe; struct { int index, second; } packets[16]; } films[] = {
+        { 1, 0, { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, FIRST }, { 1, FIRST }, { 0, SECOND }, { NONE, 0 } } },
+        { 2, 1, { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 1, 1 }, { 2, 1 }, { 0, 2 }, { 1, FIRST }, { 2, FIRST }, { 0, FIRST + 1 },
+                  { 0, SECOND }, { 1, SECOND }, { 2, SECOND }, { NONE, 0 } } },
+    };
+    size_t film, way;
+
+    kc_case("two gaps with one packet between them count together in a file of fragments");
+    for (film = 0; film < sizeof(films) / sizeof(films[0]); film++) {
+        for (way = 0; way < LAYOUT_COUNT; way++) {
+            const int refuses = is_layout(way, FRAGMENTED) || (films[film].refused_in_crash_safe && is_layout(way, CRASH_SAFE));
+            kc_fmt_ctx *ctx = open_layout(way, films[film].sounds);
+            int counts[2], lasts[2], i, pictures = 0;
+            for (i = 0; films[film].packets[i].index != NONE; i++) {
+                const int index = films[film].packets[i].index, second = films[film].packets[i].second;
+                KC_EQ_INT(write_second(ctx, index, second, 1), refuses && second == SECOND ? KC_GAP_TOO_LONG : 0);
+                pictures += index == 0;
+            }
+            close_layout(ctx, counts, lasts);
+            KC_EQ_INT(counts[0], pictures - refuses);
+            if (!refuses) KC_EQ_INT(lasts[0], SECOND);
+        }
     }
 }
 
@@ -865,6 +984,54 @@ static void case_a_gap_that_mp4_segments_cannot_hold_is_refused(void)
     }
 }
 
+/* A keyframe starts a segment where the picture before the gap ended. The picture behind the second gap is no keyframe, so it goes
+   into the same segment, and it lost its time without an error. */
+static void case_two_gaps_in_one_segment_are_refused(void)
+{
+    static const struct { const char *format, *option, *value; int is_mp4; } ways[] = {
+        { "hls", "hls_segment_type", "fmp4", 1 }, { "hls", "hls_segment_type", "mpegts", 0 }, { "dash", "dash_segment_type", "mp4", 1 },
+    };
+    size_t way;
+
+    kc_case("two gaps with one packet between them count together in the MP4 segments of HLS and DASH");
+    for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
+        const int is_hls = !strcmp(ways[way].format, "hls");
+        kc_fmt_ctx *ctx = NULL;
+        AVStream *st;
+        AVPacket *p = av_packet_alloc();
+        int i;
+        if (!av_guess_format(ways[way].format, NULL, NULL)) {
+            kc_detail("this FFmpeg has no %s muxer", ways[way].format);
+            av_packet_free(&p);
+            continue;
+        }
+        kc_detail("%s with %s", ways[way].format, ways[way].value);
+        KC_NOT_NULL(p);
+        memset(&sink_of_files, 0, sizeof sink_of_files);
+        KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, ways[way].format, is_hls ? "main.m3u8" : "main.mpd", &FILE_SINK), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, is_hls ? "hls_time" : "seg_duration", "1"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, ways[way].option, ways[way].value), 0);
+        add_picture_stream(ctx, (AVRational){ 1, 1 }, 0);
+        st = ((AVFormatContext *)ctx)->streams[0];
+        st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+        st->codecpar->format = AV_PIX_FMT_YUV420P;
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        for (i = 0; i < 5; i++) {
+            const int64_t second = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base), gap = INT_MAX / 5 * 3LL;
+            KC_EQ_INT(av_new_packet(p, 40), 0);
+            memset(p->data, 7, 40);
+            p->pts = p->dts = i < 3 ? i * second : (i - 2) * gap;
+            p->duration = second;
+            if (i < 4) p->flags |= AV_PKT_FLAG_KEY;
+            KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), i == 4 && ways[way].is_mp4 ? KC_GAP_TOO_LONG : 0);
+        }
+        KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        av_packet_free(&p);
+    }
+}
+
 /* FFmpeg ended the process at the trailer, and the file had no index then. */
 static void case_a_full_timecode_track_refuses_the_picture(void)
 {
@@ -876,7 +1043,7 @@ static void case_a_full_timecode_track_refuses_the_picture(void)
 
     kc_case("a film that its timecode track cannot count is refused where the track is full, and has an index up to there");
     for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
-        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].option, ways[way].value, "01:00:00;00");
+        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].option, ways[way].value, "01:00:00;00", 1);
         int counts[2], lasts[2], hour;
         char timecode[32];
         kc_detail("%s %s", ways[way].format, ways[way].value ? ways[way].value : "");
@@ -912,7 +1079,11 @@ int main(void)
     case_what_a_muxer_holds();
     case_a_chapter_track_is_told_from_telemetry();
     case_a_gap_that_mov_cannot_hold_is_refused();
+    case_long_pictures_in_a_row_are_held();
+    case_a_track_that_starts_too_late_is_refused();
+    case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
+    case_two_gaps_in_one_segment_are_refused();
     case_a_full_timecode_track_refuses_the_picture();
 
     return kc_suite_end();

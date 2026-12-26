@@ -18,7 +18,7 @@ KC_API const char* ffkmp_strerror(int errnum) {
     if (errnum == KC_CHARSET_NO_ICONV) return "This build converts no character set but ISO-8859-1";
     if (errnum == KC_SEEK_REFUSED) return "This input cannot make the seek";
     if (errnum == KC_GAP_TOO_LONG)
-        return "MP4 and MOV hold no gap this long between two packets of a stream. The longest is 12 hours for sound at 48 kHz. "
+        return "MP4 and MOV hold no gap this long in a stream. The longest is 12 hours for sound at 48 kHz. "
                "Matroska holds any gap";
     if (errnum == KC_TIMECODE_FULL)
         return "The timecode track of MP4 and MOV cannot count a film this long. It ends after 19 hours at 29.97 pictures a second. "

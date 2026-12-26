@@ -113,6 +113,39 @@ class Mp4LayoutContractTest {
         assertEquals(whole.mapValues { "${it.value}" }, packets(matroska).mapValues { "${it.value}" })
     }
 
+    /** Each of these stills lasts for 18 minutes. 31 bits count 35 minutes in microseconds, so they hold each one and not two together. */
+    @Test
+    fun longStillsInARowGoIntoEveryLayout() {
+        val input = generated("mp4", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=1/1080:d=4320", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-video_track_timescale", "1000000")
+        val stills = packets(input).getValue(MediaType.Video)
+        assertEquals(listOf(0L, 1080L, 2160L, 3240L), stills.map { it.micros / 1_000_000L })
+        for (extension in listOf("mp4", "mov")) {
+            for (layout in listOf(null) + Mp4Layout.entries) {
+                val copy = path(extension).also { remux(input, it, layout) }
+                assertEquals("$stills", "${packets(copy).getValue(MediaType.Video)}", "$extension $layout")
+            }
+        }
+    }
+
+    /** Without an edit list every track starts with the file, so the first picture would have to last for the 40 minutes too. */
+    @Test
+    fun aTrackThatStartsTooLateIsRefusedWithoutAnEditList() {
+        val input = generated(
+            "mp4", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-itsoffset", "2400", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2",
+            "-map", "0", "-map", "1", "-fps_mode", "passthrough", "-c:v", "mpeg4", "-c:a", "aac", "-video_track_timescale", "1000000",
+        )
+        val whole = packets(input)
+        assertEquals(2_400_000_000L, whole.getValue(MediaType.Video).first().micros)
+        for (layout in listOf(null, Mp4Layout.CrashSafe)) {
+            val copy = path("mp4").also { remux(input, it, layout) }
+            assertEquals(whole.mapValues { "${it.value}" }, packets(copy).mapValues { "${it.value}" }, "$layout")
+        }
+        val copy = path("mp4")
+        val refusal = assertFailsWith<FFmpegException> { remux(input, copy, Mp4Layout.Fragmented) }
+        assertIs<FFmpegError.Unsupported>(refusal.error)
+        assertEquals(whole.getValue(MediaType.Audio).map { it.bytes }, packets(copy).getValue(MediaType.Audio).map { it.bytes })
+    }
+
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
     @Test
     fun aLongSoundGoesThroughAPipe() {

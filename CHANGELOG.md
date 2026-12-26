@@ -127,7 +127,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `FFmpegError.Unsupported` and the file is whole up to there (#567).
 - A gap that MP4 and MOV cannot count, such as 13 hours in sound at 48 kHz, is refused with `FFmpegError.Unsupported`, and the file is
   whole up to it. A fragmented MP4 ended the process of the app there, and an ordinary one gave everything behind the gap wrong times.
-  The MP4 segments of an HLS and a DASH stream refuse it too (#540).
+  The MP4 segments of an HLS and a DASH stream refuse it too (#540). `Mp4Layout.Fragmented` also refuses a stream that starts that
+  much later than the first one, where it ended the process or lost the times of the stream. The other layouts hold such a stream.
 - Where an input starts its clock again part way and the sound of its first part ended well before the picture, or the other way
   round, a transcode and a remux keep picture and sound together. The second part came apart by the difference.
 - An MP4 or MOV track whose codec headers change inside, as the export of an edited film can have, decodes from every place. Behind

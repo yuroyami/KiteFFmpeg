@@ -1595,8 +1595,11 @@ KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 
 /* What a packet write answers when MP4, MOV or an MP4 segment of HLS or DASH cannot hold the packet, which FFmpeg itself writes wrong or
- * ends the process on. KC_GAP_TOO_LONG: it ends more than 31 bits of units behind the start of the one before
- * it in its stream. KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
+ * ends the process on. KC_GAP_TOO_LONG: the packet, or the time from the one before it in its stream, is longer
+ * than 31 bits of units can count. In a file of fragments and in segments both count from the end of the packet
+ * before, so that a gap counts together with the packet behind it and with a gap behind that. Without an edit
+ * list the first packet of a stream counts from the start of the file, so it can come too late.
+ * KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
  * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P') and
  * FFERRTAG('K','T','M','C'), the same numbers on every platform. */
 #define KC_GAP_TOO_LONG (-0x5041474B)
