@@ -330,6 +330,7 @@ public actual class CopyStream internal constructor(
 
     /** Gives the stream these [headers] in the output, before its header is written. */
     internal fun describe(headers: ByteArray) {
+        repacking?.reads(headers)
         check0(stream.setCodecHeaders(describesAs(headers)), "the headers of both parts")
     }
 

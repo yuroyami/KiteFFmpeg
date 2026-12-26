@@ -161,9 +161,9 @@ internal class JoinedPicturesContractTest {
                     }
                 }
             }
-            val copied = path("mp4")
-            runBlocking { Remuxer.remux(out, copied) }
-            for (file in listOf(out, copied)) {
+            val copies = listOf("mp4", "ts", "mkv").map { path(it) }
+            for (copied in copies) runBlocking { Remuxer.remux(out, copied) }
+            for (file in copies + out) {
                 runMediaOracle("ffmpeg", listOf("-v", "error", "-xerror", "-i", file, "-f", "null", "-"))
                 val got = lumaOf(file)
                 assertEquals(28, got.size, file)

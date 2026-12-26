@@ -43,6 +43,9 @@ internal class NalPacking private constructor(
     /** The same parameter sets, with start codes before the units. */
     fun withStartCodes(): NalPacking = if (hasStartCodes) this else NalPacking(codec, 0, parameterSets)
 
+    /** The same packets beside other parameter [sets]. */
+    fun with(sets: List<ByteArray>): NalPacking = NalPacking(codec, sizeBytes, sets)
+
     /** How many bytes a unit can have in a packet of this stream. */
     val largestUnit: Long get() = if (sizeBytes == 0 || sizeBytes == 4) Int.MAX_VALUE.toLong() else (1L shl (8 * sizeBytes)) - 1
 

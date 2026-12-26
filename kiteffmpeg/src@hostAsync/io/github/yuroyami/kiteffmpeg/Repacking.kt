@@ -30,6 +30,14 @@ internal class Repacking(
     }
 
     /**
+     * Says that the pictures of this stream need these [headers] from the start, as those of a cut do that also hold the sets of
+     * an encoder. The packets keep their packaging.
+     */
+    fun reads(headers: ByteArray) {
+        NalPacking.of(codec, headers)?.let { from = from.with(it.parameterSets) }
+    }
+
+    /**
      * The payload of [packet] as the output holds it, or null when nothing changes. The packet states the headers [stated],
      * or null. [isAgain] says that the packets before it had others, and those of its stream count again.
      */
