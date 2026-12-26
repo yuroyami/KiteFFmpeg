@@ -491,8 +491,8 @@ static void case_a_dash_stream_with_poor_lengths(void)
         KC_NOT_NULL(manifest);
         KC_CHECK(strstr(manifest, "</MPD>") != NULL);
         KC_CHECK(strstr(manifest, " d=\"0\"") == NULL);
-        /* Each picture is a keyframe behind the end of a segment, or two of them lie inside the first one. */
-        KC_EQ_INT(segments, ways[way].hours ? 2 : ways[way].pictures);
+        /* Each picture is a keyframe that starts a segment. Without patch 0042 the third one lies inside the far too long length. */
+        KC_CHECK(segments == ways[way].pictures || (ways[way].hours && segments == 2));
     }
 }
 
