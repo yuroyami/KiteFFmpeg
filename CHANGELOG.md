@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
+- An MP3 below 32 kHz starts on time. Its header left out a part of the encoder's delay, so every player began the sound 529
+  samples late, which is 66 ms at 8 kHz.
 - Writing VP9 on Windows can no longer stand still for ever. In 0.7.0 to 0.9.0 the threads of libvpx could miss a signal of each
   other. libvpx encodes with one thread on Windows until the next FFmpeg binaries, so it is slower there (#219).
 - `extractFrame` and `FrameExtractor.extract` answer the cover of a song at every time. Without a `pick` they failed for the cover

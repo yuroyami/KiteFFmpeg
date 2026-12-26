@@ -1,0 +1,58 @@
+Write the whole delay of the encoder into the Xing frame of an MP3 below 32 kHz.
+
+A frame has 576 samples there, and the encoder's 1105 samples to skip come with the first two
+packets, 576 and then 529. FFmpeg's muxer read the first number alone and wrote a delay of 47
+samples, so every player started the sound 529 samples late: 33 ms at 16000 Hz, 66 ms at 8000 Hz.
+
+The numbers of the first packets are now added up, and the 529 samples of the decoder come off once.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/mp3enc.c b/libavformat/mp3enc.c
+index 4ea54f7..890028f 100644
+--- a/libavformat/mp3enc.c
++++ b/libavformat/mp3enc.c
+@@ -130,6 +130,9 @@ typedef struct MP3Context {
+     MPADecodeHeader2 *xing_header;
+     MPADecodeHeader2 *first_frame;
+     int delay;
++    /* the samples to skip that the first packets state, and whether a packet without them has come */
++    int64_t start_skip;
++    int start_skip_ended;
+     int64_t padding;
+ 
+     /* index of the audio stream */
+@@ -378,6 +381,7 @@ static int mp3_write_audio_packet(AVFormatContext *s, AVPacket *pkt)
+ 
+         if (mp3->xing_offset) {
+             uint8_t *side_data = NULL;
++            uint32_t skip = 0;
+             size_t side_data_size;
+ 
+             mp3_xing_add_frame(mp3, pkt);
+@@ -392,11 +396,15 @@ static int mp3_write_audio_packet(AVFormatContext *s, AVPacket *pkt)
+                 uint32_t discard_padding = AV_RL32(side_data + 4);
+                 /* Padding longer than a frame is spread over several packets. */
+                 mp3->padding = discard_padding ? mp3->padding + discard_padding : 0;
+-                if (!mp3->delay)
+-                    mp3->delay =  FFMAX((int64_t)AV_RL32(side_data) - 528 - 1, 0);
++                skip = AV_RL32(side_data);
+             } else {
+                 mp3->padding = 0;
+             }
++            /* A delay longer than a frame is spread over several packets as well. */
++            if (!skip)
++                mp3->start_skip_ended = 1;
++            else if (!mp3->start_skip_ended)
++                mp3->start_skip += skip;
+         }
+     }
+ 
+@@ -511,6 +519,7 @@ static void mp3_update_xing(AVFormatContext *s)
+     /* write encoder delay/padding */
+     if (mp3->padding)
+         mp3->padding += 528 + 1;
++    mp3->delay = av_clip64(mp3->start_skip - 528 - 1, 0, 1 << 12);
+     if (mp3->delay >= 1 << 12) {
+         mp3->delay = (1 << 12) - 1;
+         av_log(s, AV_LOG_WARNING, "Too many samples of initial padding.\n");

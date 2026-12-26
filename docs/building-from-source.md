@@ -134,6 +134,7 @@ gets these:
 | `0027` | Keeps the sign of the chroma that swscale mixes for packed 16-bit RGB |
 | `0028` | Frees the points of a curve that the `curves` filter refuses |
 | `0029` | Decrypts the SAMPLE-AES part of an HLS playlist that starts with a clear part |
+| `0030` | Writes the whole delay of the encoder into an MP3 below 32 kHz |
 
 ## Apple targets
 
