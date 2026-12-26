@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).
+- `PictureQuality.measure` says what an encode lost. It pairs the pictures of the encode with those of the original by their time,
+  scales them to the original's size when they differ and says so, and gives the average, the lowest value and the value of each
+  picture as SSIM and as PSNR (#547).
 - Every native build carries more of FFmpeg: the encoders `apng`, `prores_ks`, `dnxhd`, `ffv1`, `pcm_s16be` and `pcm_s24be`, the
   writers `apng`, `aiff`, `caf`, `avi`, `mxf`, `w64`, `au`, `hls`, `dash`, `rtsp` and `rtp`, and the filters `ssim`, `psnr`,
   `deshake`, `minterpolate`, `pixelize` and `sidechaincompress`. A Linux x64 library grows by about 0.5 MB

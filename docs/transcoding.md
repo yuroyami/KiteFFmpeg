@@ -7,7 +7,7 @@ On this page:
 - One call: [the basic workflow](#basic-workflow), [every parameter](#the-option-surface), [a complete example](#complete-example)
 - The picture: [size, rate and bit rate](#video-encoding), [the encoder](#choosing-a-format-and-an-encoder), [filters](#filters), [portrait clips](#portrait-clips), [hardware decoding](#decode-the-input-video-in-hardware), [HDR on Android](#10-bit-hdr-on-android)
 - The sound, the tracks and the tags: [audio](#audio-encoding-copy-or-drop), [tracks](#choosing-the-tracks), [subtitles](#subtitles), [metadata](#metadata)
-- Other outputs: [several from one read](#several-outputs-from-one-read), [joined clips](#join-clips-of-different-kinds), [a file of a given size](#a-file-of-a-given-size), [a GIF](#a-gif)
+- Other outputs: [several from one read](#several-outputs-from-one-read), [joined clips](#join-clips-of-different-kinds), [a file of a given size](#a-file-of-a-given-size), [a GIF](#a-gif), [what an encode lost](#what-an-encode-lost)
 - The run: [trim](#trim), [progress](#progress-reporting), [threads and cancellation](#threads-and-cancellation), [damaged input](#damaged-input), [errors](#error-handling)
 
 ## Basic workflow
@@ -605,6 +605,28 @@ Transcoder.transcode(
 ```
 
 `palettegen` reads the whole clip first, so `paletteuse` holds its pictures in memory. Keep the clip short and small.
+
+### What an encode lost
+
+`PictureQuality.measure` compares an encode with its original, picture by picture. It says whether a smaller file still looks right, and which picture looks the worst:
+
+```kotlin
+val quality = PictureQuality.measure(MediaInput.path("film.mov"), MediaInput.path("film.mp4"))
+println("SSIM ${quality.averageSsim}, worst ${quality.lowestSsim}")
+println("PSNR ${quality.averagePsnr} dB, worst ${quality.lowestPsnr} dB")
+val worst = quality.pictures.minBy { it.ssim }
+println("the worst picture is at ${worst.positionMicros} microseconds")
+if (quality.isScaled) println("compared at ${quality.originalSize}, enlarged from ${quality.encodedSize}")
+```
+
+- `pictures` has a `PictureScore` for each picture of the encode, with its time.
+- SSIM is 1.0 for the same picture. Many encodes for the web lie between 0.95 and 0.99. PSNR is in decibels, and `Double.POSITIVE_INFINITY` for the same picture.
+- The numbers are those of the filters `ssim` and `psnr` of the `ffmpeg` command. `averagePsnr` is the PSNR of the mean error, as the last line of that command says it, and not the mean of the PSNRs.
+- Pictures are paired by their time from the first picture on. So an encode with a lower frame rate is measured too, and one that starts later in the film is not. Cut the original to the same part first.
+- An encode of another size is scaled to the size of the original, and `isScaled` says so. A clip that a phone turns with a note is compared with an encode that is stored upright.
+- Compare encodes of one film with each other. The same value does not look the same in two films, and neither number sees everything that an eye sees.
+
+It decodes both files to the end, so it takes about as long as playing them as fast as the machine can. The web build has neither filter, and `measure` fails there with `FFmpegError.FilterNotFound`.
 
 ### Portrait clips
 

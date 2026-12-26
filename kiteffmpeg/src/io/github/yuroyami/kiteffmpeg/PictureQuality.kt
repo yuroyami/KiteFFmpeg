@@ -1,7 +1,11 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * How much picture quality an encode lost. [measure] compares it with the original (#547).
@@ -76,8 +80,19 @@ public class PictureQuality internal constructor(
          *   without the filters `ssim` and `psnr`, such as the web modules
          */
         @Throws(FFmpegException::class, CancellationException::class)
-        public suspend fun measure(original: MediaInput, encoded: MediaInput, dispatcher: CoroutineDispatcher? = null): PictureQuality =
-            TODO("declared, and not built yet")
+        public suspend fun measure(original: MediaInput, encoded: MediaInput, dispatcher: CoroutineDispatcher? = null): PictureQuality {
+            for (name in listOf("ssim", "psnr")) if (!FFmpeg.hasFilter(name)) {
+                throw FFmpegException(FFmpegError.FilterNotFound(FFmpegError.AVERROR_FILTER_NOT_FOUND, "This build has no filter '$name', which compares two pictures"))
+            }
+            val interrupt = OpenInterrupt()
+            var result: PictureQuality? = null
+            runTranscode<Nothing>(dispatcher ?: blockingDispatcher, onProgress = null, interrupt = interrupt) {
+                original.end(interrupt).open().use { first ->
+                    encoded.end(interrupt).open().use { second -> result = compare(first, second) }
+                }
+            }
+            return checkNotNull(result)
+        }
     }
 }
 
@@ -96,4 +111,213 @@ public class PictureScore internal constructor(public val positionMicros: Long, 
     override fun hashCode(): Int = 31 * (31 * positionMicros.hashCode() + ssim.hashCode()) + psnr.hashCode()
 
     override fun toString(): String = "PictureScore(positionMicros=$positionMicros, ssim=$ssim, psnr=$psnr)"
+}
+
+@OptIn(KiteFFmpegLowLevelApi::class)
+private suspend fun compare(original: MediaSource, encoded: MediaSource): PictureQuality {
+    // Phones turn a picture with a note, and an encode can have turned the pixels instead.
+    val first = original.video("original")
+    val second = encoded.video("encoded")
+    val areTurned = first.rotationDegrees.mod(360) != second.rotationDegrees.mod(360) || first.mirrored != second.mirrored
+    fun turn(stream: StreamInfo): String? = if (areTurned) orientedFilter(null, Orientation.Upright, stream) else null
+    return Pictures(original, first).use { references ->
+        Pictures(encoded, second).use { pictures ->
+            Comparison(turn(first), turn(second)).use { comparison ->
+                var reference = references.next() ?: throw noPicture("original")
+                var following: Pictures.Timed? = null
+                var picture: Pictures.Timed? = null
+                try {
+                    following = references.next()
+                    val start = reference.micros
+                    picture = pictures.next() ?: throw noPicture("encoded")
+                    val encodedStart = picture.micros
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val current = picture ?: break
+                        val time = current.micros - encodedStart
+                        while (true) {
+                            val next = following ?: break
+                            // Of two that are as near, the earlier one is what a repeated picture shows.
+                            if (distance(next.micros - start, time) >= distance(reference.micros - start, time)) break
+                            reference.frame.close()
+                            reference = next
+                            following = null
+                            following = references.next()
+                        }
+                        picture = null
+                        comparison.add(reference.frame, current.frame, current.micros)
+                        picture = pictures.next()
+                    }
+                } finally {
+                    reference.frame.close()
+                    following?.frame?.close()
+                    picture?.frame?.close()
+                }
+                comparison.finish()
+            }
+        }
+    }
+}
+
+private fun distance(a: Long, b: Long): Long = if (a > b) a - b else b - a
+
+private fun MediaSource.video(name: String): StreamInfo = primaryVideo
+    ?: throw FFmpegException(FFmpegError.StreamNotFound(FFmpegError.AVERROR_STREAM_NOT_FOUND, "The $name file has no video, so there is no picture to compare"))
+
+private fun noPicture(name: String): FFmpegException =
+    FFmpegException(FFmpegError.InvalidData(0, "No picture of the $name file decodes, so there is nothing to compare"))
+
+/** The decoded pictures of [stream], one at a time and with a time each. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+private class Pictures(private val source: MediaSource, private val stream: StreamInfo) : AutoCloseable {
+    class Timed(val frame: Frame, val micros: Long)
+
+    private val reader = source.openPacketReader(listOf(stream))
+    private val decoder = try {
+        source.openDecoder(stream)
+    } catch (failure: Throwable) {
+        reader.close()
+        throw failure
+    }
+
+    /** A packet that the decoder had no room for. */
+    private var waiting: Packet? = null
+    private var isFlushed = false
+    private var last: Long? = null
+
+    /** The next picture, which the caller closes, or null at the end. */
+    fun next(): Timed? {
+        while (true) {
+            decoder.receive()?.let { return timed(it) }
+            if (isFlushed) return null
+            val packet = waiting ?: reader.read()
+            waiting = null
+            if (!decoder.send(packet)) waiting = packet else if (packet == null) isFlushed = true else packet.close()
+        }
+    }
+
+    private fun timed(frame: Frame): Timed {
+        val step = stream.frameRateOr25.let { 1_000_000L * it.den / it.num }
+        val micros = source.positionMicros(frame) ?: last?.plus(step) ?: 0L
+        last = micros
+        return Timed(frame, micros)
+    }
+
+    override fun close() {
+        waiting?.close()
+        try {
+            decoder.close()
+        } finally {
+            reader.close()
+        }
+    }
+}
+
+/** Two pictures at a time through FFmpeg's `ssim` and `psnr`, which write what they find on the picture. */
+private class Comparison(private val turnOriginal: String?, private val turnEncoded: String?) : AutoCloseable {
+    private var graph: FilterGraph? = null
+    private var shapes: Pair<VideoShape, VideoShape>? = null
+    private var originalSize: VideoSize? = null
+    private var encodedSize: VideoSize? = null
+    private val scores = mutableListOf<PictureScore>()
+
+    /** The times of the pictures that the graph holds. */
+    private val times = ArrayDeque<Long>()
+
+    /** Compares the two. It closes [encoded], and [original] stays the caller's, because the next picture can need it again. */
+    fun add(original: Frame, encoded: Frame, micros: Long) {
+        val target = try {
+            graphFor(original.info, encoded.info)
+        } catch (failure: Throwable) {
+            encoded.close()
+            throw failure
+        }
+        times += micros
+        target.feedInput(0, encoded, ::take)
+        target.feedInput(1, original.copy(), ::take)
+    }
+
+    private fun graphFor(original: FrameInfo, encoded: FrameInfo): FilterGraph {
+        val current = shapes
+        graph?.let { if (current != null && current.first.fits(original) && current.second.fits(encoded)) return it }
+        endGraph()
+        val size = shownSize(original, turnOriginal)
+        if (originalSize == null) {
+            originalSize = size
+            encodedSize = shownSize(encoded, turnEncoded)
+        }
+        val shape = VideoShape.of(original) to VideoShape.of(encoded)
+        // Each pair gets a number as its time, so the graph never puts pictures of two pairs together.
+        val left = listOfNotNull("setpts=N", colourOf(shape.second.color, shape.first.color), turnEncoded, likeOriginal(size, original.pixelFormat, shape.first.color))
+        val right = listOfNotNull("setpts=N", colourOf(shape.first.color, shape.second.color), turnOriginal)
+        val description = "[in0]${left.joinToString(",")}[e];[in1]${right.joinToString(",")},split[a][b];[e][a]ssim[s];[s][b]psnr[out]"
+        return FilterGraph.buildVideoMulti(description, listOf(input(encoded), input(original))).also {
+            graph = it
+            shapes = shape
+        }
+    }
+
+    private fun input(info: FrameInfo) =
+        VideoInput(info.width, info.height, info.pixelFormat, Rational.Microseconds, Rational(25, 1), info.sampleAspectRatio, info.color)
+
+    /** Gives the encode the size, the pixel format, the range and the matrix of the original, as far as it states them. */
+    private fun likeOriginal(size: VideoSize, format: PixelFormat, color: GraphColor): String = listOfNotNull(
+        "scale=${size.width}:${size.height}",
+        "out_range=${color.range}".takeIf { color.range != GraphColor.Unknown.range },
+        "out_color_matrix=${color.matrix}".takeIf { color.matrix != GraphColor.Unknown.matrix && color.matrix != ColorMatrix.Rgb.avValue },
+    ).joinToString(":") + ",format=${format.name}"
+
+    /** The size that [turn] leaves. */
+    private fun shownSize(info: FrameInfo, turn: String?): VideoSize =
+        if (turn != null && "transpose" in turn) VideoSize(info.height, info.width) else VideoSize(info.width, info.height)
+
+    /** Declares what [own] does not state and [other] does, so that nothing is converted for a missing note. */
+    private fun colourOf(own: GraphColor, other: GraphColor): String? {
+        val isRgb = own.matrix == ColorMatrix.Rgb.avValue || other.matrix == ColorMatrix.Rgb.avValue
+        val unknown = GraphColor.Unknown
+        val matrix = other.matrix.takeIf { !isRgb && own.matrix == unknown.matrix && it != unknown.matrix }
+        val range = other.range.takeIf { !isRgb && own.range == unknown.range && it != unknown.range }
+        val settings = listOfNotNull(matrix?.let { "colorspace=$it" }, range?.let { "range=$it" })
+        return if (settings.isEmpty()) null else settings.joinToString(":", "setparams=")
+    }
+
+    private fun take(frame: Frame) {
+        val tags = frame.tags
+        scores += PictureScore(times.removeFirst(), number(tags, "lavfi.ssim.All"), number(tags, "lavfi.psnr.psnr_avg"))
+    }
+
+    /** What the filter wrote. Two equal pictures have no error, and C writes that PSNR as `inf`. */
+    private fun number(tags: Map<String, String>, key: String): Double {
+        val text = tags[key] ?: throw FFmpegException(FFmpegError.Internal("The comparison wrote no $key"))
+        return text.toDoubleOrNull() ?: Double.POSITIVE_INFINITY
+    }
+
+    private fun endGraph() {
+        val old = graph ?: return
+        graph = null
+        old.use {
+            it.flushInput(0, ::take)
+            it.flushInput(1, ::take)
+        }
+    }
+
+    fun finish(): PictureQuality {
+        endGraph()
+        // The mean error, as a part of the largest value that a pixel can have.
+        val error = scores.sumOf { 10.0.pow(-it.psnr / 10) } / scores.size
+        return PictureQuality(
+            averageSsim = scores.sumOf { it.ssim } / scores.size,
+            lowestSsim = scores.minOf { it.ssim },
+            averagePsnr = if (error == 0.0) Double.POSITIVE_INFINITY else -10 * log10(error),
+            lowestPsnr = scores.minOf { it.psnr },
+            pictures = scores.toList(),
+            originalSize = checkNotNull(originalSize),
+            encodedSize = checkNotNull(encodedSize),
+        )
+    }
+
+    override fun close() {
+        graph?.close()
+        graph = null
+    }
 }
