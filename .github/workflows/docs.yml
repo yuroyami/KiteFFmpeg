@@ -70,7 +70,7 @@ jobs:
         env:
           FFMPEG_VERSION: n9.1
           # The release with the prebuilt zips. `./kotlin check ffmpegRefs` holds both pins to ci.yml's.
-          FFMPEG_ASSET_TAG: ffmpeg-n9.1-r5
+          FFMPEG_ASSET_TAG: ffmpeg-n9.1-r6
         run: |
           set -euo pipefail
           base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
