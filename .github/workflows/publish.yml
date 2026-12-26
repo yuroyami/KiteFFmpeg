@@ -24,6 +24,12 @@
 #     of all 13 triples, ffmpeg-<ffversion>-lgpl-<triple>.zip, with the digests that
 #     .github/prebuilt-ffmpeg.sha256 pins, baked from the recipe of the commit being published.
 #
+#   The npm package kiteffmpeg-web (optional, #562). Without the first line, the npm job is skipped:
+#     The repository variable NPM_PUBLISH with the value true
+#     A trusted publisher of the package on npmjs.com: this repository, publish.yml, with the right to
+#       run `npm publish`. npm needs the package to exist first, so the first version goes up by hand
+#       or with the secret NPM_TOKEN, a token that may publish. Delete the secret afterwards.
+#
 # VERSIONING: the library version is static in library.module-template.yaml (publishing.version). The
 # check-version job compares it with the version input and fails when they differ, so a stale
 # template can never publish under a wrong number. Two runs of one version never overlap.
@@ -40,7 +46,7 @@
 #
 # BUILD ATTESTATION (#215). The attest job signs a build provenance attestation of every file the
 # run hands out: each jar, klib, AAR, POM and module metadata file of the ten modules, the bill of
-# materials and the debug symbols. The publish-library job lists them as checksums from a Maven Local
+# materials, the debug symbols and the npm package. The publish-library job lists them as checksums from a Maven Local
 # publication; the attest job signs that list; only then does the upload job build again on a
 # fresh runner, fail before the upload when any listed byte differs, upload, and compare once more.
 # The upload job uploads only the modules that Central does not serve yet at the version, so a rerun
@@ -282,6 +288,19 @@ jobs:
           mkdir -p build/kite-web build/kite-web-async
           unzip -q -o "${web}" kite.mjs kite.wasm -d build/kite-web
           unzip -q -o "${web_async}" kite-jspi.mjs kite-jspi.wasm kite-asyncify.mjs kite-asyncify.wasm -d build/kite-web-async
+      # The files of the two web jars once more, as the npm package kiteffmpeg-web. The npm job
+      # publishes this tarball after the upload to Central (#562).
+      - name: The npm package of the web codec modules
+        run: |
+          jars=("build/web-jars/kiteffmpeg-web-${KITE_VERSION}.jar" "build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar")
+          python3 scripts/npm-package.py "${jars[@]}"
+          python3 scripts/check-npm-package.py --version "${KITE_VERSION}" "build/npm/kiteffmpeg-web-${KITE_VERSION}.tgz" "${jars[@]}"
+      - name: Keep the npm package
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package-${{ inputs.version }}
+          path: build/npm/*.tgz
+          if-no-files-found: error
       # JSPI needs a recent engine, and the runner's own Node may be older.
       - uses: actions/setup-node@v7
         with:
@@ -317,8 +336,8 @@ jobs:
           path: build/jni-symbols/
           if-no-files-found: error
       # The subjects of the attestation: every file this build publishes, read from a Maven Local
-      # publication, the bill of materials, the debug-symbols zip and the web FFmpeg tree. The attest
-      # job signs the list before the upload job runs (#215).
+      # publication, the bill of materials, the debug-symbols zip, the web FFmpeg tree and the npm
+      # package. The attest job signs the list before the upload job runs (#215).
       - name: List the files to attest
         run: |
           set -euo pipefail
@@ -576,3 +595,48 @@ jobs:
           else
             echo "::warning::no release $TAG yet; attach the zip from this run's jni-symbols-${KITE_VERSION} artifact with gh release upload $TAG"
           fi
+
+  # The npm package goes out last, so a problem with npm stops no other part of the release. The job
+  # runs only when the owner set it up (see PREREQUISITES) and the release input is on, because npm
+  # never takes a version twice. Run it again after a failure: it stops when npm serves the same bytes.
+  # While it is not set up, the tarball stays an artifact of this run.
+  npm:
+    name: the web codec modules → npm
+    needs: [check-version, upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && inputs.release && vars.NPM_PUBLISH == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Trusted publishing and the provenance statement of npm both need it.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # Trusted publishing needs npm 11.5.1 or later, which this Node brings.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-package-${{ inputs.version }}
+          path: build/npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: attestation-subjects-${{ inputs.version }}
+          path: build/subjects
+      - name: Publish the attested package
+        env:
+          # Empty with trusted publishing. npm reads it from the variable, so it is never in a file.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          file="npm/kiteffmpeg-web-${KITE_VERSION}.tgz"
+          found="$(sha256sum "build/${file}" | cut -d' ' -f1)"
+          grep -qxF "${found}  ${file}" build/subjects/subjects-*.sha256 \
+            || { echo "::error::${file} is not the attested one" >&2; exit 1; }
+          if [ -n "${NPM_TOKEN}" ]; then
+            # shellcheck disable=SC2016
+            echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > ~/.npmrc
+          fi
+          python3 scripts/publish-npm-package.py "build/${file}"

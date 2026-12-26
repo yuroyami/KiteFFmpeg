@@ -2,14 +2,14 @@
 # Lists the files a publish run hands out, as checksum lines, for the build attestation (#215).
 #
 #   scripts/attestation-subjects.sh maven       the published Maven files of this version
-#   scripts/attestation-subjects.sh release     the bill of materials, the JNI debug-symbols zip and the
-#                                               web FFmpeg tree that the web jars link
+#   scripts/attestation-subjects.sh release     the bill of materials, the JNI debug-symbols zip, the
+#                                               web FFmpeg tree that the web jars link and the npm package
 #
 # Each line is `<sha256>  <name>`, the form `sha256sum` writes and the attestation action reads.
 # A Maven file is named by its path in the repository, for example
 # io/github/yuroyami/kiteffmpeg/0.5.1/kiteffmpeg-0.5.1.module, and a bill of materials by its
-# folder under build and its file name, and so are the debug-symbols zip under build/jni-symbols and
-# the web tree under build/web-ffmpeg.
+# folder under build and its file name, and so are the debug-symbols zip under build/jni-symbols,
+# the web tree under build/web-ffmpeg and the npm package under build/npm.
 # Lines are sorted by name, so two listings compare with diff.
 #
 # The Maven files are read from the local Maven repository that `./kotlin publish mavenLocal`
@@ -61,7 +61,8 @@ case "$kind" in
         while IFS= read -r file; do
             found=$((found + 1))
             printf '%s  %s\n' "$(digest "$file")" "${file#"$ROOT/build"/}"
-        done < <(find "$ROOT/build/sbom" "$ROOT/build/jni-symbols" "$ROOT/build/web-ffmpeg" -type f 2>/dev/null | LC_ALL=C sort)
+        done < <({ find "$ROOT/build/sbom" "$ROOT/build/jni-symbols" "$ROOT/build/web-ffmpeg" -type f || true
+            find "$ROOT/build/npm" -maxdepth 1 -name '*.tgz'; } 2>/dev/null | LC_ALL=C sort)
         if [ "$found" -eq 0 ]; then
             echo "attestation-subjects.sh: no bill of materials under build/sbom" >&2
             exit 1
