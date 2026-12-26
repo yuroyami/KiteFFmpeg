@@ -103,7 +103,8 @@ public object MediaComposer {
      *
      * Every input starts at 0 in the output, or at its [ComposeInput.atMicros]. The output has the tags of the first input,
      * and [metadata] adds to them or replaces them. An empty value removes a tag. The chapters are those of the first input that has
-     * some. A picture gets a constant frame rate.
+     * some. A picture gets a constant frame rate. In MPEG-TS, FLV, HLS and Ogg, whose clock can start anywhere, the start of an input
+     * is that of the first stream that [tracks] take from it, as with `ffmpeg`.
      *
      * A graph takes each input in the shape of its first frame: the size and the pixel format, or the sample rate, the format and the
      * channels. Frames that change on the way are converted to that shape in front of the filters.

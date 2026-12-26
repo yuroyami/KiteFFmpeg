@@ -125,6 +125,12 @@ internal class Composition(
 
     /** The streams that the output takes from each input. */
     private var used: Map<ComposeInput, Set<Int>> = emptyMap()
+
+    /**
+     * How long behind the start of its content, or behind its cut, each input starts, where the format has a clock that can start
+     * anywhere. As in ffmpeg, the first of the streams that the output takes starts there then, and not the first one of all.
+     */
+    private var leads: Map<ComposeInput, Long> = emptyMap()
     private lateinit var pace: MutableStateFlow<Pace>
     private val reports = Channel<CommandProgress>(Channel.CONFLATED)
 
@@ -170,6 +176,9 @@ internal class Composition(
         val runs = tracks.flatMap { runsOf(it, probes) }
         used = runs.flatMap { it.pads }.groupBy({ it.input }, { it.stream.index }).mapValues { it.value.toSet() }
         if (runs.isEmpty()) nothing("the inputs have none of the streams")
+        leads = runs.flatMap { it.pads }.filter { pad -> pad.probe.formatName in WITH_ANY_START }.groupBy { it.input }.mapValues { (input, pads) ->
+            max(0L, pads.minOf { it.stream.startTimeMicros } - pads.first().probe.startTimeMicros - input.startMicros)
+        }
         if (!countsCopies(output, format)) runs.forEach { run -> run.mostOfGraph = (run.track as? VideoTrack)?.takeIf { it.spec.frameRate == null }?.maxPictures }
         val lengths = runs.map { it.lengthMicros }
         expectedMicros = lengths.filterNotNull().let { if (isShortest) it.minOrNull() else it.maxOrNull() }?.let { min(durationMicros, it) }
@@ -211,7 +220,7 @@ internal class Composition(
         val number = probes.indexOfFirst { it.chapters.isNotEmpty() }
         if (number < 0) return emptyList()
         val input = inputs[number]
-        val shift = input.atMicros - input.startMicros - probes[number].startTimeMicros
+        val shift = input.atMicros - input.startMicros - probes[number].startTimeMicros - leadOf(input)
         val end = min(durationMicros, if (input.endMicros == Long.MAX_VALUE) Long.MAX_VALUE else input.endMicros - input.startMicros + input.atMicros)
         return probes[number].chapters.mapNotNull { chapter ->
             val from = max(max(0L, input.atMicros), chapter.startMicros + shift)
@@ -287,6 +296,11 @@ internal class Composition(
         }
         return source
     }
+
+    private fun leadOf(input: ComposeInput): Long = leads[input] ?: 0L
+
+    /** The time in [source] from which the times of the input of [pad] count. */
+    private fun startOf(pad: Pad, source: MediaSource): Long = source.startTimeMicros + leadOf(pad.input)
 
     private suspend fun produce(run: Run) {
         val sources = mutableListOf<MediaSource>()
@@ -423,12 +437,12 @@ internal class Composition(
         }
         val last = LongArray(pads.size) { Long.MIN_VALUE }
         val isOpen = BooleanArray(pads.size) { true }
-        val held = pads.mapIndexed { index, pad -> if (pad.stream.type == MediaType.Video && pad.input.startMicros > 0) ShownAtCut(pad, sources[index].startTimeMicros) else null }.toMutableList()
+        val held = pads.mapIndexed { index, pad -> if (pad.stream.type == MediaType.Video && pad.input.startMicros > 0) ShownAtCut(pad, startOf(pad, sources[index])) else null }.toMutableList()
         var at = 0
         try {
             while (isOpen.any { it } && !graph.hasEnded && !isFull()) {
                 val frame = inputs[at].take()
-                val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
+                val micros = frame?.info?.let { if (it.hasPts) it.micros() - startOf(pads[at], sources[at]) else last[at] }
                 val shown = held[at]
                 if (frame != null && shown != null && micros!! < pads[at].input.startMicros) {
                     shown.keep(frame)
@@ -511,7 +525,7 @@ internal class Composition(
             is CopiedTrack -> error("A copy has no graph")
         }
         val before = run.pads.mapIndexed { index, pad ->
-            val origin = sources[index].startTimeMicros
+            val origin = startOf(pad, sources[index])
             val from = origin + pad.input.startMicros
             val at = pad.input.atMicros
             val window = listOfNotNull(
@@ -572,7 +586,7 @@ internal class Composition(
                         val pad = run.pads.single()
                         val source = open(pad).also { sources += it }
                         // The sink counts on the clock of the first source that it copies, and encoded frames count from 0.
-                        val copy = sink.addCopyStream(source, source.streams[pad.stream.index], atMicros = pad.input.atMicros - pad.input.startMicros - sources.first().startTimeMicros)
+                        val copy = sink.addCopyStream(source, source.streams[pad.stream.index], atMicros = pad.input.atMicros - pad.input.startMicros - leadOf(pad.input) - sources.first().startTimeMicros)
                         suspend { copy(index, run, source, copy) }
                     }
                     is VideoTrack -> sink.addVideoEncoder(specOf(track, run)).let { encoder -> suspend { encode(index, run, encoder::encode, encoder::finish) } }
@@ -657,6 +671,7 @@ internal class Composition(
     private suspend fun copy(index: Int, run: Run, source: MediaSource, copy: CopyStream) {
         val pad = run.pads.single()
         val input = pad.input
+        val start = startOf(pad, source)
         if (input.startMicros > 0) source.seekMicros(input.startMicros)
         val isPicture = pad.stream.type == MediaType.Video && !pad.stream.disposition.attachedPicture
         var end = 0L
@@ -665,8 +680,8 @@ internal class Composition(
             while (true) {
                 val packet = reader.read() ?: break
                 val isLast = packet.use {
-                    val shown = (it.ptsMicros ?: it.dtsMicros ?: 0L) - source.startTimeMicros
-                    val decoded = (it.dtsMicros ?: it.ptsMicros ?: 0L) - source.startTimeMicros
+                    val shown = (it.ptsMicros ?: it.dtsMicros ?: 0L) - start
+                    val decoded = (it.dtsMicros ?: it.ptsMicros ?: 0L) - start
                     if (decoded >= input.endMicros) return@use true
                     if (isPicture && shownFrom == null && it.isKeyframe) shownFrom = shown
                     if (isWanted(it, isPicture, shown, input.startMicros, shownFrom)) {
@@ -729,3 +744,6 @@ internal fun scoreOf(stream: StreamInfo): Long {
 
 /** The stream of [kind] that ffmpeg picks from [probe]. The first of equals wins. */
 internal fun bestOf(kind: MediaType, probe: MediaProbe): StreamInfo? = probe.streams.filter { it.type == kind }.maxByOrNull(::scoreOf)
+
+/** The demuxers whose clock can start anywhere, by FFmpeg's name. It marks them with AVFMT_TS_DISCONT. */
+private val WITH_ANY_START = setOf("mpegts", "mpeg", "flv", "hls", "ogg", "m4v")

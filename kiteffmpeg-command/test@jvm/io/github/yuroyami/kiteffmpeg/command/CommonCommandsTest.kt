@@ -70,6 +70,11 @@ internal object CommandFiles {
         // Each picture is lighter than the one before it.
         val lighter = file("lighter.mp4")
         ffmpeg("-f lavfi -i nullsrc=d=3:s=320x240:r=25,geq=lum=16+2*N:cb=128:cr=128 -f lavfi -i sine=440:d=3:r=44100 -c:v mpeg4 -q:v 2 -pix_fmt yuv420p -c:a aac".words() + lighter)
+        // The picture of a broadcast can start long behind its sound.
+        val behind = file("behind.ts")
+        ffmpeg("-itsoffset 1.6 -i".words() + lighter + "-i".words() + lighter + "-map 0:v -map 1:a -c:v mpeg4 -q:v 2 -g 5 -c:a aac".words() + behind)
+        val behindFilm = file("behind.mkv")
+        ffmpeg("-i".words() + behind + "-c copy".words() + behindFilm)
         val stills = file("still%02d.png")
         ffmpeg("-f lavfi -i nullsrc=d=1:s=64x48:r=25,geq=lum=16+8*N:cb=100:cr=150,format=rgb24".words() + stills)
         // A recording of a screen on which nothing moves for a while.
@@ -93,7 +98,7 @@ internal object CommandFiles {
         val shrinks = joined("shrinks.h264", listOf("640x480 -pix_fmt yuv420p", "320x240 -pix_fmt yuv422p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
         // Two recordings of one channel in one file: the clock starts again in the middle.
         val twice = joined("twice.ts", List(2) { "-f lavfi -i testsrc=d=3:s=320x240:r=25 -f lavfi -i sine=440:d=3:r=48000 -c:v mpeg4 -g 12 -pix_fmt yuv420p -c:a mp2 -f mpegts" })
-        mapOf("lighter" to lighter, "twice" to twice, "dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        mapOf("behind" to behind, "behindFilm" to behindFilm, "lighter" to lighter, "twice" to twice, "dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -710,6 +715,32 @@ class CommonCommandsTest {
         val fast = path("mp4")
         runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {lighter} -vf setpts=0.5*PTS -frames:v 5 -an -c:v mpeg4 {out}", fast)).run() }
         assertEquals(5, numbers(fast).distinct().size)
+    }
+
+    /** In a format whose clock can start anywhere, the first of the streams that an output takes starts at 0. */
+    @Test
+    fun anInputStartsWithTheFirstStreamThatIsTaken() {
+        val end = "-c:v mpeg4 -q:v 2 {out}.mkv"
+        val failures = listOf(
+            "-i {behind} -filter_complex [0:v]null[v] -map [v] $end",
+            "-ss 1 -i {behind} -filter_complex [0:v]null[v] -map [v] $end",
+            "-t 1 -i {behind} -filter_complex [0:v]null[v] -map [v] $end",
+            "-i {behind} -i {voice} -map 0:v -map 1:a -c:a pcm_s16le $end",
+            "-ss 1 -i {behind} -i {voice} -map 0:v -map 1:a -c:a pcm_s16le $end",
+            "-i {behind} -i {voice} -map 0:v -map 1:a -c:v copy -c:a pcm_s16le {out}.mkv",
+            "-i {behind} -filter_complex [0:v]null[v] -map [v] -map 0:a -c:a copy $end",
+            // The clock of a Matroska starts where the file says.
+            "-i {behindFilm} -i {voice} -map 0:v -map 1:a -c:a pcm_s16le $end",
+        ).mapNotNull { command ->
+            val (theirs, ours) = List(2) { path("mkv") }
+            CommandFiles.ffmpeg(CommandFiles.words(command, theirs.removeSuffix(".mkv")))
+            runCatching { runBlocking { FFmpegCommand.parse(CommandFiles.words(command, ours.removeSuffix(".mkv"))).run() } }.exceptionOrNull()?.let { return@mapNotNull "$command: $it" }
+            val (from, ownFrom) = listOf(theirs, ours).map { file -> runBlocking { MediaSource.probe(file) }.streams.first().startTimeMicros }
+            val (wanted, got) = numbers(theirs) to numbers(ours)
+            val isRight = abs(from - ownFrom) <= 60_000 && abs(wanted.size - got.size) <= 2 && wanted.zip(got).all { (a, b) -> abs(a - b) <= 1 }
+            if (isRight) null else "$command:\n  $from $wanted\n  $ownFrom $got"
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
     @Test

@@ -124,6 +124,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `-frames:v` without `-r` counts the pictures behind the filter in every command, as `ffmpeg` does. Behind a filter that leaves pictures
   out, such as `select`, an MKV and every output with sound held copies of the first one. `VideoTrack.maxPictures` counts the same way (#546).
+- A command and `MediaComposer.compose` start an MPEG-TS, FLV, HLS or Ogg input with the first stream that they take from it, as `ffmpeg`
+  does. A picture that starts 2 seconds behind the sound of its broadcast came that much too late when the sound was left out, and `-t 1`
+  found nothing (#546).
 - An HLS or a DASH stream at a plain path fails with `FFmpegError.StorageFull` when the disk is full, as `MediaOutput.stream` does. The
   call ended well and left segments without content (#540).
 - An MP4 or a MOV of a film with a timecode ended the process of the app at the end when the film was longer than 19 hours at 29.97
