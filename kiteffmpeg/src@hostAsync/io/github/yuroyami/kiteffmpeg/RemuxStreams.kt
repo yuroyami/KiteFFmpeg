@@ -195,10 +195,11 @@ private val FFmpegException.isAboutAStream: Boolean
  * The trial can always seek. A real sink that cannot is no reason to leave a stream out, and the header of the output says it itself.
  */
 private class HeaderTrial(
-    private val format: String,
     private val options: Map<String, String>,
-    /** The stream of segments that the output is. A trial then writes one segment. */
-    private val stream: SegmentedStream? = null,
+    /** Why a stream stays behind whatever a header says, or null. */
+    private val refusalOf: (StreamInfo, CodecId) -> String? = { _, _ -> null },
+    /** The container of a codec. The segments of one DASH stream can be of two kinds. */
+    private val formatOf: (CodecId) -> String,
 ) {
     /**
      * Whether [refusal], which the header with [tracks] failed with, is about what the container holds.
@@ -212,11 +213,13 @@ private class HeaderTrial(
     fun refusal(tracks: List<RemuxTrack>): FFmpegException? = refusal(tracks, options)
 
     private fun refusal(tracks: List<RemuxTrack>, options: Map<String, String>): FFmpegException? {
-        for (track in tracks) {
-            stream?.refusalOf(track.stream.type, track.convertTo ?: track.stream.codec, track.stream.disposition.attachedPicture)?.let {
-                return FFmpegException(FFmpegError.MuxerNotFound(0, it))
-            }
-        }
+        for (track in tracks) refusalOf(track.stream, track.codec)?.let { return FFmpegException(FFmpegError.MuxerNotFound(0, it)) }
+        return tracks.groupBy { formatOf(it.codec) }.firstNotNullOfOrNull { (format, group) -> refusal(format, group, options) }
+    }
+
+    private val RemuxTrack.codec: CodecId get() = convertTo ?: stream.codec
+
+    private fun refusal(format: String, tracks: List<RemuxTrack>, options: Map<String, String>): FFmpegException? {
         val sink = MediaSink.open(Nowhere(seekable = true), format, options)
         val conversions = ArrayList<SubtitleConversion>()
         return try {
@@ -250,7 +253,9 @@ private class HeaderTrial(
     companion object {
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
         fun of(output: OutputEnd): HeaderTrial? {
-            output.stream?.let { return HeaderTrial(it.segmentMuxer, emptyMap(), it) }
+            output.stream?.let { stream ->
+                return HeaderTrial(emptyMap(), { track, codec -> stream.refusalOf(track.type, codec, track.disposition.attachedPicture) }) { stream.segmentMuxer }
+            }
             val muxer = try {
                 allocateMuxer(output.path.orEmpty(), output.format)
             } catch (_: FFmpegException) {
@@ -258,14 +263,22 @@ private class HeaderTrial(
                 return null
             }
             try {
+                val name = muxer.name
+                // A stream of segments opens its files itself, so the container of the segments is asked.
+                if (isPlainStream(name, output.options)) {
+                    return HeaderTrial(
+                        output.options.filterKeys { it == "strict" },
+                        { track, codec -> if (hasOwnPlaylist(name, codec)) null else placeRefusalOf(track.type, track.disposition.attachedPicture) },
+                    ) { codec -> segmentMuxerOf(name, codec, output.options) }
+                }
                 if (muxer.opensItsFiles) return null
                 // The muxer takes its Blu-ray form from the name of the file, which a trial does not have.
-                val blurayForm = if (muxer.name == "mpegts" && output.path.orEmpty().endsWith(".m2ts", ignoreCase = true)) {
+                val blurayForm = if (name == "mpegts" && output.path.orEmpty().endsWith(".m2ts", ignoreCase = true)) {
                     mapOf("mpegts_m2ts_mode" to "1")
                 } else {
                     emptyMap()
                 }
-                return HeaderTrial(muxer.name, blurayForm + withoutSecondPass(output.options))
+                return HeaderTrial(blurayForm + withoutSecondPass(output.options)) { name }
             } finally {
                 muxer.free()
             }

@@ -1622,8 +1622,10 @@ static int kc_mux_refuse_lost(AVFormatContext *ctx) {
                    par->ch_layout.nb_channels);
             return AVERROR_INVALIDDATA;
         }
-        /* movenc.c writes a cover into the tags of MP4, and QuickTime and 3GP have none of those. */
-        if (ctx->streams[i]->disposition == AV_DISPOSITION_ATTACHED_PIC && (!strcmp(muxer, "mov") || !strcmp(muxer, "3gp"))) {
+        /* movenc.c writes a cover into the tags of MP4, and QuickTime and 3GP have none of those. The segments of HLS and DASH hold
+         * what a player shows in time. */
+        if ((ctx->streams[i]->disposition == AV_DISPOSITION_ATTACHED_PIC && (!strcmp(muxer, "mov") || !strcmp(muxer, "3gp"))) ||
+            (ctx->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC && (!strcmp(muxer, "hls") || !strcmp(muxer, "dash")))) {
             kc_log_error(ctx, "%s has no place for a cover picture, so no player could read it.\n", muxer);
             return AVERROR_INVALIDDATA;
         }
@@ -1825,6 +1827,52 @@ static int kc_mov_check_time(const AVFormatContext *ctx, const AVPacket *p) {
     return 0;
 }
 
+static int kc_mux_is_dash(const AVFormatContext *ctx) { return ctx->oformat && !strcmp(ctx->oformat->name, "dash"); }
+
+/* The length of a packet that states none, as mux.c and dashenc.c guess it: one picture, one block of sound, or the distance to
+   the packet before it, which was decoded at [last]. */
+static int64_t kc_mux_guess_length(const AVStream *st, const AVPacket *p, int64_t last) {
+    const AVCodecParameters *par = st->codecpar;
+    const AVRational rate = st->avg_frame_rate;
+    if (par->codec_type == AVMEDIA_TYPE_VIDEO && rate.num > 0 && rate.den > 0) return av_rescale_q(1, av_inv_q(rate), st->time_base);
+    const int samples = par->codec_type == AVMEDIA_TYPE_AUDIO ? av_get_audio_frame_duration2(st->codecpar, p->size) : 0;
+    if (samples > 0 && par->sample_rate > 0) return av_rescale_q(samples, (AVRational){ 1, par->sample_rate }, st->time_base);
+    return last != AV_NOPTS_VALUE && p->dts != AV_NOPTS_VALUE ? av_sat_sub64(p->dts, last) : 0;
+}
+
+/* Sees that no segment of a DASH stream lasts for no time. dashenc.c divides by the length of a segment, which ends the process
+   when that is one packet without a length, such as a slide of a Matroska file, or when it lies inside a packet before it whose
+   length is wrong. So a packet that can start a segment ends after all packets before it. FFmpeg does not use the start_time and
+   the duration of an output stream: here they hold the end of its packets and the decode time of the last one. */
+static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
+    if (!kc_mux_is_dash(ctx) || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    const int64_t end = st->start_time, last = st->duration;
+    /* The muxer counts in microseconds, and less than half of one is none to it. */
+    const int64_t least = av_rescale_q_rnd(1, AV_TIME_BASE_Q, st->time_base, AV_ROUND_UP);
+    p->duration = FFMAX(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, last), least);
+    /* The muxer refuses these, and so they do not count. */
+    if (p->pts == AV_NOPTS_VALUE || p->dts == AV_NOPTS_VALUE || p->pts < p->dts || (last != AV_NOPTS_VALUE && p->dts <= last)) return 0;
+    const enum AVMediaType type = st->codecpar->codec_type;
+    if (end != AV_NOPTS_VALUE && (type == AVMEDIA_TYPE_AUDIO || (type == AVMEDIA_TYPE_VIDEO && p->flags & AV_PKT_FLAG_KEY))) {
+        p->duration = FFMAX(p->duration, av_sat_add64(av_sat_sub64(end, p->pts), least));
+    }
+    /* MP4 refuses it too, but only after dashenc.c has counted it. */
+    if (p->duration > INT_MAX) return AVERROR(EINVAL);
+    st->start_time = FFMAX(end, av_sat_add64(p->pts, p->duration));
+    st->duration = p->dts;
+    return 0;
+}
+
+/* The HLS playlists that dashenc.c can write beside its manifest state a bit rate over the length of the first stream. It divides
+   by that length when the stream got no packet too, which ends the process, so such an output has the manifest alone. */
+static int kc_mux_drop_empty_playlists(AVFormatContext *ctx) {
+    if (!kc_mux_is_dash(ctx) || ctx->nb_streams == 0) return 0;
+    const int rc = av_interleaved_write_frame(ctx, NULL);
+    if (ctx->streams[0]->nb_frames == 0) av_opt_set_int(ctx->priv_data, "hls_playlist", 0, 0);
+    return rc;
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
@@ -1834,12 +1882,19 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
        back until the next, so nothing is written yet (#548). */
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
-    const int rc = p ? kc_mov_check_time(ctx, p) : 0;
+    int rc = p ? kc_mov_check_time(ctx, p) : 0;
+    if (p && rc >= 0) rc = kc_mux_settle_length(ctx, p);
     if (rc >= 0) return av_interleaved_write_frame(ctx, p);
     av_packet_unref(p);
     return rc;
 }
-KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { KC_C_LOCALE; return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }
+KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
+    KC_C_LOCALE;
+    if (!ctx) return AVERROR(EINVAL);
+    const int flushed = kc_mux_drop_empty_playlists(ctx);
+    const int rc = av_write_trailer(ctx);
+    return flushed < 0 ? flushed : rc;
+}
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;
     return c->oformat->flags & AVFMT_TS_NONSTRICT ? 0 : 1;

@@ -1554,7 +1554,8 @@ KC_API void ffkmp_fmt_avoid_negative_ts(kc_fmt_ctx *ctx);
  * at that path as it was.
  *
  * AVERROR_INVALIDDATA for a track that mpegts or mov would write without a name, so that no player
- * could read it back. FFmpeg writes such a track and reports success.
+ * could read it back, and for a cover picture in mov, 3gp, hls and dash, which have no place for one.
+ * FFmpeg writes such a track and reports success.
  */
 KC_API int ffkmp_fmt_write_header(kc_fmt_ctx *ctx);
 
@@ -1604,6 +1605,11 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 /* Ownership. Takes over the packet's reference. On success and on failure alike the packet
  * is blank afterwards and must not be unreferenced again. A NULL packet flushes the
  * interleaving queue. A NULL context is refused with AVERROR(EINVAL).
+ *
+ * FFmpeg's dash muxer divides by the length of a segment. So a packet for it that has no length gets the one
+ * that FFmpeg would guess, or a microsecond, and a sound packet or a keyframe ends after all packets of its
+ * stream before it. One that lasts for over INT_MAX units is refused with AVERROR(EINVAL). Every other
+ * muxer gets its packets as they are.
  */
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);
 

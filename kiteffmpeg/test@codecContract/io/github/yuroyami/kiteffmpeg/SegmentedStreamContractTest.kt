@@ -449,6 +449,85 @@ class SegmentedStreamContractTest {
         }
     }
 
+    /** How many packets each kind of track of [source] has. */
+    private fun packets(source: MediaSource): Map<MediaType, Int> = runBlocking {
+        source.openPacketReader(source.streams).use { reader ->
+            generateSequence(reader::read).map { packet -> packet.use { one -> source.streams.first { it.index == one.streamIndex }.type } }.groupingBy { it }.eachCount()
+        }
+    }
+
+    /** The files of each track of the [manifest] behind each other, which are an MP4. */
+    private fun tracksOf(manifest: String, read: (String) -> ByteArray): List<ByteArray> = manifest.split("<AdaptationSet ").drop(1).map { set ->
+        val id = assertNotNull(Regex("<Representation id=\"([0-9]+)\"").find(set)).groupValues[1]
+        fun named(what: String) = assertNotNull(Regex(" $what=\"([^\"]*)\"").find(set)).groupValues[1].replace("\$RepresentationID$", id)
+        val count = Regex("<S [^>]*/>").findAll(set).sumOf { 1 + (Regex(" r=\"([0-9]+)\"").find(it.value)?.groupValues?.get(1)?.toInt() ?: 0) }
+        val names = listOf(named("initialization")) + List(count) { named("media").replace("\$Number%05d$", "${it + 1}".padStart(5, '0')) }
+        names.map(read).reduce(ByteArray::plus)
+    }
+
+    /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
+    @Test
+    fun aCoverAndTheSubtitlesStayBehindAndTheFilmIsWhole() {
+        val image = path("jpg").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "color=red:s=96x64:d=1", "-frames:v", "1"), it) }
+        val words = path("srt").also { writeContractBytes(it, "1\n00:00:01,000 --> 00:00:02,000\nHello\n".encodeToByteArray()) }
+        val film = film()
+        val flagged = path("mp4").also { MediaOracle.generate(listOf("-i", film, "-i", image, "-map", "0", "-map", "1", "-c", "copy", "-disposition:v:1", "attached_pic"), it) }
+        val attached = path("mkv").also {
+            MediaOracle.generate(listOf("-i", film, "-i", words, "-map", "0", "-map", "1", "-c", "copy", "-attach", image, "-metadata:s:t", "mimetype=image/jpeg", "-metadata:s:t", "filename=cover.jpg"), it)
+        }
+        val song = path("flac").also { MediaOracle.generate(listOf("-i", film, "-i", image, "-map", "0:a", "-map", "1", "-c:v", "copy", "-disposition:v", "attached_pic"), it) }
+        for (input in listOf(flagged, attached, song)) {
+            val (held, others) = MediaSource.open(input).use { source ->
+                val others = source.streams.filter { it.type == MediaType.Subtitle || it.disposition.attachedPicture }
+                assertEquals(1, others.count { it.disposition.attachedPicture }, input)
+                packets(source).filterKeys { it == MediaType.Audio } + (if (input == song) emptyMap() else mapOf(MediaType.Video to 100)) to others.map { it.index }
+            }
+
+            fun copy(output: MediaOutput) {
+                val leftOut = mutableListOf<LeftOutStream>()
+                runBlocking { Remuxer.remux(MediaInput.path(input), output, onStreamLeftOut = { leftOut += it }) }
+                assertEquals(others, leftOut.map { it.stream.index }, "$input $leftOut")
+            }
+
+            fun holds(tracks: List<ByteArray>, what: String) =
+                assertEquals(held, tracks.map { bytes -> MediaSource.open(MediaByteSource.of(bytes)).use(::packets) }.reduce { all, one -> all + one }, "$input into $what")
+
+            for (format in StreamFormat.entries) {
+                val files = Files()
+                copy(MediaOutput.stream(files, SegmentedStream(format, segmentMicros = 1_000_000)))
+                if (format == StreamFormat.Hls) files.open("main.m3u8").use { assertEquals(held, packets(it), "$input into HLS") }
+                else holds(tracksOf(files.text("main.mpd")) { files.whole.getValue(it) }, "DASH")
+            }
+            // MPEG-TS has no name for FLAC.
+            for (type in SegmentType.entries.filter { input != song || it == SegmentType.FragmentedMp4 }) {
+                val list = path("m3u8")
+                copy(MediaOutput.path(list, options = mapOf("hls_segment_type" to if (type == SegmentType.MpegTs) "mpegts" else "fmp4")))
+                paths += segments(readContractBytes(list).decodeToString()).map { folderOf(list) + it } + "${list.removeSuffix(".m3u8")}_init.mp4"
+                MediaSource.open(list).use { assertEquals(held, packets(it), "$input into .m3u8 of $type") }
+            }
+            val manifest = path("mpd").also { copy(MediaOutput.path(it)) }
+            holds(tracksOf(readContractBytes(manifest).decodeToString()) { name -> (folderOf(manifest) + name).also { paths += it }.let(::readContractBytes) }, ".mpd")
+        }
+    }
+
+    /** FFmpeg gives WebVTT files and a playlist of their own beside a plain playlist. */
+    @Test
+    fun aPlainPlaylistKeepsWebVttBesideTheFilm() {
+        val words = path("srt").also { writeContractBytes(it, "1\n00:00:01,000 --> 00:00:02,000\nHello\n".encodeToByteArray()) }
+        val film = film()
+        val input = path("mkv").also { MediaOracle.generate(listOf("-i", film, "-i", words, "-map", "0", "-map", "1", "-c", "copy", "-c:s", "webvtt"), it) }
+        val list = path("m3u8")
+        val leftOut = mutableListOf<LeftOutStream>()
+        runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(list), onStreamLeftOut = { leftOut += it }) }
+        val subtitles = "${list.removeSuffix(".m3u8")}_vtt.m3u8"
+        val files = readContractBytes(subtitles).decodeToString().lines().filter { it.endsWith(".vtt") }.map { folderOf(list) + it }
+        paths += segments(readContractBytes(list).decodeToString()).map { folderOf(list) + it } + files + subtitles
+        assertEquals(emptyList(), leftOut.map { it.stream.index })
+        assertEquals(1, files.sumOf { file -> readContractBytes(file).decodeToString().lines().count { it == "Hello" } }, "$files")
+    }
+
+    private fun folderOf(path: String): String = path.dropLast(path.substringAfterLast('/').substringAfterLast('\\').length)
+
     @Test
     fun aStreamIsNotClosedFromItsOwnSink() {
         var sink: MediaSink? = null

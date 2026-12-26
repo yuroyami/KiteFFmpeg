@@ -414,6 +414,152 @@ static void case_a_failing_sink_of_files(void)
     }
 }
 
+/* Made-up MJPEG, which is what a cover and a slide hold. */
+static void add_picture_stream(kc_fmt_ctx *ctx, AVRational rate, int disposition)
+{
+    AVStream *st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    st->codecpar->codec_id = AV_CODEC_ID_MJPEG;
+    st->codecpar->width = 16;
+    st->codecpar->height = 16;
+    st->codecpar->format = AV_PIX_FMT_YUVJ420P;
+    st->time_base = (AVRational){ 1, 1000 };
+    st->avg_frame_rate = rate;
+    st->disposition = disposition;
+}
+
+typedef int (*frame_writer)(kc_fmt_ctx *ctx, AVPacket *p);
+
+static int through_the_layer(kc_fmt_ctx *ctx, AVPacket *p) { return ffkmp_fmt_write_frame(ctx, p); }
+static int past_the_layer(kc_fmt_ctx *ctx, AVPacket *p) { return av_interleaved_write_frame((AVFormatContext *)ctx, p); }
+
+/* Writes count pictures of the last stream, one each six seconds. The first can say that it lasts for hours, and none says more. */
+static void write_slides(kc_fmt_ctx *ctx, int count, int hours, frame_writer write)
+{
+    const int index = (int)((AVFormatContext *)ctx)->nb_streams - 1;
+    const AVRational time_base = ((AVFormatContext *)ctx)->streams[index]->time_base;
+    int i;
+    for (i = 0; i < count; i++) {
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        KC_EQ_INT(av_new_packet(p, 40), 0);
+        memset(p->data, i, 40);
+        p->pts = p->dts = av_rescale_q((int64_t)i * 6, (AVRational){ 1, 1 }, time_base);
+        if (i == 0) p->duration = av_rescale_q((int64_t)hours * 3600, (AVRational){ 1, 1 }, time_base);
+        p->stream_index = index;
+        p->flags |= AV_PKT_FLAG_KEY;
+        KC_EQ_INT(write(ctx, p), 0);
+        av_packet_free(&p);
+    }
+}
+
+/* FFmpeg's dash muxer divides by the length of a segment, which ended the process with a signal. */
+static void case_a_dash_stream_with_poor_lengths(void)
+{
+    static const struct { int pictures, hours; AVRational rate; const char *playlists; } ways[] = {
+        { 0, 0, { 0, 0 }, "0" }, { 0, 0, { 0, 0 }, "1" }, { 1, 0, { 0, 0 }, "0" }, { 1, 0, { 0, 0 }, "1" }, { 1, 0, { 25, 1 }, "0" },
+        { 3, 0, { 0, 0 }, "0" }, { 3, 0, { 25, 1 }, "1" }, { 3, 4, { 0, 0 }, "0" }, { 3, 4, { 25, 1 }, "0" },
+    };
+    size_t way;
+
+    kc_case("a DASH stream ends whole without packets, without their lengths, and with pictures inside a far too long one");
+    if (!av_guess_format("dash", NULL, NULL)) {
+        kc_detail("this FFmpeg has no dash muxer");
+        return;
+    }
+    for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
+        kc_fmt_ctx *ctx = NULL;
+        const char *manifest = NULL;
+        int i, segments = 0;
+        memset(&sink_of_files, 0, sizeof sink_of_files);
+        kc_detail("%d pictures at %d/%d, the first of %d hours, playlists %s", ways[way].pictures, ways[way].rate.num,
+                  ways[way].rate.den, ways[way].hours, ways[way].playlists);
+        KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "dash", "main.mpd", &FILE_SINK), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "seg_duration", "1"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_playlist", ways[way].playlists), 0);
+        add_picture_stream(ctx, ways[way].rate, 0);
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        write_slides(ctx, ways[way].pictures, ways[way].hours, through_the_layer);
+        KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        for (i = 0; i < sink_of_files.count; i++) {
+            if (strcmp(sink_of_files.file[i].name, "main.mpd") == 0) manifest = sink_of_files.file[i].text;
+            if (strncmp(sink_of_files.file[i].name, "chunk", 5) == 0) segments++;
+        }
+        KC_NOT_NULL(manifest);
+        KC_CHECK(strstr(manifest, "</MPD>") != NULL);
+        KC_CHECK(strstr(manifest, " d=\"0\"") == NULL);
+        /* Each picture is a keyframe behind the end of a segment, or two of them lie inside the first one. */
+        KC_EQ_INT(segments, ways[way].hours ? 2 : ways[way].pictures);
+    }
+}
+
+/* The length above is for the dash muxer alone, so every other one gets its packets as the caller made them. */
+static void case_other_muxers_get_the_packets_as_they_are(void)
+{
+    static const char *const names[] = { "mp4", "mov", "matroska", "avi", "mpegts", "flv", "mxf", "gif", "apng", "webm", "ogg" };
+    size_t at;
+    int written = 0;
+
+    kc_case("a picture without a length goes into every muxer but dash as it is");
+    for (at = 0; at < sizeof names / sizeof names[0]; at++) {
+        memory_sink m[2] = { { 0 }, { 0 } };
+        int way, rc = 0;
+        if (!av_guess_format(names[at], NULL, NULL)) continue;
+        for (way = 0; way < 2 && rc >= 0; way++) {
+            kc_fmt_ctx *ctx = NULL;
+            KC_EQ_INT(ffkmp_fmt_alloc_output_io(&ctx, names[at], &m[way], memory_write, memory_seek), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "fflags", "+bitexact"), 0);
+            add_picture_stream(ctx, (AVRational){ 0, 0 }, 0);
+            rc = ffkmp_fmt_write_header(ctx);
+            if (rc >= 0) {
+                write_slides(ctx, 1, 0, way == 0 ? through_the_layer : past_the_layer);
+                KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+            }
+            KC_EQ_INT(ffkmp_fmt_free_output_io(&ctx), 0);
+        }
+        if (rc >= 0) {
+            kc_detail("%s, %lld bytes", names[at], (long long)m[0].size);
+            KC_EQ_INT(m[0].size, m[1].size);
+            KC_CHECK(m[0].size > 0 && memcmp(m[0].data, m[1].data, (size_t)m[0].size) == 0);
+            written++;
+        }
+        free(m[0].data);
+        free(m[1].data);
+    }
+    KC_CHECK(written >= 3);
+}
+
+/* A cover is one packet without a length beside the film, and the segments of a stream have no place for it. */
+static void case_a_cover_is_refused_by_the_muxers_of_streams(void)
+{
+    static const char *const names[] = { "hls", "dash" };
+    size_t at;
+
+    kc_case("hls and dash refuse a cover picture, and take a picture that is none");
+    for (at = 0; at < 2; at++) {
+        int cover;
+        if (!av_guess_format(names[at], NULL, NULL)) {
+            kc_detail("this FFmpeg has no %s muxer", names[at]);
+            continue;
+        }
+        for (cover = 0; cover < 2; cover++) {
+            kc_fmt_ctx *ctx = NULL;
+            memset(&sink_of_files, 0, sizeof sink_of_files);
+            KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, names[at], at == 0 ? "main.m3u8" : "main.mpd", &FILE_SINK), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+            if (at == 0) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
+            add_sound_stream(ctx);
+            add_picture_stream(ctx, (AVRational){ 0, 0 }, cover ? AV_DISPOSITION_ATTACHED_PIC | AV_DISPOSITION_DEFAULT : 0);
+            KC_EQ_INT(ffkmp_fmt_write_header(ctx), cover ? AVERROR_INVALIDDATA : 0);
+            if (!cover) KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+            KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        }
+    }
+}
+
 static const char *const OUTPUT_PATH = "kc_output_io_header.tmp";
 
 static long file_size(const char *path)
@@ -685,6 +831,9 @@ int main(void)
     case_files_are_refused();
     case_each_file_arrives_by_name();
     case_a_failing_sink_of_files();
+    case_a_dash_stream_with_poor_lengths();
+    case_other_muxers_get_the_packets_as_they_are();
+    case_a_cover_is_refused_by_the_muxers_of_streams();
     case_what_a_muxer_holds();
     case_a_chapter_track_is_told_from_telemetry();
     case_a_gap_that_mov_cannot_hold_is_refused();

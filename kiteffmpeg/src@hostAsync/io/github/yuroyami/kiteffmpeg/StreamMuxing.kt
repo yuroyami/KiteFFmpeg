@@ -29,11 +29,12 @@ internal fun SegmentedStream.muxerPath(folder: String?): String {
 }
 
 /** Why a stream of [type] and [codec] does not fit into this one, or null when it does. */
-internal fun SegmentedStream.refusalOf(type: MediaType, codec: CodecId?, isCover: Boolean): String? = when {
-    isCover || type != MediaType.Video && type != MediaType.Audio -> "HLS and DASH segments hold pictures that move and sound"
-    codec != null && muxerHolds(segmentMuxer, codec) == false -> "segments of ${segmentType.name} do not hold ${codec.name}"
-    else -> null
-}
+internal fun SegmentedStream.refusalOf(type: MediaType, codec: CodecId?, isCover: Boolean): String? = placeRefusalOf(type, isCover)
+    ?: if (codec != null && muxerHolds(segmentMuxer, codec) == false) "segments of ${segmentType.name} do not hold ${codec.name}" else null
+
+/** Why no segment has a place for a stream of [type], or null when it does. */
+internal fun placeRefusalOf(type: MediaType, isCover: Boolean): String? =
+    if (isCover || type != MediaType.Video && type != MediaType.Audio) "HLS and DASH segments hold pictures that move and sound" else null
 
 /** The options for a stream of [tracks] in [folder], or for a sink of files when that is null. What the caller asked for in [SegmentedStream.options] is left out. */
 internal fun SegmentedStream.muxerOptions(tracks: List<StreamTrack>, folder: String?): Map<String, String> {
@@ -136,10 +137,27 @@ internal fun wholeStreamOptions(muxer: String, path: String, options: Map<String
     }
 } - options.keys
 
+/** Whether a plain path with FFmpeg's [muxer] and these [options] gives a stream whose playlists the caller does not lay out. */
+internal fun isPlainStream(muxer: String, options: Map<String, String>): Boolean = muxer == "dash" || muxer == "hls" && LAYOUT_OPTIONS.none { it in options }
+
+/** Whether FFmpeg gives subtitles in [codec] files and a playlist of their own beside such a stream. */
+internal fun hasOwnPlaylist(muxer: String, codec: CodecId): Boolean = muxer == "hls" && codec == CodecId.WebVtt
+
+/** The container in which such a stream holds [codec], by FFmpeg's name. */
+internal fun segmentMuxerOf(muxer: String, codec: CodecId, options: Map<String, String>): String = when {
+    hasOwnPlaylist(muxer, codec) -> "webvtt"
+    muxer == "hls" -> if (hasFragmentedSegments(options)) "mp4" else "mpegts"
+    options["dash_segment_type"] in setOf("mp4", "1") -> "mp4"
+    options["dash_segment_type"] in setOf("webm", "2") -> "webm"
+    // FFmpeg's own choice for each track.
+    else -> if (codec in setOf(CodecId.Vp8, CodecId.Vp9, CodecId.Opus, CodecId.Vorbis)) "webm" else "mp4"
+}
+
 /** Whether [options] ask FFmpeg's hls muxer for segments of MP4. */
 internal fun hasFragmentedSegments(options: Map<String, String>): Boolean = options["hls_segment_type"] in setOf("fmp4", "1")
 
 private val LIVE_OPTIONS = setOf("hls_list_size", "hls_playlist_type")
+private val LAYOUT_OPTIONS = setOf("var_stream_map", "master_pl_name", "hls_subtitle_path")
 private val NAMING_OPTIONS = setOf("hls_segment_filename", "hls_fmp4_init_filename", "strftime", "var_stream_map")
 
 /** [path] as the muxers that open their files themselves take it: they find the folder by the last `/` alone, on Windows too. */
