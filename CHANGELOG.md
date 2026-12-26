@@ -93,6 +93,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An MP4 or a MOV of a film with a timecode ended the process of the app at the end when the film was longer than 19 hours at 29.97
+  pictures a second, 24 at 23.976 or 9 at 59.94, which is all that a timecode track counts. A copy and a transcode leave the timecode
+  out now, and `onStreamLeftOut` names it. When nothing says how long the film is, the picture behind the limit is refused with
+  `FFmpegError.Unsupported` and the file is whole up to there (#567).
+- A gap that MP4 and MOV cannot count, such as 13 hours in sound at 48 kHz, is refused with `FFmpegError.Unsupported`, and the file is
+  whole up to it. A fragmented MP4 ended the process of the app there, and an ordinary one gave everything behind the gap wrong times.
 - Where an input starts its clock again part way and the sound of its first part ended well before the picture, or the other way
   round, a transcode and a remux keep picture and sound together. The second part came apart by the difference.
 - An MP4 or MOV track whose codec headers change inside, as the export of an edited film can have, decodes from every place. Behind

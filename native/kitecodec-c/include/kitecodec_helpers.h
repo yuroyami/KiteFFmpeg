@@ -1544,6 +1544,14 @@ KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 #define KC_MUXER_DOES_NOT_SAY 2
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 
+/* What a packet write answers when MP4 or MOV cannot hold the packet, which FFmpeg itself writes wrong or
+ * ends the process on. KC_GAP_TOO_LONG: it ends more than 31 bits of units behind the start of the one before
+ * it in its stream. KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
+ * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P') and
+ * FFERRTAG('K','T','M','C'), the same numbers on every platform. */
+#define KC_GAP_TOO_LONG (-0x5041474B)
+#define KC_TIMECODE_FULL (-0x434D544B)
+
 /* Ownership. Takes over the packet's reference. On success and on failure alike the packet
  * is blank afterwards and must not be unreferenced again. A NULL packet flushes the
  * interleaving queue. A NULL context is refused with AVERROR(EINVAL).

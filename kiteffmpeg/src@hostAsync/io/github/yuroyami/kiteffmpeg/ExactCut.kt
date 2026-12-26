@@ -264,7 +264,7 @@ internal class ExactCut(
         var copied = 0L
         output.open(input.interrupt).useForRun { sink ->
             sink.setMetadata(carriedFileTags(source.metadata, options.metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
-            sink.carryTimecode(source, startsInside = startMicros > 0, options.metadata)
+            sink.carryTimecode(source, startsInside = startMicros > 0, options.metadata, source.cutLengthMicros(startMicros, endMicros))
             sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
             val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
             made.headers?.let { copies.getValue(checkNotNull(video).index).describe(it) }
@@ -310,6 +310,7 @@ internal class ExactCut(
             // The packets a short source still holds go out here.
             sink.finishCopies()
             publish?.invoke(report.at(1.0))
+            leftOut = leftOut.withTimecodes(sink.leftOutTimecodes)
         }
         return CutResult((made.head.size + made.tail.size).toLong(), copied)
     }

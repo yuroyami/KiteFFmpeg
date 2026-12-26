@@ -815,4 +815,4 @@ private val SECOND_PASS_MOVFLAGS = setOf("faststart", "global_sidx")
 private const val CUES_TO_FRONT = "cues_to_front"
 
 /** Every spelling of false that FFmpeg's boolean options take. */
-private val FFMPEG_FALSE = setOf("0", "false", "n", "no", "disable", "disabled", "off")
+internal val FFMPEG_FALSE = setOf("0", "false", "n", "no", "disable", "disabled", "off")

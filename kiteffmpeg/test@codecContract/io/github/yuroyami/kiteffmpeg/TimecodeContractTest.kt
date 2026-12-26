@@ -1,10 +1,15 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.Mp4Layout
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The timecode that a MOV and an MP4 state for their first picture (#567). */
 class TimecodeContractTest {
@@ -196,6 +201,81 @@ class TimecodeContractTest {
         val slow = path("mov")
         MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=10:d=1", "-c:v", "mpeg4", "-timecode", "10:00:00:05"), slow)
         assertEquals(Timecode.of(10, 0, 0, 5, Rational(10, 1)), startOf(slow))
+    }
+
+    /** A second of pictures, and another one after each 10 hours. Matroska states their rate, whatever lies between them. */
+    private fun longFilm(hours: Int, vararg options: String): String = path("mkv").also {
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=64x64:r=30000/1001:d=${1 + hours / 10},setpts=PTS+floor(N/30)*36000/TB",
+                "-fps_mode", "passthrough", "-c:v", "mpeg4", "-g", "15", "-timecode", "01:00:00;00", *options,
+            ),
+            it,
+        )
+    }
+
+    /** What [file] states as its timecode. The rate of so few pictures in so many hours is too low to read it at. */
+    private fun textIn(file: String): String? = MediaSource.open(file).use { checkNotNull(it.primaryVideo).metadata["timecode"] }
+
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun countPictures(file: String): Int = MediaSource.open(file).use { source ->
+        source.openPacketReader(listOf(checkNotNull(source.primaryVideo))).use { reader -> generateSequence { reader.read() }.onEach { it.close() }.count() }
+    }
+
+    /** FFmpeg counts the length of that track in 31 bits, which are 19.9 hours at this rate, and ends the process on more. */
+    @Test
+    fun aFilmThatItsTimecodeTrackCannotCountGoesWithoutOne() {
+        val film = longFilm(hours = 20)
+        for (extension in listOf("mov", "mp4")) {
+            val left = ArrayList<LeftOutStream>()
+            val copy = path(extension).also { runBlocking { Remuxer.remux(film, it, onStreamLeftOut = left::add) } }
+            assertNull(textIn(copy), extension)
+            assertEquals(90, countPictures(copy), extension)
+            assertEquals(listOf(MediaType.Data to "01:00:00;00"), left.map { it.stream.type to it.stream.metadata["timecode"] }, extension)
+            assertTrue("timecode" in left.single().reason, left.single().reason)
+            val merged = path(extension).also { runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(film))), MediaOutput.path(it), onStreamLeftOut = left::add) } }
+            assertNull(textIn(merged), extension)
+            assertEquals(left[0], left[1], extension)
+            val transcoded = path(extension).also { runBlocking { Transcoder.transcode(MediaInput.path(film), MediaOutput.path(it), TranscodeOptions(videoCopy = true)) } }
+            assertNull(textIn(transcoded), extension)
+            assertNull(textIn(remux(film, extension, 0L, metadata = mapOf("timecode" to "05:00:00;00"))), extension)
+            // The index of fragments goes out before their pictures, so nothing there says how long the film is.
+            val split = path(extension).also { runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.path(it, MuxOptions(Mp4Layout.Fragmented)), onStreamLeftOut = left::add) } }
+            assertEquals("01:00:00;00", textIn(split), extension)
+            assertEquals(2, left.size, extension)
+        }
+    }
+
+    /** Each film is short enough for the track, and both together are not. */
+    @Test
+    fun aJoinThatItsTimecodeTrackCannotCountGoesWithoutOne() {
+        val film = longFilm(hours = 10)
+        val left = ArrayList<LeftOutStream>()
+        val joined = path("mov").also { runBlocking { Remuxer.join(listOf(film, film).map { film -> RemuxInput(MediaInput.path(film)) }, MediaOutput.path(it), onStreamLeftOut = left::add) } }
+        assertNull(textIn(joined))
+        assertEquals(120, countPictures(joined))
+        assertEquals(listOf(0 to "01:00:00;00"), left.map { it.input to it.stream.metadata["timecode"] })
+        assertEquals("01:00:00;00", textIn(remux(film, "mov", 0L)))
+    }
+
+    /** Nothing says how long a recording is that still runs, so the copy stops where the track is full. */
+    @Test
+    fun aFilmOfUnknownLengthStopsWhereItsTimecodeTrackIsFull() {
+        val film = longFilm(hours = 20, "-live", "1")
+        for (extension in listOf("mov", "mp4")) {
+            for (layout in listOf(null, Mp4Layout.CrashSafe)) {
+                val copy = path(extension)
+                val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.path(copy, MuxOptions(layout))) } }
+                assertIs<FFmpegError.Unsupported>(failure.error)
+                assertTrue("write_tmcd=0" in failure.error.message, failure.error.message)
+                assertEquals("01:00:00;00", textIn(copy), "$extension $layout")
+                assertEquals(60, countPictures(copy), "$extension $layout")
+                val without = path(extension)
+                runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.path(without, MuxOptions(layout, options = mapOf("write_tmcd" to "0")))) }
+                assertNull(textIn(without), "$extension $layout")
+                assertEquals(90, countPictures(without), "$extension $layout")
+            }
+        }
     }
 
     @Test

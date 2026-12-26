@@ -152,6 +152,7 @@ These streams stay behind most often:
 | The time code track of a camera's MOV | MP4, Matroska |
 | Anything but one sound and its cover picture | MP3, FLAC |
 | A track that the file has no name for, such as FLAC, VP9 or PCM | MPEG-TS |
+| The timecode of a film of more than 19 hours at 29.97 pictures a second, 24 at 23.976 or 9 at 59.94 | MP4, MOV |
 
 The calls come after the copy, before `remux` returns. To know before the copy, ask `FFmpeg.canStore(codec, format)`, for example `FFmpeg.canStore(CodecId("subrip"), "mp4")`. It answers `null` for a container about which FFmpeg does not say, such as Ogg and FLAC. To keep text subtitles in an MP4, convert them with the `subtitleCodec` of [`Transcoder.transcode`](transcoding.md), which can copy the video and the audio beside them.
 
@@ -160,6 +161,8 @@ MPEG-4 Part 2 video from an MPEG-TS file goes into Matroska and MP4 too: its hea
 The codec headers of an MP4 or MOV track can change inside, as in the export of an edited film. A copy keeps that. MP4 and MOV hold each set of headers. Matroska, FLV and a fragmented MP4 have one place for them at the start, so H.264 and HEVC get the new ones in the pictures too. A copy that starts behind the change describes its first picture and sound, not those of the start of the source.
 
 AAC sound can change that way as well, for example from two channels to one. MP4, MOV and FLV keep the new headers beside the packets, and MPEG-TS and `.aac` get them in each packet. Matroska, WebM and a fragmented MP4 have no place for them. A copy that meets such a change fails there with `FFmpegError.Unsupported`. Copy it into a plain MP4, encode the sound, or copy the parts into files of their own. A join follows the same rule.
+
+MP4 and MOV count the time from one packet of a stream to the next in 31 bits. A copy that meets a longer gap, such as 13 hours without a packet in sound at 48 kHz, fails with `FFmpegError.Unsupported`, and the file holds everything up to the gap. Copy it into Matroska, or cut it in two. The track of a timecode has the same limit for the whole film. When nothing says how long the input is, as for a recording that still runs, the copy stops where that track is full. The muxer option `write_tmcd=0` leaves the timecode out and copies on.
 
 An MP4 or a MOV file stores its chapters a second time as a text track, which FFmpeg lists as a data stream. That track is not copied and not reported, because the output gets the chapters themselves.
 

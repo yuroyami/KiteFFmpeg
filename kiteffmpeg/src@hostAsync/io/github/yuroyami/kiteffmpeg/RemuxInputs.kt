@@ -59,10 +59,10 @@ internal suspend fun remuxInputs(
     val chaptered = merged.firstOrNull { it.source.chapters.isNotEmpty() } ?: merged.first()
     val chapterClock = chaptered.source.startTimeMicros - reading.first().source.startTimeMicros - chaptered.aheadMicros
 
-    output.open(interrupt).useForRun { sink ->
+    return output.open(interrupt).useForRun { sink ->
         sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = inputs[0].endMicros != Long.MAX_VALUE))
         sink.setSourceChapters(SourceChapters.of(chaptered.source, chaptered.startMicros, chaptered.endMicros))
-        reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata) }
+        reading.forEach { sink.carryTimecode(it.source, startsInside = it.startMicros > 0, metadata, it.source.cutLengthMicros(it.startMicros, it.endMicros), merged.indexOf(it)) }
         val report = RemuxReport(sources)
         val conversions = ArrayList<Pair<MergedInput, SubtitleConversion>>()
         val copies = ArrayList<InputCopy>()
@@ -106,8 +106,8 @@ internal suspend fun remuxInputs(
         // The packets a short source still holds go out here.
         sink.finishCopies()
         publish?.invoke(report.at(1.0))
+        streams.leftOut.withTimecodes(sink.leftOutTimecodes)
     }
-    return streams.leftOut
 }
 
 /** One input in the merge: its next packet, and when that decodes on the clock that the inputs share. */

@@ -27,7 +27,7 @@ internal class RemuxChoice(
             replacesTimecode: Boolean = false,
             filters: Map<Int, List<BitstreamFilter>> = emptyMap(),
         ): RemuxChoice {
-            val wanted = if (indices == null) everyStream(source).filterNot { replacesTimecode && source.repeatsTimecode(it) } else namedStreams(source, indices, name)
+            val wanted = if (indices == null) everyStream(source).filterNot { source.repeatsTimecode(it) && (replacesTimecode || it.outgrowsMov) } else namedStreams(source, indices, name)
             if (wanted.isEmpty()) throw FFmpegException(FFmpegError.StreamNotFound(0, "Nothing to remux from $name"))
             for ((index, asked) in filters) {
                 val stream = wanted.firstOrNull { it.index == index }
@@ -53,9 +53,18 @@ internal fun MediaSource.repeatsChapters(stream: StreamInfo): Boolean =
 internal fun MediaSource.repeatsTimecode(stream: StreamInfo): Boolean =
     stream.type == MediaType.Data && stream.metadata.timecodeText != null && startTimecode != null
 
+/** Whether a track of one packet, as one of timecodes is, lasts longer than FFmpeg can write into a MOV. */
+private val StreamInfo.outgrowsMov: Boolean
+    get() = durationMicros != null && durationMicros / 1_000_000 * timeBase.den / timeBase.num > LONGEST_MOV_SAMPLE
+
 /** How many streams of pictures that move [indices] choose, or all that there are when it is null. */
 internal fun MediaSource.countMovingPictures(indices: List<Int>?): Int =
     streams.count { it.type == MediaType.Video && !it.disposition.attachedPicture && (indices == null || it.index in indices) }
+
+/** These and the [timecodes] that a sink left out after the choice of the streams, each stream once and in the order of the inputs. */
+internal fun List<LeftOutStream>.withTimecodes(timecodes: Set<LeftOutStream>): List<LeftOutStream> =
+    if (timecodes.isEmpty()) this
+    else (filterNot { one -> timecodes.any { it.stream == one.stream && it.input == one.input } } + timecodes).sortedWith(compareBy({ it.input }, { it.stream.index }))
 
 /** One stream of the output: [stream] of input number [input], which is [source]. */
 internal class RemuxTrack(

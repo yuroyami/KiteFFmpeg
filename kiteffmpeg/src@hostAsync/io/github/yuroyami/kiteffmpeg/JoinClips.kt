@@ -10,7 +10,7 @@ import kotlinx.coroutines.ensureActive
  * otherwise: an encoder's priming lies before the start of a clip, and its last packet reaches past the picture.
  */
 
-/** Copies the streams [joined] of [sources] into [output], one source behind the other. */
+/** Copies the streams [joined] of [sources] into [output], one source behind the other. Answers the streams that stay behind. */
 internal suspend fun joinClips(
     inputs: List<RemuxInput>,
     sources: List<MediaSource>,
@@ -19,11 +19,11 @@ internal suspend fun joinClips(
     interrupt: OpenInterrupt,
     metadata: Map<String, String>,
     publish: ((RemuxProgress) -> Unit)?,
-): Unit = output.open(interrupt).useForRun { sink ->
+): List<LeftOutStream> = output.open(interrupt).useForRun { sink ->
     val clips = joined.clips
-    sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
-    sink.carryTimecode(sources[0], startsInside = inputs[0].startMicros > 0, metadata)
     val lengths = sources.indices.map { sources[it].cutLengthMicros(inputs[it]) }
+    sink.setMetadata(carriedFileTags(sources[0].metadata, metadata, encoded = emptySet(), isCut = true))
+    sink.carryTimecode(sources[0], startsInside = inputs[0].startMicros > 0, metadata, lengthMicros = lengths.filterNotNull().sum())
     val report = RemuxReport(sources)
     var copies = clips[0].mapIndexed { at, stream -> sink.addJoinedStream(sources[0], stream, joined.mixed[at]) }
     for ((number, source) in sources.withIndex()) {
@@ -57,6 +57,7 @@ internal suspend fun joinClips(
     }
     sink.finishCopies()
     publish?.invoke(report.at(1.0))
+    joined.leftOut.withTimecodes(sink.leftOutTimecodes)
 }
 
 /**
@@ -79,9 +80,11 @@ internal fun joinedFraction(lengths: List<Long?>, number: Int, fraction: Double?
 }
 
 /** How long the cut of this source is, or null when nothing says it. */
-internal fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? {
-    val end = minOf(cut.endMicros, durationMicros ?: Long.MAX_VALUE)
-    return if (end == Long.MAX_VALUE) null else (end - cut.startMicros).coerceAtLeast(0L)
+internal fun MediaSource.cutLengthMicros(cut: RemuxInput): Long? = cutLengthMicros(cut.startMicros, cut.endMicros)
+
+internal fun MediaSource.cutLengthMicros(startMicros: Long, endMicros: Long): Long? {
+    val end = minOf(endMicros, durationMicros ?: Long.MAX_VALUE)
+    return if (end == Long.MAX_VALUE) null else (end - startMicros).coerceAtLeast(0L)
 }
 
 /**

@@ -189,7 +189,6 @@ public actual object Remuxer {
         val streams = JoinedStreams.of(sources, ends.map { it.name }, inputs, end)
         for (number in 1 until sources.size) sources[number].requireContentAt(inputs[number].startMicros, "input $number", streams.clips[number])
         joinClips(inputs, sources, streams, end, interrupt, options.metadata, publish)
-        streams.leftOut
     }
 
     /** One run of [copy] over all [inputs], which are open at the same time. [copy] answers the streams it left out. */
@@ -295,9 +294,9 @@ public actual object Remuxer {
             val streams = RemuxStreams.of(listOf(choice), output)
             val selected = streams.copied.map { it.stream }
 
-            output.open(input.interrupt).useForRun { sink ->
+            return output.open(input.interrupt).useForRun { sink ->
                 sink.setMetadata(carriedFileTags(source.metadata, metadata, encoded = emptySet(), isCut = endMicros != Long.MAX_VALUE))
-                sink.carryTimecode(source, startsInside = startMicros > 0, metadata)
+                sink.carryTimecode(source, startsInside = startMicros > 0, metadata, source.cutLengthMicros(startMicros, endMicros))
                 // Placed when the header is written, against the origin the copied media takes.
                 sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
                 val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
@@ -330,8 +329,8 @@ public actual object Remuxer {
                 // The packets a short source still holds go out here.
                 sink.finishCopies()
                 publish?.invoke(report.at(1.0))
+                streams.leftOut.withTimecodes(sink.leftOutTimecodes)
             }
-            return streams.leftOut
         }
     }
 }

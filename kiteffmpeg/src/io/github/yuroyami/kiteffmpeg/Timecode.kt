@@ -196,6 +196,23 @@ internal fun Timecode.at(rate: Rational): Timecode {
     return Timecode.of(hours, minutes, seconds, frames * numbers / own, rate, isDropFrame)
 }
 
+/**
+ * How long a film can be whose MP4 or MOV has a track for the timecode [text] at [rate]. FFmpeg makes that track of one sample
+ * as long as the film, and ends the process when its units do not fit 31 bits. The limit here is a little lower, because the
+ * length that a file states is not exact.
+ */
+internal fun longestTimecodeMicros(text: String, rate: Rational): Long {
+    val unitsASecond = when {
+        ';' in text || '.' in text -> Timecode.numbersIn(rate) * 1_000L
+        rate.den == 1001 -> rate.num.toLong()
+        else -> Timecode.numbersIn(rate).toLong()
+    }
+    return LONGEST_MOV_SAMPLE * 1_000_000 / unitsASecond
+}
+
+/** How many units a sample of a MOV can last. */
+internal const val LONGEST_MOV_SAMPLE: Long = 2_100_000_000L
+
 /** FFmpeg compares the names of tags without regard to case, and Matroska gives them in capitals. */
 internal val Map<String, String>.timecodeText: String?
     get() = entries.firstOrNull { it.key.equals("timecode", ignoreCase = true) }?.value

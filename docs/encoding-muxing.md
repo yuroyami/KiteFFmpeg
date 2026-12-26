@@ -684,6 +684,10 @@ sink.setStartTimecode(Timecode.of(10, 0, 0, 0, Rational.Fps25))
 `Timecode.parse` reads one from text. A copy with `Remuxer` keeps the timecode of its input, and a cut
 states the one of its own first picture.
 
+The track of the timecode is full after 19 hours at 29.97 pictures a second, 24 at 23.976 and 9 at 59.94. The next
+picture is refused with `FFmpegError.Unsupported`, and `close()` still makes a whole file of what came before it. For a
+longer recording leave the timecode out, or write fragments with `Mp4Layout.Fragmented`.
+
 ## Closing is not optional
 
 `close()` of the sink does three things: it finishes every encoder that is not finished yet (draining the packets still buffered inside the codec), it writes the container trailer (the index that makes the file seekable), and it frees the native handles. A file that is never closed is truncated and usually unplayable.

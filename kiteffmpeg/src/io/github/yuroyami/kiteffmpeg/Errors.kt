@@ -337,6 +337,9 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         /** `KC_CHARSET_UNKNOWN` and `KC_CHARSET_NO_ICONV`: a character set that nothing here converts (#485). */
         internal val KC_CHARSET_UNKNOWN         = tag('K', 'C', 'S', 'U')
         internal val KC_CHARSET_NO_ICONV        = tag('K', 'C', 'S', 'N')
+        /** `KC_GAP_TOO_LONG` and `KC_TIMECODE_FULL`: a time that MP4 and MOV have no room for. */
+        internal val KC_GAP_TOO_LONG            = tag('K', 'G', 'A', 'P')
+        internal val KC_TIMECODE_FULL           = tag('K', 'T', 'M', 'C')
         internal val AVERROR_INVALIDDATA        = tag('I', 'N', 'D', 'A')
         internal val AVERROR_PATCHWELCOME       = tag('P', 'A', 'W', 'E')
         internal val AVERROR_DECODER_NOT_FOUND  = tag(0xF8, 'D', 'E', 'C')
@@ -377,6 +380,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             KC_SEEK_REFUSED             -> SeekRefused(code, message)
             KC_CHARSET_UNKNOWN          -> InvalidArgument(code, message)
             KC_CHARSET_NO_ICONV         -> Unsupported(code, message)
+            KC_GAP_TOO_LONG             -> Unsupported(code, message)
+            KC_TIMECODE_FULL            -> Unsupported(code, message)
             AVERROR_INVALIDDATA         -> InvalidData(code, message)
             AVERROR_PATCHWELCOME        -> Unsupported(code, message)
             AVERROR_DECODER_NOT_FOUND   -> DecoderNotFound(code, message)

@@ -2,7 +2,10 @@ package io.github.yuroyami.kiteffmpeg
 
 /** A stream of the input that a [Remuxer.remux] did not copy, because the output cannot hold it. */
 public class LeftOutStream(
-    /** The stream as the input describes it. */
+    /**
+     * The stream as the input describes it. A timecode that the input states as a tag is a data stream here, with the
+     * index of its pictures and the text in [StreamInfo.metadata].
+     */
     public val stream: StreamInfo,
     /** Why the output cannot hold it, in the words of the refusal. */
     public val reason: String,

@@ -421,6 +421,7 @@ public actual class MediaSink internal constructor(
                     if (takesAdtsOff) AdtsFrame.configOf(stream)?.let { check0(output.setCodecHeaders(it), "the configuration of AAC") }
                     val placed = placedMicros(source) + atMicros
                     noteTimecode(output, lane, source, stream, placed, rate = null)
+                    if (source.repeatsTimecode(stream)) copiesTimecodes = true
                     copyOf(source, stream, from, output, lane, placed, joined, before = null, filters, takesAdtsOff).also { isTaken = true }
                 }
             } finally {
@@ -781,19 +782,42 @@ public actual class MediaSink internal constructor(
         }
     }
 
+    /** A source whose timecodes travel, and what the output has of it. */
+    private class TimecodeSource(val source: MediaSource, val startsInside: Boolean, val lengthMicros: Long?, val number: Int)
+
     /**
      * What a stream of moving pictures says of its timecode: [start] is the one of its source's first picture, which has
-     * the time [startMicros] on the sink's clock, or null when the output has all of the source.
+     * the time [startMicros] on the sink's clock, or null when the output has all of the source. [stream] shows [picture]
+     * of [from].
      */
-    private class PictureTimecode(val stream: MuxerStream, val lane: Int, val start: Timecode?, val startMicros: Long?, val rate: Rational?) {
+    private class PictureTimecode(
+        val stream: MuxerStream,
+        val lane: Int,
+        val from: TimecodeSource,
+        val picture: StreamInfo,
+        val startMicros: Long?,
+        val rate: Rational?,
+    ) {
+        val start: Timecode? = from.source.timecodeOf(picture)
+
         /** False for a copy of the whole stream, which has its tags already. */
         val isChanged: Boolean get() = startMicros != null || rate != null
+
+        /** Whether these pictures last longer than a track of the timecode [text] can count. */
+        fun outgrow(text: String): Boolean {
+            val counted = (rate ?: start?.rate ?: picture.video?.frameRate)?.takeIf { it.num > 0 && it.den > 0 } ?: return false
+            return from.lengthMicros != null && from.lengthMicros > longestTimecodeMicros(text, counted)
+        }
     }
 
     private val timecodes = ArrayList<PictureTimecode>()
+    private val timecodeSources = LinkedHashMap<MediaSource, TimecodeSource>()
 
-    /** The sources whose timecodes travel, and whether the output starts inside each. */
-    private val timecodeSources = LinkedHashMap<MediaSource, Boolean>()
+    /** Whether the output has a track of timecodes that is copied, which FFmpeg takes in place of the tags. */
+    private var copiesTimecodes = false
+
+    /** The timecodes that stay behind, because the output is longer than its track of them can count. */
+    internal val leftOutTimecodes = LinkedHashSet<LeftOutStream>()
     private var namedTimecode: String? = null
 
     /** Whether the tags of the file itself state a timecode. A MOV then gives it to all of its pictures. */
@@ -802,36 +826,57 @@ public actual class MediaSink internal constructor(
     /**
      * Has the pictures of [source] state the timecode of the first one that the output shows (#567). It is another one
      * than in the source when the output [startsInside] it. One that the caller [added] wins, and an empty one removes it.
+     * [lengthMicros] is how long the pictures of the output are, or null when nothing says it. [number] is the one of the input.
      * Call it before the streams are added.
      */
-    internal fun carryTimecode(source: MediaSource, startsInside: Boolean, added: Map<String, String>): Unit = synchronized(muxLock) {
+    internal fun carryTimecode(source: MediaSource, startsInside: Boolean, added: Map<String, String>, lengthMicros: Long?, number: Int = 0): Unit = synchronized(muxLock) {
         namedTimecode = added.timecodeText
-        timecodeSources[source] = startsInside
+        timecodeSources[source] = TimecodeSource(source, startsInside, lengthMicros, number)
     }
 
     /** Whether the timecode of [stream] waits for the time of its first picture. */
     private fun movesTimecode(source: MediaSource?, stream: StreamInfo?): Boolean =
-        source != null && stream?.isMoving == true && namedTimecode == null && timecodeSources[source] == true && source.timecodeOf(stream) != null
+        source != null && stream?.isMoving == true && namedTimecode == null && timecodeSources[source]?.startsInside == true && source.timecodeOf(stream) != null
 
     /** Notes [output] of [stream], whose times [source] counts [placedMicros] behind the sink. [rate] is the one that it is encoded at. */
     private fun noteTimecode(output: MuxerStream, lane: Int, source: MediaSource?, stream: StreamInfo?, placedMicros: Long, rate: Rational?) {
         if (source == null || stream?.isMoving != true) return
-        val startsInside = timecodeSources[source] ?: return
-        timecodes += PictureTimecode(output, lane, source.timecodeOf(stream), if (startsInside) stream.startTimeMicros + placedMicros else null, rate)
+        val from = timecodeSources[source] ?: return
+        timecodes += PictureTimecode(output, lane, from, stream, if (from.startsInside) stream.startTimeMicros + placedMicros else null, rate)
     }
 
     private val StreamInfo.isMoving: Boolean get() = type == MediaType.Video && !disposition.attachedPicture
 
     private fun writeTimecodes() {
-        namedTimecode?.let { named -> return timecodes.forEach { check0(it.stream.setTag("timecode", named), "the timecode") } }
-        val stated = timecodes.filter { it.start != null }
-        val texts = stated.map(::textOf)
+        val named = namedTimecode
+        if (named != null) timecodes.forEach { check0(it.stream.setTag("timecode", named), "the timecode") }
+        val stated = timecodes.filter { named != null || it.start != null }
+        val texts = stated.map { picture ->
+            val text = named ?: textOf(picture)
+            if (text.isEmpty() || !endsWithTimecodes || !picture.outgrow(text)) text else "".also { leaveOut(picture, text) }
+        }
+        if (named != null && leftOutTimecodes.isEmpty()) return
         // The one of the file wins over those of the streams in a MOV, so it goes when two cameras differ or one has none.
         val ofFile = texts.distinct().singleOrNull()?.takeIf { stated.size == timecodes.size }.orEmpty()
         stated.forEachIndexed { at, picture ->
             if (picture.isChanged || ofFile.isEmpty()) check0(picture.stream.setTag("timecode", texts[at]), "the timecode")
         }
         if (fileStatesTimecode && stated.isNotEmpty()) check0(muxer.setMetadata("timecode", ofFile.ifEmpty { null }), "the timecode")
+    }
+
+    /** Whether FFmpeg makes a track of the timecodes and writes it at the end, when it has to say how long all of the pictures last. */
+    private val endsWithTimecodes: Boolean
+        get() = muxer.name in MOV_FAMILY && !copiesTimecodes && (!isFragmented || "hybrid_fragmented" in movflags(options)) &&
+            (options["write_tmcd"]?.let { it.lowercase() !in FFMPEG_FALSE } ?: (muxer.name == "mov" || muxer.name == "mp4"))
+
+    /** Notes that [text], the timecode of [picture], stays behind: the track of it, or what such a track would be where the source has a tag alone. */
+    private fun leaveOut(picture: PictureTimecode, text: String) {
+        val source = picture.from.source
+        val own = picture.picture
+        val tracks = source.streams.filter(source::repeatsTimecode).ifEmpty {
+            listOf(StreamInfo(own.index, MediaType.Data, CodecId("none"), own.timeBase, durationMicros = null, bitrateBps = null, metadata = mapOf("timecode" to (picture.start?.toString() ?: text))))
+        }
+        tracks.mapTo(leftOutTimecodes) { LeftOutStream(it, "The timecode track of '${muxer.name}' cannot count an output this long", picture.from.number) }
     }
 
     /** What [picture] states in this output: nothing when its first picture is too far away to be waited for. */

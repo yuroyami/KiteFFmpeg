@@ -24,6 +24,7 @@
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/timecode.h>
 
 /* ════════════ AVFormatContext (input + output) ════════════ */
 
@@ -1696,11 +1697,66 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
     return rc > 0;
 }
 
+/* What movenc.c can count in 31 bits. A little is left for the packets that do not say how long they last. */
+#define KC_MOV_TICKS (INT_MAX / 64 * 63)
+
+/* Whether a MOV has an index at its end, which lists all of its samples. */
+static int kc_mov_ends_with_index(const AVFormatContext *ctx) {
+    /* frag_custom alone splits only when it is asked to, which nothing here does. */
+    static const char *const SPLITS[] = { "empty_moov", "frag_keyframe", "frag_every_frame" };
+    int64_t longest = 0, largest = 0;
+    int is_split = 0;
+    if (av_opt_flag_is_set(ctx->priv_data, "movflags", "hybrid_fragmented")) return 1;
+    for (size_t i = 0; i < FF_ARRAY_ELEMS(SPLITS); i++) is_split |= av_opt_flag_is_set(ctx->priv_data, "movflags", SPLITS[i]);
+    av_opt_get_int(ctx->priv_data, "frag_duration", 0, &longest);
+    av_opt_get_int(ctx->priv_data, "frag_size", 0, &largest);
+    return !is_split && longest <= 0 && largest <= 0;
+}
+
+/* How long the pictures of st may last before the timecode track that movenc.c makes for them is full, in the units of st. That
+   track has one sample, which lasts as long as they do. INT64_MAX when there is none, or when the index goes out before the end. */
+static int64_t kc_mov_timecode_room(const AVFormatContext *ctx, const AVStream *st) {
+    const AVDictionaryEntry *text = av_dict_get(ctx->metadata, "timecode", NULL, 0);
+    int64_t asked = 0;
+    AVTimecode tc;
+    if (!text) text = av_dict_get(st->metadata, "timecode", NULL, 0);
+    if (!text || st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || av_opt_get_int(ctx->priv_data, "write_tmcd", 0, &asked) < 0) return INT64_MAX;
+    if (asked < 0) asked = !strcmp(ctx->oformat->name, "mov") || !strcmp(ctx->oformat->name, "mp4");
+    /* A copied timecode track stands in for the tags. */
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) if (ctx->streams[i]->codecpar->codec_tag == MKTAG('t', 'm', 'c', 'd')) asked = 0;
+    if (!asked || !kc_mov_ends_with_index(ctx) || av_timecode_init_from_string(&tc, st->avg_frame_rate, text->value, NULL) < 0) return INT64_MAX;
+    const int64_t a_second = tc.flags & AV_TIMECODE_FLAG_DROPFRAME ? tc.fps * 1000LL : tc.rate.den == 1001 ? tc.rate.num : (int64_t) tc.fps;
+    return av_rescale(KC_MOV_TICKS, st->time_base.den, a_second * st->time_base.num);
+}
+
+/* Refuses a packet that MP4 and MOV cannot hold. movenc.c counts the time from one packet of a track to the next in 31 bits. It
+   ends the process on a longer one in a file of fragments, and in another file it gives every packet behind it the time of the
+   one before. A full timecode track ends the process too, when the index is written. FFmpeg does not use the duration and the
+   start_time of an output stream: here they hold the time of the last packet, and the time at which the timecode track is full. */
+static int kc_mov_check_time(const AVFormatContext *ctx, const AVPacket *p) {
+    if (!ctx->oformat || !av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v")) return 0;
+    if (p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts;
+    /* A cover has no place in time, and a film is no worse for a long pause between two of its subtitles. */
+    if (at == AV_NOPTS_VALUE || st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
+    const int64_t end = av_sat_add64(at, FFMAX(p->duration, 0));
+    if (st->duration == AV_NOPTS_VALUE) st->start_time = av_sat_add64(at, kc_mov_timecode_room(ctx, st));
+    if (av_sat_sub64(end, st->duration == AV_NOPTS_VALUE ? at : st->duration) > KC_MOV_TICKS) return KC_GAP_TOO_LONG;
+    if (end > st->start_time) return KC_TIMECODE_FULL;
+    st->duration = at;
+    return 0;
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
     if (kc_tiles_is_part(p)) return AVERROR_PATCHWELCOME;
-    return ctx ? av_interleaved_write_frame(ctx, p) : AVERROR(EINVAL);
+    if (!ctx) return AVERROR(EINVAL);
+    const int rc = p ? kc_mov_check_time(ctx, p) : 0;
+    if (rc >= 0) return av_interleaved_write_frame(ctx, p);
+    av_packet_unref(p);
+    return rc;
 }
 KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx)         { KC_C_LOCALE; return ctx ? av_write_trailer(ctx) : AVERROR(EINVAL); }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {

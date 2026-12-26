@@ -6,6 +6,8 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** What [Mp4Layout.CrashSafe] and [Mp4Layout.Fragmented] make of the media of other containers (#570). */
@@ -69,6 +71,34 @@ class Mp4LayoutContractTest {
             val pieces = path(extension).also { try { remux(input, it, Mp4Layout.Fragmented) } catch (e: FFmpegException) { throw AssertionError(name + e.logged, e) } }
             assertEquals(packets(ordinary).mapValues { (_, all) -> all.map { it.bytes } }, packets(pieces).mapValues { (_, all) -> all.map { it.bytes } }, name)
         }
+    }
+
+    /**
+     * FFmpeg counts the time from one packet to the next in 31 bits, which are 12.4 hours of this sound. It ends the process
+     * on more in a file of fragments, and gives the packets behind it wrong times in an ordinary file.
+     */
+    @Test
+    fun aGapThatMp4CannotCountIsRefused() {
+        val input = generated(
+            "mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-f", "lavfi", "-i", "sine=r=48000:d=2:samples_per_frame=1024,asetpts=PTS+gte(N\\,48000)*46800/TB",
+            "-c:v", "mpeg4", "-c:a", "aac",
+        )
+        val whole = packets(input)
+        val before = whole.getValue(MediaType.Audio).count { it.micros < 2_000_000L }
+        assertTrue(before in 40 until whole.getValue(MediaType.Audio).size, "$before packets before the gap")
+        for (extension in listOf("mp4", "mov")) {
+            for (layout in listOf(null, Mp4Layout.CrashSafe, Mp4Layout.Fragmented)) {
+                val copy = path(extension)
+                val refusal = assertFailsWith<FFmpegException>("$extension $layout") { remux(input, copy, layout) }
+                assertIs<FFmpegError.Unsupported>(refusal.error)
+                assertTrue("gap" in refusal.error.message, refusal.error.message)
+                val kept = packets(copy)
+                assertEquals(whole.getValue(MediaType.Video).map { it.bytes }, kept.getValue(MediaType.Video).map { it.bytes }, "$extension $layout")
+                assertEquals(whole.getValue(MediaType.Audio).take(before).map { it.bytes }, kept.getValue(MediaType.Audio).map { it.bytes }, "$extension $layout")
+            }
+        }
+        val matroska = path("mkv").also { remux(input, it, null) }
+        assertEquals(whole.mapValues { "${it.value}" }, packets(matroska).mapValues { "${it.value}" })
     }
 
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */

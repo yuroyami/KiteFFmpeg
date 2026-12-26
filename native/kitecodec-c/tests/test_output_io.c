@@ -1,6 +1,6 @@
 /* The custom output bridge behind ffkmp_fmt_alloc_output_io: a muxer writes a whole Matroska file
  * into caller memory, a muxer that has to seek refuses an unseekable sink, and a sink that refuses
- * a write fails the operation that wrote. */
+ * a write fails the operation that wrote. Beside it, the times that MP4 and MOV have no room for. */
 
 #include "harness.h"
 
@@ -301,6 +301,143 @@ static void case_a_chapter_track_is_told_from_telemetry(void)
     ffkmp_fmt_free_output(&ctx);
 }
 
+/* A film of made-up packets: MJPEG at 59.94 pictures a second in stream 0 and AAC in stream 1. */
+static kc_fmt_ctx *open_film(const char *format, const char *option, const char *value, const char *timecode)
+{
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *video, *sound;
+    static const uint8_t headers[2] = { 0x11, 0x88 };
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, format), 0);
+    if (option) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, option, value), 0);
+    video = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(video);
+    video->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+    video->codecpar->codec_id = AV_CODEC_ID_MJPEG;
+    video->codecpar->width = 16;
+    video->codecpar->height = 16;
+    video->codecpar->format = AV_PIX_FMT_YUVJ420P;
+    video->time_base = (AVRational){ 1, 60000 };
+    video->avg_frame_rate = (AVRational){ 60000, 1001 };
+    if (timecode) av_dict_set(&video->metadata, "timecode", timecode, 0);
+    sound = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(sound);
+    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    sound->codecpar->codec_id = AV_CODEC_ID_AAC;
+    sound->codecpar->sample_rate = 48000;
+    sound->codecpar->frame_size = 1024;
+    av_channel_layout_default(&sound->codecpar->ch_layout, 1);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)sound->codecpar, headers, sizeof(headers)), 0);
+    sound->time_base = (AVRational){ 1, 48000 };
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    return ctx;
+}
+
+/* Writes one packet of stream index, at second and as long as length seconds. */
+static int write_second(kc_fmt_ctx *ctx, int index, int second, int length)
+{
+    const AVRational time_base = ((AVFormatContext *)ctx)->streams[index]->time_base;
+    AVPacket *p = av_packet_alloc();
+    int rc;
+    KC_NOT_NULL(p);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    memset(p->data, second, 40);
+    p->pts = p->dts = av_rescale_q(second, (AVRational){ 1, 1 }, time_base);
+    p->duration = av_rescale_q(length, (AVRational){ 1, 1 }, time_base);
+    p->stream_index = index;
+    p->flags |= AV_PKT_FLAG_KEY;
+    rc = ffkmp_fmt_write_frame(ctx, p);
+    KC_EQ_INT(p->size, 0);
+    av_packet_free(&p);
+    return rc;
+}
+
+/* Reads the film back. Counts the packets of its two streams, and says in seconds when each starts its last one. */
+static void read_film(int counts[2], int lasts[2], char *timecode, size_t size)
+{
+    AVFormatContext *in = NULL;
+    AVPacket *p = av_packet_alloc();
+    unsigned int i;
+    KC_NOT_NULL(p);
+    KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+    counts[0] = counts[1] = lasts[0] = lasts[1] = 0;
+    timecode[0] = 0;
+    for (i = 0; i < in->nb_streams; i++) {
+        const AVDictionaryEntry *tag = av_dict_get(in->streams[i]->metadata, "timecode", NULL, 0);
+        if (tag) snprintf(timecode, size, "%s", tag->value);
+    }
+    while (av_read_frame(in, p) >= 0) {
+        if (p->stream_index < 2) {
+            counts[p->stream_index]++;
+            lasts[p->stream_index] = (int)av_rescale_q(p->pts, in->streams[p->stream_index]->time_base, (AVRational){ 1, 1 });
+        }
+        av_packet_unref(p);
+    }
+    av_packet_free(&p);
+    avformat_close_input(&in);
+    remove(OUTPUT_PATH);
+}
+
+/* FFmpeg ended the process on such a gap in a file of fragments, and lost the times behind it in an ordinary one. */
+static void case_a_gap_that_mov_cannot_hold_is_refused(void)
+{
+    static const struct { const char *format, *movflags; } ways[] = {
+        { "mp4", NULL }, { "mov", NULL }, { "mp4", "+frag_keyframe+empty_moov" }, { "mp4", "+hybrid_fragmented+frag_keyframe+delay_moov" },
+        { "matroska", NULL },
+    };
+    const int behind = 13 * 3600;
+    size_t way;
+
+    kc_case("a gap that MP4 and MOV cannot hold is refused, and the file before it is whole");
+    for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        const int holds = !strcmp(ways[way].format, "matroska");
+        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].movflags ? "movflags" : NULL, ways[way].movflags, NULL);
+        int counts[2], lasts[2], second;
+        char timecode[32];
+        kc_detail("%s %s", ways[way].format, ways[way].movflags ? ways[way].movflags : "");
+        for (second = 0; second < 3; second++) {
+            KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+            KC_EQ_INT(write_second(ctx, 1, second, 1), 0);
+        }
+        /* 13 hours are 2,246 million units of the sound. */
+        KC_EQ_INT(write_second(ctx, 1, behind, 1), holds ? 0 : KC_GAP_TOO_LONG);
+        KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+        KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+        read_film(counts, lasts, timecode, sizeof(timecode));
+        KC_EQ_INT(counts[0], 3);
+        KC_EQ_INT(counts[1], holds ? 4 : 3);
+        KC_EQ_INT(lasts[1], holds ? behind : 2);
+    }
+}
+
+/* FFmpeg ended the process at the trailer, and the file had no index then. */
+static void case_a_full_timecode_track_refuses_the_picture(void)
+{
+    static const struct { const char *format, *option, *value; int hours; } ways[] = {
+        { "mp4", NULL, NULL, 9 }, { "mov", NULL, NULL, 9 }, { "mp4", "movflags", "+hybrid_fragmented+frag_keyframe+delay_moov", 9 },
+        { "mov", "movflags", "+frag_keyframe+empty_moov", 12 }, { "mp4", "write_tmcd", "0", 12 },
+    };
+    size_t way;
+
+    kc_case("a film that its timecode track cannot count is refused where the track is full, and has an index up to there");
+    for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        kc_fmt_ctx *ctx = open_film(ways[way].format, ways[way].option, ways[way].value, "01:00:00;00");
+        int counts[2], lasts[2], hour;
+        char timecode[32];
+        kc_detail("%s %s", ways[way].format, ways[way].value ? ways[way].value : "");
+        for (hour = 0; hour < 12; hour++) {
+            const int rc = write_second(ctx, 0, hour * 3600, 3600);
+            KC_EQ_INT(rc, hour < ways[way].hours ? 0 : KC_TIMECODE_FULL);
+        }
+        KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+        KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+        read_film(counts, lasts, timecode, sizeof(timecode));
+        KC_EQ_INT(counts[0], ways[way].hours);
+        KC_EQ_INT(lasts[0], (ways[way].hours - 1) * 3600);
+        KC_EQ_STR(timecode, ways[way].option && !strcmp(ways[way].option, "write_tmcd") ? "" : "01:00:00;00");
+    }
+}
+
 int main(void)
 {
     kc_suite_begin("test_output_io");
@@ -313,6 +450,8 @@ int main(void)
     case_a_header_that_fails_keeps_the_old_file();
     case_what_a_muxer_holds();
     case_a_chapter_track_is_told_from_telemetry();
+    case_a_gap_that_mov_cannot_hold_is_refused();
+    case_a_full_timecode_track_refuses_the_picture();
 
     return kc_suite_end();
 }
