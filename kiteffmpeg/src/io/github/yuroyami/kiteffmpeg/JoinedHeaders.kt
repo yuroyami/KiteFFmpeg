@@ -392,25 +392,28 @@ internal fun withSets(headers: ByteArray, codec: CodecId, added: List<ByteArray>
         if (set.size > 0xFFFF) throw PartsDiffer("a parameter set of the encoder is too large")
         all + byteArrayOf((set.size shr 8).toByte(), set.size.toByte()) + set
     }
-    fun size(at: Int): Int = (headers[at].toInt() and 0xFF shl 8) or (headers[at + 1].toInt() and 0xFF)
+    fun byte(at: Int): Int = if (at < headers.size) headers[at].toInt() and 0xFF else throw PartsDiffer("the headers of the source are cut off")
+    fun size(at: Int): Int = (byte(at) shl 8) or byte(at + 1)
+    fun end(at: Int): Int = if (at <= headers.size) at else throw PartsDiffer("the headers of the source are cut off")
 
     if (codec == CodecId.H264) {
         var at = 6
-        repeat(headers[5].toInt() and 0x1F) { at += 2 + size(at) }
+        repeat(byte(5) and 0x1F) { at = end(at + 2 + size(at)) }
         val countAt = at++
-        val count = headers[countAt].toInt() and 0xFF
-        repeat(count) { at += 2 + size(at) }
+        val count = byte(countAt)
+        repeat(count) { at = end(at + 2 + size(at)) }
         if (count + added.size > 0xFF) throw PartsDiffer("the headers of the source have no room for another parameter set")
         return headers.copyOf(countAt) + (count + added.size).toByte() + headers.copyOfRange(countAt + 1, at) + sized(added) + headers.copyOfRange(at, headers.size)
     }
+    val lists = byte(22)
     var out = headers.copyOf(23)
     var at = 23
     val waiting = added.groupBy(::hevcType).toMutableMap()
-    repeat(headers[22].toInt() and 0xFF) {
+    repeat(lists) {
         val start = at
         val count = size(at + 1)
         at += 3
-        repeat(count) { at += 2 + size(at) }
+        repeat(count) { at = end(at + 2 + size(at)) }
         val more = waiting.remove(headers[start].toInt() and 0x3F).orEmpty()
         val total = count + more.size
         out += byteArrayOf(headers[start], (total shr 8).toByte(), total.toByte()) + headers.copyOfRange(start + 3, at) + sized(more)

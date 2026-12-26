@@ -21,7 +21,7 @@ internal class BitReader(private val bytes: ByteArray, var at: Int = 0) {
     }
 
     fun skip(count: Int) {
-        at += count
+        at = minOf(at + count, size)
     }
 
     /** `ue(v)` of both specifications. */
@@ -30,6 +30,9 @@ internal class BitReader(private val bytes: ByteArray, var at: Int = 0) {
         while (bit() == 0) if (++zeros > 31) throw PartsDiffer("a header of the stream is damaged")
         return ((1L shl zeros) - 1 + bits(zeros)).toInt()
     }
+
+    /** `ue(v)` that the specifications bound to [most]. */
+    fun unsigned(most: Int): Int = unsigned().also { if (it !in 0..most) throw PartsDiffer("a header of the stream is damaged") }
 
     /** `se(v)` of both specifications. */
     fun signed(): Int = unsigned().let { if (it and 1 == 1) (it + 1) / 2 else -(it / 2) }

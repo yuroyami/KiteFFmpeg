@@ -39,7 +39,7 @@ internal class HevcSequence(unit: ByteArray) {
         val size = listOf(reader.unsigned(), reader.unsigned())
         val crop = if (reader.flag()) List(4) { reader.unsigned() } else listOf(0, 0, 0, 0)
         shape = listOf(chroma) + size + crop + listOf(reader.unsigned(), reader.unsigned())
-        val orderBits = reader.unsigned() + 4
+        val orderBits = reader.unsigned(most = 12) + 4
         ordering = reader.at
         val first = if (reader.flag()) 0 else layers
         var last = emptyList<Int>()
@@ -58,7 +58,7 @@ internal class HevcSequence(unit: ByteArray) {
             reader.skip(1)
         }
         skipReferences(reader)
-        if (reader.flag()) repeat(reader.unsigned()) { reader.skip(orderBits + 1) }
+        if (reader.flag()) repeat(reader.unsigned(most = 32)) { reader.skip(orderBits + 1) }
         reader.skip(2)
         usability = reader.at
     }
@@ -76,8 +76,7 @@ internal class HevcSequence(unit: ByteArray) {
 
     /** Reads past the sets of reference pictures. */
     private fun skipReferences(reader: BitReader) {
-        val sets = reader.unsigned()
-        if (sets > 64) throw PartsDiffer("a header of the stream is damaged")
+        val sets = reader.unsigned(most = 64)
         var before = 0
         repeat(sets) { number ->
             if (number > 0 && reader.flag()) {
@@ -90,8 +89,7 @@ internal class HevcSequence(unit: ByteArray) {
                 }
                 before = count
             } else {
-                before = reader.unsigned() + reader.unsigned()
-                if (before > 16) throw PartsDiffer("a header of the stream is damaged")
+                before = reader.unsigned(most = 16) + reader.unsigned(most = 16)
                 repeat(before) {
                     reader.unsigned()
                     reader.skip(1)

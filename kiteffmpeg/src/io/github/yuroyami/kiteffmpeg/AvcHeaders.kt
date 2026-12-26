@@ -36,17 +36,17 @@ internal class AvcSequence(unit: ByteArray) {
             samples = listOf(0, 0, 0)
             hasMatrix = false
         }
-        frameNumberBits = reader.unsigned() + 4
+        frameNumberBits = reader.unsigned(most = 12) + 4
         orderType = reader.unsigned()
         var bits = 0
         var states = false
         if (orderType == 0) {
-            bits = reader.unsigned() + 4
+            bits = reader.unsigned(most = 12) + 4
         } else if (orderType == 1) {
             states = !reader.flag()
             reader.signed()
             reader.signed()
-            repeat(reader.unsigned()) { reader.signed() }
+            repeat(reader.unsigned(most = 255)) { reader.signed() }
         }
         orderBits = bits
         statesOrderDelta = states

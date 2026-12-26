@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -146,6 +147,56 @@ internal class JoinedPicturesContractTest {
     @Test
     fun aCutBehindAChangeOfTheParameterSetsFits() {
         for ((first, second, encoder) in changingFilms) joinedInside(changing(first, second), 40, 50, encoder)
+    }
+
+    /** Damaged headers have to end in a reason, and not in an index or in the memory. */
+    @Test
+    fun damagedHeadersNameTheReason() {
+        for ((codec, encoder) in listOf(CodecId.H264 to x264("keyint=5"), CodecId.Hevc to x265("keyint=5"))) {
+            val headers = MediaSource.open(clip("mp4", 0, 5, *encoder.toTypedArray())).use { checkNotNull(checkNotNull(it.primaryVideo).codecExtradata) }
+            val set = checkNotNull(NalPacking.of(codec, headers)).parameterSets.last()
+            for (size in 1 until headers.size) {
+                // Fine without the end, or refused by type.
+                try {
+                    withSets(headers.copyOf(size), codec, listOf(set))
+                } catch (_: PartsDiffer) {
+                }
+            }
+            // It states more lists than there are.
+            val more = headers.copyOf().also { it[if (codec == CodecId.H264) 5 else 22] = -1 }
+            assertFailsWith<PartsDiffer> { withSets(more, codec, listOf(set)) }
+            val random = Random(553)
+            repeat(20_000) {
+                val damaged = set.takeIf { random.nextBoolean() } ?: checkNotNull(NalPacking.of(codec, headers)).parameterSets.first { it !== set }
+                val bytes = damaged.copyOf(random.nextInt(4, damaged.size + 1))
+                repeat(random.nextInt(1, 6)) { bytes[random.nextInt(1, bytes.size)] = random.nextInt().toByte() }
+                try {
+                    if (codec == CodecId.H264) AvcSequence(bytes).also { AvcPicture(bytes) } else HevcSequence(bytes).also { hevcPictureNames(bytes) }
+                } catch (_: PartsDiffer) {
+                }
+            }
+        }
+        fun sequence(frameNumber: Int, order: Int): ByteArray = BitWriter().run {
+            bits(0x67, 8)
+            bits(77, 8)
+            bits(0, 8)
+            bits(30, 8)
+            unsigned(0)
+            unsigned(frameNumber)
+            unsigned(0)
+            unsigned(order)
+            unsigned(1)
+            bit(0)
+            unsigned(9)
+            unsigned(5)
+            bits(0b110, 3)
+            stop()
+            toByteArray()
+        }
+        AvcSequence(sequence(12, 12))
+        for ((frameNumber, order) in listOf(13 to 0, 0 to 13, Int.MAX_VALUE - 1 to 0, 0 to Int.MAX_VALUE - 1)) {
+            assertFailsWith<PartsDiffer>("$frameNumber and $order") { AvcSequence(sequence(frameNumber, order)) }
+        }
     }
 
     /** Two pictures in a row that start a stream need two numbers, or a decoder takes them for one picture. */
