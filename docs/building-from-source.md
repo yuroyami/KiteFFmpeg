@@ -140,6 +140,7 @@ gets these:
 | `0033` | Forgets the parameter blocks of an IAMF unit when the next unit starts |
 | `0034` | Reads the IAMF sample of an MP4 once, also when it is damaged |
 | `0035` | States the end of `overlay`, of the other filters that join pictures and of `zoompan` in the time base of their output |
+| `0036` | Knows AAC ELD, iLBC and GSM of AudioToolbox on iOS and tvOS too, where an AAC ELD encoder wrote plain AAC |
 
 ## Apple targets
 
