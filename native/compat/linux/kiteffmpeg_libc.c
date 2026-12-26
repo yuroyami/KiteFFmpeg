@@ -29,9 +29,6 @@
 
 #define KC_WEAK __attribute__((weak))
 
-/* Only glibc has it, so it tells which C library this process runs on. */
-extern const char *gnu_get_libc_version(void) KC_WEAK;
-
 static void kc_check(size_t needed, size_t available) {
     if (needed > available) {
         fputs("kiteffmpeg: buffer overflow detected\n", stderr);
@@ -162,18 +159,23 @@ __attribute__((constructor(101), no_stack_protector)) static void kc_copy_stack_
 /*
  * A thread of musl gets a stack of 128 KiB unless its creator asks for more, and one of glibc 8 MiB.
  * FFmpeg does not ask, and its log callback attaches such a thread to the JVM, whose own guard zones
- * need much of 128 KiB. The system commits only the pages that a thread touches.
+ * need much of 128 KiB. The system commits only the pages that a thread touches. The size decides and
+ * not the name of the C library, because gcompat gives musl the names of glibc.
  */
 #define KC_STACK_SIZE ((size_t)8 * 1024 * 1024)
+#define KC_STACK_TOO_SMALL ((size_t)256 * 1024)
 
 extern int __real_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*run)(void *), void *argument) {
-    if (attributes || gnu_get_libc_version) return __real_pthread_create(thread, attributes, run, argument);
-    pthread_attr_t larger;
-    int failure = pthread_attr_init(&larger);
-    if (failure) return failure;
-    failure = pthread_attr_setstacksize(&larger, KC_STACK_SIZE);
-    if (!failure) failure = __real_pthread_create(thread, &larger, run, argument);
-    pthread_attr_destroy(&larger);
+    pthread_attr_t usual;
+    size_t size = 0;
+    if (attributes || pthread_attr_init(&usual)) return __real_pthread_create(thread, attributes, run, argument);
+    int failure;
+    if (!pthread_attr_getstacksize(&usual, &size) && size < KC_STACK_TOO_SMALL && !pthread_attr_setstacksize(&usual, KC_STACK_SIZE)) {
+        failure = __real_pthread_create(thread, &usual, run, argument);
+    } else {
+        failure = __real_pthread_create(thread, NULL, run, argument);
+    }
+    pthread_attr_destroy(&usual);
     return failure;
 }
