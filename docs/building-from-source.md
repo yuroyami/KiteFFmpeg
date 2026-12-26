@@ -215,12 +215,13 @@ The web module is a separate FFmpeg build for WebAssembly, with a smaller set of
 `./kotlin do buildFFmpegForWasm` builds its tree with emscripten, from the same `vendor/ffmpeg`
 checkout and the same patches. Then:
 
-- `./kotlin do linkKiteFFmpegWasmModule` links `kite.mjs` and `kite.wasm` into `build/kite-web`.
+- `./kotlin do linkKiteFFmpegWasmModule` links `kite` and `kite-full`, which has more formats, into
+  `build/kite-web`. Each has libraries of its own in the tree, so the bake compiles FFmpeg twice.
 - `./kotlin do linkKiteFFmpegAsyncWasmModules` links the two modules of the asynchronous runtime
   into `build/kite-web-async`.
 - `./kotlin build -m kiteffmpeg-web -m kiteffmpeg-web-async` links the modules again and builds the
-  two published jars. `kiteffmpeg-web` holds `kite.mjs`, `kite.wasm`, `build-info/` and `licenses/`
-  at its root. `kiteffmpeg-web-async` holds the asynchronous modules in the same layout.
+  two published jars. `kiteffmpeg-web` holds `kite`, `kite-full` (a `.mjs` and a `.wasm` each),
+  `build-info/` and `licenses/` at its root. `kiteffmpeg-web-async` holds the asynchronous modules in the same layout.
   `./kotlin check webPackage` fails while a jar has no codec module.
 - `python3 scripts/npm-package.py` packs the files of the two jars into the npm package, as
   `build/npm/kiteffmpeg-web-<version>.tgz`, and `scripts/check-npm-package.py` compares each file with the

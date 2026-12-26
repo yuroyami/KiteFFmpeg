@@ -1,20 +1,22 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** The linked module, instantiated once per test run and installed again for each test that asks. */
-private var linkedModule: JsAny? = null
+/** The linked modules, each instantiated once per test run and installed again for each test that asks. */
+private val linkedModules = mutableMapOf<String, JsAny>()
 
 /**
  * Installs the codec module that linkKiteFFmpegWasmModule built, the way a page loads it. Returns
  * false, after saying so, when the build names no linked module. The build points
  * KITEFFMPEG_WEB_MODULE at `build/kite-web/kite.mjs`; with KITEFFMPEG_WEB_MODULE_REQUIRED set to
  * true, a missing module fails the test instead of skipping it.
+ *
+ * [file] is the module in that folder to take: `kite.mjs`, or `kite-full.mjs`, which has more formats (#561).
  */
-internal suspend fun useLinkedCodecModule(): Boolean {
-    linkedModule?.let { module ->
+internal suspend fun useLinkedCodecModule(file: String = "kite.mjs"): Boolean {
+    linkedModules[file]?.let { module ->
         useCodecModule(module)
         return true
     }
-    val url = linkedModuleUrl()
+    val url = linkedModuleUrl()?.let { it.removeSuffix("kite.mjs") + file }
     if (url == null) {
         check(!linkedModuleRequired()) {
             "KITEFFMPEG_WEB_MODULE_REQUIRED is true, and KITEFFMPEG_WEB_MODULE names no linked kite.mjs. " +
@@ -28,7 +30,7 @@ internal suspend fun useLinkedCodecModule(): Boolean {
     KiteFFmpegWeb.module = null
     KiteFFmpegWeb.inFlight = null
     KiteFFmpegWeb.load(url)
-    linkedModule = KiteFFmpegWeb.module
+    linkedModules[file] = checkNotNull(KiteFFmpegWeb.module)
     return true
 }
 

@@ -97,5 +97,5 @@ private fun moduleFiles(variant: String): List<String> =
     if (isAsync(variant)) {
         LinkKiteFFmpegAsyncWasmModulesTask.Strategy.entries.flatMap { listOf(it.moduleFile, it.wasmFile) }
     } else {
-        listOf(LinkKiteFFmpegWasmModuleTask.MODULE_FILE, LinkKiteFFmpegWasmModuleTask.WASM_FILE)
+        LinkKiteFFmpegWasmModuleTask.Module.entries.flatMap { listOf(it.moduleFile, it.wasmFile) }
     }

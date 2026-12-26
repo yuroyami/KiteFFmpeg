@@ -252,7 +252,8 @@ jobs:
           [ "${inside}" = 0 ] || { echo "::error::${jvm} carries ${inside} kiteffmpeg-native/ entries" >&2; exit 1; }
       # The web codec module, kite.mjs and kite.wasm, links with emscripten against a web FFmpeg
       # built here from the tag being published, with the same patches as the native trees, and
-      # goes to the root of the kiteffmpeg-web jar. The two modules whose byte sources may answer
+      # goes to the root of the kiteffmpeg-web jar, with kite-full beside it, which reads more formats
+      # (#561). The two modules whose byte sources may answer
       # later, kite-jspi and kite-asyncify, link from the same tree and go to the root of the
       # kiteffmpeg-web-async jar. Emscripten comes from emsdk at a pinned
       # version, and the FFmpeg clone must be the commit the native archives were built from, so a
@@ -271,7 +272,7 @@ jobs:
           web_async="build/web-jars/kiteffmpeg-web-async-${KITE_VERSION}.jar"
           cp build/tasks/_kiteffmpeg-web_jarJvm/kiteffmpeg-web-jvm.jar "${web}"
           cp build/tasks/_kiteffmpeg-web-async_jarJvm/kiteffmpeg-web-async-jvm.jar "${web_async}"
-          for entry in kite.mjs kite.wasm build-info/web-build-info.txt build-info/ffmpeg-patches.txt \
+          for entry in kite.mjs kite.wasm kite-full.mjs kite-full.wasm build-info/web-build-info.txt build-info/ffmpeg-patches.txt \
                        build-info/dav1d-patches.txt licenses/COPYING.LGPLv2.1 licenses/FFMPEG-LICENSE.md \
                        licenses/COPYING.dav1d licenses/COPYING.musl licenses/COPYING.emscripten licenses/THIRD-PARTY.txt; do
             unzip -l "${web}" "${entry}" > /dev/null \
@@ -288,7 +289,7 @@ jobs:
           # bytes that were tested (#227).
           rm -rf build/kite-web build/kite-web-async
           mkdir -p build/kite-web build/kite-web-async
-          unzip -q -o "${web}" kite.mjs kite.wasm -d build/kite-web
+          unzip -q -o "${web}" kite.mjs kite.wasm kite-full.mjs kite-full.wasm -d build/kite-web
           unzip -q -o "${web_async}" kite-jspi.mjs kite-jspi.wasm kite-asyncify.mjs kite-asyncify.wasm -d build/kite-web-async
       # The files of the two web jars once more, as the npm package kiteffmpeg-web. The npm job
       # publishes this tarball after the upload to Central (#562).

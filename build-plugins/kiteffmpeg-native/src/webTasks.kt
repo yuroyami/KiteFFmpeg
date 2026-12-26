@@ -40,7 +40,7 @@ fun compileWasmHelper(
     compileWebHelper(cSources.toFile(), cInclude.toFile(), handleSources.toFile(), ffmpegTree.toFile(), outputDir.toFile())
 }
 
-/** Links `kite.mjs` and `kite.wasm`, the codec module that the web backend loads. */
+/** Links `kite` and `kite-full`, the codec modules that the web backend loads. */
 @TaskAction
 fun linkWasmModule(
     @Input helperDir: Path,

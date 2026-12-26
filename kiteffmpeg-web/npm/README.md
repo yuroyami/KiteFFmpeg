@@ -7,6 +7,7 @@ the Kotlin binary. The package has no JavaScript API of its own.
 | Files | Use |
 |---|---|
 | `kite.mjs`, `kite.wasm` | `KiteFFmpegWeb.attach`, for most pages |
+| `kite-full.mjs`, `kite-full.wasm` | the same, for a page that also plays DTS, Windows Media and Flash files |
 | `kite-jspi.mjs`, `kite-jspi.wasm` | `KiteFFmpegWeb.attachAsyncRuntime`, in an engine with JavaScript Promise Integration |
 | `kite-asyncify.mjs`, `kite-asyncify.wasm` | `KiteFFmpegWeb.attachAsyncRuntime`, in every engine |
 

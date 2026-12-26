@@ -23,6 +23,9 @@ import java.nio.file.Path
  * The build uses SIMD, which every browser with Kotlin/Wasm has and which needs no cross-origin
  * isolation (#351). It uses no threads, because a module with threads hangs on a page without that
  * isolation.
+ *
+ * It bakes two sets of formats (#561), one after the other. The default one is the tree itself, and the
+ * [Profile.Full] one lies in its folder `full/`, with libraries only, because its headers would be the same.
  */
 open class BuildFFmpegWasmTask : BuildStep() {
 
@@ -55,7 +58,27 @@ open class BuildFFmpegWasmTask : BuildStep() {
 
     val outputDir = DirectoryProperty()
 
+    /** Which formats a module reads. */
+    enum class Profile(
+        /** The folder of its libraries inside the web tree. */
+        val libDir: String,
+        internal val decoders: String,
+        internal val demuxers: String,
+        internal val parsers: String,
+    ) {
+        /** What most pages need, in `kite.wasm` and the two asynchronous modules. */
+        Default("lib", DECODERS, DEMUXERS, PARSERS),
+
+        /** The default set and the larger decoders that few pages need, in `kite-full.wasm`. */
+        Full("full/lib", "$DECODERS,$FULL_DECODERS", "$DEMUXERS,$FULL_DEMUXERS", "$PARSERS,$FULL_PARSERS"),
+    }
+
     fun run() {
+        outputDir.get().asFile.deleteRecursively()
+        Profile.entries.forEach(::bake)
+    }
+
+    private fun bake(profile: Profile) {
         val source = sourceDir.get().asFile
         val install = outputDir.get().asFile
         VendoredCheckout.requirePristine(
@@ -72,7 +95,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
         // The system temp dir, NOT a folder inside the project: this repository lives under a
         // '#Kite' directory. FFmpeg's configure cannot handle a '#'
         // anywhere in its path, so the build has to happen outside the tree entirely.
-        BakeScratch.use("wasm32-ffmpeg") { workspace ->
+        BakeScratch.use("wasm32-ffmpeg-${profile.name.lowercase()}") { workspace ->
             val build = workspace.resolve("ffmpeg")
             val prefix = workspace.resolve("install")
             BuildFFmpegTask.copySourceTree(source.toPath(), build)
@@ -91,7 +114,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
                 "PATH" to "${emscriptenLlvmBin.get()}:${System.getenv("PATH").orEmpty()}",
                 "PKG_CONFIG_LIBDIR" to dav1d.resolve("lib/pkgconfig").absolutePath,
             )
-            val configureArgs = configureArgs(prefix)
+            val configureArgs = configureArgs(prefix, profile)
             runIn("wasm", build.toFile(), listOf("./configure") + configureArgs, env, quiet = true)
             BuildFFmpegTask.requireNamedComponents("wasm32", build.resolve("config_components.h"), configureArgs)
             BakeScratch.removeMachinePaths(build.resolve("config.h"), workspace)
@@ -105,14 +128,14 @@ open class BuildFFmpegWasmTask : BuildStep() {
             verifyWasmInstall(prefix)
             BakeScratch.requireNoScratchPath(prefix.toFile())
 
-            install.deleteRecursively()
-            install.parentFile.mkdirs()
-            BuildFFmpegTask.copySourceTree(prefix, install.toPath())
+            val target = if (profile == Profile.Default) install else install.resolve(profile.libDir)
+            target.parentFile.mkdirs()
+            BuildFFmpegTask.copySourceTree(if (profile == Profile.Default) prefix else prefix.resolve("lib"), target.toPath())
         }
-        logger.lifecycle("[KiteFFmpeg wasm] installed to $install")
+        logger.lifecycle("[KiteFFmpeg wasm] installed the ${profile.name.lowercase()} set to $install")
     }
 
-    internal fun configureArgs(prefix: Path): List<String> =
+    internal fun configureArgs(prefix: Path, profile: Profile = Profile.Default): List<String> =
         listOf(
             // emscripten cross-compile
             "--target-os=none", "--arch=wasm32", "--enable-cross-compile",
@@ -129,9 +152,9 @@ open class BuildFFmpegWasmTask : BuildStep() {
             "--disable-sdl2", "--disable-xlib",
             "--disable-vaapi", "--disable-vdpau", "--disable-videotoolbox", "--disable-audiotoolbox",
             "--disable-runtime-cpudetect",
-            "--enable-decoder=$DECODERS",
-            "--enable-demuxer=$DEMUXERS",
-            "--enable-parser=$PARSERS",
+            "--enable-decoder=${profile.decoders}",
+            "--enable-demuxer=${profile.demuxers}",
+            "--enable-parser=${profile.parsers}",
             "--enable-bsf=$BSFS",
             // avfilter, which libkitecodec.a needs. See the class KDoc.
             "--enable-avfilter",
@@ -217,8 +240,8 @@ open class BuildFFmpegWasmTask : BuildStep() {
     }
 
     companion object {
-        /** What the bake record names of the build: its configure line, with a fixed prefix (#455). */
-        fun recipe(): List<String> = BuildFFmpegWasmTask().configureArgs(Path.of("/install"))
+        /** What the bake record names of the build: its two configure lines, with a fixed prefix (#455). */
+        fun recipe(): List<String> = Profile.entries.flatMap { BuildFFmpegWasmTask().configureArgs(Path.of("/install"), it) }
 
         /** For the compiler and the linker. The compiler turns FFmpeg's plain C loops into SIMD (#351). */
         const val FLAGS = "-O3 -msimd128"
@@ -242,9 +265,12 @@ open class BuildFFmpegWasmTask : BuildStep() {
          *
          * The fixed-point decoders `aac_fixed`, `mp3` and `mp3adu` stay out (#353). FFmpeg picks the
          * float ones first, so only a caller who named one would ever get it.
+         *
+         * ALAC, MP2, MPEG-1 and MPEG-2 video, and TrueHD with MLP joined (#561), because each of them adds
+         * less than 1 percent to the gzipped module.
          */
         const val DECODERS = "h264,hevc,vp9,vp8,mpeg4,aac,aac_latm,mp3float,mp3adufloat,flac," +
-            "opus,vorbis,ac3,eac3," +
+            "opus,vorbis,ac3,eac3,alac,mp2float,truehd,mlp,mpeg1video,mpeg2video," +
             "pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_u8,pcm_s8," +
             "pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw," +
             // Picture subtitles and broadcast captions (#211): Blu-ray, DVB, DVD, DivX and CEA-608.
@@ -272,10 +298,27 @@ open class BuildFFmpegWasmTask : BuildStep() {
          *
          * `ogg`, `wav` and `avi` are the small readers common web media needs (#211): Opus and
          * Vorbis podcasts, WAV, and older AVI files. Together they are about 64 KB of code.
+         *
+         * `mpegps` and `mpegvideo` read the .mpg and .vob files that carry MPEG-2, and `truehd` and `mlp` the
+         * bare streams of those two (#561). `flv` reads recordings of live streams, whose H.264 and AAC the
+         * default set decodes.
          */
-        const val DEMUXERS = "mov,matroska,mp3,flac,hls,webvtt,ogg,wav,avi"
+        const val DEMUXERS = "mov,matroska,mp3,flac,hls,webvtt,ogg,wav,avi,mpegps,mpegvideo,truehd,mlp,flv"
 
-        const val PARSERS = "h264,hevc,vp9,mpeg4video,aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dvbsub,dvdsub"
+        const val PARSERS = "h264,hevc,vp9,mpeg4video,aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dvbsub,dvdsub,mpegvideo,mlp"
+
+        /**
+         * What only the full module decodes (#561): DTS, the Windows Media family and the Flash codecs. Together
+         * they add about a sixth to the gzipped module, and most pages meet none of them.
+         *
+         * Two of them need zlib, which the web build does not have: the screen codecs `flashsv` and `flashsv2`.
+         */
+        const val FULL_DECODERS = "dca,wmav1,wmav2,wmapro,wmalossless,wmavoice,wmv1,wmv2,wmv3,vc1," +
+            "flv,vp6,vp6a,vp6f,nellymoser,adpcm_swf,speex"
+
+        const val FULL_DEMUXERS = "dts,dtshd,asf,xwma,vc1"
+
+        const val FULL_PARSERS = "dca,vc1"
 
         const val BSFS = "h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata,null"
 

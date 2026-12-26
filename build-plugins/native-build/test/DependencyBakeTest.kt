@@ -100,7 +100,9 @@ class DependencyBakeTest {
             Bakes.assChainWasm(repoRoot, emcc, build)
         },
         "web FFmpeg" to RecordedBake(
-            "native-libs/lgpl/wasm32", webTree + "lib/libdav1d.a", "--enable-demuxer=${BuildFFmpegWasmTask.DEMUXERS}",
+            "native-libs/lgpl/wasm32",
+            webTree + "lib/libdav1d.a" + (BuildFFmpegTask.REQUIRED_LIBS + "libdav1d").map { "full/lib/$it.a" },
+            "--enable-demuxer=${BuildFFmpegWasmTask.DEMUXERS}",
         ) { emcc, build -> Bakes.ffmpegWasm(repoRoot, emcc, build) },
     )
 

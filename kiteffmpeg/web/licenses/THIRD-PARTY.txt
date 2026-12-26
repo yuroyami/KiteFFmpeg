@@ -1,6 +1,7 @@
-The KiteFFmpeg web codec modules are kite, kite-jspi and kite-asyncify. Each one is a .mjs file and
-a .wasm file: kite.mjs and kite.wasm, kite-jspi.mjs and kite-jspi.wasm, kite-asyncify.mjs and
-kite-asyncify.wasm. This text covers all of them, whichever this package holds.
+The KiteFFmpeg web codec modules are kite, kite-full, kite-jspi and kite-asyncify. Each one is a .mjs
+file and a .wasm file: kite.mjs and kite.wasm, kite-full.mjs and kite-full.wasm, kite-jspi.mjs and
+kite-jspi.wasm, kite-asyncify.mjs and kite-asyncify.wasm. This text covers all of them, whichever this
+package holds.
 
 Each .wasm file contains, in compiled form:
   FFmpeg       the libav* libraries          LGPL-2.1-or-later   COPYING.LGPLv2.1, FFMPEG-LICENSE.md

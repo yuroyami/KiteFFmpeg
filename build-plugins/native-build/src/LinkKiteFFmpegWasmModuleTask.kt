@@ -3,9 +3,10 @@ package io.github.yuroyami.kiteffmpeg.buildtools
 import java.io.File
 
 /**
- * Links the codec module the web backend loads: `kite.mjs` and `kite.wasm`, from the C helper
+ * Links the codec modules the web backend loads: `kite.mjs` and `kite.wasm`, from the C helper
  * layer compiled for the web and the web FFmpeg libraries. `KiteFFmpegWeb.load()` fetches
- * `./kite.mjs` by default, so a page serves both files beside itself.
+ * `./kite.mjs` by default, so a page serves both files beside itself. `kite-full.mjs` and
+ * `kite-full.wasm` are the same with more formats (#561), for a page that names them.
  *
  * The module exports every C helper the generated web binding calls, the hand-written open that
  * takes a byte source, and the runtime pieces `KiteFFmpegWeb.attach` checks for. Needs `emcc` on
@@ -16,8 +17,8 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
     /** `libkitecodec.a` from `compileKiteFFmpegCForWasm`. */
     val helperArchive = RegularFileProperty()
 
-    /** The web FFmpeg tree's `lib` directory. */
-    val ffmpegLibDir = DirectoryProperty()
+    /** The web FFmpeg tree, which holds the libraries of every [BuildFFmpegWasmTask.Profile]. */
+    val ffmpegTree = DirectoryProperty()
 
     /** `native/kitecodec-c/signature-baseline.txt`, which names every helper to export. */
     val signatureBaseline = RegularFileProperty()
@@ -29,14 +30,23 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
         val out = outputDir.get().asFile.apply { deleteRecursively(); mkdirs() }
         val exportsFile = temporaryDir.resolve("exports.json")
         exportsFile.writeText(exports(signatureBaseline.get().asFile.readText()).joinToString(",", "[", "]") { "\"$it\"" })
-        val libDir = ffmpegLibDir.get().asFile
-        val command = command(emcc, helperArchive.get().asFile, libDir, exportsFile, out.resolve(MODULE_FILE))
-        logger.lifecycle("[KiteFFmpeg wasm] linking ${out.resolve(MODULE_FILE)} with $emcc")
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        if (process.waitFor() != 0) throw BuildFailure("emcc failed linking the codec module:\n$output")
-        if (!out.resolve(WASM_FILE).isFile) throw BuildFailure("emcc wrote no $WASM_FILE into $out")
-        out.resolve(MODULE_FILE).run { writeText(withNodeImportsLeftAlone(readText())) }
+        for (module in Module.entries) {
+            val libDir = ffmpegTree.get().asFile.resolve(module.profile.libDir)
+            val script = out.resolve(module.moduleFile)
+            val command = command(emcc, helperArchive.get().asFile, libDir, exportsFile, script)
+            logger.lifecycle("[KiteFFmpeg wasm] linking $script with $emcc")
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            if (process.waitFor() != 0) throw BuildFailure("emcc failed linking ${module.moduleFile}:\n$output")
+            if (!out.resolve(module.wasmFile).isFile) throw BuildFailure("emcc wrote no ${module.wasmFile} into $out")
+            script.writeText(withNodeImportsLeftAlone(script.readText()))
+        }
+    }
+
+    /** The modules, with the set of formats and the files of each. */
+    enum class Module(val profile: BuildFFmpegWasmTask.Profile, val moduleFile: String, val wasmFile: String) {
+        Default(BuildFFmpegWasmTask.Profile.Default, "kite.mjs", "kite.wasm"),
+        Full(BuildFFmpegWasmTask.Profile.Full, "kite-full.mjs", "kite-full.wasm"),
     }
 
     private fun locate(tool: String): String {
@@ -49,9 +59,6 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
     }
 
     companion object {
-        const val MODULE_FILE = "kite.mjs"
-        const val WASM_FILE = "kite.wasm"
-
         /** What the web backend calls besides the generated binding. */
         val EXTRA_EXPORTS = listOf("_ffkmp_fmt_open_input_io", "_ffkmp_log_set_sink", "_malloc", "_free")
 

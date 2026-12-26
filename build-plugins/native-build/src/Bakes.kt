@@ -368,7 +368,8 @@ object Bakes {
                 dav1dWasmValues(dav1d) + emccValue(emcc),
             task.sourcePatches.files + dav1d.sourcePatches.files,
         )
-        val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" + "lib/libdav1d.a"
+        val required = BuildFFmpegTask.REQUIRED_LIBS.map { "lib/$it.a" } + "include/libavformat/avformat.h" + "lib/libdav1d.a" +
+            BuildFFmpegTask.REQUIRED_LIBS.map { "${BuildFFmpegWasmTask.Profile.Full.libDir}/$it.a" } + "${BuildFFmpegWasmTask.Profile.Full.libDir}/libdav1d.a"
         bakeDependency(task.outputDir.get().asFile, inputs, required, "the web FFmpeg tree") {
             dav1dWasm(repoRoot, emcc, build)
             build { task.run() }

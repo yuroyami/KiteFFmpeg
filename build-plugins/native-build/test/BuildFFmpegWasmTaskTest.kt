@@ -170,6 +170,40 @@ class BuildFFmpegWasmTaskTest {
         assertTrue("vp8" in decoders && "mpeg4" in decoders, "the web lacks vp8 or mpeg4")
     }
 
+    private fun names(profile: BuildFFmpegWasmTask.Profile, kind: String): Set<String> =
+        BuildFFmpegWasmTask().configureArgs(Path.of("/tmp/prefix"), profile)
+            .single { it.startsWith("--enable-$kind=") }.substringAfter("=").split(",").toSet()
+
+    /** ALAC, MP2, MPEG-2 and TrueHD add little, so every page gets them, each with what reads its files (#561). */
+    @Test
+    fun theDefaultModuleDecodesTheSmallFormats() {
+        val decoders = names(BuildFFmpegWasmTask.Profile.Default, "decoder")
+        listOf("alac", "mp2float", "mpeg1video", "mpeg2video", "truehd", "mlp").forEach { assertTrue(it in decoders, "$it missing") }
+        val demuxers = names(BuildFFmpegWasmTask.Profile.Default, "demuxer")
+        listOf("mpegps", "mpegvideo", "truehd", "mlp", "flv").forEach { assertTrue(it in demuxers, "the $it reader is missing") }
+        val parsers = names(BuildFFmpegWasmTask.Profile.Default, "parser")
+        listOf("mpegvideo", "mlp").forEach { assertTrue(it in parsers, "the $it parser is missing") }
+    }
+
+    /** The large decoders are in the full module only, which has everything else too (#561). */
+    @Test
+    fun onlyTheFullModuleDecodesDtsWindowsMediaAndFlash() {
+        val added = mapOf(
+            "decoder" to listOf("dca", "wmav2", "wmapro", "wmalossless", "wmavoice", "wmv2", "wmv3", "vc1", "flv", "vp6f", "nellymoser"),
+            "demuxer" to listOf("dts", "dtshd", "asf"),
+            "parser" to listOf("dca", "vc1"),
+        )
+        added.forEach { (kind, wanted) ->
+            val default = names(BuildFFmpegWasmTask.Profile.Default, kind)
+            val full = names(BuildFFmpegWasmTask.Profile.Full, kind)
+            assertTrue(full.containsAll(default), "the full module lacks the $kind ${default - full}")
+            wanted.forEach {
+                assertTrue(it in full, "the full module lacks the $kind $it")
+                assertFalse(it in default, "every page would download the $kind $it")
+            }
+        }
+    }
+
     /** The text subtitles of Matroska, WebM, HLS and MP4 (#353). */
     @Test
     fun theBuildDecodesTextSubtitles() {

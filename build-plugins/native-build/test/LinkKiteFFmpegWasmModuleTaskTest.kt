@@ -76,6 +76,13 @@ class LinkKiteFFmpegWasmModuleTaskTest {
         }
     }
 
+    /** Each module links the libraries of its own set of formats (#561). */
+    @Test
+    fun theFullModuleLinksItsOwnLibraries() {
+        val files = LinkKiteFFmpegWasmModuleTask.Module.entries.associate { it.moduleFile to it.profile.libDir }
+        assertEquals(mapOf("kite.mjs" to "lib", "kite-full.mjs" to "full/lib"), files)
+    }
+
     /** webpack refuses a `node:` address in a bundle for a page, and the comment stops it (#562). */
     @Test
     fun webpackLeavesTheImportForNodeAlone() {

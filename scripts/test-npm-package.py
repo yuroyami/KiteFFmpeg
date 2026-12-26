@@ -23,6 +23,8 @@ WEB = {
     "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\n",
     "kite.mjs": b"export default 1;\n",
     "kite.wasm": b"\0asm\xff\x80",
+    "kite-full.mjs": b"full",
+    "kite-full.wasm": b"\0asm3",
     "build-info/web-build-info.txt": b"emcc\n",
     "licenses/THIRD-PARTY.txt": b"terms\n",
 }

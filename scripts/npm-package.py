@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "kiteffmpeg-web/npm"
 JARS = [ROOT / f"build/tasks/_{name}_jarJvm/{name}-jvm.jar" for name in ("kiteffmpeg-web", "kiteffmpeg-web-async")]
-REQUIRED = [f"{module}.{kind}" for module in ("kite", "kite-jspi", "kite-asyncify") for kind in ("mjs", "wasm")]
+REQUIRED = [f"{module}.{kind}" for module in ("kite", "kite-full", "kite-jspi", "kite-asyncify") for kind in ("mjs", "wasm")]
 REQUIRED += ["licenses/THIRD-PARTY.txt"]
 
 

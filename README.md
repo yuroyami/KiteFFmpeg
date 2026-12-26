@@ -151,7 +151,8 @@ WebAssembly module:
    `kiteffmpeg-wasm-js-<version>-web.zip` instead, which sits beside the `kiteffmpeg-wasm-js`
    artifact.
 2. Unpack it beside your page, so that the page serves `kite.mjs`, `kite.wasm` and `licenses/`.
-   The page does not need the `META-INF/` folder of the jar.
+   The page does not need the `META-INF/` folder of the jar. `kite-full.mjs` and `kite-full.wasm` are for a page that
+   plays DTS, Windows Media or Flash files ([sizes](docs/platforms.md#the-web)). Leave them out otherwise.
 3. Call `KiteFFmpegWeb.load()` once, before any other KiteFFmpeg call. Under a bundler
    that rewrites its import, instantiate the module from a plain `<script type="module">` and pass it to
    `KiteFFmpegWeb.attach()` instead.

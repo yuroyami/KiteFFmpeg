@@ -117,4 +117,4 @@ runs:
           tar -xzf "${archive}" -C native-libs/lgpl
     - name: The web FFmpeg tree exists
       shell: bash
-      run: test -f native-libs/lgpl/wasm32/lib/libavformat.a && test -f native-libs/lgpl/wasm32/lib/libdav1d.a
+      run: test -f native-libs/lgpl/wasm32/lib/libavformat.a && test -f native-libs/lgpl/wasm32/lib/libdav1d.a && test -f native-libs/lgpl/wasm32/full/lib/libavformat.a

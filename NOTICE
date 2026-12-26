@@ -41,7 +41,7 @@ libraries) EMBED compiled FFmpeg with the dav1d AV1 decoder. From 0.3.0 to 0.5.1
 the `web` zip of the wasmJs publication (kite.mjs and kite.wasm) embeds compiled
 FFmpeg too, without dav1d, and carries the LGPL text under licenses/. After 0.5.1
 the kiteffmpeg-web and kiteffmpeg-web-async jars carry the same files, and after
-0.6.0 they embed dav1d as well. Those FFmpeg
+0.6.0 they embed dav1d as well. kite-full, after 0.9.0, embeds the same two. Those FFmpeg
 portions remain LGPL-2.1-or-later (dav1d: BSD-2-Clause); the artifact POMs
 declare all three licences, the JVM jar carries the licence texts under
 META-INF/licenses/kiteffmpeg-ffmpeg/, each desktop JVM jar of a platform

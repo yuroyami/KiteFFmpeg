@@ -13,8 +13,8 @@ TREE=native-libs/lgpl/wasm32
 DAV1D=native-libs/deps/wasm32/dav1d
 
 digests() (
-  cd "$TREE/lib"
-  for archive in *.a; do
+  cd "$TREE"
+  for archive in lib/*.a full/lib/*.a; do
     printf '%s  %s\n' "$(openssl dgst -sha256 -r "$archive" | cut -d ' ' -f 1)" "$archive"
   done
 )

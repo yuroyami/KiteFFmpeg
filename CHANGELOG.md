@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The web module decodes ALAC, MP2, MPEG-1 and MPEG-2 video, TrueHD and MLP, and reads MPEG program streams and FLV. It grows by
+  1.8 percent. The new module `kite-full` in the same jar and npm package also decodes DTS, Windows Media and the Flash codecs,
+  and a page names it in `KiteFFmpegWeb.load` (#561).
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).

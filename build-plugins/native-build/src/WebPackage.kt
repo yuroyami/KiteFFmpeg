@@ -15,11 +15,11 @@ fun compileWebHelper(cSources: File, cInclude: File, handleSources: File, ffmpeg
     }.compile()
 }
 
-/** Links `kite.mjs` and `kite.wasm` into [outputDir] from the helper archive in [helperDir]. */
+/** Links `kite` and `kite-full`, each a `.mjs` and a `.wasm`, into [outputDir] from the helper archive in [helperDir]. */
 fun linkWebModule(helperDir: File, ffmpegTree: File, signatureBaseline: File, outputDir: File) {
     LinkKiteFFmpegWasmModuleTask().apply {
         helperArchive.set(helperDir.resolve(CompileKiteFFmpegCTask.ARCHIVE_NAME))
-        ffmpegLibDir.set(ffmpegTree.resolve("lib"))
+        this.ffmpegTree.set(ffmpegTree)
         this.signatureBaseline.set(signatureBaseline)
         this.outputDir.set(outputDir)
     }.link()
