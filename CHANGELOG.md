@@ -105,6 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - AAC whose headers change inside a stream keeps its pitch in a copy, a join and a transcode that copies the sound. MPEG-TS and `.aac`
   get the new headers in each packet, and a source of those formats gives them to MP4, MOV and FLV. Matroska, WebM and a fragmented
   MP4 cannot store them, so the copy fails with `FFmpegError.Unsupported`. Such an MKV was once damaged as a whole, with no error.
+  A later clip of a join that starts behind the change keeps its sound too.
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.

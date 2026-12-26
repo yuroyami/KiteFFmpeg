@@ -23,12 +23,15 @@ internal class PacketsAhead(scope: CoroutineScope, source: MediaSource, selected
                 val ready = ArrayDeque<AheadPacket>()
                 try {
                     val hold = { packet: PacketHandle, stream: StreamInfo, time: CopyTime -> ready.addLast(AheadPacket(packet.reference(), stream, time)) }
+                    // Whoever reads these can leave out the packet that states them.
+                    val soundSays = LatestSoundHeaders()
                     SoundWithoutTimes(times).use { sound ->
                         source.demux(
                             decode = emptyList(),
                             copy = selected,
                             onFrame = { it.close() },  // unreachable: nothing decodes
                             onPacket = { packet, stream ->
+                                soundSays.remind(packet, stream)
                                 val time = times.of(packet, stream)
                                 if (startsInside) sound.accept(packet, stream, time, hold) else hold(packet, stream, time)
                                 while (ready.isNotEmpty()) packets.send(ready.removeFirst())

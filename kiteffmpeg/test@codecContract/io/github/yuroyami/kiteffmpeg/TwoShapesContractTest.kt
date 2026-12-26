@@ -199,6 +199,21 @@ class TwoShapesContractTest {
         }
     }
 
+    /** The packet that states the new headers lies in front of the cut, and the join leaves it out. */
+    @Test
+    fun aLaterClipOfAJoinCanStartBehindTheChange() {
+        val sound = listOf(index(MediaType.Audio))
+        val clips = listOf(RemuxInput(film, endMicros = 1_900_000, streamIndices = sound), RemuxInput(film, startMicros = 3_500_000, streamIndices = sound))
+        for (extension in listOf("mp4", "ts", "aac")) {
+            val out = path(extension)
+            runBlocking { Remuxer.join(clips, MediaOutput.path(out)) }
+            strict(out)
+            assertEquals(changes, heard(out), extension)
+        }
+        val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.join(clips, MediaOutput.path(path("mkv"))) } }
+        assertTrue(failure.error is FFmpegError.Unsupported, failure.error.message)
+    }
+
     @Test
     fun anOutputThatStatesItsSoundOnceRefusesTheChange() {
         for ((extension, options) in listOf("mkv" to emptyMap(), "mp4" to mapOf("movflags" to "frag_keyframe+empty_moov"))) {
