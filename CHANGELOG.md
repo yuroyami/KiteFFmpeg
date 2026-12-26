@@ -32,9 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   scales them to the original's size when they differ and says so, and gives the average, the lowest value and the value of each
   picture as SSIM and as PSNR (#547).
 - Every native build carries more of FFmpeg: the encoders `apng`, `prores_ks`, `dnxhd`, `ffv1`, `pcm_s16be` and `pcm_s24be`, the
-  writers `apng`, `aiff`, `caf`, `avi`, `mxf`, `w64`, `au`, `hls`, `dash`, `rtsp` and `rtp`, and the filters `ssim`, `psnr`,
+  writers `apng`, `aiff`, `caf`, `avi`, `mxf`, `w64`, `au`, `hls`, `dash`, `rtsp`, `rtp` and `avif`, and the filters `ssim`, `psnr`,
   `deshake`, `minterpolate`, `pixelize` and `sidechaincompress`. A Linux x64 library grows by about 0.5 MB
-  (#547, #548, #564, #565, #573).
+  (#547, #548, #549, #564, #565, #573).
 - The JVM runs on Alpine Linux and on other systems with musl, on x64 and arm64. The Linux libraries of the JVM load on glibc
   and on musl now, so there is no other artifact to add (#557).
 - `MediaSink.addAudioEncoder(spec, like)` takes what the spec leaves open from a frame, as near as the encoder takes it.

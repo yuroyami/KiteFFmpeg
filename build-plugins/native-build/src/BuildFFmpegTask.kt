@@ -473,7 +473,8 @@ open class BuildFFmpegTask : BuildStep() {
         // 2026-12-23 (#410). They need no other library either.
         // apng joined on 2026-12-26 (#548), and with it aiff, caf, avi, mxf, w64 and au (#565), and
         // hls, dash, rtsp and rtp (#540, #543). All are FFmpeg's own code.
-        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv,apng,aiff,caf,avi,mxf,w64,au,hls,dash,rtsp,rtp",
+        // avif came with them (#549). It is the MP4 writer with other settings.
+        "--enable-muxer=mp4,mov,ipod,webm,matroska,matroska_audio,mp3,wav,flac,ogg,opus,mpegts,image2,srt,ass,webvtt,adts,ac3,eac3,tgp,oga,ogv,gif,flv,apng,aiff,caf,avi,mxf,w64,au,hls,dash,rtsp,rtp,avif",
         // Encoders that need no third-party library, so every profile (desktop LGPL, desktop GPL,
         // Android) has them. mpeg4 is the dependency-free video baseline: without it an LGPL build
         // can only encode video via libsvtav1 (slow) or mjpeg (intra-only), and the library's own

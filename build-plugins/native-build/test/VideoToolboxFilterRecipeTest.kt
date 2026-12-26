@@ -9,6 +9,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * The VideoToolbox filters of #273 in the recipes. The two macOS trees carry scale_vt, which scales
@@ -77,5 +78,11 @@ class VideoToolboxFilterRecipeTest {
             val expected = if (apple) setOf("aac_at", "alac_at") else emptySet()
             assertEquals(expected, named(target, "encoder").filter { it.endsWith("_at") }.toSet(), target.dirName)
         }
+    }
+
+    /** AVIF needs a writer, and the encoder comes from the device (#549). */
+    @Test
+    fun everyRecipeCarriesTheAvifWriter() {
+        TargetTriple.entries.forEach { assertTrue("avif" in named(it, "muxer"), it.dirName) }
     }
 }
