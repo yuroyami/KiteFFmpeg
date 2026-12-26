@@ -146,6 +146,7 @@ gets these:
 | `0039` | Opens a new MP4 reader where an HLS playlist names another initialization section |
 | `0040` | Reads on where the last segment of an HLS playlist is missing on a kept http connection |
 | `0041` | Notices on Windows that a connection was refused, where `rtsp://` waited for ever |
+| `0042` | Keeps the time of the first picture of a segment, behind a pause and in open groups, in a copy into DASH and into HLS with MP4 segments |
 
 ## Apple targets
 

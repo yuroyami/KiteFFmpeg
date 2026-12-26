@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -595,6 +596,47 @@ class SegmentedStreamContractTest {
         val count = Regex("<S [^>]*/>").findAll(set).sumOf { 1 + (Regex(" r=\"([0-9]+)\"").find(it.value)?.groupValues?.get(1)?.toInt() ?: 0) }
         val names = listOf(named("initialization")) + List(count) { named("media").replace("\$Number%05d$", "${it + 1}".padStart(5, '0')) }
         names.map(read).reduce(ByteArray::plus)
+    }
+
+    /** When each picture of [source] shows, in milliseconds after the first. */
+    private fun shows(source: MediaSource): List<Long> = runBlocking {
+        source.openPacketReader(source.streams.filter { it.type == MediaType.Video }).use { reader ->
+            generateSequence(reader::read).map { packet -> packet.use { checkNotNull(it.ptsMicros) } }.toList().sorted().let { all -> all.map { (it - all.first()) / 1000 } }
+        }
+    }
+
+    /**
+     * A segment of fragmented MP4 began where the lengths of the pictures before it ended, and its first picture showed then.
+     * That is early behind a pause, and for a keyframe with pictures that follow it and show before it. It is late where the
+     * reader states the pause on a picture in the middle (0042-movenc-keep-the-time-of-a-picture-behind-a-pause.patch).
+     */
+    @Test
+    fun theFirstPictureOfASegmentKeepsItsTimeInACopy() {
+        val pause = listOf("-vf", "setpts='if(gte(N,75),PTS+4/TB,PTS)'", "-fps_mode", "vfr", "-force_key_frames", "7")
+        val off = listOf(
+            Triple("a pause", "mkv", pause + listOf("-bf", "0")),
+            Triple("a pause with B-frames", "mkv", pause + listOf("-bf", "3")),
+            Triple("a pause in fragmented MP4", "mp4", pause + listOf("-bf", "3", "-movflags", "frag_keyframe+empty_moov+default_base_moof")),
+            Triple("open groups", "mkv", listOf("-bf", "3", "-b_strategy", "0", "-g", "26", "-sc_threshold", "0", "-x264-params", "open-gop=1")),
+        ).flatMap { (what, extension, options) ->
+            val input = path(extension)
+            MediaOracle.generate(
+                listOf(
+                    "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=8", "-f", "lavfi", "-i", "sine=r=48000:d=12",
+                    "-c:v", "libx264", "-g", "25", "-c:a", "aac",
+                ) + options,
+                input,
+            )
+            val expected = MediaSource.open(input).use(::shows)
+            StreamFormat.entries.mapNotNull { format ->
+                val files = copied(input, SegmentedStream(format, segmentMicros = 1_000_000))
+                val got = if (format == StreamFormat.Hls) files.open("main.m3u8").use(::shows)
+                    else tracksOf(files.text("main.mpd")) { files.whole.getValue(it) }.firstNotNullOf { bytes -> MediaSource.open(MediaByteSource.of(bytes)).use(::shows).ifEmpty { null } }
+                assertEquals(expected.size, got.size, "$format of $what")
+                expected.zip(got).filter { (a, b) -> abs(a - b) > 2 }.takeIf { it.isNotEmpty() }?.let { "$format of $what: ${it.take(5)}" }
+            }
+        }
+        assertEquals(emptyList(), off)
     }
 
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */

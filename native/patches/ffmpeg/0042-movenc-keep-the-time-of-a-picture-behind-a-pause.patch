@@ -1,0 +1,135 @@
+Keep the time of the first picture of a segment in fragmented MP4.
+
+A new fragment starts where the last sample of the one before it ends, and movenc.c shows its first picture when the
+last one of the fragment before leaves the screen. Both ends came from the lengths that the packets state, and those
+often do not say when the next picture comes:
+
+- Matroska states one length for each picture, whatever comes next. The first picture behind a pause came when the
+  picture before the pause ended, seconds too early.
+- Pictures that follow a keyframe can show before it (open groups, the default of x265, and most broadcasts). They
+  lie in the segment of the keyframe, which then came at the time of the first of them. Two pictures had one time,
+  and the picture before the keyframe stayed for two.
+- A reader of fragmented MP4 counts from one decode time to the next. With reordered pictures a pause then stands on
+  a picture in the middle, and the first picture of each segment behind it came too late, by up to the pause.
+
+Both muxers hold the next packet when they end a fragment, and hlsenc.c already gives it to movenc.c, which used it
+to make the last sample shorter alone. The packet now keeps both of its own times, whether they are later or earlier
+than the lengths say, and dashenc.c gives it as well. The manifest states a segment up to that packet. Pictures that
+show before a keyframe belong to the segment that holds them.
+
+A file whose lengths are right keeps every byte: an end that is off by less than half a sample stays, because times
+are rounded. Sound that starts again after a silence beside a picture still has its first packet early, because the
+picture ends the fragment and nobody knows the next packet of the sound.
+
+Applied by BuildFFmpegTask before configure, after 0041.
+
+diff --git a/libavformat/dashenc.c b/libavformat/dashenc.c
+--- a/libavformat/dashenc.c
++++ b/libavformat/dashenc.c
+@@ -49,6 +49,7 @@
+ #include "http.h"
+ #endif
+ #include "internal.h"
++#include "movenc.h"
+ #include "mux.h"
+ #include "os_support.h"
+ #include "url.h"
+@@ -2054,6 +2055,12 @@
+                         sizeof(os->producer_reference_time_str),
+                         os->producer_reference_time.wallclock);
+ 
++        // The segment shows until this packet does, whatever the lengths of its packets say.
++        if (CONFIG_MP4_MUXER && os->segment_type == SEGMENT_TYPE_MP4 &&
++            ff_mov_set_fragment_end_hint(os->ctx, 0, pkt, st->time_base, 0) == 2 &&
++            av_rescale_q(pkt->pts - os->start_pts, st->time_base, AV_TIME_BASE_Q) > 0)
++            os->max_pts = pkt->pts;
++
+         if ((ret = dash_flush(s, 0, pkt->stream_index)) < 0)
+             return ret;
+     }
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -2534,7 +2534,7 @@
+ #if CONFIG_MP4_MUXER
+         if (hls->segment_type == SEGMENT_TYPE_FMP4 && is_ref_pkt &&
+             pkt->dts != AV_NOPTS_VALUE)
+-            ff_mov_set_fragment_end_hint(oc, stream_index, pkt, st->time_base);
++            ff_mov_set_fragment_end_hint(oc, stream_index, pkt, st->time_base, 1);
+ #endif
+         av_write_frame(oc, NULL); /* Flush any buffered data */
+         new_start_pos = avio_tell(oc->pb);
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -7108,12 +7108,13 @@
+ }
+ 
+ int ff_mov_set_fragment_end_hint(AVFormatContext *s, int stream_index,
+-                                 const AVPacket *pkt, AVRational src_time_base)
++                                 const AVPacket *pkt, AVRational src_time_base,
++                                 int exact)
+ {
+     MOVMuxContext *mov = s->priv_data;
+     AVStream *st;
+     MOVTrack *track;
+-    int64_t offset, dts, pts, candidate_duration;
++    int64_t offset, dts, pts, candidate_duration, last_dts, last_duration, slack, late, shown_late = 0;
+ 
+     if (!(mov->flags & FF_MOV_FLAG_FRAGMENT) ||
+         stream_index < 0 || stream_index >= s->nb_streams ||
+@@ -7136,8 +7137,22 @@
+         dts += track->dts_shift;
+ 
+     candidate_duration = dts - track->start_dts;
+-    if (dts <= track->cluster[track->entry - 1].dts ||
+-        candidate_duration < 0 || candidate_duration >= track->track_duration)
++    last_dts = track->cluster[track->entry - 1].dts;
++    if (dts <= last_dts || dts - last_dts > INT_MAX || candidate_duration < 0)
++        return 0;
++
++    /* How much later than the end of the fragment pkt is decoded and shown.
++     * Times that were rounded are off by less than half a sample. */
++    last_duration = av_clip64(track->track_duration - (last_dts - track->start_dts), 0, INT_MAX);
++    slack = FFMIN(last_duration, track->timescale / 10) / 2;
++    late = candidate_duration - track->track_duration;
++    if (pts != AV_NOPTS_VALUE && track->end_pts != AV_NOPTS_VALUE)
++        shown_late = pts - track->end_pts;
++    /* A packet that shows before the whole fragment does not say where it ends. */
++    if (shown_late < 0 && pts <= track->cluster[0].dts + track->cluster[0].cts)
++        shown_late = 0;
++
++    if (FFABS(late) <= slack && FFABS(shown_late) <= slack && (late >= 0 || !exact))
+         return 0;
+ 
+     track->track_duration = candidate_duration;
+@@ -7146,7 +7161,10 @@
+         track->elst_end_pts = track->end_pts;
+     track->end_reliable = 1;
+ 
+-    return 1;
++    /* Up to 16 pictures can follow pkt and show before it. */
++    if (shown_late > 0 && track->flags & MOV_TRACK_CTTS)
++        shown_late = FFMAX(shown_late - 16 * last_duration, 0);
++    return late > slack || FFABS(shown_late) > slack ? 2 : 1;
+ }
+ 
+ int ff_mov_write_packet(AVFormatContext *s, AVPacket *pkt)
+diff --git a/libavformat/movenc.h b/libavformat/movenc.h
+--- a/libavformat/movenc.h
++++ b/libavformat/movenc.h
+@@ -304,8 +304,13 @@
+ 
+ int ff_mov_write_packet(AVFormatContext *s, AVPacket *pkt);
+ 
++/* Tells a track which packet starts its next fragment. The last sample then lasts until pkt, and pkt shows at its own
++ * time. An end that is off by less than half a sample stays, because times are rounded; with exact only one that is too
++ * early stays then. Returns 2 when the fragment shows until pkt does, 1 when pictures that follow pkt can show before it,
++ * and 0 when the track stays as it was. */
+ int ff_mov_set_fragment_end_hint(AVFormatContext *s, int stream_index,
+-                                 const AVPacket *pkt, AVRational src_time_base);
++                                 const AVPacket *pkt, AVRational src_time_base,
++                                 int exact);
+ 
+ int ff_mov_init_hinting(AVFormatContext *s, int index, int src_index);
+ int ff_mov_add_hinted_packet(AVFormatContext *s, AVPacket *pkt,
