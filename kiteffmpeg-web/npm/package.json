@@ -1,0 +1,12 @@
+{
+  "name": "kiteffmpeg-web",
+  "description": "The web codec modules of KiteFFmpeg, with FFmpeg (LGPL) and dav1d (BSD) linked in, for a Kotlin/Wasm or Kotlin/JS app.",
+  "keywords": ["ffmpeg", "kotlin", "kotlin-wasm", "wasm", "decoder"],
+  "homepage": "https://github.com/yuroyami/KiteFFmpeg",
+  "bugs": "https://github.com/yuroyami/KiteFFmpeg/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuroyami/KiteFFmpeg.git"
+  },
+  "license": "Apache-2.0 AND LGPL-2.1-or-later AND BSD-2-Clause AND MIT"
+}
