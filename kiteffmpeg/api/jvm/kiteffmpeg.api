@@ -2637,6 +2637,35 @@ public final class io/github/yuroyami/kiteffmpeg/PacketSideDataType$Companion {
 	public final fun getWebVttSettings-vrMdeUE ()I
 }
 
+public final class io/github/yuroyami/kiteffmpeg/PictureQuality {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/PictureQuality$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAveragePsnr ()D
+	public final fun getAverageSsim ()D
+	public final fun getEncodedSize ()Lio/github/yuroyami/kiteffmpeg/VideoSize;
+	public final fun getLowestPsnr ()D
+	public final fun getLowestSsim ()D
+	public final fun getOriginalSize ()Lio/github/yuroyami/kiteffmpeg/VideoSize;
+	public final fun getPictures ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isScaled ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/PictureQuality$Companion {
+	public final fun measure (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun measure$default (Lio/github/yuroyami/kiteffmpeg/PictureQuality$Companion;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaInput;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/PictureScore {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPositionMicros ()J
+	public final fun getPsnr ()D
+	public final fun getSsim ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/PixelFormat {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/PixelFormat$Companion;
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/PixelFormat;

@@ -3540,6 +3540,46 @@ final class io.github.yuroyami.kiteffmpeg/PacketReader : kotlin/AutoCloseable { 
     final fun seekToByte(kotlin/Long) // io.github.yuroyami.kiteffmpeg/PacketReader.seekToByte|seekToByte(kotlin.Long){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg/PictureQuality { // io.github.yuroyami.kiteffmpeg/PictureQuality|null[0]
+    final val averagePsnr // io.github.yuroyami.kiteffmpeg/PictureQuality.averagePsnr|{}averagePsnr[0]
+        final fun <get-averagePsnr>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureQuality.averagePsnr.<get-averagePsnr>|<get-averagePsnr>(){}[0]
+    final val averageSsim // io.github.yuroyami.kiteffmpeg/PictureQuality.averageSsim|{}averageSsim[0]
+        final fun <get-averageSsim>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureQuality.averageSsim.<get-averageSsim>|<get-averageSsim>(){}[0]
+    final val encodedSize // io.github.yuroyami.kiteffmpeg/PictureQuality.encodedSize|{}encodedSize[0]
+        final fun <get-encodedSize>(): io.github.yuroyami.kiteffmpeg/VideoSize // io.github.yuroyami.kiteffmpeg/PictureQuality.encodedSize.<get-encodedSize>|<get-encodedSize>(){}[0]
+    final val isScaled // io.github.yuroyami.kiteffmpeg/PictureQuality.isScaled|{}isScaled[0]
+        final fun <get-isScaled>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PictureQuality.isScaled.<get-isScaled>|<get-isScaled>(){}[0]
+    final val lowestPsnr // io.github.yuroyami.kiteffmpeg/PictureQuality.lowestPsnr|{}lowestPsnr[0]
+        final fun <get-lowestPsnr>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureQuality.lowestPsnr.<get-lowestPsnr>|<get-lowestPsnr>(){}[0]
+    final val lowestSsim // io.github.yuroyami.kiteffmpeg/PictureQuality.lowestSsim|{}lowestSsim[0]
+        final fun <get-lowestSsim>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureQuality.lowestSsim.<get-lowestSsim>|<get-lowestSsim>(){}[0]
+    final val originalSize // io.github.yuroyami.kiteffmpeg/PictureQuality.originalSize|{}originalSize[0]
+        final fun <get-originalSize>(): io.github.yuroyami.kiteffmpeg/VideoSize // io.github.yuroyami.kiteffmpeg/PictureQuality.originalSize.<get-originalSize>|<get-originalSize>(){}[0]
+    final val pictures // io.github.yuroyami.kiteffmpeg/PictureQuality.pictures|{}pictures[0]
+        final fun <get-pictures>(): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/PictureScore> // io.github.yuroyami.kiteffmpeg/PictureQuality.pictures.<get-pictures>|<get-pictures>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PictureQuality.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PictureQuality.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/PictureQuality.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/PictureQuality.Companion|null[0]
+        final suspend fun measure(io.github.yuroyami.kiteffmpeg/MediaInput, io.github.yuroyami.kiteffmpeg/MediaInput, kotlinx.coroutines/CoroutineDispatcher? = ...): io.github.yuroyami.kiteffmpeg/PictureQuality // io.github.yuroyami.kiteffmpeg/PictureQuality.Companion.measure|measure(io.github.yuroyami.kiteffmpeg.MediaInput;io.github.yuroyami.kiteffmpeg.MediaInput;kotlinx.coroutines.CoroutineDispatcher?){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteffmpeg/PictureScore { // io.github.yuroyami.kiteffmpeg/PictureScore|null[0]
+    final val positionMicros // io.github.yuroyami.kiteffmpeg/PictureScore.positionMicros|{}positionMicros[0]
+        final fun <get-positionMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg/PictureScore.positionMicros.<get-positionMicros>|<get-positionMicros>(){}[0]
+    final val psnr // io.github.yuroyami.kiteffmpeg/PictureScore.psnr|{}psnr[0]
+        final fun <get-psnr>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureScore.psnr.<get-psnr>|<get-psnr>(){}[0]
+    final val ssim // io.github.yuroyami.kiteffmpeg/PictureScore.ssim|{}ssim[0]
+        final fun <get-ssim>(): kotlin/Double // io.github.yuroyami.kiteffmpeg/PictureScore.ssim.<get-ssim>|<get-ssim>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/PictureScore.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/PictureScore.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/PictureScore.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg/Program { // io.github.yuroyami.kiteffmpeg/Program|null[0]
     constructor <init>(kotlin/Int, kotlin/Int?, kotlin.collections/List<kotlin/Int>, kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // io.github.yuroyami.kiteffmpeg/Program.<init>|<init>(kotlin.Int;kotlin.Int?;kotlin.collections.List<kotlin.Int>;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
 
