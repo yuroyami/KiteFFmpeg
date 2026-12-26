@@ -504,7 +504,9 @@ public final class io/github/yuroyami/kiteffmpeg/CodecId$Companion {
 	public final fun getOpus-lIZ29Oc ()Ljava/lang/String;
 	public final fun getPcmF32-lIZ29Oc ()Ljava/lang/String;
 	public final fun getPcmS16-lIZ29Oc ()Ljava/lang/String;
+	public final fun getPcmS16Be-lIZ29Oc ()Ljava/lang/String;
 	public final fun getPcmS24-lIZ29Oc ()Ljava/lang/String;
+	public final fun getPcmS24Be-lIZ29Oc ()Ljava/lang/String;
 	public final fun getPng-lIZ29Oc ()Ljava/lang/String;
 	public final fun getProRes-lIZ29Oc ()Ljava/lang/String;
 	public final fun getSubRip-lIZ29Oc ()Ljava/lang/String;

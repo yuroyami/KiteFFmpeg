@@ -100,6 +100,10 @@ public value class CodecId(public val name: String) {
         public val Alac   : CodecId = CodecId("alac");        public val Ac3    : CodecId = CodecId("ac3")
         public val Eac3   : CodecId = CodecId("eac3");        public val PcmS24 : CodecId = CodecId("pcm_s24le")
         public val PcmF32 : CodecId = CodecId("pcm_f32le")
+        /** 16-bit samples with the high byte first, as AIFF and AU files hold them. */
+        public val PcmS16Be: CodecId = CodecId("pcm_s16be")
+        /** 24-bit samples with the high byte first. */
+        public val PcmS24Be: CodecId = CodecId("pcm_s24be")
         public val MovText: CodecId = CodecId("mov_text");    public val SubRip : CodecId = CodecId("subrip")
         public val Ass    : CodecId = CodecId("ass");         public val WebVtt : CodecId = CodecId("webvtt")
     }

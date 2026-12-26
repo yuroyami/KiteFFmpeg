@@ -224,6 +224,7 @@ internal class CommandReader(words: List<String>) {
             "-maxrate" to "maxrate", "-bufsize" to "bufsize", "-minrate" to "minrate", "-qmin" to "qmin", "-qmax" to "qmax",
             "-keyint_min" to "keyint_min", "-sc_threshold" to "sc_threshold", "-x264-params" to "x264-params", "-x265-params" to "x265-params",
             "-ar" to "ar", "-ac" to "ac", "-sample_fmt" to "sample_fmt", "-deadline" to "deadline", "-cpu-used" to "cpu-used", "-row-mt" to "row-mt",
+            "-slices" to "slices", "-slicecrc" to "slicecrc", "-coder" to "coder", "-context" to "context", "-alpha_bits" to "alpha_bits", "-vendor" to "vendor", "-pred" to "pred",
             "-compression_level" to "compression_level", "-vbr" to "vbr", "-application" to "application", "-mapping_family" to "mapping_family", "-strict" to "strict",
         )
 

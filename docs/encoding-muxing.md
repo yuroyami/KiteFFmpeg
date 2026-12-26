@@ -33,10 +33,32 @@ MediaSink.open("output.mp4").use { sink ->
 
 The frames can come from a decoder, from a filter graph, or from your own bytes with `Frame.ofVideo` and `Frame.ofAudio`. The recipes [draw a video](recipes.md#a-video-from-pictures-that-you-draw), [draw one with Compose](recipes.md#a-video-that-you-draw-with-compose) and [write a sound file from samples](recipes.md#a-sound-file-from-samples-that-you-have) in full.
 
-The file extension picks the container: `.mp4`, `.mkv`, `.mov`, `.webm`, `.m4a`, `.mp3`, `.aac`, `.ac3`, `.3gp`, `.gif` and the rest of [the list of muxers](platforms.md). An extension that no muxer has fails with `FFmpegError.MuxerNotFound`, and the message names the formats that the build writes. Name the container yourself with `format` when the path has no useful extension, such as `output.mp4.part`, and when the output is a [byte sink](#writing-into-your-own-bytes).
+The file extension picks the container: `.mp4`, `.mkv`, `.mov`, `.webm`, `.m4a`, `.mp3`, `.aac`, `.ac3`, `.3gp`, `.gif`, `.avi`, `.mxf`, `.aiff` and the rest of [the list of muxers](platforms.md). An extension that no muxer has fails with `FFmpegError.MuxerNotFound`, and the message names the formats that the build writes. Name the container yourself with `format` when the path has no useful extension, such as `output.mp4.part`, and when the output is a [byte sink](#writing-into-your-own-bytes).
 
 !!! note "Add streams before the first frame"
     `addVideoEncoder`, `addAudioEncoder`, `addCopyStream`, and `setMetadata` all have to be called before any frame or packet reaches the muxer. The header is written once, on the first write, and it carries the full stream list and the metadata tags. After that the set is frozen.
+
+### What each container holds
+
+These are the formats that KiteFFmpeg encodes and that a file with this ending holds. A copied stream can have others, and `FFmpeg.canStore(codec, format)` answers for one of them, or null where FFmpeg does not say, as for MXF:
+
+| Ending | Pictures | Sound | What it is for |
+|---|---|---|---|
+| `.mp4`, `.m4a` | H.264, HEVC, AV1, VP9, `mpeg4`, `mjpeg`, `png` | AAC, MP3, Opus, FLAC, ALAC, AC-3, E-AC-3, and PCM, which few players read there | Everything |
+| `.mov` | H.264, HEVC, `mpeg4`, `mjpeg`, `png`, ProRes, DNxHR | AAC, MP3, ALAC, AC-3, E-AC-3, every PCM format | Editing on a Mac |
+| `.mkv`, `.mka` | all but animated PNG | all | Everything, and archives |
+| `.webm` | VP8, VP9, AV1 | Opus | The web |
+| `.avi` | H.264, AV1, VP8, VP9, `mpeg4`, `mjpeg`, `png`, FFV1 | MP3, AAC, AC-3, E-AC-3, `pcm_s16le`, `pcm_s24le`, `pcm_f32le` | Old programs |
+| `.mxf` | H.264, ProRes, DNxHR, FFV1, one track and always one | `pcm_s16le` or `pcm_s24le` at 48 kHz | Broadcast and editing |
+| `.wav`, `.w64` | none | `pcm_s16le`, `pcm_s24le`, `pcm_f32le`, MP3, AC-3, E-AC-3, FLAC | Editing sound. Wave64 also holds more than 4 GB |
+| `.aiff`, `.aif` | none | `pcm_s16be`, `pcm_s24be`, `pcm_s16le` | Editing sound on a Mac |
+| `.caf` | none | every PCM format, ALAC, FLAC, MP3, AC-3 | Sound of any length on Apple systems |
+| `.au` | none | `pcm_s16be`, `pcm_s24be` | Old Unix programs |
+
+- `CodecId.PcmS16Be` and `CodecId.PcmS24Be` name the PCM with the high byte first, which AIFF and AU want. The other ones begin with the low byte.
+- What a container cannot hold fails with `FFmpegError.MuxerNotFound`, which names the stream, and so does an MXF without a picture. Sound of another rate than 48 kHz in an MXF fails with `FFmpegError.InvalidArgument`, so set `sampleRate = 48_000`. MXF also takes only the picture rates of television, such as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60.
+- An app that has 16-bit sound in a WAV gets the same samples in an AIFF with `Transcoder.transcode("in.wav", "out.aiff", audioSpec = AudioEncoderSpec(CodecId.PcmS16Be))`. A remux works where both sides hold the format, as from AIFF to CAF.
+- FFmpeg reads an ALAC sound in a CAF up to 85 ms short at its end, because it takes the padding of the last block away twice. An `.m4a` has no such loss.
 
 ## Adding a video encoder
 

@@ -28,6 +28,10 @@ class RefusedCommandTest {
         }
     }
 
+    /** The usual pixel format would drop what the archive is for. */
+    @Test
+    fun ffv1NeedsAPixelFormat() = assertEquals("-c:v", refused("-i in.mov -an -c:v ffv1 out.mkv").option)
+
     /** A formula goes to FFmpeg, and a plain number is read here. */
     @Test
     fun aRateOfAFilterIsAboveZero() {

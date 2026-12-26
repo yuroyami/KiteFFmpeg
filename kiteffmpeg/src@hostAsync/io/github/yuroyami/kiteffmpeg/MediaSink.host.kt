@@ -673,6 +673,17 @@ public actual class MediaSink internal constructor(
         )
     }
 
+    /**
+     * Refuses pictures that AVI has no name for, such as those of a GIF. FFmpeg writes them without one, and every reader
+     * then takes them for pictures that nothing compressed (#565).
+     */
+    private fun requireNamesInAvi() {
+        if (muxer.name != "avi") return
+        val nameless = declared.filter { it.type == MediaType.Video && it.codec != null && muxerHolds("avi", it.codec) == false }
+        if (nameless.isEmpty()) return
+        throw FFmpegException(FFmpegError.MuxerNotFound(0, "The container cannot hold ${nameless.joinToString(" and ") { it.name }}: AVI has no name for the format, so no player could read it"))
+    }
+
     /** `use_stream_ids_as_track_ids` writes the number of each track as it is, and a track without one gets 0, which no reader takes (#521). */
     private fun requireTrackIds() {
         val option = options["use_stream_ids_as_track_ids"]?.lowercase() ?: return
@@ -978,6 +989,7 @@ public actual class MediaSink internal constructor(
         headerState = HeaderState.Failed
         requireTrackIds()
         requireEncryptable()
+        requireNamesInAvi()
         delayHeaderForDolby()
         writeTimecodes()
         sourceChapters?.let { pending ->

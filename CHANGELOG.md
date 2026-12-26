@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   music while a voice speaks. The guide shows `deshake` and `minterpolate`, and says how slow the second one is (#573).
 - `AnimatedPng` writes animated PNG files with every colour and with transparency, and sets their frame rate and how many times
   they play. The guide compares their size with that of a GIF (#548).
+- AIFF, CAF, AVI, MXF, Wave64 and AU files can be written, by a transcode, a remux and an `ffmpeg` command, and
+  `CodecId.PcmS16Be` and `CodecId.PcmS24Be` name the sound of an AIFF. A table in the guide says what each container holds (#565).
 - ProRes, DNxHR and FFV1 can be written. `ProResTuning`, `DnxhrTuning` and `Ffv1Tuning` set the profile, the transparency, the
   slices and the checksums, and `CodecId` and `EncoderId` name the formats and their encoders (#564).
 - `PictureQuality.measure` says what an encode lost. It pairs the pictures of the encode with those of the original by their time,

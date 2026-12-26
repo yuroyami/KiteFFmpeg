@@ -65,6 +65,12 @@ internal inline fun MediaByteSink.closedOnFailure(open: () -> MediaSink): MediaS
 /** FFmpeg's AVERROR(EINVAL), the same on every target this library builds for. */
 private const val AVERROR_EINVAL = -22
 
+/** What the muxers of AVI, MXF and Wave64 answer for a stream that they cannot hold (#565). */
+private const val AVERROR_EPERM = -1
+
+/** What the CAF muxer answers for AAC and Opus. */
+private const val AVERROR_PATCHWELCOME = -1163346256
+
 /** What the C layer refuses a stream with that no player could read back. */
 private const val AVERROR_INVALIDDATA = -1094995529
 
@@ -87,13 +93,13 @@ internal fun outputAllocFailure(failure: FFmpegException, format: String?, path:
 
 /**
  * The error for a header that failed, [failure], with FFmpeg's log lines attached. FFmpeg answers
- * EINVAL for several causes, so [refused] first names the streams that the container cannot hold, or
+ * EINVAL and EPERM for several causes, so [refused] first names the streams that the container cannot hold, or
  * answers null (#446). FFmpeg does not know that for every container, and then only its log says
  * it, so this reads the lines too (#200). Both are [FFmpegError.MuxerNotFound]. A container that has to seek back to finish its header, on a byte sink that cannot seek, gets a
  * message naming the cause and the way out. Every other failure is [failure].
  */
 internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, refused: () -> String? = { null }): FFmpegException {
-    if (failure.code != AVERROR_EINVAL && failure.code != AVERROR_INVALIDDATA) return failure
+    if (failure.code !in setOf(AVERROR_EINVAL, AVERROR_INVALIDDATA, AVERROR_EPERM, AVERROR_PATCHWELCOME)) return failure
     val lines = failure.logged.map { it.message.trim() }
     refused()?.let { streams ->
         val reason = lines.lastOrNull()?.let { ": $it" }.orEmpty()
@@ -105,6 +111,10 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, ref
     // A header is invalid data only for what a stream is. Inside another call the lines come later, with the failure.
     if (failure.code == AVERROR_INVALIDDATA) {
         return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "The container cannot hold one of the streams"))
+    }
+    // MXF says so for sound of another rate than 48 kHz, and nothing here is about the rights of a file.
+    if (failure.code == AVERROR_EPERM && lines.isNotEmpty()) {
+        return retyped(failure, FFmpegError.InvalidArgument(failure.code, "The container refuses one of the streams: ${lines.last()}"))
     }
     if (sinkSeekable == false && lines.any { "seekable" in it.lowercase() }) {
         return retyped(
@@ -123,13 +133,14 @@ internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, ref
 /**
  * Whether [line] is a muxer refusing a stream's codec: the generic "codec not currently supported
  * in container" of FFmpeg's muxer setup, a muxer's own "codec not supported" kind of line, or the
- * line of a muxer for one kind of sound, "Exactly one FLAC audio stream is required".
+ * line of a muxer for one kind of sound, "Exactly one FLAC audio stream is required", or for one picture,
+ * "there must be exactly one video stream and it must be the first one".
  */
 private fun refusesCodec(line: String): Boolean {
     val lower = line.lowercase()
     return "not currently supported in container" in lower || "codec" in lower && "supported" in lower ||
         "no player could read" in lower || "does not say which" in lower ||
-        "exactly one" in lower && "stream is required" in lower
+        "exactly one" in lower && ("stream is required" in lower || "video stream" in lower)
 }
 
 /** [failure] as [error], with its cause and its log lines kept. */

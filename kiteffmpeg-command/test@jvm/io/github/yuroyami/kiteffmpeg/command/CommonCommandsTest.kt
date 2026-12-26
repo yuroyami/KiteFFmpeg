@@ -178,6 +178,10 @@ class CommonCommandsTest {
     @Test
     fun soundAlone() = checkAll(
         "-i {film} -vn -c:a libmp3lame -b:a 128k {out}.mp3",
+        "-i {film} {out}.aiff",
+        "-i {song} {out}.caf",
+        "-i {voice} -c:a pcm_s24le {out}.w64",
+        "-i {voice} {out}.au",
         "-i {film} -vn -ar 16000 -ac 1 -c:a pcm_s16le {out}.wav",
         "-i {film} -ss 0.5 -to 2 {out}.wav",
         "-i {song} -c:a aac -b:a 96k -vn {out}.m4a",
@@ -196,7 +200,14 @@ class CommonCommandsTest {
         "-noautorotate -i {turned} -c:v mpeg4 -an {out}.mkv",
         "-i {film} -vf setpts=0.5*PTS -af atempo=2.0 -c:v mpeg4 -c:a aac {out}.mp4",
         "-ss 1 -i {film} -frames:v 1 {out}.jpg",
+        "-i {film} {out}.avi",
+        "-i {film} -c:v prores_ks -ar 48000 {out}.mxf",
+        "-i {film} -c:v prores_ks -profile:v hq -c:a pcm_s16le {out}.mov",
+        "-i {film} -c:v prores_ks -profile:v 4444 -an {out}.mov",
+        "-i {film} -vf scale=640:-2 -c:v dnxhd -profile:v dnxhr_sq -an {out}.mov",
+        "-i {film} -c:v ffv1 -pix_fmt yuv420p -level 3 -slices 4 -g 1 -c:a copy {out}.mkv",
         "-i {film} -vf fps=5,scale=80:-1 {out}.gif",
+        "-i {film} -vf fps=5,scale=80:-1 {out}.apng",
         "-i {many} -c:v mpeg4 -c:a aac {out}.mkv",
         "-i {many} -map 0:v -map 0:a:0 -map 0:a:1 -c:v mpeg4 -c:a aac -metadata:s:a:0 language=fre {out}.mkv",
     )

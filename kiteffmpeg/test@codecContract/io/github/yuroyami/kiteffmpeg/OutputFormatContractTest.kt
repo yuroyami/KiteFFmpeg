@@ -92,7 +92,8 @@ class OutputFormatContractTest {
     private companion object {
         val EXTENSIONS = listOf(
             "mp4", "mov", "m4a", "webm", "mkv", "mka", "mp3", "wav", "flac", "ogg", "opus", "ts", "srt", "ass", "vtt",
-            "aac", "ac3", "eac3", "3gp", "oga", "ogv", "gif", "flv",
+            "aac", "ac3", "eac3", "3gp", "oga", "ogv", "gif", "flv", "apng",
+            "aiff", "aif", "caf", "avi", "mxf", "w64", "au",
         )
     }
 }

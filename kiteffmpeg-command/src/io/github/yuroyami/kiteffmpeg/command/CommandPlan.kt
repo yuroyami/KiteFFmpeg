@@ -60,18 +60,19 @@ internal class InputPart(val line: InputLine, val number: Int, val startMicros: 
 /** The formats that ffmpeg writes into a container when nobody names one, as far as this library encodes them. */
 private val USUAL_VIDEO = mapOf(
     "mp4" to "h264", "m4v" to "h264", "mov" to "h264", "mkv" to "h264", "matroska" to "h264", "webm" to "vp9", "flv" to "h264", "3gp" to "h264", "gif" to "gif",
-    "jpg" to "mjpeg", "jpeg" to "mjpeg", "png" to "png", "m3u8" to "h264",
+    "jpg" to "mjpeg", "jpeg" to "mjpeg", "png" to "png", "apng" to "apng", "avi" to "mpeg4", "m3u8" to "h264",
 )
 private val USUAL_AUDIO = mapOf(
     "mp4" to "aac", "m4v" to "aac", "mov" to "aac", "m4a" to "aac", "aac" to "aac", "adts" to "aac", "flv" to "aac", "3gp" to "aac", "m3u8" to "aac", "webm" to "opus",
     "opus" to "opus", "ogg" to "opus", "oga" to "opus", "mp3" to "mp3", "wav" to "pcm_s16le", "flac" to "flac", "ac3" to "ac3", "eac3" to "eac3",
+    "avi" to "mp3", "aiff" to "pcm_s16be", "aif" to "pcm_s16be", "caf" to "pcm_s16be", "au" to "pcm_s16be", "w64" to "pcm_s16le", "mxf" to "pcm_s16le",
 )
 private val USUAL_SUBTITLES = mapOf("srt" to "subrip", "vtt" to "webvtt", "webvtt" to "webvtt", "ass" to "ass", "ssa" to "ass")
 private val WITH_SUBTITLES = setOf("mkv", "matroska", "webm")
 private val WITH_FILES = setOf("mkv", "matroska")
 private val WITH_COVER = setOf("mp3", "m4a", "flac")
-private val SOUND_ONLY = setOf("m4a", "mka", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3")
-private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png")
+private val SOUND_ONLY = setOf("m4a", "mka", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3", "aiff", "aif", "caf", "au", "w64")
+private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png", "apng")
 
 private val SEQUENCES = setOf("jpg", "jpeg", "png")
 
@@ -405,14 +406,14 @@ internal class CommandPlan(private val line: CommandLine) {
         fun setting(name: String) = output.setting(name, MediaType.Video, number)
         val options = optionsOf(output, MediaType.Video, number, listOf(
             "crf", "preset", "tune", "profile", "level", "bf", "maxrate", "bufsize", "minrate", "qmin", "qmax", "keyint_min", "sc_threshold", "x264-params",
-            "x265-params", "deadline", "cpu-used", "row-mt", "compression_level", "strict",
+            "x265-params", "deadline", "cpu-used", "row-mt", "compression_level", "strict", "slices", "slicecrc", "coder", "context", "alpha_bits", "vendor", "pred",
         ))
         val hasQuality = setting("crf") != null || setting("q") != null
         return VideoEncoderSpec(
             codec.codec,
             // An encoder that is told a quality takes no rate from the library.
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) } ?: 0L.takeIf { hasQuality },
-            pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec, filter),
+            pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec, filter, options["profile"].orEmpty()),
             frameRate = output.rate ?: rate,
             keyframeIntervalFrames = setting("g")?.let { countOf(it.option, it.value) },
             options = options,
@@ -423,10 +424,13 @@ internal class CommandPlan(private val line: CommandLine) {
     }
 
     /** A picture file keeps what shows through, and a film keeps the palette that its graph made. */
-    private fun usualFormat(codec: CodecId, filter: String): PixelFormat = when (codec.name) {
-        "png" -> PixelFormat("rgba")
+    private fun usualFormat(codec: CodecId, filter: String, profile: String): PixelFormat = when (codec.name) {
+        "png", "apng" -> PixelFormat("rgba")
         "mjpeg" -> PixelFormat("yuvj420p")
         "gif" -> PixelFormat(if ("paletteuse" in filter) "pal8" else "rgb8")
+        "prores" -> if ("4444" in profile || profile == "4" || profile == "5") PixelFormat.Yuv444p10le else PixelFormat.Yuv422p10le
+        "dnxhd" -> if (profile == "dnxhr_444") PixelFormat.Yuv444p10le else if (profile == "dnxhr_hqx") PixelFormat.Yuv422p10le else PixelFormat.Yuv422p
+        "ffv1" -> refuse("-c:v", "say with -pix_fmt which pixels FFV1 keeps, such as yuv420p or yuv422p10le, because it is there to lose nothing")
         else -> PixelFormat.Yuv420p
     }
 
