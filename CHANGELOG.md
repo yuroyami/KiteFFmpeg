@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).
+- `AnimatedPng` writes animated PNG files with every colour and with transparency, and sets their frame rate and how many times
+  they play. The guide compares their size with that of a GIF (#548).
 - ProRes, DNxHR and FFV1 can be written. `ProResTuning`, `DnxhrTuning` and `Ffv1Tuning` set the profile, the transparency, the
   slices and the checksums, and `CodecId` and `EncoderId` name the formats and their encoders (#564).
 - `PictureQuality.measure` says what an encode lost. It pairs the pictures of the encode with those of the original by their time,

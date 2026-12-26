@@ -7,7 +7,7 @@ On this page:
 - One call: [the basic workflow](#basic-workflow), [every parameter](#the-option-surface), [a complete example](#complete-example)
 - The picture: [size, rate and bit rate](#video-encoding), [the encoder](#choosing-a-format-and-an-encoder), [filters](#filters), [portrait clips](#portrait-clips), [hardware decoding](#decode-the-input-video-in-hardware), [HDR on Android](#10-bit-hdr-on-android)
 - The sound, the tracks and the tags: [audio](#audio-encoding-copy-or-drop), [tracks](#choosing-the-tracks), [subtitles](#subtitles), [metadata](#metadata)
-- Other outputs: [several from one read](#several-outputs-from-one-read), [joined clips](#join-clips-of-different-kinds), [a file of a given size](#a-file-of-a-given-size), [a GIF](#a-gif), [what an encode lost](#what-an-encode-lost)
+- Other outputs: [several from one read](#several-outputs-from-one-read), [joined clips](#join-clips-of-different-kinds), [a file of a given size](#a-file-of-a-given-size), [a GIF or an animated PNG](#a-gif), [what an encode lost](#what-an-encode-lost)
 - The run: [trim](#trim), [progress](#progress-reporting), [threads and cancellation](#threads-and-cancellation), [damaged input](#damaged-input), [errors](#error-handling)
 
 ## Basic workflow
@@ -605,6 +605,30 @@ Transcoder.transcode(
 ```
 
 `palettegen` reads the whole clip first, so `paletteuse` holds its pictures in memory. Keep the clip short and small.
+
+### An animated PNG
+
+An animated PNG keeps every colour and real transparency, with edges that are half there, so it is the format for a sticker or a logo. Browsers and most chat apps play it. `AnimatedPng` sets the frame rate and how many times it plays:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.AnimatedPng
+
+val animation = AnimatedPng(frameRate = Rational(10, 1), plays = 0)   // 0 plays it for ever
+Transcoder.transcode(
+    MediaInput.path("clip.mp4"),
+    MediaOutput.path("clip.apng", animation.muxOptions),
+    TranscodeOptions(animation.spec, videoFilter = videoFilters { scale(320, -2) }),
+)
+```
+
+Name the file `.apng`, or pass `format = "apng"` for one that ends in `.png`. For a clip without transparency, `animation.spec.copy(pixelFormat = PixelFormat.Rgb24, options = mapOf("pred" to "mixed"))` makes the file about 13 percent smaller.
+
+It loses nothing, so it is larger than a GIF. The same three seconds at 320x180 and 10 pictures a second, from two test pictures of FFmpeg:
+
+| Clip | GIF as above | Animated PNG | `rgb24` with `pred=mixed` |
+|---|---|---|---|
+| `testsrc2`, flat colours | 242 KB | 728 KB | 623 KB |
+| `mandelbrot`, fine detail everywhere | 1,025 KB | 2,513 KB | 2,215 KB |
 
 ### What an encode lost
 

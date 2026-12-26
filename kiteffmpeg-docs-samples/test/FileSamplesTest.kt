@@ -44,6 +44,9 @@ class FileSamplesTest {
             val probe = MediaSource.probe(file.path)
             when {
                 probe.streams.isEmpty() -> "${file.name} has no stream"
+                // An animated PNG says nowhere how long it is, so its pictures are counted by their control chunks.
+                file.extension == "apng" -> file.readText(Charsets.ISO_8859_1).split("fcTL").size.minus(1)
+                    .let { if (it < 10) "${file.name} has $it pictures" else null }
                 (probe.durationMicros ?: 0) < 1_000_000 -> "${file.name} is ${probe.durationMicros} us long"
                 else -> null
             }

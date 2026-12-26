@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
+import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.EncoderId
+import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 
@@ -29,10 +32,10 @@ public class AnimatedPng @Throws(IllegalArgumentException::class) public constru
 
     /** The encoder: `apng` with transparency (`rgba`) at [frameRate]. Copy it to set a size, or `rgb24` for a clip without transparency. */
     public val spec: VideoEncoderSpec
-        get() = TODO("declared, and not built yet")
+        get() = VideoEncoderSpec(CodecId.Apng, pixelFormat = PixelFormat.Rgba, frameRate = frameRate, encoder = EncoderId.Apng)
 
     /** The options of the output, which hold [plays]. */
-    public val muxOptions: MuxOptions get() = TODO("declared, and not built yet")
+    public val muxOptions: MuxOptions get() = MuxOptions(options = mapOf("plays" to "$plays"))
 
     override fun equals(other: Any?): Boolean = other is AnimatedPng && frameRate == other.frameRate && plays == other.plays
 
