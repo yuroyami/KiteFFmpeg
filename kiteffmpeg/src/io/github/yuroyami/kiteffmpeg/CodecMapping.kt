@@ -48,6 +48,8 @@ internal fun CodecLookups.encodersFor(codec: CodecId): List<EncoderId> {
     return (listOf(preferred) + encoderNames().filter { it != preferred && encoderFormat(it) == id }).map(::EncoderId)
 }
 
+internal fun CodecLookups.encodersFor(profile: AacProfile): List<EncoderId> = TODO("declared, and not built yet")
+
 internal fun CodecLookups.decodersFor(codec: CodecId): List<DecoderId> {
     val id = formatId(codec.name).takeIf { it != 0 } ?: return emptyList()
     val preferred = defaultDecoder(id) ?: return emptyList()

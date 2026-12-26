@@ -567,7 +567,29 @@ public class AudioEncoderSpec(
      * tracks, and so does a container without such numbers.
      */
     public val containerId: Int? = null,
+    /**
+     * The kind of AAC to write, for a [codec] of AAC alone. With [AacProfile.He] and [encoder] null, the spec gets an encoder
+     * that writes it, and a build that has none refuses the spec with [FFmpegError.EncoderNotFound]. Ask
+     * [FFmpeg.encodersFor] beforehand. Null leaves the choice to the encoder, which is [AacProfile.Lc].
+     */
+    public val aacProfile: AacProfile? = null,
 ) {
+    @Deprecated("Kept for callers compiled before aacProfile existed.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        codec: CodecId,
+        sampleRate: Int? = null,
+        channels: Int? = null,
+        sampleFormat: SampleFormat = SampleFormat.None,
+        bitrateBps: Long? = null,
+        options: Map<String, String> = emptyMap(),
+        channelLayoutMask: Long? = null,
+        encoder: EncoderId? = null,
+        language: String? = null,
+        title: String? = null,
+        disposition: Disposition? = null,
+        containerId: Int? = null,
+    ) : this(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition, containerId, null)
+
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public constructor(
         codec: CodecId,
@@ -594,7 +616,8 @@ public class AudioEncoderSpec(
             language == other.language &&
             title == other.title &&
             disposition == other.disposition &&
-            containerId == other.containerId
+            containerId == other.containerId &&
+            aacProfile == other.aacProfile
     }
 
     override fun hashCode(): Int {
@@ -610,11 +633,12 @@ public class AudioEncoderSpec(
         result = 31 * result + title.hashCode()
         result = 31 * result + disposition.hashCode()
         result = 31 * result + containerId.hashCode()
+        result = 31 * result + aacProfile.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder, language=$language, title=$title, disposition=$disposition, containerId=$containerId)"
+        "AudioEncoderSpec(codec=$codec, sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, bitrateBps=$bitrateBps, options=$options, channelLayoutMask=$channelLayoutMask, encoder=$encoder, language=$language, title=$title, disposition=$disposition, containerId=$containerId, aacProfile=$aacProfile)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -630,7 +654,24 @@ public class AudioEncoderSpec(
         title: String? = this.title,
         disposition: Disposition? = this.disposition,
         containerId: Int? = this.containerId,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition, containerId)
+        aacProfile: AacProfile? = this.aacProfile,
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition, containerId, aacProfile)
+
+    @Deprecated("Kept for callers compiled before aacProfile existed.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        codec: CodecId = this.codec,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        bitrateBps: Long? = this.bitrateBps,
+        options: Map<String, String> = this.options,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+        encoder: EncoderId? = this.encoder,
+        language: String? = this.language,
+        title: String? = this.title,
+        disposition: Disposition? = this.disposition,
+        containerId: Int? = this.containerId,
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate, channels, sampleFormat, bitrateBps, options, channelLayoutMask, encoder, language, title, disposition, containerId, aacProfile)
 
     @Deprecated("Kept for callers compiled before the rate and the channels could be null.", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -642,7 +683,7 @@ public class AudioEncoderSpec(
         options: Map<String, String> = this.options,
         channelLayoutMask: Long? = this.channelLayoutMask,
         encoder: EncoderId? = this.encoder,
-    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder, language, title, disposition, containerId)
+    ): AudioEncoderSpec = AudioEncoderSpec(codec, sampleRate as Int?, channels as Int?, sampleFormat, bitrateBps as Long?, options, channelLayoutMask, encoder, language, title, disposition, containerId, aacProfile)
 }
 
 /**

@@ -110,6 +110,14 @@ public expect object FFmpeg {
     public fun encodersFor(codec: CodecId): List<EncoderId>
 
     /**
+     * The AAC encoders of the bound FFmpeg that write [profile], the one that [AudioEncoderSpec.aacProfile] takes by itself
+     * first; empty when it has none. HE-AAC needs the encoder of an Apple system, so elsewhere the list is empty for
+     * [AacProfile.He]. An encoder that KiteFFmpeg does not carry, such as one of the FFmpeg of a Linux distribution, is not
+     * in the list: name it in [AudioEncoderSpec.encoder], and it judges the profile itself.
+     */
+    public fun encodersFor(profile: AacProfile): List<EncoderId>
+
+    /**
      * The encoders for [codec] that open on this machine for a picture of [width] x [height] in
      * [pixelFormat], the best first; empty when none does. [encodersFor] lists what the build
      * contains, and a hardware encoder of that list opens only beside its graphics card and driver.

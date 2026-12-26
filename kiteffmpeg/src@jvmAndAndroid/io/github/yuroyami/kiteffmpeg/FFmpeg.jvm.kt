@@ -66,6 +66,11 @@ public actual object FFmpeg {
         return codecLookups.encodersFor(codec)
     }
 
+    public actual fun encodersFor(profile: AacProfile): List<EncoderId> {
+        Internals.requireCompatible()
+        return codecLookups.encodersFor(profile)
+    }
+
     @Throws(FFmpegException::class)
     public actual fun usableEncoders(codec: CodecId, width: Int, height: Int, pixelFormat: PixelFormat): List<EncoderId> {
         Internals.requireCompatible()

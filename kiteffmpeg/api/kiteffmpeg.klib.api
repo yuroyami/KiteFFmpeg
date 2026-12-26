@@ -1846,7 +1846,10 @@ final class io.github.yuroyami.kiteffmpeg/AudioEncoder : kotlin/AutoCloseable { 
 final class io.github.yuroyami.kiteffmpeg/AudioEncoderSpec { // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec|null[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/CodecId, kotlin/Int = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ...) // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.<init>|<init>(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?){}[0]
     constructor <init>(io.github.yuroyami.kiteffmpeg/CodecId, kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ..., kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/Disposition? = ..., kotlin/Int? = ...) // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.<init>|<init>(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?;kotlin.String?;kotlin.String?;io.github.yuroyami.kiteffmpeg.Disposition?;kotlin.Int?){}[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/CodecId, kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ..., kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/Disposition? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/AacProfile? = ...) // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.<init>|<init>(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?;kotlin.String?;kotlin.String?;io.github.yuroyami.kiteffmpeg.Disposition?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.AacProfile?){}[0]
 
+    final val aacProfile // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.aacProfile|{}aacProfile[0]
+        final fun <get-aacProfile>(): io.github.yuroyami.kiteffmpeg/AacProfile? // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.aacProfile.<get-aacProfile>|<get-aacProfile>(){}[0]
     final val bitrateBps // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.bitrateBps|{}bitrateBps[0]
         final fun <get-bitrateBps>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.bitrateBps.<get-bitrateBps>|<get-bitrateBps>(){}[0]
     final val channelLayoutMask // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.channelLayoutMask|{}channelLayoutMask[0]
@@ -1874,6 +1877,7 @@ final class io.github.yuroyami.kiteffmpeg/AudioEncoderSpec { // io.github.yuroya
 
     final fun copy(io.github.yuroyami.kiteffmpeg/CodecId = ..., kotlin/Int = ..., kotlin/Int = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ...): io.github.yuroyami.kiteffmpeg/AudioEncoderSpec // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.copy|copy(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int;kotlin.Int;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?){}[0]
     final fun copy(io.github.yuroyami.kiteffmpeg/CodecId = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ..., kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/Disposition? = ..., kotlin/Int? = ...): io.github.yuroyami.kiteffmpeg/AudioEncoderSpec // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.copy|copy(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?;kotlin.String?;kotlin.String?;io.github.yuroyami.kiteffmpeg.Disposition?;kotlin.Int?){}[0]
+    final fun copy(io.github.yuroyami.kiteffmpeg/CodecId = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/SampleFormat = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long? = ..., io.github.yuroyami.kiteffmpeg/EncoderId? = ..., kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteffmpeg/Disposition? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteffmpeg/AacProfile? = ...): io.github.yuroyami.kiteffmpeg/AudioEncoderSpec // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.copy|copy(io.github.yuroyami.kiteffmpeg.CodecId;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.SampleFormat;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long?;io.github.yuroyami.kiteffmpeg.EncoderId?;kotlin.String?;kotlin.String?;io.github.yuroyami.kiteffmpeg.Disposition?;kotlin.Int?;io.github.yuroyami.kiteffmpeg.AacProfile?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/AudioEncoderSpec.toString|toString(){}[0]
@@ -4620,6 +4624,30 @@ final class io.github.yuroyami.kiteffmpeg/WaveformPoint { // io.github.yuroyami.
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/WaveformPoint.toString|toString(){}[0]
 }
 
+final value class io.github.yuroyami.kiteffmpeg/AacProfile { // io.github.yuroyami.kiteffmpeg/AacProfile|null[0]
+    constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg/AacProfile.<init>|<init>(kotlin.Int){}[0]
+
+    final val number // io.github.yuroyami.kiteffmpeg/AacProfile.number|{}number[0]
+        final fun <get-number>(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AacProfile.number.<get-number>|<get-number>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg/AacProfile.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg/AacProfile.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg/AacProfile.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteffmpeg/AacProfile.Companion|null[0]
+        final val Eld // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Eld|{}Eld[0]
+            final fun <get-Eld>(): io.github.yuroyami.kiteffmpeg/AacProfile // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Eld.<get-Eld>|<get-Eld>(){}[0]
+        final val He // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.He|{}He[0]
+            final fun <get-He>(): io.github.yuroyami.kiteffmpeg/AacProfile // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.He.<get-He>|<get-He>(){}[0]
+        final val HeV2 // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.HeV2|{}HeV2[0]
+            final fun <get-HeV2>(): io.github.yuroyami.kiteffmpeg/AacProfile // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.HeV2.<get-HeV2>|<get-HeV2>(){}[0]
+        final val Lc // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Lc|{}Lc[0]
+            final fun <get-Lc>(): io.github.yuroyami.kiteffmpeg/AacProfile // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Lc.<get-Lc>|<get-Lc>(){}[0]
+        final val Ld // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Ld|{}Ld[0]
+            final fun <get-Ld>(): io.github.yuroyami.kiteffmpeg/AacProfile // io.github.yuroyami.kiteffmpeg/AacProfile.Companion.Ld.<get-Ld>|<get-Ld>(){}[0]
+    }
+}
+
 final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.kiteffmpeg/CodecId|null[0]
     constructor <init>(kotlin/String) // io.github.yuroyami.kiteffmpeg/CodecId.<init>|<init>(kotlin.String){}[0]
 
@@ -5635,6 +5663,7 @@ final object io.github.yuroyami.kiteffmpeg/FFmpeg { // io.github.yuroyami.kiteff
     final fun codecOf(io.github.yuroyami.kiteffmpeg/EncoderId): io.github.yuroyami.kiteffmpeg/CodecId? // io.github.yuroyami.kiteffmpeg/FFmpeg.codecOf|codecOf(io.github.yuroyami.kiteffmpeg.EncoderId){}[0]
     final fun components(io.github.yuroyami.kiteffmpeg/FFmpegComponent): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteffmpeg/FFmpeg.components|components(io.github.yuroyami.kiteffmpeg.FFmpegComponent){}[0]
     final fun decodersFor(io.github.yuroyami.kiteffmpeg/CodecId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/DecoderId> // io.github.yuroyami.kiteffmpeg/FFmpeg.decodersFor|decodersFor(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
+    final fun encodersFor(io.github.yuroyami.kiteffmpeg/AacProfile): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/EncoderId> // io.github.yuroyami.kiteffmpeg/FFmpeg.encodersFor|encodersFor(io.github.yuroyami.kiteffmpeg.AacProfile){}[0]
     final fun encodersFor(io.github.yuroyami.kiteffmpeg/CodecId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/EncoderId> // io.github.yuroyami.kiteffmpeg/FFmpeg.encodersFor|encodersFor(io.github.yuroyami.kiteffmpeg.CodecId){}[0]
     final fun hardwareAccelsFor(io.github.yuroyami.kiteffmpeg/DecoderId): kotlin.collections/List<io.github.yuroyami.kiteffmpeg/HardwareAccel> // io.github.yuroyami.kiteffmpeg/FFmpeg.hardwareAccelsFor|hardwareAccelsFor(io.github.yuroyami.kiteffmpeg.DecoderId){}[0]
     final fun hardwareDecodeSupport(io.github.yuroyami.kiteffmpeg/CodecId, io.github.yuroyami.kiteffmpeg/HardwareAccel, kotlin/Int, kotlin/Int, kotlin/String? = ...): io.github.yuroyami.kiteffmpeg/HardwareSupport // io.github.yuroyami.kiteffmpeg/FFmpeg.hardwareDecodeSupport|hardwareDecodeSupport(io.github.yuroyami.kiteffmpeg.CodecId;io.github.yuroyami.kiteffmpeg.HardwareAccel;kotlin.Int;kotlin.Int;kotlin.String?){}[0]

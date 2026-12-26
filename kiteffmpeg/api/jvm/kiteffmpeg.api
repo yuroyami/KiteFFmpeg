@@ -1,3 +1,26 @@
+public final class io/github/yuroyami/kiteffmpeg/AacProfile {
+	public static final field Companion Lio/github/yuroyami/kiteffmpeg/AacProfile$Companion;
+	public static final synthetic fun box-impl (I)Lio/github/yuroyami/kiteffmpeg/AacProfile;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class io/github/yuroyami/kiteffmpeg/AacProfile$Companion {
+	public final fun getEld-xXTj4k0 ()I
+	public final fun getHe-xXTj4k0 ()I
+	public final fun getHeV2-xXTj4k0 ()I
+	public final fun getLc-xXTj4k0 ()I
+	public final fun getLd-xXTj4k0 ()I
+}
+
 public final class io/github/yuroyami/kiteffmpeg/AdaptiveHdrKt {
 	public static final fun adaptiveHdr (Lio/github/yuroyami/kiteffmpeg/Frame;)Lio/github/yuroyami/kiteffmpeg/AdaptiveHdrMetadata;
 	public static final fun adaptiveHdrMessage (Lio/github/yuroyami/kiteffmpeg/Frame;)[B
@@ -286,12 +309,17 @@ public final class io/github/yuroyami/kiteffmpeg/AudioEncoderSpec {
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;Lio/github/yuroyami/kiteffmpeg/AacProfile;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;Lio/github/yuroyami/kiteffmpeg/AacProfile;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-Bx7iBVE (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public final synthetic fun copy-Bx7iBVE (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public static synthetic fun copy-Bx7iBVE$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public final synthetic fun copy-legEB14 (Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public static synthetic fun copy-legEB14$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;IILjava/lang/String;JLjava/util/Map;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public final fun copy-niRABzE (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;Lio/github/yuroyami/kiteffmpeg/AacProfile;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
+	public static synthetic fun copy-niRABzE$default (Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteffmpeg/Disposition;Ljava/lang/Integer;Lio/github/yuroyami/kiteffmpeg/AacProfile;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/AudioEncoderSpec;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAacProfile-p60938M ()Lio/github/yuroyami/kiteffmpeg/AacProfile;
 	public final fun getBitrateBps ()Ljava/lang/Long;
 	public final fun getChannelLayoutMask ()Ljava/lang/Long;
 	public final fun getChannels ()Ljava/lang/Integer;
@@ -1212,6 +1240,7 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpeg {
 	public final fun components-QaEyEd0 (I)Ljava/util/List;
 	public final fun createAsyncRuntime (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun decodersFor-vVKjmHM (Ljava/lang/String;)Ljava/util/List;
+	public final fun encodersFor-hAkswl8 (I)Ljava/util/List;
 	public final fun encodersFor-vVKjmHM (Ljava/lang/String;)Ljava/util/List;
 	public final fun getBuildConfiguration ()Ljava/lang/String;
 	public final fun getIdentity ()Lio/github/yuroyami/kiteffmpeg/FFmpegIdentity;
