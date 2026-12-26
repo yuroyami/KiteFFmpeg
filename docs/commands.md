@@ -44,7 +44,7 @@ println(FFmpegCommand.parse("-i film.mov -c:v mpeg4 -b:v 2M -c:a copy film.mp4")
 
 Any other option fails with a `CommandException`, whose `option` is the name of the option as the command has it. Nothing is left out in silence. A few options that are about the program alone, such as `-y` and `-loglevel`, have no effect.
 
-An encoder or a filter has to be in the FFmpeg that is built in. The builds that KiteFFmpeg ships have no `libx264`, because it is GPL, so write `-c:v h264` instead of `-c:v libx264`, which takes the encoder of the device ([Platform support](platforms.md)). They have no `framestep` filter either: write `-vf fps=source_fps/3` instead of `-vf framestep=3`.
+An encoder or a filter has to be in the FFmpeg that is built in. The builds that KiteFFmpeg ships have no `libx264`, because it is GPL, so write `-c:v h264` instead of `-c:v libx264`, which takes the encoder of the device ([Platform support](platforms.md)). They have no `framestep` filter either: write `-vf fps=source_fps/3:round=up` instead of `-vf framestep=3`.
 
 ## What differs from the program
 

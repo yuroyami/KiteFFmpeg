@@ -74,6 +74,17 @@ internal class TranscodeFrameRateTest {
         }
     }
 
+    /** The nearest rate that MPEG-4 holds has a longer tick here, so two pictures want the same one after 48 minutes. */
+    @Test
+    fun aLongAviWithARateOfLargePartsIsEncodedToItsEnd() {
+        val input = path("avi")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "color=gray:s=16x16:r=1000000/41667", "-frames:v", "72000", "-c:v", "ffv1"), input)
+        val output = path("mp4")
+        runBlocking { Transcoder.transcode(input, output, VideoEncoderSpec(CodecId.Mpeg4)) }
+        // The slower rate has room for one picture less.
+        assertEquals(71_999, MediaOracle.videoFrameCount(output))
+    }
+
     /** The issue's reproduction. Red when every input frame gets its own tick: 60 frames, 2.36 s. */
     @Test
     fun sixtyToTwentyFiveDropsFramesAndKeepsTheDuration() {

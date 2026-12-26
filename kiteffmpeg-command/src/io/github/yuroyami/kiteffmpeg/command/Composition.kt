@@ -89,7 +89,7 @@ internal class Composition(
         var graphRate: Rational = pads.first().stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
         /** The rate of an encoded picture. */
-        val rate: Rational get() = (track as? VideoTrack)?.spec?.frameRate ?: graphRate
+        val rate: Rational get() = (track as? VideoTrack)?.spec?.let { rateFor(it.codec, it.frameRate ?: graphRate) } ?: graphRate
 
         /**
          * Whether all pictures come into the graph on one clock, in microseconds.

@@ -45,8 +45,12 @@ internal fun rateOrNull(text: String): Rational? {
     if (numbers.size > 2) return null
     val rate = numbers.reduce(Double::div)
     if (!(rate > 0 && rate < 100_000)) return null
-    return (if (numbers.size == 1) ntscRate(rate) else null) ?: nearestFraction(rate)
+    return (if (numbers.size == 1) ntscRate(rate) else null) ?: nearestFraction(rate, MOST_IN_A_RATE)
 }
+
+/** [rate] as an encoder of [codec] holds it: MPEG-4 has 16 bits for each part. The pictures have to be timed by the same rate. */
+internal fun rateFor(codec: CodecId, rate: Rational): Rational =
+    if (codec != CodecId.Mpeg4 || maxOf(rate.num, rate.den) <= 65_535) rate else nearestFraction(rate.asDouble, 65_535) ?: rate
 
 private val DECIMAL = Regex("""\+?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 
@@ -56,13 +60,13 @@ private fun ntscRate(rate: Double): Rational? {
     return if (rate != floor(rate) && abs(whole * 1000.0 / 1001 - rate) < 0.0002 * rate && abs(whole - rate) > 0.0005 * rate) Rational((whole * 1000).toInt(), 1001) else null
 }
 
-/** The simplest fraction that is nearest to [rate], so `0.3333333333333333` is 1/3. FFmpeg allows the same size of the parts. */
-private fun nearestFraction(rate: Double): Rational? {
+/** The simplest fraction that is nearest to [rate] and has no part above [most], so `0.3333333333333333` is 1/3. FFmpeg allows the same size of the parts. */
+private fun nearestFraction(rate: Double, most: Int): Rational? {
     var nearest: Rational? = null
     var least = Double.MAX_VALUE
-    for (under in 1..MOST_IN_A_RATE) {
+    for (under in 1..most) {
         val over = (rate * under).roundToLong()
-        if (over > MOST_IN_A_RATE) break
+        if (over > most) break
         val error = abs(over.toDouble() / under - rate)
         if (over == 0L || error >= least) continue
         nearest = Rational(over.toInt(), under)

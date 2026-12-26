@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlin.math.roundToInt
 
 /** What a transcode does with the picture, once nothing is left open: the [spec] of the encoder, and the [filter] in front of it. */
@@ -28,7 +30,9 @@ internal suspend fun videoPlan(
     } else {
         null
     }
-    val rated = spec.copy(frameRate = spec.frameRate ?: frameRateOf(source, stream, isCut = isJoin || request.startMicros > 0L || request.endMicros != Long.MAX_VALUE, input))
+    val rate = spec.frameRate ?: frameRateOf(source, stream, isCut = isJoin || request.startMicros > 0L || request.endMicros != Long.MAX_VALUE, input)
+    // The pictures are timed by the rate that the encoder has, or they drift against its ticks.
+    val rated = spec.copy(frameRate = if (spec.codec == CodecId.Mpeg4) rate.within(MPEG4_RATE_PART) else rate)
     if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
 
     val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
@@ -110,4 +114,23 @@ internal fun declaredSize(stream: StreamInfo, filter: String?): Pair<Int, Int>? 
         if (size == null) graph.flushInput(0, ::note)
     }
     return size
+}
+
+/** MPEG-4 has 16 bits for each part of its time base. */
+private const val MPEG4_RATE_PART = 65_535
+
+/** This rate, or the nearest one with no part above [most]. */
+internal fun Rational.within(most: Int): Rational {
+    if (num <= most && den <= most || num <= 0) return this
+    var nearest = this
+    var least = Double.MAX_VALUE
+    for (under in 1..most) {
+        val over = (asDouble * under).roundToLong()
+        if (over > most) break
+        val error = abs(over.toDouble() / under - asDouble)
+        if (over == 0L || error >= least) continue
+        nearest = Rational(over.toInt(), under)
+        least = error
+    }
+    return nearest
 }
