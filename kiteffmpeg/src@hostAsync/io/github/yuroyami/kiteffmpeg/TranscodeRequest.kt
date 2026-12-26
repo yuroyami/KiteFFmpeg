@@ -23,7 +23,11 @@ internal class TranscodeRequest(
     val threadCount: Int = 0,
     val orientation: Orientation = Orientation.Stored,
     val subtitleCharacterSet: String? = null,
+    val filterClock: FilterClock = FilterClock.Content,
 ) {
+    /** Where the times of the filters count from, from the start of the content. */
+    val filterStartMicros: Long get() = if (filterClock == FilterClock.Cut) startMicros else 0L
+
     val wantsVideo: Boolean get() = spec != null || videoCopy
     val wantsAudio: Boolean get() = audioSpec != null || audioCopy
     val wantsSubtitles: Boolean get() = subtitleCopy || subtitleCodec != null
@@ -86,6 +90,7 @@ internal fun TranscodeOptions.request(): TranscodeRequest = TranscodeRequest(
     threadCount = threadCount,
     orientation = orientation,
     subtitleCharacterSet = subtitleCharacterSet,
+    filterClock = filterClock,
 )
 
 /** The streams of the source that a [TranscodeRequest] picks. */

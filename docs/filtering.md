@@ -59,8 +59,8 @@ Transcoder.transcode(
 | Sound | `volume`, `loudnorm`, `alimiter`, `afade`, `adelay`, `atrim`, `atempo`, `pan`, `aresample`, `aformat` |
 
 A time inside a filter counts from the start of the content in a transcode, as `startMicros` and `endMicros` do, also for a
-file whose own clock starts elsewhere. A cut does not change that: to fade in a part that starts at 10 seconds, start the fade
-at 10 seconds too.
+file whose own clock starts elsewhere. To fade in a part that starts at 10 seconds, start the fade at 10 seconds too, or let the
+filters count from the part with `filterClock = FilterClock.Cut`:
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.dsl.FadeDirection
@@ -72,11 +72,12 @@ Transcoder.transcode(
     TranscodeOptions(
         spec = VideoEncoderSpec(codec = CodecId.Mpeg4),
         videoFilter = videoFilters {
-            fade(FadeDirection.In, durationMicros = 500_000, startMicros = 10_000_000)
-            fade(FadeDirection.Out, durationMicros = 500_000, startMicros = 14_500_000)
+            fade(FadeDirection.In, durationMicros = 500_000)
+            fade(FadeDirection.Out, durationMicros = 500_000, startMicros = 4_500_000)
         },
         startMicros = 10_000_000,
         endMicros = 15_000_000,
+        filterClock = FilterClock.Cut,
     ),
 )
 ```

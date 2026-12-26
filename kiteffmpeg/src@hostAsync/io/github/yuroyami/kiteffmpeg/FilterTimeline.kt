@@ -1,14 +1,15 @@
 package io.github.yuroyami.kiteffmpeg
 
 /**
- * Lets the frames of a stream count from the start of the content while they are inside a filter. A filter reads the
- * times that its frames carry, and an MPEG-TS file or a recording does not start at 0. So a fade that starts at 2
- * seconds would start at 2 seconds of the clock of that file, which can be before its first picture.
+ * Lets the frames of a stream count from the start of the content, or of the cut, while they are inside a filter
+ * ([FilterClock]). A filter reads the times that its frames carry, and an MPEG-TS file or a recording does not start at
+ * 0. So a fade that starts at 2 seconds would start at 2 seconds of the clock of that file, which can be before its
+ * first picture.
  *
  * The frames move by a whole number of units of [timeBase], so their distances stay as they are, and they move back by
  * the same time behind the filter.
  */
-internal class ContentClock private constructor(private val moved: Long, private val timeBase: Rational) {
+internal class FilterTimeline private constructor(private val moved: Long, private val timeBase: Rational) {
     /** [frame] as it goes into the filter. Closes [frame]. */
     fun enter(frame: Frame): Frame {
         val info = frame.info
@@ -28,10 +29,10 @@ internal class ContentClock private constructor(private val moved: Long, private
     }
 
     companion object {
-        /** Null for content that starts at 0, which needs nothing. */
-        fun of(startTimeMicros: Long, timeBase: Rational): ContentClock? =
-            if (startTimeMicros == 0L || timeBase.num <= 0 || timeBase.den <= 0) null
-            else ContentClock(rescaleQ(startTimeMicros, Rational.Microseconds, timeBase), timeBase)
+        /** Null where the clock of the filter is the one of the file. */
+        fun of(startMicros: Long, timeBase: Rational): FilterTimeline? =
+            if (startMicros == 0L || timeBase.num <= 0 || timeBase.den <= 0) null
+            else FilterTimeline(rescaleQ(startMicros, Rational.Microseconds, timeBase), timeBase)
 
         /** The largest unit 1/n of which [a] and [b] are multiples, or a microsecond where it is too fine to state. */
         private fun commonBase(a: Rational, b: Rational): Rational {

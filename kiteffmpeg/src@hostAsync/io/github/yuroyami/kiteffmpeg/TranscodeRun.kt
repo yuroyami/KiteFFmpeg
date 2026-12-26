@@ -266,9 +266,10 @@ private class TranscodeRun(
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
 
-    /** The clock that the filters of the caller read: it starts with the content. */
-    private val pictureClock = streams.video?.takeIf { request.videoFilter != null }?.let { ContentClock.of(source.startTimeMicros, it.timeBase) }
-    private val soundClocks = mutableMapOf<Int, ContentClock?>()
+    /** Where the times of the caller's filters start on the clock of the file. */
+    private val filterZero = source.startTimeMicros + request.filterStartMicros
+    private val pictureClock = streams.video?.takeIf { request.videoFilter != null }?.let { FilterTimeline.of(filterZero, it.timeBase) }
+    private val soundClocks = mutableMapOf<Int, FilterTimeline?>()
 
     /** Where the pictures count from on the input's clock: a cut has its first tick at its start (#587). */
     private val clockZero = if (startMicros > 0L || tap != null) source.startTimeMicros + startMicros else 0L
@@ -286,7 +287,7 @@ private class TranscodeRun(
     private val videoRate = video?.let {
         ConstantFrameRate(
             checkNotNull(it.spec.frameRate), durationsHold = request.videoFilter == null,
-            startsAtMicros = clockZero.takeIf { startMicros > 0L || tap != null },
+            startsAtMicros = clockZero.takeIf { startMicros > 0L || tap != null }, inputUnit = streams.video?.timeBase,
         )
     }
 
@@ -523,7 +524,7 @@ private class TranscodeRun(
                     }
                     val graph = audioGraphs.getValue(index)
                     val clock = if (request.audioFilter == null || !kept.info.hasPts) null
-                    else soundClocks.getOrPut(index) { ContentClock.of(source.startTimeMicros, kept.info.timeBase) }
+                    else soundClocks.getOrPut(index) { FilterTimeline.of(filterZero, kept.info.timeBase) }
                     graph.feed(clock?.enter(kept) ?: kept, { encodeAudio(index, it) }, shapeFrom = decoded)
                     if (graph.hasEnded) filtersEnded(index)
                 }

@@ -43,6 +43,10 @@ internal sealed class CommandJob {
         val copiesAudio: Boolean,
         val copiesSubtitles: Boolean,
         val subtitles: CodecId?,
+        /** Whether the times in the filters count from the start of [input], and not of its file. */
+        val countsFromCut: Boolean,
+        /** Whether the filters cut the output, which no subtitle goes through. */
+        val cutsBehindFilter: Boolean,
     ) : CommandJob()
 
     class Join(override val output: OutputLine, val inputs: List<InputPart>, val video: VideoEncoderSpec?, val audio: AudioEncoderSpec?) : CommandJob()
@@ -76,23 +80,16 @@ private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loo
 private val TIMELESS_FILTERS = setOf(
     "scale", "crop", "pad", "format", "null", "hflip", "vflip", "transpose", "setsar", "setdar", "setparams", "eq", "hue", "negate", "gblur", "boxblur",
     "avgblur", "unsharp", "colorlevels", "colorchannelmixer", "curves", "lut", "lutrgb", "lutyuv", "lut3d", "drawbox", "drawgrid", "delogo", "deband",
-    "yadif", "bwdif", "tonemap", "zscale", "colorspace", "vignette", "fps", "palettegen", "paletteuse", "split", "thumbnail", "tile", "hqdn3d", "nlmeans",
+    "yadif", "bwdif", "tonemap", "zscale", "colorspace", "vignette", "palettegen", "paletteuse", "split", "thumbnail", "tile", "hqdn3d", "nlmeans",
     "volume", "anull", "aformat", "aresample", "pan", "channelsplit", "asplit", "loudnorm", "dynaudnorm", "alimiter", "acompressor", "agate", "highpass",
     "lowpass", "bandpass", "bandreject", "equalizer", "bass", "treble", "superequalizer", "join", "channelmap", "extrastereo", "stereotools", "aecho",
 )
 private val FILTER_NAME = Regex("(?:^|[,;\\]])\\s*([a-zA-Z_][a-zA-Z0-9_]*)")
-private val TIME_WORD = Regex("\\b(t|T|pts|PTS|enable|eval)\\b")
+private val TIME_WORD = Regex("\\b(t|T|n|pts|PTS|enable|eval|first_pts|start_time)\\b")
 
-/** Whether [filter] can read the time of a frame. One that nobody knows here counts as such. */
+/** Whether [filter] can read the time of a frame, or count it. One that nobody knows here counts as such. */
 private fun readsTime(filter: String): Boolean =
     TIME_WORD.containsMatchIn(filter) || FILTER_NAME.findAll(filter).any { it.groupValues[1] !in TIMELESS_FILTERS }
-
-/** [filter] on the clock of a command, which is 0 where `-ss` before the input lands. The call counts from the start of the file. */
-private fun fromCut(filter: String, micros: Long, letter: String): String {
-    // A unit as long as a picture cannot say every time. What lies half way goes down, both times.
-    val moved = "round(${seconds(micros)}/TB-0.001)"
-    return "${letter}setpts=PTS-$moved,$filter,${letter}setpts=PTS+$moved"
-}
 
 /** Turns the lines of a command into the calls that do it. */
 internal class CommandPlan(private val line: CommandLine) {
@@ -222,8 +219,13 @@ internal class CommandPlan(private val line: CommandLine) {
         var videoFilter = videoFilterOf(output, 0).takeIf { picture is Treatment.Encode }
         var audioFilter = output.setting("filter", MediaType.Audio, 0)?.value.takeIf { sound is Treatment.Encode }
         // A filter that changes the time makes a cut of the output another one than a cut of the input.
-        val movesTime = listOfNotNull(videoFilter, audioFilter).any { TIME_FILTERS.containsMatchIn(it) }
+        val filters = listOfNotNull(videoFilter, audioFilter)
         val start = output.startMicros
+        // Behind the input, a filter sees the pictures and the sound before the cut too.
+        val readsBeforeCut = start > 0 && filters.any(::readsTime)
+        val hasCopy = listOf(picture, sound, subtitle).any { it is Treatment.Copy }
+        if (readsBeforeCut && hasCopy && line.inputs[number].startMicros > 0) refuse("-ss", "a filter that reads the time and a stream without one need one cut, before the input")
+        val movesTime = filters.any { TIME_FILTERS.containsMatchIn(it) } || (readsBeforeCut && !hasCopy)
         val end = output.durationMicros?.let { start + it }
         if (movesTime && (start > 0 || end != null)) {
             if (picture is Treatment.Copy || sound is Treatment.Copy) refuse(if (end != null) "-t" else "-ss", "a filter that changes the time and a copied stream need the cut before the input")
@@ -234,15 +236,16 @@ internal class CommandPlan(private val line: CommandLine) {
             if (picture is Treatment.Encode) videoFilter = listOfNotNull(videoFilter, cut("")).joinToString(",")
             if (sound is Treatment.Encode) audioFilter = listOfNotNull(audioFilter, cut("a")).joinToString(",")
         }
-        val cutsAt = line.inputs[number].startMicros
-        fun placed(filter: String?, letter: String) = filter?.let { if (cutsAt > 0 && readsTime(it)) fromCut(it, cutsAt, letter) else it }
         // The call keeps the cover beside the sound only when it picks the streams.
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
             output, partOf(output, number, if (isSoundAlone) null else picksOf(output, number, treatments), cutsOutput = !movesTime),
-            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, placed(videoFilter, ""), picture is Treatment.Copy,
-            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, placed(audioFilter, "a"), sound is Treatment.Copy,
+            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, videoFilter, picture is Treatment.Copy,
+            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, audioFilter, sound is Treatment.Copy,
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
+            // ffmpeg starts the clock at the cut before the input, and not at the one behind it.
+            countsFromCut = filters.isNotEmpty() && line.inputs[number].startMicros > 0,
+            cutsBehindFilter = movesTime && (start > 0 || end != null),
         )
     }
 

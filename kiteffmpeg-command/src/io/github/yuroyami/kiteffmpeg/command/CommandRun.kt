@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.command
 
 import io.github.yuroyami.kiteffmpeg.JoinOptions
+import io.github.yuroyami.kiteffmpeg.FilterClock
 import io.github.yuroyami.kiteffmpeg.MediaInput
 import io.github.yuroyami.kiteffmpeg.MediaOutput
 import io.github.yuroyami.kiteffmpeg.MediaSource
@@ -58,6 +59,9 @@ private suspend fun InputLine.requireOptionsTaken() {
 
 private suspend fun CommandJob.Transcode.options(): TranscodeOptions {
     val streams = input.pickedStreams()
+    if (cutsBehindFilter && streams.orEmpty().any { it.type == MediaType.Subtitle }) {
+        refuse("-ss", "a filter that reads or changes the time and subtitles need the cut before the input. -sn leaves the subtitles out")
+    }
     // A file with sound only goes into a container for films without a picture, as with ffmpeg.
     val hasPicture = streams == null || streams.any { it.type == MediaType.Video }
     return options(streams?.map { it.index }, hasPicture)
@@ -80,6 +84,7 @@ private fun CommandJob.Transcode.options(indices: List<Int>?, hasPicture: Boolea
     keepCover = MediaType.Video !in output.without,
     threadCount = output.threadCount,
     orientation = if (input.line.isTurned) Orientation.Upright else Orientation.Stored,
+    filterClock = if (countsFromCut) FilterClock.Cut else FilterClock.Content,
 )
 
 internal val InputLine.demuxOptions: DemuxOptions get() = DemuxOptions(options = options, format = format)

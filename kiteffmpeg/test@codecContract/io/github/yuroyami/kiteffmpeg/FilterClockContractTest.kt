@@ -46,17 +46,18 @@ internal class FilterClockContractTest {
     }
 
     /** The mean brightness of each picture and the loudest sample of each tenth of a second of [input], filtered from [startMicros]. */
-    private fun filtered(input: String, startMicros: Long, addSound: Boolean = true): Pair<List<Int>, List<Int>> {
+    private fun filtered(input: String, startMicros: Long, fadeMicros: Long = 2_000_000, clock: FilterClock = FilterClock.Content): Pair<List<Int>, List<Int>> {
         val output = path("mkv")
         runBlocking {
             Transcoder.transcode(
                 MediaInput.path(input), MediaOutput.path(output),
                 TranscodeOptions(
                     spec = TranscodeFixtures.videoSpec(Rational(25, 1)),
-                    videoFilter = videoFilters { fade(FadeDirection.Out, durationMicros = 400_000, startMicros = 2_000_000) },
-                    audioSpec = if (addSound) TranscodeFixtures.pcmSpec(RATE, 1) else null,
-                    audioFilter = if (addSound) audioFilters { afade(FadeDirection.Out, durationMicros = 400_000, startMicros = 2_000_000) } else null,
+                    videoFilter = videoFilters { fade(FadeDirection.Out, durationMicros = 400_000, startMicros = fadeMicros) },
+                    audioSpec = TranscodeFixtures.pcmSpec(RATE, 1),
+                    audioFilter = audioFilters { afade(FadeDirection.Out, durationMicros = 400_000, startMicros = fadeMicros) },
                     startMicros = startMicros,
+                    filterClock = clock,
                 ),
             )
         }
@@ -72,10 +73,7 @@ internal class FilterClockContractTest {
                 }
             }
         }
-        if (addSound) {
-            val samples = TranscodeFixtures.decodedS16Samples(output)
-            samples.toList().chunked(RATE / 10).forEach { part -> loud += part.maxOf { abs(it.toInt()) } }
-        }
+        TranscodeFixtures.decodedS16Samples(output).toList().chunked(RATE / 10).forEach { part -> loud += part.maxOf { abs(it.toInt()) } }
         return light to loud
     }
 
@@ -103,6 +101,41 @@ internal class FilterClockContractTest {
         assertTrue(MediaSource.open(input).use { it.startTimeMicros } >= 40_000_000)
         assertFadesAtTwoSeconds(input, startMicros = 0)
         assertFadesAtTwoSeconds(input, startMicros = 1_000_000)
+    }
+
+    /** A fade into a part is the same text wherever the part lies. */
+    @Test
+    fun theClockCanStartWithTheCut() {
+        for (input in listOf(film("mkv", 0), film("ts", 40_000_000))) {
+            val (light, loud) = filtered(input, startMicros = 800_000, fadeMicros = 1_200_000, clock = FilterClock.Cut)
+            assertEquals(PICTURES - 20, light.size, input)
+            assertTrue(light.take(30).all { it > 70 } && light.drop(41).all { it < 20 }, "$input: $light")
+            assertTrue(loud.subList(1, 11).all { it > 6_000 } && loud.subList(17, loud.size).all { it < 200 }, "$input: $loud")
+        }
+    }
+
+    /** Both filters move their stream by the same time, so the output has to start with both. */
+    @Test
+    fun filtersThatStartTheTimesAtZeroKeepThePictureWithTheSound() {
+        for (input in listOf(film("mkv", 0), film("ts", 40_000_000))) {
+            for (moved in listOf("PTS-STARTPTS", "PTS-0.5/TB")) {
+                val output = path("mkv")
+                runBlocking {
+                    Transcoder.transcode(
+                        MediaInput.path(input), MediaOutput.path(output),
+                        TranscodeOptions(
+                            spec = TranscodeFixtures.videoSpec(Rational(25, 1)), videoFilter = videoFilters { raw("setpts=$moved") },
+                            audioSpec = TranscodeFixtures.pcmSpec(RATE, 1), audioFilter = audioFilters { raw("asetpts=$moved") },
+                            startMicros = 1_000_000,
+                        ),
+                    )
+                }
+                MediaSource.open(output).use { source ->
+                    assertTrue(source.streams.all { it.startTimeMicros < 45_000 }, "$input, $moved: ${source.streams.map { it.startTimeMicros }}")
+                }
+                assertEquals(PICTURES - 25, TranscodeFixtures.decodedFrameTimes(output).size, "$input, $moved")
+            }
+        }
     }
 
     /** Copied sound beside filtered pictures stays on the clock of the file, so the two have to meet again. */

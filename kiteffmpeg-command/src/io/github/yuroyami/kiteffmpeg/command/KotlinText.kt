@@ -69,6 +69,7 @@ private class KotlinText {
                     "keepCover" to "false".takeIf { MediaType.Video in line.without },
                     "threadCount" to threads(line),
                     "orientation" to if (job.input.line.isTurned) name("Orientation") + ".Upright" else null,
+                    "filterClock" to if (job.countsFromCut) name("FilterClock") + ".Cut" else null,
                 ),
             )
             is CommandJob.Join -> call(

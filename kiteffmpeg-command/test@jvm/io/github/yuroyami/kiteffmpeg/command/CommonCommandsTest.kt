@@ -609,6 +609,13 @@ class CommonCommandsTest {
             "-ss 1 -i {film} -vf fps=10,fade=out:st=1:d=0.5 -af anull $end",
             "-i {film} -ss 1 -vf fade=in:st=1.2:d=0.5 -af afade=in:st=1.2:d=0.5 $end",
             "-ss 0.5 -i {film} -ss 0.5 -t 1.2 -vf fade=in:st=0.8:d=0.4 -af afade=out:st=1:d=0.4 $end",
+            "-ss 1 -i {film} -vf [in]fade=in:st=0:d=1[out] -af [in]afade=in:st=0:d=1[out] $end",
+            "-ss 1 -i {film} -vf color=red:s=60x60:r=25[c];[in][c]overlay=10:10:shortest=1,fade=in:st=0.5:d=0.5 -af anull $end",
+            "-ss 1 -i {film} -vf sws_flags=bicubic;fade=in:st=0:d=1 -af anull $end",
+            "-ss 1 -i {film} -vf fps=25:start_time=0 -af aresample=async=1:first_pts=0 $end",
+            "-ss 1.2 -i {film} -vf fps=1/0.7 -af anull $end",
+            "-i {film} -ss 1 -t 1.5 -vf fade=in:0:25 -af volume='if(lt(n,30),0,1)':eval=frame $end",
+            "-i {film} -ss 1 -vf fps=3 -af anull $end",
             "-i {late} -vf fade=out:st=1:d=0.5 -af afade=out:st=1:d=0.5 $end",
             "-ss 1 -i {late} -vf fade=in:st=0.5:d=0.5 -af afade=in:st=0.5:d=0.5 $end",
         ).mapNotNull { command ->
@@ -624,6 +631,8 @@ class CommonCommandsTest {
             if (differs(light, ownLight, 14, 2) || differs(loud, ownLoud, 900, 1)) "$command:\n  $light\n  $ownLight\n  $loud\n  $ownLoud" else null
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+        val withText = "-i {many} -ss 1 -vf fade=in:st=1:d=1 $end"
+        assertEquals("-ss", assertFailsWith<CommandException> { runBlocking { FFmpegCommand.parse(CommandFiles.words(withText, path("mkv").removeSuffix(".mkv"))).run() } }.option)
     }
 
     /** A server that says nothing holds neither the caller nor a cancel. */

@@ -36,6 +36,8 @@ internal class ConstantFrameRate(
     rate: Rational,
     private val durationsHold: Boolean,
     private val startsAtMicros: Long? = null,
+    /** The unit in which the input says where the picture at [startsAtMicros] is, so it can be early by one. */
+    private val inputUnit: Rational? = null,
 ) : AutoCloseable {
     init {
         require(rate.num > 0) { "the output frame rate must be positive, not $rate" }
@@ -59,13 +61,20 @@ internal class ConstantFrameRate(
     private var anchor: Anchor? = null
     private var anchors = 0
 
+    /** How many ticks the first picture can be early, by the rounding of its input. */
+    private val earliest: Long = maxOf(1L, inputUnit?.let { rescaleQ(1, it, tickBase) } ?: 1L)
+
     private class Anchor(val pts: Long, val timeBase: Rational, val tick: Long)
 
     /** The tick of [pts], or the no-timestamp value where FFmpeg cannot represent it. */
     private fun tickOf(pts: Long, timeBase: Rational): Long {
         val zero = startsAtMicros ?: return rescaleQ(pts, timeBase, tickBase)
         anchor?.takeIf { it.timeBase == timeBase }?.let { return it.tick + rescaleQ(pts - it.pts, timeBase, tickBase) }
-        return tickAfter(zero, pts, timeBase, tickBase)
+        val tick = tickAfter(zero, pts, timeBase, tickBase)
+        // The picture on screen at the start of a cut began before it, and has the first tick. A filter can move
+        // pictures further than that, and they keep the place that it gave them, as the sound does.
+        val isEarly = tick < 0L && tick != FrameInfo.NOPTS
+        return if (isEarly && (durationsHold || (anchors == 0 && -tick <= earliest))) 0L else tick
     }
 
     /**
@@ -187,13 +196,12 @@ internal class RateEnd(val micros: Long, val next: FrameInfo?, val lasts: Boolea
 
 /**
  * The tick of [pts] when tick 0 starts at [zeroMicros], or the no-timestamp value. Counted in microseconds, because
- * the time base of an AVI can be as long as one picture, which a cut does not start on. The picture on screen at the
- * start of a cut began before it, and has the first tick.
+ * the time base of an AVI can be as long as one picture, which a cut does not start on.
  */
 internal fun tickAfter(zeroMicros: Long, pts: Long, timeBase: Rational, tickBase: Rational): Long {
     val micros = rescaleQ(pts, timeBase, Rational.Microseconds)
     if (micros == FrameInfo.NOPTS) return micros
-    return rescaleQ(micros - zeroMicros, Rational.Microseconds, tickBase).coerceAtLeast(0L)
+    return rescaleQ(micros - zeroMicros, Rational.Microseconds, tickBase)
 }
 
 /** The error of a transcode whose pictures came without any time, which would leave an output without a picture (#362). */
