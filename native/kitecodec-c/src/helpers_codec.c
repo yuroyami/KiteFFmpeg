@@ -367,6 +367,17 @@ KC_API int ffkmp_codecpar_describe(AVCodecParameters *p, const char *codec, cons
     AVCodecParameters *described = NULL;
     int rc = p ? describe_(&described, codec, extradata, extradata_size, facts) : AVERROR(EINVAL);
     if (rc < 0) return rc;
+    if (p->codec_id == described->codec_id) {
+        described->codec_tag = p->codec_tag;
+        described->video_delay = p->video_delay;
+        described->frame_size = p->frame_size;
+        described->initial_padding = p->initial_padding;
+        if (!described->bit_rate) described->bit_rate = p->bit_rate;
+        described->coded_side_data = p->coded_side_data;
+        described->nb_coded_side_data = p->nb_coded_side_data;
+        p->coded_side_data = NULL;
+        p->nb_coded_side_data = 0;
+    }
     rc = avcodec_parameters_copy(p, described);
     avcodec_parameters_free(&described);
     return rc < 0 ? rc : 0;

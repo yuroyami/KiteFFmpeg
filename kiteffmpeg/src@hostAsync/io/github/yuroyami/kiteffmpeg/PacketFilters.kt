@@ -24,6 +24,9 @@ internal class PacketFilters private constructor(
     private var hadDamage = false
     private var hasDelivered = false
 
+    /** Whether the headers that a packet states are not those of the output. */
+    val changesPackaging: Boolean get() = asked.any { it.name.endsWith("toannexb") || it.name.endsWith("toasc") }
+
     /** Describes [output] as what comes out. */
     fun describe(output: MuxerStream): Int = output.takeParameters(filters.last())
 

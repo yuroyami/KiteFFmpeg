@@ -27,7 +27,9 @@ internal class Repacking(
         if (stated != null) from = NalPacking.of(codec, stated) ?: from
         if (stated != null && statesBoth) to = from
         val isPackedAnew = from.isPackedUnlike(to)
-        val statesSets = (stated != null || isAgain) && (hasOneHeader || isPackedAnew)
+        // An output that starts with other headers never says these, so each place to start at has to.
+        val lacksSets = hasOneHeader && packet.isKeyframe && from.parameterSets.any { set -> to.parameterSets.none(set::contentEquals) }
+        val statesSets = (stated != null || isAgain) && (hasOneHeader || isPackedAnew) || lacksSets
         return if (isPackedAnew || statesSets) from.repack(packet.bytes(), packet.isKeyframe, to, statesSets) else null
     }
 }

@@ -99,6 +99,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a seek, in `extractFrame` and in a copy with a start, the pictures after the change came grey, wrong or not at all, with no error.
   A copy of such a track into Matroska, FLV or a fragmented MP4 puts the new headers of H.264 and HEVC into the pictures, where its
   players find them, and `Remuxer.join` gives the next clip its own headers again.
+- A second decoder on such a track decodes right without a seek before it. Sound kept the channels of the first part.
+- A copy that starts behind such a change describes what it holds. The output stated the picture size and the channels of the first
+  part, and some players found no picture behind a seek.
+- AAC whose headers change inside a stream keeps its pitch in a copy, a join and a transcode that copies the sound. MPEG-TS and `.aac`
+  get the new headers in each packet, and a source of those formats gives them to MP4, MOV and FLV. Matroska, WebM and a fragmented
+  MP4 cannot store them, so the copy fails with `FFmpegError.Unsupported`. Such an MKV was once damaged as a whole, with no error.
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.

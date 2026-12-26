@@ -157,7 +157,9 @@ The calls come after the copy, before `remux` returns. To know before the copy, 
 
 MPEG-4 Part 2 video from an MPEG-TS file goes into Matroska and MP4 too: its headers lie in the stream, and the copy puts them where the container wants them.
 
-The codec headers of an MP4 or MOV track can change inside, as in the export of an edited film. A copy keeps that. MP4 and MOV hold each set of headers. Matroska, FLV and a fragmented MP4 have one place for them at the start, so H.264 and HEVC get the new ones in the pictures too.
+The codec headers of an MP4 or MOV track can change inside, as in the export of an edited film. A copy keeps that. MP4 and MOV hold each set of headers. Matroska, FLV and a fragmented MP4 have one place for them at the start, so H.264 and HEVC get the new ones in the pictures too. A copy that starts behind the change describes its first picture and sound, not those of the start of the source.
+
+AAC sound can change that way as well, for example from two channels to one. MP4, MOV and FLV keep the new headers beside the packets, and MPEG-TS and `.aac` get them in each packet. Matroska, WebM and a fragmented MP4 have no place for them. A copy that meets such a change fails there with `FFmpegError.Unsupported`. Copy it into a plain MP4, encode the sound, or copy the parts into files of their own. A join follows the same rule.
 
 An MP4 or a MOV file stores its chapters a second time as a text track, which FFmpeg lists as a data stream. That track is not copied and not reported, because the output gets the chapters themselves.
 

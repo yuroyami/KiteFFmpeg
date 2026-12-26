@@ -1008,7 +1008,10 @@ static void case_cover_and_attachment_are_copies(int measure)
     KC_EQ_INT(packet->side_data_elems, 1);
     KC_EQ_INT((int)packet->side_data[0].size, 5);
     KC_EQ_INT(packet->side_data[0].type, AV_PKT_DATA_NEW_EXTRADATA);
-    KC_EQ_INT(ffkmp_packet_set_headers(packet, image, 0), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_set_headers(packet, image, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_packet_set_headers(packet, image, 0), 0);
+    KC_EQ_INT(packet->side_data_elems, 0);
+    KC_EQ_INT(ffkmp_packet_size(packet), 3);
     KC_EQ_INT(ffkmp_packet_set_headers(NULL, image, 5), AVERROR(EINVAL));
     ffkmp_packet_free(packet);
     ffkmp_fmt_free_output(&ctx);

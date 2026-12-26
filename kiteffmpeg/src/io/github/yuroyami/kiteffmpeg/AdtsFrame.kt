@@ -41,6 +41,7 @@ internal class AdtsFrame private constructor(
         private const val LOW_COMPLEXITY = 2
         private const val HE = 4
         private const val HE_V2 = 28
-        private val RATES = listOf(96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350)
+        /** The sample rates in the order of their numbers. */
+        val RATES = listOf(96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350)
     }
 }

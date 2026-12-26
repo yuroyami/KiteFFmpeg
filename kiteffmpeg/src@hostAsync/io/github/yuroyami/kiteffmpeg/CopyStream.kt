@@ -44,6 +44,10 @@ public actual class CopyStream internal constructor(
     private val repacking: Repacking? = null,
     /** The headers that the output has for this stream. */
     private val headers: ByteArray? = null,
+    /** The stream as its container describes it, whose headers the first packet can replace, or null when they stay. */
+    private val facts: StreamInfo? = null,
+    /** What follows the headers of sound that needs the right ones. The clips of a join share it. */
+    internal val sound: SoundHeaders? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -185,6 +189,7 @@ public actual class CopyStream internal constructor(
     /** Writes [packet], or holds it for the origin. Under the mux lock. */
     private fun deliver(packet: PacketHandle) {
         if (takesAdtsOff && !describesAdts) describeAdts(packet)
+        if (!isStartDescribed) describeStart(packet)
         // The pictures of a stream without times get theirs only here.
         if (untimed?.counts == true && leading?.isLeading(packet.pts) == true) return
         if (sink.isOriginSettled) {
@@ -280,8 +285,9 @@ public actual class CopyStream internal constructor(
         }
         if (packet.pts == FrameInfo.NOPTS) lacksTimes = true
         // Last, because a new payload loses what the packet says beside its times.
+        val inAdts = if (takesAdtsOff || headers?.isNotEmpty() != true) sound?.readAdts(packet, takesAdtsOff) else null
         if (takesAdtsOff) takeAdtsOff(packet)
-        placeHeaders(packet)
+        placeHeaders(packet, inAdts)
         sink.writePacket(packet)
     }
 
@@ -319,19 +325,45 @@ public actual class CopyStream internal constructor(
     /** Whether the next packet follows one with other headers, from the clip before. */
     private var followsOthers = hasStated
 
+    /** The headers that the output has in place of those of the first clip, or null. */
+    private var newHeaders: ByteArray? = before?.newHeaders?.also { repacking?.writes(it) }
+
     /** Gives the stream these [headers] in the output, before its header is written. */
     internal fun describe(headers: ByteArray) {
         check0(stream.setCodecHeaders(headers), "the headers of both parts")
-        repacking?.writes(headers)
+        describesAs(headers)
     }
 
-    /** Puts headers that a packet states where the output keeps them. */
-    private fun placeHeaders(packet: PacketHandle) {
+    private fun describesAs(headers: ByteArray) {
+        newHeaders = headers
+        repacking?.writes(headers)
+        sound?.startsWith(headers)
+    }
+
+    private var isStartDescribed = before != null || facts == null
+
+    /** Describes the stream as its first packet does, which can lie behind a change of the headers, while that is still possible. */
+    private fun describeStart(packet: PacketHandle) {
+        isStartDescribed = true
+        val stated = packet.statedHeaders ?: return
+        if (facts == null || sink.hasHeader || stated.contentEquals(facts.codecExtradata)) return
+        val headers = newHeaders ?: stated
+        check0(stream.describe(facts.startingWith(packet, stated).copy(codecExtradata = headers)), "the headers of the first packet")
+        describesAs(headers)
+    }
+
+    /** Puts headers that a packet states, or says [inAdts], where the output keeps them. */
+    private fun placeHeaders(packet: PacketHandle, inAdts: ByteArray?) {
         val stated = packet.statedHeaders
-        val isAgain = followsOthers && stated == null
+        val isAgain = followsOthers && stated == null && inAdts == null
         followsOthers = false
         if (stated != null) hasStated = true
-        if (isAgain && headers != null && headers.isNotEmpty()) check0(packet.setHeaders(headers), "the headers of a clip")
+        val counting = headers?.takeIf { it.isNotEmpty() } ?: sound?.first
+        if (isAgain && counting != null && counting.isNotEmpty()) check0(packet.setHeaders(counting), "the headers of a clip")
+        sound?.put(packet, inAdts ?: packet.statedHeaders, fromAdts = inAdts != null) { check0(stream.describe(checkNotNull(facts).copy(codecExtradata = null)), "sound without headers") }?.let {
+            replaceData(packet, it, "a sound with a header of its own")
+            packet.setStreamIndex(streamIndex)
+        }
         if (repacking != null) repack(packet, repacking, stated, isAgain)
     }
 
@@ -356,6 +388,7 @@ public actual class CopyStream internal constructor(
             FFmpegError.Unsupported(0, "This AAC says how its channels lie inside its packets, which an MP4 with its index at the start cannot take. Copy it into an MP4 without a layout first"),
         )
         check0(stream.setCodecHeaders(config), "the configuration of AAC")
+        sound?.startsWith(config)
     }
 
     /** Takes the ADTS header off an AAC [packet], as FFmpeg does by itself where the index comes later. */

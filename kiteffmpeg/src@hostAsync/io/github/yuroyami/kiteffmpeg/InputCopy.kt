@@ -54,6 +54,8 @@ internal class InputCopy(
         selected.filter { it.type == MediaType.Video && !it.disposition.attachedPicture }.associate { it.index to EvenEnd(it, endMicros, ::put) }
     }
 
+    private val soundSays = LatestSoundHeaders()
+
     private val untilReached = reach?.takeIf { landed || picture == null }?.let { HeldUntilReached(it, ::write) }
 
     /** The streams of which something is in the output. Their clock may start again from there on. */
@@ -69,6 +71,7 @@ internal class InputCopy(
     /** Takes the next [packet], valid only during the call. Throws [StopDemux] when the rest of the input is past its end. */
     fun accept(packet: PacketHandle, stream: StreamInfo, time: CopyTime) {
         progress.read(stream.index, time.decodes)
+        soundSays.remind(packet, stream)
         reach?.note(stream, time.shows, rescaleQ(packet.duration, stream.timeBase, Rational.Microseconds))
         when {
             landed -> leadIn.accept(packet, stream, time)

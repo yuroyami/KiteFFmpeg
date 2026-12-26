@@ -313,6 +313,7 @@ private class TranscodeRun(
     /** Whether a filter moved the pictures in time, so the end of the cut says nothing of its output. */
     private val filterTimes = FilterTimes()
     private val copyTimes = CopyTimes(source)
+    private val soundSays = LatestSoundHeaders()
     private val soundWithoutTimes = SoundWithoutTimes(copyTimes)
 
     /** Holds a copied video stream from its keyframe on. Decoded video and what goes with it need no keyframe held. */
@@ -384,6 +385,7 @@ private class TranscodeRun(
 
     private fun take(packet: PacketHandle, info: StreamInfo, time: CopyTime) {
         progress.noteRead(info.index, time.decodes)
+        soundSays.remind(packet, info)
         reach.note(info, time.shows, rescaleQ(packet.duration, info.timeBase, Rational.Microseconds))
         (fromFirstByte?.accept(packet, info, time) ?: untilReached?.accept(packet, info, time)) ?: copy(packet, info, time)
     }

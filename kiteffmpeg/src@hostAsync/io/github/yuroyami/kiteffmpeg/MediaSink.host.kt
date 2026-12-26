@@ -464,6 +464,7 @@ public actual class MediaSink internal constructor(
         val isCover = stream.disposition.attachedPicture
         val isFlacFile = stream.codec == CodecId.Flac && muxer.name == "flac"
         val countsSamples = sampleRate > 0 && (joined || AudioCopyTimeline.counts(stream.timeBase, sampleRate))
+        val facts = stream.takeUnless { filters?.changesPackaging == true }
         return CopyStream(
             sink = this,
             stream = output,
@@ -489,6 +490,8 @@ public actual class MediaSink internal constructor(
             repacking = repacking ?: NalPacking.of(stream)?.takeUnless { keepsNewHeaders }?.let { Repacking(stream.codec, it, it, hasOneHeader = true, statesBoth = muxer.name == "flv") },
             headers = headers,
             filters = filters,
+            facts = facts,
+            sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, muxer.name, options, keepsNewHeaders) },
         ).also { copies += it }
     }
 

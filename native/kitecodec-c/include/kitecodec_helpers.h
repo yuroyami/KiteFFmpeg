@@ -331,7 +331,8 @@ KC_API void      ffkmp_packet_unref(kc_packet *p);
 KC_API int       ffkmp_packet_set_data(kc_packet *p, const uint8_t *bytes, int size);
 /* Says on p that the headers of its codec are a copy of these size bytes from here on. MP4 and MOV write them as
  * another sample entry. A packet without a payload is how an encoder sends its last ones, which the FLAC muxer writes
- * over the first. Returns 0 or a negative AVERROR; a NULL or a size below 1 is AVERROR(EINVAL). */
+ * over the first. A size of 0 takes such headers off. Returns 0 or a negative AVERROR; a NULL or a negative size is
+ * AVERROR(EINVAL). */
 KC_API int       ffkmp_packet_set_headers(kc_packet *p, const uint8_t *headers, int size);
 /* Marks the packet as a keyframe, or as none when key is 0. Nothing happens for a NULL packet (#530). */
 KC_API void      ffkmp_packet_set_keyframe(kc_packet *p, int key);
@@ -504,7 +505,8 @@ KC_API int ffkmp_codecpar_copy_display_matrix(kc_codec_par *dst, const kc_codec_
 
 /* Ownership. Describes the parameters as a stream of the codec with FFmpeg's name codec, from the facts
  * and a copy of extradata, which may be NULL when extradata_size is 0. It replaces everything that the
- * parameters held. AVERROR(EINVAL) refuses a NULL, an unknown codec, a video stream without a picture size
+ * parameters held. Parameters of the same codec keep what no fact names: the tag, the bit rate, the side data, the
+ * frame size, the priming and how many pictures wait. AVERROR(EINVAL) refuses a NULL, an unknown codec, a video stream without a picture size
  * that FFmpeg takes, a sound stream without a sample rate and a channel count, a layout with another
  * number of channels, and extradata of a size that FFmpeg does not take. The parameters are then as before.
  */
