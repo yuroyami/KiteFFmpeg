@@ -364,7 +364,7 @@ internal class CommandPlan(private val line: CommandLine) {
             // An encoder that is told a quality takes no rate from the library.
             bitrateBps = setting("b")?.let { numberOf(it.option, it.value) } ?: 0L.takeIf { hasQuality },
             pixelFormat = setting("pix_fmt")?.let { PixelFormat(it.value) } ?: usualFormat(codec.codec, filter),
-            frameRate = output.rate ?: rate,
+            frameRate = (output.rate ?: rate)?.let { rateFor(codec.codec, it) },
             keyframeIntervalFrames = setting("g")?.let { countOf(it.option, it.value) },
             options = options,
             encoder = codec.encoder,

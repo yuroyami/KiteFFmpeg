@@ -41,50 +41,51 @@ internal fun rateOf(option: String, text: String): Rational = rateOrNull(text) ?
 /** The same, or null for a text that only FFmpeg can read. */
 internal fun rateOrNull(text: String): Rational? {
     RATES[text]?.let { return it }
-    val parts = text.split('/')
-    return when (parts.size) {
-        1 -> nearRate(text) ?: quotient(text, "1")
-        2 -> quotient(parts[0], parts[1])
-        else -> null
-    }?.takeIf { it.num > 0 }
+    val numbers = text.split('/').map { part -> part.trim().takeIf(DECIMAL::matches)?.toDouble() ?: return null }
+    if (numbers.size > 2) return null
+    val rate = numbers.reduce(Double::div)
+    if (!(rate > 0 && rate < 100_000)) return null
+    return (if (numbers.size == 1) ntscRate(rate) else null) ?: nearestFraction(rate, MOST_IN_A_RATE)
 }
+
+/** [rate] as the encoder of [codec] takes it. MPEG-4 has 16 bits for each part of its time base. */
+internal fun rateFor(codec: CodecId, rate: Rational): Rational =
+    if (codec != CodecId.Mpeg4 || maxOf(rate.num, rate.den) <= 65_535) rate else nearestFraction(rate.num.toDouble() / rate.den, 65_535) ?: rate
+
+private const val MOST_IN_A_RATE = 1_001_000L
+
+private val DECIMAL = Regex("""\+?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 
 /** 23.976, 29.97 and 59.94 stand for fractions over 1001. */
-private fun nearRate(text: String): Rational? {
-    val rate = text.toDoubleOrNull()?.takeIf { it > 0 && it < 100_000 && it != floor(it) } ?: return null
+private fun ntscRate(rate: Double): Rational? {
     val whole = (rate * 1.001).roundToLong()
-    return if (whole > 0 && abs(whole * 1000.0 / 1001 - rate) < 0.0002 * rate) Rational((whole * 1000).toInt(), 1001) else null
+    return if (rate != floor(rate) && abs(whole * 1000.0 / 1001 - rate) < 0.0002 * rate && abs(whole - rate) > 0.0005 * rate) Rational((whole * 1000).toInt(), 1001) else null
 }
 
-/** [over] / [under] without rounding, as in `1/2.5`, or null when one is no plain number or the fraction has no room. */
-private fun quotient(over: String, under: String): Rational? {
-    val (top, topDigits) = decimal(over) ?: return null
-    val (bottom, bottomDigits) = decimal(under) ?: return null
-    if (top <= 0 || bottom <= 0) return null
-    var num = top
-    var den = bottom
-    repeat(bottomDigits - topDigits) { num *= 10 }
-    repeat(topDigits - bottomDigits) { den *= 10 }
-    var a = num
-    var b = den
-    while (b != 0L) a = b.also { b = a % b }
-    num /= a
-    den /= a
-    return if (num > Int.MAX_VALUE || den > Int.MAX_VALUE) null else Rational(num.toInt(), den.toInt())
+/** The fraction nearest to [rate] with no part above [most], found as FFmpeg finds it: `0.3333333333333333` is 1/3. */
+private fun nearestFraction(rate: Double, most: Long): Rational? {
+    var over = (rate * (1L shl 44)).roundToLong()
+    var under = 1L shl 44
+    var before = 0L to 1L
+    var last = 1L to 0L
+    while (under != 0L) {
+        val times = over / under
+        val next = times * last.first + before.first to times * last.second + before.second
+        if (next.first > most || next.second > most) {
+            var fit = Long.MAX_VALUE
+            if (last.first != 0L) fit = (most - before.first) / last.first
+            if (last.second != 0L) fit = minOf(fit, (most - before.second) / last.second)
+            if (under * (2 * fit * last.second + before.second) > over * last.second) {
+                last = fit * last.first + before.first to fit * last.second + before.second
+            }
+            break
+        }
+        before = last
+        last = next
+        over = under.also { under = over % under }
+    }
+    return if (last.first == 0L || last.second == 0L) null else Rational(last.first.toInt(), last.second.toInt())
 }
-
-/** The digits of a number such as `29.97` or `1e1` without its point, and how many of them stand behind it. */
-private fun decimal(text: String): Pair<Long, Int>? {
-    val match = DECIMAL.matchEntire(text.trim()) ?: return null
-    val (whole, part, power) = match.destructured
-    if (whole.isEmpty() && part.isEmpty()) return null
-    val behind = part.length - (power.ifEmpty { "0" }.toInt())
-    val digits = (whole + part + "0".repeat(maxOf(-behind, 0))).trimStart('0').ifEmpty { "0" }
-    // Scaling the two parts of a fraction adds up to nine digits more.
-    return if (digits.length > 9 || behind > 9) null else digits.toLong() to maxOf(behind, 0)
-}
-
-private val DECIMAL = Regex("""\+?(\d{0,9})\.?(\d{0,9})(?:[eE]([+-]?\d))?""")
 
 private val SIZES = mapOf(
     "qvga" to (320 to 240), "vga" to (640 to 480), "svga" to (800 to 600), "hd480" to (852 to 480), "hd720" to (1280 to 720),
