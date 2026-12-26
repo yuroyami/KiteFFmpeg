@@ -185,7 +185,9 @@ internal class MediaByteSinkContractTest {
         val sound = make("wav", "-map", "1", "-c:a", "pcm_s16le")
         val bigEndian = make("mov", "-map", "1", "-c:a", "pcm_s16be")
         val film = fixture()
-        val av1 = make("mkv", "-map", "0", "-c:v", "libsvtav1", "-pix_fmt", "yuv420p", "-frames:v", "1")
+        // An embedded clip, because the AV1 encoder of the ffmpeg program can crash on Windows.
+        val clip = path("mp4").also { writeContractBytes(it, Av1RouteMedia.yuv420p.bytes) }
+        val av1 = make("mkv", "-i", clip, "-map", "2:v", "-map", "1:a", "-c:v", "copy", "-frames:v", "1")
         val ffv1 = make("mkv", "-map", "0", "-c:v", "ffv1")
         for ((input, format) in listOf(bigEndian to "aiff", sound to "w64", film to "mp4", film to "mov", av1 to "avif", ffv1 to "mov")) {
             for (named in listOf(null, listOf(0))) {
