@@ -42,9 +42,7 @@ public class TranscodeOptions(
     /**
      * The filters of the video stream, as [io.github.yuroyami.kiteffmpeg.dsl.videoFilters] builds them. Null
      * passes decoded frames straight into the encoder. Requires [spec].
-     *
-     * A time inside a filter, such as the start of a fade, counts from the start of the content, as [startMicros] does.
-     * So a film that is cut at 10 seconds fades in with a fade that starts at 10 seconds.
+     * [filterClock] says where the times inside a filter count from.
      */
     public val videoFilter: FilterChain<VideoStep>? = null,
     /**
@@ -61,7 +59,7 @@ public class TranscodeOptions(
     public val audioSpec: AudioEncoderSpec? = null,
     /**
      * The filters of the audio stream, as [io.github.yuroyami.kiteffmpeg.dsl.audioFilters] builds them. Null
-     * means plain resample and reformat to what the encoder needs. Its times count as those of [videoFilter] do.
+     * means plain resample and reformat to what the encoder needs.
      */
     public val audioFilter: FilterChain<AudioStep>? = null,
     /**
@@ -182,7 +180,43 @@ public class TranscodeOptions(
      * sets those.
      */
     public val dispatcher: CoroutineDispatcher? = null,
+    /**
+     * Where the times inside [videoFilter] and [audioFilter] count from, such as the start of a fade.
+     * [FilterClock.Content] counts from the start of the content, as [startMicros] does. [FilterClock.Cut] counts
+     * from [startMicros].
+     */
+    public val filterClock: FilterClock = FilterClock.Content,
 ) {
+    @Deprecated("Kept for binaries that were compiled against an older version.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        spec: VideoEncoderSpec? = null,
+        videoFilter: FilterChain<VideoStep>? = null,
+        videoCopy: Boolean = false,
+        audioSpec: AudioEncoderSpec? = null,
+        audioFilter: FilterChain<AudioStep>? = null,
+        audioCopy: Boolean = false,
+        subtitleCopy: Boolean = false,
+        subtitleCodec: CodecId? = null,
+        startMicros: Long = 0L,
+        endMicros: Long = Long.MAX_VALUE,
+        metadata: Map<String, String> = emptyMap(),
+        videoDecoding: VideoDecoding = VideoDecoding.Software,
+        streamIndices: List<Int>? = null,
+        corruptData: CorruptData = CorruptData.Skip,
+        passes: Int = 1,
+        keyframesAtMicros: List<Long> = emptyList(),
+        keepCover: Boolean = true,
+        hardwareDevice: String? = null,
+        threadCount: Int = 0,
+        orientation: Orientation = Orientation.Stored,
+        subtitleCharacterSet: String? = null,
+        dispatcher: CoroutineDispatcher? = null,
+    ) : this(
+        spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec,
+        startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros,
+        keepCover, hardwareDevice, threadCount, orientation, subtitleCharacterSet, dispatcher, FilterClock.Content,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is TranscodeOptions) return false
@@ -207,7 +241,8 @@ public class TranscodeOptions(
             threadCount == other.threadCount &&
             orientation == other.orientation &&
             subtitleCharacterSet == other.subtitleCharacterSet &&
-            dispatcher == other.dispatcher
+            dispatcher == other.dispatcher &&
+            filterClock == other.filterClock
     }
 
     override fun hashCode(): Int {
@@ -233,6 +268,7 @@ public class TranscodeOptions(
         result = 31 * result + orientation.hashCode()
         result = 31 * result + subtitleCharacterSet.hashCode()
         result = 31 * result + dispatcher.hashCode()
+        result = 31 * result + filterClock.hashCode()
         return result
     }
 
@@ -243,7 +279,8 @@ public class TranscodeOptions(
             "metadata=$metadata, videoDecoding=$videoDecoding, streamIndices=$streamIndices, " +
             "corruptData=$corruptData, passes=$passes, keyframesAtMicros=$keyframesAtMicros, " +
             "keepCover=$keepCover, hardwareDevice=$hardwareDevice, threadCount=$threadCount, " +
-            "orientation=$orientation, subtitleCharacterSet=$subtitleCharacterSet, dispatcher=$dispatcher)"
+            "orientation=$orientation, subtitleCharacterSet=$subtitleCharacterSet, dispatcher=$dispatcher, " +
+            "filterClock=$filterClock)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -269,6 +306,7 @@ public class TranscodeOptions(
         orientation: Orientation = this.orientation,
         subtitleCharacterSet: String? = this.subtitleCharacterSet,
         dispatcher: CoroutineDispatcher? = this.dispatcher,
+        filterClock: FilterClock = this.filterClock,
     ): TranscodeOptions = TranscodeOptions(
         spec = spec,
         videoFilter = videoFilter,
@@ -292,5 +330,32 @@ public class TranscodeOptions(
         orientation = orientation,
         subtitleCharacterSet = subtitleCharacterSet,
         dispatcher = dispatcher,
+        filterClock = filterClock,
     )
+
+    @Deprecated("Kept for binaries that were compiled against an older version.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        spec: VideoEncoderSpec? = this.spec,
+        videoFilter: FilterChain<VideoStep>? = this.videoFilter,
+        videoCopy: Boolean = this.videoCopy,
+        audioSpec: AudioEncoderSpec? = this.audioSpec,
+        audioFilter: FilterChain<AudioStep>? = this.audioFilter,
+        audioCopy: Boolean = this.audioCopy,
+        subtitleCopy: Boolean = this.subtitleCopy,
+        subtitleCodec: CodecId? = this.subtitleCodec,
+        startMicros: Long = this.startMicros,
+        endMicros: Long = this.endMicros,
+        metadata: Map<String, String> = this.metadata,
+        videoDecoding: VideoDecoding = this.videoDecoding,
+        streamIndices: List<Int>? = this.streamIndices,
+        corruptData: CorruptData = this.corruptData,
+        passes: Int = this.passes,
+        keyframesAtMicros: List<Long> = this.keyframesAtMicros,
+        keepCover: Boolean = this.keepCover,
+        hardwareDevice: String? = this.hardwareDevice,
+        threadCount: Int = this.threadCount,
+        orientation: Orientation = this.orientation,
+        subtitleCharacterSet: String? = this.subtitleCharacterSet,
+        dispatcher: CoroutineDispatcher? = this.dispatcher,
+    ): TranscodeOptions = copy(spec, videoFilter, videoCopy, audioSpec, audioFilter, audioCopy, subtitleCopy, subtitleCodec, startMicros, endMicros, metadata, videoDecoding, streamIndices, corruptData, passes, keyframesAtMicros, keepCover, hardwareDevice, threadCount, orientation, subtitleCharacterSet, dispatcher, filterClock)
 }
