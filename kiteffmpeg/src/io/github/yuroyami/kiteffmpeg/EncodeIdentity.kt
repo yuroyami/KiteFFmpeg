@@ -16,40 +16,51 @@ internal fun ColorInfo.encoderValues(): IntArray = intArrayOf(
     chromaLocation.avValue,
 )
 
-/** Decoded frames the peek reads at most before it settles for the stream's own declaration. */
+/** Decoded frames the peek reads at most, without a filter or an end to read to, before it settles for the stream's own declaration. */
 private const val PEEK_FRAME_LIMIT = 250
 
 /**
  * The first frame the encoder will receive: the first frame of [stream] at or after [startMicros],
  * decoded from a second open of [input] and run through [videoFilter] when there is one. Null when
- * nothing comes out within [PEEK_FRAME_LIMIT] decoded frames, and null without an open for an
- * input that cannot be opened twice, a descriptor or a pipe, which then inherits from the stream's
- * own declaration (#197). A [threadCount] of 0 takes a few threads. [seek] moves the second open to the start of a cut,
+ * nothing comes out, and null without an open for an input that cannot be opened twice, a descriptor
+ * or a pipe, which then inherits from the stream's own declaration (#197). Without a filter the peek ends after
+ * [PEEK_FRAME_LIMIT] decoded frames. A filter can let its first picture through much later, and nothing else says what
+ * it gives, so the peek goes on to [endMicros] then, over pictures that the encode decodes too. An input without a duration
+ * can be live, and its server drops the first open while nothing reads it, so the peek goes on there only when
+ * [needsPicture] says that nothing else tells the size. A [threadCount] of 0 takes a few threads. [seek] moves the second open to the start of a cut,
  * and [place] gives a frame, which it closes, the time that the filter reads in a file whose clock starts at the given time.
  */
+@OptIn(KiteFFmpegLowLevelApi::class)
 internal suspend fun firstEncodedFrameInfo(
     input: InputEnd,
     stream: StreamInfo,
     videoFilter: String?,
     startMicros: Long,
+    endMicros: Long = Long.MAX_VALUE,
     device: DeviceFrames? = null,
     threadCount: Int = 0,
+    needsPicture: () -> Boolean = { true },
     place: (Frame, Long) -> Frame = { frame, _ -> frame },
     seek: MediaSource.(Long) -> Unit,
 ): FrameInfo? = if (!input.reopensSafely) null else input.open().use { source ->
     val video = source.streams.firstOrNull { it.index == stream.index } ?: return null
+    // The filter of the encode reads a clock that goes on, also where that of the input starts again.
+    source.mendClock(listOf(video))
     if (startMicros > 0) source.seek(startMicros)
-    val trim = TrimWindow(startMicros, Long.MAX_VALUE, source.startTimeMicros)
+    val trim = TrimWindow(startMicros, endMicros, source.startTimeMicros)
     var graph: FilterGraph? = null
     var found: FrameInfo? = null
     var decoded = 0
+    val isLimited = videoFilter == null || source.durationMicros == null
     try {
         // Every frame the predicate sees is closed here or by the graph, including the last one.
         source.decodedFrames(video, if (threadCount == 0) FEW_THREADS else threadCount).firstOrNull { frame ->
             decoded += 1
             val info = frame.info
             when {
-                decoded > PEEK_FRAME_LIMIT -> frame.close().let { true }
+                isLimited && decoded == PEEK_FRAME_LIMIT + 1 && (videoFilter == null || !needsPicture()) -> frame.close().let { true }
+                // Without a picture before it, the whole cut shows one from before its start, which is like this one.
+                videoFilter != null && graph != null && !stream.disposition.attachedPicture && trim.isPastEnd(frame) -> frame.close().let { true }
                 !stream.disposition.attachedPicture && trim.startsBeforeStart(frame) -> frame.close().let { false }
                 videoFilter == null -> {
                     found = info

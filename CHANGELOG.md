@@ -122,6 +122,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A transcode whose video filter lets the first picture through late works, such as `trim=start=11` or the start of a scene. It failed
+  behind 250 pictures because the size was not known, and so did a command with such a filter and an output `-ss`. A filter that lets
+  no picture through fails with a message that says so (#454).
 - `-frames:v` without `-r` counts the pictures behind the filter in every command, as `ffmpeg` does. Behind a filter that leaves pictures
   out, such as `select`, an MKV and every output with sound held copies of the first one. `VideoTrack.maxPictures` counts the same way (#546).
 - A command and `MediaComposer.compose` start an MPEG-TS, HLS or Ogg input with the first stream that they take from it, as `ffmpeg`

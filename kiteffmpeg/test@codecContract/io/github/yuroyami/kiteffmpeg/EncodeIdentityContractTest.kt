@@ -6,11 +6,15 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -142,6 +146,127 @@ internal class EncodeIdentityContractTest {
         MediaSource.open(output).use { encoded ->
             assertEquals(EXPECTED_HDR, encoded.primaryVideo!!.video!!.hdr, "the container declares the HDR metadata now")
         }
+    }
+
+    /** Twelve seconds at 25 pictures a second. */
+    private fun longFilm(extension: String = "mp4", seconds: Int = 12): String = path(extension).also {
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=$seconds", "-c:v", "mpeg4", "-g", "25", "-pix_fmt", "yuv420p"), it)
+    }
+
+    private fun picturesOf(file: String): Int = runMediaOracle(
+        "ffprobe", listOf("-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file),
+    ).trim().trimEnd(',').toInt()
+
+    /** The size and the colour come from the first picture behind the filter, however late that one comes. */
+    @Test
+    fun aFilterCanLetTheFirstPictureThroughLate() {
+        val spec = VideoEncoderSpec(codec = CodecId("mpeg4"))
+        val film = longFilm()
+        // The clock of the second part starts again, and the filter sees one that goes on.
+        val part = readContractBytes(longFilm("ts", seconds = 6))
+        val joined = path("ts").also { writeContractBytes(it, part + part) }
+        for ((input, filter) in listOf(
+            film to "trim=start=11,setpts=PTS-STARTPTS",
+            film to "select='gte(t,11)',setpts=PTS-STARTPTS",
+            joined to "trim=start=11,setpts=PTS-STARTPTS",
+        )) {
+            val output = path("mkv")
+            runBlocking { Transcoder.transcode(input = input, output = output, spec = spec, videoFilter = "$filter,scale=80:60") }
+            MediaSource.open(output).use { assertEquals(80 to 60, it.primaryVideo!!.video!!.let { video -> video.width to video.height }, filter) }
+            assertTrue(picturesOf(output) in 24..26, "$filter gives ${picturesOf(output)} pictures")
+        }
+    }
+
+    /**
+     * A live server drops a client that does not read, and that is the first connection while the second one looks for a picture.
+     * The size behind the filter is known without a picture here, so nothing has to look for long.
+     */
+    @Test
+    fun theSearchInALiveInputEndsBeforeItsServerDropsTheFirstConnection() {
+        val film = readContractBytes(longFilm("ts", seconds = 30))
+        val spec = VideoEncoderSpec(codec = CodecId("mpeg4"))
+        for ((filter, size) in listOf("fps=1/60,scale=80:60" to null, "select='gte(t,25)',scale=80:60" to VideoSize(80, 60))) {
+            var opens = 0
+            var isDropped = false
+            val live = MediaInput.bytes {
+                val number = ++opens
+                val bytes = MediaByteSource.of(film)
+                var at = 0L
+                object : MediaByteSource by bytes {
+                    override val size: Long? get() = null
+                    override val seekable: Boolean get() = false
+                    override fun read(into: ByteArray, offset: Int, length: Int): Int {
+                        check(number > 1 || !isDropped) { "the server dropped the first connection" }
+                        return bytes.read(into, offset, length).also {
+                            at += it
+                            if (number > 1 && at > film.size * 3L / 4) isDropped = true
+                        }
+                    }
+                }
+            }
+            val output = path("mkv")
+            runBlocking { Transcoder.transcode(live, MediaOutput.path(output), TranscodeOptions(spec = spec.copy(width = size?.width, height = size?.height), videoFilter = videoFilters { raw(filter) })) }
+            assertEquals(2, opens, filter)
+            MediaSource.open(output).use { assertEquals(80, it.primaryVideo!!.video!!.width, filter) }
+        }
+    }
+
+    /** Nothing but a picture tells the size here, so the search goes on in a live input too. */
+    @Test
+    fun theSearchInALiveInputGoesOnForASizeThatNothingElseTells() {
+        val film = readContractBytes(longFilm("ts"))
+        val live = MediaInput.bytes {
+            val bytes = MediaByteSource.of(film)
+            object : MediaByteSource by bytes {
+                override val size: Long? get() = null
+                override val seekable: Boolean get() = false
+            }
+        }
+        val output = path("mkv")
+        runBlocking { Transcoder.transcode(live, MediaOutput.path(output), TranscodeOptions(spec = VideoEncoderSpec(codec = CodecId("mpeg4")), videoFilter = videoFilters { raw("trim=start=11,scale=80:60") })) }
+        MediaSource.open(output).use { assertEquals(80, it.primaryVideo!!.video!!.width) }
+    }
+
+    @Test
+    fun aFilterThatLetsNothingThroughSaysSo() {
+        val film = longFilm()
+        for (endMicros in listOf(Long.MAX_VALUE, 2_000_000L)) {
+            val failure = assertFailsWith<FFmpegException> {
+                runBlocking {
+                    // The end of the cut lies before the first picture that the filter takes.
+                    val filter = if (endMicros == Long.MAX_VALUE) "select='gte(t,100)'" else "select='gte(t,3)'"
+                    Transcoder.transcode(input = film, output = path("mkv"), spec = VideoEncoderSpec(codec = CodecId("mpeg4")), videoFilter = filter, endMicros = endMicros)
+                }
+            }
+            assertIs<FFmpegError.InvalidArgument>(failure.error)
+            assertTrue("filter" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    /** The search for the first picture can go through the whole film, and a cancel ends it. */
+    @Test
+    fun aCancelEndsTheSearchForTheFirstPicture() {
+        val film = longFilm(seconds = 120)
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        val ended = runBlocking {
+            withTimeoutOrNull(500) {
+                Transcoder.transcode(input = film, output = path("mkv"), spec = VideoEncoderSpec(codec = CodecId("mpeg4")), videoFilter = "scale=3840:2160,scale=160:120,select='gte(t,1000)'")
+            }
+        }
+        assertNull(ended)
+        assertTrue(started.elapsedNow().inWholeSeconds < 10, "the cancel took ${started.elapsedNow()}")
+    }
+
+    /** A picture that stays on the screen over the whole cut is the only one that the encoder gets. */
+    @Test
+    fun aCutInsideOneLongPictureKnowsItsSize() {
+        val slides = path("mkv")
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=1/10:duration=30", "-c:v", "mpeg4", "-pix_fmt", "yuv420p"), slides)
+        val output = path("mkv")
+        runBlocking {
+            Transcoder.transcode(input = slides, output = output, spec = VideoEncoderSpec(codec = CodecId("mpeg4")), videoFilter = "scale=80:60", startMicros = 12_000_000, endMicros = 14_000_000)
+        }
+        MediaSource.open(output).use { assertEquals(80, it.primaryVideo!!.video!!.width) }
     }
 
     @Test

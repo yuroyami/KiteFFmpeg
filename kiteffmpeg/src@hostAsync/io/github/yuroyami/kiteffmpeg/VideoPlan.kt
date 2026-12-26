@@ -26,7 +26,9 @@ internal suspend fun videoPlan(
     val spec = checkNotNull(request.spec)
     val filter = orientedFilter(request.videoFilter, request.orientation, stream)
     val first = if (spec.inheritsAnything) {
-        firstEncodedFrameInfo(input, stream, filter, request.startMicros, device, request.threadCount, place = { frame, start ->
+        firstEncodedFrameInfo(input, stream, filter, request.startMicros, request.endMicros, device, request.threadCount, needsPicture = {
+            (spec.width == null || spec.height == null) && declaredSize(stream, filter) == null
+        }, place = { frame, start ->
             FilterTimeline.of(start + request.filterStartMicros, stream.timeBase)?.enter(frame) ?: frame
         }) { seekOrRewindMicros(it) }
     } else {
@@ -38,7 +40,14 @@ internal suspend fun videoPlan(
     if (spec.width != null && spec.height != null) return VideoPlan(rated.inheriting(first, stream), filter)
 
     val (width, height) = first?.let { it.width to it.height } ?: declaredSize(stream, filter) ?: throw FFmpegException(
-        FFmpegError.InvalidArgument(0, "The size of the picture is not known, because no frame of the input came out. Set VideoEncoderSpec.width and height."),
+        FFmpegError.InvalidArgument(
+            0,
+            if (filter != null && input.reopensSafely) {
+                "The video filter \"$filter\" lets no picture of the input through, so there is nothing to encode."
+            } else {
+                "The size of the picture is not known, because no frame of the input came out. Set VideoEncoderSpec.width and height."
+            },
+        ),
     )
     val limit = spec.maxSize
     val fitted = limit?.let { fitInside(width, height, it) }
