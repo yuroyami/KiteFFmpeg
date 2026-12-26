@@ -80,7 +80,8 @@ internal abstract class FrameWalk<P : Any, F : Any>(
 
     /** The frame for [atMicros]. The caller owns it, and calls [lose] when this throws. */
     suspend fun extract(atMicros: Long, pick: FramePick): F = when (pick) {
-        FramePick.AtOrAfter -> atOrAfter(atMicros)
+        // A cover is one picture for every time, and in an MP3 its own time is before the content starts.
+        FramePick.AtOrAfter -> if (stream.disposition.attachedPicture) shownAt(atMicros) else atOrAfter(atMicros)
         FramePick.Shown -> shownAt(atMicros)
         FramePick.Keyframe -> keyframeAt(atMicros)
     }

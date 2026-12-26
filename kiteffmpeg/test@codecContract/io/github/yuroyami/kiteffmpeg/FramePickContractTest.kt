@@ -260,6 +260,25 @@ class FramePickContractTest {
         }
     }
 
+    /** The sound of an MP3 from LAME starts at 23 ms, and its cover has the time 0. */
+    @Test
+    fun aCoverAnswersEveryTimeAndEveryPick() = runBlocking {
+        val cover = clip("png", *source("color=red:s=64x48"), "-frames:v", "1")
+        for ((extension, encoder) in listOf("mp3" to "libmp3lame", "m4a" to "aac", "flac" to "flac")) {
+            val song = clip(extension, *source("sine=440:d=2"), "-i", cover, "-map", "0", "-map", "1", "-c:a", encoder, "-c:v", "copy", "-disposition:v", "attached_pic")
+            MediaSource.open(song).use { source ->
+                for (pick in FramePick.entries) for (at in listOf(0L, 1_000_000L, 0L)) {
+                    source.extractFrame(at, pick = pick).use { assertEquals(64, it.info.width, "$extension $pick $at") }
+                }
+                source.openFrameExtractor().use { extractor ->
+                    for (pick in FramePick.entries) for (at in listOf(0L, 1_000_000L, 0L)) {
+                        extractor.extract(at, pick).use { assertEquals(64, it.info.width, "extractor: $extension $pick $at") }
+                    }
+                }
+            }
+        }
+    }
+
     /** The thread of the caller stays free while the picture decodes (#498). */
     @Test
     fun anExtractionLeavesTheThreadOfItsCallerFree() = runBlocking {
@@ -267,13 +286,14 @@ class FramePickContractTest {
         MediaSource.open(input).use { source ->
             // This test runs on one thread, so nothing ticks while that thread decodes. A yield and not a delay:
             // the shortest delay is about 15 ms on Windows, and the decode is over after a few of them.
+            // A thread that is held gets 2 ticks. A free one gets thousands, or 94 on a machine that is short of processors.
             var ticks = 0
             val ticker = launch { while (true) { ticks++; kotlinx.coroutines.yield() } }
             source.extractFrame(11_000_000L).close()
-            assertTrue(ticks > 100, "extractFrame let the thread run $ticks times")
+            assertTrue(ticks > 20, "extractFrame let the thread run $ticks times")
             ticks = 0
             source.openFrameExtractor().use { it.extract(11_000_000L).close() }
-            assertTrue(ticks > 100, "extract let the thread run $ticks times")
+            assertTrue(ticks > 20, "extract let the thread run $ticks times")
             ticker.cancel()
         }
     }

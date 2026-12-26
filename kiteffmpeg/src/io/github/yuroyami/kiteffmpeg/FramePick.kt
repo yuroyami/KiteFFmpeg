@@ -1,6 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** Which picture an extraction answers for a time (#486, #489). */
+/** Which picture an extraction answers for a time (#486, #489). A cover is one picture, which answers every time. */
 public enum class FramePick {
     /**
      * The first frame that starts at or after the time. A cut at that time starts with this frame. A
