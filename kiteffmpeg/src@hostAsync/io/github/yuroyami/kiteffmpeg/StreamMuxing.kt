@@ -116,11 +116,14 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
     }
 }
 
-/** FFmpeg's muxer for an HLS or a DASH stream at a plain [path], when [container] or the end of the path asks for one, else null. */
+/**
+ * FFmpeg's muxer for an HLS or a DASH stream at a plain [path], when [container] or the end of the path asks for one, else null.
+ * FFmpeg compares both without the case.
+ */
 internal fun streamMuxerOf(path: String, container: String?): String? = when {
-    container != null -> container.takeIf { it == "hls" || it == "dash" }
-    path.endsWith(".m3u8") -> "hls"
-    path.endsWith(".mpd") -> "dash"
+    container != null -> container.lowercase().takeIf { it == "hls" || it == "dash" }
+    path.endsWith(".m3u8", ignoreCase = true) -> "hls"
+    path.endsWith(".mpd", ignoreCase = true) -> "dash"
     else -> null
 }
 

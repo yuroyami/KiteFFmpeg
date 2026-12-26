@@ -45,6 +45,9 @@ class PlainStreamPathTest {
             Triple("mpd", emptyMap(), "s_0_init.m4s"),
             Triple("mpd", emptyMap(), "s.mpd.tmp"),
             Triple("m3u8", mapOf("hls_flags" to "single_file"), "s.ts"),
+            // FFmpeg takes an ending in any case.
+            Triple("M3U8", mapOf("hls_time" to "1"), "s_00002.ts"),
+            Triple("Mpd", mapOf("seg_duration" to "1"), "s_0_00002.m4s.tmp"),
             Triple("mpd", mapOf("single_file" to "1"), "s-stream0.mp4"),
         )
         for ((number, case) in cases.withIndex()) {
