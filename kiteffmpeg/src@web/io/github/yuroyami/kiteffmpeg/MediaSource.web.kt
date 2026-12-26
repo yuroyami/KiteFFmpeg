@@ -72,7 +72,9 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_start_time
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_stream
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_take_tag_changes
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_duration
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_nb_samples
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_sample_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_frame_set_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_attachment
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_audio
@@ -421,11 +423,13 @@ public actual class MediaSource internal constructor(
         // a stream it has not seen, so info is read once per stream and never again.
         suspend fun emitObserved(streamIndex: Int, frame: Frame?): Frame? {
             if (frame == null) return null
-            // A frame that states its time costs two calls, not the dozen of its info.
+            // A frame that states its time costs a few calls, not the dozen of its info.
             clocks[streamIndex]?.let { clock ->
                 val m = frame.module()
                 val pts = ffkmp_frame_pts(m, frame.pointer)
-                if (pts != FrameInfo.NOPTS) {
+                if (pts != FrameInfo.NOPTS && declaredByIndex.getValue(streamIndex).type == MediaType.Audio) {
+                    clock.nextSound(pts, ffkmp_frame_nb_samples(m, frame.pointer).toLong(), ffkmp_frame_sample_rate(m, frame.pointer))
+                } else if (pts != FrameInfo.NOPTS) {
                     clock.nextPicture(pts, ffkmp_frame_duration(m, frame.pointer))
                 } else {
                     clock.timeFor(frame.info)?.let { ffkmp_frame_set_pts(m, frame.pointer, it) }

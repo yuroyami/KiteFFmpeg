@@ -272,7 +272,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
         const val DECODERS = "h264,hevc,vp9,vp8,mpeg4,aac,aac_latm,mp3float,mp3adufloat,flac," +
             "opus,vorbis,ac3,eac3,alac,mp2float,truehd,mlp,mpeg1video,mpeg2video," +
             "pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_u8,pcm_s8," +
-            "pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw," +
+            "pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw,pcm_dvd,pcm_bluray," +
             // Picture subtitles and broadcast captions (#211): Blu-ray, DVB, DVD, DivX and CEA-608.
             "pgssub,dvbsub,dvdsub,xsub,ccaption," +
             // Text subtitles (#353).
@@ -302,8 +302,13 @@ open class BuildFFmpegWasmTask : BuildStep() {
          * `mpegps` and `mpegvideo` read the .mpg and .vob files that carry MPEG-2, and `truehd` and `mlp` the
          * bare streams of those two (#561). `flv` reads recordings of live streams, whose H.264 and AAC the
          * default set decodes.
+         *
+         * `h264`, `hevc` and `m4v` are what FFmpeg probes the streams of an MPEG program stream with, which names
+         * no codec. Without them it takes such a picture for MP3. `loas` does the same for LATM sound in a transport
+         * stream that announces plain AAC.
          */
-        const val DEMUXERS = "mov,matroska,mp3,flac,hls,webvtt,ogg,wav,avi,mpegps,mpegvideo,truehd,mlp,flv"
+        const val DEMUXERS = "mov,matroska,mp3,flac,hls,webvtt,ogg,wav,avi,mpegps,mpegvideo,truehd,mlp,flv," +
+            "h264,hevc,m4v,loas"
 
         const val PARSERS = "h264,hevc,vp9,mpeg4video,aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dvbsub,dvdsub,mpegvideo,mlp"
 
@@ -313,7 +318,7 @@ open class BuildFFmpegWasmTask : BuildStep() {
          *
          * Two of them need zlib, which the web build does not have: the screen codecs `flashsv` and `flashsv2`.
          */
-        const val FULL_DECODERS = "dca,wmav1,wmav2,wmapro,wmalossless,wmavoice,wmv1,wmv2,wmv3,vc1," +
+        const val FULL_DECODERS = "dca,wmav1,wmav2,wmapro,wmalossless,wmavoice,wmv1,wmv2,wmv3,vc1,msmpeg4v1,msmpeg4v2,msmpeg4v3," +
             "flv,vp6,vp6a,vp6f,nellymoser,adpcm_swf,speex"
 
         const val FULL_DEMUXERS = "dts,dtshd,asf,xwma,vc1"

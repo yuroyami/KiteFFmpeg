@@ -236,19 +236,19 @@ worker does the same.
 The web modules carry a smaller set of formats than the other builds:
 
 - **Decoders:** H.264, HEVC, VP9, VP8, MPEG-4 Part 2, MPEG-1 and MPEG-2 video, AV1 (dav1d on one thread), AAC,
-  MP3, MP2, FLAC, ALAC, Opus, Vorbis, AC-3, E-AC-3, TrueHD, MLP and PCM. For subtitles and captions: SubRip, ASS and SSA, WebVTT,
+  MP3, MP2, FLAC, ALAC, Opus, Vorbis, AC-3, E-AC-3, TrueHD, MLP and PCM, also as on DVD and Blu-ray discs. For subtitles and captions: SubRip, ASS and SSA, WebVTT,
   MP4 text (`mov_text`), Blu-ray (PGS), DVB, DVD, DivX (XSUB) and CEA-608. AAC and MP3 have only their
   float decoders there, so `DecoderId("mp3")` fails with `DecoderNotFound`, and `DecoderId("mp3float")`
   opens.
 - **Demuxers:** MP4 and MOV, Matroska and WebM, MP3, FLAC, Ogg, WAV, AVI, FLV, MPEG program streams (`.mpg`,
-  `.vob`), HLS (with MPEG-TS and raw AAC, AC-3 and E-AC-3 segments) and WebVTT.
+  `.vob`), bare H.264, HEVC and MPEG-4 streams, HLS (with MPEG-TS and raw AAC, AC-3 and E-AC-3 segments) and WebVTT.
 - **Filters:** `bwdif` for deinterlacing, `scale`, `format`, `aresample`, `aformat`, `null` and
   `anull`. `FFmpeg.hasFilter` answers for each name.
 
 DTS, Windows Media (`.wma`, `.wmv`, `.asf`) and the old Flash codecs are large, and few pages meet them, so they are
 in a second module of the same package, `kite-full`. It has everything that `kite` has, and also:
 
-- **Decoders:** DTS, Windows Media Audio 1, 2, Pro, Lossless and Voice, Windows Media Video 7, 8 and 9, VC-1,
+- **Decoders:** DTS, Windows Media Audio 1, 2, Pro, Lossless and Voice, Windows Media Video 7, 8 and 9, VC-1, MS-MPEG-4 (also DivX 3),
   Sorenson H.263, VP6, Nellymoser, Flash ADPCM and Speex.
 - **Demuxers:** ASF, xWMA, and bare DTS, DTS-HD and VC-1 streams.
 
@@ -266,10 +266,10 @@ This is what a visitor downloads, measured with `gzip -9`:
 
 | Module | Bytes | Use |
 |---|---|---|
-| `kite.wasm` | 2,224,459 | Most pages |
-| `kite-full.wasm` | 2,630,555 | Pages that also play DTS, Windows Media and Flash files |
-| `kite-jspi.wasm` | 2,228,255 | The [asynchronous runtime](async-byte-io.md) in an engine with JavaScript Promise Integration |
-| `kite-asyncify.wasm` | 2,626,561 | The asynchronous runtime in every engine |
+| `kite.wasm` | 2,227,594 | Most pages |
+| `kite-full.wasm` | 2,633,532 | Pages that also play DTS, Windows Media and Flash files |
+| `kite-jspi.wasm` | 2,232,982 | The [asynchronous runtime](async-byte-io.md) in an engine with JavaScript Promise Integration |
+| `kite-asyncify.wasm` | 2,630,087 | The asynchronous runtime in every engine |
 
 The asynchronous modules have the formats of `kite`. No web module reads the Flash screen codecs, which need zlib.
 

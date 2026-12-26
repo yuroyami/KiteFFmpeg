@@ -178,9 +178,9 @@ class BuildFFmpegWasmTaskTest {
     @Test
     fun theDefaultModuleDecodesTheSmallFormats() {
         val decoders = names(BuildFFmpegWasmTask.Profile.Default, "decoder")
-        listOf("alac", "mp2float", "mpeg1video", "mpeg2video", "truehd", "mlp").forEach { assertTrue(it in decoders, "$it missing") }
+        listOf("alac", "mp2float", "mpeg1video", "mpeg2video", "truehd", "mlp", "pcm_dvd", "pcm_bluray").forEach { assertTrue(it in decoders, "$it missing") }
         val demuxers = names(BuildFFmpegWasmTask.Profile.Default, "demuxer")
-        listOf("mpegps", "mpegvideo", "truehd", "mlp", "flv").forEach { assertTrue(it in demuxers, "the $it reader is missing") }
+        listOf("mpegps", "mpegvideo", "truehd", "mlp", "flv", "h264", "hevc", "m4v", "loas").forEach { assertTrue(it in demuxers, "the $it reader is missing") }
         val parsers = names(BuildFFmpegWasmTask.Profile.Default, "parser")
         listOf("mpegvideo", "mlp").forEach { assertTrue(it in parsers, "the $it parser is missing") }
     }
@@ -189,7 +189,7 @@ class BuildFFmpegWasmTaskTest {
     @Test
     fun onlyTheFullModuleDecodesDtsWindowsMediaAndFlash() {
         val added = mapOf(
-            "decoder" to listOf("dca", "wmav2", "wmapro", "wmalossless", "wmavoice", "wmv2", "wmv3", "vc1", "flv", "vp6f", "nellymoser"),
+            "decoder" to listOf("dca", "wmav2", "wmapro", "wmalossless", "wmavoice", "wmv2", "wmv3", "vc1", "msmpeg4v3", "flv", "vp6f", "nellymoser"),
             "demuxer" to listOf("dts", "dtshd", "asf"),
             "parser" to listOf("dca", "vc1"),
         )
