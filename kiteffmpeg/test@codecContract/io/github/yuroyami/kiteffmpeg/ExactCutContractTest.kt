@@ -162,37 +162,26 @@ internal class ExactCutContractTest {
     /** VP8 stores a picture for reference in a packet of its own, which shows nothing. Every WebM of two passes has some. */
     @Test
     fun aHiddenPictureOfVp8IsCopiedAndNotCounted() {
-        val passes = path("log")
-        fun pass(number: Int, output: String) = MediaOracle.generate(
-            listOf(
-                "-f", "lavfi", "-i", "testsrc2=s=160x96:r=25:d=6", "-pix_fmt", "yuv420p", "-c:v", "libvpx", "-b:v", "300k", "-g", "75", "-keyint_min", "75",
-                "-auto-alt-ref", "1", "-lag-in-frames", "16", "-deadline", "good", "-cpu-used", "5", "-pass", "$number", "-passlogfile", passes,
-            ),
-            output,
-        )
-        val clip = path("webm")
-        pass(1, path("webm"))
-        pass(2, clip)
-        paths += "$passes-0.log"
-        assertTrue(packets(clip).size > 150, "the clip has no hidden pictures")
+        val clip = path("webm").also { writeContractBytes(it, HiddenPictures.bytes) }
+        assertTrue(packets(clip).size > 75, "the clip has no hidden pictures")
 
         val out = path("webm")
-        val result = cut(clip, out, 3.0, 5.0)
-        assertEquals(CutResult(picturesEncoded = 0, picturesCopied = 50), result)
-        checkCut(clip, out, result, from = 75, until = 125)
+        val result = cut(clip, out, 1.6, 2.6)
+        assertEquals(CutResult(picturesEncoded = 0, picturesCopied = 25), result)
+        checkCut(clip, out, result, from = 40, until = 65)
 
         // No build encodes VP8, so this goes as far as the pictures that would be encoded.
         MediaSource.open(clip).use { source ->
             val video = checkNotNull(source.primaryVideo)
             runBlocking {
-                val plan = source.planCut(video, clip, micros(1.0), Long.MAX_VALUE)
-                assertEquals(50, plan.head.size)
+                val plan = source.planCut(video, clip, micros(0.4), Long.MAX_VALUE)
+                assertEquals(30, plan.head.size)
                 var decoded = 0
                 source.decodePictures(video, clip, plan.head) {
                     it.close()
                     decoded++
                 }
-                assertEquals(50, decoded)
+                assertEquals(30, decoded)
             }
         }
     }
@@ -336,4 +325,87 @@ internal class ExactCutContractTest {
         assertTrue(result.picturesEncoded > 0 && result.picturesCopied > 0, "$result")
         checkCut(clip, out, result, from = 150, until = 350)
     }
+}
+
+/**
+ * Three seconds of testsrc2 with 25 pictures of 32x32 a second, in VP8 of two passes, with a keyframe at 1.6 s. An embedded
+ * clip, because the VP8 encoder of Alpine's ffmpeg crashes in the second pass.
+ */
+private object HiddenPictures {
+    val bytes: ByteArray by lazy { decodeBase64(DATA.filterNot { it.isWhitespace() }) }
+
+    private const val DATA =
+        """
+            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
+        """
 }
