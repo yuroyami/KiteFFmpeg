@@ -266,6 +266,7 @@ class BuildFFmpegTaskTest {
                 "--enable-zlib",
                 "--enable-videotoolbox",
                 "--enable-audiotoolbox",
+                "--enable-encoder=aac_at,alac_at",
                 "--enable-encoder=h264_videotoolbox,hevc_videotoolbox",
                 "--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,av1_videotoolbox",
                 "--arch=arm64",
@@ -286,6 +287,7 @@ class BuildFFmpegTaskTest {
                 "--enable-zlib",
                 "--enable-videotoolbox",
                 "--enable-audiotoolbox",
+                "--enable-encoder=aac_at,alac_at",
                 "--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,av1_videotoolbox",
                 "--arch=arm64",
                 "--target-os=darwin",
@@ -328,7 +330,7 @@ class BuildFFmpegTaskTest {
             lameRoot = java.io.File("/stub/lame"),
             sdkPath = { "/SDK/${it}" },
         )
-        val apple = listOf("--disable-autodetect", "--enable-zlib", "--enable-videotoolbox", "--enable-audiotoolbox")
+        val apple = listOf("--disable-autodetect", "--enable-zlib", "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-encoder=aac_at,alac_at")
         val hwaccel = "--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,av1_videotoolbox"
         val tail = listOf(
             "--enable-cross-compile", "--enable-libdav1d", "--enable-decoder=libdav1d", "--pkg-config=pkg-config",

@@ -28,7 +28,9 @@ class VideoToolboxFilterRecipeTest {
         ndk.toFile().deleteRecursively()
     }
 
-    private fun filters(target: TargetTriple): Set<String> {
+    private fun filters(target: TargetTriple): Set<String> = named(target, "filter")
+
+    private fun named(target: TargetTriple, kind: String): Set<String> {
         val bin = ndk.resolve("bin").createDirectories()
         listOf("aarch64-linux-android", "armv7a-linux-androideabi", "x86_64-linux-android").forEach { prefix ->
             val compiler = bin.resolve("$prefix${BuildFFmpegTask.ANDROID_API}-clang")
@@ -48,7 +50,7 @@ class VideoToolboxFilterRecipeTest {
                 )
             },
         )
-        return recipe.filter { it.startsWith("--enable-filter=") }.flatMap { it.substringAfter('=').split(',') }.toSet()
+        return recipe.filter { it.startsWith("--enable-$kind=") }.flatMap { it.substringAfter('=').split(',') }.toSet()
     }
 
     private val macos = listOf(TargetTriple.MacosArm64, TargetTriple.MacosX64)
@@ -64,6 +66,16 @@ class VideoToolboxFilterRecipeTest {
     fun noOtherRecipeCarriesAVideoToolboxFilter() {
         (TargetTriple.entries - macos.toSet()).forEach { target ->
             assertFalse(filters(target).any { it.endsWith("_vt") }, "${target.dirName} enables a VideoToolbox filter")
+        }
+    }
+
+    /** The AAC encoder of the system writes HE-AAC, which FFmpeg's own does not, so every Apple tree has it (#566). */
+    @Test
+    fun everyAppleRecipeAndNoOtherCarriesTheAudioToolboxEncoders() {
+        TargetTriple.entries.forEach { target ->
+            val apple = listOf("macos", "ios", "tvos").any { target.dirName.startsWith(it) }
+            val expected = if (apple) setOf("aac_at", "alac_at") else emptySet()
+            assertEquals(expected, named(target, "encoder").filter { it.endsWith("_at") }.toSet(), target.dirName)
         }
     }
 }

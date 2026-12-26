@@ -562,6 +562,7 @@ open class BuildFFmpegTask : BuildStep() {
         "--disable-autodetect",
         "--enable-zlib",
         "--enable-audiotoolbox",
+        APPLE_AUDIO_ENCODERS,
     ) + appleHardwareArgs() + MACOS_VIDEOTOOLBOX_FILTER_ARGS
 
     /**
@@ -874,6 +875,7 @@ open class BuildFFmpegTask : BuildStep() {
             "--enable-zlib",
             "--enable-videotoolbox",
             "--enable-audiotoolbox",
+            APPLE_AUDIO_ENCODERS,
         ) + encodeArgs + appleHwaccelDecodeArgs(macos = false) + crossArgs
     }
 
@@ -1179,6 +1181,13 @@ open class BuildFFmpegTask : BuildStep() {
          * filter without a word. transpose_vt needs macOS 13, so no tree carries it.
          */
         val MACOS_VIDEOTOOLBOX_FILTER_ARGS: List<String> = listOf("--enable-filter=scale_vt")
+
+        /**
+         * The sound encoders of AudioToolbox, in every Apple tree (#566). `aac_at` writes HE-AAC, which FFmpeg's
+         * own `aac` does not. FFmpeg lists both after its own encoders, so a spec without an encoder keeps
+         * getting `aac` and `alac`.
+         */
+        const val APPLE_AUDIO_ENCODERS = "--enable-encoder=aac_at,alac_at"
 
         /** The libraries that the tree of [target] bundles, in link order. */
         fun bundledDeps(target: TargetTriple): List<String> =
