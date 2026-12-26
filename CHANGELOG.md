@@ -39,7 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and on musl now, so there is no other artifact to add (#557).
 - `MediaSink.addAudioEncoder(spec, like)` takes what the spec leaves open from a frame, as near as the encoder takes it.
 - `MediaSource.gainMap` reads the gain map of an HDR photo, in HEIC, AVIF and JPEG, and `MediaSource.hdrPicture` joins it with the
-  picture for the brightness that a screen can show (#569).
+  picture for the brightness that a screen can show. Which picture is the map does not depend on the hidden flag (#569).
 - `FilterGraph.outputFrameRate` says how many pictures a second leave a graph.
 - `MediaSource.streamGroups` says which streams belong together, and gives the parts, the mixes and the loudness of an immersive
   IAMF track as types. `MediaSource.decodedMix` plays one mix for the speakers that the caller names (#545).

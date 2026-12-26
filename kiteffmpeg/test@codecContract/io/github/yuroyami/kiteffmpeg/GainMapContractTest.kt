@@ -74,6 +74,29 @@ class GainMapContractTest : GainMapContract() {
         assertContentEquals(a, b)
     }
 
+    /** The order of the two says which one is the map, and a writer hides both, one or none of them. */
+    @Test
+    fun aPhotoWithOtherItemsHiddenHasTheSameMap() = contract {
+        for (hidden in listOf(setOf(1, 2), setOf(1), emptySet())) {
+            val bytes = GainMapContractMedia.bytes.copyOf()
+            val name = "infe".encodeToByteArray().asList()
+            var items = 0
+            for (at in 0 until bytes.size - 11) {
+                if (bytes.asList().subList(at, at + 4) != name) continue
+                val id = bytes[at + 9].toInt()
+                if (id > 2) continue
+                bytes[at + 7] = if (id in hidden) 1 else 0
+                items++
+            }
+            assertEquals(2, items)
+            MediaSource.open(SyncBytes(bytes)).use { source ->
+                val channel = GainMapChannel(1.0, 4.0, 1.0, 1.0 / 64, 1.0 / 64)
+                assertEquals(GainMap(0, 1, 1.0, 4.0, List(3) { channel }), source.gainMap(), "hidden: $hidden")
+                assertNotNull(source.hdrPicture(4.0)).use { HdrPixels(it).assertLight(4, 4, brighter(srgbLight(128), 4.0)) }
+            }
+        }
+    }
+
     private suspend fun check(bytes: ByteArray, expected: GainMapChannel) {
         MediaSource.open(SyncBytes(bytes)).use { source ->
             assertEquals(GainMap(0, 1, 1.0, 4.0, List(3) { expected }), source.gainMap())

@@ -1,0 +1,33 @@
+Tell the gain map of a HEIF photo by its place in the tone map item.
+
+FFmpeg took the first item that carries the hidden flag for the gain map. With a hidden base the
+picture and its map changed places, and with no hidden item the photo had no map.
+
+A tone map item names its base first and its gain map second (ISO/IEC 23008-12), so the place decides
+now, and the flag has no say.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 890225c..2594ade 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -11803,15 +11803,14 @@ static int mov_parse_heif_layered_video_tmap(AVFormatContext *s, const HEIFGroup
+         err = (s->error_recognition & (AV_EF_COMPLIANT|AV_EF_EXPLODE)) ? AVERROR_INVALIDDATA : 0;
+         goto fail;
+     }
+-    for (int j = 0; j < tmap->nb_items; j++) {
++    /* The references of a tone map stand in a fixed order, the base first and the gain map second. The hidden flag
++     * says only that a viewer shows no such item, and a writer may set it on the base or on neither. */
++    for (int j = 1; j < tmap->nb_items; j++) {
+         HEIFItem *item = tmap->item_list[j];
+         AVPacketSideData *sd;
+         AVPacketSideData **coded_side_data;
+         int *nb_coded_side_data;
+ 
+-        if (!(item->flags & MOV_INFE_FLAG_HIDDEN))
+-            continue;
+-
+         layered_video->el_index = j;
+ 
+         if (item->st) {
