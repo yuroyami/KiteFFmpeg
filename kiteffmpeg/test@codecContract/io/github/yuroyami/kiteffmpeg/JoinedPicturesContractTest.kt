@@ -85,6 +85,31 @@ internal class JoinedPicturesContractTest {
         }
     }
 
+    /** Two pictures in a row that start a stream need two numbers, or a decoder takes them for one picture. */
+    @Test
+    fun picturesThatStartAStreamAlternateTheirNumbers() {
+        val part = clip("h264", 0, 5, *x264("keyint=1").toTypedArray())
+        val whole = clip("h264", 0, 5, *x264("keyint=5:bframes=0").toTypedArray())
+        val numbers = MediaSource.open(whole).use { source ->
+            MediaSource.open(part).use { encoded ->
+                val stream = checkNotNull(source.primaryVideo)
+                val sequence = AvcSequence(checkNotNull(NalPacking.of(stream)).parameterSets.first { it[0].toInt() and 0x1F == 7 })
+                val fitting = partFitting(stream, packets(source).first().bytes)
+                fitting.begin(checkNotNull(encoded.primaryVideo).codecExtradata, opensOutput = true)
+                packets(encoded).map { packet ->
+                    val slice = checkNotNull(NalPacking.betweenStartCodes(fitting.fit(packet.bytes, packet.isKeyframe))).first { it[0].toInt() and 0x1F == 5 }
+                    BitReader(slice.withoutEmulation(), 8).run {
+                        repeat(3) { unsigned() }
+                        skip(sequence.frameNumberBits)
+                        unsigned()
+                    }
+                }
+            }
+        }
+        assertEquals(5, numbers.size)
+        numbers.zipWithNext { one, other -> assertTrue(one != other, "two in a row have the same number: $numbers") }
+    }
+
     private fun x264(settings: String) = listOf("-c:v", "libx264", "-x264-params", settings)
     private fun x265(settings: String) = listOf("-c:v", "libx265", "-x265-params", "log-level=0:$settings")
 

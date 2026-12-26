@@ -165,7 +165,7 @@ internal class AvcSlices(private val own: AvcSequence, private val target: AvcSe
             val most = 1 shl own.frameNumberBits
             number = if (isIdr) 0 else number + (stated - number % most + most) % most
             ordinal = if (isIdr) 0 else ordinal + 1
-            if (isIdr) startNumber = START_NUMBER + (startNumber + 1) % 2
+            if (isIdr) startNumber = if (startNumber == START_NUMBER) START_NUMBER + 1 else START_NUMBER
         }
         writer.bits(number.toLong(), target.frameNumberBits)
         if (isIdr) {
