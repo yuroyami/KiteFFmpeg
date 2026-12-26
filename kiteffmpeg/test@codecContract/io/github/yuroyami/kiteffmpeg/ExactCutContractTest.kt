@@ -159,6 +159,44 @@ internal class ExactCutContractTest {
         assertTrue(refusal(2_000_000, 6_000_000).startsWith("no keyframe lies in the 4 seconds of the cut"))
     }
 
+    /** VP8 stores a picture for reference in a packet of its own, which shows nothing. Every WebM of two passes has some. */
+    @Test
+    fun aHiddenPictureOfVp8IsCopiedAndNotCounted() {
+        val passes = path("log")
+        fun pass(number: Int, output: String) = MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x96:r=25:d=6", "-pix_fmt", "yuv420p", "-c:v", "libvpx", "-b:v", "300k", "-g", "75", "-keyint_min", "75",
+                "-auto-alt-ref", "1", "-lag-in-frames", "16", "-deadline", "good", "-cpu-used", "5", "-pass", "$number", "-passlogfile", passes,
+            ),
+            output,
+        )
+        val clip = path("webm")
+        pass(1, path("webm"))
+        pass(2, clip)
+        paths += "$passes-0.log"
+        assertTrue(packets(clip).size > 150, "the clip has no hidden pictures")
+
+        val out = path("webm")
+        val result = cut(clip, out, 3.0, 5.0)
+        assertEquals(CutResult(picturesEncoded = 0, picturesCopied = 50), result)
+        checkCut(clip, out, result, from = 75, until = 125)
+
+        // No build encodes VP8, so this goes as far as the pictures that would be encoded.
+        MediaSource.open(clip).use { source ->
+            val video = checkNotNull(source.primaryVideo)
+            runBlocking {
+                val plan = source.planCut(video, clip, micros(1.0), Long.MAX_VALUE)
+                assertEquals(50, plan.head.size)
+                var decoded = 0
+                source.decodePictures(video, clip, plan.head) {
+                    it.close()
+                    decoded++
+                }
+                assertEquals(50, decoded)
+            }
+        }
+    }
+
     /** The VP9 encoder of the builds makes 8 bits only. */
     @Test
     fun tenBitVp9IsNotCutWithEightBits() {

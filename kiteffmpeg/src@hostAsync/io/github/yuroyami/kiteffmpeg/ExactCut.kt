@@ -371,7 +371,7 @@ private class CutPictures(
         }
         // Matroska does not say when the first pictures behind a seek decode, and the encoded ones before them do.
         if (packet.dts == FrameInfo.NOPTS) packet.dts = minOf(packet.pts, keyframe.pts - plan.delay + copied * plan.step)
-        copied++
+        if (!packet.isHidden(video)) copied++
         write(packet, video, times.of(packet, video))
     }
 

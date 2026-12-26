@@ -173,6 +173,9 @@ private fun stepOf(shown: List<SourcePicture>): Long = shown.zipWithNext { one, 
 
 private fun pictureMicros(stream: StreamInfo): Long = stream.frameRateOr25.let { it.den * 1_000_000L / it.num }
 
+/** Whether this packet of [stream] holds a picture that only others are made from. VP8 has a packet for each of them, and VP9 hides them in the next one. */
+internal fun PacketHandle.isHidden(stream: StreamInfo): Boolean = stream.codec == CodecId.Vp8 && size > 0 && bytes()[0].toInt() and 0x10 == 0
+
 /** Hands each packet of [stream] that shows a picture to [take], until that answers false. The packet is valid only during the call. */
 private suspend fun MediaSource.readPictures(stream: StreamInfo, take: (SourcePicture, PacketHandle) -> Boolean) {
     var last = Long.MIN_VALUE
@@ -181,7 +184,7 @@ private suspend fun MediaSource.readPictures(stream: StreamInfo, take: (SourcePi
         copy = listOf(stream),
         onFrame = { it.close() },  // unreachable: nothing decodes
         onPacket = { packet, _ ->
-            if (!packet.isDiscard) {
+            if (!packet.isDiscard && !packet.isHidden(stream)) {
                 val pts = packet.pts
                 if (pts == FrameInfo.NOPTS) throw PartsDiffer("the source does not say when its pictures show")
                 val dts = packet.dts
