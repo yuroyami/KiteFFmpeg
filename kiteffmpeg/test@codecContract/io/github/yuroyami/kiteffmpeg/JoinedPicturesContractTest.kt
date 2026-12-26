@@ -132,6 +132,49 @@ internal class JoinedPicturesContractTest {
         }
     }
 
+    /** An AVI holds H.264 with start codes, and its header has to serve the pictures of both encoders there. It takes no HEVC. */
+    @Test
+    fun bothPartsInAnAviCanBeCopiedOutOfIt() {
+        for (extension in listOf("mp4", "mov", "mkv", "ts")) {
+            val whole = clip(extension, 0, 40, *x264("keyint=20:min-keyint=20:scenecut=0:bframes=0:ref=4").toTypedArray())
+            val out = path("avi")
+            MediaSource.open(whole).use { source ->
+                val stream = checkNotNull(source.primaryVideo)
+                val all = packets(source)
+                val fitting = partFitting(stream, all[20].bytes)
+                val made = MediaSource.open(clip("nut", 12, 8, *x264("keyint=300:bframes=0:ref=1:cabac=0:weightp=0").toTypedArray())).use { encoded ->
+                    fitting.begin(checkNotNull(encoded.primaryVideo).codecExtradata, opensOutput = true)
+                    packets(encoded).map { Coded(fitting.fit(it.bytes, it.isKeyframe), it.isKeyframe) }
+                }
+                val joined = made.dropLast(1) + Coded(fitting.beforeCopy(made.last().bytes), made.last().isKeyframe) + all.drop(20)
+                MediaSink.open(out).use { sink ->
+                    val copy = sink.addCopyStream(source, stream).also { copy -> fitting.headers?.let(copy::describe) }
+                    joined.forEachIndexed { number, coded ->
+                        withPacket { packet ->
+                            check0(packet.setData(coded.bytes), "a picture")
+                            packet.pts = rescaleQ(number * 40_000L, Rational.Microseconds, stream.timeBase)
+                            packet.dts = packet.pts
+                            packet.duration = rescaleQ(40_000L, Rational.Microseconds, stream.timeBase)
+                            packet.setKeyframe(coded.isKeyframe)
+                            copy.writeCopyPacket(packet)
+                        }
+                    }
+                }
+            }
+            val copied = path("mp4")
+            runBlocking { Remuxer.remux(out, copied) }
+            for (file in listOf(out, copied)) {
+                runMediaOracle("ffmpeg", listOf("-v", "error", "-xerror", "-i", file, "-f", "null", "-"))
+                val got = lumaOf(file)
+                assertEquals(28, got.size, file)
+                for ((number, luma) in got.withIndex()) {
+                    val light = luma[48 * 160 + 80].toInt() and 0xFF
+                    assertTrue(abs(light - (40 + 3 * (12 + number) + 10)) <= 4, "from $extension, picture $number of $file: $light")
+                }
+            }
+        }
+    }
+
     private val changingFilms = listOf(
         listOf(x264("keyint=10:min-keyint=10:scenecut=0:bframes=3:ref=4"), x264("keyint=10:min-keyint=10:scenecut=0:bframes=0:ref=3:cabac=0"), x264("keyint=300:bframes=0:ref=1")),
         listOf(x265("keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=3"), x265("keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=0:ref=4"), x265("keyint=300:bframes=0:open-gop=0")),
