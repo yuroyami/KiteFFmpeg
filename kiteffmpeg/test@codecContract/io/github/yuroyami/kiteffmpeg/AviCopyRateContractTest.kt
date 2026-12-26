@@ -40,7 +40,7 @@ class AviCopyRateContractTest : ContractFiles() {
     /** One second at 50 and two at 10 pictures a second: the average rate has no step for most of them. */
     @Test
     fun picturesOfAVaryingRateKeepTheirTimes() {
-        val film = film("mp4", "50", "-vf", "select='lt(n,50)+not(mod(n,5))'", "-vsync", "vfr")
+        val film = film("mp4", "50", "-vf", "select='lt(n,50)+not(mod(n,5))'", "-fps_mode", "vfr")
         val output = contractOutput("avi")
         runBlocking { Remuxer.remux(film, output) }
         val (stated, _, times) = read(output)
@@ -59,7 +59,7 @@ class AviCopyRateContractTest : ContractFiles() {
         for (extension in listOf("mp4", "mkv")) {
             val film = contractOutput(extension)
             MediaOracle.generate(
-                listOf("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=50:duration=40", "-vf", "select='if(lt(t,6),not(mod(n,2)),if(lt(t,36),not(mod(n,50)),1))'", "-vsync", "vfr", "-c:v", "mpeg4"), film,
+                listOf("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=50:duration=40", "-vf", "select='if(lt(t,6),not(mod(n,2)),if(lt(t,36),not(mod(n,50)),1))'", "-fps_mode", "vfr", "-c:v", "mpeg4"), film,
             )
             val output = contractOutput("avi")
             runBlocking { Remuxer.remux(film, output) }

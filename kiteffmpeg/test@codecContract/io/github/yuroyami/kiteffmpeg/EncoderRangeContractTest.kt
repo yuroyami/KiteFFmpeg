@@ -19,7 +19,9 @@ class EncoderRangeContractTest : ContractFiles() {
             "pc" -> "format=yuv420p,geq=lum=X:cb=128:cr=128,setparams=range=pc"
             else -> "format=gbrp,geq=r=X:g=X:b=X"
         }
-        MediaOracle.generate(listOf("-f", "lavfi", "-i", "nullsrc=size=256x128:rate=25:duration=0.12,$filter$tags", "-c:v", "ffv1"), it)
+        // FFmpeg 9 makes limited range of the film for this encoder unless the output asks for the other.
+        val asked = if (range == "pc") listOf("-color_range", "pc") else emptyList()
+        MediaOracle.generate(listOf("-f", "lavfi", "-i", "nullsrc=size=256x128:rate=25:duration=0.12,$filter$tags", "-c:v", "ffv1") + asked, it)
     }
 
     /** A line of the first picture, in red, green and blue. */
