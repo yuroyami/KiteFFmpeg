@@ -179,7 +179,8 @@ public expect class MediaSink : AutoCloseable {
      * [MediaByteSink] call fails with [IllegalStateException] too, which fails that write.
      *
      * An RTSP server that stops answering holds a close for 10 seconds. The close then gives it up, ends a write that waits for it
-     * on another thread, and fails with [FFmpegError.Interrupted].
+     * on another thread, and fails with [FFmpegError.Interrupted]. Another receiver, such as one at `tcp://` or `http://`, can hold
+     * a close for as long as it takes nothing. A [discard] from another thread ends such a close after one second.
      *
      * @throws FFmpegException when the trailer fails. The file on disk is then broken, for
      *         example an mp4 whose moov atom was never written.

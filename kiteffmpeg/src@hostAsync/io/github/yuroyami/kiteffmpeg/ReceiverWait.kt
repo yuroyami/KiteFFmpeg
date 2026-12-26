@@ -48,10 +48,11 @@ internal class ReceiverWait(private val run: OpenInterrupt?) : AutoCloseable {
 
     /**
      * Runs [end], the close or the discard of the sink, and gives the receiver up when one call into the muxer takes longer than
-     * [limit] from now on, also one that another thread is in. Null never gives it up. The first of the two decides.
+     * [limit] from now on, also one that another thread is in. Null never gives it up. The first of the two that has a limit
+     * decides, so a discard ends a close that has none.
      */
     fun ending(limit: Duration?, end: () -> Unit) {
-        if (!isEnding.compareAndSet(expect = false, update = true) || limit == null) return end()
+        if (limit == null || !isEnding.compareAndSet(expect = false, update = true)) return end()
         val watch = CoroutineScope(blockingDispatcher).launch {
             var seen = 0L
             var since = TimeSource.Monotonic.markNow()

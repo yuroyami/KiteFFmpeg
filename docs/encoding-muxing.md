@@ -537,6 +537,7 @@ suspend fun publish(film: String) {
 - The first write connects. `FFmpegError.ConnectionRefused` says that nothing listens there, and `FFmpegError.HttpStatus` carries the status of a server that says no, such as 401 or 403.
 - `FFmpegError.ConnectionReset` says that the connection ended. RTSP has no way to go on, so open a new sink.
 - `close` and `discard` both end the session on the server. When it stops answering, `close` gives up after 10 seconds without progress and `discard` after one. Call either from another thread to end a write that waits: it fails with `FFmpegError.Interrupted`.
+- `close` has no such limit for another receiver, such as one at `tcp://` or `http://`. A `discard` from another thread ends a `close` that waits for one.
 - A transcode sends as fast as it encodes. A live source sets the pace by itself, but a film arrives at the server faster than it plays.
 - `rtsps://` needs TLS, which these builds do not carry, and fails with `FFmpegError.ProtocolNotFound`.
 

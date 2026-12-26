@@ -171,6 +171,50 @@ class RtspPublishContractTest {
         }
     }
 
+    /** The buffers between the two take some pictures, and then no more goes through. */
+    private fun nothingGoesThrough(): () -> Boolean {
+        var seen = -1
+        var since = TimeSource.Monotonic.markNow()
+        return {
+            if (sent.value != seen) {
+                seen = sent.value
+                since = TimeSource.Monotonic.markNow()
+            }
+            seen > 0 && since.elapsedNow() > 2.seconds
+        }
+    }
+
+    /** Only a close to an RTSP server has a limit of its own. A discard ends the others too, also while they are being closed. */
+    @Test
+    fun aDiscardEndsACloseThatWaitsForAnyReceiver() {
+        for (scheme in listOf("tcp", "http")) {
+            val listener = listenOnLoopback() ?: return
+            listener.use {
+                val sink = MediaSink.open("$scheme://127.0.0.1:${listener.port}/film", format = "mpegts")
+                var connection: LoopbackConnection? = null
+                val (time, failure) = endOfAStuckWrite(sink, nothingGoesThrough()) {
+                    connection = listener.accept(5000)
+                    runBlocking {
+                        // Without this a failure of the test would wait for ever.
+                        val rescue = launch(blockingDispatcher) {
+                            delay(12.seconds)
+                            connection?.close()
+                        }
+                        val close = async(blockingDispatcher) { runCatching { sink.close() } }
+                        delay(1.seconds)
+                        assertTrue(close.isActive, "$scheme: the close has no limit")
+                        val _ = runCatching { sink.discard() }
+                        val _ = close.await()
+                        rescue.cancel()
+                    }
+                }
+                connection?.close()
+                assertTrue(time < 6.seconds, "$scheme: the end took $time")
+                assertIs<FFmpegError.Interrupted>(failure.error, "$scheme: $failure")
+            }
+        }
+    }
+
     @Test
     fun aServerThatNeverAnswersCanBeGivenUp() {
         server { server ->
@@ -194,17 +238,8 @@ class RtspPublishContractTest {
         for (discards in listOf(true, false)) server { server ->
             server.ignoresFrom = "RECORD"
             val sink = MediaSink.open(server.url)
-            // The buffers between the two take some pictures, and then no more goes through.
-            var seen = 0
-            var since = TimeSource.Monotonic.markNow()
-            val isStuck = {
-                if (sent.value != seen) {
-                    seen = sent.value
-                    since = TimeSource.Monotonic.markNow()
-                }
-                "RECORD" in server.methods && since.elapsedNow() > 2.seconds
-            }
-            val (time, failure) = endOfAStuckWrite(sink, isStuck) { if (discards) sink.discard() else { val _ = runCatching { sink.close() } } }
+            val isQuiet = nothingGoesThrough()
+            val (time, failure) = endOfAStuckWrite(sink, { "RECORD" in server.methods && isQuiet() }) { if (discards) sink.discard() else { val _ = runCatching { sink.close() } } }
             assertTrue(if (discards) time < 5.seconds else time in 9.seconds..15.seconds, "discard $discards took $time")
             assertIs<FFmpegError.Interrupted>(failure.error, "$failure")
         }
