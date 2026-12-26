@@ -116,6 +116,9 @@ internal class Composition(
 
     // [Pace.limitMicros] is where a track ended the output. [durationMicros] is a limit of its own.
     private var expectedMicros: Long? = null
+
+    /** The streams that the output takes from each input. */
+    private var used: Map<ComposeInput, Set<Int>> = emptyMap()
     private lateinit var pace: MutableStateFlow<Pace>
     private val reports = Channel<CommandProgress>(Channel.CONFLATED)
 
@@ -159,6 +162,7 @@ internal class Composition(
         MediaOutput.path(output, format).requireApartFrom(inputs.map { MediaInput.path(it.address, it.options) })
         val probes = inputs.map { MediaSource.probe(it.address, it.options, interrupt) }
         val runs = tracks.flatMap { runsOf(it, probes) }
+        used = runs.flatMap { it.pads }.groupBy({ it.input }, { it.stream.index }).mapValues { it.value.toSet() }
         if (runs.isEmpty()) nothing("the inputs have none of the streams")
         val lengths = runs.map { it.lengthMicros }
         expectedMicros = lengths.filterNotNull().let { if (isShortest) it.minOrNull() else it.maxOrNull() }?.let { min(durationMicros, it) }
@@ -261,10 +265,26 @@ internal class Composition(
 
     // The frames of one track.
 
+    /**
+     * The input of [pad], opened for this one stream. Where the clock of the input starts again, all streams that the output takes from
+     * it move together, so that the readers of its picture and of its sound agree.
+     */
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private suspend fun open(pad: Pad): MediaSource {
+        val source = MediaSource.open(pad.input.address, pad.input.options, interrupt)
+        try {
+            source.mendClock(source.streams.filter { it.index in used.getValue(pad.input) })
+        } catch (failure: Throwable) {
+            source.close()
+            throw failure
+        }
+        return source
+    }
+
     private suspend fun produce(run: Run) {
         val sources = mutableListOf<MediaSource>()
         try {
-            run.pads.forEach { sources += MediaSource.open(it.input.address, it.input.options, interrupt) }
+            run.pads.forEach { sources += open(it) }
             // The scope ends when its decoders have ended, so nothing reads from a source that closes.
             coroutineScope {
                 val inputs = run.pads.mapIndexed { index, pad -> decode(this, sources[index], pad) }
@@ -530,7 +550,7 @@ internal class Composition(
                 when (val track = run.track) {
                     is CopiedTrack -> {
                         val pad = run.pads.single()
-                        val source = MediaSource.open(pad.input.address, pad.input.options, interrupt).also { sources += it }
+                        val source = open(pad).also { sources += it }
                         // The sink counts on the clock of the first source that it copies, and encoded frames count from 0.
                         val copy = sink.addCopyStream(source, source.streams[pad.stream.index], atMicros = pad.input.atMicros - pad.input.startMicros - sources.first().startTimeMicros)
                         suspend { copy(index, run, source, copy) }

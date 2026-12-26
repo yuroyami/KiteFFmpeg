@@ -88,7 +88,9 @@ internal object CommandFiles {
         val stereo = joined("stereo.ac3", listOf("-f lavfi -i sine=440:d=1:r=48000 -ac 6 -c:a ac3", "-f lavfi -i sine=440:d=1:r=44100 -ac 2 -c:a ac3"))
         val grows = joined("grows.h264", listOf("320x240 -pix_fmt yuv420p", "640x480 -pix_fmt yuv420p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
         val shrinks = joined("shrinks.h264", listOf("640x480 -pix_fmt yuv420p", "320x240 -pix_fmt yuv422p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
-        mapOf("dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        // Two recordings of one channel in one file: the clock starts again in the middle.
+        val twice = joined("twice.ts", List(2) { "-f lavfi -i testsrc=d=3:s=320x240:r=25 -f lavfi -i sine=440:d=3:r=48000 -c:v mpeg4 -g 12 -pix_fmt yuv420p -c:a mp2 -f mpegts" })
+        mapOf("twice" to twice, "dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -324,6 +326,34 @@ class CommonCommandsTest {
         "-i {many} -i {film} -filter_complex [0:v][1:v]hstack[v] -map [v] -c:v mpeg4 {out}.mp4",
         "-i {film} -i {second} -filter_complex [0:v]fps=10[a];[a][1:v]overlay=shortest=1[v] -map [v] -c:v mpeg4 {out}.mp4",
     )
+
+    /**
+     * The picture and the sound come from readers of their own, and both go on where the clock of the file starts again. Not beside the
+     * ffmpeg program, whose version decides how long a hole it leaves there.
+     */
+    @Test
+    fun aClockThatStartsAgainInAGraph() {
+        for ((command, pictures) in listOf(
+            "-i {twice} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a aac {out}.mp4" to 150,
+            "-i {twice} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a copy {out}.mkv" to 150,
+            "-i {twice} -filter_complex [0:a]volume=0.5[a] -map 0:v -map [a] -c:v copy -c:a aac {out}.mkv" to 150,
+            "-ss 1 -t 4 -i {twice} -i {logo} -filter_complex [0:v][1:v]overlay[v] -map [v] -map 0:a -c:v mpeg4 -c:a aac {out}.mp4" to 100,
+        )) runBlocking {
+            val output = path(command.substringAfterLast('.'))
+            FFmpegCommand.parse(CommandFiles.words(command, output.substringBeforeLast('.'))).run()
+            MediaSource.open(output).use { source ->
+                val times = source.streams.map { mutableListOf<Double>() }
+                source.decodeStreams(source.streams).collect { frame -> frame.use { times[it.info.streamIndex] += it.info.pts.toDouble() * it.info.timeBase.num / it.info.timeBase.den } }
+                val (shown, heard) = times
+                assertTrue(shown.size in pictures..pictures + 1, "$command: ${shown.size} pictures")
+                for (track in times) {
+                    assertTrue(abs(track.last() - pictures / 25.0) < 0.12, "$command: a track ends at ${track.last()} s")
+                    assertTrue(track.zipWithNext().all { (a, b) -> b - a in 0.001..0.12 }, "$command: a hole or a step back in ${track.zipWithNext().filter { (a, b) -> b - a !in 0.001..0.12 }}")
+                }
+                assertTrue(abs(heard.first() - shown.first()) < 0.1, command)
+            }
+        }
+    }
 
     /** The first picture input of the last filter gives its rate, wherever the graph names it. */
     @Test
