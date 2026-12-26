@@ -43,6 +43,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_bit_rate
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_chapter_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_chapter_get
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_chapter_metadata
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_clock_restarts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_close_input_io
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_cut
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_duration
@@ -83,7 +84,11 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_subtitle
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_media_type_video
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_rescale_q
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_dts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pos
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_pts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_dts
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_set_pts
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_size
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_packet_stream_index
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_avg_frame_rate
@@ -297,6 +302,7 @@ public actual class MediaSource internal constructor(
                 "one reader with openPacketReader(streams)."
         }
         readerActive = true
+        mender.startRead()
     }
 
     /** Where the demuxer stands, for the times of a stream that states none (#362). */
@@ -324,6 +330,7 @@ public actual class MediaSource internal constructor(
     }
 
     private fun setStreamDiscardSelection(selected: Set<Int>) {
+        val wanted = selected + mender.streams
         val m = module()
         val live = alive()
         streams.forEach { info ->
@@ -333,7 +340,7 @@ public actual class MediaSource internal constructor(
                     FFmpegError.Internal("FFmpeg lost stream index ${info.index} from this MediaSource"),
                 )
             }
-            if (info.index in selected) {
+            if (info.index in wanted) {
                 ffkmp_stream_discard_none(m, stream)
             } else {
                 ffkmp_stream_discard_all(m, stream)
@@ -378,7 +385,13 @@ public actual class MediaSource internal constructor(
     }
 
     /** The input was sought. */
-    internal fun sought() = damaged.sought()
+    internal fun sought() {
+        damaged.sought()
+        mender.startRead()
+    }
+
+    /** How [mendClock] moves the times (#361). */
+    private val mender = ClockMender()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
@@ -519,6 +532,25 @@ public actual class MediaSource internal constructor(
         decode: DecodeOptions,
         dispatcher: CoroutineDispatcher?,
     ): Frame = extractOnce(atMicros, stream, pick, decode, dispatcher)
+
+    @KiteFFmpegLowLevelApi
+    public actual fun mendClock(streams: List<StreamInfo>) {
+        val live = alive()
+        check(!demuxing && !readerActive) { "mendClock comes before a read of this MediaSource, and one is going on" }
+        val chosen = if (streams.isEmpty()) emptySet() else canonicalPacketSelection(table, streams).keys
+        mender.choose(if (ffkmp_fmt_clock_restarts(module(), live) == 1) chosen else emptySet())
+    }
+
+    /** Moves the packet that a read gave, of a stream that the table lists by now, as [mendClock] asked. */
+    internal fun mendTimes(m: JsAny, packet: Int) {
+        if (!mender.isOn) return
+        val by = mender.shiftFor(this.streams.getOrNull(ffkmp_packet_stream_index(m, packet)), ffkmp_packet_dts(m, packet), ffkmp_packet_duration(m, packet))
+        if (by == 0L) return
+        val pts = ffkmp_packet_pts(m, packet)
+        val dts = ffkmp_packet_dts(m, packet)
+        if (pts != FrameInfo.NOPTS) ffkmp_packet_set_pts(m, packet, pts + by)
+        if (dts != FrameInfo.NOPTS) ffkmp_packet_set_dts(m, packet, dts + by)
+    }
 
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader {
         val context = alive()

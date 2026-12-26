@@ -839,6 +839,7 @@ fun decodeByPacket(path: String, onFrame: (Frame) -> Unit) = MediaSource.open(pa
 - You own each packet and each frame, so close them. `use` does that here, and a frame that you want to keep needs a `copy()`.
 - Feed null once, after the last packet. With B-frames the last pictures come out only then.
 - After `reader.seek`, call `decoder.flush()`. It drops the frames from before the seek, and it lets a decoder that has ended take packets again.
+- Two joined MPEG-TS files start their clock again in the middle, and so do some recordings. The packets and the frames then have those times. Call `source.mendClock(source.streams)` before the read, and the times go on instead, as they do in a transcode and a remux. When you open one source for the picture and one for the sound, name the same streams on both, and they agree.
 
 To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
 array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only

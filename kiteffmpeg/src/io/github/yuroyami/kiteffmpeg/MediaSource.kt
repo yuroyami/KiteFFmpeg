@@ -343,6 +343,25 @@ public expect class MediaSource : AutoCloseable {
     public suspend fun extractFrame(atMicros: Long, stream: StreamInfo? = null): Frame
 
     /**
+     * Lets the times of this source go on where the clock of its input starts again part way, as in two joined MPEG-TS files or
+     * at a programme change of a recording. The packets and frames of every later read behind that place then show after the ones
+     * in front of it, as [Transcoder] and [Remuxer] write them. Without this call they have the times that the file states.
+     *
+     * [streams] move together: the packets of all of them say how far. So when several sources read one stream each of the same
+     * input, name the same streams on each of them, and their times still fit. A read gives only the streams that it was asked
+     * for. An empty list turns this off.
+     *
+     * Call it before a decode flow collects and before [openPacketReader]. Every read, and every seek, starts with the times of
+     * the file again. A seek takes a time of the file too. It does nothing in a container whose clock cannot start again, such as MP4.
+     *
+     * @throws IllegalArgumentException when a stream is not of this source, or is named twice
+     * @throws IllegalStateException when this source is closed, or a read of it is going on
+     */
+    @KiteFFmpegLowLevelApi
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    public fun mendClock(streams: List<StreamInfo>)
+
+    /**
      * Opens the low-level demux cursor for exactly [streams]. The returned reader owns the source's
      * cursor until it is closed; no batch decode or source-level seek may run concurrently.
      */

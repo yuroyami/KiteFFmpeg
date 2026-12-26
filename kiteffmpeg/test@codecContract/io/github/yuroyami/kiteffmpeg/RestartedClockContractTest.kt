@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** A remux and a transcode hold the whole of an input whose clock starts again part way (#361). */
@@ -73,6 +74,58 @@ internal class RestartedClockContractTest {
         val input = joined("libx264", "-g", "25", "-bf", "0")
         val times = readPackets(input, MediaType.Video).mapNotNull { it.dtsMicros }
         assertEquals(1, times.zipWithNext().count { (a, b) -> b < a })
+    }
+
+    /** Several sources of one file, each with one stream, agree about the time behind the restart. */
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    @Test
+    fun sourcesThatReadOneStreamEachMoveTogether() {
+        // Its sound is half a second shorter than its picture, so each alone would find another shift.
+        val clip = path("ts")
+        val parts = listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-f", "lavfi", "-i", "sine=r=48000:d=1.5")
+        MediaOracle.generate(parts + listOf("-c:v", "mpeg4", "-g", "25", "-c:a", "mp2"), clip)
+        val input = path("ts")
+        MediaOracle.generate(listOf("-f", "data", "-i", "concat:$clip|$clip", "-map", "0", "-c", "copy", "-f", "data"), input)
+        fun times(vararg types: MediaType, mends: Boolean, startMicros: Long = 0L): Map<MediaType, List<Long>> = runBlocking {
+            MediaSource.open(input).use { source ->
+                val all = source.streams
+                if (mends) source.mendClock(all)
+                if (startMicros > 0) source.seekMicros(startMicros)
+                val read = mutableMapOf<MediaType, MutableList<Long>>()
+                source.decodeStreams(all.filter { it.type in types }).collect { frame ->
+                    frame.use { read.getOrPut(source.streams[it.info.streamIndex].type) { mutableListOf() } += rescaleQ(it.info.pts, it.info.timeBase, Rational.Microseconds) - source.startTimeMicros }
+                }
+                read
+            }
+        }
+        val both = times(MediaType.Video, MediaType.Audio, mends = true)
+        assertEquals(both[MediaType.Video], times(MediaType.Video, mends = true)[MediaType.Video])
+        assertEquals(both[MediaType.Audio], times(MediaType.Audio, mends = true)[MediaType.Audio])
+        val pictures = both.getValue(MediaType.Video)
+        assertEquals(100, pictures.size)
+        assertTrue(pictures.zipWithNext().all { (a, b) -> b - a in 39_000L..41_000L }, "$pictures")
+        // The sound of the second clip starts with its picture again.
+        val behind = both.getValue(MediaType.Audio).first { it > 1_600_000L }
+        assertTrue(abs(behind - pictures[50]) < 100_000L, "the sound goes on at $behind us, the picture at ${pictures[50]} us")
+        // Behind a seek too, and without the call the times are those of the file.
+        assertEquals(times(MediaType.Video, MediaType.Audio, mends = true, startMicros = 1_000_000L)[MediaType.Audio], times(MediaType.Audio, mends = true, startMicros = 1_000_000L)[MediaType.Audio])
+        assertEquals(1, times(MediaType.Video, mends = false).getValue(MediaType.Video).zipWithNext().count { (a, b) -> b < a })
+        runBlocking {
+            MediaSource.open(input).use { source ->
+                val packets = mutableListOf<Long>()
+                source.mendClock(source.streams)
+                source.openPacketReader(listOf(source.primaryVideo!!)).use { reader ->
+                    assertFailsWith<IllegalStateException> { source.mendClock(emptyList()) }
+                    while (true) packets += (reader.read() ?: break).use { it.ptsMicros!! - source.startTimeMicros }
+                }
+                assertEquals(pictures, packets)
+                source.mendClock(emptyList())
+                source.seekMicros(0)
+                source.openPacketReader(listOf(source.primaryVideo!!)).use { reader ->
+                    assertEquals(1, generateSequence { reader.read() }.map { packet -> packet.use { it.dtsMicros!! } }.zipWithNext().count { (a, b) -> b < a })
+                }
+            }
+        }
     }
 
     /** Where two clips of a list join, the sound steps back, because it ended after the picture. */

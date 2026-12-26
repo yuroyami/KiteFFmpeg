@@ -320,6 +320,7 @@ public actual class PacketReader internal constructor(
             val index = ffkmp_packet_stream_index(scratch)
             try {
                 held.added(source.table.afterRead(index))
+                source.mendTimes(scratch)
             } catch (failure: Throwable) {
                 ffkmp_packet_unref(scratch)
                 throw failure

@@ -122,6 +122,7 @@ public actual class MediaSource internal constructor(
                 "before using the batch decode API."
         }
         demuxing = true
+        mender.startRead()
         formatToken
     }
 
@@ -160,10 +161,11 @@ public actual class MediaSource internal constructor(
         }
 
     private fun setStreamDiscardSelection(context: Long, selected: Set<Int>) {
+        val wanted = selected + mender.streams
         streams.forEach { info ->
             val stream = Internals.fmtStream(context, info.index)
             try {
-                Internals.streamDiscard(stream, info.index !in selected)
+                Internals.streamDiscard(stream, info.index !in wanted)
             } finally {
                 Internals.borrowedRelease(stream, Internals.KIND_STREAM)
             }
@@ -218,7 +220,13 @@ public actual class MediaSource internal constructor(
     }
 
     /** The input was sought. */
-    internal fun sought() = damaged.sought()
+    internal fun sought() {
+        damaged.sought()
+        mender.startRead()
+    }
+
+    /** How [mendClock] moves the times (#361). */
+    private val mender = ClockMender()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
@@ -327,6 +335,7 @@ public actual class MediaSource internal constructor(
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
                 // reader hands out later carries the news.
                 table.afterRead(index)
+                mendTimes(packet)
                 takeTagChanges(context, -1)
             } catch (failure: Throwable) {
                 Internals.packetUnref(packet)
@@ -544,6 +553,26 @@ public actual class MediaSource internal constructor(
 
     @KiteFFmpegLowLevelApi
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    public actual fun mendClock(streams: List<StreamInfo>): Unit = synchronized(stateLock) {
+        check(formatToken != 0L) { "MediaSource is closed" }
+        check(!demuxing && !readerActive) { "mendClock comes before a read of this MediaSource, and one is going on" }
+        val chosen = if (streams.isEmpty()) emptySet() else canonicalPacketSelection(table, streams).keys
+        mender.choose(if (Internals.fmtClockRestarts(formatToken)) chosen else emptySet())
+    }
+
+    /** Moves the packet that a read gave, of a stream that the table lists by now, as [mendClock] asked. */
+    internal fun mendTimes(token: Long) {
+        if (!mender.isOn) return
+        val by = mender.shiftFor(this.streams.getOrNull(Internals.packetStreamIndex(token)), Internals.packetDts(token), Internals.packetDuration(token))
+        if (by == 0L) return
+        val pts = Internals.packetPts(token)
+        val dts = Internals.packetDts(token)
+        if (pts != FrameInfo.NOPTS) Internals.packetSetPts(token, pts + by)
+        if (dts != FrameInfo.NOPTS) Internals.packetSetDts(token, dts + by)
+    }
+
+    @KiteFFmpegLowLevelApi
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader {
         val selection = canonicalPacketSelection(table, streams)
         val context = synchronized(stateLock) {
@@ -551,6 +580,7 @@ public actual class MediaSource internal constructor(
             check(!demuxing) { "A decode flow is collecting on this MediaSource" }
             check(!readerActive) { "A PacketReader is already open on this MediaSource" }
             readerActive = true
+            mender.startRead()
             formatToken
         }
         try {

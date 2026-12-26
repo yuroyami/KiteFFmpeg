@@ -65,8 +65,12 @@ import ffmpeg.ffkmp_media_type_subtitle
 import ffmpeg.ffkmp_media_type_video
 import ffmpeg.ffkmp_packet_alloc
 import ffmpeg.ffkmp_packet_dts
+import ffmpeg.ffkmp_packet_duration
 import ffmpeg.ffkmp_packet_free
 import ffmpeg.ffkmp_packet_pos
+import ffmpeg.ffkmp_packet_pts
+import ffmpeg.ffkmp_packet_set_dts
+import ffmpeg.ffkmp_packet_set_pts
 import ffmpeg.ffkmp_packet_size
 import ffmpeg.ffkmp_packet_stream_index
 import ffmpeg.ffkmp_packet_unref
@@ -301,6 +305,7 @@ public actual class MediaSource internal constructor(
                 "before using the batch decode API."
         }
         demuxing = true
+        mender.startRead()
     }
 
     private fun endDemux() = synchronized(stateLock) {
@@ -333,12 +338,13 @@ public actual class MediaSource internal constructor(
         }
 
     private fun setStreamDiscardSelection(selected: Set<Int>) {
+        val wanted = selected + mender.streams
         for (info in streams) {
             val stream = ffkmp_fmt_stream(ctx, info.index.toUInt())
                 ?: throw FFmpegException(
                     FFmpegError.Internal("FFmpeg lost stream index ${info.index} from this MediaSource"),
                 )
-            if (info.index in selected) {
+            if (info.index in wanted) {
                 ffkmp_stream_discard_none(stream)
             } else {
                 ffkmp_stream_discard_all(stream)
@@ -402,7 +408,13 @@ public actual class MediaSource internal constructor(
     }
 
     /** The input was sought. */
-    internal fun sought() = damaged.sought()
+    internal fun sought() {
+        damaged.sought()
+        mender.startRead()
+    }
+
+    /** How [mendClock] moves the times (#361). */
+    private val mender = ClockMender()
 
     public actual fun decodedFrames(stream: StreamInfo, threadCount: Int): Flow<Frame> = decodeStreams(listOf(stream), threadCount)
 
@@ -518,6 +530,7 @@ public actual class MediaSource internal constructor(
                 // A stream FFmpeg adds here joins the list and is not decoded; the first packet a
                 // reader hands out later carries the news.
                 table.afterRead(index)
+                mendTimes(packet)
                 takeTagChanges(-1)
             } catch (failure: Throwable) {
                 ffkmp_packet_unref(packet)
@@ -810,6 +823,26 @@ public actual class MediaSource internal constructor(
      */
     @KiteFFmpegLowLevelApi
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    public actual fun mendClock(streams: List<StreamInfo>): Unit = synchronized(stateLock) {
+        check(!closed) { "MediaSource is closed" }
+        check(!demuxing && !readerActive) { "mendClock comes before a read of this MediaSource, and one is going on" }
+        val chosen = if (streams.isEmpty()) emptySet() else canonicalPacketSelection(table, streams).keys
+        mender.choose(if (ffkmp_fmt_clock_restarts(ctx) == 1) chosen else emptySet())
+    }
+
+    /** Moves the packet that a read gave, of a stream that the table lists by now, as [mendClock] asked. */
+    internal fun mendTimes(packet: CPointer<kc_packet>) {
+        if (!mender.isOn) return
+        val by = mender.shiftFor(this.streams.getOrNull(ffkmp_packet_stream_index(packet)), ffkmp_packet_dts(packet), ffkmp_packet_duration(packet))
+        if (by == 0L) return
+        val pts = ffkmp_packet_pts(packet)
+        val dts = ffkmp_packet_dts(packet)
+        if (pts != FrameInfo.NOPTS) ffkmp_packet_set_pts(packet, pts + by)
+        if (dts != FrameInfo.NOPTS) ffkmp_packet_set_dts(packet, dts + by)
+    }
+
+    @KiteFFmpegLowLevelApi
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     public actual fun openPacketReader(streams: List<StreamInfo>): PacketReader {
         val selection = canonicalPacketSelection(table, streams)
 
@@ -818,6 +851,7 @@ public actual class MediaSource internal constructor(
             check(!demuxing) { "A decode flow is collecting on this MediaSource" }
             check(!readerActive) { "A PacketReader is already open on this MediaSource" }
             readerActive = true
+            mender.startRead()
         }
         try {
             applyPacketReaderSelection(

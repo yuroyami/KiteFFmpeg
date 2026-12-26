@@ -40,6 +40,24 @@ internal class ContinuousClockTest {
         assertEquals(4_040, placed(audio, 40))
     }
 
+    /** The sound of a clip can end long before its picture. Behind the restart the two belong together again. */
+    @Test
+    fun aStreamThatEndedEarlyWaitsForTheOther() {
+        for (part in 0L until 3) {
+            val start = part * 4_000
+            assertEquals(start, placed(video, 0).also { if (part == 0L) placed(audio, 0) })
+            for (i in 1L until 100) {
+                assertEquals(start + i * 40, placed(video, i * 40))
+                if (i < 75) assertEquals(start + i * 40, placed(audio, i * 40), "sound $i of part $part")
+            }
+        }
+        // Also when its first packets come before those of the other one.
+        assertEquals(10_960 + 40, placed(audio, 0))
+        assertEquals(12_000, placed(video, 0))
+        assertEquals(12_040, placed(audio, 40))
+        assertEquals(12_040, placed(video, 40))
+    }
+
     @Test
     fun aJumpFarAheadIsARestartToo() {
         assertEquals(0, placed(video, 0))

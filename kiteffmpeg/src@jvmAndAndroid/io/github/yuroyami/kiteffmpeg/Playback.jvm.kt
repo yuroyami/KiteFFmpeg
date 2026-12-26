@@ -133,6 +133,7 @@ public actual class PacketReader internal constructor(
                 val index = Internals.packetStreamIndex(scratch)
                 try {
                     held.added(source.table.afterRead(index))
+                    source.mendTimes(scratch)
                 } catch (error: Throwable) {
                     Internals.packetUnref(scratch)
                     throw error

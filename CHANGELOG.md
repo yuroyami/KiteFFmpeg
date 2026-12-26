@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MediaSource.mendClock` lets the times that a decode flow and a `PacketReader` give go on where the input starts its clock again,
+  as in two joined TS files. Transcodes and remuxes do that already. Several sources of one file agree about the times.
 - `TranscodeOptions.filterClock` lets the times inside a filter count from the start of a part, as `ffmpeg` does for `-ss` in front
   of `-i`.
 - The web module decodes ALAC, MP2, MPEG-1 and MPEG-2 video, TrueHD and MLP, and reads MPEG program streams and FLV. It grows by
@@ -91,6 +93,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Where an input starts its clock again part way and the sound of its first part ended well before the picture, or the other way
+  round, a transcode and a remux keep picture and sound together. The second part came apart by the difference.
 - An MP4 or MOV track whose codec headers change inside, as the export of an edited film can have, decodes from every place. Behind
   a seek, in `extractFrame` and in a copy with a start, the pictures after the change came grey, wrong or not at all, with no error.
   A copy of such a track into Matroska, FLV or a fragmented MP4 puts the new headers of H.264 and HEVC into the pictures, where its

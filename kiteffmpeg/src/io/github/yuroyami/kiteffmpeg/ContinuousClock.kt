@@ -51,9 +51,24 @@ internal class ContinuousClock {
             return note(Lane(offset).also { lanes[stream.index] = it }, stream, micros, duration)
         }
         val fits = listOf(lane.offset, offset).filter { lane.goesOn(micros, it) }.minByOrNull { lane.distance(micros, it) }
-        if (fits == null) offset = lane.due - micros
-        lane.offset = fits ?: offset
+        lane.offset = fits ?: restart(lane, micros)
         return note(lane, stream, micros, duration)
+    }
+
+    /**
+     * The offset for [lane], whose clock starts again at [micros]. When another stream started again before it, both are at the same
+     * restart, and this one ended later. So the others move on with it, or their second part would come too early beside it.
+     */
+    private fun restart(lane: Lane, micros: Long): Long {
+        val next = lane.due - micros
+        val before = offset
+        if (abs(lane.offset - before) <= MOST_BACK_MICROS) {
+            offset = next
+        } else if (next > before) {
+            offset = next
+            for (other in lanes.values) if (abs(other.offset - before) <= MOST_BACK_MICROS) other.offset = next
+        }
+        return offset
     }
 
     private fun note(lane: Lane, stream: StreamInfo, micros: Long, duration: Long): Long {
@@ -72,6 +87,35 @@ internal class ContinuousClock {
     private companion object {
         const val MOST_BACK_MICROS = 100_000L
         const val MOST_APART_MICROS = 10_000_000L
+    }
+}
+
+/** What [MediaSource.mendClock] asked for, and the clock of the read that is going on. */
+internal class ClockMender {
+    private var together: Set<Int> = emptySet()
+    private var clock: ContinuousClock? = null
+
+    /** The streams that a read has to see, also when its caller did not ask for them. */
+    val streams: Set<Int> get() = together
+
+    /** Whether a read has to move anything at all. */
+    val isOn: Boolean get() = together.isNotEmpty()
+
+    fun choose(streams: Set<Int>) {
+        together = streams
+        startRead()
+    }
+
+    /** A new read, or one behind a seek, begins with the times of the file. */
+    fun startRead() {
+        clock = if (together.isEmpty()) null else ContinuousClock()
+    }
+
+    /** How far to move the times of a packet of [stream], in its time base. A stream that was not chosen follows the others. */
+    fun shiftFor(stream: StreamInfo?, dts: Long, duration: Long): Long {
+        val running = clock ?: return 0L
+        if (stream == null) return 0L
+        return running.shiftFor(stream, if (stream.index in together) dts else FrameInfo.NOPTS, duration)
     }
 }
 
