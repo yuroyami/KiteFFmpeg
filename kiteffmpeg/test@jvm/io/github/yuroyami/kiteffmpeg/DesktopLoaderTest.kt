@@ -86,16 +86,23 @@ class DesktopLoaderTest {
     fun theTextForAFailedLoadNamesItsReason() {
         val folder = "C:\\Users\\\u0141ukasz\\AppData\\Local\\Temp"
         val library = File("$folder\\kitecodec_jni.dll")
-        val encoded = JniLibrary.loadFailureText(library, "Can't find dependent libraries", "Cp1252", musl = false)
+        val encoded = JniLibrary.loadFailureText(library, "Can't find dependent libraries", "Cp1252")
         for (part in listOf("Can't find dependent libraries", "Cp1252", "a character that the system encoding", "-Djava.io.tmpdir", "-Dkiteffmpeg.jni.path")) {
             assertTrue(part in encoded, "the text lacks $part: $encoded")
         }
         for (encoding in listOf("UTF-8", "Cp1250", null, "no such charset")) {
-            val text = JniLibrary.loadFailureText(library, "refused", encoding, musl = false)
+            val text = JniLibrary.loadFailureText(library, "refused", encoding)
             assertFalse("system encoding" in text, "$encoding holds the name: $text")
             assertTrue("noexec" in text, text)
         }
-        assertTrue("Alpine" in JniLibrary.loadFailureText(File("/tmp/x.so"), "refused", "UTF-8", musl = true))
+        // The words of musl and of glibc for the same missing library.
+        for (reason in listOf(
+            "Error loading shared library libz.so.1: No such file or directory (needed by /tmp/x.so)",
+            "libz.so.1: cannot open shared object file: No such file or directory",
+        )) {
+            val text = JniLibrary.loadFailureText(File("/tmp/x.so"), reason, "UTF-8")
+            assertTrue("zlib1g" in text && "Alpine" in text && "noexec" !in text, text)
+        }
     }
 
     private fun bundled(): Boolean {

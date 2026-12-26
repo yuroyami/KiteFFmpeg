@@ -64,6 +64,15 @@ internal class ElfFile(private val bytes: ByteArray) {
         }.map { string(int(it).toLong() and 0xffffffffL) }.sorted()
     }
 
+    /** The names that this file cannot do without: the undefined symbols of the dynamic symbol table that are not weak, sorted. */
+    fun strongImports(): List<String> {
+        val table = offsetOf(dynamicValue(DT_SYMTAB) ?: return emptyList())
+        val size = if (is64) 24 else 16
+        return List(symbolCount()) { table + it * size }.filter { symbol ->
+            bytes[symbol + if (is64) 4 else 12].toInt() and 0xff ushr 4 == STB_GLOBAL && short(symbol + if (is64) 6 else 14) == SHN_UNDEF
+        }.map { string(int(it).toLong() and 0xffffffffL) }.sorted()
+    }
+
     /** No field gives the size of the dynamic symbol table. Either hash table says how many symbols it covers. */
     private fun symbolCount(): Int {
         dynamicValue(DT_HASH)?.let { return int(offsetOf(it) + 4) }
@@ -99,6 +108,7 @@ internal class ElfFile(private val bytes: ByteArray) {
         private const val DT_SYMTAB = 6L
         private const val DT_GNU_HASH = 0x6ffffef5L
         private const val STB_LOCAL = 0
+        private const val STB_GLOBAL = 1
         private const val STV_INTERNAL = 1
         private const val STV_HIDDEN = 2
         private const val SHN_UNDEF = 0

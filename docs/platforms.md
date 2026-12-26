@@ -55,10 +55,11 @@ lists what else can stop the load.
 
 The table says what the linker of the system accepts. No library was started on a system that old.
 
-- The Linux libraries need glibc. A system with musl in its place, such as Alpine Linux, cannot load
-  them.
-- A small Linux image without `libz.so.1` cannot load them either. On Debian and Ubuntu the package
-  is `zlib1g`.
+- The same Linux libraries load on musl, so on Alpine Linux too, with no other artifact. They ran on
+  musl 1.2.4 (Alpine 3.18) and 1.2.6 (Alpine 3.25).
+- A small Linux image without `libz.so.1` cannot load them. The package is `zlib1g` on Debian and
+  Ubuntu, and `zlib` on Alpine Linux, where OpenJDK already brings it.
+- Kotlin/Native itself needs glibc, so a `linuxX64` or `linuxArm64` program does not run on musl.
 
 #### One jar per platform
 

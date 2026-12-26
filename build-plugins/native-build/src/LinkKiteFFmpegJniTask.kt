@@ -452,6 +452,21 @@ open class LinkKiteFFmpegJniTask(
             ),
         )
 
+        /** The file of `native/compat/linux` that defines a wrapper for each of [LIBC_WRAPS]. */
+        const val LIBC_SOURCE: String = "kiteffmpeg_libc.c"
+
+        /**
+         * The names whose calls go through [LIBC_SOURCE] in a Linux library, so that it loads on glibc and
+         * on musl (#557). All but `pthread_create` are names that musl does not have, or has in another library.
+         */
+        val LIBC_WRAPS: List<String> = listOf(
+            "__memcpy_chk", "__memset_chk", "__strcpy_chk", "__strncpy_chk", "__snprintf_chk", "__vsnprintf_chk",
+            "__fprintf_chk", "__vfprintf_chk", "__longjmp_chk",
+            "__exp_finite", "__log_finite", "__log10_finite", "__log10f_finite", "__pow_finite", "__powf_finite",
+            "__isnan", "__isnanf", "__isinf",
+            "__tls_get_addr", "__stack_chk_guard", "pthread_create",
+        )
+
         /**
          * The link flags after the objects for a desktop cross link: konan's [toolchainFlags],
          * FFmpeg's archives, the [bundled] archives that the tree carries, then what those archives
@@ -485,7 +500,7 @@ open class LinkKiteFFmpegJniTask(
                 // sources, which this same clang call compiles (#224).
                 toolchainFlags + ffmpeg + listOf("-lz", "-lm", "-ldl", "-lpthread", "-Wl,--no-undefined") +
                     listOf("-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now") +
-                    CompileKiteFFmpegCTask.HARDENING_FLAGS
+                    CompileKiteFFmpegCTask.HARDENING_FLAGS + LIBC_WRAPS.map { "-Wl,--wrap=$it" }
             }
         }
 

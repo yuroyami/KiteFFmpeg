@@ -9,6 +9,7 @@ tasks:
       handleSources: ${project.rootDir}/native/kitecodec-handles
       cSources: ${project.rootDir}/native/kitecodec-c/src
       cInclude: ${project.rootDir}/native/kitecodec-c/include
+      libcSources: ${project.rootDir}/native/compat/linux
       licenseDir: ${project.rootDir}/kiteffmpeg/resources@jvm/META-INF/licenses/kiteffmpeg-ffmpeg
       ffmpegTree: ${project.rootDir}/native-libs/lgpl/${pluginSettings.ffmpegTree}
       linkDir: ${taskOutputDir}/link

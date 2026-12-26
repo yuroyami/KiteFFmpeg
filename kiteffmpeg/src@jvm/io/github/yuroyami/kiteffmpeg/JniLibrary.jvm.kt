@@ -94,7 +94,7 @@ internal actual object JniLibrary {
             System.load(file.path)
         } catch (failure: UnsatisfiedLinkError) {
             failures += failure
-            throw UnsatisfiedLinkError(loadFailureText(file, failure.message, System.getProperty("sun.jnu.encoding"), runsOnMusl()))
+            throw UnsatisfiedLinkError(loadFailureText(file, failure.message, System.getProperty("sun.jnu.encoding")))
         }
     }
 
@@ -158,27 +158,23 @@ internal actual object JniLibrary {
 
     /**
      * The text for a copy at [library] that the JVM refused with [reason]. [encoding] is
-     * `sun.jnu.encoding`, the character set in which the JVM hands a path to the system, and [musl]
-     * says that this JVM runs on musl.
+     * `sun.jnu.encoding`, the character set in which the JVM hands a path to the system. The Linux
+     * libraries load on glibc and on musl, so what a small image can still lack is zlib (#557).
      */
-    internal fun loadFailureText(library: File, reason: String?, encoding: String?, musl: Boolean): String {
+    internal fun loadFailureText(library: File, reason: String?, encoding: String?): String {
         val charset = encoding?.let { runCatching { Charset.forName(it) }.getOrNull() }
         val unencodable = charset != null && charset.canEncode() && !charset.newEncoder().canEncode(library.path)
         val help = when {
             unencodable -> " The path has a character that the system encoding $encoding does not have, so the system " +
                 "looks for another name (#487). Name a folder without such a character with -Djava.io.tmpdir, or name " +
                 "the library with -Dkiteffmpeg.jni.path."
-            musl -> " This system runs on musl, as Alpine Linux does, and the library needs glibc. Use a system with " +
-                "glibc, or name a library built for musl with -Dkiteffmpeg.jni.path."
+            "libz.so" in reason.orEmpty() -> " This system has no zlib, which the library needs. Install the package zlib " +
+                "on Alpine Linux, or zlib1g on Debian and Ubuntu."
             else -> " If the folder forbids running code (noexec), name another one with -Djava.io.tmpdir, or name " +
                 "the library with -Dkiteffmpeg.jni.path."
         }
         return "the native library of kiteffmpeg did not load from $library: ${reason.orEmpty().trimEnd('.')}.$help"
     }
-
-    /** Whether this JVM itself runs on musl. A glibc system can have musl installed beside it. */
-    private fun runsOnMusl(): Boolean =
-        runCatching { File("/proc/self/maps").useLines { lines -> lines.any { "/ld-musl-" in it } } }.getOrDefault(false)
 
     private fun libraryFileName(platform: String): String = when {
         platform.startsWith("macos") -> "lib$LIBRARY_NAME.dylib"

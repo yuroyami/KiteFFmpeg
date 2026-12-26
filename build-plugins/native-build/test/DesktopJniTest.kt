@@ -158,6 +158,17 @@ class DesktopJniTest {
         assertTrue("GLIBC_2.18" in failure.message.orEmpty() && "needs GLIBC_2.17" !in failure.message.orEmpty(), failure.message)
     }
 
+    /** musl has neither the checked calls of glibc nor its loader, so one strong reference stops the load on Alpine (#557). */
+    @Test
+    fun theCheckRefusesALinuxLibraryThatMuslCannotLoad() {
+        for (name in listOf("__memcpy_chk", "__tls_get_addr", "__stack_chk_guard", "__exp_finite", "__isinff")) {
+            val failure = assertFailsWith<BuildFailure>(name) { DesktopJni.check("linux-x64", bundle("linux-x64", library = fakeElf(imported = name))) }
+            assertTrue(name in failure.message.orEmpty() && "musl" in failure.message.orEmpty(), failure.message)
+            DesktopJni.check("linux-x64", bundle("linux-x64", library = fakeElf(imported = name, weakImport = true)))
+        }
+        DesktopJni.check("linux-x64", bundle("linux-x64", library = fakeElf(imported = "__errno_location")))
+    }
+
     @Test
     fun theCheckHoldsAMacosLibraryToTheOldestMacosOfTheDocs() {
         DesktopJni.check("macos-arm64", bundle("macos-arm64", library = fakeMachO(12, 0)))
@@ -201,6 +212,8 @@ class DesktopJniTest {
         assertEquals("${BundleHostJniTask.sha256(scratch.resolve("libkitecodec_jni.so"))}  libkitecodec_jni.so\n", hashes)
         val failure = assertFailsWith<BuildFailure> { bundleOf("libc.so.6", "libx264.so.164") }
         assertTrue("needs libx264.so.164, which" in failure.message.orEmpty(), failure.message)
+        // The loader of glibc, which musl does not have (#557).
+        assertFailsWith<BuildFailure> { bundleOf("libc.so.6", "ld-linux-x86-64.so.2") }
     }
 
     /** The libraries this machine last linked, when there are any. */
@@ -212,6 +225,7 @@ class DesktopJniTest {
             val dependencies = ElfDependencies.read(library.readBytes())
             assertTrue("libc.so.6" in dependencies.libraries && "GLIBC_2.17" in dependencies.versions, dependencies.toString())
             assertEquals(emptyList(), dependencies.glibcAbove(DesktopJni.GLIBC_FLOOR))
+            assertEquals(emptyList(), DesktopJni.missingOnMusl(dependencies), platform)
         }
     }
 

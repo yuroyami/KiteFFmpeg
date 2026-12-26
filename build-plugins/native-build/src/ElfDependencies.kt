@@ -5,9 +5,10 @@ import java.nio.ByteOrder
 
 /**
  * What a little-endian ELF shared object needs from the system: the [libraries] of its
- * `DT_NEEDED` entries, and the symbol [versions] it asks them for, such as `GLIBC_2.17`.
+ * `DT_NEEDED` entries, the symbol [versions] it asks them for, such as `GLIBC_2.17`, and the [symbols]
+ * without which it does not load.
  */
-data class ElfDependencies(val libraries: List<String>, val versions: Set<String>) {
+data class ElfDependencies(val libraries: List<String>, val versions: Set<String>, val symbols: List<String>) {
 
     /** The versions of glibc above [floor], such as "2.17", which a system of that version does not have. */
     fun glibcAbove(floor: String): List<String> = versions.filter { it.startsWith(GLIBC) }
@@ -32,7 +33,7 @@ data class ElfDependencies(val libraries: List<String>, val versions: Set<String
                 }
                 need += elf.int(need + 12)
             }
-            return ElfDependencies(elf.dynamic.filter { it.first == DT_NEEDED }.map { elf.string(it.second) }, versions)
+            return ElfDependencies(elf.dynamic.filter { it.first == DT_NEEDED }.map { elf.string(it.second) }, versions, elf.strongImports())
         }
 
         private fun compareVersions(a: String, b: String): Int {

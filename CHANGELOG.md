@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The JVM runs on Alpine Linux and on other systems with musl, on x64 and arm64. The Linux libraries of the JVM load on glibc
+  and on musl now, so there is no other artifact to add (#557).
 - `MediaSink.addAudioEncoder(spec, like)` takes what the spec leaves open from a frame, as near as the encoder takes it.
 - `MediaSource.gainMap` reads the gain map of an HDR photo, in HEIC, AVIF and JPEG, and `MediaSource.hdrPicture` joins it with the
   picture for the brightness that a screen can show (#569).

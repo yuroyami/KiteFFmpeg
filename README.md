@@ -301,7 +301,7 @@ player.
 | Web | `wasmJs` and `js`, with the [web module](#web-setup) |
 
 - The JVM gets FFmpeg for macOS (Apple silicon and Intel), Linux (x64 and arm64) and Windows
-  (x64), one jar per platform. An app that ships for one platform can depend on that jar alone
+  (x64), one jar per platform. The Linux ones load on glibc and on musl, as in Alpine Linux. An app that ships for one platform can depend on that jar alone
   ([one jar per platform](docs/platforms.md#one-jar-per-platform)).
   On any other platform, the first call throws `UnsatisfiedLinkError`, unless
   `-Dkiteffmpeg.jni.path` or `java.library.path` names a native library that you built.

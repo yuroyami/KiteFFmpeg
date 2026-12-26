@@ -53,6 +53,7 @@ object DesktopJni {
         handleSources: File,
         cSources: File,
         cInclude: File,
+        libcSources: File,
         ffmpegTree: File,
         licenseDir: File,
         linkDir: File,
@@ -118,6 +119,7 @@ object DesktopJni {
                     exportControlFile.set(jniSources.resolve("exports.def"))
                     exportControlKind.set(LinkKiteFFmpegJniTask.ExportControlKind.PE_MODULE_DEFINITION)
                 } else {
+                    this.jniSources.from(libcSources.resolve(LinkKiteFFmpegJniTask.LIBC_SOURCE))
                     exportControlFile.set(jniSources.resolve("exports.map"))
                     exportControlKind.set(LinkKiteFFmpegJniTask.ExportControlKind.ELF_VERSION_SCRIPT)
                 }
@@ -181,8 +183,16 @@ object DesktopJni {
             val bytes = bundle.resolve(library).readBytes()
             val problems = ElfHardening.read(bytes).problems(ElfHardening.SMALL_PAGE)
             if (problems.isNotEmpty()) throw BuildFailure("$module carries a wrong JNI library: ${problems.joinToString()}.")
-            val newer = ElfDependencies.read(bytes).glibcAbove(GLIBC_FLOOR)
+            val dependencies = ElfDependencies.read(bytes)
+            val newer = dependencies.glibcAbove(GLIBC_FLOOR)
             if (newer.isNotEmpty()) throw BuildFailure("$module needs ${newer.joinToString()}, and it must run on glibc $GLIBC_FLOOR.")
+            val missing = missingOnMusl(dependencies)
+            if (missing.isNotEmpty()) {
+                throw BuildFailure(
+                    "$module needs ${missing.joinToString()}, which musl does not have, so it does not load on Alpine Linux. " +
+                        "Give each name a wrapper in native/compat/linux/${LinkKiteFFmpegJniTask.LIBC_SOURCE}.",
+                )
+            }
         }
         if (isMac(platform)) {
             val oldest = machOMinimumVersion(bundle.resolve(library).readBytes())
@@ -192,6 +202,20 @@ object DesktopJni {
         }
         BuildLog.lifecycle("[KiteFFmpeg] $module carries the $platform JNI library only.")
     }
+
+    /**
+     * The names in [dependencies] that glibc keeps for itself, which start with two underscores, less
+     * [SHARED_WITH_MUSL]. One of them stops the load on Alpine Linux (#557).
+     */
+    fun missingOnMusl(dependencies: ElfDependencies): List<String> =
+        dependencies.symbols.filter { it.startsWith("__") && it !in SHARED_WITH_MUSL }
+
+    /** The reserved names that the Linux libraries call and that musl has too, read from musl 1.2.4 and 1.2.6. */
+    private val SHARED_WITH_MUSL: Set<String> = setOf(
+        "__assert_fail", "__ctype_tolower_loc", "__ctype_toupper_loc", "__errno_location", "__fpclassify", "__fpclassifyf",
+        "__fxstat64", "__isoc99_sscanf", "__lxstat64", "__sched_cpucount", "__stack_chk_fail", "__strtoul_internal",
+        "__xpg_strerror_r", "__xstat", "__xstat64",
+    )
 
     /** The oldest glibc that both Linux libraries run on. The sysroots they link against are newer, 2.19 and 2.25. */
     const val GLIBC_FLOOR: String = "2.17"

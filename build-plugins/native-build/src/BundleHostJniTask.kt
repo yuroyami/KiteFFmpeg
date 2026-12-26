@@ -72,10 +72,12 @@ open class BundleHostJniTask : BuildStep() {
         private const val INSTALL_NAME_TOOL = "/usr/bin/install_name_tool"
         private const val CODESIGN = "/usr/bin/codesign"
 
-        /** What a Linux JNI library may load: glibc, its loader and zlib. */
+        /**
+         * What a Linux JNI library may load: the C library and zlib. musl answers to each glibc name here. It does
+         * not answer to the loader of glibc, `ld-linux`, so a library that names it does not load on Alpine (#557).
+         */
         val LINUX_SYSTEM_LIBRARIES: Set<String> = setOf(
             "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "libz.so.1",
-            "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
         )
 
         /** The paths that [otoolOutput], the output of `otool -L` for one library, lists. */

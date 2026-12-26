@@ -20,9 +20,11 @@ internal fun fakeElf(
     flags: Long = 0x8,
     flags1: Long = 0,
     stackProtector: Boolean = true,
+    imported: String = "memcpy",
+    weakImport: Boolean = false,
 ): ByteArray {
     // An undefined symbol and a hidden one stand first, as a linker puts what it does not export.
-    val symbols = listOf("memcpy", "hidden") + exports
+    val symbols = listOf(imported, "hidden") + exports
     val names = needed + versions + symbols + if (stackProtector) listOf("__stack_chk_fail") else emptyList()
     val nameAt = names.runningFold(1) { offset, name -> offset + name.length + 1 }
     val strings = byteArrayOf(0) + names.joinToString("") { "$it\u0000" }.toByteArray()
@@ -68,7 +70,7 @@ internal fun fakeElf(
     symbols.indices.forEach { i ->
         val at = symbolTable + (i + 1) * symbolSize
         b.putInt(at, nameAt[needed.size + versions.size + i])
-        bytes[at + if (is64) 4 else 12] = 0x12 // a global function
+        bytes[at + if (is64) 4 else 12] = if (i == 0 && weakImport) 0x22 else 0x12 // a function, global or weak
         bytes[at + if (is64) 5 else 13] = if (symbols[i] == "hidden") 2 else 0
         b.putShort(at + if (is64) 6 else 14, if (i == 0) 0 else 1)
     }

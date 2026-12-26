@@ -132,7 +132,8 @@ class LinkKiteFFmpegJniTaskTest {
         val bundled = listOf("-ldav1d", "-lopus", "-lmp3lame")
         assertEquals(
             toolchain + ffmpeg + bundled + listOf("-lz", "-lm", "-ldl", "-lpthread", "-Wl,--no-undefined") +
-                listOf("-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"),
+                listOf("-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2") +
+                LinkKiteFFmpegJniTask.LIBC_WRAPS.map { "-Wl,--wrap=$it" },
             LinkKiteFFmpegJniTask.desktopLinkFlags(linux, toolchain, bundled),
         )
         // Every library after -Bstatic comes from its static archive, and -lz from the tree, whose
@@ -148,6 +149,19 @@ class LinkKiteFFmpegJniTaskTest {
             LinkKiteFFmpegJniTask.desktopLinkFlags(windows, toolchain, bundled),
         )
         assertTrue("-ldav1d" !in LinkKiteFFmpegJniTask.desktopLinkFlags(linux, toolchain, emptyList()))
+    }
+
+    /** A name in one list only would either stay unresolved at the link or never reach its wrapper (#557). */
+    @Test
+    fun theLinuxLinkWrapsEachNameThatTheLibcFileDefines() {
+        val source = repoRoot().resolve("native/compat/linux/kiteffmpeg_libc.c").readText()
+        val defined = Regex("""__wrap_(\w+)(?:\(|;)""").findAll(source).map { it.groupValues[1] }.filter { it != "" } +
+            Regex("""KC_MATH\d\(\w+, (\w+),""").findAll(source).map { it.groupValues[1] }.filter { it != "name" }
+        assertEquals(LinkKiteFFmpegJniTask.LIBC_WRAPS.sorted(), defined.filter { it != "##name" }.toSortedSet().toList())
+        assertSourceContains(
+            repoRoot().resolve("build-plugins/desktop-jni/plugin.yaml").readText(),
+            "libcSources: ${'$'}{project.rootDir}/native/compat/linux",
+        )
     }
 
     @Test

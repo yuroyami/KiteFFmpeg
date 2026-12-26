@@ -154,7 +154,8 @@ exception, which the stack trace prints. These setups are known:
 | A library on `java.library.path` does not load, because it is for another processor or release, or a system library is missing. KiteFFmpeg logs a warning that names the file and takes the copy of its own jar. | Remove that file, or replace it with the one of the same release. |
 | The temporary folder is missing or read-only, as in many containers. | Name a folder that the program can write to with `-Djava.io.tmpdir`. Or unpack the library when you build the image, and name it with `-Dkiteffmpeg.jni.path`, which writes nothing. |
 | The temporary folder is mounted with `noexec`. | The same two ways. |
-| Alpine Linux and other systems with musl. | Use an image with glibc, such as `debian` or `eclipse-temurin` without the `alpine` tag. The library needs glibc. |
+| Alpine Linux, with a release up to 0.9.0. | Take a later release, whose Linux libraries load on musl too. Or use an image with glibc, such as `eclipse-temurin` without the `alpine` tag. |
+| The error names `libz.so.1`, as in a very small image. | Install zlib: `zlib1g` on Debian and Ubuntu, `zlib` on Alpine Linux. |
 | A user without a name, such as `docker run --user 12345`. | Nothing. Releases up to 0.8.0 wrote a new copy of the library at every start. |
 | JDK 24 or later warns that "restricted methods will be blocked in a future release". | Start the JVM with `--enable-native-access=ALL-UNNAMED`. With KiteFFmpeg on the module path, name its module, `kiteffmpeg.jvm`, in place of `ALL-UNNAMED`. |
 
