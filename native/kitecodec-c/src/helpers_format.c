@@ -1368,7 +1368,12 @@ KC_API int  ffkmp_fmt_set_opt(AVFormatContext *c, const char *k, const char *v) 
     /* A NULL key used to reach av_opt_set's name comparison and crash,
      * reproduced as signal 11 through this exported entry point. Refused like a NULL context. */
     if (!c || !k) return AVERROR(EINVAL);
-    return av_opt_set(c, k, v, AV_OPT_SEARCH_CHILDREN);
+    /* An fflags value without a sign replaces every flag. This one is no choice of the caller: it says that the output
+     * writes to a sink of ours, and without it the sink would never be freed. */
+    const int own = c->flags & AVFMT_FLAG_CUSTOM_IO;
+    const int rc = av_opt_set(c, k, v, AV_OPT_SEARCH_CHILDREN);
+    c->flags = (c->flags & ~AVFMT_FLAG_CUSTOM_IO) | own;
+    return rc;
 }
 KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
     KC_C_LOCALE;

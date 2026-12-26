@@ -120,6 +120,26 @@ static void case_a_matroska_file_lands_in_memory(void)
     free(m.data);
 }
 
+/* FFmpeg replaces all flags with a value that has no sign, and one of them says whose I/O the output has. */
+static void case_flags_leave_the_sink_with_its_output(void)
+{
+    kc_fmt_ctx *ctx = NULL;
+    memory_sink m = { 0 };
+
+    kc_case("fflags without a plus sign keeps the memory sink of the output");
+    KC_EQ_INT(ffkmp_fmt_alloc_output_io(&ctx, "matroska", &m, memory_write, memory_seek), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "fflags", "bitexact"), 0);
+    KC_EQ_PTR(ffkmp_fmt_output_io_opaque(ctx), &m);
+    KC_CHECK(((AVFormatContext *)ctx)->flags & AVFMT_FLAG_BITEXACT);
+    ffkmp_fmt_free_output_io(&ctx);
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, "none.mkv", "matroska"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "fflags", "bitexact"), 0);
+    KC_CHECK(!(((AVFormatContext *)ctx)->flags & AVFMT_FLAG_CUSTOM_IO));
+    ffkmp_fmt_free_output(&ctx);
+    free(m.data);
+}
+
 static void case_a_muxer_that_seeks_refuses_an_unseekable_sink(void)
 {
     kc_fmt_ctx *ctx = NULL;
@@ -287,6 +307,7 @@ int main(void)
 
     case_refusals();
     case_a_matroska_file_lands_in_memory();
+    case_flags_leave_the_sink_with_its_output();
     case_a_muxer_that_seeks_refuses_an_unseekable_sink();
     case_a_refused_write_fails_the_operation();
     case_a_header_that_fails_keeps_the_old_file();
