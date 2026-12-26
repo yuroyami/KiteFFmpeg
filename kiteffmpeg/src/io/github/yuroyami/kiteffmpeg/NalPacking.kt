@@ -21,8 +21,15 @@ internal class NalPacking private constructor(
         val units = (if (sizeBytes == 0) betweenStartCodes(packet) else behindSizes(packet, sizeBytes)) ?: return null
         // Behind start codes nothing else tells the parameter sets to a player that begins here.
         val isBare = target.sizeBytes == 0 && isKeyframe && units.none { isParameterSet(codec, it) }
+        // The sets of a stream stay in its samples also where the header has them. A stream can change them and change
+        // back, and only its samples say so then.
         val all = if (isBare) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
         val prefix = if (target.sizeBytes == 0) START_CODE.size else target.sizeBytes
+        if (target.sizeBytes in 1..3) {
+            all.firstOrNull { it.size shr (8 * prefix) != 0 }?.let {
+                throw FFmpegException(FFmpegError.Unsupported(0, "A part of a picture has ${it.size} bytes, and the first clip states sizes in $prefix bytes only"))
+            }
+        }
         val packed = ByteArray(all.sumOf { it.size + prefix })
         var at = 0
         for (unit in all) {

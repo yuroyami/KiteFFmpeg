@@ -215,6 +215,26 @@ class JoinedClipsContractTest {
         }
     }
 
+    /** A broadcast changes its encoder for a while: the later pictures need the first parameter sets again. */
+    @Test
+    fun aClipThatChangesItsParameterSetsAndChangesBackIsJoinedWhole() {
+        fun take(cabac: Int) = generated("h264", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=1", "-c:v", "libx264", "-bf", "0", "-x264-params", "keyint=25:cabac=$cabac:ref=2")
+        val (a, b) = take(1) to take(0)
+        val mixed = contractOutputPath("h264").also(paths::add)
+        writeContractBytes(mixed, readContractBytes(a) + readContractBytes(b) + readContractBytes(a))
+        val clips = listOf(generated("mp4", "-r", "25", "-i", a, "-c", "copy"), generated("ts", "-r", "25", "-i", mixed, "-c", "copy"))
+        for (extension in listOf("mp4", "mkv")) {
+            val output = path(extension)
+            join(clips.map(::RemuxInput), output)
+            MediaSource.open(output).use { source ->
+                source.corruptData = CorruptData.Fail
+                var pictures = 0
+                runBlocking { source.decodedFrames(assertNotNull(source.primaryVideo)).collect { pictures++; it.close() } }
+                assertEquals(100, pictures, extension)
+            }
+        }
+    }
+
     /** One stream in three containers: they pack its packets, its headers and its colours in different ways (#598). */
     @Test
     fun clipsThatDifferInTheirPackagingOnlyAreJoined() {
