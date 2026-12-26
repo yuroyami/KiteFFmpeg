@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg.dsl
 
+import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 
@@ -49,7 +51,10 @@ public class ProResTuning @Throws(IllegalArgumentException::class) public constr
      * @throws IllegalArgumentException when the spec is for another format, or when its options hold a key of this one
      */
     @Throws(IllegalArgumentException::class)
-    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec = TODO("declared, and not built yet")
+    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec {
+        val options = mapOf("profile" to profile.ff) + if (keepsAlpha) mapOf("alpha_bits" to "16") else emptyMap()
+        return spec.with(CodecId.ProRes, EncoderId.ProResKs, options).copy(pixelFormat = if (keepsAlpha) PixelFormat("yuva444p10le") else profile.format)
+    }
 
     override fun equals(other: Any?): Boolean = other is ProResTuning && profile == other.profile && keepsAlpha == other.keepsAlpha
 
@@ -97,7 +102,8 @@ public class DnxhrTuning(public val profile: DnxhrProfile = DnxhrProfile.Sq) {
      * @throws IllegalArgumentException when the spec is for another format, or when its options hold a key of this one
      */
     @Throws(IllegalArgumentException::class)
-    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec = TODO("declared, and not built yet")
+    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec =
+        spec.with(CodecId.Dnxhd, EncoderId.Dnxhd, mapOf("profile" to profile.ff)).copy(pixelFormat = profile.format)
 
     override fun equals(other: Any?): Boolean = other is DnxhrTuning && profile == other.profile
 
@@ -143,7 +149,10 @@ public class Ffv1Tuning @Throws(IllegalArgumentException::class) public construc
      * @throws IllegalArgumentException when the spec is for another format, or when its options hold a key of this one
      */
     @Throws(IllegalArgumentException::class)
-    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec = TODO("declared, and not built yet")
+    public fun applyTo(spec: VideoEncoderSpec): VideoEncoderSpec {
+        val options = mapOf("level" to "3", "slicecrc" to if (hasChecksums) "1" else "0") + (slices?.let { mapOf("slices" to "$it") } ?: emptyMap())
+        return spec.with(CodecId.Ffv1, EncoderId.Ffv1, options)
+    }
 
     override fun equals(other: Any?): Boolean = other is Ffv1Tuning && slices == other.slices && hasChecksums == other.hasChecksums
 
@@ -154,4 +163,13 @@ public class Ffv1Tuning @Throws(IllegalArgumentException::class) public construc
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
     public fun copy(slices: Int? = this.slices, hasChecksums: Boolean = this.hasChecksums): Ffv1Tuning = Ffv1Tuning(slices, hasChecksums)
+}
+
+/** This spec with [encoder] and [added], when it is for [codec] and holds none of the keys itself. */
+private fun VideoEncoderSpec.with(codec: CodecId, encoder: EncoderId, added: Map<String, String>): VideoEncoderSpec {
+    require(this.codec == codec) { "these settings are for ${codec.name}, and the spec is for ${this.codec.name}" }
+    require(this.encoder == null || this.encoder == encoder) { "these settings are for the encoder '${encoder.name}', and the spec names '${this.encoder?.name}'" }
+    val collision = added.keys.firstOrNull { it in options }
+    require(collision == null) { "the typed setting '$collision' collides with the same key in the spec's options map; keep one owner for it" }
+    return copy(encoder = encoder, options = options + added)
 }

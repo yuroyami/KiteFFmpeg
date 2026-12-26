@@ -162,6 +162,41 @@ The option names come from FFmpeg's sources. The hardware encoders were not run 
 !!! tip "A raw crf keeps the bit rate"
     `ConstantQuality` also turns the bit rate off. `"crf"` in the `options` map does not. `libvpx-vp9` then holds the quality and takes the bit rate as its upper limit, and libx264 and libx265, which exist only in a GPL build of your own, ignore the bit rate.
 
+### Formats for editing and for archives
+
+Editors ask for ProRes or DNxHR, which keep each picture whole, and archives for FFV1, which loses nothing. Each has typed settings that also pick the encoder and the pixel format:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.DnxhrProfile
+import io.github.yuroyami.kiteffmpeg.dsl.DnxhrTuning
+import io.github.yuroyami.kiteffmpeg.dsl.Ffv1Tuning
+import io.github.yuroyami.kiteffmpeg.dsl.ProResProfile
+import io.github.yuroyami.kiteffmpeg.dsl.ProResTuning
+
+val forFinalCut = ProResTuning(ProResProfile.Hq).applyTo(VideoEncoderSpec(CodecId.ProRes))
+val withAlpha = ProResTuning(ProResProfile.ProRes4444, keepsAlpha = true).applyTo(VideoEncoderSpec(CodecId.ProRes))
+val forAvid = DnxhrTuning(DnxhrProfile.Hqx).applyTo(VideoEncoderSpec(CodecId.Dnxhd))
+val forTheArchive = Ffv1Tuning(slices = 24).applyTo(
+    VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat.Yuv422p10le, keyframeIntervalFrames = 1),
+)
+Transcoder.transcode("clip.mp4", "clip.mov", forFinalCut, audioSpec = AudioEncoderSpec(CodecId.PcmS24))
+```
+
+| Settings | Profiles | Pictures | Container |
+|---|---|---|---|
+| `ProResTuning` | `Proxy`, `Lt`, `Standard`, `Hq` | 10 bits, 4:2:2 | `.mov`, `.mxf` |
+| `ProResTuning` | `ProRes4444`, `ProRes4444Xq` | 10 bits, 4:4:4, with transparency when `keepsAlpha` is on | `.mov`, `.mxf` |
+| `DnxhrTuning` | `Lb`, `Sq`, `Hq` | 8 bits, 4:2:2 | `.mov`, `.mxf` |
+| `DnxhrTuning` | `Hqx` | 10 bits, 4:2:2 | `.mov`, `.mxf` |
+| `DnxhrTuning` | `Dnxhr444` | 10 bits, 4:4:4 | `.mov`, `.mxf` |
+| `Ffv1Tuning` | none | those of the `pixelFormat` in the spec, bit for bit | `.mkv`, `.avi`, `.mxf` |
+
+- The profile sets the size of the file, so `bitrateBps` has no effect on these three.
+- The settings pick FFmpeg's own encoders, `EncoderId.ProResKs`, `EncoderId.Dnxhd` and `EncoderId.Ffv1`, which are in every native build.
+- FFV1 keeps what it is given. The usual `yuv420p` of a spec drops bits and colour of a better source before the encoder sees it, so name the format of the source, which `MediaSource.probe` tells.
+- `slices` cuts each FFV1 picture into parts that threads work on at the same time. Each part has a checksum, so a reader finds damage and loses only that part. `hasChecksums = false` leaves them out.
+- DNxHR needs pictures of 256x120 or more. An encoder that a build lacks, such as each of these on the web, fails with `FFmpegError.EncoderNotFound`.
+
 ## Driving the encoder
 
 A `VideoEncoder` takes frames in two ways. `encode(frame)` takes one frame, and `finish()` ends the stream. `drive` takes a `Flow<Frame>` and drains the whole flow:
