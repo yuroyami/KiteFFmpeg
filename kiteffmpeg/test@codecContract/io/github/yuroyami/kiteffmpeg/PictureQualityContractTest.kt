@@ -118,6 +118,34 @@ class PictureQualityContractTest : ContractFiles() {
         }
     }
 
+    /**
+     * At a half or a quarter of the rate the middle of each step falls on a picture of the original, and an MKV rounds both to milliseconds.
+     * The encoder takes the picture before, or that one when the file has it rounded down.
+     */
+    @Test
+    fun aMiddleThatFallsOnAPictureIsPairedAsTheEncoderDid() {
+        val rates = listOf("60" to "30", "60000/1001" to "30000/1001", "24" to "12", "120" to "30", "24000/1001" to "30000/1001")
+        val wrong = mutableListOf<String>()
+        for ((from, to) in rates) for (original in listOf("mkv", "mov")) {
+            val film = contractOutput(original).also {
+                MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=size=192x144:rate=$from:duration=3", "-pix_fmt", "yuv420p", "-c:v", "ffv1"), it)
+            }
+            val rate = to.split('/').map { it.toInt() }
+            for (extension in listOf("mkv", "mov")) for (isOurs in listOf(true, false)) {
+                val encoded = contractOutput(extension)
+                if (isOurs) {
+                    runBlocking { Transcoder.transcode(film, encoded, VideoEncoderSpec(CodecId.Ffv1, frameRate = Rational(rate[0], rate.getOrElse(1) { 1 }))) }
+                } else {
+                    MediaOracle.generate(listOf("-i", film, "-vf", "fps=$to", "-c:v", "ffv1"), encoded)
+                }
+                val pictures = measure(film, encoded).pictures
+                val others = pictures.withIndex().filter { it.value.psnr < Double.POSITIVE_INFINITY && it.index != pictures.lastIndex }
+                if (others.isNotEmpty()) wrong += "$from in $original to $to in $extension, ours $isOurs: ${others.size} of ${pictures.size}, first ${others.first()}"
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
     /** FFmpeg finds no colour to compare in fewer than 16 pixels of 4:2:0, and writes `nan`. */
     @Test
     fun aVerySmallPictureHasAValue() {

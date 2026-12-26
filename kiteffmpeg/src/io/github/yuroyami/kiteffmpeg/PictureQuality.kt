@@ -4,8 +4,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToLong
 
 /**
  * How much picture quality an encode lost. [measure] compares it with the original (#547).
@@ -135,6 +137,7 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
                     val start = reference.micros
                     picture = pictures.next() ?: throw noPicture("encoded")
                     val encodedStart = picture.micros
+                    val middle = MiddleOfStep(first, second)
                     var gap = 0L
                     while (true) {
                         currentCoroutineContext().ensureActive()
@@ -142,9 +145,7 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
                         upcoming = pictures.next()
                         // The last picture stays as long as the one before it.
                         upcoming?.let { gap = maxOf(0L, it.micros - current.micros) }
-                        // An encoder at another rate gives each time the picture that is on the screen for half of its step. The times
-                        // of both files are rounded.
-                        val time = current.micros - encodedStart + maxOf(0L, gap / 2 - ROUNDING_MICROS)
+                        val time = middle.of(current.micros - encodedStart, gap)
                         while (true) {
                             val next = following ?: break
                             if (next.micros - start > time) break
@@ -170,8 +171,39 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
     }
 }
 
-/** How far two times in a file can lie apart that were one time, less than half of the shortest step of a film. */
-private const val ROUNDING_MICROS = 100L
+/**
+ * Finds the last time at which a picture of [original] can start to be the one that a picture of [encoded] shows.
+ *
+ * An encoder at another rate gives each step the picture that is on the screen in the middle of it, and the one before when the
+ * next starts right there, as it does at half the rate. So the middle has to be exact. A file rounds its times, Matroska to
+ * milliseconds, but a step of a constant rate has a number, and that gives the time back. The times of the original stay as they
+ * are, because the encoder had no others.
+ */
+private class MiddleOfStep(original: StreamInfo, encoded: StreamInfo) {
+    private val rate = encoded.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }
+    private val encodedTick = encoded.timeBase.tickMicros()
+
+    /** For pictures that no constant rate places: the encode rounded two times, and the original one. */
+    private val tolerance = encodedTick + original.timeBase.tickMicros() / 2
+
+    /** [micros] and [gap] are the start and the length of the picture, counted from the first one. */
+    fun of(micros: Long, gap: Long): Long {
+        if (rate != null) {
+            val step = 1_000_000.0 * rate.den / rate.num
+            val number = (micros / step).roundToLong()
+            val isLongAsAStep = abs(gap - step) <= encodedTick + ROUNDING_MICROS
+            if (isLongAsAStep && abs(micros - number * step) <= encodedTick + ROUNDING_MICROS) return ((number + 0.5) * step).toLong() - ROUNDING_MICROS
+        }
+        return micros + gap / 2 - minOf(tolerance + ROUNDING_MICROS, gap / 4)
+    }
+
+    private fun Rational.tickMicros(): Long = if (num > 0 && den > 0) 1_000_000L * num / den else 0L
+
+    private companion object {
+        /** Two times that were rounded to microseconds. */
+        const val ROUNDING_MICROS = 2L
+    }
+}
 
 /** The smallest side of a picture that both filters find a value for, in 4:2:0 too. */
 private const val SMALLEST_SIDE = 16
