@@ -20,6 +20,8 @@
 # Not covered (yet): no job runs the tests of iosArm64, iosSimulatorArm64 or iosX64. The ratchets
 # job compiles their klibs for the public API check, which is a compile claim only.
 #
+# The linux-x64-alpine job runs the JVM tests in a container of Alpine Linux, on musl (#557).
+#
 # The linux-arm64 job runs the JVM tests on the linux-arm64 JNI library on an arm64 runner (#291).
 # Kotlin/Native does not run on a Linux arm64 host, so the tests of the linuxArm64 klib itself do not
 # run there. The ratchets job compiles that klib for the public API check.
@@ -705,7 +707,18 @@ jobs:
           scripts/check-runtime-loaded-libraries.sh linux-arm64-jni/libkitecodec_jni.so
           export JAVA_TOOL_OPTIONS="-Dkiteffmpeg.jni.path=${PWD}/linux-arm64-jni/libkitecodec_jni.so"
           export KITEFFMPEG_NATIVES_JAR="${PWD}/linux-arm64-natives-jar/kiteffmpeg-natives-linux-arm64-jvm.jar"
+          export KITEFFMPEG_TEST_CLASSPATH_FILE="${RUNNER_TEMP}/test-classpath.txt"
           scripts/check-test-skips.sh linux-arm64-jvm bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p jvm
+      # The same library on musl, through the loader and the contract suite (#557). The Alpine job runs every test, on x64.
+      - name: The Linux arm64 JNI library on Alpine Linux
+        run: |
+          export KITEFFMPEG_NATIVES_JAR="${PWD}/linux-arm64-natives-jar/kiteffmpeg-natives-linux-arm64-jvm.jar"
+          export JAVA_TOOL_OPTIONS="-Dkiteffmpeg.jni.path=${PWD}/linux-arm64-jni/libkitecodec_jni.so"
+          scripts/check-test-skips.sh alpine-arm64-jvm scripts/alpine-jvm-tests.sh "${RUNNER_TEMP}/test-classpath.txt" \
+              --select-class=io.github.yuroyami.kiteffmpeg.DesktopNativesConsumerTest \
+              --select-class=io.github.yuroyami.kiteffmpeg.JniIdentityTest \
+              --select-class=io.github.yuroyami.kiteffmpeg.JniLogThreadAttachTest \
+              --select-class=io.github.yuroyami.kiteffmpeg.CodecContractTest
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -723,6 +736,42 @@ jobs:
         with:
           path: ${{ steps.toolchain.outputs.path }}
           key: ${{ steps.toolchain.outputs.key }}
+
+  # The JVM tests on musl, with the JVM of Alpine Linux and the same library that Ubuntu loads (#557).
+  # The toolchain needs glibc, so it builds on the runner, and the container only runs the tests.
+  linux-x64-alpine:
+    name: Alpine Linux x64 (JVM on musl)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain-cache
+      - name: Fetch the prebuilt static FFmpeg (linux-x64)
+        run: |
+          set -euo pipefail
+          base="https://github.com/${{ github.repository }}/releases/download/${FFMPEG_ASSET_TAG}"
+          asset="ffmpeg-${FFMPEG_VERSION}-lgpl-linux-x64.zip"
+          curl -fL --retry 3 --retry-all-errors -o "${asset}" "${base}/${asset}"
+          .github/scripts/check-prebuilt.sh "${asset}"
+          mkdir -p native-libs/lgpl/linux-x64
+          unzip -q "${asset}" -d native-libs/lgpl/linux-x64
+          ./scripts/check-tree-patches.sh native-libs/lgpl/linux-x64
+          rm -f "${asset}"
+      # One test is enough here: it makes the build link the library, and it writes the classpath.
+      - name: Build the JVM tests
+        env:
+          KITEFFMPEG_TEST_CLASSPATH_FILE: ${{ runner.temp }}/test-classpath.txt
+        run: bash .github/scripts/retry-on-429.sh ./kotlin test -m kiteffmpeg -p jvm --include-classes='*TestClasspathTest'
+      - name: JVM tests on Alpine Linux
+        run: scripts/check-test-skips.sh alpine-x64-jvm scripts/alpine-jvm-tests.sh "${RUNNER_TEMP}/test-classpath.txt"
+      - name: Upload build reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-linux-x64-alpine
+          path: build/reports/**
+          retention-days: 7
+          if-no-files-found: ignore
 
   replay-corpus:
     # The C suites and the committed corpus under ASan, UBSan and LeakSanitizer, against the

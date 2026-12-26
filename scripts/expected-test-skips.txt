@@ -35,6 +35,18 @@ no h264_videotoolbox encoder in this build
 the harness names no mismatch library
 this build carries no AV1 accelerator
 
+# The JVM of Alpine Linux, on musl (#557).
+[alpine-x64-jvm]
+a check for Windows only
+a check for a Linux machine that is known to have no GPU
+a check for an arm64 Mac only
+no h264_videotoolbox encoder in this build
+the harness names no mismatch library
+this build carries no AV1 accelerator
+
+[alpine-arm64-jvm]
+the harness names no mismatch library
+
 [windows-native]
 # Kotlin/Native has no listening socket in the test support for Windows.
 cannot listen on the loopback
