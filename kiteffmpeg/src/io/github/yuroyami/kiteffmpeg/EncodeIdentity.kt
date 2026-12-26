@@ -143,12 +143,6 @@ private fun VideoEncoderSpec.asEncoded(color: ColorInfo, format: PixelFormat): C
     )
 }
 
-/** Grey samples, with or without alpha, by FFmpeg's name for the format. */
-internal val PixelFormat.isGrey: Boolean
-    get() = GREY_FORMAT_NAMES.any(name::startsWith)
-
-private val GREY_FORMAT_NAMES = listOf("gray", "ya8", "ya16", "yaf")
-
 /** Red, green and blue samples or a palette of them, by FFmpeg's name for the format. */
 internal val PixelFormat.isRgb: Boolean
     get() = RGB_FORMAT_NAMES.any { it in name }

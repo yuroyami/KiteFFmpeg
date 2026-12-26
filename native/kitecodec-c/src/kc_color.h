@@ -36,13 +36,12 @@ static inline int kc_encoder_is_limited(const AVCodecContext *enc, const AVCodec
     return count == 1 && ((const enum AVColorRange *)ranges)[0] == AVCOL_RANGE_MPEG;
 }
 
-/* Whether the encoder writes grey samples as red, green and blue have them, from 0 to the highest number. */
-static inline int kc_encoder_is_full_grey(const AVCodecContext *enc, const AVCodec *codec)
+/* Whether the encoder takes grey samples, which go from 0 to the highest number, as red, green and blue do. Readers take grey for
+ * full range whatever its file states, and the ffmpeg program writes no other (#564). */
+static inline int kc_encoder_is_grey(const AVCodecContext *enc)
 {
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(enc->pix_fmt);
-    const enum AVCodecID id = codec ? codec->id : enc->codec_id;
-    return d && d->nb_components < 3 && !(d->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL)) &&
-           (id == AV_CODEC_ID_PNG || id == AV_CODEC_ID_APNG || id == AV_CODEC_ID_GIF);
+    return d && d->nb_components < 3 && !(d->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_HWACCEL));
 }
 
 /* The AVAlphaMode of a frame, which FFmpeg 8.1 added: 0 unspecified, 1 premultiplied, 2 straight. */

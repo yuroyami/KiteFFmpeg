@@ -74,19 +74,19 @@ private fun MuxerBackend.colorValues(spec: VideoEncoderSpec): IntArray? {
     // An MP4 states the range beside the primaries, the transfer and the matrix, and only when it has all of them.
     val hasPlace = name in statedIn && (name != "mp4" || color != null && color.take(RANGE_VALUE).all { it != UNSPECIFIED_VALUE })
     if (hasPlace || spec.pixelFormat.isRgb) return color
-    return (color ?: ColorInfo().encoderValues()).also { it[RANGE_VALUE] = if (spec.pixelFormat.isGrey) FULL_RANGE else LIMITED_RANGE }
+    // Grey becomes full range when the encoder opens, whatever is said here.
+    return (color ?: ColorInfo().encoderValues()).also { it[RANGE_VALUE] = LIMITED_RANGE }
 }
 
 /** Where the range is in [encoderValues]. */
 private const val RANGE_VALUE = 3
 
 private const val LIMITED_RANGE = 1
-private const val FULL_RANGE = 2
 
 /** What the three values before it are when nobody states them. */
 private const val UNSPECIFIED_VALUE = 2
 
-/** The files that state the range of a format that cannot state it by itself. A player takes any other one for limited, and grey for full (#564). */
+/** The files that state the range of a format that cannot state it by itself. A player takes any other one for limited (#564). */
 private val RANGE_IS_STATED_IN = mapOf(CodecId.Mpeg4 to setOf("mp4", "matroska"), CodecId.Ffv1 to setOf("mp4", "matroska", "mxf"))
 
 /** Opens the encoder of [spec], which [completed] filled in, in the first sample format it lists when the spec names none. */

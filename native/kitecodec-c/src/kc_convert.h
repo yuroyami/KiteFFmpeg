@@ -214,11 +214,13 @@ static enum AVColorSpace kc_source_space(const AVFrame *src, const kc_sws_target
 
 /* Whether the source's samples are full range. A yuvj format is full range by its definition,
    whatever its tag says, so a yuvj source is read full. A grey frame that says nothing is full range
-   too, as FFmpeg reads it. */
+   too, as FFmpeg reads it. A grey target is full for its own reasons, which say nothing about YUV
+   samples that name no range, so those are limited there (#564). */
 static int kc_source_full(const AVFrame *src, const kc_sws_target *target) {
     if (src->color_range == AVCOL_RANGE_JPEG || kc_pixfmt_is_jpeg(src->format)) return 1;
     if (src->color_range != AVCOL_RANGE_UNSPECIFIED) return 0;
     if (kc_desc_is_grey(av_pix_fmt_desc_get((enum AVPixelFormat)src->format))) return 1;
+    if (kc_desc_is_grey(av_pix_fmt_desc_get((enum AVPixelFormat)target->format))) return 0;
     return kc_adopts(src, target) && target->range == AVCOL_RANGE_JPEG;
 }
 

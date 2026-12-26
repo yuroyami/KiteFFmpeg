@@ -8,14 +8,16 @@ import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Black stays black and white stays white in a format that holds one range only, as the `ffmpeg` program shows it (#564, #548). */
 class EncoderRangeContractTest : ContractFiles() {
 
-    /** A ramp from black to white, in [range], or in red, green and blue. */
+    /** A ramp from black to white, in [range], or in red, green and blue. "none" is limited and states nothing, as most films do. */
     private fun ramp(range: String, tags: String = ""): String = contractOutput("mkv").also {
         val filter = when (range) {
             "tv" -> "format=yuv420p,geq=lum='16+X*219/255':cb=128:cr=128,setparams=range=tv"
+            "none" -> "format=yuv420p,geq=lum='16+X*219/255':cb=128:cr=128,setparams=range=unspecified"
             "pc" -> "format=yuv420p,geq=lum=X:cb=128:cr=128,setparams=range=pc"
             else -> "format=gbrp,geq=r=X:g=X:b=X"
         }
@@ -47,7 +49,7 @@ class EncoderRangeContractTest : ContractFiles() {
             "mpeg4" to mpeg4 to listOf("mp4", "mkv", "mov", "avi", "ts"),
             "ffv1" to VideoEncoderSpec(CodecId.Ffv1) to listOf("mkv", "mxf", "mp4", "mov", "avi"),
         )
-        val off = listOf("pc" to "", "pc" to ":colorspace=bt709:color_primaries=bt709:color_trc=bt709", "tv" to "", "rgb" to "").flatMap { (range, tags) ->
+        val off = listOf("pc" to "", "pc" to ":colorspace=bt709:color_primaries=bt709:color_trc=bt709", "tv" to "", "none" to "", "rgb" to "").flatMap { (range, tags) ->
             val film = ramp(range, tags)
             specs.flatMap { (codec, extensions) ->
                 extensions.mapNotNull { extension ->
@@ -59,24 +61,57 @@ class EncoderRangeContractTest : ContractFiles() {
         assertEquals(emptyList(), off)
     }
 
-    /** A reader takes grey without a range for full range, where it takes other pictures for limited. */
+    /** Every reader takes grey for full range, whatever the file or the film states, so it is written so and stated so. */
     @Test
     fun greyKeepsItsContrastInEveryFile() {
-        val off = listOf("pc" to "", "pc" to ":colorspace=bt709:color_primaries=bt709:color_trc=bt709", "tv" to "", "rgb" to "").flatMap { (range, tags) ->
-            val film = ramp(range, tags)
-            listOf("gray", "gray10le", "gray16le", "ya8").flatMap { format ->
-                // The two that state limited range keep it, and the program reads 8 bits of grey as full range all the same.
-                (listOf("mp4", "mov", "avi") + if (format == "gray" && range != "pc") emptyList() else listOf("mkv", "mxf")).mapNotNull { extension ->
+        val films = listOf("pc" to "", "pc" to ":colorspace=bt709:color_primaries=bt709:color_trc=bt709", "tv" to "", "none" to "", "rgb" to "")
+            .map { (range, tags) -> "$range$tags" to ramp(range, tags) }
+        val formats = listOf("gray", "gray10le", "gray16le", "ya8")
+        val off = films.flatMap { (range, film) ->
+            formats.flatMap { format ->
+                listOf("mp4", "mov", "avi", "mkv", "mxf").mapNotNull { extension ->
                     val path = contractOutput(extension)
-                    wrong("ffv1 in $format of $range$tags in $extension", film, MediaOutput.path(path), VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat(format)), path)
+                    wrong("ffv1 in $format of $range in $extension", film, MediaOutput.path(path), VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat(format)), path)
                 }
             }
         }
         assertEquals(emptyList(), off, off.joinToString("\n"))
-        val copy = contractOutput("mkv")
-        runBlocking { Transcoder.transcode(ramp("tv"), copy, VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat("gray"))) }
-        val stated = runMediaOracle("ffprobe", listOf("-v", "error", "-show_entries", "stream=color_range", "-of", "csv=p=0", copy)).trim()
-        assertEquals("tv", stated, "the range that a Matroska file states")
+        for ((name, film) in films) {
+            val path = contractOutput("mkv")
+            runBlocking { Transcoder.transcode(film, path, VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat("gray"))) }
+            val stated = runMediaOracle("ffprobe", listOf("-v", "error", "-show_entries", "stream=color_range", "-of", "csv=p=0", path)).trim()
+            assertEquals("pc", stated, "the range that a Matroska file of $name states")
+            // The numbers themselves, because a reader can disregard what a grey file states.
+            val pixels = contractOutput("raw")
+            MediaOracle.generate(listOf("-i", path, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo"), pixels)
+            val numbers = readContractBytes(pixels).map { it.toInt() and 0xff }
+            assertTrue(numbers.min() <= 1 && numbers.max() >= 254, "$name goes from ${numbers.min()} to ${numbers.max()}")
+        }
+    }
+
+    /** A grey picture of limited range that says so is widened, and one of full range or of none stays as it is. */
+    @Test
+    fun aGreyPictureOfLimitedRangeIsWidened() {
+        val limited = ByteArray(256 * 128) { (16 + it % 256 * 219 / 255).toByte() }
+        val full = ByteArray(256 * 128) { (it % 256).toByte() }
+        val limitedColor = ColorInfo(fullRange = false, rangeSpecified = true)
+        val cases = listOf(limited to limitedColor, full to ColorInfo(fullRange = true, rangeSpecified = true), full to ColorInfo())
+        for ((bytes, color) in cases) {
+            val path = contractOutput("mkv")
+            MediaSink.open(path).use { sink ->
+                // The caller names limited range too, which grey does not take.
+                val spec = VideoEncoderSpec(CodecId.Ffv1, 256, 128, frameRate = Rational(25, 1), pixelFormat = PixelFormat("gray"), color = limitedColor)
+                sink.addVideoEncoder(spec).use { encoder ->
+                    Frame.ofVideo(bytes, 256, 128, PixelFormat("gray"), color, ptsMicros = 0).use(encoder::encode)
+                    encoder.finish()
+                }
+            }
+            val pixels = contractOutput("raw")
+            MediaOracle.generate(listOf("-i", path, "-pix_fmt", "gray", "-f", "rawvideo"), pixels)
+            val line = readContractBytes(pixels).take(256).map { it.toInt() and 0xff }
+            val off = line.withIndex().maxOf { (x, value) -> abs(x - value) }
+            assertTrue(off <= if (bytes === full) 0 else 1, "$color is off by $off")
+        }
     }
 
     /** What had full range stays as it is where the file says so. */
@@ -94,7 +129,7 @@ class EncoderRangeContractTest : ContractFiles() {
     /** PNG and GIF have no range, and black is 0 there. */
     @Test
     fun aGreyPictureGoesFromBlackToWhite() {
-        val off = listOf("tv", "pc", "rgb").flatMap { range ->
+        val off = listOf("tv", "none", "pc", "rgb").flatMap { range ->
             val film = ramp(range)
             val animations = listOf(PixelFormat("gray"), PixelFormat("gray16be"), PixelFormat("ya8")).mapNotNull { format ->
                 val path = contractOutput("apng")
