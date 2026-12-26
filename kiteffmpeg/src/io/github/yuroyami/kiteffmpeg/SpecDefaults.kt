@@ -106,9 +106,16 @@ internal fun AudioEncoderSpec.completed(source: AudioStreamInfo?, takes: AudioEn
         sampleRate = sampleRate ?: nearestRate(source?.sampleRate?.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE, takes.sampleRates),
         channels = count,
         sampleFormat = if (sampleFormat != SampleFormat.None || source == null) sampleFormat else closestFormat(source.sampleFormat, takes.sampleFormats),
-        bitrateBps = bitrateBps ?: (128_000L + 64_000L * (count - 2).coerceAtLeast(0)),
+        bitrateBps = bitrateBps ?: defaultSoundBitrate(aacProfile, count),
         channelLayoutMask = mask,
     )
+}
+
+/** HE-AAC exists for low rates, and encoders of it refuse the usual one (#566). */
+private fun defaultSoundBitrate(profile: AacProfile?, channels: Int): Long = when (profile) {
+    AacProfile.He -> 32_000L * channels
+    AacProfile.HeV2 -> 32_000L
+    else -> 128_000L + 64_000L * (channels - 2).coerceAtLeast(0)
 }
 
 /** The higher one of two rates that are equally near. */

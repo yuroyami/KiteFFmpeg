@@ -66,11 +66,12 @@ internal fun requireNoTypedVideoOptionCollision(spec: VideoEncoderSpec): Unit = 
     "VideoEncoderSpec",
 )
 
-/** The spec's own collisions, plus `ch_layout` once [AudioEncoderSpec.channelLayoutMask] is set. */
+/** The spec's own collisions, plus `ch_layout` and `profile` once their fields are set. */
 internal fun requireNoTypedAudioOptionCollision(spec: AudioEncoderSpec): Unit = refuseCollisions(
     spec.options,
     AUDIO_TYPED_OPTIONS +
-        (if (spec.channelLayoutMask != null) mapOf(LAYOUT_OPTION_KEY to "channelLayoutMask") else emptyMap()),
+        (if (spec.channelLayoutMask != null) mapOf(LAYOUT_OPTION_KEY to "channelLayoutMask") else emptyMap()) +
+        (if (spec.aacProfile != null) mapOf("profile" to "aacProfile") else emptyMap()),
     "AudioEncoderSpec",
 )
 

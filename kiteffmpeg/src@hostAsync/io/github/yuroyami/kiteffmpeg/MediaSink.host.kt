@@ -638,7 +638,7 @@ public actual class MediaSink internal constructor(
 
     private fun addAudioEncoderLogged(asked: AudioEncoderSpec, source: StreamInfo?, like: AudioStreamInfo? = null): AudioEncoder = synchronized(muxLock) {
         requireNoTypedAudioOptionCollision(asked)
-        val encoder = codecLookups.encoderFor(asked.codec, asked.encoder)
+        val encoder = codecLookups.encoderFor(asked)
         val spec = asked.completed(like, asked.takesOf(encoder, audioEncoderTakes(encoder)))
         requireLayoutMatchesChannels(spec)
         checkOpenForStreams("encoders")

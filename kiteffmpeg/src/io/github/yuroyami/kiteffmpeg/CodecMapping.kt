@@ -48,7 +48,8 @@ internal fun CodecLookups.encodersFor(codec: CodecId): List<EncoderId> {
     return (listOf(preferred) + encoderNames().filter { it != preferred && encoderFormat(it) == id }).map(::EncoderId)
 }
 
-internal fun CodecLookups.encodersFor(profile: AacProfile): List<EncoderId> = TODO("declared, and not built yet")
+internal fun CodecLookups.encodersFor(profile: AacProfile): List<EncoderId> =
+    encodersFor(CodecId.Aac).filter { profile in AAC_ENCODER_PROFILES[it.name].orEmpty() }
 
 internal fun CodecLookups.decodersFor(codec: CodecId): List<DecoderId> {
     val id = formatId(codec.name).takeIf { it != 0 } ?: return emptyList()
@@ -128,9 +129,55 @@ internal fun CodecLookups.encoderFor(codec: CodecId, encoder: EncoderId?): Strin
     return encoder.name
 }
 
+/**
+ * What each AAC encoder of the builds writes. FFmpeg's own lists every profile that AAC has and refuses most of them when it
+ * opens, so the answer comes from the sources of the two.
+ */
+private val AAC_ENCODER_PROFILES: Map<String, List<AacProfile>> = mapOf(
+    "aac" to listOf(AacProfile.Lc),
+    "aac_at" to listOf(AacProfile.Lc, AacProfile.He, AacProfile.HeV2, AacProfile.Ld, AacProfile.Eld),
+)
+
+/**
+ * The encoder that [spec] opens, as the other [encoderFor] picks it, and with an [AudioEncoderSpec.aacProfile] the first one
+ * that writes it (#566).
+ *
+ * @throws FFmpegException also with [FFmpegError.EncoderNotFound] when no encoder of this build writes the profile,
+ *         and [FFmpegError.Unsupported] when the named one does not.
+ */
+internal fun CodecLookups.encoderFor(spec: AudioEncoderSpec): String {
+    val profile = spec.aacProfile ?: return encoderFor(spec.codec, spec.encoder)
+    if (spec.codec != CodecId.Aac) {
+        throw FFmpegException(FFmpegError.InvalidArgument(0, "AudioEncoderSpec.aacProfile is for AAC, and the codec is '${spec.codec.name}'."))
+    }
+    val writers = encodersFor(profile)
+    if (spec.encoder == null) {
+        return writers.firstOrNull()?.name ?: throw FFmpegException(
+            FFmpegError.EncoderNotFound(0, "This build has no encoder for ${profile.title}." + encoderElsewhere("aac_at")),
+        )
+    }
+    val name = encoderFor(spec.codec, spec.encoder)
+    if (name in AAC_ENCODER_PROFILES && EncoderId(name) !in writers) {
+        val others = if (writers.isEmpty()) encoderElsewhere("aac_at") else " These do: ${writers.joinToString { it.name }}."
+        throw FFmpegException(FFmpegError.Unsupported(0, "The encoder '$name' does not write ${profile.title}.$others"))
+    }
+    return name
+}
+
+private val AacProfile.title: String
+    get() = when (this) {
+        AacProfile.Lc -> "AAC LC"
+        AacProfile.He -> "HE-AAC"
+        AacProfile.HeV2 -> "HE-AAC version 2"
+        AacProfile.Ld -> "AAC LD"
+        AacProfile.Eld -> "AAC ELD"
+        else -> "the AAC profile $number"
+    }
+
 /** The builds that carry an encoder that only some builds link, by encoder name (#219). */
 private val ENCODER_PLATFORMS: Map<String, String> = run {
     val desktop = "the desktop builds only: the JVM and Kotlin/Native on macOS, Linux and Windows"
+    val apple = "the Apple builds only: macOS, iOS and tvOS, and the JVM on a Mac"
     val android = "the Android builds only, on a device that has that hardware encoder"
     // The Linux and Windows hardware encoders (#218).
     val nvenc = "the Linux and Windows builds only, on a machine with an NVIDIA GPU and its driver"
@@ -139,6 +186,8 @@ private val ENCODER_PLATFORMS: Map<String, String> = run {
     val mf = "the Windows builds only, on a Windows edition with Media Foundation"
     mapOf(
         EncoderId.LibVpxVp9.name to desktop,
+        "aac_at" to apple,
+        "alac_at" to apple,
         EncoderId.Vp8MediaCodec.name to android,
         EncoderId.Vp9MediaCodec.name to android,
         EncoderId.Av1MediaCodec.name to android,

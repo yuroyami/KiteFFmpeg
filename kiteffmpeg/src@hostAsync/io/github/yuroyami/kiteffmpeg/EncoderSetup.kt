@@ -89,7 +89,7 @@ private val RANGE_IS_STATED_IN = mapOf(CodecId.Mpeg4 to setOf("mp4", "matroska")
 /** Opens the encoder of [spec], which [completed] filled in, in the first sample format it lists when the spec names none. */
 internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec, threadCount: Int = 0): OpenedAudioEncoder {
     var format = spec.sampleFormat
-    val name = codecLookups.encoderFor(spec.codec, spec.encoder)
+    val name = codecLookups.encoderFor(spec)
     val context = openEncoder(name, threadCount) { context ->
         if (format == SampleFormat.None) {
             format = context.firstSampleFormat ?: throw FFmpegException(
@@ -101,6 +101,7 @@ internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec, threadCount: 
         }
         context.setAudio(checkNotNull(spec.sampleRate), format, checkNotNull(spec.channels), checkNotNull(spec.bitrateBps))
         spec.channelLayoutMask?.let { mask -> check0(context.setChannelLayout(mask), "encoder channel layout") }
+        spec.aacProfile?.let { check0(context.setOption("profile", it.number.toString()), "encoder profile") }
         // Without a family of its own, libopus writes the channels of 5.0 and 6.1 in the wrong places. The caller's option wins.
         if (name == "libopus" && spec.channels in 3..8) check0(context.setOption("mapping_family", "1"), "encoder channel mapping")
         context.setOptions(spec.options)

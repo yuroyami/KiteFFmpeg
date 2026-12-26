@@ -102,7 +102,7 @@ internal suspend fun joinEncoded(
         val lead = clips.firstNotNullOfOrNull { it.streams.audio.firstOrNull() }
         if (lead == null && look == null) throw FFmpegException(FFmpegError.StreamNotFound(0, "No clip has sound"))
         lead?.let {
-            val encoder = codecLookups.encoderFor(spec.codec, spec.encoder)
+            val encoder = codecLookups.encoderFor(spec)
             it to spec.completed(it.audio, spec.takesOf(encoder, audioEncoderTakes(encoder)))
         }
     }

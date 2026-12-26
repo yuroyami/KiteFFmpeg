@@ -271,7 +271,7 @@ val audio = sink.addAudioEncoder(
         sampleRate = 48_000,     // default 48_000, or the nearest the encoder takes
         channels = 2,            // default 2
         bitrateBps = 192_000,    // default 128_000 for one or two channels
-        options = mapOf("profile" to "aac_low"),
+        aacProfile = AacProfile.Lc, // default null, the choice of the encoder
     )
 )
 audio.drive(audioFrames)         // audioFrames: Flow<Frame>
@@ -285,12 +285,13 @@ audio.drive(audioFrames)         // audioFrames: Flow<Frame>
 | `sampleRate` | `Int?` | `null` | Output sample rate in Hz. `null` is 48,000, or the nearest rate the encoder takes. [`Transcoder`](transcoding.md) starts from the rate of the source. |
 | `channels` | `Int?` | `null` | Channel count. `null` is 2, or the count of the source in a `Transcoder`, and never more than the encoder takes. |
 | `sampleFormat` | `SampleFormat` | `None` | `None` lets the encoder pick its preferred format (`fltp` for AAC). In a `Transcoder` it is the format that keeps the most of the source. |
-| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` is 128 kbit/s for one or two channels and 64 kbit/s more for each further one. |
+| `bitrateBps` | `Long?` | `null` | Target bitrate. `null` is 128 kbit/s for one or two channels and 64 kbit/s more for each further one. HE-AAC takes less, [below](#he-aac-for-speech-and-radio). |
 | `options` | `Map<String,String>` | empty | Encoder options set with `av_opt_set`. A key that repeats a field, such as `b` or `ar`, is refused. |
 | `channelLayoutMask` | `Long?` | `null` | The exact layout as an FFmpeg channel mask, when the count is ambiguous. `null` takes FFmpeg's default for `channels`: six channels are 5.1 with back surrounds. |
 | `encoder` | `EncoderId?` | `null` | The encoder that writes `codec`, such as `EncoderId.Aac`. `null` takes the one FFmpeg picks for the format. |
 | `language` / `title` | `String?` | `null` | The language and the name of the track, such as `"jpn"` and `"Commentary"`. A `Transcoder` copies them from the source when they are `null`, and writes none when they are empty. |
 | `disposition` | `Disposition?` | `null` | What the track is for, such as `Disposition(default = true)`. A `Transcoder` copies it from the source when it is `null`. |
+| `aacProfile` | `AacProfile?` | `null` | The kind of AAC, such as `AacProfile.He`, for `codec = CodecId.Aac` alone. |
 
 Six channels are 5.1 with back surrounds or 5.1 with side surrounds, and the count alone cannot say which. `0x60FL` is 5.1 with side surrounds, the layout AC-3 decodes to. A mask whose channel count differs from `channels` is refused.
 
@@ -298,6 +299,7 @@ The audio encoders in every native build are FFmpeg's own `aac`, `opus`, `flac`,
 
 - Opus: `codec = CodecId.Opus` opens libopus, because FFmpeg prefers it to its own experimental encoder. Opus takes 48, 24, 16, 12 and 8 kHz.
 - MP3: `codec = CodecId.Mp3` opens LAME, the only MP3 encoder.
+- The Apple builds also carry the encoders of the system, `aac_at` and `alac_at`. `aac` and `alac` stay the defaults there.
 - FFmpeg's own Opus encoder opens only when you name it and set `strict` to `experimental`.
 
 ```kotlin
@@ -331,6 +333,27 @@ When the sound comes out of a filter graph, the encoder can follow the first fra
 ```kotlin
 val audio = opusSink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Opus), like = frame.info)
 ```
+
+### HE-AAC for speech and radio
+
+HE-AAC sounds good at 32 to 64 kbit/s, where plain AAC does not. Set `aacProfile`, and ask beforehand whether the build can write it:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.AacProfile
+import io.github.yuroyami.kiteffmpeg.FFmpeg
+
+val spec = if (FFmpeg.encodersFor(AacProfile.He).isNotEmpty()) {
+    AudioEncoderSpec(codec = CodecId.Aac, aacProfile = AacProfile.He, bitrateBps = 48_000)
+} else {
+    AudioEncoderSpec(codec = CodecId.Opus, bitrateBps = 48_000)   // good at this rate too, and in every build
+}
+```
+
+- `AacProfile.He` takes 32 kbit/s for each channel when `bitrateBps` is null. `AacProfile.HeV2` is for stereo, and takes 32 kbit/s in all.
+- `AacProfile.Ld` and `AacProfile.Eld` have a low delay, for calls.
+- `StreamInfo.codecProfile` of a file holds the same number as `AacProfile.number`.
+- Only the Apple builds write a profile other than `AacProfile.Lc`, with the encoder of the system. Elsewhere such a spec fails with `FFmpegError.EncoderNotFound`, and `FFmpeg.encodersFor` answers an empty list. Android has an HE-AAC encoder too, but FFmpeg reaches only the sound decoders of MediaCodec, so use `android.media.MediaCodec` there or take Opus.
+- A named `encoder` that cannot write the profile is refused with `FFmpegError.Unsupported`.
 
 ### Blocks of any length are fine
 

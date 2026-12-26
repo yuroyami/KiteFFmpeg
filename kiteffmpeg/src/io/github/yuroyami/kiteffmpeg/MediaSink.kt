@@ -530,7 +530,8 @@ public class AudioEncoderSpec(
     public val sampleFormat: SampleFormat = SampleFormat.None,
     /**
      * The target bit rate in bits per second, for encoders that take one. Null is 128 kbit/s for one
-     * or two channels and 64 kbit/s more for each further one.
+     * or two channels and 64 kbit/s more for each further one. With [AacProfile.He] it is 32 kbit/s
+     * for each channel, and with [AacProfile.HeV2] 32 kbit/s in all.
      */
     public val bitrateBps: Long? = null,
     /**
