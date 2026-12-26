@@ -75,4 +75,14 @@ class LinkKiteFFmpegWasmModuleTaskTest {
             tree.deleteRecursively()
         }
     }
+
+    /** webpack refuses a `node:` address in a bundle for a page, and the comment stops it (#562). */
+    @Test
+    fun webpackLeavesTheImportForNodeAlone() {
+        val script = """if(ENVIRONMENT_IS_NODE){const{createRequire}=await(import("node:module"))}import(url);import("./other.mjs")"""
+        assertEquals(
+            """if(ENVIRONMENT_IS_NODE){const{createRequire}=await(import(/* webpackIgnore: true */ "node:module"))}import(url);import("./other.mjs")""",
+            LinkKiteFFmpegWasmModuleTask.withNodeImportsLeftAlone(script),
+        )
+    }
 }

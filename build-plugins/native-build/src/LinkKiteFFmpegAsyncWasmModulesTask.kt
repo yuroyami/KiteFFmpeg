@@ -57,6 +57,7 @@ open class LinkKiteFFmpegAsyncWasmModulesTask : BuildStep() {
                 "linking ${strategy.moduleFile}",
             )
             if (!out.resolve(strategy.wasmFile).isFile) throw BuildFailure("emcc wrote no ${strategy.wasmFile} into $out")
+            module.writeText(LinkKiteFFmpegWasmModuleTask.withNodeImportsLeftAlone(module.readText()))
         }
     }
 

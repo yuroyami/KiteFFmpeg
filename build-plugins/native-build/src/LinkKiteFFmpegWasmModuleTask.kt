@@ -36,6 +36,7 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
         val output = process.inputStream.bufferedReader().readText()
         if (process.waitFor() != 0) throw BuildFailure("emcc failed linking the codec module:\n$output")
         if (!out.resolve(WASM_FILE).isFile) throw BuildFailure("emcc wrote no $WASM_FILE into $out")
+        out.resolve(MODULE_FILE).run { writeText(withNodeImportsLeftAlone(readText())) }
     }
 
     private fun locate(tool: String): String {
@@ -76,6 +77,13 @@ open class LinkKiteFFmpegWasmModuleTask : BuildStep() {
             GenerateWasmBindingTask.parse(signatureBaseline)
                 .filterNot { it.name in GenerateWasmBindingTask.HAND_WRITTEN }
                 .map { "_${it.name}" } + EXTRA_EXPORTS
+
+        /**
+         * The linked [script] with a comment that keeps webpack away from its imports of Node's own modules. They run
+         * only in Node, and webpack stops with "Unhandled scheme" at a `node:` address in a bundle for a page (#562).
+         */
+        fun withNodeImportsLeftAlone(script: String): String =
+            Regex("""\bimport\((?=["']node:)""").replace(script, "import(/* webpackIgnore: true */ ")
 
         fun command(emcc: String, helperArchive: File, ffmpegLibDir: File, exportsFile: File, output: File): List<String> =
             listOf(emcc, "-O3", helperArchive.path) +
