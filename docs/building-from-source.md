@@ -235,6 +235,21 @@ the web tests with `python3 scripts/web-tests/run.py` instead. `--platform` pick
 `wasmJs`, `wasmJsBrowser` or `worker`, and `--require-modules` fails a test that needs a codec module that is
 not linked.
 
+## The libass chain
+
+You do not need this part to build or to change KiteFFmpeg, and no KiteFFmpeg artifact contains it.
+
+This repository also builds libass, which draws ASS subtitles, with the three libraries that it needs: FriBidi, FreeType and
+HarfBuzz. The sister project [KitePlayer](https://github.com/yuroyami/KitePlayer) is the one that uses them, in its module
+`kiteplayer-libass`. They are built here because they need the same cross-compilers, sysroots and flags for the same targets as
+FFmpeg does, and `build-plugins/native-build` has all of that once. The chain has its own release tags, `ass-chain-r1` and so on,
+and a new chain needs no new KiteFFmpeg.
+
+- `./kotlin do buildAssChainForLinuxX64` builds one target, and the other targets have a command of the same form.
+- `scripts/test-ass-chain.sh linux-x64` tests a built chain on the machine that can run it.
+- The patches are in `native/patches/libass`, and the workflow "Release libass chain" publishes the archives.
+- [Licensing](licensing.md) has their licences, and `SECURITY.md` their versions.
+
 ## Use a GPL FFmpeg of your own
 
 A GPL tree is one that you build and own. Put it at `native-libs/gpl/<target>/`, with its
