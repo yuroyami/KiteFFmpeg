@@ -245,7 +245,8 @@ object Bakes {
         val inputs = BakeStamp.inputs(
             task.name,
             listOf(target.dirName, BuildVpxTask.SOURCE.version, BuildVpxTask.SOURCE.sha256, BuildVpxTask.configureTarget(target)) +
-                BuildVpxTask.CONFIGURE_OPTIONS + target.hardeningFlags + floors(target) + VendoredTarball.STATIC_PKG_CONFIG,
+                BuildVpxTask.CONFIGURE_OPTIONS + target.hardeningFlags + floors(target) + VendoredTarball.STATIC_PKG_CONFIG +
+                listOfNotNull(BuildVpxTask.WINDOWS_THREADS.takeIf { target == TargetTriple.MingwX64 }),
         )
         val required = listOf("lib/libvpx.a", "include/vpx/vp8cx.h", BuildVpxTask.LICENSE_FILE, BuildVpxTask.PATENTS_FILE)
         bakeDependency(output, inputs, required, "libvpx for ${target.dirName}") { build { task.run() } }

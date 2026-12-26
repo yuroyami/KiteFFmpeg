@@ -68,6 +68,27 @@ class VideoEncoderBuildTasksTest {
         assertFalse(line.any { it.startsWith("--as=") }, "the assembler comes through AS, not --as: $line")
     }
 
+    /** libvpx picks its own code for the threads of Windows by a line of its configuration. */
+    @Test
+    fun onWindowsLibvpxLeavesTheThreadsOfPosix() {
+        val folder = Files.createTempDirectory("kiteffmpeg-vpx").toFile()
+        try {
+            val config = folder.resolve("vpx_config.h").apply { writeText("#define HAVE_PTHREAD_H 1\n#define HAVE_UNISTD_H 1\n") }
+            val make = folder.resolve("libs.mk").apply { writeText("  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.cc\n  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.h\n") }
+            BuildVpxTask.useWindowsThreads(folder, folder)
+            assertEquals("#define HAVE_PTHREAD_H 0\n#define HAVE_UNISTD_H 1\n", config.readText())
+            assertEquals("  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.h\n", make.readText())
+            // Another release may write it in another way, and then nothing would change.
+            assertFailsWith<BuildFailure> { BuildVpxTask.useWindowsThreads(folder, folder) }
+        } finally {
+            folder.deleteRecursively()
+        }
+        desktop.forEach { target ->
+            val line = BuildVpxTask.configureArguments(File("/src"), File("/install"), target)
+            assertEquals(target == TargetTriple.MingwX64, "--extra-cflags=-include errno.h" in line, target.dirName)
+        }
+    }
+
     @Test
     fun onlyTheDesktopBakesRecordTheLibvpxRelease() {
         val vpx = "vpx=${BuildVpxTask.SOURCE.version}@${BuildVpxTask.SOURCE.sha256}"

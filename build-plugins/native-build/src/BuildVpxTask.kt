@@ -51,6 +51,7 @@ open class BuildVpxTask : BuildStep() {
                 listOfNotNull(assembler?.let { "AS" to it.absolutePath })
             // A relative path to configure gives relative paths to nasm, which writes them into its objects.
             runIn("vpx", build, configureArguments(source.relativeTo(build), install, target), env)
+            if (target == TargetTriple.MingwX64) useWindowsThreads(source, build)
             BakeScratch.removeMachinePaths(build.resolve("vpx_config.c").toPath(), folder)
             runIn("vpx", build, listOf("make", "-j${Runtime.getRuntime().availableProcessors()}"), env)
             runIn("vpx", build, listOf("make", "install"), env)
@@ -60,6 +61,9 @@ open class BuildVpxTask : BuildStep() {
             ArchiveMembers.requireSimd(archive, target, "libvpx")
             ArchiveMembers.refuse(archive, "vp8", "libvpx carries VP8 code")
             ArchiveMembers.refuse(archive, "_dx_iface", "libvpx carries a decoder")
+            if (target == TargetTriple.MingwX64) {
+                ArchiveMembers.refuseWindowsCalls(archive, "pthread_", "libvpx uses winpthreads and not the threads of Windows")
+            }
             check(install.resolve("include/vpx/vp8cx.h").isFile) { "make install produced no include/vpx/vp8cx.h under $install" }
             ArchiveMembers.requireStackProtector(archive, target)
             BakeScratch.requireNoScratchPath(install)
@@ -131,6 +135,26 @@ open class BuildVpxTask : BuildStep() {
             else -> throw BuildFailure("libvpx is built for the desktop targets only, not ${target.dirName}.")
         }
 
+        /** Part of the bake inputs of the Windows tree, so that a libvpx on winpthreads is built again. */
+        const val WINDOWS_THREADS: String = "windows-threads"
+
+        /**
+         * Puts libvpx on the threads of Windows itself, after configure ran in [build]. configure takes winpthreads where
+         * it finds it, and its `pthread_cond_wait` can lose a wake-up, so a VP9 encode with two threads waited for ever
+         * (#219). libvpx has the other code for Visual C++ and picks it by `HAVE_PTHREAD_H`, and there is no option for it.
+         * `ratectrl_rtc.cc` does not compile with it, and only a real-time caller outside of FFmpeg needs that file.
+         */
+        internal fun useWindowsThreads(source: File, build: File) {
+            replaceOnce(build.resolve("vpx_config.h"), "#define HAVE_PTHREAD_H 1", "#define HAVE_PTHREAD_H 0")
+            replaceOnce(source.resolve("libs.mk"), "  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.cc\n", "")
+        }
+
+        private fun replaceOnce(file: File, old: String, new: String) {
+            val text = file.readText()
+            if (text.split(old).size != 2) throw BuildFailure("${file.name} of libvpx ${SOURCE.version} does not hold \"${old.trim()}\" once, so the Windows threads need a new look.")
+            file.writeText(text.replace(old, new))
+        }
+
         /** Whether [target] assembles libvpx's x86 code, which takes nasm. */
         fun targetUsesNasm(target: TargetTriple): Boolean =
             target == TargetTriple.MacosX64 || target == TargetTriple.LinuxX64 || target == TargetTriple.MingwX64
@@ -152,6 +176,8 @@ open class BuildVpxTask : BuildStep() {
             source.resolve("configure").path,
             "--prefix=${install.absolutePath}",
             "--target=${configureTarget(target)}",
-        ) + CONFIGURE_OPTIONS
+        ) + CONFIGURE_OPTIONS +
+            // vpx_pthread.h names EBUSY in its code for Windows and leaves the include to its caller.
+            listOfNotNull("--extra-cflags=-include errno.h".takeIf { target == TargetTriple.MingwX64 })
     }
 }
