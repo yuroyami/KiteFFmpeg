@@ -210,6 +210,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   MP4. Some speakers were too loud or too quiet (#545).
 - An MP3 below 32 kHz starts on time. Its header left out a part of the encoder's delay, so every player began the sound 529
   samples late, which is 66 ms at 8 kHz.
+- An address that refuses the connection says so at once on Windows. `rtsp://` waited for ever there, for reading too, and `tcp://`
+  gave up after five seconds as if nobody had answered (#543).
 - Writing VP9 on Windows can no longer stand still for ever. In 0.7.0 to 0.9.0 the threads of libvpx could miss a signal of each
   other, and now use those of Windows itself. They no longer run ahead of the threads of the app either (#219).
 - `extractFrame` and `FrameExtractor.extract` answer the cover of a song at every time. Without a `pick` they failed for the cover
