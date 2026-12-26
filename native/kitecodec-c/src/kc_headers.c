@@ -11,7 +11,10 @@
  * decoder can start.
  * To state headers again that are already in use changes nothing: a decoder and a muxer compare them first.
  *
- * FFmpeg states the headers of the first entry too when a seek goes back in front of the change, so these follow. */
+ * FFmpeg states the headers of the first entry too when a seek goes back in front of the change, so these follow.
+ *
+ * An HLS stream whose initialization section changes does the same with patch 0039: its first packet behind each change
+ * and behind each seek states the headers of its section. */
 
 #include "kitecodec_helpers.h"
 #include "kc_headers.h"
@@ -71,8 +74,8 @@ int kc_headers_follow(AVFormatContext *ctx, AVPacket *p) {
     size_t size = 0;
     const uint8_t *stated = av_packet_get_side_data(p, AV_PKT_DATA_NEW_EXTRADATA, &size);
     if (!stated && !__atomic_load_n(&kc_headers_count, __ATOMIC_ACQUIRE)) return 0;
-    /* Only this demuxer states the old headers again when it goes back. */
-    if (!ctx->iformat || !av_match_name("mov", ctx->iformat->name)) return 0;
+    /* Only these demuxers state the old headers again when they go back. */
+    if (!ctx->iformat || !(av_match_name("mov", ctx->iformat->name) || av_match_name("hls", ctx->iformat->name))) return 0;
     int rc = 0;
     pthread_mutex_lock(&kc_headers_lock);
     kc_headers *h = kc_headers_of(ctx, p->stream_index);

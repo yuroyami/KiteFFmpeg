@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,6 +57,19 @@ abstract class HlsSectionsContract : BackendContract() {
                 while (true) (reader.read() ?: break).use { packet -> types += source.streams.first { it.index == packet.streamIndex }.type }
             }
             assertEquals(15 to 24, types.count { it == MediaType.Video } to types.count { it == MediaType.Audio })
+        }
+    }
+
+    /** A new decoder starts behind the packet that stated the headers, at the next keyframe of the same section. */
+    @Test
+    fun aSecondDecoderInsideASectionGetsItsHeaders() = contract {
+        open("abbb").use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            // With several threads the first decoder reads to the end before it gives seven pictures.
+            val one = DecodeOptions(threadCount = 1)
+            assertEquals(red + blue.take(2), source.decodeStreams(listOf(video), one).take(7).toList().map(::shown))
+            val rest = source.decodeStreams(listOf(video), one).toList().mapNotNull { frame -> if (frame.info.isDamaged) frame.use { null } else shown(frame) }
+            assertEquals(blue, rest.takeLast(5))
         }
     }
 }
