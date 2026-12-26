@@ -152,7 +152,7 @@ internal class CommandPlan(private val line: CommandLine) {
         val letter = if (kind == MediaType.Video) "v" else if (kind == MediaType.Audio) "a" else "s"
         if (kind == MediaType.Subtitle) for (name in listOf("language", "title")) output.setting(name, kind, number)?.takeIf { it.type == kind }?.let { refuse(it.option, "the tags of subtitles stay as they are") }
         val name = setting?.value ?: usual[output.container]
-            ?: refuse("-c:$letter", "say the format of the ${kind.name.lowercase()}, because \"${output.path}\" has no usual one here")
+            ?: refuse("-c:$letter", "say the format of the ${kind.name.lowercase()}, because \"${output.path}\" has no usual one here, or leave it out with -${letter}n")
         return Treatment.Encode(codecNamed(name))
     }
 
