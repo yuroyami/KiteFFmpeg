@@ -139,6 +139,7 @@ gets these:
 | `0032` | Gives each audio element of an IAMF stream the parameter blocks that belong to it |
 | `0033` | Forgets the parameter blocks of an IAMF unit when the next unit starts |
 | `0034` | Reads the IAMF sample of an MP4 once, also when it is damaged |
+| `0035` | States the end of `overlay`, of the other filters that join pictures and of `zoompan` in the time base of their output |
 
 ## Apple targets
 

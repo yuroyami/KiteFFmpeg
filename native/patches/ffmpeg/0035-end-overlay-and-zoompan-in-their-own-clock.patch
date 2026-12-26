@@ -1,0 +1,89 @@
+State the end of overlay and zoompan in the time base of their output.
+
+The filters that join pictures handed on the end of an input in the time base of that input. With a
+picture source of 1/12800 and an output of 1/25, six seconds became 3072, and an fps filter behind
+repeated the last picture for all that time. The zoompan filter did the same, although its output
+counts its own pictures. A joined output that ends with its shortest input named no end at all, and an
+fps filter left its last picture out.
+
+The end now goes from the clock of the input to that of the output, zoompan ends behind the last
+picture it made, and a joined output ends where its shortest input said that it ends. One tick behind
+the last picture is no end: a tick of a film is far shorter than its picture.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavfilter/framesync.c b/libavfilter/framesync.c
+index 846d1c7..db01042 100644
+--- a/libavfilter/framesync.c
++++ b/libavfilter/framesync.c
+@@ -103,11 +103,16 @@ int ff_framesync_init(FFFrameSync *fs, AVFilterContext *parent, unsigned nb_in)
+     return 0;
+ }
+ 
++/* pts is in the time base of fs. */
+ static void framesync_eof(FFFrameSync *fs, int64_t pts)
+ {
++    AVFilterLink *outlink = fs->parent->outputs[0];
++
+     fs->eof = 1;
+     fs->frame_ready = 0;
+-    ff_outlink_set_status(fs->parent->outputs[0], AVERROR_EOF, pts);
++    if (pts != AV_NOPTS_VALUE)
++        pts = av_rescale_q(pts, fs->time_base, outlink->time_base);
++    ff_outlink_set_status(outlink, AVERROR_EOF, pts);
+ }
+ 
+ static void framesync_sync_level_update(FFFrameSync *fs, int64_t eof_pts)
+@@ -222,7 +227,7 @@ static int framesync_advance(FFFrameSync *fs)
+                     fs->frame_ready = 1;
+                 if (fs->in[i].state == STATE_EOF &&
+                     fs->in[i].after == EXT_STOP)
+-                    framesync_eof(fs, AV_NOPTS_VALUE);
++                    framesync_eof(fs, FFMAX(pts, fs->in[i].pts_end));
+             }
+         }
+         if (fs->frame_ready)
+@@ -259,7 +264,12 @@ static void framesync_inject_status(FFFrameSync *fs, unsigned in, int status, in
+ {
+     av_assert0(!fs->in[in].have_next);
+     fs->in[in].sync = 0;
+-    framesync_sync_level_update(fs, status == AVERROR_EOF ? eof_pts : AV_NOPTS_VALUE);
++    if (status != AVERROR_EOF)
++        eof_pts = AV_NOPTS_VALUE;
++    else if (eof_pts != AV_NOPTS_VALUE)
++        eof_pts = av_rescale_q(eof_pts, fs->in[in].time_base, fs->time_base);
++    fs->in[in].pts_end = eof_pts;
++    framesync_sync_level_update(fs, eof_pts);
+     fs->in[in].frame_next = NULL;
+     fs->in[in].pts_next   = fs->in[in].state != STATE_RUN || fs->in[in].after == EXT_INFINITY
+                             ? INT64_MAX : framesync_pts_extrapolate(fs, in, fs->in[in].pts);
+diff --git a/libavfilter/framesync.h b/libavfilter/framesync.h
+index 1e01ee6..189d1ef 100644
+--- a/libavfilter/framesync.h
++++ b/libavfilter/framesync.h
+@@ -136,6 +136,11 @@ typedef struct FFFrameSyncIn {
+      */
+     int64_t pts_next;
+ 
++    /**
++     * Where the input said that it ends, in the time base of the frame sync, or AV_NOPTS_VALUE
++     */
++    int64_t pts_end;
++
+     /**
+      * Boolean flagging the next frame, for internal use
+      */
+diff --git a/libavfilter/vf_zoompan.c b/libavfilter/vf_zoompan.c
+index 762f1d2..73a030f 100644
+--- a/libavfilter/vf_zoompan.c
++++ b/libavfilter/vf_zoompan.c
+@@ -318,7 +318,8 @@ static int activate(AVFilterContext *ctx)
+     if (ret < 0) {
+         return ret;
+     } else if (s->finished && ff_inlink_acknowledge_status(inlink, &status, &pts)) {
+-        ff_outlink_set_status(outlink, status, pts);
++        /* The output has its own count of pictures, so the end of the input, in the input's time base, is not its end. */
++        ff_outlink_set_status(outlink, status, s->frame_count);
+         return 0;
+     } else {
+         if (ff_outlink_frame_wanted(outlink) && s->finished)

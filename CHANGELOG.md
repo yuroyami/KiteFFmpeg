@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
+- A constant frame rate behind `overlay`, another filter that joins pictures or `zoompan` ends where the pictures end. It could
+  repeat the last picture for minutes.
 - Two layered parts of an IAMF track each play with their own numbers, and a fade no longer plays again in each later unit of an
   MP4. Some speakers were too loud or too quiet (#545).
 - An MP3 below 32 kHz starts on time. Its header left out a part of the encoder's delay, so every player began the sound 529

@@ -238,6 +238,21 @@ class EditingFiltersContractTest {
         assertTrue(abs(zoomed.first().luma(40, 20) - (16 + 20 * 3)) < 6, "the pixel 40 is the pixel 20 of the photo, not ${zoomed.first().luma(40, 20)}")
     }
 
+    /** A filter that repeats pictures goes on to the end that the one before it states. */
+    @Test
+    fun picturesInFrontOfAConstantRateEndWhereTheyEnd() {
+        fun count(chain: String, pictures: Int) = video("$chain,fps=25,trim=end_frame=500", List(pictures) { grey(60, it) }).size
+        assertEquals(12, count("[in0]zoompan=d=3:s=64x48", 4), "4 pictures of 3 each")
+        // The frames state no length, so the last one has none by itself.
+        val (longer, shorter) = count("[in0]null", 50) to count("[in0]null", 10)
+        assertEquals(longer, count("color=c=white:s=128x96:r=25:d=1[c];[c][in0]overlay", 50), "the longer of the two")
+        assertEquals(shorter, count("color=c=white:s=128x96:r=25[c];[c][in0]overlay=shortest=1", 10), "the shorter of the two")
+        // A tick is far shorter than a picture in a film, as behind concat, and the last picture still counts whole.
+        val films = "color=c=white:s=128x96:r=25:d=4,concat=n=1[c];[in0]trim=end_frame=0[none];color=c=red:s=64x48:r=25:d=2,format=yuv420p[red];[none][red]concat[r]"
+        assertEquals(50, count("$films;[c][r]overlay=shortest=1", 1), "2 s of 4 s")
+        assertEquals(50, count("$films;[r][c]overlay=shortest=1", 1), "2 s below 4 s")
+    }
+
     @Test
     fun aCubeFileChangesTheColours() {
         val path = contractOutputPath("cube")
