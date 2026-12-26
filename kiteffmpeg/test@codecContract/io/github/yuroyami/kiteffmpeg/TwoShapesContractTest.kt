@@ -227,4 +227,35 @@ class TwoShapesContractTest {
             }
         }
     }
+
+    /** The segments of MPEG-TS say the shape of the sound in each packet, and the pictures carry their own headers everywhere. */
+    @Test
+    fun streamsAndAviFollowBothTracks() {
+        val hls = streamOf(SegmentedStream(StreamFormat.Hls, segmentType = SegmentType.MpegTs, segmentMicros = 1_000_000), "ts") { Remuxer.remux(listOf(RemuxInput(film)), it) }
+        assertEquals(changes, heard(hls))
+        assertEquals(listOf(64 to 48, 96 to 64), seen(hls))
+        val pictures = RemuxInput(film, streamIndices = listOf(index(MediaType.Video)))
+        for (stream in listOf(SegmentedStream(StreamFormat.Hls, segmentMicros = 1_000_000), SegmentedStream(StreamFormat.Dash, segmentMicros = 1_000_000))) {
+            val out = streamOf(stream, "mp4") { Remuxer.remux(listOf(pictures), it) }
+            assertEquals(listOf(64 to 48, 96 to 64), seen(out), "${stream.format}")
+            val failure = assertFailsWith<FFmpegException> { streamOf(stream, "mp4") { Remuxer.remux(listOf(RemuxInput(film)), it) } }
+            assertTrue(failure.error is FFmpegError.Unsupported, failure.error.message)
+        }
+        val avi = path("avi")
+        runBlocking { Remuxer.remux(listOf(pictures), MediaOutput.path(avi)) }
+        assertEquals(listOf(64 to 48, 96 to 64), seen(avi))
+        assertTrue(assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(film, avi) } }.error is FFmpegError.Unsupported)
+        runBlocking { Remuxer.remux(film, avi, startMicros = 3_100_000) }
+        strict(avi)
+        assertEquals(listOf(96 to 64), seen(avi))
+        assertEquals(listOf(1 to 880), heard(avi))
+        assertEquals(96 to 64, MediaSource.open(avi).use { it.primaryVideo!!.video!!.width to it.primaryVideo!!.video!!.height })
+    }
+
+    /** The segments that [write] makes, behind each other in one file. */
+    private fun streamOf(stream: SegmentedStream, extension: String, write: suspend (MediaOutput) -> Unit): String {
+        val segments = StreamSegments()
+        runBlocking { write(MediaOutput.stream(segments, stream)) }
+        return path(extension).also { writeContractBytes(it, segments.inOneFile()) }
+    }
 }

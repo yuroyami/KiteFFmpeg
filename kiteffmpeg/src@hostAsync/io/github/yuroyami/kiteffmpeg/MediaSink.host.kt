@@ -483,7 +483,9 @@ public actual class MediaSink internal constructor(
     private fun repackingOf(codec: CodecId, headers: ByteArray?): Repacking? {
         val from = NalPacking.of(codec, headers) ?: return null
         val to = packingFor(codec, from)
-        return if (keepsNewHeaders && !from.isPackedUnlike(to)) null else Repacking(codec, from, to, hasOneHeader = !keepsNewHeaders, statesBoth = muxer.name == "flv")
+        // FFmpeg puts new headers into the stream itself only while it adds the start codes too.
+        val hasOneHeader = !keepsNewHeaders || from.hasStartCodes && muxer.name !in MOV_FAMILY
+        return if (!hasOneHeader && !from.isPackedUnlike(to)) null else Repacking(codec, from, to, hasOneHeader, statesBoth = muxer.name == "flv" || codec == CodecId.Hevc && hasMp4Segments)
     }
 
     private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
@@ -541,7 +543,7 @@ public actual class MediaSink internal constructor(
             headers = headers,
             filters = filters,
             facts = facts,
-            sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, muxer.name, options, keepsNewHeaders) },
+            sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, soundFormat, options, keepsNewHeaders) },
         ).also { copies += it }
     }
 
@@ -780,9 +782,17 @@ public actual class MediaSink internal constructor(
         check0(muxer.setOption("movflags", options["movflags"].orEmpty() + "+" + DELAY_MOOV), "movflags")
     }
 
+    /** Whether the output is a stream whose segments are parts of an MP4. */
+    private val hasMp4Segments: Boolean
+        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name == "dash" || muxer.name == "hls" && hasFragmentedSegments(options)
+
+    /** The format that holds the sound. HLS writes its segments with the muxer of MPEG-TS, unless they are parts of an MP4. */
+    private val soundFormat: String
+        get() = if (muxer.name == "hls" && !hasMp4Segments && "latm" !in options["hls_segment_options"].orEmpty()) "mpegts" else muxer.name
+
     /** Whether FFmpeg leaves the ADTS headers of AAC in the packets, because the index goes out before it saw one. */
     private val keepsAdts: Boolean
-        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name == "hls" && hasFragmentedSegments(options) || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
+        get() = hasMp4Segments || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
@@ -1333,7 +1343,7 @@ private const val DELAY_MOOV = "delay_moov"
 private val FRAGMENTED = setOf(EMPTY_MOOV, DELAY_MOOV, "hybrid_fragmented", "dash", "cmaf", "isml")
 
 /** The muxers beside those of MP4 that take the headers which a packet states. FFmpeg puts them into the stream for the ones with start codes. */
-private val KEEP_NEW_HEADERS = setOf("mpegts", "avi", "h264", "hevc", "nut")
+private val KEEP_NEW_HEADERS = setOf("mpegts", "h264", "hevc", "nut")
 
 /** FFmpeg's muxers that write the MP4 and MOV family. */
 private val MOV_FAMILY = setOf("mp4", "mov", "ipod", "3gp", "3g2", "psp", "f4v", "ismv")

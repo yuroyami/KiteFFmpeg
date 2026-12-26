@@ -7,8 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /** Runs [TwoHeadersContract] on this host, and copies such a track, which every player has to decode afterwards. */
+@OptIn(KiteFFmpegLowLevelApi::class)
 class TwoHeadersContractTest : TwoHeadersContract() {
     private val paths = mutableListOf<String>()
 
@@ -35,18 +37,29 @@ class TwoHeadersContractTest : TwoHeadersContract() {
                     }
                 }
             }
-            assertEquals(if (start == null) wanted else wanted.drop(10), shown, "$what from ${start ?: 0}")
+            // An AVI states when a picture decodes and not when it shows, so a seek in it lands a little before the time.
+            val from = if (start == null) 0 else if (file.endsWith(".avi")) wanted.size - maxOf(shown.size, wanted.size - 10) else 10
+            assertEquals(wanted.drop(from), shown, "$what from ${start ?: 0}")
         }
     }
 
-    private val outputs = listOf("mp4", "mov", "ts", "mkv", "flv")
+    private val outputs = listOf("mp4", "mov", "ts", "mkv", "flv", "avi") + STREAMS
+
+    /** Has [write] make an output of the kind [target], and answers one file of it. That of a stream is its segments behind each other. */
+    private fun written(target: String, write: suspend (MediaOutput) -> Unit): String {
+        if (target !in STREAMS) return path(target).also { runBlocking { write(MediaOutput.path(it)) } }
+        val type = if (target == "hls of ts") SegmentType.MpegTs else SegmentType.FragmentedMp4
+        val sink = StreamSegments()
+        val stream = SegmentedStream(if (target == "dash") StreamFormat.Dash else StreamFormat.Hls, segmentType = type, segmentMicros = 1_000_000)
+        runBlocking { write(MediaOutput.stream(sink, stream)) }
+        return path(if (type == SegmentType.MpegTs) "ts" else "mp4").also { writeContractBytes(it, sink.inOneFile()) }
+    }
 
     @Test
     fun aCopyOverTheChangeAndOneBehindItDecode() {
         for (extension in outputs) {
             for (start in listOf(0, 10, 20)) {
-                val out = path(extension)
-                runBlocking { Remuxer.remux(film, out, startMicros = start * 100_000L) }
+                val out = written(extension) { Remuxer.remux(listOf(RemuxInput(film, startMicros = start * 100_000L)), it) }
                 check(out, (start until 40).toList(), "$extension from picture $start")
             }
         }
@@ -67,10 +80,25 @@ class TwoHeadersContractTest : TwoHeadersContract() {
     /** The clip that follows starts with the first headers again. */
     @Test
     fun aJoinGoesBackToTheFirstHeaders() {
-        for (extension in listOf("mp4", "ts", "mkv")) {
-            val out = path(extension)
-            runBlocking { Remuxer.join(listOf(RemuxInput(film), RemuxInput(film)), MediaOutput.path(out)) }
+        for (extension in listOf("mp4", "ts", "mkv", "avi") + STREAMS) {
+            val out = written(extension) { Remuxer.join(listOf(RemuxInput(film), RemuxInput(film)), it) }
             check(out, (0 until 40) + (0 until 40), extension)
+        }
+    }
+
+    /** The copy adds no start codes behind a filter that added them, and reads the headers that come out of any other. */
+    @Test
+    fun aFilterOfTheCallerGoesFirst() {
+        for (filter in listOf(BitstreamFilter("h264_mp4toannexb"), BitstreamFilter("h264_metadata", mapOf("level" to "4")))) {
+            for (extension in listOf("mp4", "mkv", "ts", "avi", "hls")) {
+                val out = written(extension) { Remuxer.remux(listOf(RemuxInput(film, bitstreamFilters = mapOf(0 to listOf(filter)))), it) }
+                check(out, (0 until 40).toList(), "$extension behind ${filter.name}")
+                if (extension == "avi") {
+                    val packets = MediaSource.open(out).use { source -> source.openPacketReader(source.streams).use { reader -> generateSequence(reader::read).map { one -> one.use { it.withHandle { handle -> handle.bytes() } } }.toList() } }
+                    val sets = packets.map { bytes -> assertNotNull(NalPacking.betweenStartCodes(bytes)).count { it[0].toInt() and 0x1F == 7 } }
+                    assertTrue(sets.all { it <= 1 }, "the parameter sets behind ${filter.name}: $sets")
+                }
+            }
         }
     }
 
@@ -79,9 +107,10 @@ class TwoHeadersContractTest : TwoHeadersContract() {
     fun aCutOverTheChangeDecodes() {
         for (extension in outputs) {
             for ((start, end) in listOf(10 to 30, 20 to 30, 0 to 20, 20 to 40)) {
-                val out = path(extension)
-                val result = runBlocking { Remuxer.cut(RemuxInput(film, startMicros = start * 100_000L, endMicros = end * 100_000L), MediaOutput.path(out)) }
-                assertEquals(CutResult(0, (end - start).toLong()), result)
+                val out = written(extension) {
+                    val result = Remuxer.cut(RemuxInput(film, startMicros = start * 100_000L, endMicros = end * 100_000L), it)
+                    assertEquals(CutResult(0, (end - start).toLong()), result)
+                }
                 check(out, (start until end).toList(), "$extension from picture $start to $end")
             }
         }
@@ -99,5 +128,64 @@ class TwoHeadersContractTest : TwoHeadersContract() {
             val third = runBlocking { source.planCut(video, "film", 500_000, 3_500_000) }
             assertEquals(100 to 77, assertNotNull(third.headers)[1].toInt() to assertNotNull(third.lastHeaders)[1].toInt())
         }
+    }
+
+    /** The same film in HEVC, whose halves differ in their sequence parameter sets and name them alike. */
+    private fun hevcFilm(): String {
+        val halves = listOf(0 to "ctu=32", 20 to "ctu=16:sao=0").map { (first, how) ->
+            path("mp4").also {
+                MediaOracle.generate(
+                    listOf(
+                        "-f", "lavfi", "-i", "color=black:s=64x48:r=10:d=2,geq=lum='40+4*(N+$first)':cb=128:cr=128,format=yuv420p", "-c:v", "libx265",
+                        "-crf", "12", "-tag:v", "hvc1", "-x265-params", "log-level=none:keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=2:b-adapt=0:$how",
+                    ),
+                    it,
+                )
+            }
+        }
+        val out = path("mp4")
+        MediaSink.open(out).use { sink ->
+            MediaSource.open(halves[0]).use { first ->
+                val video = assertNotNull(first.primaryVideo)
+                val copy = sink.addCopyStream(first, video)
+                for ((number, half) in halves.withIndex()) MediaSource.open(half).use { source ->
+                    val stream = assertNotNull(source.primaryVideo)
+                    assertEquals(video.timeBase, stream.timeBase)
+                    var isFirst = number == 1
+                    source.openPacketReader(listOf(stream)).use { reader ->
+                        generateSequence(reader::read).forEach { packet ->
+                            packet.use { one ->
+                                one.withHandle {
+                                    val later = number * 2L * stream.timeBase.den / stream.timeBase.num
+                                    it.pts += later
+                                    it.dts += later
+                                    if (isFirst) check0(it.setHeaders(assertNotNull(stream.codecExtradata)), "the second headers")
+                                    isFirst = false
+                                    copy.writeCopyPacket(it)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun hevcKeepsItsSecondHeadersToo() {
+        val film = hevcFilm()
+        check(film, (0 until 40).toList(), "the film")
+        for (target in listOf("mp4", "mkv", "ts") + STREAMS) {
+            for (start in listOf(0, 20)) {
+                check(written(target) { Remuxer.remux(listOf(RemuxInput(film, startMicros = start * 100_000L)), it) }, (start until 40).toList(), "$target from picture $start")
+            }
+            check(written(target) { Remuxer.join(listOf(RemuxInput(film), RemuxInput(film)), it) }, (0 until 40) + (0 until 40), "$target twice")
+            check(written(target) { val _ = Remuxer.cut(RemuxInput(film, startMicros = 1_000_000L, endMicros = 3_000_000L), it) }, (10 until 30).toList(), "a cut into $target")
+        }
+    }
+
+    private companion object {
+        val STREAMS = listOf("hls", "hls of ts", "dash")
     }
 }
