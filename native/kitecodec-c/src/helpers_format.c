@@ -1460,7 +1460,7 @@ static int kc_mux_is_iso(const AVFormatContext *ctx) {
 }
 
 /* Whether the output is a stream whose segments are such files. Those writers have no table of tags
-   themselves, and hand the tag of a stream on to the segments. */
+   themselves, and hand the tag of a stream on to the segments, so the table of MP4 speaks for them. */
 static int kc_mux_has_iso_segments(const AVFormatContext *ctx) {
     const char *name = ctx->oformat ? ctx->oformat->name : NULL;
     int64_t is_fragmented = 0;
@@ -1474,9 +1474,13 @@ static int kc_mux_has_iso_segments(const AVFormatContext *ctx) {
    dvh1 track stays one, and the tag is cleared only when the output has another tag for the codec
    (#232). A tag left at zero is then the muxer's first, which for HEVC in MP4 and MOV is hev1,
    a track QuickTime, Safari, Photos and AVPlayer refuse; so an HEVC stream with no tag and its
-   parameter sets in extradata, which every encoded stream has, is written as hvc1 there (#271). */
+   parameter sets in extradata, which every encoded stream has, is written as hvc1 there (#271).
+   In the segments of HLS and DASH a copied hev1 becomes hvc1 too: their playlists name no other
+   HEVC, and a player drops a picture without a name (#540). */
 static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
-    const struct AVCodecTag *const *table = ctx->oformat ? ctx->oformat->codec_tag : NULL;
+    const int has_iso_segments = kc_mux_has_iso_segments(ctx);
+    const AVOutputFormat *format = has_iso_segments ? av_guess_format("mp4", NULL, NULL) : ctx->oformat;
+    const struct AVCodecTag *const *table = format ? format->codec_tag : NULL;
     for (unsigned int i = 0; i < ctx->nb_streams; i++) {
         AVCodecParameters *par = ctx->streams[i]->codecpar;
         unsigned int other = 0;
@@ -1485,9 +1489,9 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
              /* The dvh1 of Dolby Vision is DV in AVI, and Matroska has no tag for HEVC to say so instead. */
              (par->codec_type == AVMEDIA_TYPE_VIDEO && av_codec_get_id(table, par->codec_tag) != AV_CODEC_ID_NONE)))
             par->codec_tag = 0;
+        if (has_iso_segments && par->codec_tag == MKTAG('h', 'e', 'v', '1') && par->extradata_size > 0) par->codec_tag = 0;
         if (!par->codec_tag && par->codec_id == AV_CODEC_ID_HEVC && par->extradata_size > 0 &&
-            (kc_mux_has_iso_segments(ctx) ||
-             (kc_mux_is_iso(ctx) && table && av_codec_get_id(table, MKTAG('h', 'v', 'c', '1')) == AV_CODEC_ID_HEVC)))
+            (has_iso_segments || kc_mux_is_iso(ctx)) && table && av_codec_get_id(table, MKTAG('h', 'v', 'c', '1')) == AV_CODEC_ID_HEVC)
             par->codec_tag = MKTAG('h', 'v', 'c', '1');
     }
 }

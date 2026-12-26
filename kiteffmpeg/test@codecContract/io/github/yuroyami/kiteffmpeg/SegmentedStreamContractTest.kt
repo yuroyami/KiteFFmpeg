@@ -167,6 +167,60 @@ class SegmentedStreamContractTest {
         assertTrue(segments(lists.getValue(second)).size > 5, lists.getValue(second))
     }
 
+    /** Copies [input] as [stream] and answers its files. */
+    private fun copied(input: String, stream: SegmentedStream): Files =
+        Files().also { files -> runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(files, stream)) } }
+
+    /** A transport stream and an AVI name their codecs in their own way, which the MP4 of a segment does not take. */
+    @Test
+    fun copiesFromATransportStreamAndAnAviBecomeStreams() {
+        val sources = listOf("ts" to listOf("-c:v", "libx264", "-g", "25"), "avi" to listOf("-c:v", "mpeg4", "-g", "25")).map { (extension, codec) ->
+            path(extension).also {
+                MediaOracle.generate(
+                    listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=4", "-f", "lavfi", "-i", "sine=r=48000:d=4") + codec + listOf("-c:a", "aac"), it,
+                )
+            }
+        }
+        for (input in sources) {
+            for (format in StreamFormat.entries) {
+                val files = copied(input, SegmentedStream(format, segmentMicros = 1_000_000))
+                val main = files.text(files.whole.keys.single { it == SegmentedStream(format).mainFile })
+                assertTrue((if (input.endsWith(".avi")) "mp4v" else "avc1") in main && "mp4a.40.2" in main, "$input $main")
+                if (format == StreamFormat.Hls) files.open("main.m3u8").use { assertEquals(mapOf(320 to 100), pictures(it), input) }
+            }
+            // A plain path takes the same way.
+            val list = path("m3u8")
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(list, options = mapOf("hls_segment_type" to "fmp4", "hls_time" to "1"))) }
+            val stem = list.removeSuffix(".m3u8")
+            paths += listOf("${stem}_init.mp4") + List(6) { "${stem}_0000$it.m4s" }
+            MediaSource.open(list).use { source ->
+                assertEquals(mapOf(320 to 100), pictures(source), input)
+                assertEquals(1, source.streams.count { it.type == MediaType.Audio && it.codec == CodecId.Aac })
+            }
+        }
+    }
+
+    /** A player asks the browser for the codec that the playlist names, and drops the picture when it names none. */
+    @Test
+    fun copiesOfHevcNameTheirCodecAsApplesPlayersWantIt() {
+        for ((extension, tag) in listOf("mp4" to "hvc1", "mp4" to "hev1", "mkv" to null, "ts" to null)) {
+            val input = path(extension)
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-c:v", "libx265", "-x265-params", "log-level=none:keyint=25") +
+                    (tag?.let { listOf("-tag:v", it) } ?: emptyList()),
+                input,
+            )
+            for (format in StreamFormat.entries) {
+                val files = copied(input, SegmentedStream(format, segmentMicros = 1_000_000))
+                val main = files.text(SegmentedStream(format).mainFile)
+                assertTrue("=\"hvc1." in main, "$extension $tag $main")
+                val init = files.whole.entries.single { "_init" in it.key }.value.decodeToString()
+                assertTrue("hvc1" in init && "hev1" !in init, "$extension $tag $format")
+                if (format == StreamFormat.Hls) files.open("main.m3u8").use { assertEquals(mapOf(320 to 50), pictures(it), "$extension $tag") }
+            }
+        }
+    }
+
     @Test
     fun aPlainPathGivesAWholeManifestWithItsOwnSegments() {
         val main = path("mpd")

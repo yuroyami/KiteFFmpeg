@@ -109,7 +109,7 @@ internal fun wholeStreamOptions(muxer: String, path: String, options: Map<String
     val file = path.substringAfterLast('/')
     val name = file.substringBeforeLast('.', file)
     if (muxer == "hls") {
-        val isFragmented = options["hls_segment_type"] in setOf("fmp4", "1")
+        val isFragmented = hasFragmentedSegments(options)
         if (LIVE_OPTIONS.none { it in options } && "delete_segments" !in flags) put("hls_playlist_type", "vod")
         // A pattern of the caller, or one that the path happens to hold, stays in FFmpeg's hands.
         if ('%' in path || NAMING_OPTIONS.any { it in options } || "single_file" in flags) return@buildMap
@@ -121,6 +121,9 @@ internal fun wholeStreamOptions(muxer: String, path: String, options: Map<String
         put("media_seg_name", name + "_\$RepresentationID\$" + "_\$Number%05d\$" + ".\$" + "ext\$")
     }
 } - options.keys
+
+/** Whether [options] ask FFmpeg's hls muxer for segments of MP4. */
+internal fun hasFragmentedSegments(options: Map<String, String>): Boolean = options["hls_segment_type"] in setOf("fmp4", "1")
 
 private val LIVE_OPTIONS = setOf("hls_list_size", "hls_playlist_type")
 private val NAMING_OPTIONS = setOf("hls_segment_filename", "hls_fmp4_init_filename", "strftime", "var_stream_map")

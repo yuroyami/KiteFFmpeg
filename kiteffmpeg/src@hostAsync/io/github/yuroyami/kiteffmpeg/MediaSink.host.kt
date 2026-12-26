@@ -455,9 +455,16 @@ public actual class MediaSink internal constructor(
     private val isFragmented: Boolean
         get() = muxer.name == "ismv" || options.keys.any { it.startsWith("frag_") } || movflags(options).any { it.startsWith("frag_") || it in FRAGMENTED }
 
-    /** How the output holds the pictures that come as [from]: AVI takes H.264 with start codes alone, and an MP4 and a Matroska file hold it without (#565). */
-    private fun packingFor(codec: CodecId, from: NalPacking): NalPacking =
-        if (muxer.name == "avi" && codec == CodecId.H264) from.withStartCodes() else from
+    /**
+     * How the output holds the pictures that come as [from]. AVI takes H.264 with start codes alone, and an MP4 and a Matroska
+     * file hold it without (#565). The writers of streams take HEVC either way, but find the name for the playlist only in
+     * headers with start codes (#540).
+     */
+    private fun packingFor(codec: CodecId, from: NalPacking): NalPacking = when {
+        muxer.name == "avi" && codec == CodecId.H264 -> from.withStartCodes()
+        (muxer.name == "dash" || muxer.name == "hls") && codec == CodecId.Hevc -> from.withStartCodes()
+        else -> from
+    }
 
     /** What packs the pictures of a stream with these [headers] as the output holds them, or null when they always go in as they are. */
     private fun repackingOf(codec: CodecId, headers: ByteArray?): Repacking? {
@@ -762,7 +769,7 @@ public actual class MediaSink internal constructor(
 
     /** Whether FFmpeg leaves the ADTS headers of AAC in the packets, because the index goes out before it saw one. */
     private val keepsAdts: Boolean
-        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
+        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name == "hls" && hasFragmentedSegments(options) || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }
 
     /**
      * Create the muxer stream for an opened encoder and copy its parameters over. A
