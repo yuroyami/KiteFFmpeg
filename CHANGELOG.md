@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   its packets (#551).
 - `DemuxOptions.tagDecoder` reads the tags that are not UTF-8, such as an old song title in windows-1251, with a function
   of the caller (#582).
+- [Recipes](docs/recipes.md#read-and-write-through-okio-or-kotlinx-io) has the classes that read and write media through Okio and `kotlinx-io` (#577).
 
 ### Changed
 

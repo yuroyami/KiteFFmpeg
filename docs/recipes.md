@@ -518,6 +518,189 @@ val mp4Bytes: ByteArray = output.toByteArray()
 [Platform support](platforms.md#save-into-a-file-that-the-user-picked) shows the same for a file that the
 user picked on Android.
 
+## Read and write through Okio or kotlinx-io
+
+Many multiplatform apps reach their files through Okio or `kotlinx-io`. These classes connect them to the library. Copy the ones that you need: KiteFFmpeg depends on neither library.
+
+You need them for bytes that only your reader can give, such as those of an archive, an encrypted store or a network stream. For a plain file on the disk, `MediaSource.open(path.toString())` is shorter and quicker.
+
+### An Okio file
+
+A `FileHandle` reads and writes at any place of the file, so both directions seek and take every format, a plain MP4 included.
+
+<!-- not compiled: needs Okio, which this build does not have. It ran with Okio 3.19.0 -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+import okio.FileHandle
+
+class OkioFileSource(private val file: FileHandle) : MediaByteSource {
+    private var position = 0L
+    override val size: Long get() = file.size()
+    override val seekable = true
+    override fun read(into: ByteArray, offset: Int, length: Int): Int {
+        val count = file.read(position, into, offset, length)   // -1 at the end, as here
+        if (count > 0) position += count
+        return count
+    }
+    override fun seek(position: Long) { this.position = position }
+    override fun close() = file.close()
+}
+
+class OkioFileSink(private val file: FileHandle) : MediaByteSink {
+    private var position = 0L
+    private var started = false
+    override val seekable = true
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        if (!started) file.resize(0)   // openReadWrite keeps what a longer old file held
+        started = true
+        file.write(position, bytes, offset, length)
+        position += length
+    }
+    override fun seek(position: Long) { this.position = position }
+    override fun flush() = file.flush()
+    override fun close() = file.close()
+}
+```
+
+Open one film, or convert one file into another:
+
+<!-- not compiled: needs Okio, as above -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+import okio.FileSystem
+import okio.Path
+
+fun openFilm(files: FileSystem, path: Path): MediaSource =
+    MediaSource.open(OkioFileSource(files.openReadOnly(path)), url = path.name)
+
+suspend fun convert(files: FileSystem, from: Path, to: Path) {
+    Transcoder.transcode(
+        input = MediaInput.bytes(url = from.name) { OkioFileSource(files.openReadOnly(from)) },
+        output = MediaOutput.bytes(OkioFileSink(files.openReadWrite(to)), "mp4"),
+        options = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4), audioCopy = true),
+    )
+}
+```
+
+### An Okio stream
+
+A `Source` only goes forward, and so does a `Sink`:
+
+<!-- not compiled: needs Okio, as above -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+import okio.Sink
+import okio.Source
+import okio.buffer
+
+/** [size] is the number of bytes, when you know it. */
+class OkioStreamSource(source: Source, override val size: Long? = null) : MediaByteSource {
+    private val source = source.buffer()
+    override val seekable = false
+    override fun read(into: ByteArray, offset: Int, length: Int): Int = source.read(into, offset, length)
+    override fun seek(position: Long) = error("an Okio Source cannot seek")
+    override fun close() = source.close()
+}
+
+class OkioStreamSink(sink: Sink) : MediaByteSink {
+    private val sink = sink.buffer()
+    override val seekable = false
+    override fun write(bytes: ByteArray, offset: Int, length: Int) { sink.write(bytes, offset, length) }
+    override fun seek(position: Long) = error("an Okio Sink cannot seek")
+    override fun flush() = sink.flush()
+    override fun close() = sink.close()
+}
+```
+
+### kotlinx-io
+
+`kotlinx-io` 0.9.3 has no file handle. Its `FileSystem` opens a file only as a `RawSource` or a `RawSink`, and both only go forward:
+
+<!-- not compiled: needs kotlinx-io, which this build does not have. It ran with kotlinx-io 0.9.3 -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
+import kotlinx.io.buffered
+
+/** [size] is the number of bytes, when you know it. */
+class IoStreamSource(source: RawSource, override val size: Long? = null) : MediaByteSource {
+    private val source = source.buffered()
+    override val seekable = false
+    override fun read(into: ByteArray, offset: Int, length: Int): Int = source.readAtMostTo(into, offset, offset + length)
+    override fun seek(position: Long) = error("a RawSource cannot seek")
+    override fun close() = source.close()
+}
+
+class IoStreamSink(sink: RawSink) : MediaByteSink {
+    private val sink = sink.buffered()
+    override val seekable = false
+    override fun write(bytes: ByteArray, offset: Int, length: Int) = sink.write(bytes, offset, offset + length)
+    override fun seek(position: Long) = error("a RawSink cannot seek")
+    override fun flush() = sink.flush()
+    override fun close() = sink.close()
+}
+```
+
+`readAtMostTo` and `write` take the index of the end, where Okio and this library take a length.
+
+To seek, open the bytes again and skip to the place:
+
+<!-- not compiled: needs kotlinx-io, as above -->
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.*
+import kotlinx.io.RawSource
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+
+/** [open] opens the same bytes again from the start each time. */
+class IoReopenedSource(override val size: Long?, private val open: () -> RawSource) : MediaByteSource {
+    private var source = open().buffered()
+    private var at = 0L         // where source stands
+    private var position = 0L   // where the next read starts
+    override val seekable = true
+    override fun read(into: ByteArray, offset: Int, length: Int): Int {
+        val stood = at
+        at = Long.MAX_VALUE   // after a failure below, the next read opens the bytes again
+        if (position < stood) {
+            source.close()
+            source = open().buffered()
+            source.skip(position)
+        } else {
+            source.skip(position - stood)
+        }
+        val count = source.readAtMostTo(into, offset, offset + length)
+        if (count > 0) position += count
+        at = position
+        return count
+    }
+    override fun seek(position: Long) { this.position = position }
+    override fun close() = source.close()
+}
+
+fun fileSource(path: Path): MediaByteSource =
+    IoReopenedSource(SystemFileSystem.metadataOrNull(path)?.size) { SystemFileSystem.source(path) }
+```
+
+A skip reads the bytes that it passes, so a seek near the end of a film of 2 GB reads almost 2 GB. That is fine for short clips. For a long film, open the path itself, use an Okio `FileHandle`, or on the JVM and Android use `MediaByteSource.of(channel)`.
+
+`kotlinx-io` has nothing that writes at any place either. For a plain MP4, write to a path, or into a `MediaByteArraySink` and copy its bytes to the sink at the end.
+
+### What to know
+
+- A source that only goes forward opens what can stream: Matroska, WebM, MPEG-TS, MP3, or an MP4 with its index at the front. An MP4 with its index at the end does not open. Do not seek on such a source: the call fails, or the film gives no more pictures.
+- Give the `size` when you know it. An MP3 then has a duration, and its end is as exact as from its path.
+- A transcode opens its input more than once, so the function in `MediaInput.bytes` must give a new source each time, and not one that is already open.
+- A sink that only goes forward needs a container that never goes back: Matroska, MPEG-TS, or an MP4 with `MuxOptions(Mp4Layout.Fragmented)`.
+- The `MediaSource` or the `MediaSink` closes your class, and that closes the handle or the stream. Do not use one handle for two films at the same time.
+- An exception of the reader, such as an `IOException`, is the cause of the `FFmpegException` that you get.
+
 ## See also
 
 - [Transcoding](transcoding.md): the full `Transcoder.transcode(...)` surface, hardware encoders, trim, progress.

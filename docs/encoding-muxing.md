@@ -583,6 +583,8 @@ val mp4: ByteArray = bytes.toByteArray()   // once the MediaSink is closed
 
 On the JVM and Android, `MediaByteSink.of(channel)` writes through a `FileChannel`, for example into [a file that the user picked](platforms.md#a-file-that-the-user-picked-on-android). `MediaByteSource` has the same two for reading: `MediaByteSource.of(bytes)` and `MediaByteSource.of(channel)`.
 
+For Okio and `kotlinx-io`, [a recipe](recipes.md#read-and-write-through-okio-or-kotlinx-io) has the classes.
+
 Anything else is a class of yours. An upload stream cannot go back, so it says so and gets fragmented MP4:
 
 ```kotlin

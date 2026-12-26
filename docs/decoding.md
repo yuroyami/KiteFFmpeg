@@ -243,6 +243,8 @@ call neither from another thread while a read or another call runs.
 bytes come from your own HTTP client, a cache or an encrypted store. The source must block until it
 has bytes, and the returned `MediaSource` closes it.
 
+[Read and write through Okio or kotlinx-io](recipes.md#read-and-write-through-okio-or-kotlinx-io) has the classes for these two libraries.
+
 The callbacks described here are synchronous. A source that answers later, such as a Fetch
 response, needs the [asynchronous runtime](async-byte-io.md) instead.
 
