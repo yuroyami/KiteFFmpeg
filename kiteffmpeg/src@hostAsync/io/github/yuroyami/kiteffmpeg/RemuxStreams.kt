@@ -85,6 +85,9 @@ internal class RemuxStreams(val copied: List<RemuxTrack>, val leftOut: List<Left
         /** Chooses from [choices], one for each input, what [output] can hold. */
         fun of(choices: List<RemuxChoice>, output: OutputEnd): RemuxStreams {
             val wanted = choices.flatMapIndexed { number, choice -> choice.wanted.map { RemuxTrack(number, choice, it) } }
+            wanted.firstOrNull { it.convertTo != null && it.filters.isNotEmpty() }?.let {
+                throw FFmpegException(FFmpegError.InvalidArgument(0, "The ${it.description} is converted and not copied, so it takes no bitstream filters"))
+            }
             val trial = HeaderTrial.of(output) ?: return RemuxStreams(wanted, emptyList())
             val refusal = trial.refusal(wanted) ?: return RemuxStreams(wanted, emptyList())
             return when {

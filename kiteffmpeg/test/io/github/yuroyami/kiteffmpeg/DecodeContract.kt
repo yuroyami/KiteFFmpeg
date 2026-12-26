@@ -453,6 +453,18 @@ abstract class DecodeContract : BackendContract() {
         }
     }
 
+    /** What an extractor answered before does not change which view it answers next. */
+    @Test
+    fun anExtractorPicksTheSameViewAfterAnyOther() = contract {
+        open(FixtureBytes(SpatialContractMedia.mp4)).use { source ->
+            source.openFrameExtractor(decode = DecodeOptions(options = DecoderOptions(views = ViewSelection.All))).use { extractor ->
+                for ((pick, view) in listOf(FramePick.Shown to 1, FramePick.AtOrAfter to 0, FramePick.Shown to 1, FramePick.Keyframe to 0)) {
+                    extractor.extract(0, pick).use { assertEquals(view, it.info.view?.id, "$pick") }
+                }
+            }
+        }
+    }
+
     /** A file whose header does not say whose the views are still says it with each frame (#560). */
     @Test
     fun theFramesOfASpatialVideoKnowTheirEyeWhenItsHeaderDoesNot() = contract {

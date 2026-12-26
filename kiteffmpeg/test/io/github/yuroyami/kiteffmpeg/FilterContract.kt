@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -271,5 +272,17 @@ abstract class FilterContract : BackendContract() {
             samples = frame.info.sampleCount
         }
         assertEquals(1024, samples, "the frame handed over is its own reference and outlives the graph")
+    }
+
+    /** FFmpeg reads the option first, and says for `nosuch=3` only that no option has a name near 3. */
+    @Test
+    fun aMissingFilterIsNamedWhateverItsOptions() = contract {
+        for (text in listOf("nosuch", "nosuch=3", "volume='1,5',nosuch=3", "[in]volume=1[a];[a]nosuch@one=3[out]")) {
+            val failure = assertFailsWith<FFmpegException>(text) { FilterGraph.buildAudio(text, 48_000, SampleFormat.FltP, 1, Rational(1, 48_000)).close() }
+            assertIs<FFmpegError.FilterNotFound>(failure.error, "$text: $failure")
+            assertTrue("nosuch" in failure.message.orEmpty(), "$text: $failure")
+        }
+        val failure = assertFailsWith<FFmpegException> { FilterGraph.buildAudio("volume=nosuch=3", 48_000, SampleFormat.FltP, 1, Rational(1, 48_000)).close() }
+        assertTrue(failure.error !is FFmpegError.FilterNotFound, "$failure")
     }
 }

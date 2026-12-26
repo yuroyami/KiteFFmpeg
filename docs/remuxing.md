@@ -344,7 +344,7 @@ Remuxer.remux(
 
 The filters of a list run one behind the other. The container says the same as the changed stream. A filter that does not take the stream fails with `FFmpegError.InvalidArgument` before the output is opened. `MediaSink.addCopyStream` takes the same list.
 
-A subtitle track that `subtitleCodec` converts is written anew and not copied, so the filters that you name for it change nothing.
+A subtitle track that `subtitleCodec` converts is written anew and not copied, so a filter that you name for it is refused.
 
 ## Join clips
 

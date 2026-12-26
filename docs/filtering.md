@@ -407,7 +407,7 @@ A description that names a filter missing from the build fails when the graph is
 
 ## Errors
 
-Graph construction and frame pushing surface FFmpeg failures as an `FFmpegException`. An unknown filter raises `FFmpegError.FilterNotFound`, except when its first option has no name, as in `framestep=3`: FFmpeg then says "No option name near '3'" and the error is `FFmpegError.InvalidArgument`. So ask `FFmpeg.hasFilter` first. A malformed description or a format the chain cannot negotiate raises a semantic `FFmpegError` subclass (falling back to `FFmpegError.AvError` with the underlying `AVERROR_*` code); an internal invariant failure raises `FFmpegError.Internal`.
+Graph construction and frame pushing surface FFmpeg failures as an `FFmpegException`. An unknown filter raises `FFmpegError.FilterNotFound`, and `FFmpeg.hasFilter` says beforehand whether it is there. A malformed description or a format the chain cannot negotiate raises a semantic `FFmpegError` subclass (falling back to `FFmpegError.AvError` with the underlying `AVERROR_*` code); an internal invariant failure raises `FFmpegError.Internal`.
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.FFmpegException

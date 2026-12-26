@@ -78,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A filter graph that names a filter which this build lacks fails with `FilterNotFound` also when its option has no name, as in `framestep=3`.
 - `Remuxer.join` joins the same MP2 sound from two containers. It refused them for the sample format of the decoder.
 - `Resampler` takes frames whose channels have no names when its input layout says so, as in `3C`. It failed with "Input changed".
 - Three or four channels that name no speakers keep all their sound in an encoder. FFmpeg's usual names for them made AC-3 and FLAC

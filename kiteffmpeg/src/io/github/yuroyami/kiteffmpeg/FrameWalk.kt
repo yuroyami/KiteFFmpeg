@@ -48,6 +48,9 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     /** The frame a [FramePick.Shown] answered last, which can still be on the screen at the next time. */
     private var shown: Timed<F>? = null
 
+    /** True when [shown] is the second or a later view of its time. */
+    private var isLaterView = false
+
     /** The frame after [shown], or the first one when [shown] is null. */
     private var ahead: Timed<F>? = null
 
@@ -86,7 +89,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
         val before = shown
         val after = ahead
         if (before?.micros != null) {
-            if (before.micros == at) return copy(before.frame)
+            if (before.micros == at && !isLaterView) return copy(before.frame)
             if (after?.micros != null && before.micros < at && after.micros >= at) return copy(after.frame)
         }
         val from = last
@@ -122,6 +125,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
     private suspend fun stepAhead() {
         val next = ahead ?: return
         val old = shown
+        isLaterView = old != null && old.micros == next.micros
         shown = next
         ahead = null
         old?.let { closeFrame(it.frame) }
@@ -213,7 +217,7 @@ internal abstract class FrameWalk<P : Any, F : Any>(
         while (true) {
             val next = next(Long.MIN_VALUE, FramePick.AtOrAfter)
             val past = next?.micros != null && next.micros > at
-            if (next != null && (!past || shown == null) && isKeyFrame(next.frame)) {
+            if (next != null && (!past || shown == null) && !(next.micros != null && next.micros == shown?.micros) && isKeyFrame(next.frame)) {
                 ahead = next
                 stepAhead()
             } else if (next != null) {

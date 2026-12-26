@@ -4,6 +4,7 @@
 
 #include "kitecodec_helpers.h"
 #include "kc_color.h"
+#include "kc_hw.h"
 #include "kc_layout.h"
 
 #include <libavfilter/avfilter.h>
@@ -19,6 +20,7 @@
 
 #include <limits.h>
 #include <stdio.h>
+#include <string.h>
 
 /* ════════════ Filter graphs (single-input video / audio) ════════════ */
 
@@ -41,6 +43,40 @@ static void ffkmp_input_name_(char *name, size_t size, int single, int index) {
    freed memory that LOOK valid, which is worse than the nulls it started with. */
 static void ffkmp_clear_srcs_(AVFilterContext **srcs, int n) {
     for (int i = 0; i < n; i++) srcs[i] = NULL;
+}
+
+/* Logs the first filter that `text` names and this build does not have, and answers whether there is one. FFmpeg reads
+   the options before it looks for the filter, so for `framestep=3` it says only that no option has a name near 3. */
+static int ffkmp_names_a_missing_filter_(const char *text) {
+    while (*text) {
+        char name[64];
+        text += strspn(text, " \n\t\r,;");
+        while (*text == '[') {
+            const char *end = strchr(text, ']');
+            if (!end) return 0;
+            text = end + 1 + strspn(end + 1, " \n\t\r");
+        }
+        size_t length = strcspn(text, "=@,;[ \n\t\r");
+        if (length > 0 && length < sizeof(name)) {
+            memcpy(name, text, length);
+            name[length] = 0;
+            if (strcmp(name, "sws_flags") != 0 && !avfilter_get_by_name(name)) {
+                kc_log_error(NULL, "No such filter: '%s'\n", name);
+                return 1;
+            }
+        }
+        /* On to the next filter. A quote or a backslash hides a comma. */
+        for (; *text && *text != ',' && *text != ';'; text++) {
+            if (*text == '\\' && text[1]) {
+                text++;
+            } else if (*text == '\'') {
+                const char *end = strchr(text + 1, '\'');
+                if (!end) return 0;
+                text = end;
+            }
+        }
+    }
+    return 0;
 }
 
 /* Shared tail of graph construction: parses `description` between the n sources and `end`, the filter
@@ -73,6 +109,7 @@ static int ffkmp_graph_finish_(
         if (!inputs->name) rc = AVERROR(ENOMEM);
     }
     if (rc >= 0) rc = avfilter_graph_parse_ptr(graph, description, &inputs, &outputs, NULL);
+    if (rc == AVERROR(EINVAL) && ffkmp_names_a_missing_filter_(description)) rc = AVERROR_FILTER_NOT_FOUND;
     avfilter_inout_free(&outputs); avfilter_inout_free(&inputs);
     return rc < 0 ? rc : avfilter_graph_config(graph, NULL);
 }

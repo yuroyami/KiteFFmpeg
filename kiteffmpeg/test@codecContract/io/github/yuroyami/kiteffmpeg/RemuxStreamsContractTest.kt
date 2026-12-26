@@ -289,4 +289,14 @@ internal class RemuxStreamsContractTest {
         assertIs<FFmpegError.MuxerNotFound>(failure.error)
         assertTrue("9 channels" in failure.error.message, failure.error.message)
     }
+
+    /** A filter for packets that are written anew would do nothing. */
+    @Test
+    fun aBitstreamFilterOnAConvertedSubtitleIsRefused() {
+        val film = matroskaWithSubRip()
+        val subtitle = MediaSource.open(film).use { source -> source.streams.first { it.type == MediaType.Subtitle }.index }
+        val asked = RemuxInput(film, subtitleCodec = CodecId.WebVtt, bitstreamFilters = mapOf(subtitle to listOf(BitstreamFilter("null"))))
+        val refusal = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(asked, MediaOutput.path(path("mkv"))) } }
+        assertIs<FFmpegError.InvalidArgument>(refusal.error)
+    }
 }
