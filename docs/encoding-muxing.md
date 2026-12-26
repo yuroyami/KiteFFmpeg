@@ -220,7 +220,7 @@ Transcoder.transcode("clip.mp4", "clip.mov", forFinalCut, audioSpec = AudioEncod
 - The settings pick FFmpeg's own encoders, `EncoderId.ProResKs`, `EncoderId.Dnxhd` and `EncoderId.Ffv1`, which are in every native build.
 - FFV1 keeps what it is given. The usual `yuv420p` of a spec drops bits and colour of a better source before the encoder sees it, so name the format of the source, which `MediaSource.probe` tells.
 - `slices` cuts each FFV1 picture into parts that threads work on at the same time. Each part has a checksum, so a reader finds damage and loses only that part. `hasChecksums = false` leaves them out.
-- ProRes and DNxHR have limited range, and so has FFV1 or `mpeg4` in a container that states none, such as `.avi` and `.mov`. A source with full range is converted, so its black and white stay what they are.
+- ProRes and DNxHR have limited range, and so has FFV1 or `mpeg4` in a container that states none, such as `.avi` and `.mov`. Grey FFV1 has full range there, because readers expect that of grey. A source with another range is converted, so its black and white stay what they are.
 - The 4:2:2 profiles of ProRes give a picture of an odd width a green line at its right edge, as in the `ffmpeg` command. Scale or crop to an even width first.
 - DNxHR needs pictures of 256x120 or more. An encoder that a build lacks, such as each of these on the web, fails with `FFmpegError.EncoderNotFound`.
 

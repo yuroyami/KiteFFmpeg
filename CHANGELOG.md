@@ -148,7 +148,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
 - A film with full range keeps its contrast in ProRes, DNxHR, MPEG-2 and FLV, and in MPEG-4 and FFV1 in a MOV, AVI or MPEG-TS, whose
-  readers all expect limited range. Grey PNG and GIF pictures have black at 0 and white at 255 (#564, #548).
+  readers all expect limited range. Grey PNG and GIF pictures, and grey FFV1 in a file that states no range, have black at 0 and
+  white at 255 (#564, #548).
 - `hideRegion` keeps 10 bits in pictures of a decoder or a camera (`p010le`) and takes a region outside of the picture. `duck` lowers
   5.1 as far as stereo and cuts nothing off the end (#573).
 - AIFF, Wave64 and an animated PNG fail with `FFmpegError.InvalidArgument` on a `MediaByteSink` that cannot seek. They ended well,

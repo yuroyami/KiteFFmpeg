@@ -57,6 +57,26 @@ class EncoderRangeContractTest : ContractFiles() {
         assertEquals(emptyList(), off)
     }
 
+    /** A reader takes grey without a range for full range, where it takes other pictures for limited. */
+    @Test
+    fun greyKeepsItsContrastInEveryFile() {
+        val off = listOf("pc" to "", "pc" to ":colorspace=bt709:color_primaries=bt709:color_trc=bt709", "tv" to "", "rgb" to "").flatMap { (range, tags) ->
+            val film = ramp(range, tags)
+            listOf("gray", "gray10le", "gray16le", "ya8").flatMap { format ->
+                // The two that state limited range keep it, and the program reads 8 bits of grey as full range all the same.
+                (listOf("mp4", "mov", "avi") + if (format == "gray" && range != "pc") emptyList() else listOf("mkv", "mxf")).mapNotNull { extension ->
+                    val path = contractOutput(extension)
+                    wrong("ffv1 in $format of $range$tags in $extension", film, MediaOutput.path(path), VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat(format)), path)
+                }
+            }
+        }
+        assertEquals(emptyList(), off, off.joinToString("\n"))
+        val copy = contractOutput("mkv")
+        runBlocking { Transcoder.transcode(ramp("tv"), copy, VideoEncoderSpec(CodecId.Ffv1, pixelFormat = PixelFormat("gray"))) }
+        val stated = runMediaOracle("ffprobe", listOf("-v", "error", "-show_entries", "stream=color_range", "-of", "csv=p=0", copy)).trim()
+        assertEquals("tv", stated, "the range that a Matroska file states")
+    }
+
     /** What had full range stays as it is where the file says so. */
     @Test
     fun aFileThatStatesFullRangeKeepsIt() {
