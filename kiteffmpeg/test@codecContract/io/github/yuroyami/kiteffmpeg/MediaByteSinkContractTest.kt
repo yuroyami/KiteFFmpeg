@@ -207,6 +207,23 @@ internal class MediaByteSinkContractTest {
         assertIs<FFmpegError.MuxerNotFound>(failure.error, "was ${failure.error}")
     }
 
+    /** What the guide says of an AVI on a sink that cannot seek: every picture, no index, and another length than it has (#565). */
+    @Test
+    fun anAviOnASinkThatCannotSeekHasNoIndex() {
+        val film = path("mp4").also { MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2", "-c:v", "mpeg4"), it) }
+        fun write(seekable: Boolean): ByteArray = MemorySink(seekable).also { runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.bytes(it, "avi")) } }.bytes
+        fun List<ByteArray>.hold(name: String) = map { bytes -> bytes.decodeToString().contains(name) }
+        val files = listOf(write(seekable = true), write(seekable = false))
+        assertEquals(listOf(true, false), files.hold("idx1"))
+        // The number of pictures, the fifth number of the header.
+        val stated = files.map { bytes -> (0..3).sumOf { (bytes[32 + 16 + it].toInt() and 0xFF) shl (8 * it) } }
+        assertEquals(50, stated[0])
+        assertTrue(stated[1] != 50, "the header states ${stated[1]} pictures")
+        val whole = path("avi").also { writeContractBytes(it, files[1]) }
+        val read = runMediaOracle("ffprobe", listOf("-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", whole)).trim()
+        assertEquals("50", read.trimEnd(','))
+    }
+
     /** FFmpeg answers a format it has no muxer for with EINVAL, which the open types as MuxerNotFound (#200). */
     @Test
     fun anOutputFormatTheBuildCannotWriteIsMuxerNotFound() {

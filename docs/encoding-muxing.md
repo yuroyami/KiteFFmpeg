@@ -769,6 +769,7 @@ The rules:
 - Every call arrives on the thread that writes the output, one at a time. A `write` that blocks holds the muxer, so a slow consumer bounds the buffering to the 64 KiB the muxer holds.
 - `write` takes all the bytes or throws. The exception becomes the cause of the `FFmpegException` that fails the write, and the sink cannot write again after it.
 - A container that has to seek back, such as MP4 without fragments, refuses a sink whose `seekable` is false with `FFmpegError.InvalidArgument` when the header is written. Pass `MuxOptions(Mp4Layout.Fragmented)` to write fragmented MP4, or make the sink seekable.
+- An AVI is written to a sink that cannot seek, but it ends without an index and with a wrong length in its header, so players cannot seek in it. Use MKV there.
 - `MediaSink.discard()` closes the sink without a flush.
 - `MediaSink.open` owns the sink from the call on: after the last byte the `MediaSink` calls `flush()` once, then `close()` once. When the open itself fails, for example for an unknown format, it calls `close()` once and throws. Let a second `close()` do nothing, so a `catch` of your own can close the sink too.
 
