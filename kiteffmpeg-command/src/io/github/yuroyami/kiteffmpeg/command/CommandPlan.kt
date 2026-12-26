@@ -80,7 +80,7 @@ private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loo
 private val TIMELESS_FILTERS = setOf(
     "scale", "crop", "pad", "format", "null", "hflip", "vflip", "transpose", "setsar", "setdar", "setparams", "eq", "hue", "negate", "gblur", "boxblur",
     "avgblur", "unsharp", "colorlevels", "colorchannelmixer", "curves", "lut", "lutrgb", "lutyuv", "lut3d", "drawbox", "drawgrid", "delogo", "deband",
-    "yadif", "bwdif", "tonemap", "zscale", "colorspace", "vignette", "palettegen", "paletteuse", "split", "thumbnail", "tile", "hqdn3d", "nlmeans",
+    "yadif", "bwdif", "tonemap", "zscale", "colorspace", "vignette", "fps", "palettegen", "paletteuse", "split", "thumbnail", "tile", "hqdn3d", "nlmeans",
     "volume", "anull", "aformat", "aresample", "pan", "channelsplit", "asplit", "loudnorm", "dynaudnorm", "alimiter", "acompressor", "agate", "highpass",
     "lowpass", "bandpass", "bandreject", "equalizer", "bass", "treble", "superequalizer", "join", "channelmap", "extrastereo", "stereotools", "aecho",
 )
