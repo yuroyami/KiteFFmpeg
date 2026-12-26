@@ -85,6 +85,12 @@ internal class Composition(
             is CopiedTrack -> ""
         }
 
+        /** After how many pictures of the graph the track ends, without the copies that its constant rate adds, or null. */
+        var mostOfGraph: Int? = null
+
+        /** Whether the graph gave all pictures of [mostOfGraph], and nobody needs more. */
+        var hasAllOfGraph = false
+
         /** How often the graph gives a picture, which it says once it is built. */
         var graphRate: Rational = pads.first().stream.video?.frameRate?.takeIf { it.num > 0 } ?: Rational(25, 1)
 
@@ -164,6 +170,7 @@ internal class Composition(
         val runs = tracks.flatMap { runsOf(it, probes) }
         used = runs.flatMap { it.pads }.groupBy({ it.input }, { it.stream.index }).mapValues { it.value.toSet() }
         if (runs.isEmpty()) nothing("the inputs have none of the streams")
+        if (!countsCopies(output, format)) runs.forEach { run -> run.mostOfGraph = (run.track as? VideoTrack)?.takeIf { it.spec.frameRate == null }?.maxPictures }
         val lengths = runs.map { it.lengthMicros }
         expectedMicros = lengths.filterNotNull().let { if (isShortest) it.minOrNull() else it.maxOrNull() }?.let { min(durationMicros, it) }
         pace = MutableStateFlow(Pace(runs.map { 0L }, Long.MAX_VALUE, 0L))
@@ -296,7 +303,7 @@ internal class Composition(
                         graph.outputFrameRate?.let { run.graphRate = it }
                         if (run.track is VideoTrack) {
                             Pacer(run).use { pacer ->
-                                feed(graph, run.pads, sources, inputs, shapers, pacer::take)
+                                feed(graph, run.pads, sources, inputs, shapers, pacer::take) { run.hasAllOfGraph }
                                 pacer.finish()
                             }
                         } else {
@@ -325,9 +332,24 @@ internal class Composition(
     private class Pacer(private val run: Run) : AutoCloseable {
         private var graph: FilterGraph? = null
         private var endMicros = 0L
+        private var taken = 0
+        private var lastPlace = Long.MIN_VALUE
+
+        /** The place of the output that a picture at [micros] shows nearest to, as in fps. */
+        private fun placeOf(micros: Long) = floor(micros * run.rate.num / (1e6 * run.rate.den) + 0.5).toLong()
 
         suspend fun take(frame: Frame) {
             val info = frame.info
+            if (run.hasAllOfGraph) {
+                frame.close()
+                return
+            }
+            // Of several pictures in one place only one shows, so together they count as one.
+            val place = placeOf(info.micros())
+            if (place > lastPlace) {
+                lastPlace = place
+                if (++taken == run.mostOfGraph) run.hasAllOfGraph = true
+            }
             // tpad gives the last picture its length, which fps would take from it. A clone fits every pixel format.
             val graph = graph ?: try {
                 FilterGraph.buildVideo("tpad=stop=1:stop_mode=clone,fps=${run.rate}", VideoInput(info.width, info.height, info.pixelFormat, info.timeBase, run.graphRate, info.sampleAspectRatio, info.color))
@@ -340,8 +362,6 @@ internal class Composition(
         }
 
         suspend fun finish() {
-            // The end lies in the place of the picture that shows nearest to it, as in fps.
-            fun placeOf(micros: Long) = floor(micros * run.rate.num / (1e6 * run.rate.den) + 0.5).toLong()
             val end = max(1L, placeOf(endMicros))
             graph?.feed(0, null) { if (placeOf(it.info.micros()) >= end) it.close() else run.frames.send(it) }
         }
@@ -389,7 +409,7 @@ internal class Composition(
         return Frames(frames)
     }
 
-    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<Frames>, shapers: List<Shaper>, take: suspend (Frame) -> Unit) {
+    private suspend fun feed(graph: FilterGraph, pads: List<Pad>, sources: List<MediaSource>, inputs: List<Frames>, shapers: List<Shaper>, take: suspend (Frame) -> Unit, isFull: () -> Boolean = { false }) {
         suspend fun give(at: Int, frame: Frame?): FeedResult? {
             var result: FeedResult? = null
             val pass: suspend (Frame) -> Unit = { if (graph.hasEnded) it.close() else result = graph.feed(at, it, take) }
@@ -406,7 +426,7 @@ internal class Composition(
         val held = pads.mapIndexed { index, pad -> if (pad.stream.type == MediaType.Video && pad.input.startMicros > 0) ShownAtCut(pad, sources[index].startTimeMicros) else null }.toMutableList()
         var at = 0
         try {
-            while (isOpen.any { it } && !graph.hasEnded) {
+            while (isOpen.any { it } && !graph.hasEnded && !isFull()) {
                 val frame = inputs[at].take()
                 val micros = frame?.info?.let { if (it.hasPts) it.micros() - sources[at].startTimeMicros else last[at] }
                 val shown = held[at]
@@ -607,9 +627,10 @@ internal class Composition(
     private suspend fun encode(index: Int, run: Run, write: (Frame) -> Unit, finish: () -> Unit) {
         var frame = run.first
         run.first = null
-        val most = (run.track as? VideoTrack)?.maxPictures ?: Int.MAX_VALUE
+        val most = (run.track as? VideoTrack)?.maxPictures?.takeIf { run.mostOfGraph == null } ?: Int.MAX_VALUE
         var count = 0
         var end = 0L
+        var isWhole = true
         while (frame != null) {
             val info = frame.info
             val micros = info.micros()
@@ -621,13 +642,14 @@ internal class Composition(
             }
             if (!isWanted) {
                 frame.close()
+                isWhole = false
                 break
             }
             end = micros + if (info.sampleRate > 0) info.sampleCount * 1_000_000L / info.sampleRate else 1_000_000L * run.rate.den / run.rate.num
             write(frame)
             frame = if (++count < most) next(run.frames) else null
         }
-        done(index, end, isLast = isShortest || count >= most)
+        done(index, end, isLast = isShortest || count >= most || (isWhole && run.hasAllOfGraph))
         finish()
     }
 

@@ -57,7 +57,7 @@ internal class OutputLine(
     fun numbered(type: MediaType): StreamSetting? = settings.values.flatten().filter { it.type == type && it.number != null }.maxByOrNull { it.number!! }
 
     /** The container by its FFmpeg name or by the ending of the file. */
-    val container: String get() = format?.takeIf { it != "image2" } ?: path.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+    val container: String get() = containerOf(path, format)
 }
 
 internal class CommandLine(val inputs: List<InputLine>, val graph: String?, val outputs: List<OutputLine>)
@@ -271,3 +271,7 @@ internal fun streamPickOf(text: String): StreamPick? {
         else -> null
     }
 }
+
+/** The container of [path] by its FFmpeg name, which [format] is, or by the ending of the file. */
+internal fun containerOf(path: String, format: String?): String =
+    format?.takeIf { it != "image2" } ?: path.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()

@@ -67,6 +67,9 @@ internal object CommandFiles {
         ffmpeg("-i".words() + film + "-i" + chapters + "-map_chapters 1 -c copy -attach".words() + text + "-metadata:s:t mimetype=application/x-truetype-font".words() + book)
         val fast = file("fast.mp4")
         ffmpeg("-f lavfi -i testsrc=d=3:s=320x240:r=50 -f lavfi -i sine=440:d=3:r=44100 -c:v mpeg4 -bf 2 -g 25 -pix_fmt yuv420p -c:a aac".words() + fast)
+        // Each picture is lighter than the one before it.
+        val lighter = file("lighter.mp4")
+        ffmpeg("-f lavfi -i nullsrc=d=3:s=320x240:r=25,geq=lum=16+2*N:cb=128:cr=128 -f lavfi -i sine=440:d=3:r=44100 -c:v mpeg4 -q:v 2 -pix_fmt yuv420p -c:a aac".words() + lighter)
         val stills = file("still%02d.png")
         ffmpeg("-f lavfi -i nullsrc=d=1:s=64x48:r=25,geq=lum=16+8*N:cb=100:cr=150,format=rgb24".words() + stills)
         // A recording of a screen on which nothing moves for a while.
@@ -90,7 +93,7 @@ internal object CommandFiles {
         val shrinks = joined("shrinks.h264", listOf("640x480 -pix_fmt yuv420p", "320x240 -pix_fmt yuv422p").map { "-f lavfi -i testsrc=d=1:r=25:s=${it.replace(" -pix", " -c:v libx264 -bf 0 -pix")}" })
         // Two recordings of one channel in one file: the clock starts again in the middle.
         val twice = joined("twice.ts", List(2) { "-f lavfi -i testsrc=d=3:s=320x240:r=25 -f lavfi -i sine=440:d=3:r=48000 -c:v mpeg4 -g 12 -pix_fmt yuv420p -c:a mp2 -f mpegts" })
-        mapOf("twice" to twice, "dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
+        mapOf("lighter" to lighter, "twice" to twice, "dvb" to dvb, "surround" to surround, "stereo" to stereo, "grows" to grows, "shrinks" to shrinks, "still" to still, "fast" to fast, "stills" to stills, "late" to late, "noise" to song2, "short" to short, "clear" to clear, "book" to book, "film" to film, "second" to second, "text" to text, "many" to many, "logo" to logo, "song" to song, "voice" to voice, "turned" to turned, "list" to listed, "silent" to silent)
     }
 
     /** The words of [command] with a path for each name in braces, and [output] for `{out}`. */
@@ -653,6 +656,60 @@ class CommonCommandsTest {
         assertEquals(3, CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("gaps-") }.onEach { outputs += it }.size)
         val written = CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("still-") }.onEach { outputs += it }
         assertEquals(3, written.size)
+    }
+
+    /** The number of the picture of `lighter` that [file] shows in each place of 40 ms, or -9 where it shows none. */
+    private fun numbers(file: String): List<Int> = runBlocking {
+        MediaSource.open(file).use { source ->
+            val video = checkNotNull(source.primaryVideo)
+            val shown = mutableListOf<Pair<Long, Int>>()
+            source.decodedFrames(video).collect { frame ->
+                frame.use {
+                    val mean = it.copyPlanesToByteArray().take(320 * 240).sumOf { byte -> byte.toInt() and 0xFF } / (320.0 * 240)
+                    shown += checkNotNull(source.positionMicros(it)) to Math.round((mean - 16) / 2).toInt()
+                }
+            }
+            val end = maxOf(checkNotNull(source.durationMicros), shown.last().first + 1)
+            List(((end + 20_000) / 40_000).toInt()) { place -> shown.lastOrNull { it.first <= place * 40_000L + 1_000 }?.second ?: -9 }
+        }
+    }
+
+    /** Without `-r`, the pictures behind the filter count, and not the copies that fill the gaps of a constant rate. */
+    @Test
+    fun countedPicturesAreThoseOfTheFilter() {
+        val tenth = "select='not(mod(n,10))'"
+        val failures = listOf(
+            "-i {lighter} -vf $tenth -frames:v 5 -an -c:v mpeg4 {out}.mkv",
+            "-i {lighter} -vf $tenth -frames:v 5 -an -c:v mpeg4 {out}.mp4",
+            "-i {lighter} -vf $tenth -frames:v 5 -an -c:v mpeg4 -r 25 {out}.mkv",
+            "-i {lighter} -vf $tenth -frames:v 5 -c:v mpeg4 -c:a aac {out}.mp4",
+            "-i {lighter} -vf $tenth -frames:v 5 -c:v mpeg4 -c:a aac -r 25 {out}.mp4",
+            "-i {lighter} -filter_complex [0:v]$tenth[v] -map [v] -map 0:a -frames:v 5 -c:v mpeg4 -c:a aac {out}.mkv",
+            "-i {lighter} -vf setpts=2*PTS -frames:v 5 -c:v mpeg4 -c:a aac {out}.mp4",
+            "-i {lighter} -vf setpts=2*PTS -frames:v 5 -an -c:v mpeg4 {out}.mp4",
+            "-i {lighter} -vf fps=5 -frames:v 5 -c:v mpeg4 -c:a aac {out}.mp4",
+            "-i {lighter} -vf select='eq(n,5)' -frames:v 1 -c:v mpeg4 -c:a aac {out}.mp4",
+        ).mapNotNull { command ->
+            val ending = command.substringAfterLast('.')
+            val (theirs, ours) = List(2) { path(ending) }
+            // FFmpeg 6.1 takes MP4 for a container of one rate, and 9.1 does not.
+            val asked = if (" -r " in command) command else command.replace("{out}", "-fps_mode vfr {out}")
+            CommandFiles.ffmpeg(CommandFiles.words(asked, theirs.removeSuffix(".$ending")))
+            runBlocking { FFmpegCommand.parse(CommandFiles.words(command, ours.removeSuffix(".$ending"))).run() }
+            val (wanted, got) = numbers(theirs) to numbers(ours)
+            // The sound can end a part of a picture later.
+            val isRight = abs(wanted.size - got.size) <= 1 && wanted.zip(got).all { (a, b) -> abs(a - b) <= 1 }
+            if (isRight) null else "$command:\n  $wanted\n  $got"
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+        // The numbered files of a graph are of one rate, so five of them hold copies, as in ffmpeg.
+        val pattern = File(CommandFiles.folder, "tenth-%d.png").path
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {lighter} -filter_complex [0:v]$tenth[v] -map [v] -frames:v 5 {out}", pattern)).run() }
+        assertEquals(5, CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("tenth-") }.onEach { outputs += it }.size)
+        // Pictures that fall into one place count once.
+        val fast = path("mp4")
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {lighter} -vf setpts=0.5*PTS -frames:v 5 -an -c:v mpeg4 {out}", fast)).run() }
+        assertEquals(5, numbers(fast).distinct().size)
     }
 
     @Test
