@@ -653,6 +653,9 @@ class CommonCommandsTest {
             "-i {film} -c:v mpeg4 -c:a aac -frames:v 25 {out}.mp4",
             "-i {film} -an -c:v mpeg4 -r 5 -frames:v 4 {out}.mp4",
             "-i {film} -ss 1 -c:v mpeg4 -c:a aac -frames:v 10 {out}.mp4",
+            // The sound ends with the last picture, also when there are fewer.
+            "-t 1 -i {film} -i {voice} -map 0:v -map 1:a -c:v mpeg4 -c:a aac -frames:v 1000 {out}.mp4",
+            "-t 1 -i {film} -i {voice} -map 0:v -map 1:a -c:v mpeg4 -c:a copy -frames:v 1000 {out}.mkv",
         )
         for (filter in listOf("", "-vf scale=160:-2 ", "-vf thumbnail=10 ")) check("-i {film} -ss 1 ${filter}-frames:v 1 {out}.png")
         val pattern = File(CommandFiles.folder, "still-%03d.jpg").path

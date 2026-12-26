@@ -644,7 +644,6 @@ internal class Composition(
         val most = (run.track as? VideoTrack)?.maxPictures?.takeIf { run.mostOfGraph == null } ?: Int.MAX_VALUE
         var count = 0
         var end = 0L
-        var isWhole = true
         while (frame != null) {
             val info = frame.info
             val micros = info.micros()
@@ -656,14 +655,14 @@ internal class Composition(
             }
             if (!isWanted) {
                 frame.close()
-                isWhole = false
                 break
             }
             end = micros + if (info.sampleRate > 0) info.sampleCount * 1_000_000L / info.sampleRate else 1_000_000L * run.rate.den / run.rate.num
             write(frame)
             frame = if (++count < most) next(run.frames) else null
         }
-        done(index, end, isLast = isShortest || count >= most || (isWhole && run.hasAllOfGraph))
+        // As in ffmpeg, a track that counts its pictures ends the others too when it has fewer of them.
+        done(index, end, isLast = isShortest || (run.track as? VideoTrack)?.maxPictures != null)
         finish()
     }
 

@@ -71,7 +71,8 @@ public class VideoTrack(
     /** How to encode it. The size and the frame rate that it leaves open are those of the graph. */
     public val spec: VideoEncoderSpec,
     /**
-     * After how many pictures the output ends, with its other tracks, or null for all of them. The pictures of [graph] count, and
+     * After how many pictures the output ends, with its other tracks, or null for all of them. The other tracks end with the last
+     * picture also when there are fewer. The pictures of [graph] count, and
      * not the copies that fill a gap between two of them. Where [spec] names a frame rate, and in a sequence of numbered files, an
      * HLS or a DASH stream, an MXF or an Ogg, the pictures of the output count, as with `ffmpeg`.
      */
