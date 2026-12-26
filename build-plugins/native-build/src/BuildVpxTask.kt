@@ -63,6 +63,7 @@ open class BuildVpxTask : BuildStep() {
             ArchiveMembers.refuse(archive, "_dx_iface", "libvpx carries a decoder")
             if (target == TargetTriple.MingwX64) {
                 ArchiveMembers.refuseWindowsCalls(archive, "pthread_", "libvpx uses winpthreads and not the threads of Windows")
+                ArchiveMembers.refuseWindowsCalls(archive, "SetThreadPriority", "libvpx raises its threads above the ones of the app")
             }
             check(install.resolve("include/vpx/vp8cx.h").isFile) { "make install produced no include/vpx/vp8cx.h under $install" }
             ArchiveMembers.requireStackProtector(archive, target)
@@ -136,16 +137,18 @@ open class BuildVpxTask : BuildStep() {
         }
 
         /** Part of the bake inputs of the Windows tree, so that a libvpx on winpthreads is built again. */
-        const val WINDOWS_THREADS: String = "windows-threads"
+        const val WINDOWS_THREADS: String = "windows-threads-2"
 
         /**
          * Puts libvpx on the threads of Windows itself, after configure ran in [build]. configure takes winpthreads where
          * it finds it, and its `pthread_cond_wait` can lose a wake-up, so a VP9 encode with two threads waited for ever
          * (#219). libvpx has the other code for Visual C++ and picks it by `HAVE_PTHREAD_H`, and there is no option for it.
+         * That code raises its threads above the ones of the app, which a background encode must not do, so the line goes.
          * `ratectrl_rtc.cc` does not compile with it, and only a real-time caller outside of FFmpeg needs that file.
          */
         internal fun useWindowsThreads(source: File, build: File) {
             replaceOnce(build.resolve("vpx_config.h"), "#define HAVE_PTHREAD_H 1", "#define HAVE_PTHREAD_H 0")
+            replaceOnce(source.resolve("vpx_util/vpx_pthread.h"), "  SetThreadPriority(*thread, THREAD_PRIORITY_ABOVE_NORMAL);\n", "")
             replaceOnce(source.resolve("libs.mk"), "  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.cc\n", "")
         }
 

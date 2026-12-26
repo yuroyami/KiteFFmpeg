@@ -75,7 +75,12 @@ class VideoEncoderBuildTasksTest {
         try {
             val config = folder.resolve("vpx_config.h").apply { writeText("#define HAVE_PTHREAD_H 1\n#define HAVE_UNISTD_H 1\n") }
             val make = folder.resolve("libs.mk").apply { writeText("  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.cc\n  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.h\n") }
+            val threads = folder.resolve("vpx_util/vpx_pthread.h").apply {
+                parentFile.mkdirs()
+                writeText("  if (*thread == NULL) return 1;\n  SetThreadPriority(*thread, THREAD_PRIORITY_ABOVE_NORMAL);\n  return 0;\n")
+            }
             BuildVpxTask.useWindowsThreads(folder, folder)
+            assertEquals("  if (*thread == NULL) return 1;\n  return 0;\n", threads.readText())
             assertEquals("#define HAVE_PTHREAD_H 0\n#define HAVE_UNISTD_H 1\n", config.readText())
             assertEquals("  RC_RTC_SRCS += \$(VP9_PREFIX)ratectrl_rtc.h\n", make.readText())
             // Another release may write it in another way, and then nothing would change.
