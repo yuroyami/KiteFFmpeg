@@ -73,6 +73,8 @@ private val WITH_COVER = setOf("mp3", "m4a", "flac")
 private val SOUND_ONLY = setOf("m4a", "mka", "aac", "adts", "opus", "ogg", "oga", "mp3", "wav", "flac", "ac3", "eac3")
 private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png")
 
+private val SEQUENCES = setOf("jpg", "jpeg", "png")
+
 /** Filters that change how long the output is, so that a cut of the output is not a cut of the input. */
 private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loop|tpad|apad|zoompan|a?trim|a?select|adelay|framestep|silenceremove)\\b")
 
@@ -124,10 +126,10 @@ internal class CommandPlan(private val line: CommandLine) {
         val endsWithPictures = output.pictures != null && treatments.any { (kind, treatment) -> kind != MediaType.Video && treatment !is Treatment.None }
         // One picture for each field, or one sheet for many, is another rate than that of the input, which only a composition looks at.
         val changesRate = output.rate == null && treatments[MediaType.Video] is Treatment.Encode &&
-            output.setting("filter", MediaType.Video, 0)?.let { rateChangeOf(it.value) }?.isRelative == true
+            filterOf(output, MediaType.Video)?.let(::rateChangeOf)?.isRelative == true
         // A layout that the text of the filter does not say comes out of the graph only.
         val hasOpenSound = treatments[MediaType.Audio] is Treatment.Encode &&
-            output.setting("filter", MediaType.Audio, 0)?.let { !soundShapeOf(it.value).isCertain } == true
+            filterOf(output, MediaType.Audio)?.let { !soundShapeOf(it).isCertain } == true
         // Fonts and other files beside encoded streams.
         val keepsFiles = encodes && treatments[MediaType.Subtitle] !is Treatment.Encode && output.container in WITH_FILES &&
             output.maps.any { it.stream!!.type == null && it.stream.number == null }
@@ -216,8 +218,8 @@ internal class CommandPlan(private val line: CommandLine) {
         val picture = treatments[MediaType.Video]
         val sound = treatments[MediaType.Audio]
         val subtitle = treatments[MediaType.Subtitle]
-        var videoFilter = output.setting("filter", MediaType.Video, 0)?.value.takeIf { picture is Treatment.Encode }
-        var audioFilter = output.setting("filter", MediaType.Audio, 0)?.value.takeIf { sound is Treatment.Encode }
+        var videoFilter = filterOf(output, MediaType.Video).takeIf { picture is Treatment.Encode }
+        var audioFilter = filterOf(output, MediaType.Audio).takeIf { sound is Treatment.Encode }
         // A filter that changes the time makes a cut of the output another one than a cut of the input.
         val filters = listOfNotNull(videoFilter, audioFilter)
         val start = output.startMicros
@@ -240,7 +242,10 @@ internal class CommandPlan(private val line: CommandLine) {
             if (sound is Treatment.Encode) audioFilter = chained(audioFilter, cut("a"))
         }
         // The pictures that count are those behind the cut.
-        if (picture is Treatment.Encode) videoFilter = chained(videoFilter, endOf(output))
+        if (picture is Treatment.Encode) {
+            checkCount(output, filterOf(output, MediaType.Video))
+            videoFilter = chained(videoFilter, endOf(output))
+        }
         // The call keeps the cover beside the sound only when it picks the streams.
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
@@ -371,9 +376,19 @@ internal class CommandPlan(private val line: CommandLine) {
     /** [graph] and the filter of the output behind it, with its encoder. */
     private fun encoded(output: OutputLine, kind: MediaType, number: Int, graph: String): ComposedTrack {
         val treatment = treatmentOf(output, kind, number) as? Treatment.Encode ?: refuse("-c", "what comes out of a graph cannot be copied")
-        val filter = if (kind == MediaType.Video) chained(output.setting("filter", kind, number)?.value, scaleOf(output)) else output.setting("filter", kind, number)?.value
+        val own = filterOf(output, kind, number)
+        if (kind == MediaType.Video) checkCount(output, own)
+        val filter = if (kind == MediaType.Video) chained(own, scaleOf(output)) else own
         val whole = if (filter == null) graph else relabelled(graph) { if (it == "out") "graph" else null } + ";" + between("graph", filter, "out")
         return if (kind == MediaType.Video) VideoTrack(whole, videoSpec(output, treatment.codec, number, whole), output.pictures) else AudioTrack(whole, audioSpec(output, treatment.codec, number))
+    }
+
+    private fun filterOf(output: OutputLine, kind: MediaType, number: Int = 0): String? = output.setting("filter", kind, number)?.value?.let(::withPlainEnds)
+
+    /** The files of a sequence are of one rate, so a gap that [filter] leaves fills with copies, which count too. */
+    private fun checkCount(output: OutputLine, filter: String?) {
+        if (output.pictures == null || output.rate != null || output.container !in SEQUENCES || '%' !in output.path || filter == null) return
+        if (TIME_FILTERS.containsMatchIn(filter)) refuse("-frames:v", "a filter that changes the time and a sequence of pictures need the rate of the files too, as in -r 25")
     }
 
     private fun scaleOf(output: OutputLine): String? = output.size?.let { (width, height) -> "scale=$width:$height" }

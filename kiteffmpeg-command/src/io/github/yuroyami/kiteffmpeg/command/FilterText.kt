@@ -45,12 +45,25 @@ internal fun relabelled(graph: String, name: (String) -> String?): String = buil
 
 /** [filter] with [stage] behind it. A text that names its output is read from that name on, and one can end in a `,` or a `;`. */
 internal fun chained(filter: String?, stage: String?): String? {
-    val text = filter?.trimEnd { it.isWhitespace() || it == ',' || it == ';' }?.ifEmpty { null } ?: return stage
+    var end = filter?.length ?: 0
+    // A backslash makes a comma a part of the last value.
+    while (end > 0 && (filter!![end - 1].isWhitespace() || filter[end - 1] in ",;") && filter.getOrNull(end - 2) != '\\') end--
+    val text = filter?.take(end)?.ifEmpty { null } ?: return stage
     if (stage == null) return text
     if (!text.endsWith(']')) return "$text,$stage"
     // The new end is the output now, so the old one gives its name up.
     val inner = relabelled(text) { if (it == "out") "filtered" else null }
     return "$inner;${inner.substring(inner.lastIndexOf('['))}$stage"
+}
+
+/** [filter] with the names `in` and `out` for its ends. ffmpeg takes any name there, as in `[0:v]hflip[v]`, and the library those two. */
+internal fun withPlainEnds(filter: String): String {
+    val chains = chainsOf(filter)
+    val counts = chains.flatMap { it.labels }.groupingBy { it }.eachCount()
+    if ("in" in counts && "out" in counts) return filter
+    val into = chains.flatMap { it.labels.take(it.inputCount) }.filter { counts[it] == 1 }.singleOrNull().takeIf { "in" !in counts }
+    val outOf = chains.flatMap { it.labels.drop(it.inputCount) }.filter { counts[it] == 1 }.singleOrNull().takeIf { "out" !in counts }
+    return relabelled(filter) { if (it == into) "in" else if (it == outOf) "out" else null }
 }
 
 /** [filter] as a part of a larger graph, from the label [from] to the label [to]. It can name its own ends `in` and `out`. */
@@ -63,11 +76,13 @@ internal fun between(from: String, filter: String, to: String): String {
 /** Whether a filter of [graph] counts the frames that go through it. */
 internal fun countsFrames(graph: String): Boolean = filtersOf(graph).any { filter ->
     filter.options.any { FRAME_NUMBER.containsMatchIn(it) } ||
-        (filter.name == "fade" && filter.options.withIndex().any { (at, option) -> (at in 1..2 && option.trim().toIntOrNull() != null) || option.substringBefore('=').trim() in FADE_FRAMES })
+        // A fade counts unless it is told a time.
+        (filter.name in FADES && filter.options.none { it.substringBefore('=').trim() in FADE_TIMES })
 }
 
 private val FRAME_NUMBER = Regex("\\bn\\b")
-private val FADE_FRAMES = setOf("s", "start_frame", "nb_frames")
+private val FADES = setOf("fade", "afade")
+private val FADE_TIMES = setOf("st", "start_time", "d", "duration")
 
 /** Whether the input [index] of [graph] goes into a `scale` to a size in numbers first, which gives that size whatever comes in. */
 internal fun scalesToOneSize(graph: String, index: Int): Boolean {

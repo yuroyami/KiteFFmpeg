@@ -95,7 +95,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.
 - The command module writes a picture for `-i film.mp4 -ss 2 -frames:v 1 out.png`. It counted the pictures from the start of the film,
-  so the output was empty or too short. A filter text with `[in]` and `[out]` works beside `-t`, `-s` and `-frames:v`, and a filter that
+  so the output was empty or too short. A filter text can give its ends any
+  names, as in `[0:v]hflip[v]`, also beside `-t`, `-s` and `-frames:v`, and a filter that
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.

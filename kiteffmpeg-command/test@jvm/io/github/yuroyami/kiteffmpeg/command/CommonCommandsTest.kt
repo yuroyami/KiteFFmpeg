@@ -464,7 +464,6 @@ class CommonCommandsTest {
         }
     }
 
-    /** A broadcast can change the size of its pictures. The guide says what then helps. */
     /** The headers of a file can say another shape than the frames have, and a graph takes only the shape that it was built for. */
     @Test
     fun framesThatAreNotAsTheHeaderSaysAreFiltered() = checkAll(
@@ -508,6 +507,7 @@ class CommonCommandsTest {
         }
     }
 
+    /** A broadcast can change the size of its pictures. The guide says what then helps. */
     @Test
     fun aFilmThatChangesItsSizeTakesOneSizeFromAFilter() {
         val changing = path("h264")
@@ -608,6 +608,8 @@ class CommonCommandsTest {
         for (filter in listOf("", "-vf scale=160:-2 ", "-vf thumbnail=10 ")) check("-i {film} -ss 1 ${filter}-frames:v 1 {out}.png")
         val pattern = File(CommandFiles.folder, "still-%03d.jpg").path
         runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {film} -r 1 -frames:v 3 {out}", pattern)).run() }
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {film} -vf select='not(mod(n,10))' -r 25 -frames:v 3 {out}", File(CommandFiles.folder, "gaps-%03d.png").path)).run() }
+        assertEquals(3, CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("gaps-") }.onEach { outputs += it }.size)
         val written = CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("still-") }.onEach { outputs += it }
         assertEquals(3, written.size)
     }
@@ -682,6 +684,9 @@ class CommonCommandsTest {
             "-i {film} -ss 1 -frames:v 15 -r 10 -an $end",
             "-i {film} -ss 1 -t 1 -frames:v 40 -an $end",
             "-i {film} -vf [in]hue=s=0[out] -s 320x240 -frames:v 5 -an $end",
+            "-i {film} -vf [0:v]hflip,fade=in:st=0:d=1[v] -af [0:a]afade=in:st=0:d=1[a] $end",
+            "-i {film} -ss 1 -vf [0:v]fade=in:st=1:d=1 -af afade=in:st=1:d=1[a] $end",
+            "-i {film} -t 1 -vf [a]split[b][c];[b]hue=b=2[d];[c][d]hstack,scale=320:240[e] -an $end",
             "-i {film} -ss 1 -vf fade=in:st=1:d=1 -c:a copy -c:v mpeg4 -q:v 3 {out}.mkv",
             "-i {late} -vf fade=out:st=1:d=0.5 -af afade=out:st=1:d=0.5 $end",
             "-ss 1 -i {late} -vf fade=in:st=0.5:d=0.5 -af afade=in:st=0.5:d=0.5 $end",
@@ -704,6 +709,12 @@ class CommonCommandsTest {
             // A copied stream is cut in front of the filter, which then counts from the cut.
             "-i {film} -ss 1 -vf fade=in:0:25 -c:v mpeg4 -c:a copy {out}.mkv" to "-ss",
             "-i {film} -ss 1 -af volume='if(lt(n,40),0,1)':eval=frame -c:v copy -c:a pcm_s16le {out}.mkv" to "-ss",
+            "-i {film} -ss 1 -vf fade=in -c:v mpeg4 -c:a copy {out}.mkv" to "-ss",
+            "-i {film} -ss 1 -vf fade=t=in -c:v mpeg4 -c:a copy {out}.mkv" to "-ss",
+            "-i {film} -ss 1 -af afade=in:0:44100 -c:v copy -c:a pcm_s16le {out}.mkv" to "-ss",
+            "-i {film} -ss 1 -af afade=t=in:ss=0:ns=44100 -c:v copy -c:a pcm_s16le {out}.mkv" to "-ss",
+            // The files of a sequence are of one rate, which only -r names in front of the count.
+            "-i {film} -vf select='not(mod(n,10))' -frames:v 3 {out}-%d.png" to "-frames:v",
         )) {
             assertEquals(option, assertFailsWith<CommandException>(command) { runBlocking { FFmpegCommand.parse(CommandFiles.words(command, path("mkv").removeSuffix(".mkv"))).run() } }.option, command)
         }
