@@ -33,6 +33,9 @@ public enum class ProResProfile(internal val ff: String, internal val format: Pi
  * val spec = ProResTuning(ProResProfile.Hq).applyTo(VideoEncoderSpec(CodecId.ProRes))
  * ```
  *
+ * The range is limited, as every reader of ProRes takes it, and a source with full range is converted. In 4:2:2 the encoder
+ * makes the right edge of a picture with an odd width green, so scale or crop to an even one first.
+ *
  * @property profile how much of the picture the file keeps
  * @property keepsAlpha whether the output has transparency, which only the two 4444 profiles hold. FFmpeg's encoder reads
  *   pictures of 10 bits and writes 16 bits of transparency
@@ -130,7 +133,7 @@ public class DnxhrTuning(public val profile: DnxhrProfile = DnxhrProfile.Sq) {
  *
  * @property slices the parts of each picture that threads can encode and decode at the same time, and damage stays in one of
  *   them. They lie in rows, with as many in a row as there are rows, or up to twice as many: 1, 2, 4, 6, 9, 12, 15, 16, 24 and
- *   so on. A picture larger than 352x288 has 4 or more. Null lets FFmpeg choose
+ *   so on, up to 1024. A picture larger than 352x288 has 4 or more. Null lets FFmpeg choose
  * @property hasChecksums whether each slice carries a checksum, by which a reader finds damage
  */
 public class Ffv1Tuning @Throws(IllegalArgumentException::class) public constructor(
@@ -138,7 +141,7 @@ public class Ffv1Tuning @Throws(IllegalArgumentException::class) public construc
     public val hasChecksums: Boolean = true,
 ) {
     init {
-        require(slices == null || (1..32).any { rows -> slices % rows == 0 && slices / rows in rows..2 * rows }) {
+        require(slices == null || slices <= 1024 && (1..32).any { rows -> slices % rows == 0 && slices / rows in rows..2 * rows }) {
             "FFV1 has no $slices slices in rows; take a number such as 4, 6, 9, 12, 16 or 24"
         }
     }

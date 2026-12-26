@@ -129,7 +129,7 @@ class EditingFormatsContractTest : ContractFiles() {
             }
             assertEquals(0 to slices, end to count)
         }
-        for (wrong in listOf(0, 3, 5, 7, 2000)) assertFailsWith<IllegalArgumentException>("$wrong") { Ffv1Tuning(wrong) }
+        for (wrong in listOf(0, 3, 5, 7, 1056, 2000, 2048)) assertFailsWith<IllegalArgumentException>("$wrong") { Ffv1Tuning(wrong) }
     }
 
     @Test

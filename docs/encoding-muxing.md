@@ -56,7 +56,7 @@ These are the formats that KiteFFmpeg encodes and that a file with this ending h
 | `.au` | none | `pcm_s16be`, `pcm_s24be` | Old Unix programs |
 
 - `CodecId.PcmS16Be` and `CodecId.PcmS24Be` name the PCM with the high byte first, which AIFF and AU want. The other ones begin with the low byte.
-- What a container cannot hold fails with `FFmpegError.MuxerNotFound`, which names the stream, and so does an MXF without a picture. Sound of another rate than 48 kHz in an MXF fails with `FFmpegError.InvalidArgument`, so set `sampleRate = 48_000`. MXF also takes only the picture rates of television, such as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60.
+- What a container cannot hold fails with `FFmpegError.MuxerNotFound`, which names the stream, and so does an MXF without a picture. Sound of another rate than 48 kHz in an MXF fails with `FFmpegError.InvalidArgument`, so set `sampleRate = 48_000`. A sound that a file would take and no program could read again is refused too, such as AAC in a WAV, 24 bits with the low byte first in an AIFF, or the pictures of a GIF in an MKV. MXF also takes only the picture rates of television, such as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60.
 - An app that has 16-bit sound in a WAV gets the same samples in an AIFF with `Transcoder.transcode("in.wav", "out.aiff", audioSpec = AudioEncoderSpec(CodecId.PcmS16Be))`. A remux works where both sides hold the format, as from AIFF to CAF.
 - H.264 lies in an AVI with a start code before each unit, and in an MP4 and an MKV without. A copy into an AVI adds them by itself.
 - AIFF, Wave64 and animated PNG have their length at the start, which is known at the end. Into a `MediaByteSink` that cannot seek they fail with `FFmpegError.InvalidArgument`, and WAV, AU and MKV do not.

@@ -246,7 +246,7 @@ internal class CommandReader(words: List<String>) {
         )
 
         /** Options of a container. */
-        val MUXING = setOf("-movflags", "-hls_time", "-hls_list_size", "-hls_segment_filename", "-segment_time", "-frag_duration", "-update", "-id3v2_version", "-loop")
+        val MUXING = setOf("-movflags", "-hls_time", "-hls_list_size", "-hls_segment_filename", "-segment_time", "-frag_duration", "-update", "-id3v2_version", "-loop", "-plays", "-final_delay")
 
         val VALUED = ENCODING.keys + SHORT.keys + MUXING + setOf(
             "-metadata", "-map", "-f", "-ss", "-t", "-to", "-itsoffset", "-hwaccel", "-r", "-framerate", "-s", "-video_size", "-pixel_format",

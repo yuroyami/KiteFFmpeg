@@ -665,6 +665,20 @@ class CommonCommandsTest {
         assertTrue("a" in MediaSource.probe(outputs.last().path).streams.single().video!!.pixelFormat.name)
     }
 
+    /** How often an animated PNG plays and how long its last picture stays, as `ffprobe` and the chunk `acTL` have it. */
+    @Test
+    fun anAnimatedPngSaysHowOftenItPlays() {
+        check("-i {film} -vf fps=5,scale=80:-2 -plays 3 -final_delay 2 {out}.apng")
+        val bytes = outputs.last().readBytes()
+        fun number(from: Int) = (0 until 4).fold(0) { value, i -> (value shl 8) or (bytes[from + i].toInt() and 0xff) }
+        fun chunks(name: String) = (0 until bytes.size - 4).filter { String(bytes, it, 4, Charsets.ISO_8859_1) == name }
+        assertEquals(3, number(chunks("acTL").single() + 8))
+        // The delay is two numbers of 16 bits, after five of 32.
+        val delay = number(chunks("fcTL").last() + 24)
+        assertEquals(2, (delay ushr 16) / (delay and 0xffff))
+        check("-i {film} -vf fps=5,scale=80:-2 -final_delay 200 {out}.gif")
+    }
+
     @Test
     fun filtersThatChangeTheTimeOrTheRate() = checkAll(
         "-i {film} -vf yadif=1 -c:v mpeg4 -an {out}.mp4",
