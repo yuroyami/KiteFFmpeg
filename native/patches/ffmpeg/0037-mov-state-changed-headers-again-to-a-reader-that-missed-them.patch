@@ -1,0 +1,39 @@
+State the headers of an MP4 track again to a reader that missed their change.
+
+A track with several sample entries states the headers of the next one on the first packet behind the
+change alone. The demuxer took them as told even when that packet was dropped, because its stream was
+switched off, or because a seek threw away the packets that the probe had read. The pictures behind it
+then came without the headers that they need, and nothing decoded.
+
+A switched off stream now keeps the change for its first packet that goes out, and the first packet
+behind a seek states the headers of its place in a track that has several.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -12681,6 +12681,11 @@
+     uint8_t *side, *extradata;
+     int extradata_size;
+ 
++    /* The packets of a discarded stream are dropped, so the first packet that
++     * is kept has to state the change. */
++    if (st->discard == AVDISCARD_ALL)
++        return 0;
++
+     /* Save the current index. */
+     sc->last_stsd_index = sc->stsc_data[sc->stsc_index].id - 1;
+ 
+@@ -13168,6 +13173,11 @@
+         }
+     }
+ 
++    /* A packet that stated the headers can have been dropped before this seek,
++     * so the next one states them again. */
++    if (sc->stsd_count > 1)
++        sc->last_stsd_index = -1;
++
+     return sample;
+ }
+ 

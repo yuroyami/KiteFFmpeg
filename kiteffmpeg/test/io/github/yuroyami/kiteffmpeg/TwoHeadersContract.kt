@@ -91,4 +91,44 @@ abstract class TwoHeadersContract : BackendContract() {
             assertEquals(setOf(1), rest.toSet())
         }
     }
+
+    /** A player that shows no picture for a while reads the sound past the change, and then wants the picture again. */
+    @Test
+    fun aPictureThatWasOffOverTheChangeComesBack() = contract {
+        for (seek in listOf(null, 1_000_000L, 2_300_000L)) {
+            MediaSource.open(SyncBytes(TwoHeadersMedia.withSound)).use { source ->
+                val video = assertNotNull(source.primaryVideo)
+                val sound = assertNotNull(source.primaryAudio)
+                source.openPacketReader(listOf(sound)).use { reader ->
+                    seek?.let(reader::seek)
+                    do {
+                        val time = assertNotNull(reader.read()).use { assertNotNull(it.ptsMicros) }
+                    } while (time < 2_500_000)
+                    reader.reselect(listOf(video, sound))
+                    assertEquals((30 until 40).toList(), reader.picturesFromAKeyframe(source, video), "after a seek to $seek")
+                    // The source stands behind the change now, and a seek inside the second part passes no other one.
+                    reader.seek(2_000_000)
+                    assertEquals((20 until 40).toList(), reader.picturesFromAKeyframe(source, video), "again after a seek to $seek")
+                }
+            }
+        }
+    }
+
+    private suspend fun PacketReader.picturesFromAKeyframe(source: MediaSource, video: StreamInfo): List<Int> = buildList {
+        source.openDecoder(video).use { decoder ->
+            fun take() {
+                while (true) add((decoder.receive() ?: break).use(::number))
+            }
+            var isShown = false
+            while (true) {
+                (read() ?: break).use { packet ->
+                    isShown = isShown || packet.streamIndex == video.index && packet.isKeyframe
+                    if (isShown && packet.streamIndex == video.index) decoder.send(packet)
+                }
+                take()
+            }
+            decoder.send(null)
+            take()
+        }
+    }
 }
