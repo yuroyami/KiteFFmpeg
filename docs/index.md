@@ -138,16 +138,19 @@ See [Filter graphs](filtering.md).
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | The dependency, the iOS and web setup, and a first transcode |
-| [Transcoding](transcoding.md) | `Transcoder.transcode`: specs, trim, audio copy and progress |
+| [Transcoding](transcoding.md) | `Transcoder.transcode`: specs, trim, audio copy and progress. Several outputs from one read, clips joined with a cross-fade, and a file of a given size |
 | [Finish an export in the background](background.md) | A foreground service on Android, a continued processing task on iOS |
-| [Decoding frames](decoding.md) | `MediaSource`, decode flows, several streams in one pass, thumbnails and your own bytes |
+| [Decoding frames](decoding.md) | `MediaSource`, decode flows, several streams in one pass, thumbnails and your own bytes. Subtitles, HDR and gain maps, encrypted files, timecodes, spatial video and immersive sound |
 | [Asynchronous byte sources](async-byte-io.md) | Byte sources that answer later, such as a Fetch response on the web |
-| [Filter graphs](filtering.md) | Video and audio graphs, with one input or several |
-| [Encoding and muxing](encoding-muxing.md) | `MediaSink`, the encoders, their specs and options |
-| [Remuxing](remuxing.md) | Rewriting the container with no loss, and cuts at keyframes |
+| [Cancelling a read](read-cancel.md) | How a seek or a stop cuts a read that waits for the network |
+| [Filter graphs](filtering.md) | Video and audio graphs, with one input or several, and the loudness of a sound |
+| [Encoding and muxing](encoding-muxing.md) | `MediaSink`, the encoders, their specs and options. Packets without a file, a recording in many files, and encrypted output |
+| [Remuxing](remuxing.md) | Rewriting the container with no loss, cuts at keyframes, joins, bitstream filters and the tags of a file |
 | [Concurrency](concurrency.md) | Threads, ownership and cancellation |
 | [Recipes](recipes.md) | Short patterns for common tasks |
-| [Platform support](platforms.md) | What each build carries and where it runs |
+| [ffmpeg commands](commands.md) | Running an `ffmpeg` command line, and printing its Kotlin code |
+| [Platform support](platforms.md) | What each build carries and where it runs, [Java callers](platforms.md#java-callers) and Swift callers |
+| [Building from source](building-from-source.md) | The FFmpeg trees, the patches and the builds |
 | [Licensing](licensing.md) | What shipping the LGPL FFmpeg asks of your app |
 | [Troubleshooting](troubleshooting.md) | Common errors and their fixes |
 

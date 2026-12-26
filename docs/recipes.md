@@ -211,7 +211,7 @@ suspend fun speechSamples(input: String, onSamples: (FloatArray) -> Unit) {
 
 The target is `S16` on purpose. FFmpeg then keeps the mix of the two stereo channels within the range. With `Flt` as the target it does not, so a loud stereo sound gives mono samples above 1.
 
-A `Resampler` takes one shape of sound. When a stream changes its rate or its channels in the middle, open another one for the new shape. The web has no `Resampler`.
+A `Resampler` takes one shape of sound. When a stream changes its rate or its channels in the middle, open another one for the new shape. On the web a `Resampler` works too, on frames of the page's module.
 
 ## Watermark overlay (two inputs)
 

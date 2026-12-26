@@ -124,6 +124,16 @@ gets these:
 | `0017` | Lets `hevc_mediacodec` encode 10-bit P010 pictures from main memory, with the Main10 profile |
 | `0018` | Gives the MediaCodec encoders the mastering display and the content light level as `hdr-static-info` |
 | `0019` | Adds the MediaCodec decoder option `p010_output`, which asks a decoder that lists P010 for 10-bit pictures |
+| `0020` | Skips an HLS segment whose initialization section cannot be opened |
+| `0021` | Opens the `.sub` file of a VobSub index through the caller's own open callback |
+| `0022` | Places each part of an HLS playlist, such as an inserted ad, where the playlist has it |
+| `0023` | Fits the read buffer of a custom input to how far apart its picture and sound lie |
+| `0024` | Reads an HDR10+ message that is padded with zero bytes |
+| `0025` | Reads the level that an MP4 or a WebM file states for its VP9 track |
+| `0026` | Answers for a stream that turns into H.264 while it is read, where an assertion ended the process |
+| `0027` | Keeps the sign of the chroma that swscale mixes for packed 16-bit RGB |
+| `0028` | Frees the points of a curve that the `curves` filter refuses |
+| `0029` | Decrypts the SAMPLE-AES part of an HLS playlist that starts with a clear part |
 
 ## Apple targets
 

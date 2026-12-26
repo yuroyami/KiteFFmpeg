@@ -2,6 +2,14 @@
 
 Use `Transcoder.transcode` to run a complete audio and video pipeline from a single suspending call. It opens the input, demuxes it in one pass, decodes the selected streams, optionally filters them, encodes with the codecs you ask for, and interleaves everything back into a valid output container. Demuxing means splitting a container file into its separate streams.
 
+On this page:
+
+- One call: [the basic workflow](#basic-workflow), [every parameter](#the-option-surface), [a complete example](#complete-example)
+- The picture: [size, rate and bit rate](#video-encoding), [the encoder](#choosing-a-format-and-an-encoder), [filters](#filters), [portrait clips](#portrait-clips), [hardware decoding](#decode-the-input-video-in-hardware), [HDR on Android](#10-bit-hdr-on-android)
+- The sound, the tracks and the tags: [audio](#audio-encoding-copy-or-drop), [tracks](#choosing-the-tracks), [subtitles](#subtitles), [metadata](#metadata)
+- Other outputs: [several from one read](#several-outputs-from-one-read), [joined clips](#join-clips-of-different-kinds), [a file of a given size](#a-file-of-a-given-size), [a GIF](#a-gif)
+- The run: [trim](#trim), [progress](#progress-reporting), [threads and cancellation](#threads-and-cancellation), [damaged input](#damaged-input), [errors](#error-handling)
+
 ## Basic workflow
 
 ```kotlin
@@ -396,7 +404,7 @@ A spec names two different things with two types:
 
 An encoder that writes another format than `codec` is refused with `FFmpegError.InvalidArgument`. What exists depends on the build:
 
-- In every published build: the `mpeg4`, `h263`, `mjpeg` and `png` encoders. `mpeg4` is the software video encoder that every build carries.
+- In every published build: the `mpeg4`, `h263`, `mjpeg`, `png` and `gif` encoders. `mpeg4` is the software video encoder that every build carries.
 - Software H.264 and HEVC encoders: `EncoderId.Libx264` and `EncoderId.Libx265`. Both are GPL, and no published build has them.
 - Hardware video encoders: `EncoderId.H264VideoToolbox` and `EncoderId.HevcVideoToolbox` on macOS and the iPhone, and `EncoderId.H264MediaCodec` and `EncoderId.HevcMediaCodec` on Android. On Linux, the NVENC and VA-API encoders for H.264, HEVC and AV1. On Windows, the NVENC, AMF and Media Foundation encoders for H.264, HEVC and AV1. [Platform support](platforms.md#encoders) lists where each one has run.
 

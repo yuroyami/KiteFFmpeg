@@ -4,6 +4,15 @@ Open a media file, inspect its streams, and pull decoded frames out as a corouti
 
 This page covers reading and decoding. To re-encode and write a new file, see [Encoding & muxing](encoding-muxing.md). To run a one-call pipeline instead of a manual loop, see [Transcoding](transcoding.md).
 
+On this page:
+
+- Open: [a file](#opening-a-file), [a live stream](#opening-a-live-network-stream), [options](#options-for-the-input), [an encrypted MP4](#an-encrypted-mp4), [your own bytes](#opening-bytes-from-your-own-code), [HLS](#hls-through-your-own-http-client)
+- What is inside: [streams](#streams), [tracks and chapters](#tracks-and-chapters), [tags](#container-metadata), [timecode](#the-timecode-of-a-recording), [360 degree, stereo and spatial video](#360-degree-and-stereo-video), [immersive sound](#immersive-sound-iamf), [gain maps](#hdr-photos-with-a-gain-map)
+- Decode: [one stream](#decoding-one-stream), [several](#decoding-several-streams-in-one-pass), [packet by packet](#decoding-packet-by-packet), [without a file](#a-decoder-without-a-file), [subtitles](#subtitles), [closed captions](#closed-captions)
+- Use a frame: [pixels and samples](#reading-the-pixels-or-samples), [show it](#show-a-picture), [close it](#frame-ownership), [HDR](#hdr10-and-other-hdr), [Dolby Vision](#dolby-vision)
+- Find a place: [the two timelines](#two-timelines), [seeking](#seeking), [thumbnails](#thumbnails), [the shape of a sound](#the-shape-of-a-sound)
+- When it goes wrong: [errors](#error-handling), [damaged packets](#damaged-packets), [platforms](#platforms)
+
 ## Opening a file
 
 Open an input file with `MediaSource.open(path)`. It wraps an `AVFormatContext` and reads the container header so the stream list and metadata are available immediately:
@@ -416,6 +425,17 @@ that are the encoder's own. Decoding drops them already.
 | `containerId` | `Int?` | The number that the container gives the stream: the PID in MPEG-TS, the track id in MP4 |
 | `declaredFrameCount` | `Long?` | How many frames the container says that the stream has |
 
+A file that a Matroska carries, such as a font for its subtitles, is a stream of the type `Attachment`. Its bytes are the
+`codecExtradata`, and its name and its kind are the tags `filename` and `mimetype`:
+
+```kotlin
+val fonts = source.streams.filter { it.type == MediaType.Attachment }
+    .mapNotNull { file -> file.codecExtradata?.let { bytes -> (file.metadata["filename"] ?: "font") to bytes } }
+```
+
+An open source holds a copy of those bytes in `streams`, also when you never read them, and so does a `MediaProbe`. A film
+with 50 MB of fonts takes that much memory more.
+
 `stream.video` also has `fieldOrder`, which says whether the video is interlaced and which field comes first.
 Many files do not say it, and `FrameInfo.fieldOrder` of the first frame then does. `yadif` and `bwdif` turn an
 interlaced video into whole pictures ([Filtering](filtering.md)).
@@ -482,6 +502,8 @@ source.decodedFrames(stream, both).collect { frame ->
     frame.use { println("${source.positionMicros(it)} us, for the ${it.info.view?.eye} eye") }
 }
 ```
+
+One picture of such a video comes from `extractFrame` or a `FrameExtractor`, and `pick` then also decides the view: with `ViewSelection.All`, `FramePick.AtOrAfter` and `FramePick.Keyframe` answer the first view of their time, and `FramePick.Shown` the last one. To be sure of an eye, ask for that eye.
 
 Hardware decoders give the first view alone. A decoder that you name for another view is refused with a message that says so, and `VideoDecoding.Hardware` decodes such a request in software. A video with one view decodes the same with every selection. `Transcoder` always encodes the first view, and `Remuxer` copies the stream with all of its layers. Only MP4 and MOV keep the second view of such a copy playable: FFmpeg writes no parameters of the second layer into Matroska, and can split the pictures of an MPEG-TS in the wrong place.
 
@@ -816,6 +838,19 @@ fun decodeByPacket(path: String, onFrame: (Frame) -> Unit) = MediaSource.open(pa
 - Feed null once, after the last packet. With B-frames the last pictures come out only then.
 - After `reader.seek`, call `decoder.flush()`. It drops the frames from before the seek, and it lets a decoder that has ended take packets again.
 
+To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
+array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only
+the range you ask for:
+
+```kotlin
+/** Copies the first bytes of [packet] into [head] and says how many. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun copyHead(packet: Packet, head: ByteArray): Int = packet.copyInto(head, length = minOf(head.size, packet.sizeBytes))
+```
+
+`copyInto` throws `IndexOutOfBoundsException` for a range outside the payload or outside the array,
+before it copies a byte. `AsyncPacket.copyInto` takes the same parameters.
+
 ## Working with a Frame
 
 A `Frame` is a snapshot of one decoded picture or audio buffer plus a `FrameInfo` describing it. `FrameInfo` carries different fields depending on the media type:
@@ -1049,6 +1084,21 @@ frame.dolbyVisionRpu()?.let { rpu ->
 }
 ```
 
+### Data that comes with a picture
+
+A picture can carry more than its pixels, such as the messages a drone writes into its video. `sideData` gives the
+bytes of one kind, and `allSideData` every block of it when a picture carries several:
+
+```kotlin
+/** The user data messages of [frame], each without the 16 bytes that name its writer. */
+fun messages(frame: Frame): List<String> =
+    frame.allSideData(FrameSideDataType.SeiUserData).map { it.decodeToString(startIndex = 16) }
+```
+
+`FrameSideDataType` names the common kinds, such as `SeiUserData`, `Smpte12mTimecode` and `IccProfile`, and takes the number
+of any other `AV_FRAME_DATA_*`. The bytes of `FilmGrain`, `MotionVectors` and most kinds without a name are a C structure of FFmpeg, which a later FFmpeg can lay
+out in another way. `MotionVectors` come only from a decoder with the option `flags2` set to `+export_mvs`.
+
 ## Subtitles
 
 `openSubtitleDecoder(stream)` decodes a subtitle stream. Blu-ray (PGS), DVB and DVD subtitles decode to images, and the text formats decode to text. It belongs to the low-level API, so opt in with `@OptIn(KiteFFmpegLowLevelApi::class)`. Read the packets with a `PacketReader` and hand each one to `decode`:
@@ -1160,52 +1210,6 @@ fun cueSettings(packet: Packet): String? = packet.sideData(PacketSideDataType.We
 `PacketSideDataType.WebVttIdentifier` is the line before the times of a cue. For any other type, make a
 `PacketSideDataType` from the number of FFmpeg's `AV_PKT_DATA_*`.
 
-### Data that comes with a picture
-
-A picture can carry more than its pixels, such as the messages a drone writes into its video. `sideData` gives the
-bytes of one kind, and `allSideData` every block of it when a picture carries several:
-
-```kotlin
-/** The user data messages of [frame], each without the 16 bytes that name its writer. */
-fun messages(frame: Frame): List<String> =
-    frame.allSideData(FrameSideDataType.SeiUserData).map { it.decodeToString(startIndex = 16) }
-```
-
-`FrameSideDataType` names the common kinds, such as `SeiUserData`, `Smpte12mTimecode` and `IccProfile`, and takes the number
-of any other `AV_FRAME_DATA_*`. The bytes of `FilmGrain`, `MotionVectors` and most kinds without a name are a C structure of FFmpeg, which a later FFmpeg can lay
-out in another way. `MotionVectors` come only from a decoder with the option `flags2` set to `+export_mvs`.
-
-### Going on at a place in the file
-
-A time does not name one place when a file holds it twice, as two recordings in one transport stream do.
-`Packet.bytePosition` says where a packet stands, and `seekToByte` goes back there:
-
-```kotlin
-/** Reads the first whole packet at or after [position], or null where the format cannot go there. */
-@OptIn(KiteFFmpegLowLevelApi::class)
-fun packetAt(reader: PacketReader, position: Long): Packet? {
-    if (!reader.canSeekToByte) return null
-    reader.seekToByte(position)
-    return reader.read()
-}
-```
-
-`canSeekToByte` is true for MPEG-TS and MPEG-PS files, the two formats that a reader can enter at any byte. The packet
-need not be a keyframe. Flush your decoders after it, as after `seek`.
-
-To read part of a packet's payload, such as the NAL headers at its start, copy that range into an
-array you keep. `copyBytes()` makes a new array for the whole payload, while `copyInto` copies only
-the range you ask for:
-
-```kotlin
-/** Copies the first bytes of [packet] into [head] and says how many. */
-@OptIn(KiteFFmpegLowLevelApi::class)
-fun copyHead(packet: Packet, head: ByteArray): Int = packet.copyInto(head, length = minOf(head.size, packet.sizeBytes))
-```
-
-`copyInto` throws `IndexOutOfBoundsException` for a range outside the payload or outside the array,
-before it copies a byte. `AsyncPacket.copyInto` takes the same parameters.
-
 ### Closed captions
 
 CEA-608 and CEA-708 captions reach you in one of two ways:
@@ -1302,6 +1306,24 @@ A `StreamDecoder` that is already open changes this with `setSkipFrame`: `Decode
 `DecoderSkip.None` after it. For a weak machine that has to play everything, `DecoderOptions(skipLoopFilter = DecoderSkip.NonReference)`
 costs a little quality and saves time, and `skipFrame = DecoderSkip.NonReference` drops only pictures that no other one needs. [Many thumbnails from one file](#many-thumbnails-from-one-file) has the call for a strip of pictures.
 
+### Going on at a place in the file
+
+A time does not name one place when a file holds it twice, as two recordings in one transport stream do.
+`Packet.bytePosition` says where a packet stands, and `seekToByte` goes back there:
+
+```kotlin
+/** Reads the first whole packet at or after [position], or null where the format cannot go there. */
+@OptIn(KiteFFmpegLowLevelApi::class)
+fun packetAt(reader: PacketReader, position: Long): Packet? {
+    if (!reader.canSeekToByte) return null
+    reader.seekToByte(position)
+    return reader.read()
+}
+```
+
+`canSeekToByte` is true for MPEG-TS and MPEG-PS files, the two formats that a reader can enter at any byte. The packet
+need not be a keyframe. Flush your decoders after it, as after `seek`.
+
 ## Thumbnails
 
 To read a single frame at a point in time, use `extractFrame(atMicros, stream)`. It seeks, decodes forward to the target, and returns one `Frame`. It is a `suspend` function that is safe to call from the main thread, because the blocking work runs on `Dispatchers.IO` or on the `dispatcher` that you pass. Pass a specific `stream`, or leave it null to use the primary video track:
@@ -1347,7 +1369,7 @@ val thumbnail = frame.encodeImage(CodecId.Mjpeg, ImageOptions(maxWidth = 320, ma
 
 A JPEG has no field for HDR, so a PQ or HLG frame is tone mapped to SDR for it. A PNG keeps the HDR samples, the transparency and, as 16 bits, the depth of the frame.
 
- Both `MediaSource` and the extracted `Frame` are `AutoCloseable`, so the `use { }` blocks above release everything once you have the bytes.
+Both `MediaSource` and the extracted `Frame` are `AutoCloseable`, so the `use { }` blocks above release everything once you have the bytes.
 
 !!! tip
     `extractFrame` does its own seek internally. You do not need to call `seekMicros` first.

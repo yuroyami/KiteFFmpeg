@@ -40,11 +40,11 @@ println(FFmpegCommand.parse("-i film.mov -c:v mpeg4 -b:v 2M -c:a copy film.mp4")
 | Streams | `-map` with `0`, `0:1`, `0:v`, `0:a:1`, a `?` behind it or a `[label]`, and `-vn`, `-an`, `-sn`, `-dn` |
 | Encoders | `-c`, `-b`, `-q`, `-crf`, `-preset`, `-g`, `-pix_fmt`, `-profile`, `-ar`, `-ac` and more, with `:v`, `:a`, `:s` and a number |
 | Filters | `-vf`, `-af`, `-filter_complex` with one output for each graph, and `concat` of whole inputs |
-| Output | several outputs, `-f`, `-ss`, `-t`, `-to`, `-shortest`, `-frames:v`, `-r`, `-s`, `-metadata`, `-movflags`, `-threads` |
+| Output | several outputs unless there is a `-filter_complex`, `-f`, `-ss`, `-t`, `-to`, `-shortest`, `-frames:v`, `-r`, `-s`, `-metadata`, `-movflags`, `-threads` |
 
 Any other option fails with a `CommandException`, whose `option` is the name of the option as the command has it. Nothing is left out in silence. A few options that are about the program alone, such as `-y` and `-loglevel`, have no effect.
 
-An encoder or a filter has to be in the FFmpeg that is built in. The builds that KiteFFmpeg ships have no `libx264`, because it is GPL, so write `-c:v h264` instead of `-c:v libx264`, which takes the encoder of the device ([Platform support](platforms.md)).
+An encoder or a filter has to be in the FFmpeg that is built in. The builds that KiteFFmpeg ships have no `libx264`, because it is GPL, so write `-c:v h264` instead of `-c:v libx264`, which takes the encoder of the device ([Platform support](platforms.md)). They have no `framestep` filter either: write `-vf fps=source_fps/3` instead of `-vf framestep=3`.
 
 ## What differs from the program
 

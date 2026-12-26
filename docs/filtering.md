@@ -83,7 +83,7 @@ val voice = audioFilters {
 
 - `FilterGraph.buildVideo`, `buildAudio`, `buildVideoMulti` and `buildAudioMulti` take a chain where they take text.
 - `chain.compile()` gives the text, for a log or for a call that takes only text.
-- `chain.missingFilters()` names the filters that this build lacks. A builder that gets such a chain fails with
+- `chain.missingFilters()` names the typed steps whose filter this build lacks. It does not read the text of `raw`. A builder that gets such a chain fails with
   `FFmpegError.FilterNotFound` before FFmpeg reads it. `chain.requireAvailable()` throws the same error earlier.
 - `deinterlace(perField = true)` makes a picture of each field, so 25 frames a second become 50 smoother ones.
   `onlyInterlaced = true` leaves the frames alone that the source does not mark as interlaced.
@@ -372,7 +372,7 @@ A graph is single-shot: once EOF has been flushed through it, it cannot accept m
 
 ## Output time-base
 
-Filters such as `fps` and `atempo` change the timing of the stream, so the time-base of frames leaving the graph is not always the input time-base. The graph reports the one it actually uses through `outputTimeBase`, and the frame rate that its filters give through `outputFrameRate`, which is what an encoder of those pictures wants to know:
+Filters such as `fps` and `atempo` change the timing of the stream, so the time-base of frames leaving the graph is not always the input time-base. The graph reports the one it actually uses through `outputTimeBase`, and the frame rate that its filters give through `outputFrameRate`, which is what an encoder of those pictures wants to know. That rate is null for sound:
 
 ```kotlin
 val graph = FilterGraph.buildAudio(
@@ -384,7 +384,6 @@ val graph = FilterGraph.buildAudio(
 )
 
 println("Output time-base: ${graph.outputTimeBase}")
-println("Pictures a second: ${graph.outputFrameRate}")
 ```
 
 Each frame that leaves the graph carries this time-base in `FrameInfo.timeBase`, and an encoder converts the time itself. So there is nothing to do when you feed the frames to an encoder. For a calculation of your own, `Frame.ptsMicros` gives the time in microseconds, and `pts.rescale(from, to)` converts a time from one time-base to another. It rounds to the nearest tick, as FFmpeg does.
@@ -404,11 +403,11 @@ if (FFmpeg.hasFilter("vignette")) {
 }
 ```
 
-A description that names a filter missing from the build fails when the graph is built. [Platform support](platforms.md) lists the filters in every published build, and [Building from source](building-from-source.md) explains where a local build finds FFmpeg.
+A description that names a filter missing from the build fails when the graph is built. `framestep` is one that the builds do not carry. `fps=source_fps/3` gives a third of the pictures as `framestep=3` does. [Platform support](platforms.md) lists the filters in every published build, and [Building from source](building-from-source.md) explains where a local build finds FFmpeg.
 
 ## Errors
 
-Graph construction and frame pushing surface FFmpeg failures as an `FFmpegException`. An unknown filter raises `FFmpegError.FilterNotFound`; a malformed description or a format the chain cannot negotiate raises a semantic `FFmpegError` subclass (falling back to `FFmpegError.AvError` with the underlying `AVERROR_*` code); an internal invariant failure raises `FFmpegError.Internal`.
+Graph construction and frame pushing surface FFmpeg failures as an `FFmpegException`. An unknown filter raises `FFmpegError.FilterNotFound`, except when its first option has no name, as in `framestep=3`: FFmpeg then says "No option name near '3'" and the error is `FFmpegError.InvalidArgument`. So ask `FFmpeg.hasFilter` first. A malformed description or a format the chain cannot negotiate raises a semantic `FFmpegError` subclass (falling back to `FFmpegError.AvError` with the underlying `AVERROR_*` code); an internal invariant failure raises `FFmpegError.Internal`.
 
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.FFmpegException
@@ -425,10 +424,6 @@ try {
     println("Graph build failed: code ${e.code}")
 }
 ```
-
----
-
-Next: feed filtered frames into an encoder in [Encoding & muxing](encoding-muxing.md), or let [`Transcoder`](transcoding.md) wire the whole `decode → filter → encode → mux` pipeline for you. For ready-to-paste compositions, see [Recipes](recipes.md).
 
 ## Measure and normalise the loudness
 
@@ -464,3 +459,6 @@ Transcoder.transcode(
 
 Without `measured`, `loudnorm` changes the gain as it goes and hands out sound at 192000 Hz. `Transcoder` converts that to the rate of the encoder. In a graph of your own, set `outputSampleRate`.
 
+---
+
+Next: feed filtered frames into an encoder in [Encoding & muxing](encoding-muxing.md), or let [`Transcoder`](transcoding.md) wire the whole `decode → filter → encode → mux` pipeline for you. For ready-to-paste compositions, see [Recipes](recipes.md).

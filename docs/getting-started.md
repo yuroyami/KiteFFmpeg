@@ -63,8 +63,9 @@ webpack leaves the import of `load()` alone. Vite and Rollup can rewrite it. Und
 in Kotlin/JS behind webpack on a page whose content security policy has no `'unsafe-eval'`, instantiate the module from
 a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
 
-The web build reads, decodes, seeks, filters and resamples. It cannot write a file, so a transcode
-and a remux throw `FFmpegError.Unsupported` there. [Decoding frames](decoding.md) explains how a
+The web build reads, decodes, seeks, filters and resamples. It cannot write a file, so a transcode, a
+remux and a `MediaSink` throw `FFmpegError.Unsupported` there, and it carries only
+[a few filters](platforms.md#the-web). [Decoding frames](decoding.md) explains how a
 page feeds the module its bytes, and [Asynchronous byte sources](async-byte-io.md) covers a source
 that answers later, such as a Fetch response.
 
@@ -224,5 +225,8 @@ Remuxer.remux("input.mp4", "output.mkv")   // no decode and no encode
 - [Encoding and muxing](encoding-muxing.md): drive the encoders yourself through a `MediaSink`.
 - [Remuxing](remuxing.md): `Remuxer.remux(...)` and stream copies.
 - [Concurrency](concurrency.md): threads, ownership and cancellation.
+- [Exports in the background](background.md): how a long export goes on after the user leaves the app.
 - [Recipes](recipes.md): short patterns for common tasks.
+- [ffmpeg commands](commands.md): run a command line that you already have, or print its Kotlin code.
+- [Platform support](platforms.md): the codecs, filters and formats of each build, and [Java callers](platforms.md#java-callers).
 - [Troubleshooting](troubleshooting.md): common errors and their fixes.

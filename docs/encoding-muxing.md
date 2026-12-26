@@ -265,6 +265,12 @@ println(audio.channelLayoutMask) // 3, the stereo mask
 println(audio.frameSize)      // 1024 for aac, 0 for codecs taking any chunk size
 ```
 
+When the sound comes out of a filter graph, the encoder can follow the first frame of it. `addAudioEncoder(spec, like)` takes what the spec leaves open from that frame: the rate, the channels with their speakers and the sample format, each as near as the encoder takes it. So 5.1 sound with its rear speakers at the side goes into Opus, which knows them at the back only:
+
+```kotlin
+val audio = opusSink.addAudioEncoder(AudioEncoderSpec(codec = CodecId.Opus), like = frame.info)
+```
+
 ### Blocks of any length are fine
 
 AAC, MP3, Opus and AC-3 take blocks of one size, such as 1024 samples for AAC. You do not have to count samples: an `AudioEncoder` takes frames of any length, joins and cuts them to the size its codec needs, and gives each block the time of its first sample. It converts the sample format, the sample rate and the channels in the same step, so frames straight from a decoder or a microphone go in as they are:
@@ -308,7 +314,8 @@ fun save(units: List<EncodedUnit>, headers: ByteArray) {
 - Every packet has the time base of its stream. A packet with another one is refused.
 - With several streams, give each its own `streamIndex`, to `addPacketStream` and to `Packet.of`, and write the packets of all the streams in the order they decode.
 - The stream begins on a keyframe, as a copied one does.
-- What a container states beside the packets is not written: samples to skip at the start, HDR metadata, a crop or a rotation. So AAC plays the priming of its encoder, some 20 ms of silence.
+- A sound encoder puts some samples of its own in front, the priming. Say how many in `AudioStreamInfo.initialPaddingSamples`, as the `stream` of a `PacketEncoder` does, and the container states it. Without it AAC plays some 20 ms of silence first.
+- What else a container states beside the packets is not written: HDR metadata, a crop or a rotation.
 
 `StreamDecoder.open` takes the same description and decodes such packets: see [Decoding](decoding.md#a-decoder-without-a-file).
 

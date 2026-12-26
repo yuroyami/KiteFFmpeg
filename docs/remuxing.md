@@ -154,6 +154,8 @@ These streams stay behind most often:
 
 The calls come after the copy, before `remux` returns. To know before the copy, ask `FFmpeg.canStore(codec, format)`, for example `FFmpeg.canStore(CodecId("subrip"), "mp4")`. It answers `null` for a container about which FFmpeg does not say, such as Ogg and FLAC. To keep text subtitles in an MP4, convert them with the `subtitleCodec` of [`Transcoder.transcode`](transcoding.md), which can copy the video and the audio beside them.
 
+MPEG-4 Part 2 video from an MPEG-TS file goes into Matroska and MP4 too: its headers lie in the stream, and the copy puts them where the container wants them.
+
 An MP4 or a MOV file stores its chapters a second time as a text track, which FFmpeg lists as a data stream. That track is not copied and not reported, because the output gets the chapters themselves.
 
 Pass `streamIndices` to choose the streams yourself, using the indices from [`MediaSource.streams`](decoding.md). A stream that you name is never left out: when the output cannot hold it, `remux` fails with `FFmpegError.MuxerNotFound`, which names its index, type and codec, and an older file at the output path stays as it was.
@@ -341,6 +343,8 @@ Remuxer.remux(
 - Any other filter of FFmpeg goes by its name, as in `BitstreamFilter("h264_metadata", mapOf("level" to "4.1"))`. `FFmpeg.components(FFmpegComponent.BitstreamFilters)` lists the ones of this build, and `FFmpeg.componentOptions` what each of them takes.
 
 The filters of a list run one behind the other. The container says the same as the changed stream. A filter that does not take the stream fails with `FFmpegError.InvalidArgument` before the output is opened. `MediaSink.addCopyStream` takes the same list.
+
+A subtitle track that `subtitleCodec` converts is written anew and not copied, so the filters that you name for it change nothing.
 
 ## Join clips
 
