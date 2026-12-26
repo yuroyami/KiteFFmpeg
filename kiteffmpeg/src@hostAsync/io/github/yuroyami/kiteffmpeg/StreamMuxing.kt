@@ -8,10 +8,10 @@ import kotlin.math.ceil
  */
 
 /**
- * One track of a stream: [type], its [codec], how a refusal names it, and its [language]. [frameRate] is the one of
- * pictures that are encoded for it.
+ * One track of a stream: [type], its [codec], how a refusal names it, its [language], and whether it [isDefault], the one
+ * to play when the viewer picked nothing. [frameRate] is the one of pictures that are encoded for it.
  */
-internal class StreamTrack(val name: String, val type: MediaType, val codec: CodecId?, val isCover: Boolean, val language: String?, val frameRate: Rational? = null)
+internal class StreamTrack(val name: String, val type: MediaType, val codec: CodecId?, val isCover: Boolean, val language: String?, val frameRate: Rational? = null, val isDefault: Boolean = false)
 
 internal val SegmentedStream.muxerName: String get() = if (format == StreamFormat.Hls) "hls" else "dash"
 
@@ -80,10 +80,12 @@ private fun hlsPlaylists(tracks: List<StreamTrack>): List<String> {
         pictures == 0 -> sounds.indices.map { "a:$it,name:audio$it" }
         else -> {
             val group = if (sounds.isEmpty()) "" else "agroup:sound,"
+            val default = sounds.indexOfFirst { it.isDefault }.coerceAtLeast(0)
             List(pictures) { "v:$it,${group}name:video$it" } + sounds.mapIndexed { number, sound ->
-                val language = sound.language?.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }.orEmpty()
+                // HLS names a language by its BCP 47 tag, and an unknown one not at all.
+                val language = LanguageTag.parse(sound.language)?.let { "language:$it," }.orEmpty()
                 // Without a default one FFmpeg lists the sound as a quality of its own too.
-                "a:$number,$group" + (if (number == 0) "default:yes," else "") + (if (language.isEmpty()) "" else "language:$language,") + "name:audio$number"
+                "a:$number,$group" + (if (number == default) "default:yes," else "") + language + "name:audio$number"
             }
         }
     }

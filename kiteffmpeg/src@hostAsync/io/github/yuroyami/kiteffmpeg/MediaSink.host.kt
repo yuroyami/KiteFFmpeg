@@ -53,10 +53,10 @@ public actual class MediaSink internal constructor(
     private val declared = mutableListOf<DeclaredStream>()
 
     /** One stream of the container, with the [name] that a refusal gives it. */
-    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false, val language: String? = null, val frameRate: Rational? = null) {
+    private class DeclaredStream(val name: String, val type: MediaType, val codec: CodecId?, val containerId: Int? = null, val isCover: Boolean = false, val language: String? = null, val frameRate: Rational? = null, val isDefault: Boolean = false) {
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
-            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture, source.language)
+            this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture, source.language, isDefault = source.disposition.default)
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -733,12 +733,12 @@ public actual class MediaSink internal constructor(
 
     /** The next stream of the container, which an encoder of [codec] writes. */
     private fun encoded(type: MediaType, codec: CodecId, containerId: Int?, names: TrackNames, frameRate: Rational? = null): DeclaredStream =
-        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId, language = names.tags["language"], frameRate = frameRate)
+        DeclaredStream("stream ${declared.size} (${type.name.lowercase()}, ${codec.name})", type, codec, containerId, language = names.tags["language"], frameRate = frameRate, isDefault = names.disposition.default)
 
     /** Tells the muxer which files its streams make. It has to know all of them for that. */
     private fun describeSegments() {
         val stream = segmented ?: return
-        val tracks = declared.map { StreamTrack(it.name, it.type, it.codec, it.isCover, it.language, it.frameRate) }
+        val tracks = declared.map { StreamTrack(it.name, it.type, it.codec, it.isCover, it.language, it.frameRate, it.isDefault) }
         stream.muxerOptions(tracks, folder).forEach { (key, value) -> check0(muxer.setOption(key, value), "av_opt_set (muxer option '$key')") }
     }
 

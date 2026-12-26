@@ -137,7 +137,7 @@ class SegmentedStreamContractTest {
             }
             val text = readContractBytes(main).decodeToString()
             assertEquals(2, Regex("#EXT-X-STREAM-INF").findAll(text).count(), text)
-            for (part in listOf("LANGUAGE=\"eng\"", "RESOLUTION=320x240", "RESOLUTION=160x120", "BANDWIDTH=")) assertTrue(part in text, text)
+            for (part in listOf("LANGUAGE=\"en\"", "RESOLUTION=320x240", "RESOLUTION=160x120", "BANDWIDTH=")) assertTrue(part in text, text)
         }
     }
 
@@ -495,6 +495,21 @@ class SegmentedStreamContractTest {
                 assertEquals(2, source.streams.count { it.type == MediaType.Audio }, "$type")
             }
         }
+    }
+
+    /** A player starts with the sound that the main playlist calls the default one, and shows the language of each. HLS spells it as BCP 47 does. */
+    @Test
+    fun aCopyKeepsTheLanguagesAndTheDefaultSoundOfItsInput() {
+        val input = path("mp4")
+        val sounds = listOf(
+            "-metadata:s:a:0", "language=ger", "-disposition:a:0", "0", "-metadata:s:a:1", "language=", "-disposition:a:1", "default",
+            "-metadata:s:a:2", "language=fra", "-disposition:a:2", "0",
+        )
+        MediaOracle.generate(listOf("-i", film(), "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "0:a", "-c", "copy") + sounds, input)
+        val main = copied(input, SegmentedStream(segmentMicros = 1_000_000)).text("main.m3u8")
+        val listed = main.lines().filter { it.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") }
+        assertEquals(listOf("de", null, "fr"), listed.map { Regex("LANGUAGE=\"([^\"]*)\"").find(it)?.groupValues?.get(1) }, main)
+        assertEquals(listOf(false, true, false), listed.map { "DEFAULT=YES" in it }, main)
     }
 
     /** How many packets each kind of track of [source] has. */
