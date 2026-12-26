@@ -259,6 +259,7 @@ try {
 }
 ```
 
+- A film can change its parameter sets on the way, as one that was joined from two does. Each end of the cut follows the sets that count there.
 - Closed captions and the scenes of HDR10+ are lost in the encoded pictures. The colours, the size and the light of an HDR master stay. Dolby Vision is refused.
 - The input has to be able to seek, and the cut takes one stream of moving pictures. Name one in `streamIndices` when there are more.
 - `atMicros`, `subtitleCodec`, `subtitleCharacterSet` and `bitstreamFilters` do not apply and are refused.

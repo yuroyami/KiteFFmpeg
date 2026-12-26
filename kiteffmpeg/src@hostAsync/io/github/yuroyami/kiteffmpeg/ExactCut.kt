@@ -63,12 +63,12 @@ internal class ExactCut(
             if (picture.fieldOrder.isInterlaced) throw PartsDiffer("the source holds fields")
             if (picture.hasAlpha) throw PartsDiffer("the source has transparent pictures")
             if (picture.crop != null) throw PartsDiffer("the container of the source crops the pictures")
-            partFitting(video, plan.keyframeBytes).level
+            partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes).level
         }
         val refusals = mutableListOf<String>()
         var failure: FFmpegException? = null
         for (spec in attempts(video, picture, plan, level)) {
-            val fitting = partFitting(video, plan.keyframeBytes)
+            val fitting = partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes)
             val name = checkNotNull(spec.encoder).name
             try {
                 val head = encode(video, spec, fitting, plan, plan.head, isHead = true)

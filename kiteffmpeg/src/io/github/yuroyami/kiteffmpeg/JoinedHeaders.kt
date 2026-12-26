@@ -25,14 +25,17 @@ internal interface PartFitting {
 }
 
 /**
- * What fits the pictures of an encoder to [source], whose copied part starts with [keyframe], or null when nothing is copied. Fails
- * with [PartsDiffer] when nothing encoded can stand beside the packets of this stream.
+ * What fits the pictures of an encoder to [source], whose copied part starts with [keyframe], or null when nothing is copied. The last
+ * keyframe of that part is [lastKeyframe], or null when it is the same one: a stream can change its headers in between. Fails with
+ * [PartsDiffer] when nothing encoded can stand beside the packets of this stream.
  */
-internal fun partFitting(source: StreamInfo, keyframe: ByteArray?): PartFitting = when (source.codec) {
+internal fun partFitting(source: StreamInfo, keyframe: ByteArray?, lastKeyframe: ByteArray? = null): PartFitting = when (source.codec) {
     CodecId.H264, CodecId.Hevc -> {
         val packing = NalPacking.of(source) ?: throw PartsDiffer("the source does not state the headers of its ${source.codec.name}")
-        val units = keyframe?.let { packing.unitsOf(it) ?: throw PartsDiffer("the keyframe of the source is not packed as its headers say") }.orEmpty()
-        if (source.codec == CodecId.H264) AvcFitting(source, packing, units) else HevcFitting(source, packing, units)
+        fun unitsOf(packet: ByteArray) = packing.unitsOf(packet) ?: throw PartsDiffer("the keyframe of the source is not packed as its headers say")
+        val first = keyframe?.let(::unitsOf).orEmpty()
+        val last = lastKeyframe?.let(::unitsOf)
+        if (source.codec == CodecId.H264) AvcFitting(source, packing, first, last) else HevcFitting(source, packing, first, last)
     }
     CodecId.Vp8, CodecId.Vp9 -> WholeKeyframes(source, keyframe)
     CodecId.Mpeg4 -> SameHeaders(source.codecExtradata)
@@ -108,12 +111,27 @@ private abstract class NalFitting(
     private val source: StreamInfo,
     private val packing: NalPacking,
     keyframe: List<ByteArray>,
+    lastKeyframe: List<ByteArray>?,
 ) : PartFitting {
-    protected val known: List<ByteArray> = packing.parameterSets + keyframe.filter(::isSet)
-    protected val pictures: List<ByteArray> = keyframe.filter(::isPicture)
+    /** What counts in the source from [keyframe] on. */
+    protected inner class Place(keyframe: List<ByteArray>) {
+        /** Whether the packets carry the sets, and not only the headers. */
+        val carriesSets = packing.hasStartCodes || keyframe.any(::isSet)
 
-    /** The notes at the keyframe that count for the whole stream, such as the light of an HDR master. */
-    private val notes = keyframe.filter { isNote(it) && isLasting(it) }
+        /** The sets of the headers, where one of the keyframe takes the place of that with the same name. */
+        val sets: List<ByteArray> = LinkedHashMap<Pair<Int, Int>, ByteArray>().also { all ->
+            for (set in packing.parameterSets + keyframe.filter(::isSet)) all[nameOf(set)] = set
+        }.values.toList()
+        val picture: ByteArray? = keyframe.firstOrNull(::isPicture)
+
+        /** The notes at the keyframe that count for the whole stream, such as the light of an HDR master. */
+        val notes = keyframe.filter { isNote(it) && isLasting(it) }
+    }
+
+    /** Where the encoded pictures go: in front of the copied ones, and behind them. */
+    protected val front = Place(keyframe)
+    protected val back = if (lastKeyframe == null) front else Place(lastKeyframe)
+    protected val place: Place get() = if (opensOutput) front else back
 
     /** What the headers of the output have beyond those of the source. */
     private val added = mutableListOf<ByteArray>()
@@ -127,6 +145,9 @@ private abstract class NalFitting(
         private set
 
     protected abstract fun isSet(unit: ByteArray): Boolean
+
+    /** The type of the parameter set [unit] and its number, which another set with both takes the place of. */
+    protected abstract fun nameOf(unit: ByteArray): Pair<Int, Int>
     protected abstract fun isPicture(unit: ByteArray): Boolean
     protected abstract fun isNote(unit: ByteArray): Boolean
 
@@ -156,7 +177,7 @@ private abstract class NalFitting(
         if (own.isNotEmpty()) throw PartsDiffer("the encoder changes its parameter sets")
         own = sets
         val renamed = take(sets)
-        repeated = packing.parameterSets + renamed
+        repeated = place.sets + renamed
         for (set in renamed) if (added.none { it.contentEquals(set) }) added += set
     }
 
@@ -170,8 +191,8 @@ private abstract class NalFitting(
         isFirst = false
         val fitted = mutableListOf<ByteArray>()
         if (isKeyframe) {
-            if (packing.hasStartCodes) fitted += repeated
-            fitted += notes
+            if (place.carriesSets) fitted += repeated
+            fitted += place.notes
         }
         slices.forEachIndexed { number, unit -> fitted += rewrite(unit, startsPicture = number == 0) }
         if (fitted.any { it.size > packing.largestUnit }) throw PartsDiffer("a picture of the encoder is too large for the packets of the source")
@@ -215,31 +236,42 @@ private abstract class NalFitting(
     }
 }
 
-private class AvcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>) : NalFitting(source, packing, keyframe) {
+private class AvcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>, lastKeyframe: List<ByteArray>?) :
+    NalFitting(source, packing, keyframe, lastKeyframe) {
     override val headerSize: Int get() = 1
 
-    private val target: AvcSequence
-    override val level: Int get() = target.level
-    private val used = known.filter { typeOf(it) == 8 }.associate { unit -> BitReader(unit.withoutEmulation(), 8).let { it.unsigned() to it.unsigned() } }
+    private val used = (front.sets + back.sets).filter { typeOf(it) == 8 }.map { nameOf(it).second }.toSet()
     private val names = mutableMapOf<Pair<Int, List<Byte>>, Int>()
     private var slices: AvcSlices? = null
     private var ownPictures = emptyMap<Int, AvcPicture>()
     private var renamed = emptyMap<Int, Int>()
 
     init {
-        val slice = pictures.firstOrNull()
-        if (slice != null && typeOf(slice) != IDR) throw noIdr()
-        val sequences = known.filter { typeOf(it) == 7 }.distinctBy { it.asList() }
-        val named = slice?.let { unit -> used[BitReader(unit.withoutEmulation(), 8).run { repeat(2) { unsigned() }; unsigned() }] }
-        val all = sequences.map { it to BitReader(it.withoutEmulation(), 32).unsigned() }
-        val matching = all.filter { named == null || it.second == named }
+        front.picture?.let { if (typeOf(it) != IDR) throw noIdr() }
+    }
+
+    private val inFront = sequenceAt(front)
+    private val behind = if (back === front) inFront else sequenceAt(back)
+    private val target: AvcSequence get() = if (opensOutput) inFront else behind
+    override val level: Int get() = minOf(inFront.level, behind.level)
+
+    /** The sequence parameter set that the pictures use at [place]. */
+    private fun sequenceAt(place: Place): AvcSequence {
+        val sequences = place.sets.filter { typeOf(it) == 7 }
+        val named = place.picture?.let { slice ->
+            val picture = BitReader(slice.withoutEmulation(), 8).run { repeat(2) { unsigned() }; unsigned() }
+            place.sets.firstOrNull { typeOf(it) == 8 && nameOf(it).second == picture }?.let { set -> BitReader(set.withoutEmulation(), 8).run { unsigned(); unsigned() } }
+        }
+        val matching = sequences.filter { named == null || nameOf(it).second == named }
         if (matching.size != 1) throw PartsDiffer("the source has ${matching.size} sequence parameter sets where one is needed")
-        target = AvcSequence(matching.single().first)
-        if (target.profile !in PROFILES) throw PartsDiffer("H.264 of the profile ${target.profile} is not joined")
+        val sequence = AvcSequence(matching.single())
+        if (sequence.profile !in PROFILES) throw PartsDiffer("H.264 of the profile ${sequence.profile} is not joined")
+        return sequence
     }
 
     private fun typeOf(unit: ByteArray): Int = unit[0].toInt() and 0x1F
     override fun isSet(unit: ByteArray): Boolean = typeOf(unit) == 7 || typeOf(unit) == 8
+    override fun nameOf(unit: ByteArray): Pair<Int, Int> = typeOf(unit) to BitReader(unit.withoutEmulation(), if (typeOf(unit) == 7) 32 else 8).unsigned()
     override fun isNote(unit: ByteArray): Boolean = typeOf(unit) == 6
 
     override fun isPicture(unit: ByteArray): Boolean = when (typeOf(unit)) {
@@ -279,33 +311,42 @@ private class AvcFitting(source: StreamInfo, packing: NalPacking, keyframe: List
     }
 }
 
-private class HevcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>) : NalFitting(source, packing, keyframe) {
+private class HevcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>, lastKeyframe: List<ByteArray>?) :
+    NalFitting(source, packing, keyframe, lastKeyframe) {
     override val headerSize: Int get() = 2
 
-    private val target: HevcSequence
-    private val used = known.filter { hevcType(it) == 34 }.associate(::hevcPictureNames)
-    private val usedSequences: Set<Int>
+    private val used = (front.sets + back.sets).filter { hevcType(it) == 34 }.map { nameOf(it).second }.toSet()
+    private val usedSequences = (front.sets + back.sets).filter { hevcType(it) == 33 }.map { nameOf(it).second }.toSet()
     private val names = mutableMapOf<Pair<Int, List<Byte>>, Int>()
     private val sequenceNames = mutableMapOf<List<Byte>, Int>()
     private var renamed = emptyMap<Int, Int>()
 
-    /** Whether the copied keyframe goes on from the pictures before it unless something says that they end. */
-    private val goesOn: Boolean
-
     init {
-        val slice = pictures.firstOrNull()
-        val type = slice?.let(::hevcType)
-        if (type != null && type !in 16..21) throw PartsDiffer("the next keyframe of the source is no place where a decoder can start")
-        goesOn = type == 21
-        val sequences = known.filter { hevcType(it) == 33 }.distinctBy { it.asList() }.map(::HevcSequence)
-        val named = slice?.let { used[hevcSlicePicture(it)] }
+        front.picture?.let { if (hevcType(it) !in 16..21) throw PartsDiffer("the next keyframe of the source is no place where a decoder can start") }
+    }
+
+    /** Whether the copied keyframe goes on from the pictures before it unless something says that they end. */
+    private val goesOn = front.picture?.let(::hevcType) == 21
+    private val inFront = sequenceAt(front)
+    private val behind = if (back === front) inFront else sequenceAt(back)
+    private val target: HevcSequence get() = if (opensOutput) inFront else behind
+
+    /** The sequence parameter set that the pictures use at [place]. */
+    private fun sequenceAt(place: Place): HevcSequence {
+        val sequences = place.sets.filter { hevcType(it) == 33 }.map(::HevcSequence)
+        val pictures = place.sets.filter { hevcType(it) == 34 }.associate(::hevcPictureNames)
+        val named = place.picture?.let { pictures[hevcSlicePicture(it)] }
         val matching = sequences.filter { named == null || it.id == named }
         if (matching.size != 1) throw PartsDiffer("the source has ${matching.size} sequence parameter sets where one is needed")
-        target = matching.single()
-        usedSequences = sequences.map { it.id }.toSet()
+        return matching.single()
     }
 
     override fun isSet(unit: ByteArray): Boolean = hevcType(unit) in 32..34
+    override fun nameOf(unit: ByteArray): Pair<Int, Int> = hevcType(unit) to when (hevcType(unit)) {
+        32 -> BitReader(unit, 16).bits(4).toInt()
+        33 -> HevcSequence(unit).id
+        else -> hevcPictureNames(unit).first
+    }
     override fun isNote(unit: ByteArray): Boolean = hevcType(unit) == 39
 
     override fun isPicture(unit: ByteArray): Boolean {

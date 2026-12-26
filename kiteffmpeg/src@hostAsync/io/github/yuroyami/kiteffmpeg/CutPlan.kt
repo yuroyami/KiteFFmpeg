@@ -11,6 +11,8 @@ internal class CutPlan(
     val keyframe: SourcePicture?,
     /** The payload of [keyframe]. */
     val keyframeBytes: ByteArray?,
+    /** The payload of the last keyframe of the copied part when that is another one, for the headers that count behind it. */
+    val lastKeyframeBytes: ByteArray?,
     /** The first picture behind the copied part, in the order of the packets, or null when the copy goes on to the end. */
     val stop: SourcePicture?,
     /** The pictures to encode behind the copied part, in the order they show. */
@@ -31,6 +33,9 @@ internal class CutPlan(
 
 /** A cut asks for a picture by its time, and a container rounds the times that it states. */
 private const val ROUNDING_MICROS = 1_000L
+
+/** How many keyframes in front of the end of a cut are looked at. No codec reorders more pictures than that. */
+private const val KEPT_KEYFRAMES = 17
 
 /** Reads the packets of [stream] around both ends of a cut, and decides which of its pictures have to be encoded. */
 internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, startMicros: Long, endMicros: Long): CutPlan {
@@ -77,14 +82,16 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
 
     var stop: SourcePicture? = null
     var tail = emptyList<SourcePicture>()
+    var lastKeyframeBytes: ByteArray? = null
     if (copied != null && before != Long.MAX_VALUE) {
         val end = planEnd(stream, inputName, copied, before)
-        stop = end.first
-        tail = end.second
+        stop = end.stop
+        tail = end.tail
+        lastKeyframeBytes = end.keyframeBytes
     }
     val length = shown.last().micros - shown.first().micros
     return CutPlan(
-        head, copied, keyframeBytes.takeIf { copied != null }, stop, tail, firstPts,
+        head, copied, keyframeBytes.takeIf { copied != null }, lastKeyframeBytes, stop, tail, firstPts,
         nextDts = copied?.let { read.getOrNull(read.indexOf(it) + 1) }?.dts?.takeIf { it != FrameInfo.NOPTS } ?: Long.MAX_VALUE,
         delay = copied?.let { delayAt(it, read, step) } ?: 0L,
         step = step,
@@ -92,17 +99,26 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
     )
 }
 
+/** The end of a copy: the first picture behind it, those to encode there, and the last keyframe in it when that is not the first one. */
+private class CopyEnd(val stop: SourcePicture?, val tail: List<SourcePicture>, val keyframeBytes: ByteArray?)
+
 /**
  * Where the copy ends: behind the last picture that needs none from after the cut, and before the first one that would show behind a
- * hole. Answers the first picture that is not copied, and those that show before the end and are not copied.
+ * hole.
  */
-private suspend fun MediaSource.planEnd(stream: StreamInfo, inputName: String, keyframe: SourcePicture, before: Long): Pair<SourcePicture?, List<SourcePicture>> {
+private suspend fun MediaSource.planEnd(stream: StreamInfo, inputName: String, keyframe: SourcePicture, before: Long): CopyEnd {
     var aim = before
     var back = 1_000_000L
     while (true) {
         val read = mutableListOf<SourcePicture>()
+        val keyframes = ArrayDeque<Pair<SourcePicture, ByteArray>>()
         seekForDecode(maxOf(aim, keyframe.micros), inputName, stream, prerollMicros = 0L)
-        readPictures(stream) { picture, _ ->
+        readPictures(stream) { picture, packet ->
+            if (picture.isKeyframe && picture.pts != keyframe.pts && picture.decodes < before) {
+                keyframes += picture to packet.bytes()
+                // The copy ends a few pictures before the end, so an older one is not the last of it.
+                if (keyframes.size > KEPT_KEYFRAMES) keyframes.removeFirst()
+            }
             when {
                 read.isEmpty() && !picture.isKeyframe -> true
                 picture.decodes >= before && read.isNotEmpty() -> {
@@ -133,7 +149,8 @@ private suspend fun MediaSource.planEnd(stream: StreamInfo, inputName: String, k
             if (latest < from[at + 1]) count = at + 1
         }
         if (count > 0 || begins >= 0 || aim <= keyframe.micros) {
-            return part.getOrNull(count) to part.drop(count).filter { it.micros < before }.sortedBy { it.micros }
+            val last = part.take(count).lastOrNull { it.isKeyframe }
+            return CopyEnd(part.getOrNull(count), part.drop(count).filter { it.micros < before }.sortedBy { it.micros }, last?.takeIf { it.pts != keyframe.pts }?.let { found -> keyframes.first { it.first === found }.second })
         }
         // The first pictures of this group show before its keyframe and need the group before.
         aim = (part.minOfOrNull { it.micros } ?: aim) - back

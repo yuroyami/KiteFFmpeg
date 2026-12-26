@@ -85,6 +85,69 @@ internal class JoinedPicturesContractTest {
         }
     }
 
+    /**
+     * A film whose second half, from the picture 30 on, comes from another encoder run, with other parameter sets under the same names. Its MP4 states
+     * the first ones, and the packets carry the rest. Both halves have a keyframe every ten pictures.
+     */
+    private fun changing(first: List<String>, second: List<String>): String {
+        val one = clip("ts", 0, 30, *first.toTypedArray())
+        val other = clip("ts", 30, 30, *second.toTypedArray(), "-output_ts_offset", "1.2")
+        return path("mp4").also { MediaOracle.generate(listOf("-i", "concat:$one|$other", "-c", "copy"), it) }
+    }
+
+    /**
+     * Copies the pictures [from] up to [until] of [film], both at a keyframe, between six pictures of [encoder] in front and six behind, and
+     * decodes the result as a player does that starts with the headers.
+     */
+    private fun joinedInside(film: String, from: Int, until: Int, encoder: List<String>) {
+        val parts = listOf(clip("nut", from - 6, 6, *encoder.toTypedArray()), clip("nut", until, 6, *encoder.toTypedArray()))
+        val raw = if (MediaSource.open(film).use { it.primaryVideo?.codec } == CodecId.H264) "h264" else "hevc"
+        val out = path(raw)
+        MediaSource.open(film).use { source ->
+            val stream = checkNotNull(source.primaryVideo)
+            val all = packets(source)
+            val last = (from until until).last { all[it].isKeyframe }
+            assertTrue(all[from].isKeyframe && all[until - 10].isKeyframe, "the film has its keyframes elsewhere")
+            val fitting = partFitting(stream, all[from].bytes, all[last].bytes)
+            val made = parts.mapIndexed { number, part ->
+                MediaSource.open(part).use { encoded ->
+                    fitting.begin(checkNotNull(encoded.primaryVideo).codecExtradata, opensOutput = number == 0)
+                    packets(encoded).map { fitting.fit(it.bytes, it.isKeyframe) }
+                }
+            }
+            val packed = made[0].dropLast(1) + fitting.beforeCopy(made[0].last()) + all.subList(from, until).map { it.bytes } + made[1]
+            val packing = checkNotNull(NalPacking.of(stream.codec, fitting.headers))
+            val units = packing.parameterSets + packed.flatMap { checkNotNull(packing.unitsOf(it)) }
+            writeContractBytes(out, units.fold(ByteArray(0)) { bytes, unit -> bytes + NalPacking.START_CODE + unit })
+        }
+        runMediaOracle("ffmpeg", listOf("-v", "error", "-xerror", "-i", out, "-f", "null", "-"))
+        val wanted = lumaOf(film)
+        val got = lumaOf(out)
+        assertEquals(6 + until - from + 6, got.size)
+        for (number in from until until) assertContentEquals(wanted[number], got[number - from + 6], "copied picture $number")
+        for ((number, luma) in got.withIndex()) {
+            val expected = 40 + 3 * (from - 6 + number) + 10
+            assertTrue(abs((luma[48 * 160 + 80].toInt() and 0xFF) - expected) <= 4, "picture $number: ${luma[48 * 160 + 80].toInt() and 0xFF}, expected $expected")
+        }
+    }
+
+    private val changingFilms = listOf(
+        listOf(x264("keyint=10:min-keyint=10:scenecut=0:bframes=3:ref=4"), x264("keyint=10:min-keyint=10:scenecut=0:bframes=0:ref=3:cabac=0"), x264("keyint=300:bframes=0:ref=1")),
+        listOf(x265("keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=3"), x265("keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=0:ref=4"), x265("keyint=300:bframes=0:open-gop=0")),
+    )
+
+    /** The pictures at the end belong to the sets that count there, and not to those at the first keyframe. */
+    @Test
+    fun theEndFitsTheParameterSetsThatCountThere() {
+        for ((first, second, encoder) in changingFilms) joinedInside(changing(first, second), 10, 50, encoder)
+    }
+
+    /** The set of a keyframe takes the place of the one in the headers that has the same name. */
+    @Test
+    fun aCutBehindAChangeOfTheParameterSetsFits() {
+        for ((first, second, encoder) in changingFilms) joinedInside(changing(first, second), 40, 50, encoder)
+    }
+
     /** Two pictures in a row that start a stream need two numbers, or a decoder takes them for one picture. */
     @Test
     fun picturesThatStartAStreamAlternateTheirNumbers() {
