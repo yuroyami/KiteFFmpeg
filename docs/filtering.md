@@ -55,8 +55,8 @@ Transcoder.transcode(
 |---|---|
 | Size and place | `scale`, `crop`, `pad`, `transpose`, `rotate`, `hflip`, `vflip`, `setSar` |
 | Time | `fps`, `trim`, `setPts`, `speed`, `deinterlace` |
-| Look | `fade`, `hue`, `colorLevels`, `gblur`, `drawBox`, `format` |
-| Sound | `volume`, `loudnorm`, `alimiter`, `afade`, `adelay`, `atrim`, `atempo`, `pan`, `aresample`, `aformat` |
+| Look | `fade`, `hue`, `colorLevels`, `gblur`, `hideRegion`, `drawBox`, `format` |
+| Sound | `volume`, `loudnorm`, `alimiter`, `afade`, `adelay`, `atrim`, `atempo`, `pan`, `aresample`, `aformat`, and `duck` for two inputs |
 
 A time inside a filter counts from the start of the content in a transcode, as `startMicros` and `endMicros` do, also for a
 file whose own clock starts elsewhere. To fade in a part that starts at 10 seconds, start the fade at 10 seconds too, or let the
@@ -174,6 +174,21 @@ val graph = FilterGraph.buildVideo(
 
 !!! tip "Match the decoder"
     When you are filtering frames straight from a [`MediaSource`](decoding.md), take `width`, `height`, `pixelFormat`, `timeBase`, and `frameRate` from the stream's `VideoStreamInfo` and `StreamInfo` rather than hard-coding them. That keeps the `buffersrc` configured exactly as the decoder emits.
+
+### Hide a face, steady a hand, add pictures
+
+```kotlin
+val hidden = videoFilters {
+    hideRegion(x = 840, y = 210, width = 180, height = 220, blockSize = 48)            // a face, for the whole clip
+    hideRegion(x = 300, y = 900, width = 260, height = 80, startMicros = 2_000_000, endMicros = 5_000_000)
+}
+val steady = videoFilters { raw("deshake=edge=mirror") }                                // small shakes of a hand
+val smooth = videoFilters { raw("minterpolate=fps=50") }                                // pictures in between
+```
+
+- `hideRegion` puts large blocks over a region that stands still. For something that moves, use one step for each stretch of time, or one region that is large enough. The hidden pixels are gone from the output, so nobody can bring them back, but small blocks can let a reader guess. `raw("pixelize=w=16:h=16")` does the whole picture.
+- `deshake` compares each picture with the one before and moves it back. It takes away shakes of up to 16 pixels, or 64 with `rx=64:ry=64`, and keeps a slow pan. The edge that comes free is filled as `edge` says.
+- `minterpolate` makes the pictures in between from the motion, for slow motion or a higher rate. It is slow and uses one core. On a 2.1 GHz Xeon, two seconds of film from 25 to 50 pictures a second took 2.2 s at 640x360, 10 s at 1280x720 and 23 s at 1920x1080. So a minute of 1080p takes over 11 minutes there, and longer on a phone. `minterpolate=fps=50:mi_mode=blend` only mixes two neighbours and took 0.8 s at 1920x1080.
 
 ## Single-input audio
 
@@ -322,6 +337,27 @@ val graph = FilterGraph.buildAudioMulti(
     outputChannels = 2,
 )
 ```
+
+### Audio: lower the music under a voice
+
+`duck` lowers input 0 while input 1 is loud, and lays input 1 over it. It takes two inputs, so it is the first step of the chain:
+
+```kotlin
+val chain = audioFilters {
+    duck(ratio = 8.0, releaseMicros = 400_000)   // input 0 is the music, input 1 the voice
+    alimiter(limit = 0.95, autoLevel = false)    // the two add up, so hold the peaks
+}
+val graph = FilterGraph.buildAudioMulti(
+    chain,
+    listOf(AudioInput.of(musicStream), AudioInput.of(voiceStream)),
+    outputSampleFormat = SampleFormat.S16,
+)
+```
+
+- `threshold` is how loud the voice has to be, as an amplitude. The default, 0.03, is about -30 dB.
+- `attackMicros` says how fast the music goes down, and `releaseMicros` how slowly it comes back. A long release bridges the pauses between words.
+- The result is as long as the longer input. `mixesVoice = false` gives the lowered music alone.
+- `chain.compile()` is the text for the `graph` of an `AudioTrack` of [`MediaComposer`](commands.md#several-inputs-in-kotlin), which reads the inputs and writes the file.
 
 ### Join two clips, with or without a cross-fade
 

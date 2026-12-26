@@ -33,7 +33,23 @@ public class HideRegion @Throws(IllegalArgumentException::class) public construc
 
     override val filterName: String get() = "pixelize"
 
-    override fun compile(): String = TODO("declared, and not built yet")
+    override fun compile(): String {
+        // The colour of most pictures has one value for two pixels, so a region on odd numbers would show half of one.
+        fun side(from: Int, length: Int) = (from and -2) to (((from.toLong() + length + 1) and -2L) - (from and -2))
+        val (left, wide) = side(x, width)
+        val (top, high) = side(y, height)
+        val time = when {
+            startMicros == null && endMicros == null -> ""
+            endMicros == null -> ":enable='gte(t,${seconds(startMicros ?: 0L)})'"
+            // The picture at the end shows again, as [Trim] leaves it out.
+            else -> ":enable='gte(t,${seconds(startMicros ?: 0L)})*lt(t,${seconds(endMicros)})'"
+        }
+        return "split[whole][part];[part]crop=w='min($wide,iw-$left)':h='min($high,ih-$top)':x=$left:y=$top:exact=1," +
+            "pixelize=w=$blockSize:h=$blockSize,lut=a=maxval[hidden];[whole][hidden]overlay=x=$left:y=$top:format=auto$time"
+    }
+
+    /** Half a microsecond early, because FFmpeg counts 200000 microseconds as a little less than 0.2 seconds. */
+    private fun seconds(micros: Long): String = (maxOf(0.0, micros - 0.5) / 1_000_000.0).ffmpegText()
 
     private val parts get() = listOf(x, y, width, height, blockSize, startMicros, endMicros)
 
@@ -90,7 +106,12 @@ public class Duck @Throws(IllegalArgumentException::class) public constructor(
 
     override val filterName: String get() = "sidechaincompress"
 
-    override fun compile(): String = TODO("declared, and not built yet")
+    // The filter ends with the shorter of its inputs, so the voice is first laid over silence as long as the music.
+    override fun compile(): String = "[in0]asplit[music][length];[length]volume=0[silence];" +
+        (if (mixesVoice) "[in1]asplit[voice][words];[silence][words]" else "[silence][in1]") + "amix=inputs=2:duration=first:normalize=0[key];" +
+        "[music][key]sidechaincompress=threshold=${threshold.ffmpegText()}:ratio=${ratio.ffmpegText()}:" +
+        "attack=${(attackMicros / 1000.0).ffmpegText()}:release=${(releaseMicros / 1000.0).ffmpegText()}" +
+        if (mixesVoice) "[low];[low][voice]amix=inputs=2:duration=longest:normalize=0" else ""
 
     private val parts get() = listOf(threshold, ratio, attackMicros, releaseMicros, mixesVoice)
 

@@ -179,6 +179,7 @@ DolbyVisionRpuHeader.vdrRpuNormalizedIdc
 DolbyVisionRpuHeader.vdrRpuProfile
 DrawBox.filterName
 DrawBox.thickness
+Duck.filterName
 EncoderId.av1Amf
 EncoderId.av1Mf
 EncoderId.av1Nvenc
@@ -274,6 +275,7 @@ Hdr10PlusWindow
 Hdr10PlusWindow.averageMaxRgb
 Hdr10PlusWindow.percentiles
 Hflip.filterName
+HideRegion.filterName
 Hue.filterName
 IamfLayer
 IamfLoudness.albumLufs

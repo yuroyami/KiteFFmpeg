@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).
+- `videoFilters { hideRegion(...) }` hides a face or a number plate behind blocks, and `audioFilters { duck(...) }` lowers the
+  music while a voice speaks. The guide shows `deshake` and `minterpolate`, and says how slow the second one is (#573).
 - `AnimatedPng` writes animated PNG files with every colour and with transparency, and sets their frame rate and how many times
   they play. The guide compares their size with that of a GIF (#548).
 - ProRes, DNxHR and FFV1 can be written. `ProResTuning`, `DnxhrTuning` and `Ffv1Tuning` set the profile, the transparency, the

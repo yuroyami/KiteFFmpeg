@@ -9,6 +9,7 @@
 package samples.names
 
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
+import io.github.yuroyami.kiteffmpeg.AudioInput
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.MediaByteSource
@@ -47,6 +48,10 @@ lateinit var source: MediaSource
 lateinit var stream: StreamInfo
 lateinit var video: StreamInfo
 lateinit var audio: StreamInfo
+lateinit var musicStream: StreamInfo
+lateinit var voiceStream: StreamInfo
+lateinit var music: AudioInput
+lateinit var voice: AudioInput
 
 lateinit var sink: MediaSink
 lateinit var webmSink: MediaSink
