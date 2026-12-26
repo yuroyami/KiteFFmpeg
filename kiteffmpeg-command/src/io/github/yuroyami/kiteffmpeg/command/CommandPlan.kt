@@ -135,9 +135,6 @@ internal class CommandPlan(private val line: CommandLine) {
         // One picture for each field, or one sheet for many, is another rate than that of the input, which only a composition looks at.
         val changesRate = output.rate == null && treatments[MediaType.Video] is Treatment.Encode &&
             filterOf(output, MediaType.Video)?.let(::rateChangeOf)?.isRelative == true
-        // A filter that changes the times gives copies and leaves pictures out, and only a composition sees which ones count.
-        val movesPictures = output.pictures != null && output.rate == null && output.startMicros == 0L && treatments[MediaType.Video] is Treatment.Encode &&
-            filterOf(output, MediaType.Video)?.let(TIME_FILTERS::containsMatchIn) == true
         // A layout that the text of the filter does not say comes out of the graph only.
         val hasOpenSound = treatments[MediaType.Audio] is Treatment.Encode &&
             filterOf(output, MediaType.Audio)?.let { !soundShapeOf(it).isCertain } == true
@@ -145,7 +142,7 @@ internal class CommandPlan(private val line: CommandLine) {
         val keepsFiles = encodes && treatments[MediaType.Subtitle] !is Treatment.Encode && output.container in WITH_FILES &&
             output.maps.any { it.stream!!.type == null && it.stream.number == null }
         return when {
-            !isUniform || !isInOrder || (encodes && (endsWithPictures || movesPictures || changesRate || hasOpenSound || keepsFiles)) -> composed(output)
+            !isUniform || !isInOrder || (encodes && (endsWithPictures || changesRate || hasOpenSound || keepsFiles)) -> composed(output)
             output.isShortest && one != null && line.inputs.size == 1 && !encodes -> refuse("-shortest", "a copy of one input cannot end with its shortest stream. Use -t")
             (!encodes || onlySubtitles) && (one != null || used.isNotEmpty()) && !output.isShortest -> remuxed(output, used, treatments)
             one != null && pictures <= 1 && !output.isShortest -> transcoded(output, one, treatments)

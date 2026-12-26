@@ -746,4 +746,4 @@ internal fun scoreOf(stream: StreamInfo): Long {
 internal fun bestOf(kind: MediaType, probe: MediaProbe): StreamInfo? = probe.streams.filter { it.type == kind }.maxByOrNull(::scoreOf)
 
 /** The demuxers whose clock can start anywhere, by FFmpeg's name. It marks them with AVFMT_TS_DISCONT. */
-private val WITH_ANY_START = setOf("mpegts", "mpeg", "flv", "hls", "ogg", "m4v")
+private val WITH_ANY_START = setOf("mpegts", "mpeg", "live_flv", "hls", "ogg", "m4v")

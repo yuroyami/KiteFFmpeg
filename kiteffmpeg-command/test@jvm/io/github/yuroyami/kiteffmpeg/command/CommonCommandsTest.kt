@@ -702,8 +702,9 @@ class CommonCommandsTest {
             CommandFiles.ffmpeg(CommandFiles.words(asked, theirs.removeSuffix(".$ending")))
             runBlocking { FFmpegCommand.parse(CommandFiles.words(command, ours.removeSuffix(".$ending"))).run() }
             val (wanted, got) = numbers(theirs) to numbers(ours)
-            // The sound can end a part of a picture later.
-            val isRight = abs(wanted.size - got.size) <= 1 && wanted.zip(got).all { (a, b) -> abs(a - b) <= 1 }
+            // The sound can end a part of a picture later. In a film without sound the last picture stays until the next one would come.
+            val isAsLong = abs(wanted.size - got.size) <= 1 || (" -an " in command && got.drop(wanted.size).all { it == got.last() })
+            val isRight = isAsLong && wanted.zip(got).all { (a, b) -> abs(a - b) <= 1 }
             if (isRight) null else "$command:\n  $wanted\n  $got"
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
@@ -713,8 +714,13 @@ class CommonCommandsTest {
         assertEquals(5, CommandFiles.folder.listFiles().orEmpty().filter { it.name.startsWith("tenth-") }.onEach { outputs += it }.size)
         // Pictures that fall into one place count once.
         val fast = path("mp4")
-        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {lighter} -vf setpts=0.5*PTS -frames:v 5 -an -c:v mpeg4 {out}", fast)).run() }
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-i {lighter} -vf setpts=0.5*PTS -frames:v 5 -c:v mpeg4 -c:a aac {out}", fast)).run() }
         assertEquals(5, numbers(fast).distinct().size)
+        // A film that lies on its side still does.
+        val turned = path("mp4")
+        runBlocking { FFmpegCommand.parse(CommandFiles.words("-noautorotate -i {turned} -vf setpts=2*PTS -frames:v 5 -an -c:v mpeg4 {out}", turned)).run() }
+        val (asked, kept) = listOf(CommandFiles.words("{turned}", "").single(), turned).map { file -> MediaSource.open(file).use { checkNotNull(it.primaryVideo).rotationDegrees } }
+        assertTrue(asked != 0 && kept == asked, "$kept for $asked")
     }
 
     /** In a format whose clock can start anywhere, the first of the streams that an output takes starts at 0. */
