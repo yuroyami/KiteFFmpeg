@@ -135,6 +135,28 @@ public actual object Remuxer {
     }
 
     @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public actual suspend fun cut(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: CutOptions,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): CutResult {
+        val end = output.end()
+        return end.owning {
+            // The FFmpeg identity gate. First statement of the entry point.
+            requireCompatibleFFmpeg()
+            requireTrimWindow(input.startMicros, input.endMicros)
+            require(input.atMicros == 0L) { "The output of a cut starts where its media does, so atMicros has to be 0" }
+            require(input.subtitleCodec == null && input.subtitleCharacterSet == null) { "A cut copies its subtitles, so subtitleCodec has to be null" }
+            require(input.bitstreamFilters.isEmpty()) { "A cut takes no bitstreamFilters. Put them on a remux of its output" }
+            require(options.bitrateBps == null || options.bitrateBps > 0) { "bitrateBps has to be positive, got ${options.bitrateBps}" }
+            val reason = "nothing encodes the pictures yet"
+            throw FFmpegException(FFmpegError.CutRefused("The cut cannot be exact: $reason", listOf(reason)))
+        }
+    }
+
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
     public actual suspend fun join(
         inputs: List<RemuxInput>,
         output: MediaOutput,

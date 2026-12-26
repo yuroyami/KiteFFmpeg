@@ -111,6 +111,14 @@ public actual object Remuxer {
         onProgress: ((RemuxProgress) -> Unit)?,
     ): Unit = placeholderBackendUnavailable("Remuxing media")
 
+    public actual suspend fun cut(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: CutOptions,
+        onStreamLeftOut: ((LeftOutStream) -> Unit)?,
+        onProgress: ((RemuxProgress) -> Unit)?,
+    ): CutResult = placeholderBackendUnavailable("Remuxing media")
+
     public actual suspend fun join(
         inputs: List<RemuxInput>,
         output: MediaOutput,

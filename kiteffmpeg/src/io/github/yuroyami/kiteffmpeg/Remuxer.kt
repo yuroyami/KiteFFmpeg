@@ -304,6 +304,43 @@ public expect object Remuxer {
     )
 
     /**
+     * Copies a part of [input] that starts and ends exactly where it is asked to, and encodes only the pictures that no copy can hold.
+     *
+     * A copy can start at a keyframe only. So this encodes the pictures from [RemuxInput.startMicros] up to the next keyframe, and
+     * copies every packet behind it as it is. At the end it encodes the last few pictures where the source reorders them and they
+     * need one from after the cut. The first picture is the one that is on the screen at the start. Everything beside the picture is
+     * cut as [remux] does it, sound to whole packets.
+     *
+     * The encoded pictures have the size, the pixel format, the colours and the times of the source, and take the place of its own in
+     * one stream. That needs an encoder for the codec of the source, which for H.264 and HEVC is that of the system in most builds, and
+     * it has to agree with the source in more than the codec. The call finds that out before it opens the output, and fails with
+     * [FFmpegError.CutRefused], which names the reason. It never writes a stream that only some players take.
+     *
+     * - H.264: the keyframe behind the start has to be an IDR picture, and the source must not hold fields.
+     * - HEVC: Main and Main 10, with coding tree blocks of the size that the encoder uses.
+     * - VP8 and VP9: always, with an encoder of the same bit depth.
+     * - MPEG-4 Part 2: only when the encoder writes the same headers, which the one that made the source does.
+     * - Any other codec, such as ProRes or MJPEG: only where nothing has to be encoded, which is everywhere when each picture is a keyframe.
+     *
+     * Notes inside the encoded pictures, such as closed captions and the scenes of HDR10+, are lost there, and Dolby Vision is refused.
+     *
+     * @param input the part to copy. The input has to be able to seek. An input without a moving picture is remuxed. The three that convert
+     *              subtitles and filter packets, and [RemuxInput.atMicros], do not apply here and have to keep their defaults.
+     * @param onStreamLeftOut as in the path overload of [remux].
+     * @param onProgress as in the path overload of [remux]. The reports begin when the encoded pictures are made.
+     * @throws FFmpegException with [FFmpegError.CutRefused] as described above, with [FFmpegError.EncoderUnavailable] or
+     *         [FFmpegError.EncoderNotFound] when no encoder of the codec opens, and as [remux] does. Swift and Objective-C receive it as an error.
+     */
+    @Throws(FFmpegException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun cut(
+        input: RemuxInput,
+        output: MediaOutput,
+        options: CutOptions = CutOptions(),
+        onStreamLeftOut: ((LeftOutStream) -> Unit)? = null,
+        onProgress: ((RemuxProgress) -> Unit)? = null,
+    ): CutResult
+
+    /**
      * Copies clips one behind the other into one output, without a new encode.
      *
      * The clips have to be of one kind: as many pictures, sounds and subtitles in each, with the same codecs,

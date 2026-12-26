@@ -695,6 +695,29 @@ public final class io/github/yuroyami/kiteffmpeg/CorruptData : java/lang/Enum {
 	public static fun values ()[Lio/github/yuroyami/kiteffmpeg/CorruptData;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/CutOptions {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-Ck0Mm24 (Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/yuroyami/kiteffmpeg/CutOptions;
+	public static synthetic fun copy-Ck0Mm24$default (Lio/github/yuroyami/kiteffmpeg/CutOptions;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/CutOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBitrateBps ()Ljava/lang/Long;
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getEncoder-AN1xFrg ()Ljava/lang/String;
+	public final fun getMetadata ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/CutResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPicturesCopied ()J
+	public final fun getPicturesEncoded ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/DecodeOptions {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/VideoDecoding;Ljava/lang/String;ILio/github/yuroyami/kiteffmpeg/dsl/DecoderOptions;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1247,6 +1270,11 @@ public final class io/github/yuroyami/kiteffmpeg/FFmpegError$ConnectionRefused :
 
 public final class io/github/yuroyami/kiteffmpeg/FFmpegError$ConnectionReset : io/github/yuroyami/kiteffmpeg/FFmpegError {
 	public fun <init> (ILjava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteffmpeg/FFmpegError$CutRefused : io/github/yuroyami/kiteffmpeg/FFmpegError {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun getReasons ()Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteffmpeg/FFmpegError$DecoderNotFound : io/github/yuroyami/kiteffmpeg/FFmpegError {
@@ -2760,6 +2788,8 @@ public final class io/github/yuroyami/kiteffmpeg/RemuxProgress {
 
 public final class io/github/yuroyami/kiteffmpeg/Remuxer {
 	public static final field INSTANCE Lio/github/yuroyami/kiteffmpeg/Remuxer;
+	public final fun cut (Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/CutOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cut$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Lio/github/yuroyami/kiteffmpeg/RemuxInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/CutOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun join (Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun join$default (Lio/github/yuroyami/kiteffmpeg/Remuxer;Ljava/util/List;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun remux (Lio/github/yuroyami/kiteffmpeg/MediaInput;Lio/github/yuroyami/kiteffmpeg/MediaOutput;Lio/github/yuroyami/kiteffmpeg/RemuxOptions;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

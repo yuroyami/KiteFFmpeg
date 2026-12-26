@@ -132,6 +132,17 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         public val differences: List<String>,
     ) : FFmpegError(0, message)
 
+    /**
+     * A [Remuxer.cut] has to encode a few pictures, and no encoder of this system makes them so that they stand beside the copied
+     * ones in every player. The output was not touched. A [Remuxer.remux] of the same part starts at a keyframe instead, and a
+     * [Transcoder.transcode] encodes all of it.
+     */
+    public class CutRefused(
+        message: String,
+        /** What does not fit, once for each encoder that was tried, such as `hevc_nvenc: the size of a coding tree block: 64 in the source and 32 from the encoder`. */
+        public val reasons: List<String>,
+    ) : FFmpegError(0, message)
+
     /** Native allocation failure (`AVERROR(ENOMEM)`). */
     public class OutOfMemory(code: Int, message: String) : FFmpegError(code, message)
 
@@ -246,6 +257,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             is StreamNotFound -> "StreamNotFound"
             is OptionNotFound -> "OptionNotFound"
             is InputsDiffer -> "InputsDiffer"
+            is CutRefused -> "CutRefused"
             is Unsupported -> "Unsupported"
             is EncoderProfileUnsupported -> "EncoderProfileUnsupported"
             is OutOfMemory -> "OutOfMemory"
@@ -286,6 +298,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         is Unsupported -> Unsupported(code, message)
         is EncoderProfileUnsupported -> EncoderProfileUnsupported(encoder, profile, message)
         is InputsDiffer -> InputsDiffer(message, input, differences)
+        is CutRefused -> CutRefused(message, reasons)
         is OutOfMemory -> OutOfMemory(code, message)
         is EndOfFile -> EndOfFile(code, message)
         is Io -> Io(code, message)
