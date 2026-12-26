@@ -877,6 +877,7 @@ final class io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder { // io.github.
     final fun aresample(kotlin/Int) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.aresample|aresample(kotlin.Int){}[0]
     final fun atempo(kotlin/Double) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.atempo|atempo(kotlin.Double){}[0]
     final fun atrim(kotlin/Long? = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.atrim|atrim(kotlin.Long?;kotlin.Long?){}[0]
+    final fun duck(kotlin/Double = ..., kotlin/Double = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.duck|duck(kotlin.Double;kotlin.Double;kotlin.Long;kotlin.Long;kotlin.Boolean){}[0]
     final fun loudnorm(kotlin/Double = ..., kotlin/Double = ..., kotlin/Double = ..., io.github.yuroyami.kiteffmpeg.dsl/LoudnessMeasurement? = ..., kotlin/Double = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.loudnorm|loudnorm(kotlin.Double;kotlin.Double;kotlin.Double;io.github.yuroyami.kiteffmpeg.dsl.LoudnessMeasurement?;kotlin.Double;kotlin.Boolean){}[0]
     final fun pan(kotlin/String, kotlin/Array<out kotlin/String>...) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.pan|pan(kotlin.String;kotlin.Array<out|kotlin.String>...){}[0]
     final fun raw(kotlin/String) // io.github.yuroyami.kiteffmpeg.dsl/AudioFilterBuilder.raw|raw(kotlin.String){}[0]
@@ -1096,6 +1097,29 @@ final class io.github.yuroyami.kiteffmpeg.dsl/DrawBox : io.github.yuroyami.kitef
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/DrawBox.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg.dsl/Duck : io.github.yuroyami.kiteffmpeg.dsl/AudioStep { // io.github.yuroyami.kiteffmpeg.dsl/Duck|null[0]
+    constructor <init>(kotlin/Double = ..., kotlin/Double = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteffmpeg.dsl/Duck.<init>|<init>(kotlin.Double;kotlin.Double;kotlin.Long;kotlin.Long;kotlin.Boolean){}[0]
+
+    final val attackMicros // io.github.yuroyami.kiteffmpeg.dsl/Duck.attackMicros|{}attackMicros[0]
+        final fun <get-attackMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.dsl/Duck.attackMicros.<get-attackMicros>|<get-attackMicros>(){}[0]
+    final val filterName // io.github.yuroyami.kiteffmpeg.dsl/Duck.filterName|{}filterName[0]
+        final fun <get-filterName>(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Duck.filterName.<get-filterName>|<get-filterName>(){}[0]
+    final val mixesVoice // io.github.yuroyami.kiteffmpeg.dsl/Duck.mixesVoice|{}mixesVoice[0]
+        final fun <get-mixesVoice>(): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Duck.mixesVoice.<get-mixesVoice>|<get-mixesVoice>(){}[0]
+    final val ratio // io.github.yuroyami.kiteffmpeg.dsl/Duck.ratio|{}ratio[0]
+        final fun <get-ratio>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Duck.ratio.<get-ratio>|<get-ratio>(){}[0]
+    final val releaseMicros // io.github.yuroyami.kiteffmpeg.dsl/Duck.releaseMicros|{}releaseMicros[0]
+        final fun <get-releaseMicros>(): kotlin/Long // io.github.yuroyami.kiteffmpeg.dsl/Duck.releaseMicros.<get-releaseMicros>|<get-releaseMicros>(){}[0]
+    final val threshold // io.github.yuroyami.kiteffmpeg.dsl/Duck.threshold|{}threshold[0]
+        final fun <get-threshold>(): kotlin/Double // io.github.yuroyami.kiteffmpeg.dsl/Duck.threshold.<get-threshold>|<get-threshold>(){}[0]
+
+    final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Duck.compile|compile(){}[0]
+    final fun copy(kotlin/Double = ..., kotlin/Double = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteffmpeg.dsl/Duck // io.github.yuroyami.kiteffmpeg.dsl/Duck.copy|copy(kotlin.Double;kotlin.Double;kotlin.Long;kotlin.Long;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Duck.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Duck.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Duck.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg.dsl/EncryptionKey { // io.github.yuroyami.kiteffmpeg.dsl/EncryptionKey|null[0]
     constructor <init>(kotlin/ByteArray, kotlin/ByteArray? = ...) // io.github.yuroyami.kiteffmpeg.dsl/EncryptionKey.<init>|<init>(kotlin.ByteArray;kotlin.ByteArray?){}[0]
 
@@ -1185,6 +1209,33 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Gblur : io.github.yuroyami.kiteffm
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/Gblur.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/Gblur.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Gblur.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteffmpeg.dsl/HideRegion : io.github.yuroyami.kiteffmpeg.dsl/VideoStep { // io.github.yuroyami.kiteffmpeg.dsl/HideRegion|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int = ..., kotlin/Long? = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val blockSize // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.blockSize|{}blockSize[0]
+        final fun <get-blockSize>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.blockSize.<get-blockSize>|<get-blockSize>(){}[0]
+    final val endMicros // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.endMicros|{}endMicros[0]
+        final fun <get-endMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.endMicros.<get-endMicros>|<get-endMicros>(){}[0]
+    final val filterName // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.filterName|{}filterName[0]
+        final fun <get-filterName>(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.filterName.<get-filterName>|<get-filterName>(){}[0]
+    final val height // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.height|{}height[0]
+        final fun <get-height>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.height.<get-height>|<get-height>(){}[0]
+    final val startMicros // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.startMicros|{}startMicros[0]
+        final fun <get-startMicros>(): kotlin/Long? // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
+    final val width // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.width|{}width[0]
+        final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.width.<get-width>|<get-width>(){}[0]
+    final val x // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.x|{}x[0]
+        final fun <get-x>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.x.<get-x>|<get-x>(){}[0]
+    final val y // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.y|{}y[0]
+        final fun <get-y>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.y.<get-y>|<get-y>(){}[0]
+
+    final fun compile(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.compile|compile(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Long? = ..., kotlin/Long? = ...): io.github.yuroyami.kiteffmpeg.dsl/HideRegion // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Long?;kotlin.Long?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/HideRegion.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteffmpeg.dsl/Hue : io.github.yuroyami.kiteffmpeg.dsl/VideoStep { // io.github.yuroyami.kiteffmpeg.dsl/Hue|null[0]
@@ -1478,6 +1529,7 @@ final class io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder { // io.github.
     final fun fps(io.github.yuroyami.kiteffmpeg/Rational) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.fps|fps(io.github.yuroyami.kiteffmpeg.Rational){}[0]
     final fun gblur(kotlin/Double, kotlin/Double? = ...) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.gblur|gblur(kotlin.Double;kotlin.Double?){}[0]
     final fun hflip() // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.hflip|hflip(){}[0]
+    final fun hideRegion(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int = ..., kotlin/Long? = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.hideRegion|hideRegion(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Long?;kotlin.Long?){}[0]
     final fun hue(kotlin/Double = ..., kotlin/Double = ..., kotlin/Double = ...) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.hue|hue(kotlin.Double;kotlin.Double;kotlin.Double){}[0]
     final fun pad(kotlin/Int, kotlin/Int, kotlin/Int? = ..., kotlin/Int? = ..., kotlin/String = ...) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.pad|pad(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String){}[0]
     final fun raw(kotlin/String) // io.github.yuroyami.kiteffmpeg.dsl/VideoFilterBuilder.raw|raw(kotlin.String){}[0]

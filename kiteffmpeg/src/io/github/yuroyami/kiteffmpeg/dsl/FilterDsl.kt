@@ -32,7 +32,7 @@ public sealed interface VideoStep : FilterStep
 public sealed interface AudioStep : FilterStep
 
 /** Kotlin/JS renders an integral Double without `.0`; keep generated FFmpeg text target-stable. */
-private fun Double.ffmpegText(): String {
+internal fun Double.ffmpegText(): String {
     val rendered = toString()
     return if (isFinite() && '.' !in rendered && 'e' !in rendered && 'E' !in rendered) "$rendered.0" else rendered
 }
@@ -1370,6 +1370,11 @@ public class VideoFilterBuilder internal constructor() {
     /** Adds a [SetSar] step. */
     @Throws(IllegalArgumentException::class)
     public fun setSar(ratio: Rational) { steps += SetSar(ratio) }
+    /** Adds a [HideRegion] step. */
+    @Throws(IllegalArgumentException::class)
+    public fun hideRegion(x: Int, y: Int, width: Int, height: Int, blockSize: Int = 32, startMicros: Long? = null, endMicros: Long? = null) {
+        steps += HideRegion(x, y, width, height, blockSize, startMicros, endMicros)
+    }
     /** Adds a [Raw] step. */
     @Throws(IllegalArgumentException::class)
     public fun raw(fragment: String) { steps += Raw(fragment) }
@@ -1425,6 +1430,13 @@ public class AudioFilterBuilder internal constructor() {
     @Throws(IllegalArgumentException::class)
     public fun alimiter(limit: Double = 1.0, attackMicros: Long = 5_000L, releaseMicros: Long = 50_000L, autoLevel: Boolean = true) {
         steps += Alimiter(limit, attackMicros, releaseMicros, autoLevel)
+    }
+    /** Adds a [Duck] step, which takes two inputs, so it comes first. */
+    @Throws(IllegalArgumentException::class)
+    public fun duck(
+        threshold: Double = 0.03, ratio: Double = 8.0, attackMicros: Long = 20_000L, releaseMicros: Long = 400_000L, mixesVoice: Boolean = true,
+    ) {
+        steps += Duck(threshold, ratio, attackMicros, releaseMicros, mixesVoice)
     }
     /** Adds a [Raw] step. */
     @Throws(IllegalArgumentException::class)

@@ -4001,6 +4001,8 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder {
 	public final fun atempo (D)V
 	public final fun atrim (Ljava/lang/Long;Ljava/lang/Long;)V
 	public static synthetic fun atrim$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V
+	public final fun duck (DDJJZ)V
+	public static synthetic fun duck$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DDJJZILjava/lang/Object;)V
 	public final fun loudnorm (DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZ)V
 	public static synthetic fun loudnorm$default (Lio/github/yuroyami/kiteffmpeg/dsl/AudioFilterBuilder;DDDLio/github/yuroyami/kiteffmpeg/dsl/LoudnessMeasurement;DZILjava/lang/Object;)V
 	public final fun pan (Ljava/lang/String;[Ljava/lang/String;)V
@@ -4239,6 +4241,24 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/DrawBox : io/github/yuroyam
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/dsl/Duck : io/github/yuroyami/kiteffmpeg/dsl/AudioStep {
+	public fun <init> ()V
+	public fun <init> (DDJJZ)V
+	public synthetic fun <init> (DDJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (DDJJZ)Lio/github/yuroyami/kiteffmpeg/dsl/Duck;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/Duck;DDJJZILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/Duck;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttackMicros ()J
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getMixesVoice ()Z
+	public final fun getRatio ()D
+	public final fun getReleaseMicros ()J
+	public final fun getThreshold ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/dsl/EncoderPreset : java/lang/Enum {
 	public static final field Fast Lio/github/yuroyami/kiteffmpeg/dsl/EncoderPreset;
 	public static final field Faster Lio/github/yuroyami/kiteffmpeg/dsl/EncoderPreset;
@@ -4385,6 +4405,25 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/Hflip : io/github/yuroyami/
 	public fun compile ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getFilterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteffmpeg/dsl/HideRegion : io/github/yuroyami/kiteffmpeg/dsl/VideoStep {
+	public fun <init> (IIIIILjava/lang/Long;Ljava/lang/Long;)V
+	public synthetic fun <init> (IIIIILjava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun compile ()Ljava/lang/String;
+	public final fun copy (IIIIILjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteffmpeg/dsl/HideRegion;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteffmpeg/dsl/HideRegion;IIIIILjava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteffmpeg/dsl/HideRegion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlockSize ()I
+	public final fun getEndMicros ()Ljava/lang/Long;
+	public fun getFilterName ()Ljava/lang/String;
+	public final fun getHeight ()I
+	public final fun getStartMicros ()Ljava/lang/Long;
+	public final fun getWidth ()I
+	public final fun getX ()I
+	public final fun getY ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -4710,6 +4749,8 @@ public final class io/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder {
 	public final fun gblur (DLjava/lang/Double;)V
 	public static synthetic fun gblur$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;DLjava/lang/Double;ILjava/lang/Object;)V
 	public final fun hflip ()V
+	public final fun hideRegion (IIIIILjava/lang/Long;Ljava/lang/Long;)V
+	public static synthetic fun hideRegion$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;IIIIILjava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V
 	public final fun hue (DDD)V
 	public static synthetic fun hue$default (Lio/github/yuroyami/kiteffmpeg/dsl/VideoFilterBuilder;DDDILjava/lang/Object;)V
 	public final fun pad (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)V
