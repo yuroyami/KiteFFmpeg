@@ -147,6 +147,170 @@ fun videoOfPictures(output: String, width: Int, height: Int, fps: Int, count: In
 - The encoder converts RGBA to the format that it stores. Transparent pixels are not blended with anything, so draw on an opaque background.
 - [`FFmpeg.usableEncoders`](encoding-muxing.md#vp9-av1-and-h264) tells which encoder of a better format, such as H.264, works on this machine.
 
+## A video that you draw with Compose
+
+The drawing functions of Compose work without a window. Each picture goes into an `ImageBitmap`, and its pixels go to the encoder:
+
+<!-- not compiled: needs Compose Multiplatform, which this build does not have. It ran on the desktop with version 1.13.0 -->
+
+```kotlin
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.unit.*
+import io.github.yuroyami.kiteffmpeg.*
+
+/** Writes [count] pictures to [output]. [draw] draws the picture with the given index. */
+fun videoOfDrawings(output: String, width: Int, height: Int, fps: Int, count: Int, draw: DrawScope.(index: Int) -> Unit) {
+    val bitmap = ImageBitmap(width, height)
+    val canvas = Canvas(bitmap)
+    val scope = CanvasDrawScope()
+    val argb = IntArray(width * height)
+    val bgra = ByteArray(width * height * 4)
+    MediaSink.open(output).use { sink ->
+        val video = sink.addVideoEncoder(
+            VideoEncoderSpec(CodecId.Mpeg4, width, height, frameRate = Rational(fps, 1)),
+        )
+        for (index in 0 until count) {
+            scope.draw(Density(1f), LayoutDirection.Ltr, canvas, Size(width.toFloat(), height.toFloat())) {
+                drawRect(Color.White)   // covers the picture before this one
+                draw(index)
+            }
+            bitmap.readPixels(argb)
+            for (i in argb.indices) {
+                for (b in 0 until 4) bgra[i * 4 + b] = (argb[i] shr (8 * b)).toByte()
+            }
+            video.encode(Frame.ofVideo(bgra, width, height, PixelFormat.Bgra, ptsMicros = index * 1_000_000L / fps))
+        }
+    }
+}
+```
+
+A bar that grows for two seconds:
+
+<!-- not compiled: needs Compose Multiplatform, as above -->
+
+```kotlin
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+suspend fun growingBar(output: String) = withContext(Dispatchers.Default) {
+    videoOfDrawings(output, width = 640, height = 360, fps = 30, count = 60) { index ->
+        drawRect(Color.Red, topLeft = Offset(40f, 150f), size = Size(560f * (index + 1) / 60, 60f))
+    }
+}
+```
+
+- `readPixels` gives one `Int` for each pixel, as `0xAARRGGBB`, with no gap between the rows. The lowest byte is the blue one, so the bytes are `PixelFormat.Bgra`.
+- Fill the whole picture with an opaque colour first. The bitmap still holds the picture before. The film has no transparency either: `readPixels` gives colours that are not multiplied by their alpha, so half-transparent red on nothing becomes full red in the film.
+- Use an even width and height, because most encoders want it. `width / 2 * 2` rounds an odd one down.
+- Drawing and encoding need no UI thread, so keep them off it, as `Dispatchers.Default` does here. Do not change a bitmap from two threads.
+- `Density(1f)` makes 1 dp one pixel of the video, whatever the screen has.
+- `ImageBitmap` needs a started Compose. An app that shows a Compose window has that. A desktop program without one calls `ImageComposeScene(1, 1).close()` once before the first picture, or Compose 1.13 throws "No Compose UI graphics implementation is registered".
+
+## A small converter app in Compose
+
+One screen picks a file, says what is in it, shows a picture of it and converts it to MP4 with its progress. The screen is common code:
+
+<!-- not compiled: needs Compose Multiplatform, as above -->
+
+```kotlin
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import io.github.yuroyami.kiteffmpeg.*
+import kotlinx.coroutines.*
+
+/** [pick] asks the user for a file and gives a function that opens it, or null. [output] says where the MP4 goes. */
+@Composable
+fun ConverterScreen(pick: suspend () -> (() -> MediaByteSource)?, output: () -> MediaOutput) {
+    val scope = rememberCoroutineScope()
+    var file by remember { mutableStateOf<(() -> MediaByteSource)?>(null) }
+    var thumbnail by remember { mutableStateOf<ImageBitmap?>(null) }
+    var text by remember { mutableStateOf("Pick a film or a song") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun start(work: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            try { work() } catch (failure: FFmpegException) { text = "Failed: ${failure.message}" } finally { busy = false }
+        }
+    }
+
+    Column {
+        Button(enabled = !busy, onClick = {
+            start {
+                val picked = pick() ?: return@start
+                file = null
+                thumbnail = null
+                withContext(Dispatchers.Default) {
+                    MediaSource.open(picked()).use { source ->
+                        val seconds = (source.durationMicros ?: 0) / 1_000_000
+                        text = "${source.formatName}, $seconds s, ${source.streams.joinToString { it.codec.name }}"
+                        if (source.primaryVideo != null) {
+                            val small = ImageOptions(maxWidth = 320, maxHeight = 320)
+                            thumbnail = source.extractFrame(atMicros = 0).use { it.encodeImage(CodecId.Png, small).decodeToImageBitmap() }
+                        }
+                    }
+                }
+                file = picked
+            }
+        }) { Text("Pick a file") }
+        Button(enabled = !busy && file != null, onClick = {
+            start {
+                val options = TranscodeOptions(
+                    spec = if (thumbnail != null) VideoEncoderSpec(CodecId.Mpeg4) else null,   // a song has no picture
+                    audioSpec = AudioEncoderSpec(CodecId.Aac),
+                )
+                Transcoder.transcode(MediaInput.bytes(open = file!!), output(), options) { progress ->
+                    text = "${((progress.fraction ?: 0.0) * 100).toInt()} %"
+                }
+                text = "Done"
+            }
+        }) { Text("Convert to MP4") }
+        Text(text)
+        thumbnail?.let { Image(it, contentDescription = "The first picture") }
+    }
+}
+```
+
+When the screen goes away, its scope stops the conversion. [Finish an export in the background](background.md) shows how to go on without the screen.
+
+On the desktop:
+
+<!-- not compiled: needs Compose Multiplatform, as above -->
+
+```kotlin
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import io.github.yuroyami.kiteffmpeg.*
+import java.awt.FileDialog
+import java.io.File
+import java.io.FileInputStream
+
+fun main() = application {
+    Window(onCloseRequest = ::exitApplication, title = "Converter") {
+        ConverterScreen(
+            pick = {
+                val dialog = FileDialog(window, "Pick a file")
+                dialog.isVisible = true   // waits for the user
+                dialog.files.firstOrNull()?.let { file -> { MediaByteSource.of(FileInputStream(file).channel) } }
+            },
+            output = { MediaOutput.path(File(System.getProperty("user.home"), "converted.mp4").path) },
+        )
+    }
+}
+```
+
+Only the desktop version was run. The screen itself is common code, so Android and iOS need their own `pick` and `output`. For Android, [A file that the user picked](platforms.md#save-into-a-file-that-the-user-picked) has the `reader` and the `writer` over a `content://` address: `pick` starts the system's picker, waits for its address and gives `{ reader(uri) }`.
+
 ## A sound file from samples that you have
 
 A recorder or a synthesizer has its sound as floats from -1 to 1. Pack them into bytes and hand them to the encoder in blocks:

@@ -69,6 +69,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `DemuxOptions.tagDecoder` reads the tags that are not UTF-8, such as an old song title in windows-1251, with a function
   of the caller (#582).
 - [Recipes](docs/recipes.md#read-and-write-through-okio-or-kotlinx-io) has the classes that read and write media through Okio and `kotlinx-io` (#577).
+- [Recipes](docs/recipes.md#a-video-that-you-draw-with-compose) draws a video with Compose Multiplatform, and has the screen of a small converter app
+  with a thumbnail and the progress (#532).
 
 ### Changed
 

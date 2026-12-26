@@ -31,7 +31,7 @@ MediaSink.open("output.mp4").use { sink ->
 }                                // close() writes the trailer
 ```
 
-The frames can come from a decoder, from a filter graph, or from your own bytes with `Frame.ofVideo` and `Frame.ofAudio`. The recipes [draw a video](recipes.md#a-video-from-pictures-that-you-draw) and [write a sound file from samples](recipes.md#a-sound-file-from-samples-that-you-have) in full.
+The frames can come from a decoder, from a filter graph, or from your own bytes with `Frame.ofVideo` and `Frame.ofAudio`. The recipes [draw a video](recipes.md#a-video-from-pictures-that-you-draw), [draw one with Compose](recipes.md#a-video-that-you-draw-with-compose) and [write a sound file from samples](recipes.md#a-sound-file-from-samples-that-you-have) in full.
 
 The file extension picks the container: `.mp4`, `.mkv`, `.mov`, `.webm`, `.m4a`, `.mp3`, `.aac`, `.ac3`, `.3gp`, `.gif` and the rest of [the list of muxers](platforms.md). An extension that no muxer has fails with `FFmpegError.MuxerNotFound`, and the message names the formats that the build writes. Name the container yourself with `format` when the path has no useful extension, such as `output.mp4.part`, and when the output is a [byte sink](#writing-into-your-own-bytes).
 
