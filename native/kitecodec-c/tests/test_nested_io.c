@@ -793,6 +793,7 @@ static void case_a_failed_location_fails_that_address(void)
 #define KC_VOBSUB_PATCH "0021-vobsub-open-the-sub-file-as-the-index-was-opened.patch"
 #define KC_PARTS_PATCH "0022-hls-place-each-part-by-the-playlist.patch"
 #define KC_BUFFERS_PATCH "0023-seek-fit-the-buffer-of-a-custom-input-to-its-tracks.patch"
+#define KC_ENCRYPTION_PATCH "0038-mov-free-the-encryption-tables-of-a-moved-input.patch"
 
 /* 1 when the linked FFmpeg's tree lists [patch] among the patches it was built with. */
 static int linked_tree_carries(const char *patch)
@@ -1672,8 +1673,10 @@ static void case_a_seek_to_the_start_of_mpegts_moves_the_source_as_one_seek_does
 
 #define KC_PIECES 6 /* of one second each */
 
-/* One track in fragmented MP4: its initialization section, and KC_PIECES segments of a second each. */
-static void make_fragments(AVPacket **pictures, const AVCodecParameters *video, unsigned char **bytes, int *sizes)
+/* One track in fragmented MP4: its initialization section, and KC_PIECES segments of a second each. With key_hex the
+   samples are encrypted with that key. */
+static void make_fragments(AVPacket **pictures, const AVCodecParameters *video, const char *key_hex,
+                           unsigned char **bytes, int *sizes)
 {
     AVFormatContext *out = NULL;
     AVDictionary *options = NULL;
@@ -1697,6 +1700,11 @@ static void make_fragments(AVPacket **pictures, const AVCodecParameters *video, 
     }
     KC_EQ_INT(avio_open_dyn_buf(&out->pb), 0);
     av_dict_set(&options, "movflags", "frag_custom+empty_moov+default_base_moof", 0);
+    if (key_hex) {
+        av_dict_set(&options, "encryption_scheme", "cenc-aes-ctr", 0);
+        av_dict_set(&options, "encryption_key", key_hex, 0);
+        av_dict_set(&options, "encryption_kid", "00112233445566778899aabbccddeeff", 0);
+    }
     KC_CHECK(avformat_write_header(out, &options) >= 0);
     av_dict_free(&options);
     avio_flush(out->pb);
@@ -1759,8 +1767,8 @@ static void case_a_failed_initialization_section_costs_only_its_segments(void)
     int count = 0;
     KC_NOT_NULL(video);
     encode_pictures(pictures, video, 64, 48);
-    make_fragments(pictures, video, bytes[0], sizes[0]);
-    make_fragments(NULL, NULL, bytes[1], sizes[1]);
+    make_fragments(pictures, video, NULL, bytes[0], sizes[0]);
+    make_fragments(NULL, NULL, NULL, bytes[1], sizes[1]);
     for (int t = 0; t < 2; t++) {
         const char *name = t ? "a" : "v";
         int at = snprintf(playlists[t], sizeof(playlists[t]),
@@ -1818,6 +1826,64 @@ static void case_a_failed_initialization_section_costs_only_its_segments(void)
     KC_EQ_INT(net.closed, net.opened);
     for (int t = 0; t < 2; t++)
         for (int i = 0; i <= KC_PIECES; i++) free(bytes[t][i]);
+    for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
+    avcodec_parameters_free(&video);
+}
+
+/* ---- Seeks in encrypted fragments ---- */
+
+/* Each seek makes the MP4 demuxer drop its index of fragments, with the encryption tables of the ones it read. A leak of
+   them shows in the asan variant alone, on the systems that have LeakSanitizer. */
+static void case_seeks_in_encrypted_fragments_decrypt(void)
+{
+    static const char *const orders[] = { "none", "at 4 s", "at 1 s", "at 3 s", "at 0 s" };
+    static const int starts[] = { 0, 4, 1, 3, 0 };
+    AVPacket *pictures[KC_FILM_FRAMES] = { NULL };
+    AVCodecParameters *video = avcodec_parameters_alloc();
+    unsigned char *bytes[KC_PIECES + 1];
+    int sizes[KC_PIECES + 1], at, count = 0;
+    char urls[KC_PIECES][64], playlist[1024], key_hex[33];
+    resource resources[KC_PIECES + 2];
+    KC_NOT_NULL(video);
+    encode_pictures(pictures, video, 64, 48);
+    for (int i = 0; i < 16; i++) snprintf(key_hex + 2 * i, 3, "%02x", kc_key[i]);
+    make_fragments(pictures, video, key_hex, bytes, sizes);
+    at = snprintf(playlist, sizeof(playlist),
+                  "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                  "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key.bin\"\n#EXT-X-MAP:URI=\"init.mp4\"\n");
+    for (int i = 0; i < KC_PIECES; i++) {
+        at += snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXTINF:1.0,\n%d.m4s\n", i);
+        snprintf(urls[i], sizeof(urls[i]), KC_BASE "%d.m4s", i);
+        resources[count++] = (resource){ urls[i], bytes[i + 1], sizes[i + 1] };
+    }
+    snprintf(playlist + at, sizeof(playlist) - (size_t)at, "#EXT-X-ENDLIST\n");
+    resources[count++] = (resource){ KC_BASE "key.bin", kc_key, sizeof(kc_key) };
+    resources[count++] = (resource){ KC_BASE "init.mp4", bytes[0], sizes[0] };
+    network net = { .resources = resources, .count = count };
+    kc_io_opener opener = opener_for(&net);
+    cursor top;
+    kc_fmt_ctx *ctx = NULL;
+    AVPacket *packet = av_packet_alloc();
+
+    kc_case("every seek in encrypted fragments reads the clear pictures");
+    KC_NOT_NULL(packet);
+    KC_EQ_INT(open_playlist(&ctx, &top, playlist, KC_BASE "index.m3u8", NULL, &opener, NULL, NULL), 0);
+    KC_EQ_INT(ffkmp_fmt_find_stream_info(ctx), 0);
+    for (size_t s = 0; s < sizeof(starts) / sizeof(starts[0]); s++) {
+        if (s) KC_CHECK(av_seek_frame(ctx, -1, starts[s] * (int64_t)1000000, AVSEEK_FLAG_BACKWARD) >= 0);
+        /* Two segments, so that the index holds more than one fragment at the next seek. */
+        for (int i = starts[s] * KC_FILM_RATE; i < (starts[s] + 2) * KC_FILM_RATE; i++) {
+            const AVPacket *clear = pictures[i];
+            KC_CHECK(av_read_frame(ctx, packet) >= 0);
+            KC_CHECKF(packet->size == clear->size && memcmp(packet->data, clear->data, (size_t)clear->size) == 0,
+                      "picture %d differs behind the seek %s", i, orders[s]);
+            av_packet_unref(packet);
+        }
+    }
+    av_packet_free(&packet);
+    ffkmp_fmt_close_input_io(&ctx);
+    KC_EQ_INT(net.closed, net.opened);
+    for (int i = 0; i <= KC_PIECES; i++) free(bytes[i]);
     for (int i = 0; i < KC_FILM_FRAMES; i++) av_packet_free(&pictures[i]);
     avcodec_parameters_free(&video);
 }
@@ -2345,6 +2411,8 @@ int main(void)
 
     if (linked_tree_carries(KC_INIT_SECTION_PATCH)) case_a_failed_initialization_section_costs_only_its_segments();
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_INIT_SECTION_PATCH);
+    if (linked_tree_carries(KC_ENCRYPTION_PATCH)) case_seeks_in_encrypted_fragments_decrypt();
+    else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_ENCRYPTION_PATCH);
     if (linked_tree_carries(KC_VOBSUB_PATCH)) case_the_pictures_of_a_vobsub_come_from_the_opener();
     else kc_note("the linked FFmpeg's tree lacks %s, so its case did not run", KC_VOBSUB_PATCH);
     if (linked_tree_carries(KC_BUFFERS_PATCH)) {
