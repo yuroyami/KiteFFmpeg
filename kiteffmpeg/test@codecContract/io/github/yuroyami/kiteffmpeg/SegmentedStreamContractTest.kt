@@ -186,6 +186,29 @@ class SegmentedStreamContractTest {
         for (number in 0 until 4) assertTrue(files.whole.keys.count { it.startsWith("main_${number}_") } in 20..22, "${files.whole.keys}")
     }
 
+    /** The first quality of a ladder can be the one whose height was rounded, and then its shape is the one that is off. */
+    @Test
+    fun aDashStreamTakesASmallSizeFirst() {
+        val ladders = listOf(
+            listOf(240 to 136, 1920 to 1080), listOf(400 to 226, 1920 to 1080), listOf(256 to 144, 426 to 240, 1280 to 720),
+            listOf(256 to 106, 1920 to 804), listOf(426 to 178, 1920 to 804), listOf(480 to 200, 1920 to 804), listOf(240 to 134, 854 to 480, 1920 to 1080),
+        )
+        val refused = ladders.mapNotNull { sizes ->
+            val files = Files()
+            val failure = runCatching {
+                MediaSink.openStream(files, SegmentedStream(StreamFormat.Dash)).use { sink ->
+                    val encoders = sizes.map { (width, height) -> sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, width = width, height = height, frameRate = Rational(25, 1))) }
+                    encoders.zip(sizes) { encoder, (width, height) ->
+                        Frame.ofVideo(ByteArray(width * height * 3 / 2), width, height, PixelFormat.Yuv420p, ptsMicros = 0).use(encoder::encode)
+                        encoder.finish()
+                    }
+                }
+            }.exceptionOrNull()
+            failure?.let { "$sizes: ${it.message}" }
+        }
+        assertEquals(emptyList(), refused)
+    }
+
     /** What the header was refused for is what every quality of the stream answers, whichever comes first. */
     @Test
     fun aSinkThatFailedItsHeaderSaysWhyEachTime() {

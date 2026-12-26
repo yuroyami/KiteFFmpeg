@@ -299,12 +299,18 @@ public actual class MediaSink internal constructor(
     /** The display shape that the first encoded pictures of a DASH stream have, and all others have to have. */
     private var dashShape: Rational? = null
 
+    /** How far [dashShape] can be off, because the first size was rounded too. */
+    private var dashShapeRounding = 0.0
+
     /** [spec] with the display shape of the qualities before it, when it is that shape but for the rounding to whole pixels. */
     private fun inDashShape(spec: VideoEncoderSpec, width: Int, height: Int): VideoEncoderSpec {
         if (segmented?.format != StreamFormat.Dash) return spec
         val own = spec.sampleAspectRatio?.takeIf { it.num > 0 && it.den > 0 } ?: Rational(1, 1)
-        val shape = dashShape ?: displayShape(own, width, height).also { dashShape = it } ?: return spec
-        val fitting = sampleForShape(shape, own, width, height)
+        val shape = dashShape ?: displayShape(own, width, height).also {
+            dashShape = it
+            dashShapeRounding = roundingOf(width, height)
+        } ?: return spec
+        val fitting = sampleForShape(shape, dashShapeRounding, own, width, height)
         return if (fitting == null || fitting == own) spec else spec.copy(sampleAspectRatio = fitting)
     }
 

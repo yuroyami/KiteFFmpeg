@@ -172,12 +172,15 @@ internal fun displayShape(sample: Rational, width: Int, height: Int): Rational? 
 /**
  * The sample aspect ratio that gives a [width] x [height] picture of [sample] the display shape [shape], or null when it has
  * another shape and not the same one rounded to whole pixels. DASH wants one shape for all qualities, and 426x240 is not
- * quite 16:9 (#540).
+ * quite 16:9 (#540). [shape] is itself off by [shapeRounding] at most, the [roundingOf] the size it comes from.
  */
-internal fun sampleForShape(shape: Rational, sample: Rational, width: Int, height: Int): Rational? {
+internal fun sampleForShape(shape: Rational, shapeRounding: Double, sample: Rational, width: Int, height: Int): Rational? {
     val fitting = ratioOf(shape.num.toLong() * height, shape.den.toLong() * width) ?: return null
-    return fitting.takeIf { abs(it.asDouble / sample.asDouble - 1.0) <= 2.0 / width + 2.0 / height }
+    return fitting.takeIf { abs(it.asDouble / sample.asDouble - 1.0) <= roundingOf(width, height) + shapeRounding }
 }
+
+/** How far the shape of a [width] x [height] picture can be off because its sides are rounded to even numbers, as a part of it. */
+internal fun roundingOf(width: Int, height: Int): Double = 2.0 / width + 2.0 / height
 
 private fun ratioOf(num: Long, den: Long): Rational? {
     var common = num
