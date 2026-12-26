@@ -1,0 +1,96 @@
+State the bandwidth of every variant in the main playlist of an HLS stream.
+
+A player picks a variant by its BANDWIDTH, the highest bit rate of a segment with the sound that plays beside it
+(RFC 8216, 4.3.4.2). hlsenc.c often did not know it, and wrote a playlist without the variant then:
+
+- While a stream runs it took what the tracks state. The reader of Matroska states no bit rate, nor does that of
+  MPEG-TS for pictures. The main playlist of a live copy named no variant until the stream ended, and no player
+  opened it.
+- It measured segments of more than half a second alone. With shorter ones, and for a film as short as that, the
+  playlist stayed empty for good.
+- At the end it left out the sound that the variants share, for which AVERAGE-BANDWIDTH is a sum as well.
+
+A variant now states at least what its segments so far needed, together with the sound of its group that needs most.
+Segments count when they are longer than half a second or than half of what hls_time asks for, and all of them
+together when none is.
+
+Applied by BuildFFmpegTask before configure, after 0042.
+
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -1061,7 +1061,7 @@
+ 
+     vs->total_size += size;
+     vs->total_duration += duration;
+-    if (duration > 0.5) {
++    if (duration > (hls->time > 0 ? FFMIN(0.5, hls->time / 2.0 / AV_TIME_BASE) : 0.5)) {
+         // Don't include the final, possibly very short segment in the
+         // calculation of the max bitrate.
+         int cur_bitrate = (int)(8 * size / duration);
+@@ -1370,6 +1370,13 @@
+     return 0;
+ }
+ 
++/* The peak bit rate of the segments of vs so far, 0 before the first one. */
++static int64_t get_peak_bit_rate(const VariantStream *vs)
++{
++    // Without a segment that is long enough for a peak, all of them together
++    return vs->max_bitrate ? vs->max_bitrate : vs->avg_bitrate;
++}
++
+ static int create_master_playlist(AVFormatContext *s,
+                                   VariantStream * const input_vs,
+                                   int final)
+@@ -1379,7 +1386,8 @@
+     AVStream *vid_st, *aud_st;
+     AVDictionary *options = NULL;
+     unsigned int i, j;
+-    int ret, bandwidth, avg_bandwidth;
++    int ret;
++    int64_t bandwidth, avg_bandwidth, group_peak, group_avg;
+     const char *m3u8_rel_name = NULL;
+     const char *vtt_m3u8_rel_name = NULL;
+     const char *ccgroup;
+@@ -1475,6 +1483,8 @@
+          * Traverse through the list of audio only rendition streams and find
+          * the rendition which has highest bitrate in the same audio group
+          */
++        group_peak = 0;
++        group_avg  = 0;
+         if (vs->agroup) {
+             for (j = 0; j < hls->nb_varstreams; j++) {
+                 temp_vs = &(hls->var_streams[j]);
+@@ -1486,13 +1496,18 @@
+                     if (temp_vs->streams[0]->codecpar->bit_rate >
+                             aud_st->codecpar->bit_rate)
+                         aud_st = temp_vs->streams[0];
++                    // A player loads one of them beside the pictures
++                    if (vid_st) {
++                        group_peak = FFMAX(group_peak, get_peak_bit_rate(temp_vs));
++                        group_avg  = FFMAX(group_avg, temp_vs->avg_bitrate);
++                    }
+                 }
+             }
+         }
+ 
+         if (final) {
+-            bandwidth = vs->max_bitrate;
+-            avg_bandwidth = vs->avg_bitrate;
++            bandwidth = get_peak_bit_rate(vs) + group_peak;
++            avg_bandwidth = vs->avg_bitrate + group_avg;
+         } else {
+             bandwidth = 0;
+             avg_bandwidth = 0;
+@@ -1501,7 +1516,11 @@
+             if (aud_st)
+                 bandwidth += get_stream_bit_rate(aud_st);
+             bandwidth += bandwidth / 10;
++            // A stream need not state its bit rate, and can need more than it states
++            bandwidth = FFMAX(bandwidth, get_peak_bit_rate(vs) + group_peak);
+         }
++        bandwidth = FFMIN(bandwidth, INT_MAX);
++        avg_bandwidth = FFMIN(avg_bandwidth, INT_MAX);
+ 
+         ccgroup = NULL;
+         if (vid_st && vs->ccgroup) {

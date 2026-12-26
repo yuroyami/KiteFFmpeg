@@ -147,6 +147,7 @@ gets these:
 | `0040` | Reads on where the last segment of an HLS playlist is missing on a kept http connection |
 | `0041` | Notices on Windows that a connection was refused, where `rtsp://` waited for ever |
 | `0042` | Keeps the time of the first picture of a segment, behind a pause and in open groups, in a copy into DASH and into HLS with MP4 segments |
+| `0043` | States in the main playlist of an HLS stream what each quality needs, for a live copy, for short segments and with the sound that the qualities share |
 
 ## Apple targets
 

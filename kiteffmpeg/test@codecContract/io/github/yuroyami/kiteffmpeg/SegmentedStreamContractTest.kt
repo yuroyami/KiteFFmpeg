@@ -639,6 +639,55 @@ class SegmentedStreamContractTest {
         assertEquals(emptyList(), off)
     }
 
+    /** The `BANDWIDTH` of each quality in the main playlist [text], by the name of its own one. */
+    private fun bandwidths(text: String): Map<String, Long> =
+        Regex("#EXT-X-STREAM-INF:BANDWIDTH=([0-9]+)[^\n]*\n([^\n]*)").findAll(text).associate { it.groupValues[2] to it.groupValues[1].toLong() }
+
+    /** The bit rate of each segment of [playlist], without the short one at the end. */
+    private fun rates(files: Files, playlist: String): List<Double> = files.text(playlist).let { text ->
+        segments(text).zip(lengths(text)).map { (name, seconds) -> files.whole.getValue(name).size * 8 / seconds }.dropLast(1)
+    }
+
+    /**
+     * A player picks a quality by the highest bit rate of its segments and of the sound beside them, which the main playlist
+     * states. It named no quality for tracks that state no bit rate while a stream was live, nor for segments of half a second
+     * and less, and it left the shared sound out (0043-hlsenc-state-the-bandwidth-of-every-variant.patch).
+     */
+    @Test
+    fun theMainPlaylistStatesWhatEachQualityNeeds() {
+        val film = film()
+        val unstated = path("mkv").also { MediaOracle.generate(listOf("-i", film, "-map", "0", "-c", "copy"), it) }
+        var first: String? = null
+        val live = object : Files() {
+            override fun create(name: String): MediaByteSink {
+                if (first == null) first = whole["main.m3u8"]?.decodeToString()
+                return super.create(name)
+            }
+        }
+        val short = Files()
+        val shared = Files()
+        val several = MediaOutput.stream(shared, SegmentedStream(segmentMicros = 1_000_000))
+        val outcomes = runBlocking {
+            Remuxer.remux(MediaInput.path(unstated), MediaOutput.stream(live, SegmentedStream(kind = StreamKind.Live, segmentMicros = 1_000_000)))
+            Transcoder.transcode(MediaInput.path(film), MediaOutput.stream(short, SegmentedStream(segmentMicros = 200_000)), quality(320, sound = true))
+            Transcoder.transcodeAll(MediaInput.path(film), listOf(TranscodeTarget(several, quality(320, sound = true)), TranscodeTarget(several, quality(160))))
+        }
+        outcomes.forEach { outcome -> outcome.failure?.let { throw it } }
+        val sound = rates(shared, "main_audio0.m3u8").max()
+        val needed = listOf(
+            Triple("a live copy", assertNotNull(first), mapOf("main_video0.m3u8" to rates(live, "main_video0.m3u8").first())),
+            Triple("a live copy at its end", live.text("main.m3u8"), mapOf("main_video0.m3u8" to rates(live, "main_video0.m3u8").max())),
+            Triple("short segments", short.text("main.m3u8"), mapOf("main_video0.m3u8" to rates(short, "main_video0.m3u8").max())),
+            Triple("shared sound", shared.text("main.m3u8"), listOf("main_video0.m3u8", "main_video1.m3u8").associateWith { rates(shared, it).max() + sound }),
+        )
+        val wrong = needed.flatMap { (what, main, qualities) ->
+            val stated = bandwidths(main)
+            // FFmpeg does not count the 24 bytes at the start of each segment of MP4.
+            qualities.filter { (name, rate) -> (stated[name] ?: 0L) < rate * 0.99 }.map { (name, rate) -> "$what: $name needs ${rate.toLong()}, stated is ${stated[name]}" }
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
     @Test
     fun aCoverAndTheSubtitlesStayBehindAndTheFilmIsWhole() {
