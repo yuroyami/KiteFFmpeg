@@ -17,7 +17,7 @@ internal suspend fun Transcoder.transcodeFitting(
     if (options.spec == null && options.audioSpec == null) refuse("a transcode to a size needs spec, audioSpec or both")
     if (options.spec?.bitrateBps != null) refuse("a transcode to a size works out the bit rate, so leave VideoEncoderSpec.bitrateBps null")
     if (end.stream != null) refuse("a transcode to a size writes a file or a byte sink, not an HLS or DASH stream")
-    if (end.path != null && localFileOf(end.path) == null) refuse("a transcode to a size writes a file or a byte sink, not ${end.path}")
+    if (end.path != null && localFileOf(end.path) == null) refuse("a transcode to a size writes a file or a byte sink, not ${withoutPassword(end.path)}")
     val dispatcher = options.dispatcher ?: blockingDispatcher
     val from = input.end(OpenInterrupt())
     if (!from.reopensSafely) refuse("a transcode to a size reads its input several times, which ${from.name} does not allow")

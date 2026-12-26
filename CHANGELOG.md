@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `MediaFileSink` of your own. `SegmentedStream` says whether it is live, how long a segment is, how many are kept and whether
   they are fragmented MP4 or MPEG-TS. Several targets of `Transcoder.transcodeAll` with the same `MediaOutput.stream` are the
   qualities of one stream. A plain path that ends in `.m3u8` or `.mpd` gives a finished stream that lists every segment (#540).
+- A stream is published to an RTSP server when the output is an `rtsp://` address, over TCP or, with `rtsp_transport` set to
+  `udp`, over UDP. The user and the password of the address sign in, and no error and no log line of FFmpeg shows them (#543).
 - `Remuxer.cut` cuts at the exact picture and encodes only those between the start and the next keyframe, and a few at the end
   where pictures are reordered. `CutResult` counts both kinds, and `FFmpegError.CutRefused` names the reason when no encoder fits
   beside the source (#553).

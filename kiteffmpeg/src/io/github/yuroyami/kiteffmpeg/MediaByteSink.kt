@@ -98,7 +98,8 @@ internal fun outputAllocFailure(failure: FFmpegException, format: String?, path:
  * it, so this reads the lines too (#200). Both are [FFmpegError.MuxerNotFound]. A container that has to seek back to finish its header, on a byte sink that cannot seek, gets a
  * message naming the cause and the way out. Every other failure is [failure].
  */
-internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, refused: () -> String? = { null }): FFmpegException {
+internal fun headerFailure(failure: FFmpegException, sinkSeekable: Boolean?, muxer: String, refused: () -> String? = { null }): FFmpegException {
+    if (muxer == RTSP) return publishFailure(failure)
     if (failure.code !in setOf(AVERROR_EINVAL, AVERROR_INVALIDDATA, AVERROR_EPERM, AVERROR_PATCHWELCOME)) return failure
     val lines = failure.logged.map { it.message.trim() }
     refused()?.let { streams ->
@@ -129,6 +130,36 @@ internal fun sinkHasToSeek(code: Int): FFmpegError = FFmpegError.InvalidArgument
         "seek. Use a seekable sink, or a streamable form of the container, such as " +
         "\"movflags\" to \"frag_keyframe+empty_moov\" for MP4.",
 )
+
+/** FFmpeg's name of the muxer that publishes to an RTSP server. */
+internal const val RTSP = "rtsp"
+
+/**
+ * The error of an RTSP server that did not take a stream (#543). FFmpeg calls it invalid data when the server says no to the
+ * recording and when the connection ends in the middle, and says in its log which of the two it was.
+ */
+private fun publishFailure(failure: FFmpegException): FFmpegException {
+    val lines = failure.logged.map { it.message.trim() }
+    lines.firstOrNull(::refusesCodec)?.let { line ->
+        return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "RTSP cannot carry one of the streams: $line"))
+    }
+    if (failure.code != AVERROR_INVALIDDATA) return failure
+    val refusal = lines.lastOrNull { it.startsWith("method ") && " failed: " in it }
+    val status = refusal?.substringAfter(" failed: ")?.takeWhile { it in '0'..'9' }?.toIntOrNull()
+    if (status != null && status >= 300) return retyped(failure, FFmpegError.HttpStatus(failure.code, "The RTSP server refused the stream: $refusal", status))
+    return retyped(failure, FFmpegError.ConnectionReset(failure.code, "The RTSP server ended the connection before it took the stream"))
+}
+
+/** Whether [path] is the address of an RTSP server. */
+internal fun isRtsp(path: String): Boolean = path.startsWith("rtsp://", ignoreCase = true) || path.startsWith("rtsps://", ignoreCase = true)
+
+/** [address] without the user and the password that it can carry, for a message. */
+internal fun withoutPassword(address: String): String {
+    val start = address.indexOf("://").let { if (it < 0) return address else it + 3 }
+    val end = address.indexOfAny(charArrayOf('/', '?', '#'), start).let { if (it < 0) address.length else it }
+    val at = address.lastIndexOf('@', end - 1)
+    return if (at < start) address else address.substring(0, start) + address.substring(at + 1)
+}
 
 /**
  * Whether [line] is a muxer refusing a stream's codec: the generic "codec not currently supported

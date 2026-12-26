@@ -216,8 +216,13 @@ public expect class MediaSink : AutoCloseable {
          * A path that ends in `.m3u8` or `.mpd` gives a finished HLS or DASH stream of one quality, whose segments lie beside
          * it and start with its name. [openStream] writes a live stream and several qualities.
          *
+         * An `rtsp://` address publishes to that RTSP server (#543), and `rtsp://user:password@host/path` signs in. The
+         * header connects, so the server's refusal is a failure of the first write. The media goes over the same TCP
+         * connection, or over UDP with the option `rtsp_transport` set to `udp`. A write after the server ended the
+         * connection fails with [FFmpegError.ConnectionReset], and [close] and [discard] end the session on the server.
+         *
          * @param format container short name (`mp4`, `matroska`, `mpegts`, …). Null infers the
-         *               format from the [path] extension.
+         *               format from the [path] extension, and is `rtsp` for an `rtsp://` address.
          * @param options muxer private options applied before the header is written, such as
          *                `"movflags" to "+faststart"` (mp4 web-ready) or `"movie_timescale"`
          */

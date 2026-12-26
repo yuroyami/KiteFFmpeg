@@ -1045,7 +1045,7 @@ public actual class MediaSink internal constructor(
                 if (rc < 0) throw explained(avError(rc))
             }
         } catch (failure: FFmpegException) {
-            throw headerFailure(failure, (byteSink as? ByteSinkBridge)?.seekable, ::refusedStreams)
+            throw headerFailure(failure, (byteSink as? ByteSinkBridge)?.seekable, muxer.name, ::refusedStreams)
         }
         headerState = HeaderState.Written
         writeCover()
@@ -1172,6 +1172,8 @@ public actual class MediaSink internal constructor(
             copies.forEach(CopyStream::release)
             dropCover()
             closed = true
+            // FFmpeg closes the connection to an RTSP server there and nowhere else, and tells the server that it is over.
+            if (muxer.name == RTSP && headerState == HeaderState.Written) muxer.writeTrailer()
             muxer.free()
         }
         val sinkFailure = byteSink?.let { sink -> runCatching { sink.abandon() }.exceptionOrNull() }
@@ -1253,11 +1255,13 @@ public actual class MediaSink internal constructor(
         private fun openPath(path: String, format: String?, options: Map<String, String>, interrupt: OpenInterrupt?): MediaSink {
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
+            // No extension says so for the address of a server.
+            val container = format ?: RTSP.takeIf { isRtsp(path) }
             val muxer = try {
-                val isStream = if (format == null) path.endsWith(".m3u8") || path.endsWith(".mpd") else format == "hls" || format == "dash"
-                allocateMuxer(if (isStream) forwardSlashes(path) else path, format)
+                val isStream = if (container == null) path.endsWith(".m3u8") || path.endsWith(".mpd") else container == "hls" || container == "dash"
+                allocateMuxer(if (isStream) forwardSlashes(path) else path, container)
             } catch (failure: FFmpegException) {
-                throw outputAllocFailure(failure, format, path)
+                throw outputAllocFailure(failure, container, path)
             }
             muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) { interrupt?.let(muxer::stopOn) }
             return MediaSink(muxer, path, options = options)
@@ -1276,6 +1280,10 @@ public actual class MediaSink internal constructor(
                 check()
                 if ((name == "mpegts" || name == "hls") && "max_delay" !in options) {
                     check0(setOption("max_delay", TS_DELAY_MICROS), "av_opt_set (muxer option 'max_delay')")
+                }
+                // FFmpeg tries UDP first, which many servers behind a router never get. Without a choice of the caller it is TCP (#543).
+                if (name == RTSP && "rtsp_transport" !in options) {
+                    check0(setOption("rtsp_transport", "tcp"), "av_opt_set (muxer option 'rtsp_transport')")
                 }
                 options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set (muxer option '$key')") }
             } catch (failure: Throwable) {

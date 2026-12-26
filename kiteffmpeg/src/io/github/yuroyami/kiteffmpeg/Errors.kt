@@ -162,7 +162,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
     /** The server refused the connection (`AVERROR(ECONNREFUSED)`): nothing listens there. */
     public class ConnectionRefused(code: Int, message: String) : FFmpegError(code, message)
 
-    /** The server closed the connection under a read or write (`AVERROR(ECONNRESET)`). */
+    /** The other side closed the connection under a read or write (`AVERROR(ECONNRESET)` and `AVERROR(EPIPE)`). */
     public class ConnectionReset(code: Int, message: String) : FFmpegError(code, message)
 
     /** A library FFmpeg called failed in a way it could not name (`AVERROR_EXTERNAL`). */
@@ -372,6 +372,9 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         private const val EINVAL = -22
         private const val ENOSPC = -28
 
+        /** The same number on every target, Windows too. */
+        private const val EPIPE = -32
+
         /** Classify a raw `AVERROR_*` [code] into the semantic hierarchy. */
         internal fun fromCode(code: Int, message: String): FFmpegError = when (code) {
             AVERROR_EOF                 -> EndOfFile(code, message)
@@ -409,7 +412,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             -platformErrno.ENOSYS       -> Unsupported(code, message)
             -platformErrno.ETIMEDOUT, WSAETIMEDOUT -> TimedOut(code, message)
             -platformErrno.ECONNREFUSED, WSAECONNREFUSED -> ConnectionRefused(code, message)
-            -platformErrno.ECONNRESET, WSAECONNRESET -> ConnectionReset(code, message)
+            -platformErrno.ECONNRESET, WSAECONNRESET, EPIPE -> ConnectionReset(code, message)
             else                        -> AvError(code, message)
         }
     }

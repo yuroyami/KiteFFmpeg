@@ -121,7 +121,7 @@ internal object FFmpegLog {
 
     private fun hand(sink: FFmpegLogSink, level: FFmpegLogLevel, component: String, message: String) {
         try {
-            sink.log(level, component, message)
+            sink.log(level, component, withoutSecrets(message))
         } catch (dropped: Throwable) {
         }
     }

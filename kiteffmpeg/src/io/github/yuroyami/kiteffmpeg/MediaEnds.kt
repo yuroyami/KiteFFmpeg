@@ -88,7 +88,7 @@ internal class OutputEnd(
 }
 
 internal fun inputAt(path: String, options: Map<String, String>, interrupt: OpenInterrupt = OpenInterrupt()): InputEnd =
-    InputEnd(path, path, interrupt) { interrupt -> MediaSource.open(path, options, interrupt) }
+    InputEnd(withoutPassword(path), path, interrupt) { interrupt -> MediaSource.open(path, options, interrupt) }
 
 internal fun inputFrom(
     source: () -> MediaByteSource,

@@ -519,6 +519,26 @@ class Upload(private val put: (name: String, bytes: ByteArray) -> Unit, private 
 - Every call arrives on the thread that writes the output, one at a time. An exception fails the write and is the `cause` of the `FFmpegException`. No other file is opened after it.
 - `close` without `flush` means that the file is not whole.
 
+## Publish to an RTSP server
+
+An `rtsp://` address as the output publishes to a media server, which hands the stream to its players:
+
+```kotlin
+suspend fun publish(film: String) {
+    val server = "rtsp://user:password@media.example/live/studio"
+    Transcoder.transcode(MediaInput.path(film), MediaOutput.path(server), TranscodeOptions(spec = VideoEncoderSpec(CodecId.H264)))
+}
+```
+
+- `MediaSink.open` takes the same address, for a camera or a screen whose pictures you encode yourself.
+- The user and the password of the address sign in. Write a special character in them as `%40` and so on. They are left out of every error and of every line of the log.
+- The media goes over the TCP connection to the server. For UDP, pass `options = mapOf("rtsp_transport" to "udp")`.
+- The first write connects. `FFmpegError.ConnectionRefused` says that nothing listens there, and `FFmpegError.HttpStatus` carries the status of a server that says no, such as 401 or 403.
+- `FFmpegError.ConnectionReset` says that the connection ended. RTSP has no way to go on, so open a new sink.
+- `close` and `discard` both end the session on the server.
+- A transcode sends as fast as it encodes. A live source sets the pace by itself, but a film arrives at the server faster than it plays.
+- `rtsps://` needs TLS, which these builds do not carry, and fails with `FFmpegError.ProtocolNotFound`.
+
 ## Stream copy: `addCopyStream`
 
 When a stream should pass through untouched, do not decode and re-encode it. `addCopyStream` declares a verbatim copy of one input stream into the output. This is FFmpeg's `-c copy`: no decode, no encode, only timestamp rescaling into the output's time-base.
