@@ -132,6 +132,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a seek, in `extractFrame` and in a copy with a start, the pictures after the change came grey, wrong or not at all, with no error.
   A copy of such a track into Matroska, FLV, AVI, a fragmented MP4 or an HLS or DASH stream puts the new headers of H.264 and HEVC
   into the pictures, where its players find them, and `Remuxer.join` gives the next clip its own headers again.
+- HEVC from MPEG-TS whose parameter sets change part way, as a recorder with new settings writes them, decodes to its end in a copy, a
+  cut and a join into MP4, MOV, and the MP4 segments of HLS and DASH. FFmpeg takes the sets out of the pictures there, so everything
+  behind the change came damaged or not at all, with no error.
 - A second decoder on such a track decodes right without a seek before it. Sound kept the channels of the first part.
 - A copy that starts behind such a change describes what it holds. The output stated the picture size and the channels of the first
   part, and some players found no picture behind a seek.

@@ -220,3 +220,80 @@ internal fun renamedHevcSlice(unit: ByteArray, renamed: Map<Int, Int>): ByteArra
 }
 
 internal fun hevcType(unit: ByteArray): Int = unit[0].toInt() shr 1 and 0x3F
+
+/** Whether [unit] is a parameter set of the first layer, the only one that every decoder reads. */
+internal fun isBaseHevcSet(unit: ByteArray): Boolean = unit.size > 2 && hevcType(unit) in 32..34 && unit[0].toInt() and 1 == 0 && unit[1].toInt() and 0xF8 == 0
+
+/** What the parameter set [unit] is called: its type and its number. */
+internal fun hevcSetName(unit: ByteArray): Pair<Int, Int> {
+    val reader = BitReader(unit.withoutEmulation(), 16)
+    return hevcType(unit) to when (hevcType(unit)) {
+        32 -> reader.bits(4).toInt()
+        SEQUENCE -> reader.run { skipToSequenceId(); unsigned(most = 15) }
+        else -> reader.unsigned(most = 63)
+    }
+}
+
+/** Goes behind what a sequence parameter set says of its layers and of its profile, and answers how many layers it has and whether they nest. */
+private fun BitReader.skipToSequenceId(): Pair<Int, Boolean> {
+    skip(4)
+    val more = bits(3).toInt()
+    val isNested = flag()
+    skip(GENERAL_BYTES * 8)
+    val present = List(more) { flag() to flag() }
+    if (more > 0) skip(2 * (8 - more))
+    for ((hasProfile, hasLevel) in present) skip((if (hasProfile) 88 else 0) + if (hasLevel) 8 else 0)
+    return more + 1 to isNested
+}
+
+/**
+ * The setup bytes that an MP4 keeps for HEVC with the parameter [sets], whose units stand behind sizes of [sizeBytes] bytes. This is the
+ * HEVCDecoderConfigurationRecord of ISO/IEC 14496-15, 8.3.3.1.2. What it says of the pictures comes from the last sequence parameter set.
+ */
+internal fun hevcRecord(sets: List<ByteArray>, sizeBytes: Int): ByteArray {
+    val sequence = (sets.lastOrNull { hevcType(it) == SEQUENCE } ?: throw PartsDiffer("the stream has no sequence parameter set")).withoutEmulation()
+    val reader = BitReader(sequence, 16)
+    val (layers, isNested) = reader.skipToSequenceId()
+    reader.unsigned()
+    val chroma = reader.unsigned(most = 3)
+    if (chroma == 3) reader.skip(1)
+    repeat(2) { reader.unsigned() }
+    if (reader.flag()) repeat(4) { reader.unsigned() }
+    val luma = reader.unsigned(most = 8)
+    val colour = reader.unsigned(most = 8)
+    return BitWriter().run {
+        bits(1, 8)
+        // The profile, what else can decode it and the level stand in both places alike, 12 bytes behind the head of the unit and one byte more.
+        copy(sequence, GENERAL_AT * 8, (GENERAL_AT + GENERAL_BYTES) * 8)
+        // How far the picture is cut into slices, and which way of decoding in parallel fits: unknown.
+        bits(0xF000, 16)
+        bits(0xFC, 8)
+        bits(0xFCL or chroma.toLong(), 8)
+        bits(0xF8L or luma.toLong(), 8)
+        bits(0xF8L or colour.toLong(), 8)
+        // The average rate, and whether it is constant: unknown.
+        bits(0, 16 + 2)
+        bits(layers.toLong(), 3)
+        flag(isNested)
+        bits(sizeBytes - 1L, 2)
+        val lists = sets.groupBy(::hevcType).toList().sortedBy { it.first }
+        bits(lists.size.toLong(), 8)
+        for ((type, units) in lists) {
+            // The samples can have sets too, so the list is not complete.
+            bits(type.toLong(), 8)
+            bits(units.size.toLong(), 16)
+            for (unit in units) {
+                if (unit.size > 0xFFFF) throw PartsDiffer("a parameter set of the stream is too large")
+                bits(unit.size.toLong(), 16)
+                copy(unit, 0, unit.size * 8)
+            }
+        }
+        toByteArray()
+    }
+}
+
+private const val SEQUENCE = 33
+
+/** Where a sequence parameter set says its profile, and how many bytes that and the level take. */
+private const val GENERAL_AT = 3
+private const val GENERAL_BYTES = 12

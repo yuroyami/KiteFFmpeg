@@ -131,19 +131,21 @@ class TwoHeadersContractTest : TwoHeadersContract() {
         }
     }
 
-    /** The same film in HEVC, whose halves differ in their sequence parameter sets and name them alike. */
-    private fun hevcFilm(): String {
-        val halves = listOf(0 to "ctu=32", 20 to "ctu=16:sao=0").map { (first, how) ->
-            path("mp4").also {
-                MediaOracle.generate(
-                    listOf(
-                        "-f", "lavfi", "-i", "color=black:s=64x48:r=10:d=2,geq=lum='40+4*(N+$first)':cb=128:cr=128,format=yuv420p", "-c:v", "libx265",
-                        "-crf", "12", "-tag:v", "hvc1", "-x265-params", "log-level=none:keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=2:b-adapt=0:$how",
-                    ),
-                    it,
-                )
-            }
+    /** The same film in HEVC as two files, which differ in their sequence parameter sets and name them alike. */
+    private fun hevcHalves(extension: String): List<String> = listOf(0 to "ctu=32", 20 to "ctu=16:sao=0").map { (first, how) ->
+        path(extension).also {
+            MediaOracle.generate(
+                listOf(
+                    "-f", "lavfi", "-i", "color=black:s=64x48:r=10:d=2,geq=lum='40+4*(N+$first)':cb=128:cr=128,format=yuv420p", "-c:v", "libx265",
+                    "-crf", "12", "-x265-params", "log-level=none:keyint=10:min-keyint=10:scenecut=0:open-gop=0:bframes=2:b-adapt=0:$how",
+                ) + if (extension == "ts") listOf("-output_ts_offset", "${1 + first / 10}") else listOf("-tag:v", "hvc1"),
+                it,
+            )
         }
+    }
+
+    private fun hevcFilm(): String {
+        val halves = hevcHalves("mp4")
         val out = path("mp4")
         MediaSink.open(out).use { sink ->
             MediaSource.open(halves[0]).use { first ->
@@ -185,6 +187,44 @@ class TwoHeadersContractTest : TwoHeadersContract() {
             check(written(target) { val _ = Remuxer.cut(RemuxInput(film, startMicros = 1_000_000L, endMicros = 3_000_000L), it) }, (10 until 30).toList(), "a cut into $target")
         }
     }
+
+    /** A recorder whose settings change says so in its pictures alone, and FFmpeg takes those headers out of the pictures of an MP4. */
+    @Test
+    fun hevcKeepsTheHeadersThatAreInItsPicturesAlone() {
+        val recording = path("ts").also { MediaOracle.generate(listOf("-i", "concat:" + hevcHalves("ts").joinToString("|"), "-c", "copy"), it) }
+        check(recording, (0 until 40).toList(), "the recording")
+        for (target in listOf("mp4", "mov", "mkv", "ts") + STREAMS) {
+            for (start in listOf(0, 10, 20)) {
+                check(written(target) { Remuxer.remux(listOf(RemuxInput(recording, startMicros = start * 100_000L)), it) }, (start until 40).toList(), "$target from picture $start")
+            }
+            check(written(target) { Remuxer.join(listOf(RemuxInput(recording), RemuxInput(recording)), it) }, (0 until 40) + (0 until 40), "$target twice")
+            check(written(target) { val _ = Remuxer.cut(RemuxInput(recording, startMicros = 1_000_000L, endMicros = 3_000_000L), it) }, (10 until 30).toList(), "a cut into $target")
+        }
+        for (flags in listOf("frag_keyframe+empty_moov", "frag_keyframe+empty_moov+delay_moov")) {
+            val out = path("mp4").also { runBlocking { Remuxer.remux(recording, it, outputOptions = mapOf("movflags" to flags)) } }
+            check(out, (0 until 40).toList(), flags)
+        }
+        // The index states each kind of headers once, and not again for each keyframe that repeats them.
+        val whole = path("mp4").also { runBlocking { Remuxer.remux(recording, it) } }
+        assertEquals(2, readContractBytes(whole).placesOf("hvcC"))
+    }
+
+    /** The headers that an MP4 of another writer states for the same pictures. */
+    @Test
+    fun hevcHeadersAreMadeAsAnotherWriterMakesThem() {
+        for (format in listOf("yuv420p", "yuv420p10le", "yuv422p", "yuv444p")) {
+            val input = path("mp4")
+            MediaOracle.generate(numbered(10) + listOf("-pix_fmt", format, "-c:v", "libx265", "-tag:v", "hev1", "-x265-params", "log-level=none:info=0"), input)
+            MediaSource.open(input).use { source ->
+                val stated = assertNotNull(assertNotNull(source.primaryVideo).codecExtradata)
+                val packing = assertNotNull(NalPacking.of(CodecId.Hevc, stated))
+                assertContentEquals(stated, packing.hevcHeaders(), format)
+                assertContentEquals(stated, packing.withStartCodes().withSizes().hevcHeaders(), format)
+            }
+        }
+    }
+
+    private fun ByteArray.placesOf(name: String): Int = (0..size - name.length).count { at -> name.indices.all { this[at + it] == name[it].code.toByte() } }
 
     /** A copy of the film [from] whose headers hold no parameter sets, as `avc3` and `hev1` allow. Each keyframe has them. */
     private fun withSetsInThePictures(from: String): String = path("mp4").also { out ->

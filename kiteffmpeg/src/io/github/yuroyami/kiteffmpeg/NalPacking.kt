@@ -13,8 +13,10 @@ internal class NalPacking private constructor(
     val parameterSets: List<ByteArray>,
 ) {
     /** Whether a decoder set up for one stream decodes the other too. */
-    fun decodesLike(other: NalPacking): Boolean =
-        codec == other.codec && parameterSets.map { it.asList() }.toSet() == other.parameterSets.map { it.asList() }.toSet()
+    fun decodesLike(other: NalPacking): Boolean = codec == other.codec && hasSets(other.parameterSets)
+
+    /** Whether the headers hold these [sets] and no others. */
+    fun hasSets(sets: List<ByteArray>): Boolean = parameterSets.map { it.asList() }.toSet() == sets.map { it.asList() }.toSet()
 
     /**
      * The payload [packet] of this stream as [target] holds it, or null when nothing changes. [statesSets] puts the
@@ -27,7 +29,7 @@ internal class NalPacking private constructor(
         val isBare = target.sizeBytes == 0 && isKeyframe && units.none { isParameterSet(codec, it) }
         // The sets of a stream stay in its samples also where the header has them. A stream can change them and change
         // back, and only its samples say so then.
-        val all = if (isBare || statesSets) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
+        val all = if (isBare || statesSets) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets.filter { set -> units.none(set::contentEquals) }) } else units
         all.firstOrNull { it.size > target.largestUnit }?.let {
             throw FFmpegException(FFmpegError.Unsupported(0, "A part of a picture has ${it.size} bytes, and the first clip states sizes in ${target.sizeBytes} bytes only"))
         }
@@ -48,6 +50,33 @@ internal class NalPacking private constructor(
 
     /** The same packets beside other parameter [sets]. */
     fun with(sets: List<ByteArray>): NalPacking = NalPacking(codec, sizeBytes, sets)
+
+    /** The same parameter sets, with a size of four bytes before the units, or with those that this has. */
+    fun withSizes(): NalPacking = if (hasStartCodes) NalPacking(codec, 4, parameterSets) else this
+
+    /**
+     * This stream from the keyframe [packet] on, whose own parameter sets take the places of those with their names, or null when it
+     * has none that are new. Only for HEVC.
+     */
+    fun withSetsOf(packet: ByteArray): NalPacking? {
+        val own = unitsOf(packet)?.filter(::isBaseHevcSet) ?: return null
+        if (own.all { set -> parameterSets.any(set::contentEquals) }) return null
+        val sets = LinkedHashMap<Pair<Int, Int>, ByteArray>()
+        return try {
+            for (set in parameterSets.filter(::isBaseHevcSet) + own) sets[hevcSetName(set)] = set
+            with(sets.values.toList())
+        } catch (_: PartsDiffer) {
+            // A set that nobody can read changes nothing.
+            null
+        }
+    }
+
+    /** The headers of the codec for this packing of HEVC, or null when the sets are damaged. */
+    fun hevcHeaders(): ByteArray? = try {
+        if (hasStartCodes) pack(parameterSets) else hevcRecord(parameterSets, sizeBytes)
+    } catch (_: PartsDiffer) {
+        null
+    }
 
     /** How many bytes a unit can have in a packet of this stream. */
     val largestUnit: Long get() = if (sizeBytes == 0 || sizeBytes == 4) Int.MAX_VALUE.toLong() else (1L shl (8 * sizeBytes)) - 1

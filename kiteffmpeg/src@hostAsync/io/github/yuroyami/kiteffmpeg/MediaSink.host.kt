@@ -487,8 +487,16 @@ public actual class MediaSink internal constructor(
         if (withSets == null && !from.isPackedUnlike(to)) return null
         // FFmpeg puts new headers into the stream itself only while it adds the start codes too.
         val hasOneHeader = !keepsNewHeaders || from.hasStartCodes && muxer.name !in MOV_FAMILY
-        return if (!hasOneHeader && !from.isPackedUnlike(to)) null else Repacking(codec, from, to, hasOneHeader, statesBoth = muxer.name == "flv" || codec == CodecId.Hevc && hasMp4Segments)
+        return if (!hasOneHeader && !from.isPackedUnlike(to) && !losesSets(codec, to)) null else repacking(codec, from, to, hasOneHeader, statesBoth = muxer.name == "flv")
     }
+
+    private fun repacking(codec: CodecId, from: NalPacking, to: NalPacking, hasOneHeader: Boolean, statesBoth: Boolean = false): Repacking {
+        val losesSets = losesSets(codec, to)
+        return Repacking(codec, from, to, hasOneHeader, statesBoth || losesSets && (hasOneHeader || !from.hasStartCodes), losesSets)
+    }
+
+    /** Whether FFmpeg takes the parameter sets out of pictures that the output holds like [to]. It does so for the HEVC of an MP4, whose track (hvc1) has them in its headers alone. */
+    private fun losesSets(codec: CodecId, to: NalPacking): Boolean = codec == CodecId.Hevc && to.hasStartCodes && (muxer.name in MOV_FAMILY || hasMp4Segments)
 
     private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
 
@@ -558,7 +566,7 @@ public actual class MediaSink internal constructor(
         refuseCopyFromOwnFile(source)
         source.withStream(stream) { from ->
             val target = first?.let(NalPacking::of)?.let { packingFor(stream.codec, it) }
-            val repacking = if (target == null) null else NalPacking.of(stream)?.let { Repacking(stream.codec, it, target, hasOneHeader = !keepsNewHeaders) }
+            val repacking = if (target == null) null else NalPacking.of(stream)?.let { repacking(stream.codec, it, target, hasOneHeader = !keepsNewHeaders) }
             copyOf(
                 source, stream, from, before.stream, before.lane, 0L, joined = true, before,
                 takesAdtsOff = stream.takesAdtsOff || first != null && stream.isAdts, repacking = repacking, headers = (first ?: stream).codecExtradata,
