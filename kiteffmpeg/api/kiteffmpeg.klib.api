@@ -788,6 +788,24 @@ final class io.github.yuroyami.kiteffmpeg.dsl/Alimiter : io.github.yuroyami.kite
     final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/Alimiter.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng { // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng|null[0]
+    constructor <init>(io.github.yuroyami.kiteffmpeg/Rational? = ..., kotlin/Int = ...) // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.<init>|<init>(io.github.yuroyami.kiteffmpeg.Rational?;kotlin.Int){}[0]
+
+    final val frameRate // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.frameRate|{}frameRate[0]
+        final fun <get-frameRate>(): io.github.yuroyami.kiteffmpeg/Rational? // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.frameRate.<get-frameRate>|<get-frameRate>(){}[0]
+    final val muxOptions // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.muxOptions|{}muxOptions[0]
+        final fun <get-muxOptions>(): io.github.yuroyami.kiteffmpeg.dsl/MuxOptions // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.muxOptions.<get-muxOptions>|<get-muxOptions>(){}[0]
+    final val plays // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.plays|{}plays[0]
+        final fun <get-plays>(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.plays.<get-plays>|<get-plays>(){}[0]
+    final val spec // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.spec|{}spec[0]
+        final fun <get-spec>(): io.github.yuroyami.kiteffmpeg/VideoEncoderSpec // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.spec.<get-spec>|<get-spec>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteffmpeg/Rational? = ..., kotlin/Int = ...): io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.copy|copy(io.github.yuroyami.kiteffmpeg.Rational?;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteffmpeg.dsl/AnimatedPng.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteffmpeg.dsl/Aresample : io.github.yuroyami.kiteffmpeg.dsl/AudioStep { // io.github.yuroyami.kiteffmpeg.dsl/Aresample|null[0]
     constructor <init>(kotlin/Int) // io.github.yuroyami.kiteffmpeg.dsl/Aresample.<init>|<init>(kotlin.Int){}[0]
 
@@ -4567,6 +4585,8 @@ final value class io.github.yuroyami.kiteffmpeg/CodecId { // io.github.yuroyami.
             final fun <get-Ac3>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ac3.<get-Ac3>|<get-Ac3>(){}[0]
         final val Alac // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Alac|{}Alac[0]
             final fun <get-Alac>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Alac.<get-Alac>|<get-Alac>(){}[0]
+        final val Apng // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Apng|{}Apng[0]
+            final fun <get-Apng>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Apng.<get-Apng>|<get-Apng>(){}[0]
         final val Ass // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ass|{}Ass[0]
             final fun <get-Ass>(): io.github.yuroyami.kiteffmpeg/CodecId // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Ass.<get-Ass>|<get-Ass>(){}[0]
         final val Av1 // io.github.yuroyami.kiteffmpeg/CodecId.Companion.Av1|{}Av1[0]
@@ -4799,6 +4819,8 @@ final value class io.github.yuroyami.kiteffmpeg/EncoderId { // io.github.yuroyam
     final object Companion { // io.github.yuroyami.kiteffmpeg/EncoderId.Companion|null[0]
         final val Aac // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Aac|{}Aac[0]
             final fun <get-Aac>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Aac.<get-Aac>|<get-Aac>(){}[0]
+        final val Apng // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Apng|{}Apng[0]
+            final fun <get-Apng>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Apng.<get-Apng>|<get-Apng>(){}[0]
         final val Av1Amf // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1Amf|{}Av1Amf[0]
             final fun <get-Av1Amf>(): io.github.yuroyami.kiteffmpeg/EncoderId // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1Amf.<get-Av1Amf>|<get-Av1Amf>(){}[0]
         final val Av1MediaCodec // io.github.yuroyami.kiteffmpeg/EncoderId.Companion.Av1MediaCodec|{}Av1MediaCodec[0]

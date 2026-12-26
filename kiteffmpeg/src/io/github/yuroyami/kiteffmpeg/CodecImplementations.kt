@@ -23,6 +23,7 @@ public value class EncoderId(public val name: String) {
         public val Mpeg4: EncoderId = EncoderId("mpeg4")
         public val Mjpeg: EncoderId = EncoderId("mjpeg")
         public val Png: EncoderId = EncoderId("png")
+        public val Apng: EncoderId = EncoderId("apng")
 
         /** FFmpeg's ProRes encoder. The builds have no other one. */
         public val ProResKs: EncoderId = EncoderId("prores_ks")

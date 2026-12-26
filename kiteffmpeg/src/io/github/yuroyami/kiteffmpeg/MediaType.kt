@@ -86,6 +86,8 @@ public value class CodecId(public val name: String) {
         public val Av1    : CodecId = CodecId("av1");         public val Vp9    : CodecId = CodecId("vp9")
         public val Vp8    : CodecId = CodecId("vp8");         public val Mpeg4  : CodecId = CodecId("mpeg4")
         public val Mjpeg  : CodecId = CodecId("mjpeg");       public val Png    : CodecId = CodecId("png")
+        /** Animated PNG, which [io.github.yuroyami.kiteffmpeg.dsl.AnimatedPng] writes. */
+        public val Apng   : CodecId = CodecId("apng")
         /** Apple's format for editing, in a MOV or an MXF. [io.github.yuroyami.kiteffmpeg.dsl.ProResTuning] sets it up. */
         public val ProRes : CodecId = CodecId("prores")
         /** Avid's DNxHD and DNxHR, in a MOV or an MXF. [io.github.yuroyami.kiteffmpeg.dsl.DnxhrTuning] sets DNxHR up. */
