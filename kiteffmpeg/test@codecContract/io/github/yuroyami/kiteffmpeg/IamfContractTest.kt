@@ -122,6 +122,54 @@ class IamfContractTest : IamfContract() {
         return if (bits == 8) bytes(sum) else bytes(sum shr 8, sum)
     }
 
+    /** Two parts with layers, each with blocks of its own: the channels that one makes from its layers follow its own. */
+    @Test
+    fun eachElementFollowsItsOwnDemixing() = contract {
+        for (hasDelimiters in listOf(true, false)) {
+            val both = play(layered(2, hasDelimiters) { _, _ -> 2 }, "5.1.2")
+            assertLevels(List(UNITS) { side(2) + side(2) }, both[4].filterIndexed { at, _ -> at % UNIT == UNIT / 2 })
+            // The other one has the mode of its definition when it has no block.
+            val one = play(layered(2, hasDelimiters) { element, _ -> if (element == 0) 2 else null }, "5.1.2")
+            assertLevels(List(UNITS) { side(0) + side(2) }, one[4].filterIndexed { at, _ -> at % UNIT == UNIT / 2 })
+        }
+    }
+
+    /** A block is for its unit. A stream may leave the marks between the units out, as every MP4 does. */
+    @Test
+    fun aBlockEndsWithItsUnit() = contract {
+        for (hasDelimiters in listOf(true, false)) {
+            val sides = play(layered(1, hasDelimiters) { _, unit -> if (unit == 1) 2 else null }, "5.1.2")[4]
+            assertLevels(listOf(side(0), side(2), side(0), side(0)), sides.filterIndexed { at, _ -> at % UNIT == UNIT / 2 })
+        }
+    }
+
+    /** What is left for the sides of 5.1.2 when a front of 0.3 in 3.1.2 has 0.1 of its own there. */
+    private fun side(mode: Int): Double = 0.2 / if (mode == 2) 0.866 else 0.707
+
+    /** [count] parts with 3.1.2 below 5.1.2, and a block for each one and unit that [mode] answers. */
+    private fun layered(count: Int, hasDelimiters: Boolean, mode: (element: Int, unit: Int) -> Int?): ByteArray {
+        var all = unit(31, "iamf".encodeToByteArray() + bytes(1, 1)) + unit(0, leb(1) + "ipcm".encodeToByteArray() + leb(UNIT) + bytes(0, 0, 1, 16, 0, 0, RATE shr 8, RATE and 0xFF))
+        var elements = ByteArray(0)
+        for (element in 0 until count) {
+            val ids = (0 until 5).fold(ByteArray(0)) { sum, id -> sum + leb(5 * element + id) }
+            all += unit(
+                1,
+                leb(300 + element) + bytes(0) + leb(1) + leb(5) + ids + leb(1) + leb(1) + definition(200 + element, mode = 0) + leb(UNIT) + leb(UNIT) + bytes(0, 0) +
+                    layers(BareLayer(layout = 8, streams = 4, pairs = 2), BareLayer(layout = 3, streams = 1, pairs = 1)),
+            )
+            elements += leb(300 + element) + bytes(0) + leb(0) + definition(101 + element, mode = 1) + decibels(0.0)
+        }
+        all += unit(2, leb(42) + leb(0) + leb(1) + leb(count) + elements + definition(100, mode = 1) + decibels(0.0) + leb(1) + bytes(0x80, 0) + decibels(-20.0) + decibels(-1.0))
+        for (index in 0 until UNITS) {
+            if (hasDelimiters) all += unit(4, ByteArray(0))
+            for (element in 0 until count) mode(element, index)?.let { all += unit(3, leb(200 + element) + bytes(it shl 5)) }
+            for (element in 0 until count) {
+                listOf(pcm(0.3, 0.3), pcm(0.1, 0.1), pcm(0.0), pcm(0.0), pcm(0.1, 0.1)).forEachIndexed { stream, sound -> all += unit(6 + 5 * element + stream, sound) }
+            }
+        }
+        return all + unit(24, ByteArray(32))
+    }
+
     private fun assertLevels(expected: List<Double>, actual: List<Float>) {
         for (i in expected.indices) assertTrue(abs(expected[i] - actual[i]) < 2e-3, "$expected, not $actual")
     }

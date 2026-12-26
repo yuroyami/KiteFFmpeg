@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   counts frames is refused beside a copied stream with an output `-ss`.
 - Filters that set the times of the picture and of the sound to 0 keep both together in a transcode with a `startMicros`. The
   picture came late by that time.
+- Two layered parts of an IAMF track each play with their own numbers, and a fade no longer plays again in each later unit of an
+  MP4. Some speakers were too loud or too quiet (#545).
 - An MP3 below 32 kHz starts on time. Its header left out a part of the encoder's delay, so every player began the sound 529
   samples late, which is 66 ms at 8 kHz.
 - Writing VP9 on Windows can no longer stand still for ever. In 0.7.0 to 0.9.0 the threads of libvpx could miss a signal of each
@@ -154,8 +156,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sound with 9, 11 or another number of channels without a usual layout can change its format. It failed with "Unable to parse".
 - Surround sound goes into Opus. A source whose rear speakers are at the side, as in nearly every AC-3 track, was refused, and
   5.0 and 6.1 sound came out with its channels in each other's place.
-- One damaged length in an IAMF track of an MP4 made every read of the file go on for ever, with more memory each second. It ends
-  with `FFmpegError.InvalidData` now.
+- One damaged length in an IAMF track of an MP4 made every read of the file go on for ever, with more memory each second. That
+  unit is left out now, and the reading goes on.
 - A seek in a bare `.iamf` file said that it worked, and the reads after it gave wrong sound or none. It is refused with
   `FFmpegError.SeekRefused` now, and `isSeekable` is false there.
 - A JPEG of a film that states no colour range has black and white again, where it had 16 and 235, and one of an HD film has its

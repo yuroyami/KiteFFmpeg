@@ -136,6 +136,9 @@ gets these:
 | `0029` | Decrypts the SAMPLE-AES part of an HLS playlist that starts with a clear part |
 | `0030` | Writes the whole delay of the encoder into an MP3 below 32 kHz |
 | `0031` | Tells the gain map of a HEIF photo by its place in the tone map item, and not by the hidden flag |
+| `0032` | Gives each audio element of an IAMF stream the parameter blocks that belong to it |
+| `0033` | Forgets the parameter blocks of an IAMF unit when the next unit starts |
+| `0034` | Reads the IAMF sample of an MP4 once, also when it is damaged |
 
 ## Apple targets
 

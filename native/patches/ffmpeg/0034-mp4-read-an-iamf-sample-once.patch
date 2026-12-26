@@ -1,0 +1,72 @@
+Read the IAMF sample of an MP4 file once, also when it is damaged.
+
+The packets of a sample were kept one by one while the sample was read, and an error stepped back to
+its start. A damaged sample then gave its first packets again at each call, for ever, and a copy of
+such a file grew until the disk was full.
+
+The whole sample is now read before it is taken apart. A read that gives nothing still
+steps back, and one that stops in the middle counts as a damaged sample. A damaged sample answers its
+error once, and the next sample follows. The end of the sample is such an error too: it is not the end
+of the file.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 2e47dd9..d02860f 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -13037,7 +13037,23 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+ #if CONFIG_IAMFDEC
+         else if (sc->iamf) {
+             int64_t pts, dts, pos, duration;
+-            int flags, size = sample->size;
++            int flags, size;
++            FFIOContext unit;
++            AVPacket *data = av_packet_alloc();
++            if (!data)
++                return AVERROR(ENOMEM);
++            /* The whole sample comes first. A read that gives nothing can be done again. One that stops in the middle
++             * answers the part that came, and that is a damaged sample. A damaged sample is never read a second time:
++             * that would give its first packets again, for ever. */
++            ret = av_get_packet(sc->pb, data, sample->size);
++            if (ret < 0) {
++                av_packet_free(&data);
++                if (should_retry(sc->pb, ret))
++                    mov_current_sample_dec(sc);
++                return ret;
++            }
++            size = data->size;
++            ffio_init_read_context(&unit, data->data, size);
+             ret = mov_finalize_packet(s, st, sample, current_index, pkt);
+             pts = pkt->pts; dts = pkt->dts;
+             pos = pkt->pos; flags = pkt->flags;
+@@ -13045,12 +13061,9 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+             /* A sample is one temporal unit, and it has no delimiter. */
+             ff_iamf_read_start_unit(sc->iamf);
+             while (!ret && size > 0) {
+-                ret = ff_iamf_read_packet(s, sc->iamf, sc->pb, size, sc->iamf_stream_offset, pkt);
+-                if (ret < 0) {
+-                    if (should_retry(sc->pb, ret))
+-                        mov_current_sample_dec(sc);
+-                    return ret;
+-                }
++                ret = ff_iamf_read_packet(s, sc->iamf, &unit.pub, size, sc->iamf_stream_offset, pkt);
++                if (ret < 0)
++                    break;
+                 size -= ret;
+ 
+                 if (pkt->flags & AV_PKT_FLAG_DISCARD) {
+@@ -13063,8 +13076,11 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+                 pkt->duration = duration;
+                 ret = ff_buffer_packet(s, pkt);
+             }
+-            if (!ret)
+-                return FFERROR_REDO;
++            av_packet_free(&data);
++            /* The end of the sample is not the end of the file. */
++            if (ret == AVERROR_EOF)
++                ret = AVERROR_INVALIDDATA;
++            return ret < 0 ? ret : FFERROR_REDO;
+         }
+ #endif
+         else if (st->codecpar->codec_id == AV_CODEC_ID_APV && sample->size > 4) {

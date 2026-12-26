@@ -111,30 +111,50 @@ abstract class IamfContract : BackendContract() {
         assertSounds({ channel, at -> IamfContractMedia.tone(channel, level, at) }, play(IamfContractMedia.single, "5.1.4"), 5e-5)
     }
 
-    /** FFmpeg gives the first streams of the unit again after every failure, and reading must not go on for ever. */
+    /** A unit that cannot be read costs itself alone: the first streams of it come once, and the next unit follows. */
     @Test
+    fun aDamagedUnitIsLeftOut() = contract {
+        val good = IamfContractMedia.layered
+        val whole = packetsOf(good)
+        // The parts stand behind each other from the head of the media data on, 7 in a unit: a type, a length in 2 bytes, the data.
+        val parts = generateSequence(48) { at -> at + 3 + partLength(good, at) }.take(15).toList()
+
+        // In the second unit a length that no sample has room for.
+        leavesOneUnitOut(whole, good.copyOf().also { bytes ->
+            for (i in 1..3) bytes[parts[9] + i] = -1
+            bytes[parts[9] + 4] = 0x7F
+        })
+        // In the first unit a part that ends with its header, where the sample ends too. The second unit still comes.
+        leavesOneUnitOut(whole, good.copyOf().also { bytes ->
+            val end = parts[7]
+            val length = end - 2 - (parts[5] + 3)
+            bytes[parts[5] + 1] = (length and 0x7F or 0x80).toByte()
+            bytes[parts[5] + 2] = (length shr 7).toByte()
+            bytes[end - 2] = bytes[parts[6]]
+            bytes[end - 1] = 2
+        })
+    }
+
+    private fun partLength(bytes: ByteArray, at: Int): Int = (bytes[at + 1].toInt() and 0x7F) or (bytes[at + 2].toInt() shl 7)
+
     @OptIn(KiteFFmpegLowLevelApi::class)
-    fun aDamagedUnitEndsTheReading() = contract {
-        val bytes = IamfContractMedia.layered.copyOf()
-        // The units stand behind each other from the head of the media data on: a type, and a length in parts of 7 bits.
-        var at = 48
-        fun next(): Int {
-            var length = 0
-            var parts = 0
-            do length = length or ((bytes[at + 1 + parts].toInt() and 0x7F) shl (7 * parts)) while (bytes[at + 1 + parts++] < 0)
-            return at + 1 + parts + length
-        }
-        repeat(9) { at = next() }
-        for (i in 1..3) bytes[at + i] = -1
-        bytes[at + 4] = 0x7F
-        MediaSource.open(SyncBytes(bytes)).use { source ->
+    private fun packetsOf(bytes: ByteArray): List<Pair<Int, Long?>> =
+        MediaSource.open(SyncBytes(bytes)).use { source -> source.openPacketReader(source.streams).use { packetsOf(it) } }
+
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun packetsOf(reader: PacketReader): List<Pair<Int, Long?>> =
+        generateSequence { reader.read() }.take(1_000).map { packet -> packet.use { it.streamIndex to it.ptsMicros } }.toList()
+
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    private fun leavesOneUnitOut(whole: List<Pair<Int, Long?>>, damaged: ByteArray) {
+        val packets = packetsOf(damaged)
+        assertEquals(packets.distinct(), packets, "a packet came again")
+        assertEquals(1, whole.filter { it !in packets }.map { it.second }.distinct().size, "the packets of one unit are missing: ${whole - packets.toSet()}")
+        // A seek starts afresh, and the sample is read again with nothing that the open had kept.
+        MediaSource.open(SyncBytes(damaged)).use { source ->
             source.openPacketReader(source.streams).use { reader ->
-                var count = 0
-                val failure = assertFailsWith<FFmpegException> { while (true) (reader.read() ?: break).use { check(++count < 1_000) { "the reading goes round in circles" } } }
-                assertIs<FFmpegError.InvalidData>(failure.error)
-                // A seek starts afresh.
                 reader.seek(0, SeekDirection.Backward, null)
-                assertNotNull(reader.read()).close()
+                assertEquals(packets, packetsOf(reader), "after a seek")
             }
         }
     }

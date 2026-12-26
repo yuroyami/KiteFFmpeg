@@ -1,0 +1,221 @@
+Give each audio element of an IAMF stream the parameter blocks that belong to it.
+
+FFmpeg kept one demixing block and one reconstruction gain block for the whole stream, and gave both
+to every packet. With two elements that have layers, the last block of a unit replaced the other one,
+so one element was taken apart with the numbers of the other and its channels had the wrong level.
+
+The blocks are now kept by parameter id, and a packet gets those that its own element names. A packet
+has room for one mix gain, so a mix gain still goes out as before, the last one with every packet.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/iamf_reader.c b/libavformat/iamf_reader.c
+index 4f409a7..99f32df 100644
+--- a/libavformat/iamf_reader.c
++++ b/libavformat/iamf_reader.c
+@@ -41,12 +41,82 @@ static AVStream *find_stream_by_id(AVFormatContext *s, int id, int stream_id_off
+     return NULL;
+ }
+ 
++static void free_blocks(IAMFDemuxContext *c)
++{
++    for (int i = 0; i < c->nb_blocks; i++)
++        av_free(c->blocks[i].param);
++    c->nb_blocks = 0;
++}
++
++/* Takes param over when it succeeds. The block takes the place of the earlier one of its id, and comes last. */
++static int keep_block(IAMFDemuxContext *c, AVIAMFParamDefinition *param, size_t size)
++{
++    int i;
++
++    for (i = 0; i < c->nb_blocks; i++)
++        if (c->blocks[i].param->parameter_id == param->parameter_id)
++            break;
++    if (i < c->nb_blocks) {
++        av_free(c->blocks[i].param);
++        memmove(&c->blocks[i], &c->blocks[i + 1], (c->nb_blocks - i - 1) * sizeof(*c->blocks));
++        c->nb_blocks--;
++    } else {
++        IAMFParamBlock *blocks = av_realloc_array(c->blocks, c->nb_blocks + 1, sizeof(*c->blocks));
++        if (!blocks)
++            return AVERROR(ENOMEM);
++        c->blocks = blocks;
++    }
++    c->blocks[c->nb_blocks++] = (IAMFParamBlock) { .param = param, .size = size };
++
++    return 0;
++}
++
++static const IAMFParamBlock *find_block(const IAMFDemuxContext *c, const AVIAMFParamDefinition *definition)
++{
++    if (definition)
++        for (int i = 0; i < c->nb_blocks; i++)
++            if (c->blocks[i].param->parameter_id == definition->parameter_id &&
++                c->blocks[i].param->type == definition->type)
++                return &c->blocks[i];
++
++    return NULL;
++}
++
++static int attach_block(AVPacket *pkt, enum AVPacketSideDataType type, const IAMFParamBlock *block)
++{
++    uint8_t *side_data;
++
++    if (!block)
++        return 0;
++    side_data = av_packet_new_side_data(pkt, type, block->size);
++    if (!side_data)
++        return AVERROR(ENOMEM);
++    memcpy(side_data, block->param, block->size);
++
++    return 0;
++}
++
++/* The audio element that a substream belongs to. */
++static const AVIAMFAudioElement *find_element(const IAMFDemuxContext *c, unsigned int substream_id)
++{
++    for (int i = 0; i < c->iamf.nb_audio_elements; i++) {
++        const IAMFAudioElement *element = c->iamf.audio_elements[i];
++        for (int j = 0; j < element->nb_substreams; j++)
++            if (element->substreams[j].audio_substream_id == substream_id)
++                return element->celement;
++    }
++
++    return NULL;
++}
++
+ static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
+                            AVIOContext *pb, AVPacket *pkt,
+                            int len, enum IAMF_OBU_Type type,
+                            unsigned skip_samples, unsigned discard_padding,
+                            int stream_id_offset, int id_in_bitstream)
+ {
++    const AVIAMFAudioElement *element;
++    const IAMFParamBlock *mix = NULL;
+     AVStream *st;
+     int ret, audio_substream_id;
+ 
+@@ -76,23 +146,20 @@ static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
+         AV_WL32A(side_data, skip_samples);
+         AV_WL32A(side_data + 4, discard_padding);
+     }
+-    if (c->mix) {
+-        uint8_t *side_data = av_packet_new_side_data(pkt, AV_PKT_DATA_IAMF_MIX_GAIN_PARAM, c->mix_size);
+-        if (!side_data)
+-            return AVERROR(ENOMEM);
+-        memcpy(side_data, c->mix, c->mix_size);
+-    }
+-    if (c->demix) {
+-        uint8_t *side_data = av_packet_new_side_data(pkt, AV_PKT_DATA_IAMF_DEMIXING_INFO_PARAM, c->demix_size);
+-        if (!side_data)
+-            return AVERROR(ENOMEM);
+-        memcpy(side_data, c->demix, c->demix_size);
+-    }
+-    if (c->recon) {
+-        uint8_t *side_data = av_packet_new_side_data(pkt, AV_PKT_DATA_IAMF_RECON_GAIN_INFO_PARAM, c->recon_size);
+-        if (!side_data)
+-            return AVERROR(ENOMEM);
+-        memcpy(side_data, c->recon, c->recon_size);
++    element = find_element(c, audio_substream_id);
++    // A packet has room for one mix gain, so it gets the last one.
++    for (int i = c->nb_blocks - 1; i >= 0 && !mix; i--)
++        if (c->blocks[i].param->type == AV_IAMF_PARAMETER_DEFINITION_MIX_GAIN)
++            mix = &c->blocks[i];
++    if ((ret = attach_block(pkt, AV_PKT_DATA_IAMF_MIX_GAIN_PARAM, mix)) < 0)
++        return ret;
++    if (element) {
++        ret = attach_block(pkt, AV_PKT_DATA_IAMF_DEMIXING_INFO_PARAM, find_block(c, element->demixing_info));
++        if (ret < 0)
++            return ret;
++        ret = attach_block(pkt, AV_PKT_DATA_IAMF_RECON_GAIN_INFO_PARAM, find_block(c, element->recon_gain_info));
++        if (ret < 0)
++            return ret;
+     }
+ 
+     if (st->discard == AVDISCARD_ALL)
+@@ -276,27 +343,7 @@ static int parameter_block_obu(AVFormatContext *s, IAMFDemuxContext *c,
+         goto fail;
+     }
+ 
+-    switch (param->type) {
+-    case AV_IAMF_PARAMETER_DEFINITION_MIX_GAIN:
+-        av_free(c->mix);
+-        c->mix = out_param;
+-        c->mix_size = out_param_size;
+-        break;
+-    case AV_IAMF_PARAMETER_DEFINITION_DEMIXING:
+-        av_free(c->demix);
+-        c->demix = out_param;
+-        c->demix_size = out_param_size;
+-        break;
+-    case AV_IAMF_PARAMETER_DEFINITION_RECON_GAIN:
+-        av_free(c->recon);
+-        c->recon = out_param;
+-        c->recon_size = out_param_size;
+-        break;
+-    default:
+-        av_unreachable("param_definition_type should have been checked in descriptor");
+-    }
+-
+-    ret = 0;
++    ret = keep_block(c, out_param, out_param_size);
+ fail:
+     if (ret < 0)
+         av_free(out_param);
+@@ -347,12 +394,7 @@ int ff_iamf_read_packet(AVFormatContext *s, IAMFDemuxContext *c,
+             if (ret < 0)
+                 return ret;
+         } else if (type == IAMF_OBU_IA_TEMPORAL_DELIMITER) {
+-            av_freep(&c->mix);
+-            c->mix_size = 0;
+-            av_freep(&c->demix);
+-            c->demix_size = 0;
+-            av_freep(&c->recon);
+-            c->recon_size = 0;
++            free_blocks(c);
+         } else {
+             int64_t offset = avio_skip(pb, obu_size);
+             if (offset < 0)
+@@ -374,10 +416,6 @@ void ff_iamf_read_deinit(IAMFDemuxContext *c)
+ 
+     ff_iamf_uninit_context(iamf);
+ 
+-    av_freep(&c->mix);
+-    c->mix_size = 0;
+-    av_freep(&c->demix);
+-    c->demix_size = 0;
+-    av_freep(&c->recon);
+-    c->recon_size = 0;
++    free_blocks(c);
++    av_freep(&c->blocks);
+ }
+diff --git a/libavformat/iamf_reader.h b/libavformat/iamf_reader.h
+index 279739c..7bd2064 100644
+--- a/libavformat/iamf_reader.h
++++ b/libavformat/iamf_reader.h
+@@ -29,16 +29,17 @@
+ #include "avio.h"
+ #include "iamf.h"
+ 
++typedef struct IAMFParamBlock {
++    AVIAMFParamDefinition *param;
++    size_t size;
++} IAMFParamBlock;
++
+ typedef struct IAMFDemuxContext {
+     IAMFContext iamf;
+ 
+-    // Packet side data
+-    AVIAMFParamDefinition *mix;
+-    size_t mix_size;
+-    AVIAMFParamDefinition *demix;
+-    size_t demix_size;
+-    AVIAMFParamDefinition *recon;
+-    size_t recon_size;
++    // Packet side data: the last block of each parameter id, in the order in which they came
++    IAMFParamBlock *blocks;
++    int nb_blocks;
+ } IAMFDemuxContext;
+ 
+ int ff_iamf_read_packet(AVFormatContext *s, IAMFDemuxContext *c,

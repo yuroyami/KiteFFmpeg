@@ -1,0 +1,178 @@
+Forget the parameter blocks of an IAMF unit when the next unit starts.
+
+FFmpeg forgot them only at a temporal delimiter. A sample of an MP4 file has none and a bare stream
+may leave them out, so a block stayed in force for every later unit: a fade in one unit was played
+again in each unit after it. A unit without a block has the values of the definition.
+
+The blocks now go at the start of each MP4 sample, and in a bare stream when a substream gets its next
+frame. Blocks that came since the last frame belong to the new unit and stay.
+
+Applied by BuildFFmpegTask before configure.
+
+diff --git a/libavformat/iamf.h b/libavformat/iamf.h
+index ad874c1..97fdacc 100644
+--- a/libavformat/iamf.h
++++ b/libavformat/iamf.h
+@@ -83,6 +83,7 @@ typedef struct IAMFSubStream {
+     unsigned int audio_substream_id;
+ 
+     // demux
++    int is_in_unit;  // whether the present temporal unit had a frame of it
+     AVCodecParameters *codecpar;
+ } IAMFSubStream;
+ 
+diff --git a/libavformat/iamf_reader.c b/libavformat/iamf_reader.c
+index 99f32df..dee9ad5 100644
+--- a/libavformat/iamf_reader.c
++++ b/libavformat/iamf_reader.c
+@@ -66,7 +66,7 @@ static int keep_block(IAMFDemuxContext *c, AVIAMFParamDefinition *param, size_t
+             return AVERROR(ENOMEM);
+         c->blocks = blocks;
+     }
+-    c->blocks[c->nb_blocks++] = (IAMFParamBlock) { .param = param, .size = size };
++    c->blocks[c->nb_blocks++] = (IAMFParamBlock) { .param = param, .size = size, .is_new = 1 };
+ 
+     return 0;
+ }
+@@ -96,27 +96,59 @@ static int attach_block(AVPacket *pkt, enum AVPacketSideDataType type, const IAM
+     return 0;
+ }
+ 
+-/* The audio element that a substream belongs to. */
+-static const AVIAMFAudioElement *find_element(const IAMFDemuxContext *c, unsigned int substream_id)
++/* The audio element that a substream belongs to, and the substream. */
++static const IAMFAudioElement *find_element(const IAMFDemuxContext *c, unsigned int substream_id, IAMFSubStream **substream)
+ {
+     for (int i = 0; i < c->iamf.nb_audio_elements; i++) {
+         const IAMFAudioElement *element = c->iamf.audio_elements[i];
+         for (int j = 0; j < element->nb_substreams; j++)
+-            if (element->substreams[j].audio_substream_id == substream_id)
+-                return element->celement;
++            if (element->substreams[j].audio_substream_id == substream_id) {
++                *substream = &element->substreams[j];
++                return element;
++            }
+     }
+ 
+     return NULL;
+ }
+ 
+-static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
++void ff_iamf_read_start_unit(IAMFDemuxContext *c)
++{
++    free_blocks(c);
++    for (int i = 0; i < c->iamf.nb_audio_elements; i++)
++        for (int j = 0; j < c->iamf.audio_elements[i]->nb_substreams; j++)
++            c->iamf.audio_elements[i]->substreams[j].is_in_unit = 0;
++}
++
++/* A stream may leave the temporal delimiters out. A unit has one frame of each substream, so a second one starts the next
++ * unit. The parameter blocks of a unit come before its frames, so those since the last frame belong to the new unit. */
++static void note_frame(IAMFDemuxContext *c, IAMFSubStream *substream)
++{
++    if (substream->is_in_unit) {
++        int kept = 0;
++        for (int i = 0; i < c->nb_blocks; i++) {
++            if (c->blocks[i].is_new)
++                c->blocks[kept++] = c->blocks[i];
++            else
++                av_free(c->blocks[i].param);
++        }
++        c->nb_blocks = 0;
++        ff_iamf_read_start_unit(c);
++        c->nb_blocks = kept;
++    }
++    substream->is_in_unit = 1;
++    for (int i = 0; i < c->nb_blocks; i++)
++        c->blocks[i].is_new = 0;
++}
++
++static int audio_frame_obu(AVFormatContext *s, IAMFDemuxContext *c,
+                            AVIOContext *pb, AVPacket *pkt,
+                            int len, enum IAMF_OBU_Type type,
+                            unsigned skip_samples, unsigned discard_padding,
+                            int stream_id_offset, int id_in_bitstream)
+ {
+-    const AVIAMFAudioElement *element;
++    const IAMFAudioElement *element;
+     const IAMFParamBlock *mix = NULL;
++    IAMFSubStream *substream;
+     AVStream *st;
+     int ret, audio_substream_id;
+ 
+@@ -133,6 +165,10 @@ static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
+     if (!st)
+         return AVERROR_INVALIDDATA;
+ 
++    element = find_element(c, audio_substream_id, &substream);
++    if (element)
++        note_frame(c, substream);
++
+     ret = av_get_packet(pb, pkt, len);
+     if (ret < 0)
+         return ret;
+@@ -146,7 +182,6 @@ static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
+         AV_WL32A(side_data, skip_samples);
+         AV_WL32A(side_data + 4, discard_padding);
+     }
+-    element = find_element(c, audio_substream_id);
+     // A packet has room for one mix gain, so it gets the last one.
+     for (int i = c->nb_blocks - 1; i >= 0 && !mix; i--)
+         if (c->blocks[i].param->type == AV_IAMF_PARAMETER_DEFINITION_MIX_GAIN)
+@@ -154,10 +189,10 @@ static int audio_frame_obu(AVFormatContext *s, const IAMFDemuxContext *c,
+     if ((ret = attach_block(pkt, AV_PKT_DATA_IAMF_MIX_GAIN_PARAM, mix)) < 0)
+         return ret;
+     if (element) {
+-        ret = attach_block(pkt, AV_PKT_DATA_IAMF_DEMIXING_INFO_PARAM, find_block(c, element->demixing_info));
++        ret = attach_block(pkt, AV_PKT_DATA_IAMF_DEMIXING_INFO_PARAM, find_block(c, element->celement->demixing_info));
+         if (ret < 0)
+             return ret;
+-        ret = attach_block(pkt, AV_PKT_DATA_IAMF_RECON_GAIN_INFO_PARAM, find_block(c, element->recon_gain_info));
++        ret = attach_block(pkt, AV_PKT_DATA_IAMF_RECON_GAIN_INFO_PARAM, find_block(c, element->celement->recon_gain_info));
+         if (ret < 0)
+             return ret;
+     }
+@@ -394,7 +429,7 @@ int ff_iamf_read_packet(AVFormatContext *s, IAMFDemuxContext *c,
+             if (ret < 0)
+                 return ret;
+         } else if (type == IAMF_OBU_IA_TEMPORAL_DELIMITER) {
+-            free_blocks(c);
++            ff_iamf_read_start_unit(c);
+         } else {
+             int64_t offset = avio_skip(pb, obu_size);
+             if (offset < 0)
+diff --git a/libavformat/iamf_reader.h b/libavformat/iamf_reader.h
+index 7bd2064..06d12c4 100644
+--- a/libavformat/iamf_reader.h
++++ b/libavformat/iamf_reader.h
+@@ -32,6 +32,7 @@
+ typedef struct IAMFParamBlock {
+     AVIAMFParamDefinition *param;
+     size_t size;
++    int is_new;  // no audio frame has come since
+ } IAMFParamBlock;
+ 
+ typedef struct IAMFDemuxContext {
+@@ -45,6 +46,9 @@ typedef struct IAMFDemuxContext {
+ int ff_iamf_read_packet(AVFormatContext *s, IAMFDemuxContext *c,
+                         AVIOContext *pb, int max_size, int stream_id_offset, AVPacket *pkt);
+ 
++/* Forgets the parameter blocks, as at the start of a temporal unit. */
++void ff_iamf_read_start_unit(IAMFDemuxContext *c);
++
+ void ff_iamf_read_deinit(IAMFDemuxContext *c);
+ 
+ #endif /* AVFORMAT_IAMF_READER_H */
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 2594ade..2e47dd9 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -13042,6 +13042,8 @@ static int mov_read_packet(AVFormatContext *s, AVPacket *pkt)
+             pts = pkt->pts; dts = pkt->dts;
+             pos = pkt->pos; flags = pkt->flags;
+             duration = pkt->duration;
++            /* A sample is one temporal unit, and it has no delimiter. */
++            ff_iamf_read_start_unit(sc->iamf);
+             while (!ret && size > 0) {
+                 ret = ff_iamf_read_packet(s, sc->iamf, sc->pb, size, sc->iamf_stream_offset, pkt);
+                 if (ret < 0) {

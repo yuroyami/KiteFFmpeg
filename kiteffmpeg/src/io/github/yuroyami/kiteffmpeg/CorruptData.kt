@@ -55,9 +55,10 @@ internal fun damagedFrame(streamIndex: Int): FFmpegException =
 /**
  * Decides whether a read that met a damaged stretch of the container is made again (#328). The next
  * read of an Ogg file goes on after the stretch, and a reader that cannot go on answers the same
- * failure from the same place, which ends the tries. FFmpeg's MP4 reader goes back to the start of a sample that it could
- * not read, and with an IAMF track it has given the first packets of it by then. They come again after the failure, for ever,
- * and so the first packet after a failure ends the reading when the failure before had the same one behind it.
+ * failure from the same place, which ends the tries. A reader that goes back to the start of what it could not read, and has
+ * given the first packets of it by then, gives them again after the failure, for ever. FFmpeg's MP4 reader did so with an IAMF
+ * track before the patch 0034. So the first packet after a failure ends the reading when the failure before had the same one
+ * behind it.
  */
 internal class DamagedStretch {
     private var place = Long.MIN_VALUE

@@ -18,9 +18,7 @@ import kotlinx.coroutines.flow.Flow
  * What it does not do: it renders nothing for the two ears, so [IamfSubmixElement.isBinauralOnHeadphones] changes
  * nothing. It neither brings the mix to a loudness, for which [IamfSubmix.loudness] has the numbers, nor limits it, so
  * samples can go above full scale. FFmpeg keeps one changing gain for each stretch of the track, so a mix that changes
- * several at once loses all but the last. In an MP4 it also hands out such a change again for each later stretch that states
- * none, where the gain should go back to its usual value. It keeps one set of demixing parameters too, so where two elements
- * have layers and parameters of their own, the channels that one of them makes from its layers are off.
+ * several at once loses all but the last.
  *
  * It reads the source as [MediaSource.decodedFrames] does, one collection at a time and from where the source stands.
  *
