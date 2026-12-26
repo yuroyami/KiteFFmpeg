@@ -407,7 +407,12 @@ public actual class MediaSink internal constructor(
                     // counted (#154); the muxer may still rewrite it when it writes the header, which is
                     // why the copy re-reads it per packet.
                     val sampleRate = stream.audio?.sampleRate ?: 0
-                    output.timeBase = if (joined && sampleRate > 0) Rational(1, sampleRate) else AudioCopyTimeline.timeBaseFor(stream.timeBase, sampleRate)
+                    output.timeBase = when {
+                        joined && sampleRate > 0 -> Rational(1, sampleRate)
+                        // The clips can have different rates, and AVI has one, so it gets one that holds most of them (#565).
+                        joined && stream.type == MediaType.Video && muxer.name == "avi" -> Rational(1, 600)
+                        else -> AudioCopyTimeline.timeBaseFor(stream.timeBase, sampleRate)
+                    }
                     if (joined && stream.codec == CodecId.Flac) {
                         // The number of samples in its headers is the one of the first clip alone.
                         check0(output.describe(stream.copy(codecExtradata = sharedHeaders(stream.codec, stream.codecExtradata))), "stream description")

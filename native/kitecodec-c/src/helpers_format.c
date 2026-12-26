@@ -1639,12 +1639,30 @@ static int kc_write_header_then_open(AVFormatContext *ctx) {
     return rc;
 }
 
+/* AVI has no times: a picture lies on a step of the rate in the header, and each step without one takes an empty entry. A
+   copied stream has the clock of its source, such as 1/12800, for which FFmpeg writes 600 steps a second. A step for each
+   picture is enough, and r_frame_rate is the rate that has a step for every one, also when the rate varies. Only a copy
+   states it. A clock that is as coarse as 1/600 already was chosen, by an encoder or by a join of clips (#565). */
+static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
+    if (!ctx->oformat || strcmp(ctx->oformat->name, "avi")) return;
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        AVStream *st = ctx->streams[i];
+        AVRational rate = st->r_frame_rate, average = st->avg_frame_rate;
+        if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) continue;
+        if ((int64_t)st->time_base.num * 600 >= st->time_base.den) continue;
+        if (rate.num <= 0 || rate.den <= 0 || rate.num > 600LL * rate.den) continue;
+        if (average.num > 0 && average.den > 0 && av_cmp_q(rate, average) < 0) continue;
+        st->time_base = av_inv_q(rate);
+    }
+}
+
 KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     KC_C_LOCALE;
     int lost;
     if (!ctx) return AVERROR(EINVAL);
     if ((lost = kc_mux_refuse_lost(ctx)) < 0) return lost;
     kc_mux_settle_codec_tags(ctx);
+    kc_mux_settle_avi_rate(ctx);
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         int rc;
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
