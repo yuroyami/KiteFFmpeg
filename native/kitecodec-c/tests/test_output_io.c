@@ -790,6 +790,81 @@ static void case_a_gap_that_mov_cannot_hold_is_refused(void)
     }
 }
 
+static int write_ticks(kc_fmt_ctx *ctx, int64_t at, int length)
+{
+    AVPacket *p = av_packet_alloc();
+    int rc;
+    KC_NOT_NULL(p);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    memset(p->data, 7, 40);
+    p->pts = p->dts = at;
+    p->duration = length;
+    p->flags |= AV_PKT_FLAG_KEY;
+    rc = ffkmp_fmt_write_frame(ctx, p);
+    av_packet_free(&p);
+    return rc;
+}
+
+/* The writers of streams make MP4 segments with the same code. A new segment starts where the packet before the gap ended, so the
+   process ended when the gap and the packet behind it were too long together. On a longer gap the times behind it were lost. */
+static void case_a_gap_that_mp4_segments_cannot_hold_is_refused(void)
+{
+    static const struct { const char *format, *option, *value; int is_mp4; } ways[] = {
+        { "hls", "hls_segment_type", "fmp4", 1 }, { "hls", "hls_segment_type", "mpegts", 0 },
+        { "dash", "dash_segment_type", "mp4", 1 }, { "dash", "frag_type", "every_frame", 1 }, { "dash", "dash_segment_type", "webm", 0 },
+        { "dash", "dash_segment_type", "auto", 0 },
+    };
+    /* From the start of one packet to that of the next, whose length comes on top: just held, in all too long, and too long alone. */
+    static const int64_t gaps[] = { INT_MAX / 64 * 63LL - 48000, INT_MAX + 24000LL, INT_MAX + 48000LL * 3600 };
+    size_t way, at;
+
+    kc_case("a gap that the MP4 segments of HLS and DASH cannot hold is refused, and the stream before it is whole");
+    for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
+        const int is_hls = !strcmp(ways[way].format, "hls"), is_webm = !is_hls && !ways[way].is_mp4;
+        if (!av_guess_format(ways[way].format, NULL, NULL) || (is_webm && !av_guess_format("webm", NULL, NULL))) {
+            kc_detail("this FFmpeg cannot write %s with %s", ways[way].format, ways[way].value);
+            continue;
+        }
+        for (at = 0; at < sizeof gaps / sizeof gaps[0]; at++) {
+            const int holds = !ways[way].is_mp4 || at == 0;
+            kc_fmt_ctx *ctx = NULL;
+            const char *list = NULL;
+            AVStream *st;
+            int i, second, segments = 0;
+            int64_t tick;
+            memset(&sink_of_files, 0, sizeof sink_of_files);
+            kc_detail("%s, %s %s, %lld units", ways[way].format, ways[way].option, ways[way].value, (long long)gaps[at]);
+            KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, ways[way].format, is_hls ? "main.m3u8" : "main.mpd", &FILE_SINK), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, is_hls ? "hls_time" : "seg_duration", "1"), 0);
+            KC_EQ_INT(ffkmp_fmt_set_opt(ctx, ways[way].option, ways[way].value), 0);
+            if (is_webm) {
+                add_picture_stream(ctx, (AVRational){ 1, 1 }, 0);
+                st = ((AVFormatContext *)ctx)->streams[0];
+                st->codecpar->codec_id = AV_CODEC_ID_VP8;
+                st->codecpar->format = AV_PIX_FMT_YUV420P;
+            } else {
+                add_sound_stream(ctx);
+                st = ((AVFormatContext *)ctx)->streams[0];
+            }
+            KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+            tick = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base);
+            for (second = 0; second < 3; second++) KC_EQ_INT(write_ticks(ctx, second * tick, (int)tick), 0);
+            KC_EQ_INT(write_ticks(ctx, 2 * tick + gaps[at], (int)tick), holds ? 0 : KC_GAP_TOO_LONG);
+            KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+            KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+            for (i = 0; i < sink_of_files.count; i++) {
+                const char *name = sink_of_files.file[i].name;
+                if (!strcmp(name, is_hls ? "main.m3u8" : "main.mpd")) list = sink_of_files.file[i].text;
+                if (!strncmp(name, "chunk", 5) || (is_hls && !strncmp(name, "main", 4) && strcmp(name, "main.m3u8"))) segments++;
+            }
+            KC_NOT_NULL(list);
+            KC_CHECK(strstr(list, is_hls ? "#EXT-X-ENDLIST" : "</MPD>") != NULL);
+            KC_EQ_INT(segments, holds ? 4 : 3);
+        }
+    }
+}
+
 /* FFmpeg ended the process at the trailer, and the file had no index then. */
 static void case_a_full_timecode_track_refuses_the_picture(void)
 {
@@ -837,6 +912,7 @@ int main(void)
     case_what_a_muxer_holds();
     case_a_chapter_track_is_told_from_telemetry();
     case_a_gap_that_mov_cannot_hold_is_refused();
+    case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_a_full_timecode_track_refuses_the_picture();
 
     return kc_suite_end();

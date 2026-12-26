@@ -97,6 +97,18 @@ class Mp4LayoutContractTest {
                 assertEquals(whole.getValue(MediaType.Audio).take(before).map { it.bytes }, kept.getValue(MediaType.Audio).map { it.bytes }, "$extension $layout")
             }
         }
+        for (format in StreamFormat.entries) {
+            val segments = StreamSegments()
+            val refusal = assertFailsWith<FFmpegException>("$format") {
+                runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(segments, SegmentedStream(format, segmentType = SegmentType.FragmentedMp4, segmentMicros = 1_000_000))) }
+            }
+            assertIs<FFmpegError.Unsupported>(refusal.error, "$format")
+            assertTrue("gap" in refusal.error.message, refusal.error.message)
+            if (format == StreamFormat.Hls) {
+                val kept = path("mp4").also { writeContractBytes(it, segments.inOneFile()) }.let(::packets)
+                assertEquals(whole.getValue(MediaType.Audio).take(before).map { it.bytes }, kept.getValue(MediaType.Audio).map { it.bytes }, "$format")
+            }
+        }
         val matroska = path("mkv").also { remux(input, it, null) }
         assertEquals(whole.mapValues { "${it.value}" }, packets(matroska).mapValues { "${it.value}" })
     }

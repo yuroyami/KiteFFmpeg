@@ -1808,14 +1808,28 @@ static int64_t kc_mov_timecode_room(const AVFormatContext *ctx, const AVStream *
     return av_rescale(KC_MOV_TICKS, st->time_base.den, a_second * st->time_base.num);
 }
 
+static int kc_mux_is_dash(const AVFormatContext *ctx) { return ctx->oformat && !strcmp(ctx->oformat->name, "dash"); }
+
+/* Whether an HLS or a DASH stream has MP4 segments for the packets of st, which movenc.c writes too. */
+static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *st) {
+    const enum AVCodecID codec = st->codecpar->codec_id;
+    int64_t type = 0;
+    if (!strcmp(ctx->oformat->name, "hls")) return av_opt_get_int(ctx->priv_data, "hls_segment_type", 0, &type) >= 0 && type == 1;
+    if (strcmp(ctx->oformat->name, "dash") || av_opt_get_int(ctx->priv_data, "dash_segment_type", 0, &type) < 0) return 0;
+    /* 0 lets dashenc.c choose by the codec, and 2 is WebM. */
+    return type == 1 || (type == 0 && codec != AV_CODEC_ID_OPUS && codec != AV_CODEC_ID_VORBIS && codec != AV_CODEC_ID_VP8 && codec != AV_CODEC_ID_VP9);
+}
+
 /* Refuses a packet that MP4 and MOV cannot hold. movenc.c counts the time from one packet of a track to the next in 31 bits. It
    ends the process on a longer one in a file of fragments, and in another file it gives every packet behind it the time of the
    one before. A full timecode track ends the process too, when the index is written. FFmpeg does not use the duration and the
-   start_time of an output stream: here they hold the time of the last packet, and the time at which the timecode track is full. */
+   start_time of an output stream: here they hold the time of the last packet, and the time at which the timecode track is full.
+   The MP4 segments of HLS come here too: each stream of the muxer has the units of its segments once the header is written. Those
+   of DASH go to kc_mux_settle_length, which keeps other notes in the same two places. */
 static int kc_mov_check_time(const AVFormatContext *ctx, const AVPacket *p) {
-    if (!ctx->oformat || !av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v")) return 0;
-    if (p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    if (!ctx->oformat || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
+    if (!av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v") && (kc_mux_is_dash(ctx) || !kc_mux_has_mp4_segments(ctx, st))) return 0;
     const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts;
     /* A cover has no place in time, and a film is no worse for a long pause between two of its subtitles. */
     if (at == AV_NOPTS_VALUE || st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE || st->disposition & AV_DISPOSITION_ATTACHED_PIC) return 0;
@@ -1826,8 +1840,6 @@ static int kc_mov_check_time(const AVFormatContext *ctx, const AVPacket *p) {
     st->duration = at;
     return 0;
 }
-
-static int kc_mux_is_dash(const AVFormatContext *ctx) { return ctx->oformat && !strcmp(ctx->oformat->name, "dash"); }
 
 /* The length of a packet that states none, as mux.c and dashenc.c guess it: one picture, one block of sound, or the distance to
    the packet before it, which was decoded at [last]. */
@@ -1857,6 +1869,8 @@ static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     if (end != AV_NOPTS_VALUE && (type == AVMEDIA_TYPE_AUDIO || (type == AVMEDIA_TYPE_VIDEO && p->flags & AV_PKT_FLAG_KEY))) {
         p->duration = FFMAX(p->duration, av_sat_add64(av_sat_sub64(end, p->pts), least));
     }
+    /* The same limit as in kc_mov_check_time, where the start of a segment can add the length of this packet to the gap. */
+    if (last != AV_NOPTS_VALUE && av_sat_sub64(av_sat_add64(p->dts, p->duration), last) > KC_MOV_TICKS && kc_mux_has_mp4_segments(ctx, st)) return KC_GAP_TOO_LONG;
     /* MP4 refuses it too, but only after dashenc.c has counted it. */
     if (p->duration > INT_MAX) return AVERROR(EINVAL);
     st->start_time = FFMAX(end, av_sat_add64(p->pts, p->duration));

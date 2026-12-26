@@ -1594,7 +1594,7 @@ KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
 #define KC_MUXER_DOES_NOT_SAY 2
 KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
 
-/* What a packet write answers when MP4 or MOV cannot hold the packet, which FFmpeg itself writes wrong or
+/* What a packet write answers when MP4, MOV or an MP4 segment of HLS or DASH cannot hold the packet, which FFmpeg itself writes wrong or
  * ends the process on. KC_GAP_TOO_LONG: it ends more than 31 bits of units behind the start of the one before
  * it in its stream. KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
  * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P') and
