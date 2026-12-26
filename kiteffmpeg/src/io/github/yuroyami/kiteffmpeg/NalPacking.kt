@@ -37,6 +37,9 @@ internal class NalPacking private constructor(
     /** The units of [packet] of this stream, or null when it is not made that way. */
     fun unitsOf(packet: ByteArray): List<ByteArray>? = if (sizeBytes == 0) betweenStartCodes(packet) else behindSizes(packet, sizeBytes)
 
+    /** The parameter sets in [packet] of this stream. */
+    fun setsIn(packet: ByteArray): List<ByteArray> = unitsOf(packet).orEmpty().filter { isParameterSet(codec, it) }
+
     /** Whether the packets hold start codes, and have to repeat the parameter sets. */
     val hasStartCodes: Boolean get() = sizeBytes == 0
 
@@ -87,6 +90,16 @@ internal class NalPacking private constructor(
             }
             val sets = units?.filter { isParameterSet(codec, it) }?.ifEmpty { null } ?: return null
             return NalPacking(codec, sizeBytes, sets)
+        }
+
+        /**
+         * What the [headers] of a stream of [codec] say that hold no parameter sets, because its pictures have them, as `avc3` and
+         * `hev1` allow. Null for any other headers.
+         */
+        fun withoutSets(codec: CodecId, headers: ByteArray?): NalPacking? {
+            if (codec != CodecId.H264 && codec != CodecId.Hevc) return null
+            if (headers == null || headers.size < 7 || headers[0] != 1.toByte() || of(codec, headers) != null) return null
+            return NalPacking(codec, (headers.byte(if (codec == CodecId.H264) 4 else SIZE_IN_HVCC) and 3) + 1, emptyList())
         }
 
         private fun ByteArray.byte(at: Int): Int = if (at < size) this[at].toInt() and 0xFF else 0

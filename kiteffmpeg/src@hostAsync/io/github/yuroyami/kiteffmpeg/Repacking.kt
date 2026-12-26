@@ -17,10 +17,17 @@ internal class Repacking(
      */
     val statesBoth: Boolean = false,
 ) {
-    /** The headers of the output, when it holds the pictures behind start codes and the source does not, or null. */
+    /**
+     * The headers of the output, when it holds the pictures behind start codes and the source does not, or null. They are empty when
+     * the source has no parameter sets in its own.
+     */
     val ownHeaders: ByteArray? get() = headersFor(from)
 
     private fun headersFor(packing: NalPacking): ByteArray? = if (to.hasStartCodes && !packing.hasStartCodes) to.pack(to.parameterSets) else null
+
+    /** The headers of the output for a stream that starts with [packet] and has its parameter sets in the pictures alone, or null. */
+    fun headersIn(packet: ByteArray): ByteArray? =
+        if (from.parameterSets.isEmpty() && to.hasStartCodes) from.setsIn(packet).ifEmpty { null }?.let(to::pack) else null
 
     /** Says that the output starts with these [headers] instead, and answers them in its form. */
     fun writes(headers: ByteArray): ByteArray {

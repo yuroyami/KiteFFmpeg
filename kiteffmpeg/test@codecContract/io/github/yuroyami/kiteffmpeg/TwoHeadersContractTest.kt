@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Runs [TwoHeadersContract] on this host, and copies such a track, which every player has to decode afterwards. */
@@ -184,6 +185,62 @@ class TwoHeadersContractTest : TwoHeadersContract() {
             check(written(target) { val _ = Remuxer.cut(RemuxInput(film, startMicros = 1_000_000L, endMicros = 3_000_000L), it) }, (10 until 30).toList(), "a cut into $target")
         }
     }
+
+    /** A copy of the film [from] whose headers hold no parameter sets, as `avc3` and `hev1` allow. Each keyframe has them. */
+    private fun withSetsInThePictures(from: String): String = path("mp4").also { out ->
+        MediaSource.open(from).use { source ->
+            val video = assertNotNull(source.primaryVideo)
+            val packing = assertNotNull(NalPacking.of(video))
+            MediaSink.open(out).use { sink ->
+                val copy = sink.addPacketStream(video.codec, video.codecExtradata, video.video, timeBase = video.timeBase)
+                source.openPacketReader(listOf(video)).use { reader ->
+                    generateSequence(reader::read).forEach { packet ->
+                        packet.use { one ->
+                            one.withHandle {
+                                val bytes = it.bytes()
+                                val (pts, dts, isKeyframe) = Triple(it.pts, it.dts, it.isKeyframe)
+                                if (isKeyframe) check0(it.setData(packing.pack(packing.parameterSets) + bytes), "a keyframe")
+                                it.pts = pts
+                                it.dts = dts
+                                it.setKeyframe(isKeyframe)
+                                copy.writeCopyPacket(it)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // The writer always states the sets, so they go out of its record here, which keeps its length.
+        val file = readContractBytes(out)
+        for ((entry, record, sets) in listOf(Triple("avc1" to "avc3", "avcC", 5), Triple("hvc1" to "hev1", "hvcC", 22))) {
+            val at = file.lastPlaceOf(record)
+            if (at < 0) continue
+            val end = at - 4 + (0..3).fold(0) { size, byte -> size shl 8 or (file[at - 4 + byte].toInt() and 0xFF) }
+            file.fill(0, at + 4 + sets, end)
+            entry.second.encodeToByteArray().copyInto(file, file.lastPlaceOf(entry.first))
+        }
+        writeContractBytes(out, file)
+        MediaSource.open(out).use { assertNull(NalPacking.of(assertNotNull(it.primaryVideo)), "the headers hold parameter sets") }
+    }
+
+    private fun ByteArray.lastPlaceOf(name: String): Int =
+        (size - name.length downTo 0).firstOrNull { at -> name.indices.all { this[at + it] == name[it].code.toByte() } } ?: -1
+
+    @Test
+    fun headersWithoutParameterSetsGoWhereThePicturesHaveThem() {
+        val h264 = path("mp4").also { MediaOracle.generate(numbered(20) + listOf("-c:v", "libx264", "-crf", "12", "-g", "10", "-bf", "2", "-sc_threshold", "0"), it) }
+        val hevc = path("mp4").also { MediaOracle.generate(numbered(20) + listOf("-c:v", "libx265", "-crf", "12", "-x265-params", "log-level=none:keyint=10:min-keyint=10:scenecut=0:open-gop=0"), it) }
+        for ((film, targets) in listOf(h264 to outputs, hevc to listOf("mp4", "mkv", "ts") + STREAMS)) {
+            val bare = withSetsInThePictures(film)
+            check(bare, (0 until 20).toList(), "the film")
+            for (target in targets) for (start in listOf(0, 10)) {
+                check(written(target) { Remuxer.remux(listOf(RemuxInput(bare, startMicros = start * 100_000L)), it) }, (start until 20).toList(), "$target from picture $start of $film")
+            }
+            for (target in targets) check(written(target) { Remuxer.join(listOf(RemuxInput(bare), RemuxInput(bare)), it) }, (0 until 20) + (0 until 20), "$target twice of $film")
+        }
+    }
+
+    private fun numbered(pictures: Int) = listOf("-f", "lavfi", "-i", "color=black:s=64x48:r=10:d=${pictures / 10},geq=lum='40+4*N':cb=128:cr=128,format=yuv420p")
 
     private companion object {
         val STREAMS = listOf("hls", "hls of ts", "dash")

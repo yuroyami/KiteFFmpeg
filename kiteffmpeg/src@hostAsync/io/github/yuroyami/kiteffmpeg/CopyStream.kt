@@ -336,7 +336,10 @@ public actual class CopyStream internal constructor(
 
     /** Gives the stream its headers in the form that the output takes, when that is another one than the source has. */
     internal fun describePacking() {
-        repacking?.ownHeaders?.let { check0(stream.setCodecHeaders(it), "the headers in the form of the output") }
+        val own = repacking?.ownHeaders ?: return
+        // FFmpeg takes the headers out of the first packet of a stream that has none.
+        val rc = if (own.isEmpty()) stream.describe(checkNotNull(facts).copy(codecExtradata = null)) else stream.setCodecHeaders(own)
+        check0(rc, "the headers in the form of the output")
     }
 
     /** Says that the output starts with these [headers], and answers them in its form. */
@@ -351,7 +354,12 @@ public actual class CopyStream internal constructor(
     /** Describes the stream as its first packet does, which can lie behind a change of the headers, while that is still possible. */
     private fun describeStart(packet: PacketHandle) {
         isStartDescribed = true
-        val stated = packet.statedHeaders ?: return
+        val stated = packet.statedHeaders
+        if (stated == null) {
+            // The writers of streams name the codec by its headers.
+            if (!sink.hasHeader) repacking?.headersIn(packet.bytes())?.let { check0(stream.setCodecHeaders(it), "the headers in the first picture") }
+            return
+        }
         if (facts == null || sink.hasHeader || stated.contentEquals(facts.codecExtradata)) return
         val headers = newHeaders ?: stated
         check0(stream.describe(facts.startingWith(packet, stated).copy(codecExtradata = describesAs(headers))), "the headers of the first packet")

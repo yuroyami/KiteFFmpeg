@@ -481,8 +481,10 @@ public actual class MediaSink internal constructor(
 
     /** What packs the pictures of a stream with these [headers] as the output holds them, or null when they always go in as they are. */
     private fun repackingOf(codec: CodecId, headers: ByteArray?): Repacking? {
-        val from = NalPacking.of(codec, headers) ?: return null
+        val withSets = NalPacking.of(codec, headers)
+        val from = withSets ?: NalPacking.withoutSets(codec, headers) ?: return null
         val to = packingFor(codec, from)
+        if (withSets == null && !from.isPackedUnlike(to)) return null
         // FFmpeg puts new headers into the stream itself only while it adds the start codes too.
         val hasOneHeader = !keepsNewHeaders || from.hasStartCodes && muxer.name !in MOV_FAMILY
         return if (!hasOneHeader && !from.isPackedUnlike(to)) null else Repacking(codec, from, to, hasOneHeader, statesBoth = muxer.name == "flv" || codec == CodecId.Hevc && hasMp4Segments)
