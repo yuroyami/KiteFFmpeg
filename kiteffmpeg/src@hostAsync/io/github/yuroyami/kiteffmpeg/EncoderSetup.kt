@@ -35,7 +35,7 @@ internal fun MuxerBackend.openVideoEncoder(
             context.setVideo(
                 settings.width, settings.height, contextFormat, settings.frameRate, settings.bitrateBps, settings.keyframeIntervalFrames,
             )
-            spec.color?.let { color -> check0(context.setColor(color.encoderValues()), "encoder colour") }
+            colorValues(spec)?.let { color -> check0(context.setColor(color), "encoder colour") }
             spec.sampleAspectRatio?.let { ratio -> check0(context.setSampleAspectRatio(ratio), "encoder sample aspect ratio") }
             spec.hdr?.masteringDisplay?.toInts()?.let { (values, flags) ->
                 check0(context.addMasteringDisplay(values, flags), "mastering display side data")
@@ -66,6 +66,25 @@ internal fun MuxerBackend.openVideoEncoder(
         throw failure
     }
 }
+
+/** The colour that the encoder of [spec] opens with, or null when nobody states one. */
+private fun MuxerBackend.colorValues(spec: VideoEncoderSpec): IntArray? {
+    val color = spec.color?.encoderValues()
+    val statedIn = RANGE_IS_STATED_IN[spec.codec] ?: return color
+    // An MP4 states the range beside the primaries, the transfer and the matrix, and only when it has all of them.
+    val hasPlace = name in statedIn && (name != "mp4" || color != null && color.take(RANGE_VALUE).all { it != UNSPECIFIED_VALUE })
+    if (hasPlace || spec.pixelFormat.isRgb) return color
+    return (color ?: ColorInfo().encoderValues()).also { it[RANGE_VALUE] = 1 }
+}
+
+/** Where the range is in [encoderValues]. */
+private const val RANGE_VALUE = 3
+
+/** What the three values before it are when nobody states them. */
+private const val UNSPECIFIED_VALUE = 2
+
+/** The files that state the range of a format that cannot state it by itself. A player takes any other one for limited (#564). */
+private val RANGE_IS_STATED_IN = mapOf(CodecId.Mpeg4 to setOf("mp4", "matroska"), CodecId.Ffv1 to setOf("mp4", "matroska", "mxf"))
 
 /** Opens the encoder of [spec], which [completed] filled in, in the first sample format it lists when the spec names none. */
 internal fun MuxerBackend.openAudioEncoder(spec: AudioEncoderSpec, threadCount: Int = 0): OpenedAudioEncoder {

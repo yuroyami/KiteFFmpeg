@@ -148,6 +148,7 @@ static kc_sws_target kc_encoder_target(const AVCodecContext *enc) {
     target.flags = KC_SWS_EXACT;
     target.space = enc->colorspace;
     target.range = enc->color_range;
+    if (target.range == AVCOL_RANGE_UNSPECIFIED && kc_encoder_is_limited(enc, NULL)) target.range = AVCOL_RANGE_MPEG;
     target.chroma = enc->chroma_sample_location;
     target.chroma_made = kc_codec_chroma(enc);
     /* A source that says nothing has the colour that the caller declares. A JPEG declares full range and

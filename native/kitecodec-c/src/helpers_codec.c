@@ -290,6 +290,11 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
         if (opened && !strncmp(opened->name, "libvpx", 6)) c->thread_count = 1;
     }
 #endif
+    if (codec && av_codec_is_encoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO) {
+        /* Each frame converts to what the encoder has here. */
+        if (kc_encoder_is_full_grey(c, codec)) c->color_range = AVCOL_RANGE_JPEG;
+        else if (c->color_range == AVCOL_RANGE_JPEG && kc_encoder_is_limited(c, codec)) c->color_range = AVCOL_RANGE_MPEG;
+    }
     return avcodec_open2(c, codec, NULL);
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {

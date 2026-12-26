@@ -144,7 +144,7 @@ private fun VideoEncoderSpec.asEncoded(color: ColorInfo, format: PixelFormat): C
 }
 
 /** Red, green and blue samples or a palette of them, by FFmpeg's name for the format. */
-private val PixelFormat.isRgb: Boolean
+internal val PixelFormat.isRgb: Boolean
     get() = RGB_FORMAT_NAMES.any { it in name }
 
 private val RGB_FORMAT_NAMES = listOf("rgb", "bgr", "gbr", "pal8")
