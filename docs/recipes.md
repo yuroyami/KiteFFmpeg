@@ -228,19 +228,28 @@ import androidx.compose.ui.graphics.decodeToImageBitmap
 import io.github.yuroyami.kiteffmpeg.*
 import kotlinx.coroutines.*
 
-/** [pick] asks the user for a file and gives a function that opens it, or null. [output] says where the MP4 goes. */
+/** [pick] asks the user for a file and gives a function that opens it, or null. [output] says where the MP4 goes, which must not be the picked file. */
 @Composable
 fun ConverterScreen(pick: suspend () -> (() -> MediaByteSource)?, output: () -> MediaOutput) {
     val scope = rememberCoroutineScope()
     var file by remember { mutableStateOf<(() -> MediaByteSource)?>(null) }
     var thumbnail by remember { mutableStateOf<ImageBitmap?>(null) }
+    var isFilm by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("Pick a film or a song") }
     var busy by remember { mutableStateOf(false) }
 
     fun start(work: suspend () -> Unit) {
         busy = true
         scope.launch {
-            try { work() } catch (failure: FFmpegException) { text = "Failed: ${failure.message}" } finally { busy = false }
+            try {
+                work()
+            } catch (stopped: CancellationException) {
+                throw stopped
+            } catch (failure: Exception) {   // `pick` opens the file, and that can fail in its own way
+                text = "Failed: ${failure.message}"
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -254,6 +263,7 @@ fun ConverterScreen(pick: suspend () -> (() -> MediaByteSource)?, output: () -> 
                     MediaSource.open(picked()).use { source ->
                         val seconds = (source.durationMicros ?: 0) / 1_000_000
                         text = "${source.formatName}, $seconds s, ${source.streams.joinToString { it.codec.name }}"
+                        isFilm = source.streams.any { it.type == MediaType.Video && !it.disposition.attachedPicture }   // a song can have a cover
                         if (source.primaryVideo != null) {
                             val small = ImageOptions(maxWidth = 320, maxHeight = 320)
                             thumbnail = source.extractFrame(atMicros = 0).use { it.encodeImage(CodecId.Png, small).decodeToImageBitmap() }
@@ -266,7 +276,7 @@ fun ConverterScreen(pick: suspend () -> (() -> MediaByteSource)?, output: () -> 
         Button(enabled = !busy && file != null, onClick = {
             start {
                 val options = TranscodeOptions(
-                    spec = if (thumbnail != null) VideoEncoderSpec(CodecId.Mpeg4) else null,   // a song has no picture
+                    spec = if (isFilm) VideoEncoderSpec(CodecId.Mpeg4) else null,
                     audioSpec = AudioEncoderSpec(CodecId.Aac),
                 )
                 Transcoder.transcode(MediaInput.bytes(open = file!!), output(), options) { progress ->
@@ -303,7 +313,8 @@ fun main() = application {
                 dialog.isVisible = true   // waits for the user
                 dialog.files.firstOrNull()?.let { file -> { MediaByteSource.of(FileInputStream(file).channel) } }
             },
-            output = { MediaOutput.path(File(System.getProperty("user.home"), "converted.mp4").path) },
+            // A new name each time, because an output over the picked file would destroy that file while it is read.
+            output = { MediaOutput.path(File.createTempFile("converted-", ".mp4", File(System.getProperty("user.home"))).path) },
         )
     }
 }
@@ -747,6 +758,8 @@ suspend fun convert(files: FileSystem, from: Path, to: Path) {
     )
 }
 ```
+
+`from` and `to` must be two files. Over a byte source the library cannot see that they are one, and the output would destroy the input while it is read.
 
 ### An Okio stream
 

@@ -25,7 +25,8 @@ private external fun codecModule(): Promise<JsAny>
 suspend fun loadCodec() = KiteFFmpegWeb.attach(codecModule().await())
 ```
 
-The bundler finds `kite.wasm` through `kite.mjs`. Give the files to `attach()` and not their address to `load()`, because
+webpack and Vite 8 find `kite.wasm` through `kite.mjs`. The development server of Vite 6 and 7 needs
+`optimizeDeps: { exclude: ['kiteffmpeg-web'] }` in its configuration. Give the files to `attach()` and not their address to `load()`, because
 a bundler renames both. webpack 5.114.0 to 5.114.4 break `kite.mjs` in a production build, so use 5.113.0, or set
 `optimization.minimizeOptions.javascript` to `{ compress: { passes: 2, inline: false } }`.
 
