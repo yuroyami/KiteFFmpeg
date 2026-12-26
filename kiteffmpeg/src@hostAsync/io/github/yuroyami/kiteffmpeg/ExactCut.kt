@@ -155,7 +155,7 @@ internal class ExactCut(
                         made += MadePicture(
                             fitting.fit(packet.withHandle { it.bytes() }, packet.isKeyframe), pts,
                             // The copied pictures behind the head decode earlier than they show, and so do these.
-                            dts = if (isHead) picture.pts - plan.delay else picture.pts,
+                            dts = if (isHead) pts - plan.delay else pts,
                             lasts = (next - pts).coerceAtLeast(1L), isKeyframe = packet.isKeyframe,
                         )
                     }
@@ -290,7 +290,11 @@ private class CutPictures(
     }
 
     private fun copy(packet: PacketHandle, keyframe: SourcePicture) {
-        if (copied == 0L && plan.head.isEmpty()) packet.pts = plan.firstPts
+        if (copied == 0L && plan.head.isEmpty()) {
+            // Both times move, because MP4 and MOV place the picture by the distance between them.
+            if (packet.dts != FrameInfo.NOPTS) packet.dts = minOf(packet.dts + plan.firstPts - packet.pts, plan.nextDts - 1).coerceAtLeast(packet.dts)
+            packet.pts = plan.firstPts
+        }
         // Matroska does not say when the first pictures behind a seek decode, and the encoded ones before them do.
         if (packet.dts == FrameInfo.NOPTS) packet.dts = minOf(packet.pts, keyframe.pts - plan.delay + copied * plan.step)
         copied++

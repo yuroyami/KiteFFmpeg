@@ -17,6 +17,8 @@ internal class CutPlan(
     val tail: List<SourcePicture>,
     /** Which time the first picture gets: the start of the cut, when it is on the screen before that. */
     val firstPts: Long,
+    /** When the picture behind [keyframe] decodes, on the time base of the stream, or [Long.MAX_VALUE] when that is not known. */
+    val nextDts: Long,
     /** How much earlier than it shows a picture of the source decodes, on the time base of the stream. */
     val delay: Long,
     /** How long a picture shows, on the time base of the stream. */
@@ -83,6 +85,7 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
     val length = shown.last().micros - shown.first().micros
     return CutPlan(
         head, copied, keyframeBytes.takeIf { copied != null }, stop, tail, firstPts,
+        nextDts = copied?.let { read.getOrNull(read.indexOf(it) + 1) }?.dts?.takeIf { it != FrameInfo.NOPTS } ?: Long.MAX_VALUE,
         delay = copied?.let { delayAt(it, read, step) } ?: 0L,
         step = step,
         bitrateBps = if (length > 0) (read.sumOf { it.sizeBytes.toLong() } - shown.last().sizeBytes) * 8_000_000L / length else null,

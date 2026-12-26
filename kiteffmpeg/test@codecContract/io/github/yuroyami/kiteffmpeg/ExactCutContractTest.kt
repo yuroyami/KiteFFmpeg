@@ -94,6 +94,41 @@ internal class ExactCutContractTest {
         }
     }
 
+    private class Timed(val type: MediaType, val seconds: Double, val content: Int)
+
+    private fun timed(file: String): List<Timed> = MediaSource.open(file).use { source ->
+        source.openPacketReader(source.streams).use { reader ->
+            generateSequence { reader.read() }.map { packet ->
+                packet.use {
+                    val stream = source.streams[it.streamIndex]
+                    Timed(stream.type, it.pts * stream.timeBase.num.toDouble() / stream.timeBase.den, it.copyBytes().contentHashCode())
+                }
+            }.toList()
+        }
+    }
+
+    /** The first picture shows from the start of the cut on, also when it came up before that, and the sound stays with it. */
+    @Test
+    fun aCutBetweenTwoPicturesKeepsTheSoundInPlace() {
+        // The pictures decode earlier than they show, as with B-frames. The sound is noise, because a tone repeats its packets.
+        val clip = generated(
+            "mp4", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=25:d=6", "-f", "lavfi", "-i", "anoisesrc=d=6:r=48000", "-pix_fmt", "yuv420p",
+            "-c:v", "libvpx-vp9", "-g", "50", "-keyint_min", "50", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "400k",
+            "-bsf:v", "setts=dts=DTS-2/25/TB", "-c:a", "aac",
+        )
+        val before = timed(clip)
+        // Inside a group, and just behind a keyframe, which is copied.
+        for (start in listOf(1.21, 1.235, 2.02, 2.035)) for (extension in listOf("mp4", "mkv")) {
+            val out = path(extension)
+            cut(clip, out, start)
+            val after = timed(out)
+            val picture = after.first { it.type == MediaType.Video }.seconds
+            val sound = after.first { it.type == MediaType.Audio }
+            val wanted = start - before.first { it.type == MediaType.Audio && it.content == sound.content }.seconds
+            assertEquals(wanted, picture - sound.seconds, 0.0015, "how far the picture is behind the sound in $extension from $start on")
+        }
+    }
+
     /** The VP9 encoder of the builds makes 8 bits only. */
     @Test
     fun tenBitVp9IsNotCutWithEightBits() {
