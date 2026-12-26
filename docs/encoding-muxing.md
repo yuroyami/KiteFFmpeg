@@ -118,7 +118,7 @@ A raw option that sets the same thing as one of these fields is refused once the
 
 ### VP9, AV1 and H.264
 
-The desktop builds (macOS, Linux and Windows, on the JVM and natively) encode VP9 with libvpx (`libvpx-vp9`). On Windows it uses one thread, whatever you ask for. It is the default VP9 encoder, so the spec needs no `encoder`:
+The desktop builds (macOS, Linux and Windows, on the JVM and natively) encode VP9 with libvpx (`libvpx-vp9`). It is the default VP9 encoder, so the spec needs no `encoder`:
 
 ```kotlin
 // VP9 goes into WebM, Matroska or MP4.

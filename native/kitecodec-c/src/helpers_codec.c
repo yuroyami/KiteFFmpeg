@@ -281,15 +281,6 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!c) return AVERROR(EINVAL);
     kc_picture_flags(c, codec);
-#ifdef _WIN32
-    /* LIBVPX: the Windows trees up to ffmpeg-n9.1-r5 have a libvpx on winpthreads, whose pthread_cond_wait can lose a
-       wake-up. An encode with two threads then waits for ever inside C. A tree with libvpx on the threads of Windows
-       itself ends this. */
-    {
-        const AVCodec *opened = codec ? codec : c->codec;
-        if (opened && !strncmp(opened->name, "libvpx", 6)) c->thread_count = 1;
-    }
-#endif
     if (codec && av_codec_is_encoder(codec) && codec->type == AVMEDIA_TYPE_VIDEO) {
         /* Each frame converts to what the encoder has here. */
         if (kc_encoder_is_full_grey(c, codec)) c->color_range = AVCOL_RANGE_JPEG;
