@@ -103,6 +103,37 @@ class PictureQualityContractTest : ContractFiles() {
         assertTrue(quality.lowestPsnr > 30, "$quality")
     }
 
+    /** An encode at another rate shows each picture of the original that is on the screen for half of its own time. */
+    @Test
+    fun anotherRateIsComparedWithThePictureThatItShows() {
+        for ((from, to) in listOf("24" to "30", "30" to "24", "24000/1001" to "60", "50" to "30", "25" to "10", "10" to "25")) {
+            val film = film(rate = from)
+            val rate = to.split('/').map { it.toInt() }
+            val encoded = contractOutput("mkv")
+            runBlocking { Transcoder.transcode(film, encoded, VideoEncoderSpec(CodecId.Ffv1, frameRate = Rational(rate[0], rate.getOrElse(1) { 1 }))) }
+            val pictures = measure(film, encoded).pictures
+            val others = pictures.filter { it.psnr < Double.POSITIVE_INFINITY }
+            // The last picture can be one that nothing follows.
+            assertTrue(others.all { it == pictures.last() }, "$from to $to: ${others.size} of ${pictures.size}, first ${others.firstOrNull()}")
+        }
+    }
+
+    /** FFmpeg finds no colour to compare in fewer than 16 pixels of 4:2:0, and writes `nan`. */
+    @Test
+    fun aVerySmallPictureHasAValue() {
+        for ((width, height) in listOf(14 to 10, 64 to 8, 2 to 2, 15 to 33)) {
+            fun small(more: String, quantizer: List<String>): String = contractOutput("mkv").also {
+                MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5:duration=0.6,scale=$width:$height$more,format=yuv420p") + quantizer, it)
+            }
+            val film = small("", listOf("-c:v", "ffv1"))
+            val same = measure(film, film)
+            assertEquals(1.0 to Double.POSITIVE_INFINITY, same.lowestSsim to same.lowestPsnr, "${width}x$height")
+            assertEquals(VideoSize(width, height), same.originalSize)
+            val other = measure(film, small(",negate", listOf("-c:v", "ffv1")))
+            assertTrue(other.averageSsim < 0.9 && other.averagePsnr < 30, "${width}x$height: $other")
+        }
+    }
+
     /** The times of a transport stream start at 1.4 s and those of the original at 0, and half of the pictures are gone. */
     @Test
     fun picturesArePairedByTheirTimeAndNotByTheirNumber() {

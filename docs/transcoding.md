@@ -646,7 +646,7 @@ if (quality.isScaled) println("compared at ${quality.originalSize}, enlarged fro
 - `pictures` has a `PictureScore` for each picture of the encode, with its time.
 - SSIM is 1.0 for the same picture. Many encodes for the web lie between 0.95 and 0.99. PSNR is in decibels, and `Double.POSITIVE_INFINITY` for the same picture.
 - The numbers are those of the filters `ssim` and `psnr` of the `ffmpeg` command. `averagePsnr` is the PSNR of the mean error, as the last line of that command says it, and not the mean of the PSNRs.
-- Pictures are paired by their time from the first picture on. So an encode with a lower frame rate is measured too, and one that starts later in the film is not. Cut the original to the same part first.
+- Pictures are paired by their time from the first picture on, each with the one that the original shows half a frame later, as an encoder picks them for another frame rate. So an encode with a lower frame rate is measured too, and one that starts later in the film is not. Cut the original to the same part first.
 - An encode of another size is scaled to the size of the original, and `isScaled` says so. A clip that a phone turns with a note is compared with an encode that is stored upright.
 - Compare encodes of one film with each other. The same value does not look the same in two films, and neither number sees everything that an eye sees.
 

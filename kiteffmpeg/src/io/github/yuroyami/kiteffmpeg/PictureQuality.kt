@@ -66,10 +66,13 @@ public class PictureQuality internal constructor(
          * println("SSIM ${quality.averageSsim}, worst ${quality.lowestSsim}, PSNR ${quality.averagePsnr} dB")
          * ```
          *
-         * - Times count from the first picture of each file, and the nearest picture of the original counts. So an encode with
-         *   another frame rate can be compared too, but one that was cut out of the middle cannot: cut the original first.
+         * - Times count from the first picture of each file. A picture is compared with the one that the original shows half a
+         *   frame later, as an encoder at another frame rate picks them. So an encode with another frame rate can be compared
+         *   too, but one that was cut out of the middle cannot: cut the original first.
          * - Pictures of another size are scaled to the size of the original, and [isScaled] says so. When one file turns its
          *   pictures upright with a note and the other one does not, both are turned upright.
+         * - A picture with fewer than 16 pixels on a side is compared with each pixel as a square of them, because SSIM looks at
+         *   squares of 8.
          * - Pictures of another pixel format, range or matrix are converted to those of the original. A file that does not state its range or its matrix is taken to
          *   have those of the other one.
          * - It decodes both files from the start to the end, on the CPU.
@@ -126,19 +129,25 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
                 var reference = references.next() ?: throw noPicture("original")
                 var following: Pictures.Timed? = null
                 var picture: Pictures.Timed? = null
+                var upcoming: Pictures.Timed? = null
                 try {
                     following = references.next()
                     val start = reference.micros
                     picture = pictures.next() ?: throw noPicture("encoded")
                     val encodedStart = picture.micros
+                    var gap = 0L
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val current = picture ?: break
-                        val time = current.micros - encodedStart
+                        upcoming = pictures.next()
+                        // The last picture stays as long as the one before it.
+                        upcoming?.let { gap = maxOf(0L, it.micros - current.micros) }
+                        // An encoder at another rate gives each time the picture that is on the screen for half of its step. The times
+                        // of both files are rounded.
+                        val time = current.micros - encodedStart + maxOf(0L, gap / 2 - ROUNDING_MICROS)
                         while (true) {
                             val next = following ?: break
-                            // Of two that are as near, the earlier one is what a repeated picture shows.
-                            if (distance(next.micros - start, time) >= distance(reference.micros - start, time)) break
+                            if (next.micros - start > time) break
                             reference.frame.close()
                             reference = next
                             following = null
@@ -146,12 +155,14 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
                         }
                         picture = null
                         comparison.add(reference.frame, current.frame, current.micros)
-                        picture = pictures.next()
+                        picture = upcoming
+                        upcoming = null
                     }
                 } finally {
                     reference.frame.close()
                     following?.frame?.close()
                     picture?.frame?.close()
+                    upcoming?.frame?.close()
                 }
                 comparison.finish()
             }
@@ -159,7 +170,11 @@ private suspend fun compare(original: MediaSource, encoded: MediaSource): Pictur
     }
 }
 
-private fun distance(a: Long, b: Long): Long = if (a > b) a - b else b - a
+/** How far two times in a file can lie apart that were one time, less than half of the shortest step of a film. */
+private const val ROUNDING_MICROS = 100L
+
+/** The smallest side of a picture that both filters find a value for, in 4:2:0 too. */
+private const val SMALLEST_SIDE = 16
 
 private fun MediaSource.video(name: String): StreamInfo = primaryVideo
     ?: throw FFmpegException(FFmpegError.StreamNotFound(FFmpegError.AVERROR_STREAM_NOT_FOUND, "The $name file has no video, so there is no picture to compare"))
@@ -250,7 +265,10 @@ private class Comparison(private val turnOriginal: String?, private val turnEnco
         // Each pair gets a number as its time, so the graph never puts pictures of two pairs together.
         val left = listOfNotNull("setpts=N", colourOf(shape.second.color, shape.first.color), turnEncoded, likeOriginal(size, original.pixelFormat, shape.first.color))
         val right = listOfNotNull("setpts=N", colourOf(shape.first.color, shape.second.color), turnOriginal)
-        val description = "[in0]${left.joinToString(",")}[e];[in1]${right.joinToString(",")},split[a][b];[e][a]ssim[s];[s][b]psnr[out]"
+        // A very small picture is compared with each pixel as a square of them.
+        val times = (SMALLEST_SIDE + minOf(size.width, size.height) - 1) / minOf(size.width, size.height)
+        val larger = if (times > 1) ",scale=${size.width * times}:${size.height * times}:flags=neighbor" else ""
+        val description = "[in0]${left.joinToString(",")}$larger[e];[in1]${right.joinToString(",")}$larger,split[a][b];[e][a]ssim[s];[s][b]psnr[out]"
         return FilterGraph.buildVideoMulti(description, listOf(input(encoded), input(original))).also {
             graph = it
             shapes = shape
@@ -289,7 +307,8 @@ private class Comparison(private val turnOriginal: String?, private val turnEnco
     /** What the filter wrote. Two equal pictures have no error, and C writes that PSNR as `inf`. */
     private fun number(tags: Map<String, String>, key: String): Double {
         val text = tags[key] ?: throw FFmpegException(FFmpegError.Internal("The comparison wrote no $key"))
-        return text.toDoubleOrNull() ?: Double.POSITIVE_INFINITY
+        if (text == "inf") return Double.POSITIVE_INFINITY
+        return text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: throw FFmpegException(FFmpegError.Internal("The comparison wrote '$text' for $key"))
     }
 
     private fun endGraph() {
