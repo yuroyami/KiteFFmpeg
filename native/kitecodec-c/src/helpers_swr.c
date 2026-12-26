@@ -4,7 +4,7 @@
  * encoder refused a frame whose sample format did not match, and a caller who wanted another rate
  * had to build a filter graph around the aresample filter. This is the four-call path instead.
  * A channel layout is the native mask the caller names, or FFmpeg's default for the channel count,
- * the same layout the rest of this layer gives an audio frame it builds. */
+ * which names three and four channels too, unlike a frame that this layer builds. */
 
 #include "kc_locale.h"
 

@@ -44,6 +44,8 @@ internal fun rateOrNull(text: String): Rational? {
     val rate = when (parts.size) {
         1 -> parts[0].toIntOrNull()?.let { Rational(it, 1) } ?: parts[0].toDoubleOrNull()?.takeIf { it > 0 && it < 100_000 }?.let(::nearRate)
         2 -> parts[0].toIntOrNull()?.let { num -> parts[1].toIntOrNull()?.takeIf { it > 0 }?.let { Rational(num, it) } }
+            // `1/2.5` is a rate too.
+            ?: parts[1].toDoubleOrNull()?.let { under -> parts[0].toDoubleOrNull()?.div(under) }?.takeIf { it > 0 && it < 100_000 }?.let(::nearRate)
         else -> null
     }
     return rate?.takeIf { it.num > 0 }

@@ -190,6 +190,7 @@ class CommonCommandsTest {
         "-i {film} -vf fps=source_fps*2 -c:v mpeg4 -an {out}.mp4",
         "-i {film} -vf fps='min(10,20)' -c:v mpeg4 -an {out}.mp4",
         "-i {film} -vf fps=25/2.5 -c:v mpeg4 -an {out}.mp4",
+        "-i {film} -r 25/2.5 -c:v mpeg4 -an {out}.mp4",
         tolerance = 0.21,
     )
 

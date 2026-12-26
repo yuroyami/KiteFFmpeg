@@ -15,7 +15,8 @@ public enum class ClipFit {
 public class JoinOptions(
     /**
      * How to encode the picture. Null joins the sound alone. The size, the frame rate and the colours that it leaves open are
-     * those of the first clip with a picture, in square pixels, and [VideoEncoderSpec.maxSize] limits the size.
+     * those of the first clip with a picture, in square pixels, and [VideoEncoderSpec.maxSize] limits the size. A first clip of slides
+     * sets at least 10 pictures a second.
      */
     public val spec: VideoEncoderSpec? = null,
     /**
