@@ -145,6 +145,7 @@ gets these:
 | `0038` | Frees the encryption tables of an HLS stream of encrypted fragmented MP4 at each seek |
 | `0039` | Opens a new MP4 reader where an HLS playlist names another initialization section |
 | `0040` | Reads on where the last segment of an HLS playlist is missing on a kept http connection |
+| `0041` | Notices on Windows that a connection was refused, where `rtsp://` waited for ever |
 
 ## Apple targets
 

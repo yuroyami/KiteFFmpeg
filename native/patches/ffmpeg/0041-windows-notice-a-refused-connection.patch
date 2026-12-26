@@ -1,0 +1,44 @@
+Notice on Windows that a connection was refused.
+
+FFmpeg has no poll() on Windows and waits with select() there. Winsock tells of a connection that failed in the
+set for exceptions only, and that set stayed empty because the caller waited for POLLOUT alone. So a refused
+connection looked like one that is still on its way. tcp:// then gave up after its five seconds, with the wrong
+error, and rtsp://, which sets no limit, waited for ever.
+
+A wait for POLLOUT now watches that set too, as poll() does everywhere else. A wait that wakes up a little
+before its deadline also no longer goes on without a limit: less than a millisecond was left, which counted as
+zero, and zero means no limit there.
+
+Applied by BuildFFmpegTask before configure, after 0040.
+
+diff --git a/libavformat/network.c b/libavformat/network.c
+--- a/libavformat/network.c
++++ b/libavformat/network.c
+@@ -585,9 +585,11 @@
+         // If we can start another attempt in parallel, wait until that time.
+         if (nb_attempts < parallel && addrs)
+             next_deadline_us = FFMIN(next_deadline_us, next_attempt_us);
+-        last_err = ff_poll_interrupt(pfd, nb_attempts,
+-                                     (next_deadline_us - av_gettime_relative())/1000,
+-                                     &h->interrupt_callback);
++        i = (next_deadline_us - av_gettime_relative())/1000;
++        // No time left is not the same as no limit, which is what zero says.
++        if (timeout_ms_per_address > 0)
++            i = FFMAX(i, 1);
++        last_err = ff_poll_interrupt(pfd, nb_attempts, i, &h->interrupt_callback);
+         if (last_err < 0 && last_err != AVERROR(ETIMEDOUT))
+             break;
+ 
+diff --git a/libavformat/os_support.c b/libavformat/os_support.c
+--- a/libavformat/os_support.c
++++ b/libavformat/os_support.c
+@@ -260,7 +260,8 @@
+             FD_SET(fds[i].fd, &read_set);
+         if (fds[i].events & POLLOUT)
+             FD_SET(fds[i].fd, &write_set);
+-        if (fds[i].events & POLLERR)
++        // Winsock says here, and nowhere else, that a connection failed.
++        if (fds[i].events & (POLLERR | POLLOUT))
+             FD_SET(fds[i].fd, &exception_set);
+ 
+         if (fds[i].fd >= n)
