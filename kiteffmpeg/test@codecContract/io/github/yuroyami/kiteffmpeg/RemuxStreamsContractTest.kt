@@ -164,10 +164,10 @@ internal class RemuxStreamsContractTest {
         val input = materializeContractMedia(ContractMedia.bytes, ContractMedia.sha256).also(paths::add)
         val types = typesIn(input)
         assertTrue(MediaType.Video in types && MediaType.Audio in types)
-        val output = path("wav")
+        val output = path("aac")
         val source = MediaSource.open(input).use { it.streams }
         val audio = source.first { it.type == MediaType.Audio }
-        if (FFmpeg.canStore(audio.codec, "wav") != true) return skipped("this build cannot store the sound of the clip in wav")
+        assertEquals(CodecId.Aac, audio.codec)
         val leftOut = remux(input, output)
         assertEquals(source.filter { it != audio }.map { it.index }, leftOut.map { it.stream.index })
         assertEquals(listOf(MediaType.Audio), typesIn(output))
