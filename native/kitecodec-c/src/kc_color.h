@@ -37,7 +37,7 @@ static inline int kc_encoder_is_limited(const AVCodecContext *enc, const AVCodec
 }
 
 /* Whether the encoder takes grey samples, which go from 0 to the highest number, as red, green and blue do. Readers take grey for
- * full range whatever its file states, and the ffmpeg program writes no other (#564). */
+ * full range whatever its file states, and the ffmpeg program converts to no other by itself (#564). */
 static inline int kc_encoder_is_grey(const AVCodecContext *enc)
 {
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(enc->pix_fmt);
