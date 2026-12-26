@@ -24,7 +24,8 @@ private const val PEEK_FRAME_LIMIT = 250
  * decoded from a second open of [input] and run through [videoFilter] when there is one. Null when
  * nothing comes out within [PEEK_FRAME_LIMIT] decoded frames, and null without an open for an
  * input that cannot be opened twice, a descriptor or a pipe, which then inherits from the stream's
- * own declaration (#197). A [threadCount] of 0 takes a few threads. [seek] moves the second open to the start of a cut.
+ * own declaration (#197). A [threadCount] of 0 takes a few threads. [seek] moves the second open to the start of a cut,
+ * and [place] gives a frame, which it closes, the time that the filter reads in a file whose clock starts at the given time.
  */
 internal suspend fun firstEncodedFrameInfo(
     input: InputEnd,
@@ -33,6 +34,7 @@ internal suspend fun firstEncodedFrameInfo(
     startMicros: Long,
     device: DeviceFrames? = null,
     threadCount: Int = 0,
+    place: (Frame, Long) -> Frame = { frame, _ -> frame },
     seek: MediaSource.(Long) -> Unit,
 ): FrameInfo? = if (!input.reopensSafely) null else input.open().use { source ->
     val video = source.streams.firstOrNull { it.index == stream.index } ?: return null
@@ -60,7 +62,7 @@ internal suspend fun firstEncodedFrameInfo(
                         device.upload(frame)
                     } finally {
                         frame.close()
-                    }
+                    }.let { place(it, source.startTimeMicros) }
                     val filter = graph ?: try {
                         device.graph(videoFilter, uploaded, video.timeBase, video.frameRateOr25)
                     } catch (failure: Throwable) {
@@ -87,7 +89,7 @@ internal suspend fun firstEncodedFrameInfo(
                         frame.close()
                         throw failure
                     }.also { graph = it }
-                    filter.feedInput(0, frame) { out -> if (found == null) found = out.info }
+                    filter.feedInput(0, place(frame, source.startTimeMicros)) { out -> if (found == null) found = out.info }
                     found != null
                 }
             }

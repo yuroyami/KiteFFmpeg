@@ -266,6 +266,10 @@ private class TranscodeRun(
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
 
+    /** The clock that the filters of the caller read: it starts with the content. */
+    private val pictureClock = streams.video?.takeIf { request.videoFilter != null }?.let { ContentClock.of(source.startTimeMicros, it.timeBase) }
+    private val soundClocks = mutableMapOf<Int, ContentClock?>()
+
     /** Where the pictures count from on the input's clock: a cut has its first tick at its start (#587). */
     private val clockZero = if (startMicros > 0L || tap != null) source.startTimeMicros + startMicros else 0L
 
@@ -518,7 +522,9 @@ private class TranscodeRun(
                         }
                     }
                     val graph = audioGraphs.getValue(index)
-                    graph.feed(kept, { encodeAudio(index, it) }, shapeFrom = decoded)
+                    val clock = if (request.audioFilter == null || !kept.info.hasPts) null
+                    else soundClocks.getOrPut(index) { ContentClock.of(source.startTimeMicros, kept.info.timeBase) }
+                    graph.feed(clock?.enter(kept) ?: kept, { encodeAudio(index, it) }, shapeFrom = decoded)
                     if (graph.hasEnded) filtersEnded(index)
                 }
             }
@@ -526,9 +532,10 @@ private class TranscodeRun(
         }
     }
 
-    /** Sends a picture of the cut to its filter, or to the constant rate. Closes [frame]. */
-    private fun feedVideo(frame: Frame) {
-        filterTimes.fed(frame.info)
+    /** Sends a picture of the cut to its filter, or to the constant rate. Closes [received]. */
+    private fun feedVideo(received: Frame) {
+        filterTimes.fed(received.info)
+        val frame = pictureClock?.enter(received) ?: received
         deviceGraph?.feed(frame, ::encodeVideo)
             ?: videoGraph?.feed(frame, ::encodeVideo)
             ?: encodeVideo(frame)
@@ -540,7 +547,8 @@ private class TranscodeRun(
      * context is checked here as well as per tick: the rate can drop every frame a filter makes, and
      * a filter that never stops making them is stopped only by this check.
      */
-    private fun encodeVideo(frame: Frame) {
+    private fun encodeVideo(filtered: Frame) {
+        val frame = pictureClock?.leave(filtered) ?: filtered
         frame.use {
             context.ensureActive()
             filterTimes.came(it.info)
@@ -555,7 +563,9 @@ private class TranscodeRun(
         progress.tick()
     }
 
-    private fun encodeAudio(index: Int, frame: Frame) {
+    private fun encodeAudio(index: Int, filtered: Frame) {
+        // The copied streams beside it are on the clock of the file.
+        val frame = soundClocks[index]?.leave(filtered, Rational(1, filtered.info.sampleRate.coerceAtLeast(1))) ?: filtered
         context.ensureActive()
         // A filter such as atempo changes how long the sound is, so what comes out of it counts.
         if (isCoverFilm && request.audioFilter != null) {

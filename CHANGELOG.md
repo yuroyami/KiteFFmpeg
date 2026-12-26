@@ -86,6 +86,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
+  file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
+  adds the start of the file by itself has to stop that.
 - Writing VP9 on Windows can no longer stand still for ever. In 0.7.0 to 0.9.0 the threads of libvpx could miss a signal of each
   other. libvpx encodes with one thread on Windows until the next FFmpeg binaries, so it is slower there (#219).
 - `extractFrame` and `FrameExtractor.extract` answer the cover of a song at every time. Without a `pick` they failed for the cover

@@ -572,6 +572,60 @@ class CommonCommandsTest {
         "-i {film} -vf fps='10' -c:v mpeg4 -an {out}.mp4",
     )
 
+    /** The mean light of each picture of [file], and the loudest sample of each whole tenth of a second. */
+    private fun look(file: String): Pair<List<Int>, List<Int>> = runBlocking {
+        val light = mutableListOf<Int>()
+        val loud = mutableListOf<Int>()
+        MediaSource.open(file).use { source ->
+            source.primaryVideo?.let { video ->
+                source.decodedFrames(video).collect { frame -> frame.use { light += it.copyPlanesToByteArray().take(320 * 240).sumOf { byte -> byte.toInt() and 0xFF } / (320 * 240) } }
+            }
+        }
+        MediaSource.open(file).use { source ->
+            source.primaryAudio?.let { sound ->
+                val samples = mutableListOf<Int>()
+                source.decodedFrames(sound).collect { frame ->
+                    frame.use {
+                        val bytes = java.nio.ByteBuffer.wrap(it.copyPlanesToByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+                        for (at in 0 until bytes.remaining() step it.info.channelCount) samples += abs(bytes[at].toInt())
+                    }
+                }
+                samples.chunked(4_410).filter { it.size == 4_410 }.forEach { loud += it.max() }
+            }
+        }
+        light to loud
+    }
+
+    /** The clock of a filter is 0 where `-ss` before the input lands, and it goes on over `-ss` behind it. */
+    @Test
+    fun theTimesInAFilterCountFromTheCutOfTheInput() {
+        val end = "-c:v mpeg4 -q:v 3 -c:a pcm_s16le {out}.mkv"
+        val failures = listOf(
+            "-ss 1 -i {film} -t 1.6 -vf fade=in:0:10,fade=out:st=1:d=0.4 -af afade=in:d=0.4,afade=out:st=1:d=0.4 $end",
+            "-ss 1.02 -i {film} -vf fade=t=in:st=0.2:d=0.4 -af volume=0:enable='between(t,0.5,1)' $end",
+            "-ss 1 -i {film} -vf hue=b=-10*t/2 -af atrim=0.2:1,asetpts=PTS-STARTPTS $end",
+            "-ss 1 -i {film} -vf select='lt(t,1)' -af anull $end",
+            "-ss 1 -i {film} -t 0.8 -vf setpts=PTS/2 -af atempo=2 $end",
+            "-ss 1 -i {film} -vf fps=10,fade=out:st=1:d=0.5 -af anull $end",
+            "-i {film} -ss 1 -vf fade=in:st=1.2:d=0.5 -af afade=in:st=1.2:d=0.5 $end",
+            "-ss 0.5 -i {film} -ss 0.5 -t 1.2 -vf fade=in:st=0.8:d=0.4 -af afade=out:st=1:d=0.4 $end",
+            "-i {late} -vf fade=out:st=1:d=0.5 -af afade=out:st=1:d=0.5 $end",
+            "-ss 1 -i {late} -vf fade=in:st=0.5:d=0.5 -af afade=in:st=0.5:d=0.5 $end",
+        ).mapNotNull { command ->
+            val theirs = path("mkv")
+            val ours = path("mkv")
+            CommandFiles.ffmpeg(CommandFiles.words(command, theirs.removeSuffix(".mkv")))
+            runCatching { runBlocking { FFmpegCommand.parse(CommandFiles.words(command, ours.removeSuffix(".mkv"))).run() } }.exceptionOrNull()?.let { return@mapNotNull "$command: $it" }
+            val (light, loud) = look(theirs)
+            val (ownLight, ownLoud) = look(ours)
+            // One picture and one step of the sound earlier or later is rounding.
+            fun differs(a: List<Int>, b: List<Int>, by: Int, longer: Int) =
+                abs(a.size - b.size) > longer || a.indices.any { at -> (at - 1..at + 1).mapNotNull(b::getOrNull).none { abs(it - a[at]) <= by } }
+            if (differs(light, ownLight, 14, 2) || differs(loud, ownLoud, 900, 1)) "$command:\n  $light\n  $ownLight\n  $loud\n  $ownLoud" else null
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
+
     /** A server that says nothing holds neither the caller nor a cancel. */
     @Test
     fun aSilentServerStopsWithTheCaller() {

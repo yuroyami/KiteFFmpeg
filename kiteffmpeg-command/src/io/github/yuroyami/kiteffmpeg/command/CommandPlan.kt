@@ -72,6 +72,28 @@ private val PICTURES_ONLY = setOf("gif", "jpg", "jpeg", "png")
 /** Filters that change how long the output is, so that a cut of the output is not a cut of the input. */
 private val TIME_FILTERS = Regex("(^|[,;\\]])\\s*(a?setpts|atempo|asetrate|a?loop|tpad|apad|zoompan|a?trim|a?select|adelay|framestep|silenceremove)\\b")
 
+/** Filters that treat every frame alike, whatever its time. */
+private val TIMELESS_FILTERS = setOf(
+    "scale", "crop", "pad", "format", "null", "hflip", "vflip", "transpose", "setsar", "setdar", "setparams", "eq", "hue", "negate", "gblur", "boxblur",
+    "avgblur", "unsharp", "colorlevels", "colorchannelmixer", "curves", "lut", "lutrgb", "lutyuv", "lut3d", "drawbox", "drawgrid", "delogo", "deband",
+    "yadif", "bwdif", "tonemap", "zscale", "colorspace", "vignette", "fps", "palettegen", "paletteuse", "split", "thumbnail", "tile", "hqdn3d", "nlmeans",
+    "volume", "anull", "aformat", "aresample", "pan", "channelsplit", "asplit", "loudnorm", "dynaudnorm", "alimiter", "acompressor", "agate", "highpass",
+    "lowpass", "bandpass", "bandreject", "equalizer", "bass", "treble", "superequalizer", "join", "channelmap", "extrastereo", "stereotools", "aecho",
+)
+private val FILTER_NAME = Regex("(?:^|[,;\\]])\\s*([a-zA-Z_][a-zA-Z0-9_]*)")
+private val TIME_WORD = Regex("\\b(t|T|pts|PTS|enable|eval)\\b")
+
+/** Whether [filter] can read the time of a frame. One that nobody knows here counts as such. */
+private fun readsTime(filter: String): Boolean =
+    TIME_WORD.containsMatchIn(filter) || FILTER_NAME.findAll(filter).any { it.groupValues[1] !in TIMELESS_FILTERS }
+
+/** [filter] on the clock of a command, which is 0 where `-ss` before the input lands. The call counts from the start of the file. */
+private fun fromCut(filter: String, micros: Long, letter: String): String {
+    // A unit as long as a picture cannot say every time. What lies half way goes down, both times.
+    val moved = "round(${seconds(micros)}/TB-0.001)"
+    return "${letter}setpts=PTS-$moved,$filter,${letter}setpts=PTS+$moved"
+}
+
 /** Turns the lines of a command into the calls that do it. */
 internal class CommandPlan(private val line: CommandLine) {
     private val parts by lazy { line.graph?.let { graphParts("-filter_complex", it) } }
@@ -212,12 +234,14 @@ internal class CommandPlan(private val line: CommandLine) {
             if (picture is Treatment.Encode) videoFilter = listOfNotNull(videoFilter, cut("")).joinToString(",")
             if (sound is Treatment.Encode) audioFilter = listOfNotNull(audioFilter, cut("a")).joinToString(",")
         }
+        val cutsAt = line.inputs[number].startMicros
+        fun placed(filter: String?, letter: String) = filter?.let { if (cutsAt > 0 && readsTime(it)) fromCut(it, cutsAt, letter) else it }
         // The call keeps the cover beside the sound only when it picks the streams.
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
             output, partOf(output, number, if (isSoundAlone) null else picksOf(output, number, treatments), cutsOutput = !movesTime),
-            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, videoFilter, picture is Treatment.Copy,
-            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, audioFilter, sound is Treatment.Copy,
+            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, placed(videoFilter, ""), picture is Treatment.Copy,
+            (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, placed(audioFilter, "a"), sound is Treatment.Copy,
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
         )
     }
@@ -259,8 +283,8 @@ internal class CommandPlan(private val line: CommandLine) {
     private fun composed(output: OutputLine): CommandJob {
         val cut = output.startMicros
         if (cut > 0) {
-            if (line.inputs.size > 1 || line.graph != null || output.settings["filter"].orEmpty().any { TIME_FILTERS.containsMatchIn(it.value) }) {
-                refuse("-ss", "with several inputs or a filter that changes the time, put it before the input that it cuts")
+            if (line.inputs.size > 1 || line.graph != null || output.settings["filter"].orEmpty().any { readsTime(it.value) }) {
+                refuse("-ss", "with several inputs or a filter that reads or changes the time, put it before the input that it cuts")
             }
             if (line.inputs[0].startMicros + cut >= line.inputs[0].endMicros) refuse("-ss", "the output starts behind the end of the input")
         }

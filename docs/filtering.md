@@ -58,6 +58,31 @@ Transcoder.transcode(
 | Look | `fade`, `hue`, `colorLevels`, `gblur`, `drawBox`, `format` |
 | Sound | `volume`, `loudnorm`, `alimiter`, `afade`, `adelay`, `atrim`, `atempo`, `pan`, `aresample`, `aformat` |
 
+A time inside a filter counts from the start of the content in a transcode, as `startMicros` and `endMicros` do, also for a
+file whose own clock starts elsewhere. A cut does not change that: to fade in a part that starts at 10 seconds, start the fade
+at 10 seconds too.
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.FadeDirection
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
+
+Transcoder.transcode(
+    MediaInput.path("input.mp4"),
+    MediaOutput.path("part.mp4"),
+    TranscodeOptions(
+        spec = VideoEncoderSpec(codec = CodecId.Mpeg4),
+        videoFilter = videoFilters {
+            fade(FadeDirection.In, durationMicros = 500_000, startMicros = 10_000_000)
+            fade(FadeDirection.Out, durationMicros = 500_000, startMicros = 14_500_000)
+        },
+        startMicros = 10_000_000,
+        endMicros = 15_000_000,
+    ),
+)
+```
+
+A `FilterGraph` of your own reads the times that you give its frames. Frames of a `MediaSource` carry the times of the file.
+
 What to know about some of them:
 
 ```kotlin

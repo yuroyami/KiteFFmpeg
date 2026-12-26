@@ -42,6 +42,9 @@ public class TranscodeOptions(
     /**
      * The filters of the video stream, as [io.github.yuroyami.kiteffmpeg.dsl.videoFilters] builds them. Null
      * passes decoded frames straight into the encoder. Requires [spec].
+     *
+     * A time inside a filter, such as the start of a fade, counts from the start of the content, as [startMicros] does.
+     * So a film that is cut at 10 seconds fades in with a fade that starts at 10 seconds.
      */
     public val videoFilter: FilterChain<VideoStep>? = null,
     /**
@@ -58,7 +61,7 @@ public class TranscodeOptions(
     public val audioSpec: AudioEncoderSpec? = null,
     /**
      * The filters of the audio stream, as [io.github.yuroyami.kiteffmpeg.dsl.audioFilters] builds them. Null
-     * means plain resample and reformat to what the encoder needs.
+     * means plain resample and reformat to what the encoder needs. Its times count as those of [videoFilter] do.
      */
     public val audioFilter: FilterChain<AudioStep>? = null,
     /**
