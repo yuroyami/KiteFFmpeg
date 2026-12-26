@@ -1673,7 +1673,7 @@ static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
 }
 
 /* A copy brings the size of a block along that its AVI or WAV file states. For MP3 and AC-3 that is no size of a packet,
-   and a writer that divides by it puts the sound at wrong times. FFmpeg's command line clears it too (#565). */
+   and with a writer that divides by it the sound lies at wrong times. FFmpeg's command line clears it too (#565). */
 static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
     for (unsigned i = 0; i < ctx->nb_streams; i++) {
         AVCodecParameters *par = ctx->streams[i]->codecpar;
@@ -1689,7 +1689,7 @@ static int kc_cannot_go_back(const AVFormatContext *ctx) {
 
 /* The library looks for "seekable" in the line and then says what to do. */
 static int kc_refuse_unseekable(AVFormatContext *ctx) {
-    av_log(ctx, AV_LOG_ERROR, "%s writes its length at the start when it knows it, and the output is not seekable\n", ctx->oformat->name);
+    kc_log_error(ctx, "%s writes its length at the start when it knows it, and the output is not seekable\n", ctx->oformat->name);
     return AVERROR(EINVAL);
 }
 
