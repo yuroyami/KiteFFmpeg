@@ -129,6 +129,36 @@ internal class ExactCutContractTest {
         }
     }
 
+    /** The encode is most of the work, so it reports too, and the reports never go back. */
+    @Test
+    fun theEncodedPicturesReportTheirProgress() {
+        val clip = vp9(12)
+        val reports = mutableListOf<RemuxProgress>()
+        runBlocking { Remuxer.cut(RemuxInput(clip, startMicros = 1_000_000), MediaOutput.path(path("webm")), onProgress = { reports += it }) }
+        val fractions = reports.map { checkNotNull(it.fraction) }
+        assertTrue(reports.any { it.packetsWritten == 0L && checkNotNull(it.fraction) > 0.0 }, "nothing was reported before the output: $fractions")
+        assertEquals(fractions.sorted(), fractions)
+        assertEquals(1.0, fractions.last())
+    }
+
+    /** The encoded pictures wait in memory until all of them are known to fit, so there is a bound. */
+    @Test
+    fun aKeyframeTooFarAwayIsRefused() {
+        val clip = vp9(12)
+        fun refusal(start: Long, end: Long): String {
+            val untouched = path("webm")
+            val asked = RemuxInput(clip, startMicros = start, endMicros = end)
+            val from = asked.input.end(OpenInterrupt())
+            val error = assertFailsWith<FFmpegException> {
+                runBlocking { from.open().use { ExactCut(it, from, asked, MediaOutput.path(untouched).end(), CutOptions(), null, heldBytes = 2_000).run() } }
+            }.error
+            assertFailsWith<FFmpegException>("the output was touched") { MediaSource.open(untouched).close() }
+            return assertIs<FFmpegError.CutRefused>(error).reasons.single()
+        }
+        assertTrue(refusal(2_000_000, Long.MAX_VALUE).startsWith("the next keyframe is 8 seconds away"))
+        assertTrue(refusal(2_000_000, 6_000_000).startsWith("no keyframe lies in the 4 seconds of the cut"))
+    }
+
     /** The VP9 encoder of the builds makes 8 bits only. */
     @Test
     fun tenBitVp9IsNotCutWithEightBits() {

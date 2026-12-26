@@ -25,6 +25,7 @@ internal class CutPlan(
     val delay: Long,
     /** How long a picture shows, on the time base of the stream. */
     val step: Long,
+    val stepMicros: Long,
     /** The bit rate of the source around the cut, or null when nothing tells it. */
     val bitrateBps: Long?,
 ) {
@@ -95,6 +96,7 @@ internal suspend fun MediaSource.planCut(stream: StreamInfo, inputName: String, 
         nextDts = copied?.let { read.getOrNull(read.indexOf(it) + 1) }?.dts?.takeIf { it != FrameInfo.NOPTS } ?: Long.MAX_VALUE,
         delay = copied?.let { delayAt(it, read, step) } ?: 0L,
         step = step,
+        stepMicros = rescaleQ(step, stream.timeBase, Rational.Microseconds).coerceAtLeast(1L),
         bitrateBps = if (length > 0) (read.sumOf { it.sizeBytes.toLong() } - shown.last().sizeBytes) * 8_000_000L / length else null,
     )
 }

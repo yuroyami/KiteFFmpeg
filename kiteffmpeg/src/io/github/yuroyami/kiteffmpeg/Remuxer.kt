@@ -324,10 +324,14 @@ public expect object Remuxer {
      *
      * Notes inside the encoded pictures, such as closed captions and the scenes of HDR10+, are lost there, and Dolby Vision is refused.
      *
+     * The encoded pictures wait in memory until all of them are known to fit. A cut whose next keyframe is so far away that they take more
+     * than 256 MB is refused too, and the reason says how far.
+     *
      * @param input the part to copy. The input has to be able to seek. An input without a moving picture is remuxed. The three that convert
      *              subtitles and filter packets, and [RemuxInput.atMicros], do not apply here and have to keep their defaults.
      * @param onStreamLeftOut as in the path overload of [remux].
-     * @param onProgress as in the path overload of [remux]. The reports begin when the encoded pictures are made.
+     * @param onProgress as in the path overload of [remux]. The encode reports first, every ten pictures, with a growing
+     *              [RemuxProgress.fraction] and no packets written yet.
      * @throws FFmpegException with [FFmpegError.CutRefused] as described above, with [FFmpegError.EncoderUnavailable] or
      *         [FFmpegError.EncoderNotFound] when no encoder of the codec opens, and as [remux] does. Swift and Objective-C receive it as an error.
      */

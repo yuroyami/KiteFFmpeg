@@ -1,10 +1,18 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** One encoded picture on the time base of the source, ready for the output. */
-private class MadePicture(val bytes: ByteArray, val pts: Long, val dts: Long, val lasts: Long, val isKeyframe: Boolean)
+/** The encoded pictures of both ends, each on the time base of the source, and the headers that the output needs for them. FFmpeg holds them, outside of the heap. */
+private class MadeParts : AutoCloseable {
+    val head = mutableListOf<PacketHandle>()
+    val tail = mutableListOf<PacketHandle>()
+    var headers: ByteArray? = null
 
-/** The encoded pictures of both ends, and the headers that the output needs for them. */
-private class MadeParts(val head: List<MadePicture>, val tail: List<MadePicture>, val headers: ByteArray?)
+    override fun close() {
+        for (part in listOf(head, tail)) {
+            part.forEach(PacketHandle::free)
+            part.clear()
+        }
+    }
+}
 
 /**
  * One [Remuxer.cut] (#553). It reads the packets around both ends, encodes the pictures that a copy cannot hold, and makes sure that they
@@ -18,12 +26,17 @@ internal class ExactCut(
     private val output: OutputEnd,
     private val options: CutOptions,
     private val publish: ((RemuxProgress) -> Unit)?,
+    /** How many bytes of encoded pictures wait for the output at most. */
+    private val heldBytes: Long = HELD_BYTES,
 ) {
     var leftOut: List<LeftOutStream> = emptyList()
         private set
 
     private val startMicros = asked.startMicros
     private val endMicros = asked.endMicros
+
+    /** The part of the work that the last report stated. */
+    private var encoded = 0.0
 
     suspend fun run(): CutResult {
         val movingPictures = source.countMovingPictures(asked.streamIndices)
@@ -41,8 +54,8 @@ internal class ExactCut(
                 if (it.keyframeBytes != null && it.keyframe != null && it.keyframe.micros > 0) requireStart(video, it.keyframeBytes)
             }
         }
-        val made = if (video == null || plan == null || !plan.encodes) MadeParts(emptyList(), emptyList(), null) else makeParts(video, plan)
-        return copy(selected, video, plan, made)
+        val made = if (video == null || plan == null || !plan.encodes) MadeParts() else makeParts(video, plan)
+        return made.use { copy(selected, video, plan, it) }
     }
 
     /** Gives a [PartsDiffer] of [block], which no encoder can help, the type that a caller sees. */
@@ -70,16 +83,23 @@ internal class ExactCut(
         for (spec in attempts(video, picture, plan, level)) {
             val fitting = partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes)
             val name = checkNotNull(spec.encoder).name
+            val parts = MadeParts()
+            var isMade = false
             try {
-                val head = encode(video, spec, fitting, plan, plan.head, isHead = true)
-                val tail = encode(video, spec, fitting, plan, plan.tail, isHead = false)
-                return MadeParts(head, tail, fitting.headers)
+                encode(video, spec, fitting, plan, parts, isHead = true)
+                encode(video, spec, fitting, plan, parts, isHead = false)
+                parts.headers = fitting.headers
+                isMade = true
+                return parts
             } catch (refusal: PartsDiffer) {
                 val reason = "$name: ${refusal.reason}"
                 if (reason !in refusals) refusals += reason
             } catch (refusal: FFmpegException) {
-                if (refusal.error is FFmpegError.InvalidData || refusal.error is FFmpegError.Interrupted) throw refusal
+                // Another encoder helps with none of these.
+                if (refusal.error is FFmpegError.InvalidData || refusal.error is FFmpegError.Interrupted || refusal.error is FFmpegError.CutRefused) throw refusal
                 failure = refusal
+            } finally {
+                if (!isMade) parts.close()
             }
         }
         if (refusals.isNotEmpty()) throw refused(refusals)
@@ -132,10 +152,13 @@ internal class ExactCut(
         return (profiles.map { it + level + near } + profiles + listOf(level + near, near, emptyMap())).distinct()
     }
 
-    /** Encodes [pictures], and fits each packet as it comes, so that an encoder which does not fit is found out at its first one. */
-    private suspend fun encode(video: StreamInfo, spec: VideoEncoderSpec, fitting: PartFitting, plan: CutPlan, pictures: List<SourcePicture>, isHead: Boolean): List<MadePicture> {
-        if (pictures.isEmpty()) return emptyList()
-        val made = mutableListOf<MadePicture>()
+    /** Encodes one end into [parts], and fits each packet as it comes, so that an encoder which does not fit is found out at its first one. */
+    private suspend fun encode(video: StreamInfo, spec: VideoEncoderSpec, fitting: PartFitting, plan: CutPlan, parts: MadeParts, isHead: Boolean) {
+        val pictures = if (isHead) plan.head else plan.tail
+        if (pictures.isEmpty()) return
+        val made = if (isHead) parts.head else parts.tail
+        val held = parts.head.sumOf { it.size.toLong() }
+        var bytes = 0L
         val rate = checkNotNull(spec.frameRate)
         val tick = Rational(rate.den, rate.num)
         PacketEncoder.open(spec).use { encoder ->
@@ -152,12 +175,18 @@ internal class ExactCut(
                         val picture = pictures[number]
                         val pts = if (isHead && number == 0) plan.firstPts else picture.pts
                         val next = pictures.getOrNull(number + 1)?.pts ?: plan.keyframe?.pts.takeIf { isHead } ?: (picture.pts + plan.step)
-                        made += MadePicture(
-                            fitting.fit(packet.withHandle { it.bytes() }, packet.isKeyframe), pts,
+                        val fitted = fitting.fit(packet.withHandle { it.bytes() }, packet.isKeyframe)
+                        bytes += fitted.size
+                        if (held + bytes > heldBytes) throw refused(listOf(tooLong(plan, isHead)))
+                        val ready = allocatePacket()
+                        made += ready
+                        ready.fill(
+                            fitted, pts,
                             // The copied pictures behind the head decode earlier than they show, and so do these.
                             dts = if (isHead) pts - plan.delay else pts,
                             lasts = (next - pts).coerceAtLeast(1L), isKeyframe = packet.isKeyframe,
                         )
+                        reportEncoded(plan, parts.head.size + parts.tail.size)
                     }
                 } finally {
                     packets.forEach(Packet::close)
@@ -174,10 +203,46 @@ internal class ExactCut(
         if (made.size != pictures.size) throw PartsDiffer("the encoder makes ${made.size} pictures of ${pictures.size}")
         if (!made[0].isKeyframe) throw PartsDiffer("the encoder does not start with a keyframe")
         if (isHead && plan.keyframe != null) {
-            val end = made.removeAt(made.lastIndex)
-            made += MadePicture(fitting.beforeCopy(end.bytes), end.pts, end.dts, end.lasts, end.isKeyframe)
+            val last = made.last()
+            last.fill(fitting.beforeCopy(last.bytes()), last.pts, last.dts, last.duration, last.isKeyframe)
         }
-        return made
+    }
+
+    /** Makes the packet one with [bytes]. A new payload resets everything else in it. */
+    private fun PacketHandle.fill(bytes: ByteArray, pts: Long, dts: Long, lasts: Long, isKeyframe: Boolean) {
+        check0(setData(bytes), "an encoded picture")
+        this.pts = pts
+        this.dts = dts
+        duration = lasts
+        setKeyframe(isKeyframe)
+    }
+
+    /** Why the encoded pictures do not fit into the memory that they may take. */
+    private fun tooLong(plan: CutPlan, isHead: Boolean): String {
+        fun seconds(micros: Long) = (micros + 500_000) / 1_000_000
+        val limit = "the encoded pictures take more than ${heldBytes / 1_000_000} MB"
+        if (!isHead) return "the last pictures of the cut need some from after it, and $limit"
+        val keyframe = plan.keyframe ?: return "no keyframe lies in the ${seconds(plan.head.last().micros - startMicros)} seconds of the cut, and $limit"
+        return "the next keyframe is ${seconds(keyframe.micros - startMicros)} seconds away, and $limit"
+    }
+
+    /** How much of the whole work the encode is, or null when nothing states how long the cut is. */
+    private fun encodedShare(plan: CutPlan): Double? {
+        if (!plan.encodes) return 0.0
+        val end = minOf(endMicros, source.durationMicros ?: Long.MAX_VALUE)
+        if (end == Long.MAX_VALUE) return null
+        val pictures = (plan.head.size + plan.tail.size).toDouble()
+        val copied = ((end - startMicros) / plan.stepMicros.coerceAtLeast(1L) - pictures).coerceAtLeast(0.0)
+        return pictures / (pictures + copied / COPIES_IN_AN_ENCODE)
+    }
+
+    private fun reportEncoded(plan: CutPlan, made: Int) {
+        if (publish == null || made % PICTURES_IN_A_REPORT != 0) return
+        val done = encodedShare(plan)?.let { it * made / (plan.head.size + plan.tail.size) }
+        // The next encoder starts again.
+        if (done != null && done <= encoded) return
+        encoded = done ?: 0.0
+        publish(RemuxProgress(packetsWritten = 0L, outputMicros = 0L, fraction = done, corruptDataSkipped = source.corruptDataSkipped))
     }
 
     private suspend fun copy(selected: List<StreamInfo>, video: StreamInfo?, plan: CutPlan?, made: MadeParts): CutResult {
@@ -189,18 +254,19 @@ internal class ExactCut(
             sink.carryTimecode(source, startsInside = startMicros > 0, options.metadata)
             sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
             val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
-            if (made.headers != null) check0(copies.getValue(checkNotNull(video).index).stream.setCodecHeaders(made.headers), "the headers of both parts")
+            made.headers?.let { check0(copies.getValue(checkNotNull(video).index).stream.setCodecHeaders(it), "the headers of both parts") }
             copies.values.forEach(CopyStream::startsAtCut)
             copies.values.forEach(CopyStream::holdsAPart)
             val report = RemuxReport(listOf(source))
             val times = CopyTimes(source)
+            val share = plan?.let(::encodedShare) ?: 0.0
             lateinit var copy: InputCopy
             copy = InputCopy(
                 source, selected, startMicros, endMicros, copies.mapValues { it.value::writeCopyPacket }, landed, report,
                 // The pictures start on the time, so what is over by then has nothing to go with.
                 trimsBefore = if (video == null) aim else startMicros,
                 reach = CutReach.of(source, selected, startMicros, input.name),
-                afterWrite = reporting(report, publish) { copy.fraction },
+                afterWrite = reporting(report, publish) { copy.fraction?.let { share + (1 - share) * it } },
             )
             copy.use {
                 val pictures = if (video == null || plan == null) null else CutPictures(video, plan, made, endMicros, times, copy::accept)
@@ -238,6 +304,14 @@ internal class ExactCut(
     private companion object {
         /** A still picture needs few bits, and an encoder that gets none makes a bad keyframe. */
         const val LEAST_BITRATE = 200_000L
+
+        /** Half a minute of 60 Mbit/s, which is what a phone records in 4K. */
+        const val HELD_BYTES = 256_000_000L
+
+        const val PICTURES_IN_A_REPORT = 10
+
+        /** About how many pictures are copied in the time that one takes to decode and encode. */
+        const val COPIES_IN_AN_ENCODE = 50.0
     }
 }
 
@@ -302,7 +376,7 @@ private class CutPictures(
     }
 
     private fun writeUntil(micros: Long) {
-        fun isDue(picture: MadePicture): Boolean = micros != CopyTime.UNKNOWN && decodesAt(picture.dts) <= micros
+        fun isDue(picture: PacketHandle): Boolean = micros != CopyTime.UNKNOWN && decodesAt(picture.dts) <= micros
         // The first one goes before everything, because the sound waits for it to know where it starts itself.
         writeHead { nextOfHead == 0 || isDue(it) }
         if (hasStopped) writeTail(::isDue)
@@ -314,22 +388,19 @@ private class CutPictures(
         times.of(packet, video).decodes
     }
 
-    private inline fun writeHead(isDue: (MadePicture) -> Boolean) {
+    private inline fun writeHead(isDue: (PacketHandle) -> Boolean) {
         while (nextOfHead < made.head.size && isDue(made.head[nextOfHead])) write(made.head[nextOfHead++])
     }
 
-    private inline fun writeTail(isDue: (MadePicture) -> Boolean) {
+    private inline fun writeTail(isDue: (PacketHandle) -> Boolean) {
         while (nextOfTail < made.tail.size && isDue(made.tail[nextOfTail])) write(made.tail[nextOfTail++])
     }
 
-    private fun write(picture: MadePicture): Unit = withPacket { packet ->
-        check0(packet.setData(picture.bytes), "an encoded picture")
-        packet.pts = picture.pts
-        packet.dts = picture.dts
-        packet.duration = picture.lasts
-        packet.setStreamIndex(video.index)
-        packet.setKeyframe(picture.isKeyframe)
-        write(packet, video, times.of(packet, video))
+    private fun write(picture: PacketHandle) {
+        picture.setStreamIndex(video.index)
+        write(picture, video, times.of(picture, video))
+        // Its bytes are done with. The packet itself goes with the rest.
+        picture.clear()
     }
 
     /** Writes what is left at the end of the input. */
