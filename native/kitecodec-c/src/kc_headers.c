@@ -33,6 +33,7 @@ typedef struct {
 typedef struct kc_headers {
     const AVFormatContext *ctx;
     int stream;
+    const AVCodecParameters *par; /* of the stream. A reader can move ctx->streams while a decoder opens on another thread. */
     kc_bytes now;     /* what the demuxer stated last */
     kc_bytes known;   /* what the reader was given last */
     int again;
@@ -79,6 +80,7 @@ int kc_headers_follow(AVFormatContext *ctx, AVPacket *p) {
         if (!h && (h = av_mallocz(sizeof(*h)))) {
             h->ctx = ctx;
             h->stream = p->stream_index;
+            h->par = ctx->streams[p->stream_index]->codecpar;
             h->link = kc_headers_list;
             kc_headers_list = h;
             __atomic_add_fetch(&kc_headers_count, 1, __ATOMIC_RELEASE);
@@ -124,9 +126,8 @@ void kc_headers_again(const AVFormatContext *ctx) {
 void kc_headers_again_for(const AVCodecParameters *par) {
     if (!__atomic_load_n(&kc_headers_count, __ATOMIC_ACQUIRE)) return;
     pthread_mutex_lock(&kc_headers_lock);
-    /* A context leaves the list before it closes, so its streams are there. */
     for (kc_headers *h = kc_headers_list; h; h = h->link)
-        if (h->ctx->streams[h->stream]->codecpar == par) h->again = 1;
+        if (h->par == par) h->again = 1;
     pthread_mutex_unlock(&kc_headers_lock);
 }
 
