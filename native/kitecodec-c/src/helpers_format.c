@@ -1459,6 +1459,16 @@ static int kc_mux_is_iso(const AVFormatContext *ctx) {
     return name && (!strcmp(name, "mp4") || !strcmp(name, "mov") || !strcmp(name, "ipod"));
 }
 
+/* Whether the output is a stream whose segments are such files. Those writers have no table of tags
+   themselves, and hand the tag of a stream on to the segments. */
+static int kc_mux_has_iso_segments(const AVFormatContext *ctx) {
+    const char *name = ctx->oformat ? ctx->oformat->name : NULL;
+    int64_t is_fragmented = 0;
+    if (!name) return 0;
+    if (!strcmp(name, "dash")) return 1;
+    return !strcmp(name, "hls") && av_opt_get_int(ctx->priv_data, "hls_segment_type", 0, &is_fragmented) >= 0 && is_fragmented == 1;
+}
+
 /* Settles each stream's codec tag before the header, as fftools/ffmpeg_mux_init.c does. A copied
    stream keeps its source's tag when the output maps that tag to the same codec, so an hvc1 or a
    dvh1 track stays one, and the tag is cleared only when the output has another tag for the codec
@@ -1476,7 +1486,8 @@ static void kc_mux_settle_codec_tags(AVFormatContext *ctx) {
              (par->codec_type == AVMEDIA_TYPE_VIDEO && av_codec_get_id(table, par->codec_tag) != AV_CODEC_ID_NONE)))
             par->codec_tag = 0;
         if (!par->codec_tag && par->codec_id == AV_CODEC_ID_HEVC && par->extradata_size > 0 &&
-            kc_mux_is_iso(ctx) && table && av_codec_get_id(table, MKTAG('h', 'v', 'c', '1')) == AV_CODEC_ID_HEVC)
+            (kc_mux_has_iso_segments(ctx) ||
+             (kc_mux_is_iso(ctx) && table && av_codec_get_id(table, MKTAG('h', 'v', 'c', '1')) == AV_CODEC_ID_HEVC)))
             par->codec_tag = MKTAG('h', 'v', 'c', '1');
     }
 }

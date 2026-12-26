@@ -35,9 +35,9 @@ class HevcTagContractTest {
     }
 
     /** Copies every stream of [input] into a new file of [extension] and answers its HEVC sample entry. */
-    private fun remuxedTag(input: String, extension: String): String {
+    private fun remuxedTag(input: String, extension: String, options: Map<String, String> = emptyMap(), entryIn: (String) -> String = { it }): String {
         val output = path(extension)
-        MediaSink.open(output).use { sink ->
+        MediaSink.open(output, options = options).use { sink ->
             MediaSource.open(input).use { source ->
                 val copies = source.streams.associate { it.index to sink.addCopyStream(source, it) }
                 source.openPacketReader(source.streams).use { reader ->
@@ -48,7 +48,7 @@ class HevcTagContractTest {
                 }
             }
         }
-        val text = readContractBytes(output).decodeToString()
+        val text = readContractBytes(entryIn(output)).decodeToString()
         return listOf("hvc1", "hev1").filter { it in text }.joinToString("+").ifEmpty { "none" }
     }
 
@@ -63,6 +63,19 @@ class HevcTagContractTest {
     fun anUntaggedHevcTrackIsWrittenAsHvc1() {
         val input = fixture("mkv", null)
         assertEquals("hvc1", remuxedTag(input, "mp4"))
+    }
+
+    /** The segments of a stream are MP4 files too, and Safari takes only hvc1 there. */
+    @Test
+    fun anUntaggedHevcTrackIsWrittenAsHvc1IntoAStream() {
+        val input = fixture("mkv", null)
+        fun init(end: String): (String) -> String = { main ->
+            val stem = main.substringBeforeLast('.')
+            paths += listOf("${stem}_00000.m4s", "${stem}_00001.m4s", "${stem}_0_00001.m4s", "${stem}_0_00002.m4s")
+            (stem + end).also { paths += it }
+        }
+        assertEquals("hvc1", remuxedTag(input, "m3u8", mapOf("hls_segment_type" to "fmp4"), init("_init.mp4")))
+        assertEquals("hvc1", remuxedTag(input, "mpd", entryIn = init("_0_init.m4s")))
     }
 
     @Test
