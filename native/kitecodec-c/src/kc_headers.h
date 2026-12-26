@@ -18,6 +18,9 @@ KC_HIDDEN void kc_headers_settle(const AVFormatContext *ctx, AVPacket *p);
 /* Says that the reader of ctx may be a new one, which needs the headers again: for each seek. */
 KC_HIDDEN void kc_headers_again(const AVFormatContext *ctx);
 
+/* Says the same for the one stream with these parameters: a new decoder of it opened. */
+KC_HIDDEN void kc_headers_again_for(const AVCodecParameters *par);
+
 /* Forgets ctx, before it closes. */
 KC_HIDDEN void kc_headers_drop(const AVFormatContext *ctx);
 

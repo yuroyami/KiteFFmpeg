@@ -5,6 +5,7 @@
 #include "kitecodec_helpers.h"
 #include "kc_alpha_layer.h"
 #include "kc_color.h"
+#include "kc_headers.h"
 #include "kc_tiles.h"
 
 #include <libavcodec/avcodec.h>
@@ -292,7 +293,9 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
     return avcodec_open2(c, codec, NULL);
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
-    return (c && p) ? avcodec_parameters_to_context(c, p) : AVERROR(EINVAL);
+    if (!c || !p) return AVERROR(EINVAL);
+    kc_headers_again_for(p);
+    return avcodec_parameters_to_context(c, p);
 }
 /* A new description, or a refusal that leaves nothing behind. */
 static int describe_(AVCodecParameters **out, const char *codec, const uint8_t *extradata, int extradata_size,

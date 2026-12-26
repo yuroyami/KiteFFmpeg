@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,6 +76,19 @@ abstract class TwoHeadersContract : BackendContract() {
                 reader.seek(2_000_000)
                 for (start in listOf(20, 30)) source.openDecoder(video).use { assertEquals((start until start + 10).toList(), it.group(), "a new decoder at picture $start") }
             }
+        }
+    }
+
+    /** A sound has no keyframes to say the headers at, so opening the decoder has to bring them. */
+    @Test
+    fun aSecondDecoderOfTheSoundFollowsToo() = contract {
+        MediaSource.open(SyncBytes(TwoShapesMedia.bytes)).use { source ->
+            val sound = assertNotNull(source.primaryAudio)
+            val first = source.decodedFrames(sound).take(120).toList().map { frame -> frame.use { it.info.channelCount } }
+            assertEquals(setOf(1, 2), first.toSet())
+            val rest = source.decodedFrames(sound).toList().map { frame -> frame.use { it.info.channelCount } }
+            assertTrue(rest.size > 40)
+            assertEquals(setOf(1), rest.toSet())
         }
     }
 }

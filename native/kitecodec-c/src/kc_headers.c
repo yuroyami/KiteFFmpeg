@@ -7,7 +7,8 @@
  *
  * So the headers that a track stated last are kept here, and every later packet of the track carries them out of
  * the demuxer. A look for a keyframe can then drop any packet. Before the reader gets a packet they are taken off
- * again, unless they are new to it, a seek came before, or the packet is a keyframe, where a new decoder can start.
+ * again, unless they are new to it, a seek came or a decoder opened before, or the packet is a video keyframe, where a
+ * decoder can start.
  * To state headers again that are already in use changes nothing: a decoder and a muxer compare them first.
  *
  * FFmpeg states the headers of the first entry too when a seek goes back in front of the change, so these follow. */
@@ -117,6 +118,15 @@ void kc_headers_again(const AVFormatContext *ctx) {
     pthread_mutex_lock(&kc_headers_lock);
     for (kc_headers *h = kc_headers_list; h; h = h->link)
         if (h->ctx == ctx) h->again = 1;
+    pthread_mutex_unlock(&kc_headers_lock);
+}
+
+void kc_headers_again_for(const AVCodecParameters *par) {
+    if (!__atomic_load_n(&kc_headers_count, __ATOMIC_ACQUIRE)) return;
+    pthread_mutex_lock(&kc_headers_lock);
+    /* A context leaves the list before it closes, so its streams are there. */
+    for (kc_headers *h = kc_headers_list; h; h = h->link)
+        if (h->ctx->streams[h->stream]->codecpar == par) h->again = 1;
     pthread_mutex_unlock(&kc_headers_lock);
 }
 
