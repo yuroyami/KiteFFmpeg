@@ -29,7 +29,9 @@ class EncoderRangeContractTest : ContractFiles() {
     /** A line of the first picture, in red, green and blue. */
     private fun line(path: String): List<Int> {
         val pixels = contractOutput("rgb")
-        MediaOracle.generate(listOf("-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo"), pixels)
+        // Without the flags the fast way from YUV to RGB comes out darker, by 2.4 of 255 on arm64 and by 1.1 on x86-64.
+        val exact = listOf("-sws_flags", "bicubic+accurate_rnd+full_chroma_int+bitexact")
+        MediaOracle.generate(listOf("-i", path, "-frames:v", "1", "-pix_fmt", "rgb24") + exact + listOf("-f", "rawvideo"), pixels)
         return readContractBytes(pixels).toList().subList(256 * 3 * 64, 256 * 3 * 65).map { it.toInt() and 0xff }
     }
 
