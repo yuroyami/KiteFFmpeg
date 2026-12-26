@@ -16,15 +16,18 @@ internal class NalPacking private constructor(
     fun decodesLike(other: NalPacking): Boolean =
         codec == other.codec && parameterSets.map { it.asList() }.toSet() == other.parameterSets.map { it.asList() }.toSet()
 
-    /** The payload [packet] of this stream as [target] holds it, or null when nothing changes. */
-    fun repack(packet: ByteArray, isKeyframe: Boolean, target: NalPacking): ByteArray? {
-        if (sizeBytes == target.sizeBytes) return null
+    /**
+     * The payload [packet] of this stream as [target] holds it, or null when nothing changes. [statesSets] puts the
+     * parameter sets of this stream into it, for an output whose header has others.
+     */
+    fun repack(packet: ByteArray, isKeyframe: Boolean, target: NalPacking, statesSets: Boolean = false): ByteArray? {
+        if (sizeBytes == target.sizeBytes && !statesSets) return null
         val units = unitsOf(packet) ?: return null
         // Behind start codes nothing else tells the parameter sets to a player that begins here.
         val isBare = target.sizeBytes == 0 && isKeyframe && units.none { isParameterSet(codec, it) }
         // The sets of a stream stay in its samples also where the header has them. A stream can change them and change
         // back, and only its samples say so then.
-        val all = if (isBare) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
+        val all = if (isBare || statesSets) units.toMutableList().apply { addAll(if (isDelimiter(first())) 1 else 0, parameterSets) } else units
         all.firstOrNull { it.size > target.largestUnit }?.let {
             throw FFmpegException(FFmpegError.Unsupported(0, "A part of a picture has ${it.size} bytes, and the first clip states sizes in ${target.sizeBytes} bytes only"))
         }
@@ -53,6 +56,8 @@ internal class NalPacking private constructor(
         }
         return packed
     }
+
+    fun isPackedUnlike(other: NalPacking): Boolean = sizeBytes != other.sizeBytes
 
     private fun isDelimiter(unit: ByteArray): Boolean = typeOf(codec, unit) == if (codec == CodecId.H264) 9 else 35
 
@@ -157,9 +162,4 @@ internal class NalPacking private constructor(
         /** Where the size of the sizes stands in the configuration record of HEVC. The number of its lists follows. */
         private const val SIZE_IN_HVCC = 21
     }
-}
-
-/** What turns the packets of one stream into the packaging of another. */
-internal class Repacking(private val from: NalPacking, private val to: NalPacking) {
-    fun of(packet: ByteArray, isKeyframe: Boolean): ByteArray? = from.repack(packet, isKeyframe, to)
 }

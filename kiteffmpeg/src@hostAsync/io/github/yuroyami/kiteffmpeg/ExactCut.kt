@@ -4,7 +4,12 @@ package io.github.yuroyami.kiteffmpeg
 private class MadeParts : AutoCloseable {
     val head = mutableListOf<PacketHandle>()
     val tail = mutableListOf<PacketHandle>()
+
+    /** The headers at the start of the output, or null when those of the source stay. */
     var headers: ByteArray? = null
+
+    /** The headers for the pictures of [tail]. */
+    var lastHeaders: ByteArray? = null
 
     override fun close() {
         for (part in listOf(head, tail)) {
@@ -51,10 +56,14 @@ internal class ExactCut(
             source.fillTimes()
             source.planCut(video, input.name, startMicros, endMicros).also {
                 // The file itself may start with any keyframe, and the output is no worse then.
-                if (it.keyframeBytes != null && it.keyframe != null && it.keyframe.micros > 0) requireStart(video, it.keyframeBytes)
+                if (it.keyframeBytes != null && it.keyframe != null && it.keyframe.micros > 0) requireStart(video, it.keyframeBytes, it.headers)
             }
         }
         val made = if (video == null || plan == null || !plan.encodes) MadeParts() else makeParts(video, plan)
+        if (plan != null && plan.statesHeaders) {
+            made.headers = made.headers ?: plan.headers
+            made.lastHeaders = made.lastHeaders ?: plan.lastHeaders
+        }
         return made.use { copy(selected, video, plan, it) }
     }
 
@@ -76,12 +85,12 @@ internal class ExactCut(
             if (picture.fieldOrder.isInterlaced) throw PartsDiffer("the source holds fields")
             if (picture.hasAlpha) throw PartsDiffer("the source has transparent pictures")
             if (picture.crop != null) throw PartsDiffer("the container of the source crops the pictures")
-            partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes).level
+            fittingFor(video, plan).level
         }
         val refusals = mutableListOf<String>()
         var failure: FFmpegException? = null
         for (spec in attempts(video, picture, plan, level)) {
-            val fitting = partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes)
+            val fitting = fittingFor(video, plan)
             val name = checkNotNull(spec.encoder).name
             val parts = MadeParts()
             var isMade = false
@@ -89,6 +98,7 @@ internal class ExactCut(
                 encode(video, spec, fitting, plan, parts, isHead = true)
                 encode(video, spec, fitting, plan, parts, isHead = false)
                 parts.headers = fitting.headers
+                parts.lastHeaders = plan.lastHeaders?.let(fitting::with)
                 isMade = true
                 return parts
             } catch (refusal: PartsDiffer) {
@@ -107,6 +117,9 @@ internal class ExactCut(
         if (last.error is FFmpegError.EncoderNotFound || last.error is FFmpegError.EncoderUnavailable) throw last
         throw FFmpegException(FFmpegError.EncoderUnavailable(last.code, "No ${video.codec.name} encoder opened for the pictures of the cut: ${last.error.message}", listOfNotNull(options.encoder)), last)
     }
+
+    private fun fittingFor(video: StreamInfo, plan: CutPlan): PartFitting =
+        partFitting(video, plan.keyframeBytes, plan.lastKeyframeBytes, plan.headers, plan.lastHeaders)
 
     /** The encoders to try, with what makes their pictures more like those of the source. */
     private fun attempts(video: StreamInfo, picture: VideoStreamInfo, plan: CutPlan, level: Int?): List<VideoEncoderSpec> {
@@ -254,7 +267,7 @@ internal class ExactCut(
             sink.carryTimecode(source, startsInside = startMicros > 0, options.metadata)
             sink.setSourceChapters(SourceChapters.of(source, startMicros, endMicros))
             val copies = selected.associate { it.index to sink.addCopyStream(source, it) }
-            made.headers?.let { check0(copies.getValue(checkNotNull(video).index).stream.setCodecHeaders(it), "the headers of both parts") }
+            made.headers?.let { copies.getValue(checkNotNull(video).index).describe(it) }
             copies.values.forEach(CopyStream::startsAtCut)
             copies.values.forEach(CopyStream::holdsAPart)
             val report = RemuxReport(listOf(source))
@@ -372,8 +385,22 @@ private class CutPictures(
         // Matroska does not say when the first pictures behind a seek decode, and the encoded ones before them do.
         if (packet.dts == FrameInfo.NOPTS) packet.dts = minOf(packet.pts, keyframe.pts - plan.delay + copied * plan.step)
         if (!packet.isHidden(video)) copied++
+        if (plan.statesHeaders) keepSets(packet)
         write(packet, video, times.of(packet, video))
     }
+
+    /** Lets the headers that a copied [packet] states have the sets of the encoded pictures too. One output then has one description for both. */
+    private fun keepSets(packet: PacketHandle) {
+        val stated = packet.statedHeaders ?: return
+        val whole = when {
+            stated.contentEquals(plan.headers) -> made.headers
+            stated.contentEquals(plan.lastHeaders) -> made.lastHeaders
+            else -> null
+        }
+        if (whole != null && !whole.contentEquals(stated)) state(packet, whole)
+    }
+
+    private fun state(packet: PacketHandle, headers: ByteArray): Unit = check0(packet.setHeaders(headers), "the headers of both parts")
 
     private fun writeUntil(micros: Long) {
         fun isDue(picture: PacketHandle): Boolean = micros != CopyTime.UNKNOWN && decodesAt(picture.dts) <= micros
@@ -389,15 +416,16 @@ private class CutPictures(
     }
 
     private inline fun writeHead(isDue: (PacketHandle) -> Boolean) {
-        while (nextOfHead < made.head.size && isDue(made.head[nextOfHead])) write(made.head[nextOfHead++])
+        while (nextOfHead < made.head.size && isDue(made.head[nextOfHead])) write(made.head[nextOfHead++], made.headers)
     }
 
     private inline fun writeTail(isDue: (PacketHandle) -> Boolean) {
-        while (nextOfTail < made.tail.size && isDue(made.tail[nextOfTail])) write(made.tail[nextOfTail++])
+        while (nextOfTail < made.tail.size && isDue(made.tail[nextOfTail])) write(made.tail[nextOfTail++], made.lastHeaders)
     }
 
-    private fun write(picture: PacketHandle) {
+    private fun write(picture: PacketHandle, headers: ByteArray?) {
         picture.setStreamIndex(video.index)
+        if (plan.statesHeaders && picture.isKeyframe && headers != null) state(picture, headers)
         write(picture, video, times.of(picture, video))
         // Its bytes are done with. The packet itself goes with the rest.
         picture.clear()

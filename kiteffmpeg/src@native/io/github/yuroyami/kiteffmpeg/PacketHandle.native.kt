@@ -49,6 +49,7 @@ internal actual class PacketHandle(val pointer: CPointer<kc_packet>) {
     actual fun setStreamIndex(index: Int): Unit = ffkmp_packet_set_stream_index(pointer, index)
     actual fun setKeyframe(keyframe: Boolean): Unit = ffkmp_packet_set_keyframe(pointer, if (keyframe) 1 else 0)
     actual fun setData(bytes: ByteArray): Int = bytes.pinnedBytes { data, size -> ffkmp_packet_set_data(pointer, data, size) }
+    actual val statedHeaders: ByteArray? get() = sideDataOf(pointer, NEW_HEADERS)
     actual fun setHeaders(headers: ByteArray): Int = headers.pinnedBytes { data, size -> ffkmp_packet_set_headers(pointer, data, size) }
     actual fun bytes(): ByteArray {
         val size = ffkmp_packet_size(pointer)

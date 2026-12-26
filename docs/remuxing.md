@@ -157,6 +157,8 @@ The calls come after the copy, before `remux` returns. To know before the copy, 
 
 MPEG-4 Part 2 video from an MPEG-TS file goes into Matroska and MP4 too: its headers lie in the stream, and the copy puts them where the container wants them.
 
+The codec headers of an MP4 or MOV track can change inside, as in the export of an edited film. A copy keeps that. MP4 and MOV hold each set of headers. Matroska, FLV and a fragmented MP4 have one place for them at the start, so H.264 and HEVC get the new ones in the pictures too.
+
 An MP4 or a MOV file stores its chapters a second time as a text track, which FFmpeg lists as a data stream. That track is not copied and not reported, because the output gets the chapters themselves.
 
 Pass `streamIndices` to choose the streams yourself, using the indices from [`MediaSource.streams`](decoding.md). A stream that you name is never left out: when the output cannot hold it, `remux` fails with `FFmpegError.MuxerNotFound`, which names its index, type and codec, and an older file at the output path stays as it was.

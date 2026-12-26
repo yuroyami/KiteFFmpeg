@@ -329,8 +329,9 @@ KC_API void      ffkmp_packet_unref(kc_packet *p);
 /* Ownership. Gives p a payload of its own, a copy of size bytes, marks it a keyframe and drops what it
  * held (#418). Returns 0 or a negative AVERROR; a NULL or a negative size is AVERROR(EINVAL). */
 KC_API int       ffkmp_packet_set_data(kc_packet *p, const uint8_t *bytes, int size);
-/* Makes p a packet without a payload that carries new headers of its codec, a copy of the size bytes, as an
- * encoder sends one at its end. The FLAC muxer writes them over the first ones. Drops what p held. */
+/* Says on p that the headers of its codec are a copy of these size bytes from here on. MP4 and MOV write them as
+ * another sample entry. A packet without a payload is how an encoder sends its last ones, which the FLAC muxer writes
+ * over the first. Returns 0 or a negative AVERROR; a NULL or a size below 1 is AVERROR(EINVAL). */
 KC_API int       ffkmp_packet_set_headers(kc_packet *p, const uint8_t *headers, int size);
 /* Marks the packet as a keyframe, or as none when key is 0. Nothing happens for a NULL packet (#530). */
 KC_API void      ffkmp_packet_set_keyframe(kc_packet *p, int key);

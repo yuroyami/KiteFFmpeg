@@ -40,8 +40,10 @@ public actual class CopyStream internal constructor(
     private val takesAdtsOff: Boolean = false,
     /** What the caller put on the packets, before everything else here (#552). */
     private val filters: PacketFilters? = null,
-    /** What packs the pictures of a joined clip as the first clip does (#598). */
+    /** What packs the pictures as the output does: those of a joined clip as the first clip does (#598), and those with headers of their own. */
     private val repacking: Repacking? = null,
+    /** The headers that the output has for this stream. */
+    private val headers: ByteArray? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -279,7 +281,7 @@ public actual class CopyStream internal constructor(
         if (packet.pts == FrameInfo.NOPTS) lacksTimes = true
         // Last, because a new payload loses what the packet says beside its times.
         if (takesAdtsOff) takeAdtsOff(packet)
-        if (repacking != null) repack(packet, repacking)
+        placeHeaders(packet)
         sink.writePacket(packet)
     }
 
@@ -311,12 +313,36 @@ public actual class CopyStream internal constructor(
         packet.duration = lasts
     }
 
-    private fun repack(packet: PacketHandle, repacking: Repacking) {
+    /** Whether a packet of this stream, or of a clip before it, stated headers of its own. */
+    private var hasStated: Boolean = before?.hasStated == true
+
+    /** Whether the next packet follows one with other headers, from the clip before. */
+    private var followsOthers = hasStated
+
+    /** Gives the stream these [headers] in the output, before its header is written. */
+    internal fun describe(headers: ByteArray) {
+        check0(stream.setCodecHeaders(headers), "the headers of both parts")
+        repacking?.writes(headers)
+    }
+
+    /** Puts headers that a packet states where the output keeps them. */
+    private fun placeHeaders(packet: PacketHandle) {
+        val stated = packet.statedHeaders
+        val isAgain = followsOthers && stated == null
+        followsOthers = false
+        if (stated != null) hasStated = true
+        if (isAgain && headers != null && headers.isNotEmpty()) check0(packet.setHeaders(headers), "the headers of a clip")
+        if (repacking != null) repack(packet, repacking, stated, isAgain)
+    }
+
+    private fun repack(packet: PacketHandle, repacking: Repacking, stated: ByteArray?, isAgain: Boolean) {
         val isKeyframe = packet.isKeyframe
-        val repacked = repacking.of(packet.bytes(), isKeyframe) ?: return
+        val repacked = repacking.of(packet, stated, isAgain) ?: return
         replaceData(packet, repacked, "a picture in the packaging of the first clip")
         packet.setStreamIndex(streamIndex)
         packet.setKeyframe(isKeyframe)
+        val counting = stated ?: headers.takeIf { isAgain }
+        if (repacking.statesBoth && counting != null) check0(packet.setHeaders(counting), "the headers of a picture")
     }
 
     private var describesAdts = false

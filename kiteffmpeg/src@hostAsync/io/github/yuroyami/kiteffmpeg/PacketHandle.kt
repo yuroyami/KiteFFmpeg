@@ -40,7 +40,10 @@ internal expect class PacketHandle {
     /** A copy of the payload. */
     fun bytes(): ByteArray
 
-    /** Makes the packet one without a payload that tells the muxer new [headers] of its codec. FFmpeg's return code. */
+    /** The headers of the codec from this packet on, when it states any, as a track with several does. */
+    val statedHeaders: ByteArray?
+
+    /** Says on the packet that the codec has these [headers] from here on. FFmpeg's return code. */
     fun setHeaders(headers: ByteArray): Int
 
     /** Converts the times and the duration from one time base to another. */
@@ -54,6 +57,9 @@ internal expect class PacketHandle {
 
     fun free()
 }
+
+/** `AV_PKT_DATA_NEW_EXTRADATA`. */
+internal const val NEW_HEADERS = 1
 
 /** Moves both times by [by], in the packet's own time base. */
 internal fun PacketHandle.shift(by: Long) {

@@ -19,7 +19,8 @@ internal object MediaOracle {
             "-v", "error", "-count_frames", "-select_streams", "v:0",
             "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path,
         ),
-    ).trim().toInt()
+        // MPEG-TS states the number for its program too.
+    ).trim().lineSequence().first().toInt()
 
     /** Decoded audio samples per channel in the first audio stream, summed over every frame. */
     fun audioSampleCount(path: String): Long = runMediaOracle(

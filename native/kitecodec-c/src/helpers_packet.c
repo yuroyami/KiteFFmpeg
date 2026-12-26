@@ -29,7 +29,6 @@ KC_API int ffkmp_packet_set_data(AVPacket *p, const uint8_t *bytes, int size) {
 }
 KC_API int ffkmp_packet_set_headers(AVPacket *p, const uint8_t *headers, int size) {
     if (!p || !headers || size <= 0) return AVERROR(EINVAL);
-    av_packet_unref(p);
     uint8_t *data = av_packet_new_side_data(p, AV_PKT_DATA_NEW_EXTRADATA, (size_t)size);
     if (!data) return AVERROR(ENOMEM);
     memcpy(data, headers, (size_t)size);

@@ -218,17 +218,7 @@ public actual class Packet internal constructor(
     }
 
     @Throws(IllegalStateException::class)
-    public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { live ->
-        val code = type.avValue
-        val size = ffkmp_packet_side_data(live, code, null, 0)
-        if (size == KC_PACKET_NO_SIDE_DATA) return@locked null
-        if (size < 0) throw FFmpegException(avError(size))
-        val bytes = ByteArray(size)
-        if (size == 0) return@locked bytes
-        val copied = bytes.usePinned { pinned -> ffkmp_packet_side_data(live, code, pinned.addressOf(0).reinterpret(), size) }
-        if (copied < 0) throw FFmpegException(avError(copied))
-        bytes
-    }
+    public actual fun sideData(type: PacketSideDataType): ByteArray? = locked { live -> sideDataOf(live, type.avValue) }
 
     actual override fun close(): Unit = kotlinx.atomicfu.locks.synchronized(lock) {
         hold.release()
@@ -919,3 +909,15 @@ public val Frame.hardwareSurface: COpaquePointer?
     get() = withNative { ffkmp_frame_hw_surface(it) }
 
 private val FREE_PACKET: (CPointer<kc_packet>) -> Unit = { ffkmp_packet_free(it) }
+
+/** The side data of [packet] with FFmpeg's number [code], copied out, or null when it has none. */
+internal fun sideDataOf(packet: CPointer<kc_packet>, code: Int): ByteArray? {
+    val size = ffkmp_packet_side_data(packet, code, null, 0)
+    if (size == KC_PACKET_NO_SIDE_DATA) return null
+    if (size < 0) throw FFmpegException(avError(size))
+    val bytes = ByteArray(size)
+    if (size == 0) return bytes
+    val copied = bytes.usePinned { pinned -> ffkmp_packet_side_data(packet, code, pinned.addressOf(0).reinterpret(), size) }
+    if (copied < 0) throw FFmpegException(avError(copied))
+    return bytes
+}

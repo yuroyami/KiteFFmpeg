@@ -91,6 +91,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An MP4 or MOV track whose codec headers change inside, as the export of an edited film can have, decodes from every place. Behind
+  a seek, in `extractFrame` and in a copy with a start, the pictures after the change came grey, wrong or not at all, with no error.
+  A copy of such a track into Matroska, FLV or a fragmented MP4 puts the new headers of H.264 and HEVC into the pictures, where its
+  players find them, and `Remuxer.join` gives the next clip its own headers again.
 - The times inside `videoFilter` and `audioFilter` of a transcode count from the start of the content, as its other times do. In a
   file whose clock does not start at 0, such as most MPEG-TS files, a fade out at 1 second made the whole film black. A filter that
   adds the start of the file by itself has to stop that.

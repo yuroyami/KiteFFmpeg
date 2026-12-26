@@ -3,6 +3,7 @@
 #include "kc_locale.h"
 
 #include "kitecodec_helpers.h"
+#include "kc_headers.h"
 #include "kc_hw.h"
 #include "kc_tiles.h"
 #include "kc_times.h"
@@ -142,6 +143,7 @@ static int kc_io_after_take(AVFormatContext *ctx, AVPacket *p);
    for a STOP cell. */
 static int kc_seek_begin(AVFormatContext *ctx, int *was_cut) {
     *was_cut = 0;
+    kc_headers_again(ctx);
     if (!kc_ctx_has_cell(ctx)) return 0;
     int *cell = (int *)ctx->interrupt_callback.opaque;
     if (kc_cell_state(cell) == KC_READ_STATE_STOP) return AVERROR_EXIT;
@@ -246,6 +248,7 @@ KC_API void ffkmp_fmt_close_input(AVFormatContext **ctx) {
                   !(p->flags & AVFMT_FLAG_CUSTOM_IO))
         ? p->interrupt_callback.opaque : NULL;
     kc_held_drop(p);
+    kc_headers_drop(p);
     avformat_close_input(&p);
     *ctx = NULL;
     av_free(cell);
@@ -685,6 +688,7 @@ static int kc_demux(AVFormatContext *ctx, AVPacket *p) {
     int64_t at = ffkmp_fmt_read_progress(ctx);
     for (int still = 0;;) {
         int rc = av_read_frame(ctx, p);
+        if (rc >= 0 && (rc = kc_headers_follow(ctx, p)) < 0) av_packet_unref(p);
         if (rc != AVERROR(EAGAIN) || kc_ctx_state(ctx) != KC_READ_STATE_READY) return rc;
         int64_t now = ffkmp_fmt_read_progress(ctx);
         still = now == at ? still + 1 : 0;
@@ -1309,6 +1313,7 @@ KC_API int  ffkmp_fmt_read_frame(AVFormatContext *c, AVPacket *p) {
         if (rc >= 0) kc_io_after_keep(c, p);
         return AVERROR(EIO);
     }
+    if (rc >= 0) kc_headers_settle(c, p);
     if (rc >= 0 && (rc = kc_tiles_claim(c, p)) < 0) av_packet_unref(p);
     return rc;
 }
@@ -2672,6 +2677,7 @@ KC_API void ffkmp_fmt_close_input_io(AVFormatContext **ctx) {
     AVFormatContext *c = *ctx;
     AVIOContext *pb = (c->flags & AVFMT_FLAG_CUSTOM_IO) ? c->pb : NULL;
     kc_held_drop(c);
+    kc_headers_drop(c);
     avformat_close_input(&c);
     *ctx = NULL;
     if (pb) kc_io_input_free(pb);

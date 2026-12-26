@@ -8,6 +8,9 @@ internal interface PartFitting {
     /** The headers of the output, once every part went through, or null when those of the source stay. */
     val headers: ByteArray?
 
+    /** [headers], some that the source has, with what the encoded parts need beside them. */
+    fun with(headers: ByteArray): ByteArray = headers
+
     /** The level of H.264 that the source states, 31 for 3.1, which an encoder does better not to exceed. */
     val level: Int? get() = null
 
@@ -27,28 +30,38 @@ internal interface PartFitting {
 /**
  * What fits the pictures of an encoder to [source], whose copied part starts with [keyframe], or null when nothing is copied. The last
  * keyframe of that part is [lastKeyframe], or null when it is the same one: a stream can change its headers in between. Fails with
- * [PartsDiffer] when nothing encoded can stand beside the packets of this stream.
+ * [PartsDiffer] when nothing encoded can stand beside the packets of this stream. The headers of the codec are [headers] at the first
+ * keyframe and [lastHeaders] at the last one, which differ in a track with several.
  */
-internal fun partFitting(source: StreamInfo, keyframe: ByteArray?, lastKeyframe: ByteArray? = null): PartFitting = when (source.codec) {
+internal fun partFitting(
+    source: StreamInfo,
+    keyframe: ByteArray?,
+    lastKeyframe: ByteArray? = null,
+    headers: ByteArray? = source.codecExtradata,
+    lastHeaders: ByteArray? = headers,
+): PartFitting = when (source.codec) {
     CodecId.H264, CodecId.Hevc -> {
-        val packing = NalPacking.of(source) ?: throw PartsDiffer("the source does not state the headers of its ${source.codec.name}")
-        fun unitsOf(packet: ByteArray) = packing.unitsOf(packet) ?: throw PartsDiffer("the keyframe of the source is not packed as its headers say")
-        val first = keyframe?.let(::unitsOf).orEmpty()
-        val last = lastKeyframe?.let(::unitsOf)
-        if (source.codec == CodecId.H264) AvcFitting(source, packing, first, last) else HevcFitting(source, packing, first, last)
+        fun packed(headers: ByteArray?, packet: ByteArray?): PackedKeyframe {
+            val packing = NalPacking.of(source.codec, headers) ?: throw PartsDiffer("the source does not state the headers of its ${source.codec.name}")
+            val units = packet?.let { packing.unitsOf(it) ?: throw PartsDiffer("the keyframe of the source is not packed as its headers say") }
+            return PackedKeyframe(packing, units.orEmpty())
+        }
+        val first = packed(headers, keyframe)
+        val last = lastKeyframe?.let { packed(lastHeaders, it) }
+        if (source.codec == CodecId.H264) AvcFitting(source, headers, first, last) else HevcFitting(source, headers, first, last)
     }
     CodecId.Vp8, CodecId.Vp9 -> WholeKeyframes(source, keyframe)
-    CodecId.Mpeg4 -> SameHeaders(source.codecExtradata)
+    CodecId.Mpeg4 -> SameHeaders(headers, lastHeaders)
     else -> throw PartsDiffer("pictures of ${source.codec.name} are not joined with encoded ones")
 }
 
 /**
  * Fails with [PartsDiffer] when the copy of [source] would start at a [keyframe] that some decoders cannot start at. That is a picture of
- * H.264 that is no IDR picture. The rest of the codecs start at each of theirs.
+ * H.264 that is no IDR picture. The rest of the codecs start at each of theirs. The headers of the codec are [headers] there.
  */
-internal fun requireStart(source: StreamInfo, keyframe: ByteArray) {
+internal fun requireStart(source: StreamInfo, keyframe: ByteArray, headers: ByteArray?) {
     if (source.codec != CodecId.H264) return
-    val units = NalPacking.of(source)?.unitsOf(keyframe) ?: return
+    val units = NalPacking.of(source.codec, headers)?.unitsOf(keyframe) ?: return
     if (units.none { it.isNotEmpty() && it[0].toInt() and 0x1F == IDR }) throw noIdr()
 }
 
@@ -88,10 +101,11 @@ private class WholeKeyframes(private val source: StreamInfo, keyframe: ByteArray
 }
 
 /** For MPEG-4 Part 2, whose headers have no names, so both parts need the same ones. */
-private class SameHeaders(private val own: ByteArray?) : PartFitting {
+private class SameHeaders(private val first: ByteArray?, private val last: ByteArray?) : PartFitting {
     override val headers: ByteArray? = null
 
     override fun begin(setup: ByteArray?, opensOutput: Boolean) {
+        val own = if (opensOutput) first else last
         if (own == null || setup == null || !stated(own).contentEquals(stated(setup))) {
             throw PartsDiffer("the headers of the MPEG-4 differ, and they have no names to tell them apart")
         }
@@ -106,15 +120,21 @@ private class SameHeaders(private val own: ByteArray?) : PartFitting {
     }
 }
 
+/** The units of a keyframe of the source, and how they are packed there. */
+private class PackedKeyframe(val packing: NalPacking, val units: List<ByteArray>)
+
 /** What H.264 and HEVC have in common: named parameter sets, of which the encoder's get names that the source does not use. */
 private abstract class NalFitting(
     private val source: StreamInfo,
-    private val packing: NalPacking,
-    keyframe: List<ByteArray>,
-    lastKeyframe: List<ByteArray>?,
+    private val sourceHeaders: ByteArray?,
+    first: PackedKeyframe,
+    last: PackedKeyframe?,
 ) : PartFitting {
-    /** What counts in the source from [keyframe] on. */
-    protected inner class Place(keyframe: List<ByteArray>) {
+    /** What counts in the source from a keyframe on. */
+    protected inner class Place(from: PackedKeyframe) {
+        val packing = from.packing
+        private val keyframe = from.units
+
         /** Whether the packets carry the sets, and not only the headers. */
         val carriesSets = packing.hasStartCodes || keyframe.any(::isSet)
 
@@ -129,8 +149,8 @@ private abstract class NalFitting(
     }
 
     /** Where the encoded pictures go: in front of the copied ones, and behind them. */
-    protected val front = Place(keyframe)
-    protected val back = if (lastKeyframe == null) front else Place(lastKeyframe)
+    protected val front = Place(first)
+    protected val back = if (last == null) front else Place(last)
     protected val place: Place get() = if (opensOutput) front else back
 
     /** What the headers of the output have beyond those of the source. */
@@ -162,7 +182,9 @@ private abstract class NalFitting(
     /** Fails when a run cannot start with this picture. */
     protected abstract fun requireStart(unit: ByteArray)
 
-    override val headers: ByteArray? get() = if (added.isEmpty()) null else withSets(checkNotNull(source.codecExtradata), source.codec, added)
+    override val headers: ByteArray? get() = if (added.isEmpty()) null else with(checkNotNull(sourceHeaders))
+
+    override fun with(headers: ByteArray): ByteArray = if (added.isEmpty()) headers else withSets(headers, source.codec, added)
 
     override fun begin(setup: ByteArray?, opensOutput: Boolean) {
         encoder = NalPacking.of(source.codec, setup)
@@ -195,11 +217,11 @@ private abstract class NalFitting(
             fitted += place.notes
         }
         slices.forEachIndexed { number, unit -> fitted += rewrite(unit, startsPicture = number == 0) }
-        if (fitted.any { it.size > packing.largestUnit }) throw PartsDiffer("a picture of the encoder is too large for the packets of the source")
-        return packing.pack(fitted)
+        if (fitted.any { it.size > place.packing.largestUnit }) throw PartsDiffer("a picture of the encoder is too large for the packets of the source")
+        return place.packing.pack(fitted)
     }
 
-    protected fun followedBy(packet: ByteArray, unit: ByteArray): ByteArray = packet + packing.pack(listOf(unit))
+    protected fun followedBy(packet: ByteArray, unit: ByteArray): ByteArray = packet + place.packing.pack(listOf(unit))
 
     /** Whether every message in the note [unit] is one of [LASTING_NOTES]. */
     private fun isLasting(unit: ByteArray): Boolean {
@@ -236,8 +258,8 @@ private abstract class NalFitting(
     }
 }
 
-private class AvcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>, lastKeyframe: List<ByteArray>?) :
-    NalFitting(source, packing, keyframe, lastKeyframe) {
+private class AvcFitting(source: StreamInfo, headers: ByteArray?, first: PackedKeyframe, last: PackedKeyframe?) :
+    NalFitting(source, headers, first, last) {
     override val headerSize: Int get() = 1
 
     private val used = (front.sets + back.sets).filter { typeOf(it) == 8 }.map { nameOf(it).second }.toSet()
@@ -311,8 +333,8 @@ private class AvcFitting(source: StreamInfo, packing: NalPacking, keyframe: List
     }
 }
 
-private class HevcFitting(source: StreamInfo, packing: NalPacking, keyframe: List<ByteArray>, lastKeyframe: List<ByteArray>?) :
-    NalFitting(source, packing, keyframe, lastKeyframe) {
+private class HevcFitting(source: StreamInfo, headers: ByteArray?, first: PackedKeyframe, last: PackedKeyframe?) :
+    NalFitting(source, headers, first, last) {
     override val headerSize: Int get() = 2
 
     private val used = (front.sets + back.sets).filter { hevcType(it) == 34 }.map { nameOf(it).second }.toSet()

@@ -429,6 +429,13 @@ public actual class MediaSink internal constructor(
         }
     }
 
+    /** Whether the output has a place for headers that change inside a stream. MP4 has one in its index, unless fragments follow that. */
+    private val keepsNewHeaders: Boolean
+        get() = if (muxer.name in MOV_FAMILY) !isFragmented else muxer.name in KEEP_NEW_HEADERS
+
+    private val isFragmented: Boolean
+        get() = muxer.name == "ismv" || options.keys.any { it.startsWith("frag_") } || movflags(options).any { it.startsWith("frag_") || it in FRAGMENTED }
+
     private val StreamInfo.takesAdtsOff: Boolean get() = isAdts && keepsAdts
 
     private val StreamInfo.isAdts: Boolean get() = codec == CodecId.Aac && codecExtradata?.isNotEmpty() != true
@@ -449,6 +456,7 @@ public actual class MediaSink internal constructor(
         filters: PacketFilters? = null,
         takesAdtsOff: Boolean = stream.takesAdtsOff,
         repacking: Repacking? = null,
+        headers: ByteArray? = stream.codecExtradata,
     ): CopyStream {
         // The packets that a parser reads here come out of the filters.
         fun parser(): PacketParser? = if (filters == null) from.openPacketParser() else output.openPacketParser()
@@ -478,7 +486,8 @@ public actual class MediaSink internal constructor(
             flac = if (!joined || !isFlacFile) null else before?.flacFrames ?: FlacFrames(stream.codecExtradata),
             flacHeaders = if (isFlacFile) stream.codecExtradata else null,
             takesAdtsOff = takesAdtsOff,
-            repacking = repacking,
+            repacking = repacking ?: NalPacking.of(stream)?.takeUnless { keepsNewHeaders }?.let { Repacking(stream.codec, it, it, hasOneHeader = true, statesBoth = muxer.name == "flv") },
+            headers = headers,
             filters = filters,
         ).also { copies += it }
     }
@@ -492,10 +501,10 @@ public actual class MediaSink internal constructor(
         refuseCopyFromOwnFile(source)
         source.withStream(stream) { from ->
             val target = first?.let(NalPacking::of)
-            val repacking = if (target == null) null else NalPacking.of(stream)?.let { Repacking(it, target) }
+            val repacking = if (target == null) null else NalPacking.of(stream)?.let { Repacking(stream.codec, it, target, hasOneHeader = !keepsNewHeaders) }
             copyOf(
                 source, stream, from, before.stream, before.lane, 0L, joined = true, before,
-                takesAdtsOff = stream.takesAdtsOff || first != null && stream.isAdts, repacking = repacking,
+                takesAdtsOff = stream.takesAdtsOff || first != null && stream.isAdts, repacking = repacking, headers = (first ?: stream).codecExtradata,
             )
         }
     }
@@ -1154,6 +1163,12 @@ public actual class MediaSink internal constructor(
 
 private const val EMPTY_MOOV = "empty_moov"
 private const val DELAY_MOOV = "delay_moov"
+
+/** What makes an MP4 of fragments, whose index goes out before the pictures. */
+private val FRAGMENTED = setOf(EMPTY_MOOV, DELAY_MOOV, "hybrid_fragmented", "dash", "cmaf", "isml")
+
+/** The muxers beside those of MP4 that take the headers which a packet states. FFmpeg puts them into the stream for the ones with start codes. */
+private val KEEP_NEW_HEADERS = setOf("mpegts", "avi", "h264", "hevc", "nut")
 
 /** FFmpeg's muxers that write the MP4 and MOV family. */
 private val MOV_FAMILY = setOf("mp4", "mov", "ipod", "3gp", "3g2", "psp", "f4v", "ismv")
