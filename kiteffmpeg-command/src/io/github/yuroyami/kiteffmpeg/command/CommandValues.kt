@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.EncoderId
 import io.github.yuroyami.kiteffmpeg.Rational
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** A time as ffmpeg reads one: `90`, `1.5`, `200ms`, `01:30` or `00:01:30.5`. In microseconds. */
@@ -41,21 +42,49 @@ internal fun rateOf(option: String, text: String): Rational = rateOrNull(text) ?
 internal fun rateOrNull(text: String): Rational? {
     RATES[text]?.let { return it }
     val parts = text.split('/')
-    val rate = when (parts.size) {
-        1 -> parts[0].toIntOrNull()?.let { Rational(it, 1) } ?: parts[0].toDoubleOrNull()?.takeIf { it > 0 && it < 100_000 }?.let(::nearRate)
-        2 -> parts[0].toIntOrNull()?.let { num -> parts[1].toIntOrNull()?.takeIf { it > 0 }?.let { Rational(num, it) } }
-            // `1/2.5` is a rate too.
-            ?: parts[1].toDoubleOrNull()?.let { under -> parts[0].toDoubleOrNull()?.div(under) }?.takeIf { it > 0 && it < 100_000 }?.let(::nearRate)
+    return when (parts.size) {
+        1 -> nearRate(text) ?: quotient(text, "1")
+        2 -> quotient(parts[0], parts[1])
         else -> null
-    }
-    return rate?.takeIf { it.num > 0 }
+    }?.takeIf { it.num > 0 }
 }
 
 /** 23.976, 29.97 and 59.94 stand for fractions over 1001. */
-private fun nearRate(rate: Double): Rational {
+private fun nearRate(text: String): Rational? {
+    val rate = text.toDoubleOrNull()?.takeIf { it > 0 && it < 100_000 && it != floor(it) } ?: return null
     val whole = (rate * 1.001).roundToLong()
-    return if (kotlin.math.abs(whole * 1000.0 / 1001 - rate) < 0.005) Rational((whole * 1000).toInt(), 1001) else Rational((rate * 1000).roundToLong().toInt(), 1000)
+    return if (whole > 0 && abs(whole * 1000.0 / 1001 - rate) < 0.0002 * rate) Rational((whole * 1000).toInt(), 1001) else null
 }
+
+/** [over] / [under] without rounding, as in `1/2.5`, or null when one is no plain number or the fraction has no room. */
+private fun quotient(over: String, under: String): Rational? {
+    val (top, topDigits) = decimal(over) ?: return null
+    val (bottom, bottomDigits) = decimal(under) ?: return null
+    if (top <= 0 || bottom <= 0) return null
+    var num = top
+    var den = bottom
+    repeat(bottomDigits - topDigits) { num *= 10 }
+    repeat(topDigits - bottomDigits) { den *= 10 }
+    var a = num
+    var b = den
+    while (b != 0L) a = b.also { b = a % b }
+    num /= a
+    den /= a
+    return if (num > Int.MAX_VALUE || den > Int.MAX_VALUE) null else Rational(num.toInt(), den.toInt())
+}
+
+/** The digits of a number such as `29.97` or `1e1` without its point, and how many of them stand behind it. */
+private fun decimal(text: String): Pair<Long, Int>? {
+    val match = DECIMAL.matchEntire(text.trim()) ?: return null
+    val (whole, part, power) = match.destructured
+    if (whole.isEmpty() && part.isEmpty()) return null
+    val behind = part.length - (power.ifEmpty { "0" }.toInt())
+    val digits = (whole + part + "0".repeat(maxOf(-behind, 0))).trimStart('0').ifEmpty { "0" }
+    // Scaling the two parts of a fraction adds up to nine digits more.
+    return if (digits.length > 9 || behind > 9) null else digits.toLong() to maxOf(behind, 0)
+}
+
+private val DECIMAL = Regex("""\+?(\d{0,9})\.?(\d{0,9})(?:[eE]([+-]?\d))?""")
 
 private val SIZES = mapOf(
     "qvga" to (320 to 240), "vga" to (640 to 480), "svga" to (800 to 600), "hd480" to (852 to 480), "hd720" to (1280 to 720),

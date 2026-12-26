@@ -277,12 +277,12 @@ abstract class FilterContract : BackendContract() {
     /** FFmpeg reads the option first, and says for `nosuch=3` only that no option has a name near 3. */
     @Test
     fun aMissingFilterIsNamedWhateverItsOptions() = contract {
-        for (text in listOf("nosuch", "nosuch=3", "volume='1,5',nosuch=3", "[in]volume=1[a];[a]nosuch@one=3[out]")) {
+        for (text in listOf("nosuch", "nosuch=3", "aformat=sample_fmts='s16,nosuch',nosuch=3", "[in]anull[a];[a]nosuch@one=3[out]")) {
             val failure = assertFailsWith<FFmpegException>(text) { FilterGraph.buildAudio(text, 48_000, SampleFormat.FltP, 1, Rational(1, 48_000)).close() }
             assertIs<FFmpegError.FilterNotFound>(failure.error, "$text: $failure")
             assertTrue("nosuch" in failure.message.orEmpty(), "$text: $failure")
         }
-        val failure = assertFailsWith<FFmpegException> { FilterGraph.buildAudio("volume=nosuch=3", 48_000, SampleFormat.FltP, 1, Rational(1, 48_000)).close() }
+        val failure = assertFailsWith<FFmpegException> { FilterGraph.buildAudio("anull=nosuch=3", 48_000, SampleFormat.FltP, 1, Rational(1, 48_000)).close() }
         assertTrue(failure.error !is FFmpegError.FilterNotFound, "$failure")
     }
 }

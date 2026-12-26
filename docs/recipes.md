@@ -858,7 +858,7 @@ A skip reads the bytes that it passes, so a seek near the end of a film of 2 GB 
 
 ### What to know
 
-- A source that only goes forward opens what can stream: Matroska, WebM, MPEG-TS, MP3, or an MP4 with its index at the front. An MP4 with its index at the end does not open. Do not seek on such a source: the call fails, or the film gives no more pictures.
+- A source that only goes forward opens what can stream: Matroska, WebM, MPEG-TS, MP3, or an MP4 with its index at the front. An MP4 with its index at the end fails with `InvalidData`, at the open or at the first read. Do not seek on such a source: the call fails, or the film gives no more pictures.
 - Give the `size` when you know it. An MP3 then has a duration, and its end is as exact as from its path.
 - A transcode opens its input more than once, so the function in `MediaInput.bytes` must give a new source each time, and not one that is already open.
 - A sink that only goes forward needs a container that never goes back: Matroska, MPEG-TS, or an MP4 with `MuxOptions(Mp4Layout.Fragmented)`.
