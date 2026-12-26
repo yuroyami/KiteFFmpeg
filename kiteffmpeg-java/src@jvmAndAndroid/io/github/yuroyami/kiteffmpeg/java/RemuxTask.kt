@@ -2,6 +2,8 @@ package io.github.yuroyami.kiteffmpeg.java
 
 import io.github.yuroyami.kiteffmpeg.AudioEncoderSpec
 import io.github.yuroyami.kiteffmpeg.ClipFit
+import io.github.yuroyami.kiteffmpeg.CutOptions
+import io.github.yuroyami.kiteffmpeg.CutResult
 import io.github.yuroyami.kiteffmpeg.JoinOptions
 import io.github.yuroyami.kiteffmpeg.MediaInput
 import io.github.yuroyami.kiteffmpeg.MediaOutput
@@ -38,6 +40,40 @@ public class RemuxTask internal constructor(private val input: String, private v
             removingUnfinished(output) {
                 Remuxer.remux(listOf(from), MediaOutput.path(output), options) { tell(it.fraction, it.outputMicros) }
                 null
+            }
+        }
+    }
+}
+
+/**
+ * Copies a part of a file that starts and ends at the exact picture. [KiteMedia.cut] makes one. Only the few pictures that no copy can
+ * hold are encoded, and the [CutResult] counts them. That needs an encoder for the codec of the input whose pictures fit beside the
+ * copied ones. Without one the work fails with `FFmpegError.CutRefused`, which names the reason.
+ */
+public class CutTask internal constructor(private val input: String, private val output: String) : MediaTask<CutResult, CutTask>() {
+    private var startMicros = 0L
+    private var endMicros = Long.MAX_VALUE
+    private var streams: List<Int>? = null
+    private var tags = emptyMap<String, String>()
+
+    /** Starts with the picture that is on the screen at [time] of the input. */
+    public fun startAt(time: Duration): CutTask = apply { startMicros = time.micros }
+
+    /** Ends at [time] of the input. */
+    public fun endAt(time: Duration): CutTask = apply { endMicros = time.micros }
+
+    /** Takes only the streams with these numbers. */
+    public fun streams(vararg indices: Int): CutTask = apply { streams = indices.toList() }
+
+    /** Writes the tag [name], such as `title`. An empty [value] removes one of the input. */
+    public fun tag(name: String, value: String): CutTask = apply { tags = tags + (name to value) }
+
+    override fun prepare(): suspend ((Double?, Long) -> Unit) -> CutResult {
+        val from = RemuxInput(MediaInput.path(input), streams, startMicros, endMicros)
+        val options = CutOptions(metadata = tags)
+        return { tell ->
+            removingUnfinished(output) {
+                Remuxer.cut(from, MediaOutput.path(output), options) { tell(it.fraction, it.outputMicros) }
             }
         }
     }

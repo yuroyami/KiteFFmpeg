@@ -27,6 +27,13 @@ public final class io/github/yuroyami/kiteffmpeg/java/AudioSettings$Companion {
 	public final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/AudioSettings;
 }
 
+public final class io/github/yuroyami/kiteffmpeg/java/CutTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
+	public final fun endAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
+	public final fun startAt (Ljava/time/Duration;)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
+	public final fun streams ([I)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
+	public final fun tag (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
+}
+
 public final class io/github/yuroyami/kiteffmpeg/java/EditTagsTask : io/github/yuroyami/kiteffmpeg/java/MediaTask {
 	public final fun cover ([B)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
 	public final fun remove (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
@@ -56,6 +63,7 @@ public final class io/github/yuroyami/kiteffmpeg/java/JoinTask : io/github/yuroy
 public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia {
 	public static final field Companion Lio/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion;
 	public static final fun codecOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
+	public static final fun cut (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
 	public static final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
 	public static final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
 	public static final fun pixelFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
@@ -68,6 +76,7 @@ public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia {
 
 public final class io/github/yuroyami/kiteffmpeg/java/KiteMedia$Companion {
 	public final fun codecOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;
+	public final fun cut (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/CutTask;
 	public final fun editTags (Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/EditTagsTask;
 	public final fun join (Ljava/util/List;Ljava/lang/String;)Lio/github/yuroyami/kiteffmpeg/java/JoinTask;
 	public final fun pixelFormatOf (Lio/github/yuroyami/kiteffmpeg/StreamInfo;)Ljava/lang/String;

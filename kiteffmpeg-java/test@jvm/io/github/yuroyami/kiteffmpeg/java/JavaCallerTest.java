@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.yuroyami.kiteffmpeg.CutResult;
 import io.github.yuroyami.kiteffmpeg.FFmpegError;
 import io.github.yuroyami.kiteffmpeg.FFmpegException;
 import io.github.yuroyami.kiteffmpeg.FittedTranscode;
@@ -96,6 +97,16 @@ class JavaCallerTest {
     void remuxesAndCuts() throws Exception {
         String output = path("cut.mkv");
         KiteMedia.remux(film("film.mp4", "160x120", 4), output).startAt(Duration.ofSeconds(1)).endAt(Duration.ofSeconds(3)).streams(0).run();
+        assertEquals(2.0, seconds(output), 0.1);
+    }
+
+    @Test
+    void cutsAtTheExactPicture() throws Exception {
+        String film = path("keyframes.mp4");
+        KiteMedia.transcode(film("film.mp4", "160x120", 4), film).video(VideoCodec.MPEG4).run();
+        String output = path("exact.mp4");
+        CutResult made = KiteMedia.cut(film, output).startAt(Duration.ofMillis(1200)).endAt(Duration.ofMillis(3200)).run();
+        assertTrue(made.getPicturesCopied() > made.getPicturesEncoded(), made.toString());
         assertEquals(2.0, seconds(output), 0.1);
     }
 

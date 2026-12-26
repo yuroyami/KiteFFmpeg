@@ -477,6 +477,12 @@ A task from `toSize(maxBytes)` chooses the bit rates itself. To put the streams 
 CompletableFuture<Void> remux = KiteMedia.remux("input.mkv", "output.mp4").start();
 ```
 
+A cut starts at the exact picture and encodes only the pictures up to the next keyframe ([what it needs](remuxing.md)):
+
+```java
+KiteMedia.cut("input.mp4", "part.mp4").startAt(Duration.ofSeconds(12)).endAt(Duration.ofSeconds(30)).run();
+```
+
 A join copies clips of one kind, and encodes clips of different kinds when it has settings for it:
 
 ```java

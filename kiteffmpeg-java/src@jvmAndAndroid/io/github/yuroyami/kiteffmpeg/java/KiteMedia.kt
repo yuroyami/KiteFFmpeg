@@ -28,6 +28,10 @@ public class KiteMedia private constructor() {
         @JvmStatic
         public fun remux(input: String, output: String): RemuxTask = RemuxTask(input, output)
 
+        /** Writes a part of [input] into [output] that starts at the exact picture, and encodes only the pictures up to the next keyframe. */
+        @JvmStatic
+        public fun cut(input: String, output: String): CutTask = CutTask(input, output)
+
         /** Writes [inputs] into [output], one behind the other. */
         @JvmStatic
         public fun join(inputs: List<String>, output: String): JoinTask = JoinTask(inputs.toList(), output)
