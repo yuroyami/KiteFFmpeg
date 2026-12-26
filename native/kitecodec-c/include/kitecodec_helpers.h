@@ -1586,7 +1586,8 @@ KC_API int ffkmp_stream_is_chapter_text(kc_stream *st);
  * Negative for a failure: AVERROR_MUXER_NOT_FOUND without such a muxer, AVERROR(EINVAL) for a NULL.
  *
  * avformat_query_codec says no to a codec that Matroska holds under the tag of an AVI or a QuickTime
- * file, such as H.263. This function says yes to it. It says no to a codec that mov and mpegts write
+ * file, such as H.263, and to one that mov holds under the tag of an AVI, such as FFV1. This function
+ * says yes to both. It says no to a codec that mov and mpegts write
  * and no player reads back, and KC_MUXER_DOES_NOT_SAY to one that mpegts names only in its M2TS form.
  */
 #define KC_MUXER_DOES_NOT_SAY 2

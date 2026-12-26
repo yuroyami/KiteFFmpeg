@@ -1768,6 +1768,9 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
     rc = avformat_query_codec(muxer, known->id, FF_COMPLIANCE_NORMAL);
     if (rc < 0) return KC_MUXER_DOES_NOT_SAY;
     if (rc == 0 && !strcmp(muxer->name, "matroska")) return kc_matroska_holds_by_tag(known->id);
+    /* The names that no reader knows are gone above, so what is left goes in under a tag of AVI (#564). */
+    if (rc == 0 && !strcmp(muxer->name, "mov") && known->type != AVMEDIA_TYPE_SUBTITLE)
+        return kc_mov_names(known->id, known->type);
     return rc > 0;
 }
 

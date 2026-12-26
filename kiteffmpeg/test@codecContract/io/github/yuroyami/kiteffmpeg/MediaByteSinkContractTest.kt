@@ -176,6 +176,37 @@ internal class MediaByteSinkContractTest {
         assertTrue(MemorySink(seekable = false).also { write("apng", it, "trim=end_frame=1") }.bytes.isNotEmpty(), "one picture")
     }
 
+    /** A copy into a sink that cannot seek says so, as a transcode does, and does not call the streams wrong for the container (#565). */
+    @Test
+    fun aCopyThatNeedsToSeekBackSaysSo() {
+        fun make(ending: String, vararg codec: String): String = path(ending).also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=size=160x96:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1", *codec), it)
+        }
+        val sound = make("wav", "-map", "1", "-c:a", "pcm_s16le")
+        val bigEndian = make("mov", "-map", "1", "-c:a", "pcm_s16be")
+        val film = fixture()
+        val av1 = make("mkv", "-map", "0", "-c:v", "libsvtav1", "-pix_fmt", "yuv420p", "-frames:v", "1")
+        val ffv1 = make("mkv", "-map", "0", "-c:v", "ffv1")
+        for ((input, format) in listOf(bigEndian to "aiff", sound to "w64", film to "mp4", film to "mov", av1 to "avif", ffv1 to "mov")) {
+            for (named in listOf(null, listOf(0))) {
+                val failure = assertFailsWith<FFmpegException>("$format, streams $named") {
+                    runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(input), named)), MediaOutput.bytes(MemorySink(seekable = false), format)) }
+                }
+                assertIs<FFmpegError.InvalidArgument>(failure.error, "$format, streams $named: ${failure.error}")
+                assertTrue("cannot seek" in failure.error.message, "$format: ${failure.message}")
+            }
+            val held = MemorySink(seekable = true)
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.bytes(held, format)) }
+            assertTrue(held.bytes.isNotEmpty(), format)
+        }
+        assertEquals(true, FFmpeg.canStore(CodecId.Ffv1, "mov"))
+        // What the container cannot hold is still said of the stream.
+        val failure = assertFailsWith<FFmpegException> {
+            runBlocking { Remuxer.remux(listOf(RemuxInput(MediaInput.path(film), listOf(0))), MediaOutput.bytes(MemorySink(seekable = false), "webm")) }
+        }
+        assertIs<FFmpegError.MuxerNotFound>(failure.error, "was ${failure.error}")
+    }
+
     /** FFmpeg answers a format it has no muxer for with EINVAL, which the open types as MuxerNotFound (#200). */
     @Test
     fun anOutputFormatTheBuildCannotWriteIsMuxerNotFound() {

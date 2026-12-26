@@ -491,6 +491,9 @@ static void case_what_a_muxer_holds(void)
     KC_EQ_INT(ffkmp_muxer_holds("mpegts", "pcm_bluray"), KC_MUXER_DOES_NOT_SAY);
     KC_EQ_INT(ffkmp_muxer_holds("mov", "prores"), 1);
     KC_EQ_INT(ffkmp_muxer_holds("mov", "pcm_s16le"), 1);
+    /* Under the tags of AVI, which avformat_query_codec does not know of (#564). */
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "ffv1"), 1);
+    KC_EQ_INT(ffkmp_muxer_holds("mov", "wmv2"), 1);
     KC_EQ_INT(ffkmp_muxer_holds("mov", "rv20"), 0);
     KC_EQ_INT(ffkmp_muxer_holds("mov", "wmav2"), 0);
     KC_EQ_INT(ffkmp_muxer_holds("mov", "opus"), 0);

@@ -191,11 +191,12 @@ private val FFmpegException.isAboutAStream: Boolean
  * Asks an output's own muxer which streams it takes, by a header that goes nowhere. FFmpeg's answer
  * for a codec alone is not enough: it is missing for some muxers, and knows nothing of how many
  * streams fit or of what is inside them.
+ *
+ * The trial can always seek. A real sink that cannot is no reason to leave a stream out, and the header of the output says it itself.
  */
 private class HeaderTrial(
     private val format: String,
     private val options: Map<String, String>,
-    private val seekable: Boolean,
     /** The stream of segments that the output is. A trial then writes one segment. */
     private val stream: SegmentedStream? = null,
 ) {
@@ -216,7 +217,7 @@ private class HeaderTrial(
                 return FFmpegException(FFmpegError.MuxerNotFound(0, it))
             }
         }
-        val sink = MediaSink.open(Nowhere(seekable), format, options)
+        val sink = MediaSink.open(Nowhere(seekable = true), format, options)
         val conversions = ArrayList<SubtitleConversion>()
         return try {
             for (track in tracks) {
@@ -249,7 +250,7 @@ private class HeaderTrial(
     companion object {
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
         fun of(output: OutputEnd): HeaderTrial? {
-            output.stream?.let { return HeaderTrial(it.segmentMuxer, emptyMap(), seekable = true, it) }
+            output.stream?.let { return HeaderTrial(it.segmentMuxer, emptyMap(), it) }
             val muxer = try {
                 allocateMuxer(output.path.orEmpty(), output.format)
             } catch (_: FFmpegException) {
@@ -264,7 +265,7 @@ private class HeaderTrial(
                 } else {
                     emptyMap()
                 }
-                return HeaderTrial(muxer.name, blurayForm + withoutSecondPass(output.options), output.sink?.seekable ?: true)
+                return HeaderTrial(muxer.name, blurayForm + withoutSecondPass(output.options))
             } finally {
                 muxer.free()
             }
