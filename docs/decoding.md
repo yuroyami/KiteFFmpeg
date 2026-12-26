@@ -1378,19 +1378,26 @@ A JPEG has no field for HDR, so a PQ or HLG frame is tone mapped to SDR for it. 
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.MediaSink
+import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import kotlinx.coroutines.flow.flowOf
 
 /** Writes [frame] and closes it. False when no AV1 encoder opens on this machine for it. */
-suspend fun saveAvif(frame: Frame, path: String): Boolean {
-    val info = frame.info
-    val encoder = FFmpeg.usableEncoders(CodecId.Av1, info.width, info.height, info.pixelFormat).firstOrNull()
-        ?: return false.also { frame.close() }
+suspend fun saveAvif(frame: Frame, path: String): Boolean = frame.use {
+    val info = it.info
+    val encoder = FFmpeg.usableEncoders(CodecId.Av1, info.width, info.height, info.pixelFormat).firstOrNull() ?: return false
     MediaSink.open(path).use { sink ->   // a path that ends in .avif
-        val spec = VideoEncoderSpec(CodecId.Av1, info.width, info.height, info.pixelFormat, bitrateBps = 8_000_000, encoder = encoder)
-        sink.addVideoEncoder(spec).drive(flowOf(frame))
+        val spec = VideoEncoderSpec(
+            CodecId.Av1, info.width, info.height, info.pixelFormat,
+            frameRate = Rational(1, 1),   // a sink needs one, and a single picture does not use it
+            bitrateBps = 8_000_000,
+            color = info.color,
+            hdr = info.hdr,
+            encoder = encoder,
+        )
+        sink.addVideoEncoder(spec).drive(flowOf(it))
     }
-    return true
+    true
 }
 ```
 
