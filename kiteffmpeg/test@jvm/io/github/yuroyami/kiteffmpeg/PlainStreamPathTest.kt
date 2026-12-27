@@ -92,6 +92,23 @@ class PlainStreamPathTest {
         }
     }
 
+    /**
+     * FFmpeg goes on without the one file that it could not open, and ends the process at the next write to it. The files here do
+     * open, so a missing refusal fails this test and does not end it.
+     */
+    @Test
+    fun oneFileForAllSegmentsIsRefusedWhereFFmpegWouldCrash() {
+        val path = File(folder, "s.m3u8").path
+        for (flags in listOf("single_file", "+single_file", "independent_segments+single_file", "0x1")) {
+            for ((option, value) in listOf("ignore_io_errors" to "1", "ignore_io_errors" to "TRUE", "http_persistent" to "1", "http_persistent" to "on")) {
+                val failure = assertFailsWith<FFmpegException>("$flags $option=$value") { copy(path, mapOf("hls_flags" to flags, option to value)) }
+                assertTrue(failure.error is FFmpegError.InvalidArgument && option in failure.message.orEmpty(), "$flags $option=$value: $failure")
+            }
+        }
+        copy(path, mapOf("hls_flags" to "single_file", "ignore_io_errors" to "0", "http_persistent" to "no"))
+        copy(path, mapOf("hls_flags" to "+single_file-single_file", "ignore_io_errors" to "1"))
+    }
+
     /** Someone who asks FFmpeg to go on when a file fails gets that. */
     @Test
     fun errorsThatAreToBeIgnoredAre() {

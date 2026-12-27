@@ -1424,7 +1424,10 @@ public actual class MediaSink internal constructor(
             } catch (failure: FFmpegException) {
                 throw outputAllocFailure(failure, container, path)
             }
-            muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) { receiver?.let { muxer.stopOn(it.interrupt) } }
+            muxer.configure(wholeStreamOptions(muxer.name, forwardSlashes(path), options) + options) {
+                if (muxer.name == "hls") requireOneFileThatOpens(options)
+                receiver?.let { muxer.stopOn(it.interrupt) }
+            }
             return MediaSink(muxer, path, options = options, receiver = receiver)
         }
 

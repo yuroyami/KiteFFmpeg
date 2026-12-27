@@ -172,8 +172,23 @@ internal fun SegmentedStream.requireSeparateSegments() {
 }
 
 /** Whether [options] tell FFmpeg's hls and dash muxers to go on when a file cannot be written. */
-internal fun ignoresFileErrors(options: Map<String, String>): Boolean =
-    options["ignore_io_errors"]?.lowercase()?.let { it !in setOf("0", "false", "n", "no", "disable", "disabled", "off") } == true
+internal fun ignoresFileErrors(options: Map<String, String>): Boolean = isOn("ignore_io_errors", options)
+
+/**
+ * Refuses [options] for an HLS stream at a plain path with which FFmpeg can end the process. All segments in one file go through
+ * one open file, and FFmpeg writes on to it after it failed to open again or for the first time.
+ */
+internal fun requireOneFileThatOpens(options: Map<String, String>) {
+    if (!hasOneFile(options)) return
+    val option = listOf("ignore_io_errors", "http_persistent").firstOrNull { isOn(it, options) } ?: return
+    throw FFmpegException(
+        FFmpegError.InvalidArgument(0, "FFmpeg crashes when it cannot open the one file of hls_flags=single_file and $option is on, so leave out one of the two"),
+    )
+}
+
+/** Whether FFmpeg reads the value of [name] in [options] as true. */
+private fun isOn(name: String, options: Map<String, String>): Boolean =
+    options[name]?.lowercase()?.let { it !in setOf("0", "false", "n", "no", "disable", "disabled", "off") } == true
 
 /**
  * What FFmpeg's hls and dash muxers need beside [options] for a plain [path], so that the stream there is whole and its
