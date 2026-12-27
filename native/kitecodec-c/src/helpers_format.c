@@ -1707,14 +1707,19 @@ static void kc_mux_settle_avi_rate(AVFormatContext *ctx) {
     }
 }
 
-/* A copy brings the size of a block along that its AVI or WAV file states. For MP3 and AC-3 that is no size of a packet,
-   and with a writer that divides by it the sound lies at wrong times. FFmpeg's command line clears it too (#565). */
+/* A copy brings the size of a block along that its AVI or WAV file states. For these formats that is no size of a packet, or
+   the largest one. With a writer that divides by it the sound lies at wrong times, and CAF cuts every packet to it, so
+   nothing decodes. FFmpeg's command line clears it for MP3 and AC-3 too (#565). */
 static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
     for (unsigned i = 0; i < ctx->nb_streams; i++) {
         AVCodecParameters *par = ctx->streams[i]->codecpar;
+        const enum AVCodecID codec = par->codec_id;
         const int size = par->block_align;
-        if (par->codec_id == AV_CODEC_ID_AC3 || (par->codec_id == AV_CODEC_ID_MP3 && (size == 1 || size == 576 || size == 1152)))
+        if (codec == AV_CODEC_ID_AC3 || codec == AV_CODEC_ID_FLAC || codec == AV_CODEC_ID_MP2 ||
+            (codec == AV_CODEC_ID_MP3 && (size == 1 || size == 576 || size == 1152)))
             par->block_align = 0;
+        /* For AAC it is the most bytes that a packet can have, and AVI would count the sound in blocks of it. */
+        if (par->codec_id == AV_CODEC_ID_AAC && ctx->oformat && !strcmp(ctx->oformat->name, "avi")) par->block_align = 0;
     }
 }
 

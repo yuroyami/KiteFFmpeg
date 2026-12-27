@@ -204,7 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   5.1 as far as stereo and cuts nothing off the end (#573).
 - AIFF, Wave64 and an animated PNG fail with `FFmpegError.InvalidArgument` on a `MediaByteSink` that cannot seek. They ended well,
   and nothing opened the file (#565, #548).
-- MP3 and AC-3 out of an AVI or a WAV keep their times in an AVI or a CAF, and H.264 from an MP4 or an MKV goes into an AVI. A copy
+- MP3, MP2, AC-3 and FLAC out of an AVI or a WAV keep their times in an AVI or a CAF, AAC out of an AVI does in an AVI, and H.264 from an MP4 or an MKV goes into an AVI. A copy
   that no program could read again fails with `FFmpegError.MuxerNotFound`, such as AAC into a WAV (#565).
 - A constant frame rate behind `overlay`, another filter that joins pictures or `zoompan` ends where the pictures end. It could
   repeat the last picture for minutes.

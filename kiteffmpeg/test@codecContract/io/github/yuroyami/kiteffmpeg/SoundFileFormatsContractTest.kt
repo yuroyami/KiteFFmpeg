@@ -150,10 +150,13 @@ class SoundFileFormatsContractTest : ContractFiles() {
     /** The header of an AVI and of a WAV states bytes for a block that hold for no packet of the copy. */
     @Test
     fun aCopyOutOfAnAviOrAWavKeepsItsLength() {
-        for (codec in listOf("mp3", "ac3")) for (rate in if (codec == "mp3") listOf(22_050, 44_100) else listOf(44_100)) for (from in listOf("avi", "wav")) {
+        for (codec in listOf("mp3", "mp2", "ac3", "aac", "flac")) for (rate in if (codec == "mp3") listOf(22_050, 44_100) else listOf(44_100)) for (from in listOf("avi", "wav")) {
+            // FFmpeg reads no AAC out of the WAV that it writes.
+            if (codec == "aac" && from == "wav") continue
             val input = contractOutput(from)
             MediaOracle.generate(listOf("-f", "lavfi", "-i", "sine=duration=6:sample_rate=$rate", "-c:a", codec), input)
-            for (to in listOf("avi", "caf")) {
+            // CAF takes no AAC with a header in each packet, which an AVI has.
+            for (to in listOfNotNull("avi", "caf".takeIf { codec != "aac" })) {
                 val output = contractOutput(to)
                 runBlocking { Remuxer.remux(input, output) }
                 val ends = listOf(input, output).map { path ->
