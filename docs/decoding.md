@@ -191,6 +191,10 @@ pattern in `encryptedBlocks` and `clearBlocks`.
 clock, and `Packet.captureTimeMicros` gives it in microseconds since 1970. With it you can show the time of a recording or
 line up two cameras. It is null for the first seconds and for every input that is not RTP or RTSP.
 
+The sound of a camera often begins before its first keyframe, and FFmpeg learns only from the first report of the camera, some
+seconds in, when each of them began. The times of the sound or of the pictures step at that moment. A transcode leaves out the
+sound that is too late from there on, so it stays with the pictures.
+
 ### Finding an option by name
 
 `DemuxOptions.options` passes any FFmpeg option by name. To learn which names a component accepts

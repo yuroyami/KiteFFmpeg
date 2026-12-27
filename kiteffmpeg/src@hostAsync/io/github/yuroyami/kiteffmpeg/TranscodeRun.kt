@@ -265,6 +265,10 @@ private class TranscodeRun(
     /** What puts the decoded blocks of each encoded sound stream on their samples. */
     private val soundTimes = mutableMapOf<Int, DecodedSoundTimeline>()
 
+    /** What keeps each encoded sound of an RTSP input with the pictures. A join puts its sound on samples of its own. */
+    private val catchUps = mutableMapOf<Int, SoundCatchUp>()
+    private val catchesUp = tap == null && streams.video != null && source.correctsItsClock
+
     /** The encoded streams that gave a packet, and those of them that also gave a frame (#372). */
     private val sent = mutableSetOf<Int>()
     private val decoded = mutableSetOf<Int>()
@@ -474,6 +478,15 @@ private class TranscodeRun(
         return frame.copyAt(if (rescaleQ(nearest, timeBase, Rational.Microseconds) > start) nearest - 1 else nearest, timeBase)
     }
 
+    /** The decoded sound of [received] on its samples, or null when it comes too late to be heard. Takes [received]. */
+    private fun placeSound(received: Frame): Frame? {
+        val index = received.info.streamIndex
+        val frame = soundTimes.getOrPut(index) { DecodedSoundTimeline() }.place(received)
+        if (!catchesUp) return frame
+        val encoder = outputs.audio.getValue(index)
+        return catchUps.getOrPut(index) { SoundCatchUp(encoder.frameSize * 1_000_000L / encoder.sampleRate) }.place(frame)
+    }
+
     /** Sends a decoded frame to its graph or encoder, or drops it outside the trim window. Closes [received]. */
     private fun route(received: Frame) {
         val isCover = streams.video?.disposition?.attachedPicture == true && received.info.streamIndex == videoIndex
@@ -481,8 +494,7 @@ private class TranscodeRun(
         val frame = when {
             isCover && trim.startsBeforeStart(received) -> received.use(::atStart)
             // Counted from the first decoded block, so before the cut leaves any out.
-            received.info.streamIndex in audioGraphs ->
-                soundTimes.getOrPut(received.info.streamIndex) { DecodedSoundTimeline() }.place(received)
+            received.info.streamIndex in audioGraphs -> placeSound(received) ?: return
             else -> received
         }
         when {

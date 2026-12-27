@@ -797,6 +797,18 @@ class SegmentedStreamContractTest {
         }
     }
 
+    /** The sound of a camera that began before its pictures steps back at the report of the third second, and leaves no silence there. */
+    @Test
+    fun theSoundOfACameraStaysWithItsPictures() {
+        val files = Files()
+        val stream = SegmentedStream(segmentMicros = 1_000_000)
+        val options = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000))
+        if (!withCamera(soundAheadMillis = 420) { Transcoder.transcode(it, MediaOutput.stream(files, stream), options) }) return
+        val beats = files.open("main.m3u8").use { beats(it, 0L) }.filter { it > 2.7 }
+        assertEquals(7, beats.size, "$beats")
+        beats.forEachIndexed { index, at -> assertEquals(index + 3.0, at, 0.05, "$beats") }
+    }
+
     /** A clock that jumps by hours would make thousands of silent segments, and a hole of minutes takes a while to fill. */
     @Test
     fun silenceHasALimitAndSeesACancel() {

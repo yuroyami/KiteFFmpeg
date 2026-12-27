@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A transcode of an RTSP camera has the sound with the pictures from the first report of the camera on. A sound that began before the
+  first keyframe stayed late by as much to the end, which was up to the distance of two keyframes.
 - A transcode encodes the pictures of a live input that takes one reader only, such as a `udp://` address, an RTP session from an SDP
   file, a `tcp://` server with one client, a camera with one session or a web camera. It opened the input a second time, and failed
   with `Address already in use` or the refusal of the sender, or waited for ever. A named pipe gave an output with pictures missing.

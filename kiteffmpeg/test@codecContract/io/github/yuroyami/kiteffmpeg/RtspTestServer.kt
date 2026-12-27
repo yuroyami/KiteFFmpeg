@@ -78,6 +78,18 @@ internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond:
 }
 
 /**
+ * Runs [block] with a camera of [RtspRecording.tenSeconds] whose sound began [soundAheadMillis] before the pictures. Answers false
+ * where a test cannot listen.
+ */
+internal fun withCamera(soundAheadMillis: Int, block: suspend (MediaInput) -> Unit): Boolean {
+    val listener = listenOnLoopback() ?: return false.also { skipped("cannot listen on the loopback") }
+    RtspTestServer(listener, timeoutSeconds = 30, recording = RtspRecording.tenSeconds, soundAheadMillis = soundAheadMillis).use { server ->
+        runBlocking { block(MediaInput.path(server.url, RtspTestServer.OPTIONS)) }
+    }
+    return true
+}
+
+/**
  * A small RTSP server on the loopback that holds one session the way a camera does (#136). It
  * describes one PCMU audio stream, delivers it interleaved over the RTSP connection once played,
  * and announces a session timeout of [timeoutSeconds]. A session that hears no request for longer
@@ -86,6 +98,9 @@ internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond:
  *
  * With a [recording] it describes that instead, with its length, and a PLAY that names a time starts
  * at the last keyframe at or before it (#411).
+ *
+ * With [soundAheadMillis] too, it plays the whole recording at once and PCMU sound beside it. The sound is silent but for a beat at
+ * each full second of the pictures. It begins that much before them, which only the reports of the third second tell.
  *
  * With [captureMicros], the server states the time of its media once, before packet [REPORT_AFTER], as a
  * camera does with an RTCP sender report (#524).
@@ -97,6 +112,7 @@ internal class RtspTestServer(
     private val listener: LoopbackListener,
     private val timeoutSeconds: Int,
     private val recording: RtspRecording? = null,
+    private val soundAheadMillis: Int? = null,
     /** The capture time of the first packet after the report, in microseconds since 1970. */
     private val captureMicros: Long? = null,
 ) : AutoCloseable {
@@ -176,8 +192,13 @@ internal class RtspTestServer(
                 }
                 expireWhenSilent()
                 if (playing && nextPacket.hasPassedNow()) {
-                    if (captureMicros != null && sequence == REPORT_AFTER && !send(report(captureMicros))) return
-                    if (!send(if (recording == null) packet() else picture(recording))) return
+                    if (captureMicros != null && sequence == REPORT_AFTER && !send(report(1, captureMicros, timestamp, sequence))) return
+                    val media = when {
+                        recording == null -> packet()
+                        soundAheadMillis == null -> picture(recording)
+                        else -> camera(recording, soundAheadMillis).also { playing = false }
+                    }
+                    if (!send(media)) return
                 }
             }
         }
@@ -210,14 +231,16 @@ internal class RtspTestServer(
                         "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:track0\r\n"
                     } else {
                         "a=range:npt=0-${recording.pictures.size / recording.framesPerSecond}\r\n" +
-                            "m=video 0 RTP/AVP 96\r\na=rtpmap:96 MP4V-ES/90000\r\na=control:track0\r\n"
+                            "m=video 0 RTP/AVP 96\r\na=rtpmap:96 MP4V-ES/90000\r\na=control:track0\r\n" +
+                            if (soundAheadMillis == null) "" else "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:track1\r\n"
                     }
                     reply(cseq, "200 OK", listOf("Content-Base: $url/", "Content-Type: application/sdp"), sdp)
                 }
                 "SETUP" -> {
                     if (sessionId == null) sessionId = "13579"
                     lastRequest = TimeSource.Monotonic.markNow()
-                    reply(cseq, "200 OK", listOf("Transport: RTP/AVP/TCP;unicast;interleaved=0-1", "Session: $sessionId;timeout=$timeoutSeconds"))
+                    val channels = if ("track1" in request.line) "2-3" else "0-1"
+                    reply(cseq, "200 OK", listOf("Transport: RTP/AVP/TCP;unicast;interleaved=$channels", "Session: $sessionId;timeout=$timeoutSeconds"))
                 }
                 "PLAY" -> {
                     plays.incrementAndGet()
@@ -262,55 +285,64 @@ internal class RtspTestServer(
 
         /** Twenty milliseconds of PCMU silence in one RTP packet, framed for channel 0. */
         private fun packet(): ByteArray {
-            val payload = 160
-            val rtp = ByteArray(4 + 12 + payload) { 0xFF.toByte() }
-            val length = 12 + payload
-            rtp[0] = '$'.code.toByte(); rtp[1] = 0
-            rtp[2] = (length shr 8).toByte(); rtp[3] = length.toByte()
-            rtp[4] = 0x80.toByte(); rtp[5] = 0
-            rtp[6] = (sequence shr 8).toByte(); rtp[7] = sequence.toByte()
-            for (index in 0 until 4) rtp[8 + index] = (timestamp shr (24 - 8 * index)).toByte()
-            for (index in 0 until 4) rtp[12 + index] = (0x4B495445 shr (24 - 8 * index)).toByte()
+            val packet = rtp(0, 0, sequence, timestamp, ByteArray(SOUND_BYTES) { SILENCE })
             sequence = (sequence + 1) and 0xFFFF
-            timestamp += payload
+            timestamp += SOUND_BYTES
             nextPacket += 20.milliseconds
-            return rtp
+            return packet
         }
 
         /** The next picture of [recording] as RTP packets framed for channel 0, or nothing after the last. */
         private fun picture(recording: RtspRecording): ByteArray {
             val bytes = recording.pictures.getOrNull(picture) ?: return ByteArray(0).also { playing = false }
-            val time = 90_000 + picture * (90_000 / recording.framesPerSecond)
+            val time = recording.timeOf(picture)
             picture++
             nextPacket += 20.milliseconds
-            val out = ArrayList<Byte>()
+            var out = ByteArray(0)
             for (at in bytes.indices step 1000) {
                 val part = bytes.copyOfRange(at, minOf(at + 1000, bytes.size))
-                val length = 12 + part.size
-                val head = ByteArray(16)
-                head[0] = '$'.code.toByte()
-                head[2] = (length shr 8).toByte(); head[3] = length.toByte()
-                head[4] = 0x80.toByte()
                 // The marker bit says that the picture is complete.
-                head[5] = (if (at + part.size == bytes.size) 0x80 or 96 else 96).toByte()
-                head[6] = (sequence shr 8).toByte(); head[7] = sequence.toByte()
-                for (index in 0 until 4) head[8 + index] = (time shr (24 - 8 * index)).toByte()
-                for (index in 0 until 4) head[12 + index] = (0x4B495445 shr (24 - 8 * index)).toByte()
+                out += rtp(0, if (at + part.size == bytes.size) 0x80 or 96 else 96, sequence, time, part)
                 sequence = (sequence + 1) and 0xFFFF
-                head.forEach(out::add)
-                part.forEach(out::add)
             }
-            return out.toByteArray()
+            return out
         }
 
-        /** The sender report that dates the next packet, framed for channel 1. */
-        private fun report(micros: Long): ByteArray {
+        /** The pictures of [recording] and the sound beside them, in the order in which a camera captures them. */
+        private fun camera(recording: RtspRecording, soundAheadMillis: Int): ByteArray {
+            val step = 1_000 / recording.framesPerSecond
+            val sounds = (recording.pictures.size * step + soundAheadMillis) / SOUND_MILLIS
+            var out = ByteArray(0)
+            repeat(sounds) { sound ->
+                val at = sound * SOUND_MILLIS - soundAheadMillis
+                val time = sound * SOUND_BYTES
+                if (at == REPORT_MILLIS) out += report(1, at * 1_000L, recording.timeOf(at / step), sequence) + report(3, at * 1_000L, time, sound)
+                if (at >= 0 && at % step == 0) out += picture(recording)
+                val isBeat = at >= 0 && at % 1_000 == 0
+                out += rtp(2, 0, sound, time, ByteArray(SOUND_BYTES) { if (!isBeat) SILENCE else if (it / 4 % 2 == 0) 0 else 0x80.toByte() })
+            }
+            // FFmpeg ends the input when every stream said goodbye. It overlooks a goodbye without a reason.
+            return out + rtcp(1, 0x81CB0002, SOURCE, 0x03656E64) + rtcp(3, 0x81CB0002, SOURCE, 0x03656E64)
+        }
+
+        private fun RtspRecording.timeOf(picture: Int): Int = 90_000 + picture * (90_000 / framesPerSecond)
+
+        /** The sender report on [channel] that dates the packet with this [time] and [sequence]. */
+        private fun report(channel: Int, micros: Long, time: Int, sequence: Int): ByteArray {
             val seconds = micros / 1_000_000 + SECONDS_FROM_1900_TO_1970
             val fraction = ((micros % 1_000_000) shl 32) / 1_000_000
-            val words = listOf(0x80C80006L, 0x4B495445L, seconds, fraction, timestamp.toLong(), sequence.toLong(), 160L * sequence)
-            return byteArrayOf('$'.code.toByte(), 1, 0, (4 * words.size).toByte()) +
-                words.flatMap { word -> (0 until 4).map { (word shr (24 - 8 * it)).toByte() } }.toByteArray()
+            return rtcp(channel, 0x80C80006, SOURCE, seconds, fraction, time.toLong(), sequence.toLong(), SOUND_BYTES.toLong() * sequence)
         }
+
+        private fun rtcp(channel: Int, vararg words: Long): ByteArray = framed(channel, words.fold(ByteArray(0)) { all, word -> all + word.toInt().bytes() })
+
+        private fun rtp(channel: Int, type: Int, sequence: Int, time: Int, payload: ByteArray): ByteArray =
+            framed(channel, (0x80 shl 24 or (type shl 16) or sequence).bytes() + time.bytes() + SOURCE.toInt().bytes() + payload)
+
+        /** [bytes] inside the RTSP connection. */
+        private fun framed(channel: Int, bytes: ByteArray): ByteArray = ('$'.code shl 24 or (channel shl 16) or bytes.size).bytes() + bytes
+
+        private fun Int.bytes(): ByteArray = ByteArray(4) { (this shr (24 - 8 * it)).toByte() }
 
         private fun send(bytes: ByteArray): Boolean {
             if (silent.value) return true
@@ -359,6 +391,15 @@ internal class RtspTestServer(
         val OPTIONS = DemuxOptions(options = mapOf("rtsp_transport" to "tcp", "timeout" to "5000000"))
 
         private const val SECONDS_FROM_1900_TO_1970 = 2_208_988_800L
+        private const val SOURCE = 0x4B495445L
+
+        /** What a packet of sound holds, and silence as PCMU says it. */
+        private const val SOUND_MILLIS = 20
+        private const val SOUND_BYTES = 160
+        private const val SILENCE = 0xFF.toByte()
+
+        /** When a camera with sound reports, after its first picture. */
+        private const val REPORT_MILLIS = 2_000
     }
 
     private class Request(val line: String, val method: String, val headers: Map<String, String>)
