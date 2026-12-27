@@ -150,6 +150,27 @@ internal fun streamMuxerOf(path: String, container: String?): String? = when {
     else -> null
 }
 
+/**
+ * Whether `hls_flags` in [options] puts all segments into one file. FFmpeg reads names and numbers with a `+` or a `-` between
+ * them, and the last word on a flag counts.
+ */
+internal fun hasOneFile(options: Map<String, String>): Boolean = FLAG_WORDS.findAll(options["hls_flags"].orEmpty()).fold(false) { isSet, match ->
+    val word = match.value
+    val name = word.trimStart('+', '-')
+    val number = if (name.startsWith("0x", ignoreCase = true)) name.drop(2).toLongOrNull(16) else name.toLongOrNull()
+    if (name != "single_file" && name != "all" && name != "max" && (number ?: 0L) and 1L == 0L) isSet else !word.startsWith('-')
+}
+
+private val FLAG_WORDS = Regex("[+-]?[^+-]+")
+
+/** Refuses one file for all segments. FFmpeg gives that file the name of a segment, which no address in the playlist leads to. */
+internal fun SegmentedStream.requireSeparateSegments() {
+    if (format != StreamFormat.Hls || !hasOneFile(options)) return
+    throw FFmpegException(
+        FFmpegError.InvalidArgument(0, "A SegmentedStream has a file for each segment, so hls_flags cannot have single_file. A plain path that ends in .m3u8 takes it"),
+    )
+}
+
 /** Whether [options] tell FFmpeg's hls and dash muxers to go on when a file cannot be written. */
 internal fun ignoresFileErrors(options: Map<String, String>): Boolean =
     options["ignore_io_errors"]?.lowercase()?.let { it !in setOf("0", "false", "n", "no", "disable", "disabled", "off") } == true

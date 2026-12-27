@@ -519,6 +519,12 @@ class SegmentedStreamContractTest {
         }
         assertTrue(flacInTs.error is FFmpegError.MuxerNotFound && "flac" in flacInTs.message.orEmpty(), "$flacInTs")
         assertFailsWith<FFmpegException> { MediaSink.openStream("a%d", SegmentedStream()).close() }
+        // FFmpeg names such a file as a segment that is not there, and nothing plays.
+        for (flags in listOf("+single_file", "single_file", "independent_segments+single_file", "1")) for (type in SegmentType.entries) {
+            val oneFile = assertFailsWith<FFmpegException>("$flags $type") { MediaSink.openStream(Files(), SegmentedStream(segmentType = type, options = mapOf("hls_flags" to flags))).close() }
+            assertTrue(oneFile.error is FFmpegError.InvalidArgument && "single_file" in oneFile.message.orEmpty(), "$flags $type: $oneFile")
+        }
+        MediaSink.openStream(Files(), SegmentedStream(options = mapOf("hls_flags" to "+single_file-single_file"))).close()
         assertFailsWith<FFmpegException> { MediaSink.openStream(Files(), SegmentedStream(options = mapOf("no_such_option" to "1"))).close() }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(StreamFormat.Dash, segmentType = SegmentType.MpegTs) }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(keptSegments = 3) }
