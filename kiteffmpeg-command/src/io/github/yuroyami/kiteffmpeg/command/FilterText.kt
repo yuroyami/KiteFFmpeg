@@ -56,8 +56,14 @@ internal fun chained(filter: String?, stage: String?): String? {
     return "$text;${text.substring(text.lastIndexOf('['))}$stage"
 }
 
-/** [filter] with the names `in` and `out` for its ends. ffmpeg takes any name there, as in `[0:v]hflip[v]`, and the library those two. */
-internal fun withPlainEnds(filter: String): String {
+/**
+ * [filter] with the names `in` and `out` for its ends. ffmpeg takes any name there, as in `[0:v]hflip[v]`, and the library those two. An
+ * output without a name can stand in any chain there, as in `[in][c]overlay;color=red[c]`, and here in the last one only.
+ */
+internal fun withPlainEnds(text: String): String {
+    val written = chainsOf(text)
+    val unnamed = written.singleOrNull { it.labels.size == it.inputCount && it.firstFilter != "sws_flags" }
+    val filter = if (unnamed == null || unnamed === written.last()) text else written.joinToString(";") { if (it === unnamed) "${it.text}[out]" else it.text }
     val chains = chainsOf(filter)
     val counts = chains.flatMap { it.labels }.groupingBy { it }.eachCount()
     if ("in" in counts && "out" in counts) return filter

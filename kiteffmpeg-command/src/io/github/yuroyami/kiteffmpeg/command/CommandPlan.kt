@@ -240,19 +240,16 @@ internal class CommandPlan(private val line: CommandLine) {
         val movesTime = filters.any { TIME_FILTERS.containsMatchIn(it) } || (readsBeforeCut && !hasCopy)
         val end = output.durationMicros?.let { start + it }
         val isCutBehind = movesTime && (start > 0 || end != null)
+        fun trim(letter: String) = "${letter}trim=" + listOfNotNull("start=${seconds(start)}".takeIf { start > 0 }, end?.let { "end=${seconds(it)}" }).joinToString(":")
         if (isCutBehind) {
             if (picture is Treatment.Copy || sound is Treatment.Copy) refuse(if (end != null) "-t" else "-ss", "a filter that changes the time and a copied stream need the cut before the input")
-            fun cut(letter: String) = listOfNotNull(
-                "${letter}trim=" + listOfNotNull("start=${seconds(start)}".takeIf { start > 0 }, end?.let { "end=${seconds(it)}" }).joinToString(":"),
-                "${letter}setpts=PTS-${seconds(start)}/TB".takeIf { start > 0 },
-            ).joinToString(",")
+            fun cut(letter: String) = listOfNotNull(trim(letter), "${letter}setpts=PTS-${seconds(start)}/TB".takeIf { start > 0 }).joinToString(",")
             if (picture is Treatment.Encode) videoFilter = chained(videoFilter, cut(""))
             if (sound is Treatment.Encode) audioFilter = chained(audioFilter, cut("a"))
-        }
-        // The input ends at its cut, and a source inside a filter goes on.
-        if (!isCutBehind && end != null) {
-            videoFilter = videoFilter?.let { if (hasSource(it)) chained(it, "trim=end=${seconds(end)}") else it }
-            audioFilter = audioFilter?.let { if (hasSource(it)) chained(it, "atrim=end=${seconds(end)}") else it }
+        } else if (start > 0 || end != null) {
+            // Only the input has its cut. A source inside a filter begins at zero and goes on for ever.
+            videoFilter = videoFilter?.let { if (hasSource(it)) chained(it, trim("")) else it }
+            audioFilter = audioFilter?.let { if (hasSource(it)) chained(it, trim("a")) else it }
         }
         // The pictures that count are those behind the cut.
         if (picture is Treatment.Encode) {
