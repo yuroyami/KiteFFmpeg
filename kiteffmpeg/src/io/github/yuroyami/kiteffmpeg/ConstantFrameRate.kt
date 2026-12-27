@@ -29,8 +29,11 @@ package io.github.yuroyami.kiteffmpeg
  * The caller keeps every frame it pushes. This class holds its own copy of the latest one, and
  * hands that copy to `emit` once for every tick it fills; `emit` must not close it.
  *
- * The input's timing decides how many ticks one push or [finish] fills, with no upper limit: two
- * frames a day apart fill a day of ticks. `emit` is where the caller checks for cancellation.
+ * The input's timing decides how many ticks one push or [finish] fills: two frames a day apart fill a
+ * day of ticks. `emit` is where the caller checks for cancellation. A frame that comes more than
+ * [MOST_REPEATS] ticks later has a damaged time, and so has one that comes more than an hour later and
+ * behind the end that [statedEnd] gives. Both are refused, because the frame before them would fill the
+ * output, and the frames behind them would be lost.
  */
 internal class ConstantFrameRate(
     rate: Rational,
@@ -38,6 +41,8 @@ internal class ConstantFrameRate(
     private val startsAtMicros: Long? = null,
     /** The unit in which the input says where the picture at [startsAtMicros] is, so it can be early by one. */
     private val inputUnit: Rational? = null,
+    /** Where the input says that it ends, on its own timeline in microseconds, or null when it does not say. */
+    private val statedEnd: () -> Long? = { null },
 ) : AutoCloseable {
     init {
         require(rate.num > 0) { "the output frame rate must be positive, not $rate" }
@@ -108,12 +113,7 @@ internal class ConstantFrameRate(
             nextTick = tick
             started = true
         }
-        held?.let { current ->
-            while (nextTick < tick) {
-                emitted = true
-                emit(current, nextTick++)
-            }
-        }
+        fill(tick, emit)
         hold(frame, endTick(info, tick))
         heldTick = tick
         previousPts = info.pts
@@ -121,13 +121,26 @@ internal class ConstantFrameRate(
     }
 
     /** Emits every tick that ends by [micros] on the input's timeline, for a frame that stays until another comes. */
-    fun fillUntil(micros: Long, emit: (Frame, Long) -> Unit) {
+    fun fillUntil(micros: Long, emit: (Frame, Long) -> Unit): Unit = fill(tickOf(micros, Rational.Microseconds), emit)
+
+    /** Emits the held frame for every tick before [until]. */
+    private fun fill(until: Long, emit: (Frame, Long) -> Unit) {
         val current = held ?: return
-        val until = tickOf(micros, Rational.Microseconds)
+        if (isTooFar(until)) throw tooFarAhead(rescaleQ(until - nextTick, tickBase, Rational.Microseconds))
         while (nextTick < until) {
             emitted = true
             emit(current, nextTick++)
         }
+    }
+
+    private fun isTooFar(until: Long): Boolean {
+        if (until <= nextTick) return false
+        val ticks = until - nextTick
+        // A difference that a Long cannot hold wraps below zero.
+        if (ticks !in 0..MOST_REPEATS) return true
+        if (rescaleQ(ticks, tickBase, Rational.Microseconds) <= HOUR_MICROS) return false
+        val end = statedEnd() ?: return false
+        return rescaleQ(until, tickBase, Rational.Microseconds) + (startsAtMicros ?: 0L) > end
     }
 
     /** Ends the input: the held frame repeats up to the tick where it ends, or to [cut] when one is given. */
@@ -181,11 +194,27 @@ internal class ConstantFrameRate(
         } else {
             FrameInfo.NOPTS
         }
-        // A frame whose end cannot be represented lasts one tick, like a frame with no length.
-        if (end != FrameInfo.NOPTS) return end
+        // A frame whose end cannot be represented, or is that far away, lasts one tick, like a frame with no length.
+        if (end != FrameInfo.NOPTS && end - tick in 0..MOST_REPEATS) return end
         return if (tick < Long.MAX_VALUE) tick + 1 else tick
     }
+
+    private companion object {
+        /** Thirty hours of 30 frames a second, where the `ffmpeg` command line stops repeating a frame too. */
+        const val MOST_REPEATS = 3_240_000L
+        const val HOUR_MICROS = 3_600_000_000L
+    }
 }
+
+/** The error for times that jump ahead by [micros], or by more than a Long holds. */
+private fun tooFarAhead(micros: Long): FFmpegException = FFmpegException(
+    FFmpegError.InvalidData(
+        FFmpegError.AVERROR_INVALIDDATA,
+        "The times of the input jump ahead by ${if (micros > 0L) "${micros / 3_600_000_000L} hours" else "years"}, so they are probably damaged. " +
+            "An output at a constant rate would repeat one picture until then, and lose the pictures behind it. To keep both parts, " +
+            "transcode what comes before the jump and what comes after it on their own, with endMicros and startMicros.",
+    ),
+)
 
 /**
  * The end of a cut, for the last frame of a [ConstantFrameRate] (#406): [micros] on the input's own

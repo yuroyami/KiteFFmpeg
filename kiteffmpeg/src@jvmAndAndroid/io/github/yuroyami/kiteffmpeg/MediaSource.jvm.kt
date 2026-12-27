@@ -347,6 +347,7 @@ public actual class MediaSource internal constructor(
                 if (clock != null) (decoder?.stream ?: copyInfo)?.let { handle.shift(clock.shiftFor(it, handle.dts, handle.duration)) }
                 if (copyInfo != null) onPacket(handle, copyInfo)
                 if (decoder != null) {
+                    (clock ?: mender.clock)?.let { if (it.misplaces(decoder.stream, handle.pts, handle.dts)) handle.pts = FrameInfo.NOPTS }
                     onDecoding(index)
                     val damaged = handle.isDamaged
                     if (damaged) noteCorruptData { damagedPacket(index) }

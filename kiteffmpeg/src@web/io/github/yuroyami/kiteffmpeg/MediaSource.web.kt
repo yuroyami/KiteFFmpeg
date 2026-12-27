@@ -483,6 +483,7 @@ public actual class MediaSource internal constructor(
                     val decoder = decoders[p.streamIndex]
                     if (decoder != null) {
                         val streamIndex = p.streamIndex
+                        mender.clock?.let { if (it.misplaces(decoder.stream, p.pts, p.dts)) ffkmp_packet_set_pts(module(), p.pointer, FrameInfo.NOPTS) }
                         // Send, drain, retry the SAME packet: false means the decoder did not take
                         // it, and the old code dropped it instead of offering it again. Every
                         // B-frame codec loses frames that way. FFmpeg guarantees a send is accepted

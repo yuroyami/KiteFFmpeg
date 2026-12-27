@@ -594,6 +594,8 @@ if (skipped > 0) println("$input is damaged in $skipped places, so the copy is n
 
 Pass `corruptData = CorruptData.Fail` to stop at the first damage with `FFmpegError.InvalidData`. With either value, a transcode fails with that error when nothing at all decodes from a stream it encodes. A stream that is copied is not decoded, so damage inside it is copied too.
 
+The time of a picture can be damaged as well. In a container whose clock can start again, such as MPEG-TS, MPEG-PS, Ogg and HLS, a picture that shows far from the time when it decodes gets a time that fits the pictures around it. In the others, the output repeats the picture in front of it until then, as FFmpeg's command line does. The transcode stops there with `FFmpegError.InvalidData` when it would repeat a picture more than 3,240,000 times, which are 30 hours at 30 pictures per second, or when the picture comes more than an hour later and behind the end that the input states. Otherwise one wrong bit in a small file could fill a disk. To keep the rest, transcode the part before the damage and the part behind it on their own, with `endMicros` and `startMicros`.
+
 ## Filters
 
 Filters run on the decoded frames before encoding. `TranscodeOptions` takes them as typed chains:

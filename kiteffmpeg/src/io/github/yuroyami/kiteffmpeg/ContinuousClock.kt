@@ -16,9 +16,15 @@ import kotlin.math.abs
  */
 internal class ContinuousClock {
     /** One stream: the offset it uses, the latest decode time and where the next one is due, all in microseconds. */
-    private class Lane(var offset: Long) {
-        var latest = 0L
+    private class Lane(var offset: Long, var latest: Long) {
         var due = 0L
+
+        /** The longest of the latest ways from one decode time to the next. */
+        var step = 0L
+
+        /** How long after its decode time the latest picture shows, and how many since then had a time that cannot be. */
+        var delay: Long? = null
+        var misplaced = 0
 
         /** Whether a packet at [micros] of the input's clock goes on from the latest one under [offset]. */
         fun goesOn(micros: Long, offset: Long): Boolean =
@@ -43,12 +49,33 @@ internal class ContinuousClock {
         return rescaleQ(used, Rational.Microseconds, stream.timeBase)
     }
 
+    /**
+     * Whether the time of showing [pts] of a picture that decodes at [dts] is damaged, so that a decoder does better without it
+     * (#361): FFmpeg then takes the time from the decode times around it. With the damaged one, the output would hold the picture
+     * in front of it until then, and lose the pictures behind it.
+     *
+     * H.264 and HEVC let at most 16 pictures show before one that decodes earlier, so a picture waits for no more than
+     * [MOST_WAITING] steps, or for that much more than the picture before, because a file can state all of them with one error.
+     * When many in a row say the same, it is no damage. The first picture knows of no step, so its steps can be the longest.
+     */
+    fun misplaces(stream: StreamInfo, pts: Long, dts: Long): Boolean {
+        val lane = lanes[stream.index]
+        if (lane == null || stream.type != MediaType.Video || pts == FrameInfo.NOPTS || dts == FrameInfo.NOPTS) return false
+        val delay = rescaleQ(pts - dts, stream.timeBase, Rational.Microseconds)
+        val before = lane.delay
+        val most = MOST_APART_MICROS + MOST_WAITING * if (before == null) MOST_APART_MICROS else lane.step
+        if (abs(delay) > most && abs(delay - (before ?: 0L)) > most && ++lane.misplaced < MOST_WAITING) return true
+        lane.delay = delay
+        lane.misplaced = 0
+        return false
+    }
+
     private fun place(stream: StreamInfo, micros: Long, duration: Long): Long {
         val lane = lanes[stream.index]
         if (lane == null) {
             val before = latest
             if (before != null && abs(micros + offset - before) > MOST_APART_MICROS) offset = before - micros
-            return note(Lane(offset).also { lanes[stream.index] = it }, stream, micros, duration)
+            return note(Lane(offset, micros + offset).also { lanes[stream.index] = it }, stream, micros, duration)
         }
         val fits = listOf(lane.offset, offset).filter { lane.goesOn(micros, it) }.minByOrNull { lane.distance(micros, it) }
         lane.offset = fits ?: restart(lane, micros)
@@ -72,6 +99,7 @@ internal class ContinuousClock {
     }
 
     private fun note(lane: Lane, stream: StreamInfo, micros: Long, duration: Long): Long {
+        lane.step = maxOf(micros + lane.offset - lane.latest, lane.step - lane.step / 8)
         lane.latest = micros + lane.offset
         lane.due = lane.latest + lengthMicros(stream, duration)
         latest = lane.latest
@@ -87,13 +115,17 @@ internal class ContinuousClock {
     private companion object {
         const val MOST_BACK_MICROS = 100_000L
         const val MOST_APART_MICROS = 10_000_000L
+        const val MOST_WAITING = 17
     }
 }
 
 /** What [MediaSource.mendClock] asked for, and the clock of the read that is going on. */
 internal class ClockMender {
     private var together: Set<Int> = emptySet()
-    private var clock: ContinuousClock? = null
+
+    /** The clock of the read that is going on, or null when it moves nothing. */
+    var clock: ContinuousClock? = null
+        private set
 
     /** The streams that a read has to see, also when its caller did not ask for them. */
     val streams: Set<Int> get() = together

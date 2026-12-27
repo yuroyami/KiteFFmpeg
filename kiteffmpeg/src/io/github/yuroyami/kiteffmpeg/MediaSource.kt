@@ -346,6 +346,7 @@ public expect class MediaSource : AutoCloseable {
      * Lets the times of this source go on where the clock of its input starts again part way, as in two joined MPEG-TS files or
      * at a programme change of a recording. The packets and frames of every later read behind that place then show after the ones
      * in front of it, as [Transcoder] and [Remuxer] write them. Without this call they have the times that the file states.
+     * A decode flow also gives a picture whose own time is damaged one that fits the pictures around it, as [Transcoder] does.
      *
      * [streams] move together: the packets of all of them say how far. So when several sources read one stream each of the same
      * input, name the same streams on each of them, and their times still fit. A read gives only the streams that it was asked

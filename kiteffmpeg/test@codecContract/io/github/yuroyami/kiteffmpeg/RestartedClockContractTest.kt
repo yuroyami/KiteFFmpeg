@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -125,6 +126,27 @@ internal class RestartedClockContractTest {
                     assertEquals(1, generateSequence { reader.read() }.map { packet -> packet.use { it.dtsMicros!! } }.zipWithNext().count { (a, b) -> b < a })
                 }
             }
+        }
+    }
+
+    /** One wrong bit in the time of a picture made the output hold the one before it for minutes, and lose those behind it. */
+    @Test
+    fun aTranscodeKeepsThePicturesBehindADamagedTime() {
+        fun shown(film: ByteArray, endMicros: Long): List<Pair<Long, Byte>> {
+            val input = path("ts").also { writeContractBytes(it, film) }
+            val output = path("mkv")
+            val options = TranscodeOptions(
+                spec = VideoEncoderSpec(CodecId.Mpeg4, frameRate = Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac), endMicros = endMicros,
+            )
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), options) }
+            return MediaSource.open(output).use { source ->
+                runBlocking { source.decodedFrames(checkNotNull(source.primaryVideo)).toList() }.map { frame -> frame.use { it.info.pts to it.copyPlanesToByteArray()[0] } }
+            }
+        }
+        for ((endMicros, pictures) in listOf(Long.MAX_VALUE to SmallTs.PICTURES, 500_000L to 12)) {
+            val whole = shown(SmallTs.bytes, endMicros)
+            assertEquals(pictures, whole.size)
+            for (bit in listOf(20, 24, 32)) assertEquals(whole, shown(SmallTs.damaged(bit), endMicros), "bit $bit up to $endMicros")
         }
     }
 

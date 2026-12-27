@@ -296,6 +296,8 @@ private class TranscodeRun(
         ConstantFrameRate(
             checkNotNull(it.spec.frameRate), durationsHold = request.videoFilter == null,
             startsAtMicros = clockZero.takeIf { startMicros > 0L || tap != null }, inputUnit = streams.video?.timeBase,
+            // A filter can move the pictures behind the end of the input. A length that FFmpeg guessed is none.
+            statedEnd = { source.durationMicros?.takeIf { request.videoFilter == null && source.durationOrigin == DurationOrigin.Header }?.plus(source.startTimeMicros) },
         )
     }
 
