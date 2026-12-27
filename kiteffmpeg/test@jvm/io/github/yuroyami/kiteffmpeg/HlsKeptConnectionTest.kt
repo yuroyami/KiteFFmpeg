@@ -32,7 +32,8 @@ class HlsKeptConnectionTest {
                 "-f", "lavfi", "-i", "testsrc2=s=64x48:r=25:d=4", "-c:v", "mpeg2video", "-bf", "0", "-g", "25", "-sc_threshold", "1000000000",
                 "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod", *options,
             ),
-            list.path,
+            // The program puts the initialization section into the folder before the last slash, also on Windows.
+            list.invariantSeparatorsPath,
         )
         return list.readText()
     }
