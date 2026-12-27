@@ -883,6 +883,95 @@ static void case_a_track_that_starts_too_late_is_refused(void)
     }
 }
 
+/* Writes a packet of a second, with its times in tenths of a second. A picture can say no more than when it shows. */
+static int write_tenths(kc_fmt_ctx *ctx, int index, int shows, int64_t decodes)
+{
+    const AVRational tenth = { 1, 10 }, unit = ((AVFormatContext *)ctx)->streams[index]->time_base;
+    AVPacket *p = av_packet_alloc();
+    int rc;
+    KC_NOT_NULL(p);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    memcpy(p->data, "\0\046a text of thirty-eight characters......", 40);
+    p->pts = av_rescale_q(shows, tenth, unit);
+    p->dts = decodes == AV_NOPTS_VALUE ? decodes : av_rescale_q(decodes, tenth, unit);
+    p->duration = av_rescale_q(10, tenth, unit);
+    p->stream_index = index;
+    p->flags |= AV_PKT_FLAG_KEY;
+    rc = ffkmp_fmt_write_frame(ctx, p);
+    av_packet_free(&p);
+    return rc;
+}
+
+/* Two streams with packets of a second, one of which comes far ahead of the other. */
+typedef struct {
+    int first;    /* The stream that is ahead. */
+    int start[2]; /* In tenths of a second, as the next one. */
+    int ahead;    /* How long before its show a picture decodes. */
+} uneven_film;
+
+enum { AHEAD = 15, BEHIND = 12 };
+
+/* Writes the film: twelve packets of the first stream, one of the other, three of the first, and the rest of the other. Answers the first error. */
+static int write_uneven(kc_fmt_ctx *ctx, const uneven_film *film)
+{
+    int next[2] = { 0, 0 }, i, rc = 0;
+    for (i = 0; i < AHEAD + BEHIND; i++) {
+        const int index = i < 12 || (i > 12 && i <= AHEAD) ? film->first : !film->first, at = film->start[index] + 10 * next[index]++;
+        const int written = write_tenths(ctx, index, at, index ? at : at - film->ahead);
+        if (rc == 0) rc = written;
+    }
+    return rc;
+}
+
+/* FFmpeg decides where a file starts once it has ten seconds of it, and one stream can come only then. In Fragmented the process ended
+   where a fragment ended behind the first picture that decodes before that start, and the pictures there lost their times. */
+static void case_a_track_that_comes_late_stays_in_step(void)
+{
+    static const uneven_film films[] = { { 1, { 0, 0 }, 20 }, { 1, { 0, 20 }, 20 }, { 0, { 20, 5 }, 0 } };
+    size_t film, way;
+
+    kc_case("a track that comes after the first ten seconds shows together with the other in every layout of MP4");
+    for (film = 0; film < sizeof(films) / sizeof(films[0]); film++) {
+        const int first = films[film].first, *starts = films[film].start;
+        for (way = 0; way < LAYOUT_COUNT; way++) {
+            /* Without an edit list the file starts with the first stream, and sound that ends before that is left out. */
+            const int start = is_layout(way, FRAGMENTED) ? starts[first] : 0;
+            kc_fmt_ctx *ctx = open_layout(way, 1);
+            AVFormatContext *in = NULL;
+            AVPacket *p = av_packet_alloc();
+            int next[2] = { 0, 0 };
+            kc_detail("film %d", (int)film);
+            KC_EQ_INT(write_uneven(ctx, &films[film]), 0);
+            KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+            KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+
+            while (starts[1] + 10 * next[1] + 10 <= start) next[1]++;
+            KC_NOT_NULL(p);
+            KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+            while (av_read_frame(in, p) >= 0) {
+                const int index = p->stream_index, at = starts[index] + 10 * next[index]++;
+                KC_EQ_INT(av_rescale_q(p->pts, in->streams[index]->time_base, (AVRational){ 1, 10 }), FFMAX(at - start, 0));
+                av_packet_unref(p);
+            }
+            KC_EQ_INT(next[first], AHEAD);
+            KC_EQ_INT(next[!first], BEHIND);
+            av_packet_free(&p);
+            avformat_close_input(&in);
+            remove(OUTPUT_PATH);
+        }
+    }
+
+    kc_detail("a disk that is full from the first packet on");
+    {
+        kc_fmt_ctx *ctx = open_film("mp4", "movflags", FRAGMENTED, NULL, 1);
+        ((AVFormatContext *)ctx)->pb->error = AVERROR(ENOSPC);
+        KC_EQ_INT(write_uneven(ctx, &films[0]), AVERROR(ENOSPC));
+        KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), AVERROR(ENOSPC));
+        ffkmp_fmt_free_output(&ctx);
+        remove(OUTPUT_PATH);
+    }
+}
+
 /* A fragment says how long its last packet is, so the first one of the next fragment can count from there, and lasts for both gaps. */
 static void case_two_gaps_around_one_packet_are_refused(void)
 {
@@ -1520,6 +1609,46 @@ static void case_subtitles_keep_their_times_in_mov(void)
     }
 }
 
+/* An MKV does not say when the first of its reordered pictures decode, and FFmpeg guesses it. The text began the file at the time that the
+   first picture shows, so in Fragmented those pictures came before the start and lost their times. */
+static void case_text_begins_with_pictures_that_decode_early(void)
+{
+    static const int shows[] = { 0, 40, 20, 10, 30, 80, 60, 50, 70 };
+    const int count = sizeof(shows) / sizeof(shows[0]);
+    size_t way;
+
+    kc_case("pictures that do not say when they decode keep their times beside text");
+    for (way = 0; way < LAYOUT_COUNT; way++) {
+        const int shift = is_layout(way, FRAGMENTED) ? 20 : 0;
+        kc_fmt_ctx *ctx = open_text_film(LAYOUTS[way].format, LAYOUTS[way].movflags, LAYOUTS[way].movflags ? "2000000" : NULL, 1);
+        AVFormatContext *in = NULL;
+        AVPacket *p = av_packet_alloc();
+        int texts = 0, next = 0, i;
+        kc_detail("%s %s", LAYOUTS[way].format, LAYOUTS[way].movflags ? LAYOUTS[way].movflags : "ordinary");
+        ((AVFormatContext *)ctx)->streams[0]->codecpar->video_delay = 2;
+        for (i = 0; i < count; i++) {
+            KC_EQ_INT(write_tenths(ctx, 0, shows[i], i < 2 ? AV_NOPTS_VALUE : 10 * (i - 2)), 0);
+            if (i == 5) KC_EQ_INT(write_tenths(ctx, 1, 30, 30), 0);
+        }
+        KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+        KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+
+        KC_NOT_NULL(p);
+        KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+        while (av_read_frame(in, p) >= 0) {
+            const int64_t at = av_rescale_q(p->pts, in->streams[p->stream_index]->time_base, (AVRational){ 1, 10 });
+            if (p->stream_index == 0) KC_EQ_INT(at, shows[next++] + shift);
+            else if (p->size == 40) KC_EQ_INT(at, (texts++, 30 + shift));
+            av_packet_unref(p);
+        }
+        KC_EQ_INT(next, count);
+        KC_EQ_INT(texts, 1);
+        av_packet_free(&p);
+        avformat_close_input(&in);
+        remove(OUTPUT_PATH);
+    }
+}
+
 /* movenc.c writes the header of a crash safe file when every track has a sample. */
 static void case_fragments_do_not_wait_for_text(void)
 {
@@ -1688,6 +1817,7 @@ int main(void)
     case_a_gap_that_mov_cannot_hold_is_refused();
     case_long_pictures_in_a_row_are_held();
     case_a_track_that_starts_too_late_is_refused();
+    case_a_track_that_comes_late_stays_in_step();
     case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
@@ -1697,6 +1827,7 @@ int main(void)
     case_a_full_timecode_track_refuses_the_picture();
     case_long_chapters_keep_their_times();
     case_subtitles_keep_their_times_in_mov();
+    case_text_begins_with_pictures_that_decode_early();
     case_fragments_do_not_wait_for_text();
     case_pictures_as_subtitles_keep_their_times();
     case_an_output_that_is_given_up_closes_its_files();

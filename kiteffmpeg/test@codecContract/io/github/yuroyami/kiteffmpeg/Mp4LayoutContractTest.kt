@@ -194,6 +194,36 @@ class Mp4LayoutContractTest {
         assertEquals(whole.getValue(MediaType.Audio).map { it.bytes }, packets(copy).getValue(MediaType.Audio).map { it.bytes })
     }
 
+    /**
+     * The muxer decides where a file starts once it has ten seconds of it. Pictures that an app writes behind all of the sound decode
+     * before that start when they are reordered, and [Mp4Layout.Fragmented] gave the first two of them wrong times (#198).
+     */
+    @Test
+    fun picturesThatComeBehindTheWholeSoundStayInStep() {
+        val input = generated(
+            "mp4", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=13", "-f", "lavfi", "-i", "sine=r=48000:d=13",
+            "-c:v", "mpeg4", "-bf", "2", "-g", "25", "-c:a", "aac",
+        )
+        val whole = packets(input)
+        for (layout in listOf(null) + Mp4Layout.entries) {
+            val copy = path("mp4")
+            runBlocking {
+                MediaSource.open(input).use { source ->
+                    MediaSink.open(copy, MuxOptions(layout)).use { sink ->
+                        val tracks = source.streams.associate { it.index to sink.addCopyStream(source, it) }
+                        val all = source.openPacketReader(source.streams).use { reader -> generateSequence { reader.read() }.toList() }
+                        for (packet in all.sortedBy { source.streams[it.streamIndex].type == MediaType.Video }) tracks.getValue(packet.streamIndex).write(packet)
+                    }
+                }
+            }
+            val moved = packets(copy).flatMap { (type, shown) ->
+                assertEquals(whole.getValue(type).map { it.bytes }, shown.map { it.bytes }, "$type in $layout")
+                shown.zip(whole.getValue(type)) { now, before -> now.micros - before.micros }
+            }
+            assertTrue(moved.max() - moved.min() < 1000, "$layout moves its packets by ${moved.min()} to ${moved.max()} microseconds")
+        }
+    }
+
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
     @Test
     fun aLongSoundGoesThroughAPipe() {

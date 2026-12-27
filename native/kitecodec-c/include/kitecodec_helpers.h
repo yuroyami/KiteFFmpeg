@@ -1633,6 +1633,11 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  * the pause. Its error then comes from that call. No picture shows at another time. At most 32 pictures and 16 MiB
  * wait, and a NULL packet leaves them waiting.
  *
+ * FFmpeg decides where a file starts when it writes the first packet: once every stream has one, or after ten seconds.
+ * In fragments without an edit list every track starts there. So a packet for them that comes later and decodes before
+ * that start decodes at it. It shows when it did, or at the start when that is later. Sound and subtitles that end
+ * before the start are left out, and the answer is 0.
+ *
  * Every other muxer gets its packets as they are.
  */
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);

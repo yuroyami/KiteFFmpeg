@@ -172,6 +172,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   whole up to it. A fragmented MP4 ended the process of the app there, and an ordinary one gave everything behind the gap wrong times.
   The MP4 segments of an HLS and a DASH stream refuse it too (#540). `Mp4Layout.Fragmented` also refuses a stream that starts that
   much later than the first one, where it ended the process or lost the times of the stream. The other layouts hold such a stream.
+- Pictures that an app writes more than 10 seconds behind the sound keep their times in `Mp4Layout.Fragmented`, and so do the pictures
+  of an MKV that has text subtitles and no sound. When a film stores its pictures in another order than it shows them, the first two or
+  three got wrong times, and in the first case the process of the app could end (#198, #570).
 - Text subtitles in a fragmented or a crash safe MP4 keep their times (#570, #86). Two lines without a pause between them could end the
   process of the app, and others came late. In a crash safe file, the pictures and the sound beside them could get wrong times too.
   Subtitles that are pictures, as on a DVD, could end the process as well.

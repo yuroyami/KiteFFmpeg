@@ -1898,6 +1898,8 @@ static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *s
    data of AVStream.attached_pic, which FFmpeg does not use on an output and frees with the stream. The packets that wait are not freed with
    it: kc_mux_drop_waiting does that. */
 #define KC_PAUSE_PICTURES 32
+/* How far FFmpeg follows a stream that reorders its pictures. */
+#define KC_REORDER 16
 typedef struct kc_mux_notes {
     int     is_split; /* Whether its packets go into fragments, as those of a segment do. */
     int     count;    /* How many packets came, up to two. */
@@ -1905,6 +1907,11 @@ typedef struct kc_mux_notes {
     int64_t from;     /* From where movenc.c counts that packet. */
     int64_t until;    /* Where that packet ends. */
     int64_t head;     /* Where the first packet ends. */
+    int     late;     /* 1 when its first packet came after the start of the file was decided, -1 when it came in time, 0 before it. */
+    int64_t first;    /* When that packet decodes, of a stream that came in time. */
+    int     failed;   /* Whether FFmpeg failed to write a packet when it got one of this stream. */
+    int     reorders; /* Whether shows is filled. */
+    int64_t shows[KC_REORDER]; /* When the pictures show that wait for those behind them, the earliest first. */
     int64_t shown;    /* Where the last of them ends on the screen. */
     int64_t full;     /* When the timecode track is full. */
     int64_t newest;   /* When the last picture shows, without those that decode too early. */
@@ -1921,7 +1928,7 @@ static kc_mux_notes *kc_mux_notes_of(AVStream *st) {
         if (av_new_packet(place, sizeof(kc_mux_notes)) < 0) return NULL;
         *(kc_mux_notes *) place->data = (kc_mux_notes) {
             .is_split = 1, .last = AV_NOPTS_VALUE, .from = AV_NOPTS_VALUE, .until = AV_NOPTS_VALUE, .head = AV_NOPTS_VALUE,
-            .shown = AV_NOPTS_VALUE, .full = INT64_MAX, .newest = AV_NOPTS_VALUE,
+            .shown = AV_NOPTS_VALUE, .full = INT64_MAX, .newest = AV_NOPTS_VALUE, .first = AV_NOPTS_VALUE,
         };
     }
     return (kc_mux_notes *) place->data;
@@ -2336,7 +2343,10 @@ static int kc_text_take(AVFormatContext *ctx, kc_mov_texts *texts, AVPacket *p) 
 static int kc_text_can_begin(const AVFormatContext *ctx, const kc_mov_texts *texts, int64_t wait) {
     if (ctx->avoid_negative_ts == AVFMT_AVOID_NEG_TS_DISABLED) return 1;
     if (texts->newest != AV_NOPTS_VALUE && texts->newest - texts->first >= wait) return 1;
-    for (int i = 0; i < texts->count; i++) if (kc_mov_moves_on(ctx->streams[i]) && !ctx->streams[i]->attached_pic.data) return 0;
+    for (int i = 0; i < texts->count; i++) {
+        const kc_mux_notes *notes = (const kc_mux_notes *) ctx->streams[i]->attached_pic.data;
+        if (kc_mov_moves_on(ctx->streams[i]) && !(notes && notes->count)) return 0;
+    }
     return 1;
 }
 
@@ -2442,7 +2452,9 @@ static int kc_mov_feed_text(AVFormatContext *ctx, AVPacket *p) {
         if (is_text) return rc < 0 ? rc : 1;
         if (st->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE && texts->is_split && p->dts != AV_NOPTS_VALUE) kc_mov_space_out(ctx, texts, p, wait, follows);
         if (!kc_mov_moves_on(st)) return 0;
-        texts->first = texts->first == AV_NOPTS_VALUE ? at : FFMIN(texts->first, at);
+        const kc_mux_notes *notes = (const kc_mux_notes *) st->attached_pic.data;
+        const int64_t first = notes && notes->first != AV_NOPTS_VALUE && kc_mov_starts_as_one(ctx) ? av_rescale_q(notes->first, st->time_base, texts->clock) : at;
+        texts->first = texts->first == AV_NOPTS_VALUE ? first : FFMIN(texts->first, first);
         texts->newest = FFMAX(texts->newest, at);
     }
     /* A file of fragments does not wait for its first text, because movenc.c writes no header before every track has a sample. */
@@ -2457,6 +2469,90 @@ static int kc_mov_finish_text(AVFormatContext *ctx) {
     return !texts || rc < 0 ? rc : kc_text_keep_up(ctx, texts, INT64_MAX, 0);
 }
 
+/* Whether FFmpeg has written a packet, or has tried to. With the first one it decides where the file starts. */
+static int kc_mux_has_begun(const AVFormatContext *ctx) {
+    const kc_mov_texts *texts = kc_mov_texts_of(ctx);
+    if (texts && texts->is_split && texts->has_begun) return 1;
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        const kc_mux_notes *notes = (const kc_mux_notes *) ctx->streams[i]->attached_pic.data;
+        if (ctx->streams[i]->nb_frames > 0 || (notes && notes->failed)) return 1;
+    }
+    return 0;
+}
+
+/* When a picture decodes that does not say so, as FFmpeg guesses it. A stream that reorders by n pictures has n of them waiting, and the
+   one of those and p that shows first decodes now. */
+static int64_t kc_mux_guess_decode(kc_mux_notes *notes, const AVStream *st, const AVPacket *p) {
+    const int n = st->codecpar->video_delay;
+    int64_t *shows = notes->shows;
+    int i = 0;
+    if (n <= 0) return p->pts;
+    if (n > KC_REORDER) return AV_NOPTS_VALUE;
+    if (!notes->reorders) {
+        const int64_t length = FFMIN(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, AV_NOPTS_VALUE), INT_MAX);
+        for (; i < n; i++) shows[i] = av_sat_sub64(p->pts, (n - i) * length);
+        notes->reorders = 1;
+    }
+    const int64_t next = shows[0];
+    if (p->pts <= next) return p->pts;
+    for (i = 0; i < n - 1 && shows[i + 1] < p->pts; i++) shows[i] = shows[i + 1];
+    shows[i] = p->pts;
+    return next;
+}
+
+/* Where a file starts whose tracks start as one, in the units of st: at the earliest packet that FFmpeg had when it wrote the first one. */
+static int64_t kc_mov_start(const AVFormatContext *ctx, const AVStream *st) {
+    const kc_mov_texts *texts = kc_mov_texts_of(ctx);
+    AVRational unit = st->time_base;
+    int64_t start = AV_NOPTS_VALUE;
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        const AVStream *other = ctx->streams[i];
+        const kc_mux_notes *notes = (const kc_mux_notes *) other->attached_pic.data;
+        const int is_text = texts && texts->has_begun && texts->track[i].cue;
+        const int64_t first = is_text ? texts->track[i].start : notes ? notes->first : AV_NOPTS_VALUE;
+        if (first == AV_NOPTS_VALUE || (start != AV_NOPTS_VALUE && av_compare_ts(first, other->time_base, start, unit) >= 0)) continue;
+        start = first;
+        unit = other->time_base;
+    }
+    return start == AV_NOPTS_VALUE ? start : av_rescale_q_rnd(start, unit, st->time_base, AV_ROUND_DOWN);
+}
+
+/* Sees that no packet of a file whose tracks start as one lies before its start. FFmpeg decides the start when it writes the first packet,
+   and it waits no more than max_interleave_delta for a track without one. So a track that comes later can lie before it. When an app writes
+   the sound first and then the pictures, those do by the time that reordered ones need to decode. movenc.c lets such a track begin at the
+   start all the same: its first packet gets a wrong length, and its second one shows at another time. When a fragment ends between the two,
+   an assertion ends the process.
+   So a packet that would decode before the start decodes there, each one a moment after the one before, and shows when it did. Sound and
+   subtitles that end before the start are left out, because the rest would come later by them. Answers 1 for one of those. */
+static int kc_mov_settle_start(AVFormatContext *ctx, AVPacket *p) {
+    if (!ctx->oformat || !kc_mov_has_tracks(ctx) || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    if (st->codecpar->codec_id == AV_CODEC_ID_MOV_TEXT) return 0;
+    kc_mux_notes *notes = kc_mux_notes_of(st);
+    if (!notes) return AVERROR(ENOMEM);
+    if (notes->late < 0) return 0;
+    /* FFmpeg counts a stream without times from zero on. */
+    const int is_timed = kc_packet_time(p) != AV_NOPTS_VALUE, is_counted = !is_timed && !notes->count && st->codecpar->video_delay <= 0;
+    const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : is_timed ? kc_mux_guess_decode(notes, st, p) : is_counted ? 0 : AV_NOPTS_VALUE;
+    if (at == AV_NOPTS_VALUE) return 0;
+    if (!notes->late) notes->late = kc_mov_starts_as_one(ctx) && kc_mux_has_begun(ctx) ? 1 : -1;
+    if (notes->late < 0) {
+        notes->first = at;
+        return 0;
+    }
+    const int64_t start = kc_mov_start(ctx, st), moved = notes->last;
+    p->dts = at;
+    if (start == AV_NOPTS_VALUE || (at >= start && (moved == AV_NOPTS_VALUE || at > moved))) return 0;
+    const enum AVMediaType type = st->codecpar->codec_type;
+    const int64_t end = av_sat_add64(at, p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, AV_NOPTS_VALUE));
+    if (av_sat_sub64(start, at) > KC_MOV_TICKS) return KC_GAP_TOO_LONG;
+    if (is_timed && end <= start && (type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE) && !av_packet_get_side_data(p, AV_PKT_DATA_NEW_EXTRADATA, NULL)) return 1;
+    p->dts = notes->last = moved == AV_NOPTS_VALUE ? start : moved + 1;
+    p->pts = FFMAX(p->pts, p->dts);
+    if (is_timed) p->duration = FFMAX(av_sat_sub64(end, p->dts), 1);
+    return 0;
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
@@ -2467,10 +2563,16 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
     int rc = p ? kc_hls_pass_pause(ctx, p) : 0;
+    if (p && rc == 0) rc = kc_mov_settle_start(ctx, p);
     if (p && rc == 0) rc = kc_mov_check_time(ctx, p);
     if (p && rc == 0) rc = kc_mux_settle_length(ctx, p);
     if (rc == 0) rc = kc_mov_feed_text(ctx, p);
-    if (rc == 0) return av_interleaved_write_frame(ctx, p);
+    if (rc == 0) {
+        kc_mux_notes *notes = p && p->stream_index >= 0 && p->stream_index < (int) ctx->nb_streams ? (kc_mux_notes *) ctx->streams[p->stream_index]->attached_pic.data : NULL;
+        rc = av_interleaved_write_frame(ctx, p);
+        if (notes && rc < 0 && rc != AVERROR(EINVAL)) notes->failed = 1; /* EINVAL says that it does not even take the packet. */
+        return rc;
+    }
     if (p) av_packet_unref(p);
     return FFMIN(rc, 0);
 }
