@@ -1,0 +1,277 @@
+Give each codec of the sound a group of its own in the main playlist of an HLS stream.
+
+A variant has to state every codec of its audio group (RFC 8216, 4.3.4.2), and a player that lacks one of them passes over the
+variant. hlsenc.c put all renditions into one group:
+
+- A film with AAC and AC-3 sound had one variant that needs both, so hls.js played nothing in a browser without AC-3.
+- Shaka Player takes one codec for a whole group. It could not load AAC, Opus and FLAC in one group, and played none of them.
+
+Every codec is a group now, and a variant with pictures has a line for each of them, as Apple's authoring specification asks. The
+group of the default rendition comes first and keeps its name, and the others add the name of their codec to it. BANDWIDTH and
+AVERAGE-BANDWIDTH count the renditions of the line's own group. Renditions of one codec stay in one group, so such a playlist is as
+before, and only the default rendition of the stream is marked: a player that likes another codec better would start with the wrong
+language.
+
+FLAC is fLaC in CODECS, the name of its box in MP4 and the only one that Apple lists.
+
+Applied by BuildFFmpegTask before configure, after 0045.
+
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -365,6 +365,9 @@
+     if (ff_make_codec_str(vs->avf, st->codecpar, &st->avg_frame_rate,
+                           &buffer) < 0)
+         goto fail;
++    // The registered name, and the only one that Apple lists
++    if (st->codecpar->codec_id == AV_CODEC_ID_FLAC)
++        av_strlcpy(attr, "fLaC", sizeof(attr));
+ 
+     // Don't write the same attribute multiple times
+     if (!av_stristr(vs->codec_attr, attr)) {
+@@ -1377,17 +1380,106 @@
+     return vs->max_bitrate ? vs->max_bitrate : vs->avg_bitrate;
+ }
+ 
++/* The codec of vs when it is an audio rendition of agroup, else AV_CODEC_ID_NONE. */
++static enum AVCodecID get_rendition_codec(const VariantStream *vs, const char *agroup)
++{
++    if (vs->has_video || vs->has_subtitle || !vs->nb_streams ||
++        !vs->agroup || !agroup || av_strcasecmp(vs->agroup, agroup))
++        return AV_CODEC_ID_NONE;
++    return vs->streams[0]->codecpar->codec_id;
++}
++
++/* The codec of the default rendition of agroup, of the first one when none is the default. */
++static enum AVCodecID get_main_codec(const HLSContext *hls, const char *agroup)
++{
++    enum AVCodecID codec, first = AV_CODEC_ID_NONE;
++
++    for (unsigned int i = 0; i < hls->nb_varstreams; i++) {
++        codec = get_rendition_codec(&hls->var_streams[i], agroup);
++        if (codec != AV_CODEC_ID_NONE && hls->var_streams[i].is_default)
++            return codec;
++        if (first == AV_CODEC_ID_NONE)
++            first = codec;
++    }
++    return first;
++}
++
++/* A variant has to state every codec of its audio group, and a player that lacks one of them passes over the variant.
++ * So the renditions of agroup with another codec than the main one are a group of their own. */
++static char *get_group_name(const HLSContext *hls, const char *agroup, enum AVCodecID codec)
++{
++    if (codec == get_main_codec(hls, agroup))
++        return av_strdup(agroup);
++    return av_asprintf("%s_%s", agroup, avcodec_get_name(codec));
++}
++
++/* Write the line of vs with the renditions of its audio group that have this codec. */
++static int write_variant(HLSContext *hls, const VariantStream *vs, AVStream *vid_st, AVStream *aud_st,
++                         enum AVCodecID codec, int final, const char *filename,
++                         const char *ccgroup, const char *sgroup)
++{
++    VariantStream line = *vs; // for the codecs of vs and of the renditions
++    int64_t bandwidth, avg_bandwidth, group_peak = 0, group_avg = 0;
++    char *agroup = NULL;
++
++    /**
++     * Traverse through the list of audio only rendition streams and find
++     * the rendition which has highest bitrate in the same audio group
++     */
++    for (unsigned int i = 0; codec != AV_CODEC_ID_NONE && i < hls->nb_varstreams; i++) {
++        const VariantStream *temp_vs = &hls->var_streams[i];
++        if (get_rendition_codec(temp_vs, vs->agroup) != codec)
++            continue;
++        if (!aud_st || temp_vs->streams[0]->codecpar->bit_rate > aud_st->codecpar->bit_rate)
++            aud_st = temp_vs->streams[0];
++        // A player loads one of them beside the pictures
++        if (vid_st) {
++            group_peak = FFMAX(group_peak, get_peak_bit_rate(temp_vs));
++            group_avg  = FFMAX(group_avg, temp_vs->avg_bitrate);
++            write_codec_attr(temp_vs->streams[0], &line);
++        }
++    }
++
++    if (final) {
++        bandwidth = get_peak_bit_rate(vs) + group_peak;
++        avg_bandwidth = vs->avg_bitrate + group_avg;
++    } else {
++        bandwidth = 0;
++        avg_bandwidth = 0;
++        if (vid_st)
++            bandwidth += get_stream_bit_rate(vid_st);
++        if (aud_st)
++            bandwidth += get_stream_bit_rate(aud_st);
++        bandwidth += bandwidth / 10;
++        // A stream need not state its bit rate, and can need more than it states
++        bandwidth = FFMAX(bandwidth, get_peak_bit_rate(vs) + group_peak);
++    }
++    bandwidth = FFMIN(bandwidth, INT_MAX);
++    avg_bandwidth = FFMIN(avg_bandwidth, INT_MAX);
++
++    if (aud_st && vs->agroup) {
++        agroup = get_group_name(hls, vs->agroup, codec);
++        if (!agroup)
++            return AVERROR(ENOMEM);
++    }
++    ff_hls_write_stream_info(vid_st, hls->m3u8_out, bandwidth, avg_bandwidth, filename,
++                             agroup, line.codec_attr, ccgroup, sgroup);
++    av_free(agroup);
++    return 0;
++}
++
+ static int create_master_playlist(AVFormatContext *s,
+                                   VariantStream * const input_vs,
+                                   int final)
+ {
+     HLSContext *hls = s->priv_data;
+-    VariantStream *vs, *temp_vs;
++    VariantStream *vs;
+     AVStream *vid_st, *aud_st;
+     AVDictionary *options = NULL;
+-    unsigned int i, j;
++    unsigned int i, j, k;
+     int ret;
+-    int64_t bandwidth, avg_bandwidth, group_peak, group_avg;
++    enum AVCodecID codec, main_codec;
++    char *agroup;
+     const char *m3u8_rel_name = NULL;
+     const char *vtt_m3u8_rel_name = NULL;
+     const char *ccgroup;
+@@ -1434,11 +1526,14 @@
+         avio_printf(hls->m3u8_out, ",INSTREAM-ID=\"%s\"\n", ccs->instreamid);
+     }
+ 
+-    /* For audio only variant streams add #EXT-X-MEDIA tag with attributes*/
+-    for (i = 0; i < hls->nb_varstreams; i++) {
+-        vs = &(hls->var_streams[i]);
++    /* For audio only variant streams add #EXT-X-MEDIA tag with attributes, those with the main codec first */
++    for (i = 0; i < 2 * hls->nb_varstreams; i++) {
++        vs = &(hls->var_streams[i % hls->nb_varstreams]);
+ 
+         if (vs->has_video || vs->has_subtitle || !vs->agroup)
++            continue;
++        codec = get_rendition_codec(vs, vs->agroup);
++        if ((codec == get_main_codec(hls, vs->agroup)) != (i < hls->nb_varstreams))
+             continue;
+ 
+         m3u8_rel_name = get_relative_url(hls->master_m3u8_url, vs->m3u8_name);
+@@ -1452,7 +1547,13 @@
+                 if (vs->streams[j]->codecpar->ch_layout.nb_channels > nb_channels)
+                     nb_channels = vs->streams[j]->codecpar->ch_layout.nb_channels;
+ 
+-        ff_hls_write_audio_rendition(hls->m3u8_out, vs->agroup, m3u8_rel_name, vs->language, i, hls->has_default_key ? vs->is_default : 1, nb_channels);
++        agroup = get_group_name(hls, vs->agroup, codec);
++        if (!agroup) {
++            ret = AVERROR(ENOMEM);
++            goto fail;
++        }
++        ff_hls_write_audio_rendition(hls->m3u8_out, agroup, m3u8_rel_name, vs->language, i % hls->nb_varstreams, hls->has_default_key ? vs->is_default : 1, nb_channels);
++        av_free(agroup);
+     }
+ 
+     /* For variant streams with video add #EXT-X-STREAM-INF tag with attributes*/
+@@ -1478,49 +1579,6 @@
+             av_log(s, AV_LOG_WARNING, "Media stream not found\n");
+             continue;
+         }
+-
+-        /**
+-         * Traverse through the list of audio only rendition streams and find
+-         * the rendition which has highest bitrate in the same audio group
+-         */
+-        group_peak = 0;
+-        group_avg  = 0;
+-        if (vs->agroup) {
+-            for (j = 0; j < hls->nb_varstreams; j++) {
+-                temp_vs = &(hls->var_streams[j]);
+-                if (!temp_vs->has_video && !temp_vs->has_subtitle &&
+-                    temp_vs->agroup &&
+-                    !av_strcasecmp(temp_vs->agroup, vs->agroup)) {
+-                    if (!aud_st)
+-                        aud_st = temp_vs->streams[0];
+-                    if (temp_vs->streams[0]->codecpar->bit_rate >
+-                            aud_st->codecpar->bit_rate)
+-                        aud_st = temp_vs->streams[0];
+-                    // A player loads one of them beside the pictures
+-                    if (vid_st) {
+-                        group_peak = FFMAX(group_peak, get_peak_bit_rate(temp_vs));
+-                        group_avg  = FFMAX(group_avg, temp_vs->avg_bitrate);
+-                    }
+-                }
+-            }
+-        }
+-
+-        if (final) {
+-            bandwidth = get_peak_bit_rate(vs) + group_peak;
+-            avg_bandwidth = vs->avg_bitrate + group_avg;
+-        } else {
+-            bandwidth = 0;
+-            avg_bandwidth = 0;
+-            if (vid_st)
+-                bandwidth += get_stream_bit_rate(vid_st);
+-            if (aud_st)
+-                bandwidth += get_stream_bit_rate(aud_st);
+-            bandwidth += bandwidth / 10;
+-            // A stream need not state its bit rate, and can need more than it states
+-            bandwidth = FFMAX(bandwidth, get_peak_bit_rate(vs) + group_peak);
+-        }
+-        bandwidth = FFMIN(bandwidth, INT_MAX);
+-        avg_bandwidth = FFMIN(avg_bandwidth, INT_MAX);
+ 
+         ccgroup = NULL;
+         if (vid_st && vs->ccgroup) {
+@@ -1549,15 +1607,25 @@
+                     vs->subtitle_varname, i, hls->has_default_key ? vs->is_default : 1);
+         }
+ 
+-        if (!hls->has_default_key || !hls->has_video_m3u8) {
+-            ff_hls_write_stream_info(vid_st, hls->m3u8_out, bandwidth, avg_bandwidth, m3u8_rel_name,
+-                    aud_st ? vs->agroup : NULL, vs->codec_attr, ccgroup, sgroup);
+-        } else {
+-            if (vid_st) {
+-                ff_hls_write_stream_info(vid_st, hls->m3u8_out, bandwidth, avg_bandwidth, m3u8_rel_name,
+-                                         aud_st ? vs->agroup : NULL, vs->codec_attr, ccgroup, sgroup);
+-            }
+-        }
++        if (hls->has_default_key && hls->has_video_m3u8 && !vid_st)
++            continue;
++
++        /* A rendition has the line of its own codec, and video one for each codec of its audio group, the main one first */
++        main_codec = get_rendition_codec(vs, vs->agroup);
++        if (main_codec == AV_CODEC_ID_NONE)
++            main_codec = get_main_codec(hls, vs->agroup);
++        ret = write_variant(hls, vs, vid_st, aud_st, main_codec, final, m3u8_rel_name, ccgroup, sgroup);
++        for (j = 0; ret >= 0 && vid_st && j < hls->nb_varstreams; j++) {
++            codec = get_rendition_codec(&hls->var_streams[j], vs->agroup);
++            if (codec == AV_CODEC_ID_NONE || codec == main_codec)
++                continue;
++            for (k = 0; get_rendition_codec(&hls->var_streams[k], vs->agroup) != codec;)
++                k++;
++            if (k == j)
++                ret = write_variant(hls, vs, vid_st, aud_st, codec, final, m3u8_rel_name, ccgroup, sgroup);
++        }
++        if (ret < 0)
++            goto fail;
+     }
+ fail:
+     if (ret >=0)
+@@ -2385,17 +2453,6 @@
+             }
+             write_codec_attr(outer_st, vs);
+ 
+-        }
+-        /* Update the Codec Attr string for the mapped audio groups */
+-        if (vs->has_video && vs->agroup) {
+-            for (j = 0; j < hls->nb_varstreams; j++) {
+-                VariantStream *vs_agroup = &(hls->var_streams[j]);
+-                if (!vs_agroup->has_video && !vs_agroup->has_subtitle &&
+-                    vs_agroup->agroup &&
+-                    !av_strcasecmp(vs_agroup->agroup, vs->agroup)) {
+-                    write_codec_attr(vs_agroup->streams[0], vs);
+-                }
+-            }
+         }
+     }
+ 

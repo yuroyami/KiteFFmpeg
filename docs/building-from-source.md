@@ -150,6 +150,7 @@ gets these:
 | `0043` | States in the main playlist of an HLS stream what each quality needs, for a live copy, for short segments and with the sound that the qualities share |
 | `0044` | States the length of the whole presentation in a DASH manifest, where it stated that of the first stream |
 | `0045` | States a target duration of a second at least in an HLS playlist, and rounds half a second up. Android's player gives up a live stream that states 0 |
+| `0046` | Gives each codec of the sound a group of its own in the main playlist of an HLS stream. A player that lacks one of them, such as a browser without AC-3, played nothing |
 
 ## Apple targets
 

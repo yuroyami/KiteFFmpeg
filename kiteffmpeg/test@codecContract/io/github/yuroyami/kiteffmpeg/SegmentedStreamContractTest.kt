@@ -725,6 +725,52 @@ class SegmentedStreamContractTest {
         assertEquals(mapOf(200_000L to 1, 500_000L to 1, 1_500_000L to 2, 2_500_000L to 3), stated)
     }
 
+    /** The codecs and the sounds of each quality in the main playlist [text]. A sound is its playlist, with a star when it is the default one. */
+    private fun qualities(text: String): List<Triple<String, String, List<String>>> {
+        fun attribute(line: String, name: String) = Regex("[:,]$name=\"?([^\",]*(?:,[^\"=]*(?=\"))?)").find(line)?.groupValues?.get(1).orEmpty()
+        val sounds = text.lines().filter { it.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") }.groupBy({ attribute(it, "GROUP-ID") }) {
+            attribute(it, "URI").removeSuffix(".m3u8") + (if (attribute(it, "DEFAULT") == "YES") "*" else "")
+        }
+        val lines = text.lines()
+        return lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") }.map {
+            Triple(lines[it + 1].removeSuffix(".m3u8"), attribute(lines[it], "CODECS").substringAfter(','), sounds[attribute(lines[it], "AUDIO")].orEmpty())
+        }
+    }
+
+    /**
+     * A quality states the codecs of all the sounds in its group, and a player that lacks one of them leaves the quality out.
+     * Chrome plays no AC-3, so a film with AAC and AC-3 sound did not play there at all. Each codec has a group of its own now, and
+     * each quality a line with each group. Sounds of one codec stay in one group
+     * (0046-hlsenc-give-each-audio-codec-a-group-of-its-own.patch).
+     */
+    @Test
+    fun soundsOfSeveralCodecsAreGroupsThatAPlayerCanChooseFrom() {
+        val film = film()
+        fun main(vararg codecs: String): Files {
+            val input = path("mkv")
+            val sounds = codecs.flatMapIndexed { number, codec -> listOf("-c:a:$number", codec, "-disposition:a:$number", if (number == 1) "default" else "0") }
+            MediaOracle.generate(listOf("-i", film, "-map", "0:v") + codecs.flatMap { listOf("-map", "0:a") } + listOf("-c:v", "copy") + sounds, input)
+            return copied(input, SegmentedStream(segmentMicros = 1_000_000))
+        }
+        val several = main("ac3", "aac", "flac", "aac")
+        val group = listOf("main_audio1*", "main_audio3")
+        val stated = several.text("main.m3u8")
+        assertEquals(
+            listOf(Triple("main_video0", "mp4a.40.2", group), Triple("main_video0", "ac-3", listOf("main_audio0")), Triple("main_video0", "fLaC", listOf("main_audio2"))),
+            qualities(stated), stated,
+        )
+        // The rate of a line is that of the pictures and of the sounds in its own group.
+        val needed = listOf(1, 0, 2).map { sound -> rates(several, "main_video0.m3u8").max() + rates(several, "main_audio$sound.m3u8").max() }
+        val rates = Regex("STREAM-INF:BANDWIDTH=([0-9]+)").findAll(stated).map { it.groupValues[1].toDouble() }.toList()
+        rates.zip(needed).forEach { (states, needs) -> assertTrue(states in needs * 0.99..needs * 1.15, "$needs needed: $stated") }
+        several.open("main.m3u8").use { source ->
+            assertEquals(1, source.streams.count { it.type == MediaType.Video }, stated)
+            assertEquals(listOf(CodecId.Aac, CodecId.Aac, CodecId.Ac3, CodecId.Flac), source.streams.filter { it.type == MediaType.Audio }.map { it.codec })
+        }
+        val one = main("aac", "aac").text("main.m3u8")
+        assertEquals(listOf(Triple("main_video0", "mp4a.40.2", listOf("main_audio0", "main_audio1*"))), qualities(one), one)
+    }
+
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
     @Test
     fun aCoverAndTheSubtitlesStayBehindAndTheFilmIsWhole() {
