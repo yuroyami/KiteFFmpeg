@@ -1,0 +1,47 @@
+State the length of the whole presentation in a DASH manifest.
+
+A player ends a DASH stream where mediaPresentationDuration says. dashenc.c wrote the time from the first packet of the
+first stream to its end there. The segments state their times from the start of the presentation, so this is too short
+when that stream starts late or when another one goes on for longer:
+
+- A broadcast whose picture starts 2 seconds behind the sound lost its last 2 seconds.
+- 3 seconds of pictures with 12 seconds of music ended after 3 seconds.
+
+The manifest now states the end of the stream that ends last. It rounds up to the next tenth of a second, where it
+dropped up to a tenth from the end.
+
+Applied by BuildFFmpegTask before configure, after 0043.
+
+diff --git a/libavformat/dashenc.c b/libavformat/dashenc.c
+--- a/libavformat/dashenc.c
++++ b/libavformat/dashenc.c
+@@ -984,6 +984,20 @@
+     return 0;
+ }
+ 
++/* From the start of the presentation, which is 0 on the clock of the segments, to the end of the stream that ends last */
++static int64_t get_presentation_duration(AVFormatContext *s)
++{
++    DASHContext *c = s->priv_data;
++    int64_t end = 0;
++
++    for (int i = 0; i < s->nb_streams; i++) {
++        if (c->streams[i].max_pts != AV_NOPTS_VALUE)
++            end = FFMAX(end, av_rescale_q(c->streams[i].max_pts, s->streams[i]->time_base, AV_TIME_BASE_Q));
++    }
++    // write_time() drops what is less than a tenth of a second
++    return end + AV_TIME_BASE / 10 - 1;
++}
++
+ static int write_manifest(AVFormatContext *s, int final)
+ {
+     DASHContext *c = s->priv_data;
+@@ -1021,7 +1035,7 @@
+                 final ? "static" : "dynamic");
+     if (final) {
+         avio_printf(out, "\tmediaPresentationDuration=\"");
+-        write_time(out, c->total_duration);
++        write_time(out, get_presentation_duration(s));
+         avio_printf(out, "\"\n");
+     } else {
+         int64_t update_period = c->last_duration / AV_TIME_BASE;

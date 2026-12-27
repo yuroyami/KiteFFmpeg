@@ -688,6 +688,26 @@ class SegmentedStreamContractTest {
         assertEquals(emptyList(), wrong)
     }
 
+    /**
+     * A player ends a DASH stream where its manifest says. That was the length of the first track, which is too short when
+     * the picture starts behind the sound and when the sound goes on behind it
+     * (0044-dashenc-state-the-length-of-the-whole-presentation.patch).
+     */
+    @Test
+    fun aDashManifestStatesTheLengthOfTheWholeFilm() {
+        val wrong = listOf("late pictures" to listOf("-itsoffset", "2"), "long sound" to emptyList()).mapNotNull { (what, offset) ->
+            val input = path("mkv")
+            MediaOracle.generate(
+                offset + listOf("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=4", "-f", "lavfi", "-i", "sine=r=48000:d=6.05", "-fps_mode", "passthrough", "-c:v", "mpeg4", "-c:a", "aac"),
+                input,
+            )
+            val manifest = copied(input, SegmentedStream(StreamFormat.Dash, segmentMicros = 1_000_000)).text("main.mpd")
+            val stated = assertNotNull(Regex("mediaPresentationDuration=\"PT([0-9.]+)S\"").find(manifest), manifest).groupValues[1].toDouble()
+            "$what: $stated s".takeIf { stated !in 6.05..6.2 }
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
     @Test
     fun aCoverAndTheSubtitlesStayBehindAndTheFilmIsWhole() {
