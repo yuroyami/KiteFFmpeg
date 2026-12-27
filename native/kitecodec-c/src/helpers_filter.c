@@ -461,7 +461,11 @@ KC_API int  ffkmp_graph_send(AVFilterContext *src, AVFrame *frame) {
 }
 KC_API int  ffkmp_graph_receive(AVFilterContext *sink, AVFrame *frame) {
     KC_C_LOCALE;
-    return (sink && frame) ? av_buffersink_get_frame(sink, frame) : AVERROR(EINVAL);
+    if (!sink || !frame) return AVERROR(EINVAL);
+    int rc = av_buffersink_get_frame(sink, frame);
+    /* FFmpeg leaves the matrix on a picture that a filter has turned, and its PNG encoder writes it down. */
+    if (rc >= 0 && avfilter_graph_get_filter(sink->graph, "null@upright")) av_frame_remove_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
+    return rc;
 }
 /* How often the graph asked this source for a frame it did not have, since the last frame it
    was given. After a receive that produced nothing, the source with the highest count is the

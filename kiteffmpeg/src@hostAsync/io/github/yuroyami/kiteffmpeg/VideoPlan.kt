@@ -65,6 +65,28 @@ internal suspend fun videoPlan(
 }
 
 /**
+ * This plan for an output that cannot tell a player to turn the pictures of [stream]: they are turned at the end of the filter. All
+ * before that is planned for the stored picture, so what the caller set means the same in every output (#270).
+ */
+internal fun VideoPlan.turnedUpright(stream: StreamInfo): VideoPlan {
+    val turn = turnOf(stream) ?: return this
+    if (stream.rotationDegrees.mod(180) != 90) return VideoPlan(spec, turnedBehind(filter, turn))
+    val shape = spec.sampleAspectRatio?.let { if (it.num == 0) it else it.inverse }
+    return VideoPlan(spec.copy(width = spec.height, height = spec.width, sampleAspectRatio = shape), turnedBehind(filter, turn))
+}
+
+/** [filter] with [turn] after it. FFmpeg turns no picture with a palette, so one that gets its own is turned before that. */
+private fun turnedBehind(filter: String?, turn: String): String {
+    val pictures = filter?.let(PALETTE_USE::find)?.groups?.get(1) ?: return chained(filter?.ifBlank { null }, turn)
+    // In front of the chain with the palette. An output without a name is read from the last chain alone.
+    val chain = filter.lastIndexOf(';', pictures.range.first) + 1
+    return filter.replaceRange(pictures.range, "[upright]").replaceRange(chain, chain, "${pictures.value}$turn[upright];")
+}
+
+/** The label of the pictures that `paletteuse` reads. The label of the palette can follow it. */
+private val PALETTE_USE = Regex("""(\[[^\[\]]+])\s*(?:\[[^\[\]]+]\s*)?paletteuse\b""")
+
+/**
  * The rate FFmpeg takes for [stream], or else its average, or else 25, as for a stream of raw pictures.
  *
  * A cover picture has no rate, and FFmpeg's guess for it is the time base, 90000 (#588). It gets

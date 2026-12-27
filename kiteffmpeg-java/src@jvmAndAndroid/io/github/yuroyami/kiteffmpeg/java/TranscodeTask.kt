@@ -62,7 +62,10 @@ public class TranscodeTask internal constructor(private val input: String, priva
     /** Writes the tag [name], such as `title`. An empty [value] removes one of the input. */
     public fun tag(name: String, value: String): TranscodeTask = with { it.copy(metadata = it.metadata + (name to value)) }
 
-    /** Turns the pictures of a phone upright. Without this a player does it. */
+    /**
+     * Turns the pictures of a phone upright before the filter sees them. Without this a player turns them, and a file that
+     * cannot tell it to, such as a GIF, holds them turned.
+     */
     public fun upright(): TranscodeTask = with { it.copy(orientation = Orientation.Upright) }
 
     /** Has the device decode the picture where it can. Without this the processor does it. */

@@ -481,6 +481,43 @@ static void case_a_graph_built_from_its_frames_logs_nothing(void)
     av_log_set_callback(av_log_default_callback);
 }
 
+/* Whether a frame that says "turn me" still says so behind the video graph `description`. */
+static int keeps_its_matrix(const char *description)
+{
+    kc_filter_graph *graph = NULL;
+    kc_filter_ctx *src = NULL;
+    kc_filter_ctx *sink = NULL;
+    kc_frame *frame = ffkmp_frame_alloc();
+    kc_frame *out = ffkmp_frame_alloc();
+    AVFrameSideData *matrix = av_frame_new_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX, 9 * sizeof(int32_t));
+    int kept;
+
+    KC_NOT_NULL(matrix);
+    memset(matrix->data, 0, matrix->size);
+    frame->width = 32;
+    frame->height = 16;
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->pts = 0;
+    KC_EQ_INT(av_frame_get_buffer(frame, 0), 0);
+    KC_EQ_INT(ffkmp_graph_build_video(&graph, &src, &sink, description, 32, 16, AV_PIX_FMT_YUV420P, 1, 25, 25, 1, 1, 1), 0);
+    KC_EQ_INT(ffkmp_graph_send(src, frame), 0);
+    KC_EQ_INT(ffkmp_graph_receive(sink, out), 0);
+    kept = av_frame_get_side_data(out, AV_FRAME_DATA_DISPLAYMATRIX) != NULL;
+    ffkmp_graph_free(&graph);
+    ffkmp_frame_free(frame);
+    ffkmp_frame_free(out);
+    return kept;
+}
+
+static void case_a_turned_picture_loses_the_note_to_turn_it(void)
+{
+    kc_case("a frame keeps its display matrix, unless a filter called null@upright says that the picture is turned (#270)");
+    KC_EQ_INT(keeps_its_matrix("transpose=clock"), 1);
+    KC_EQ_INT(keeps_its_matrix("transpose=clock,null@upright"), 0);
+    KC_EQ_INT(keeps_its_matrix("[in]null@upright[a];[a]hflip[out]"), 0);
+    KC_EQ_INT(keeps_its_matrix("null,null@stored"), 1);
+}
+
 static void case_the_tags_of_a_frame(void)
 {
     kc_frame *frame = ffkmp_frame_alloc();
@@ -512,6 +549,7 @@ int main(void)
     case_a_waiting_graph_names_the_input_it_waits_for();
     case_a_graph_input_declares_the_colour_it_is_given();
     case_a_graph_built_from_its_frames_logs_nothing();
+    case_a_turned_picture_loses_the_note_to_turn_it();
 
     return kc_suite_end();
 }

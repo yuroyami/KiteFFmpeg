@@ -260,7 +260,9 @@ internal class CommandPlan(private val line: CommandLine) {
         val isSoundAlone = output.maps.isEmpty() && treatments.none { (kind, treatment) -> kind != MediaType.Audio && treatment !is Treatment.None }
         return CommandJob.Transcode(
             output, partOf(output, number, if (isSoundAlone) null else picksOf(output, number, treatments), cutsOutput = !movesTime),
-            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) }, videoFilter, picture is Treatment.Copy,
+            (picture as? Treatment.Encode)?.let { videoSpec(output, it.codec, 0, videoFilter.orEmpty(), rateChangeOf(videoFilter.orEmpty()).rate) },
+            // By this name the library knows not to turn the pictures of an output that cannot tell a player to do it.
+            if (picture is Treatment.Encode && !line.inputs[number].isTurned) chained(videoFilter, "null@stored") else videoFilter, picture is Treatment.Copy,
             (sound as? Treatment.Encode)?.let { audioSpec(output, it.codec, 0, soundShapeOf(audioFilter.orEmpty())) }, audioFilter, sound is Treatment.Copy,
             subtitle is Treatment.Copy, (subtitle as? Treatment.Encode)?.codec?.codec,
             // ffmpeg starts the clock at the cut before the input, and not at the one behind it.

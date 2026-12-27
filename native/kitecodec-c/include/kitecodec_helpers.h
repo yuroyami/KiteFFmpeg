@@ -1830,6 +1830,9 @@ KC_API int  ffkmp_graph_send(kc_filter_ctx *src, kc_frame *frame);
  * blank on entry and must be unreferenced before it is filled again. AVERROR(EAGAIN) and
  * AVERROR_EOF leave it blank and are not failures. A NULL sink or frame is refused with
  * AVERROR(EINVAL).
+ *
+ * A graph that has turned its pictures upright says so with a filter named `null@upright` in
+ * its description. Its frames leave without their display matrix, which would turn them again.
  */
 KC_API int  ffkmp_graph_receive(kc_filter_ctx *sink, kc_frame *frame);
 

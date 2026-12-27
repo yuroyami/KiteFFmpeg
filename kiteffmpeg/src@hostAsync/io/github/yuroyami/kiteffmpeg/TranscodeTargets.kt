@@ -232,6 +232,11 @@ internal suspend fun transcodeTargets(
     runTranscode<TranscodeAllProgress>(targets.first().options.dispatcher ?: blockingDispatcher, onProgress, input.interrupt) { publish ->
         requireOwnFiles(paths)
         requests.forEachIndexed { number, request -> requireTranscode(input, outputs[number], request) }
+        // Nothing turns a copy, and a player that changes to another quality of the same stream must not turn the picture.
+        val copied = outputs.filterIndexed { number, _ -> requests[number].videoCopy }
+        requests.forEachIndexed { number, request ->
+            request.spec?.let { request.outputKeepsTurn = outputs[number] in copied || outputs[number].keepsTurnOf(it.codec) }
+        }
         failures = transcodeShared(input, outputs, streams, requests, publish)
         failures.firstOrNull()?.let { first -> if (null !in failures) throw first }
     }

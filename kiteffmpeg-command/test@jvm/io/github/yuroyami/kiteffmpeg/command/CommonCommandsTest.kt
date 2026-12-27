@@ -206,6 +206,10 @@ class CommonCommandsTest {
         "-ss 0.5 -to 2 -i {film} -c:v mpeg4 -c:a aac -b:a 96k -ac 1 {out}.mov",
         "-i {turned} -c:v mpeg4 -c:a copy {out}.mp4",
         "-noautorotate -i {turned} -c:v mpeg4 -an {out}.mkv",
+        "-i {turned} -c:v mpeg4 -an {out}.avi",
+        "-noautorotate -i {turned} -c:v mpeg4 -an {out}.avi",
+        "-noautorotate -i {turned} -vf scale=160:-2 -c:v mpeg4 -an {out}.avi",
+        "-t 1 -i {turned} -vf fps=10,scale=120:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse {out}.gif",
         "-i {film} -vf setpts=0.5*PTS -af atempo=2.0 -c:v mpeg4 -c:a aac {out}.mp4",
         "-ss 1 -i {film} -frames:v 1 {out}.jpg",
         "-i {film} {out}.avi",
@@ -755,6 +759,22 @@ class CommonCommandsTest {
         runBlocking { FFmpegCommand.parse(CommandFiles.words("-noautorotate -i {turned} -vf setpts=2*PTS -frames:v 5 -an -c:v mpeg4 {out}", turned)).run() }
         val (asked, kept) = listOf(CommandFiles.words("{turned}", "").single(), turned).map { file -> MediaSource.open(file).use { checkNotNull(it.primaryVideo).rotationDegrees } }
         assertTrue(asked != 0 && kept == asked, "$kept for $asked")
+    }
+
+    /** A PNG can carry the note of a phone to turn the picture. With it, a viewer turns the picture that the command has turned already. */
+    @Test
+    fun aTurnedPictureIsNotTurnedAgain() {
+        val commands = listOf(
+            "-ss 1 -i {turned} -frames:v 1 {out}", "-ss 1 -i {turned} -vf scale=120:-2 -frames:v 1 {out}",
+            "-i {turned} -filter_complex [0:v]scale=120:-2[v] -map [v] -frames:v 1 {out}", "-t 0.2 -i {turned} -f apng {out}",
+        )
+        for (command in commands) {
+            val picture = path("png")
+            runBlocking { FFmpegCommand.parse(CommandFiles.words(command, picture)).run() }
+            val video = MediaSource.open(picture).use { checkNotNull(it.primaryVideo?.video) }
+            assertTrue(video.height > video.width, "$command: ${video.width}x${video.height}")
+            assertTrue("eXIf" !in File(picture).readBytes().decodeToString(), command)
+        }
     }
 
     /** In a format whose clock can start anywhere, the first of the streams that an output takes starts at 0. */

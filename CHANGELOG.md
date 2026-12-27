@@ -122,6 +122,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A transcode of a portrait clip is upright in every output. Only an MP4, a MOV, a 3GP, an MKV, a WebM and a stream with segments of MP4
+  can tell a player to turn the picture, so in the others, such as a GIF, an AVI, an MPEG-TS and an HLS stream with segments of MPEG-TS,
+  the clip lay on its side, in 0.9.0 too. The picture itself is turned there now. The filter and the size in the spec still mean the
+  picture as the phone stored it (#270).
+- A PNG or an animated PNG of a portrait clip says no longer that a viewer has to turn a picture that is upright already, in an `ffmpeg`
+  command, with `Orientation.Upright` and in a join. Browsers showed it on its side (#391, #548).
+- A DASH stream of a portrait clip in VP9 at a plain path plays in browsers. They refused the note to turn it in WebM segments (#540).
 - A cut of a song or a film with a cover starts at zero, in `Remuxer.remux`, in `Remuxer.cut` and in a copy that you feed yourself. After
   a seek FFmpeg gives the cover a time that says nothing, and the output counted from it. A cut at 60 s from an M4A or an MP4 began with
   60 s of nothing, and a copy of a film whose chapters have pictures began late even without a cut. 0.9.0 has both faults. A cut from an

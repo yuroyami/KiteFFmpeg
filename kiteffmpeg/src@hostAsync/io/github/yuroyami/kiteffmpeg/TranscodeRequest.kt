@@ -3,7 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 /** What the caller asked one transcode for: [TranscodeOptions], with each filter as the text that FFmpeg reads. */
 internal class TranscodeRequest(
     val spec: VideoEncoderSpec?,
-    val videoFilter: String?,
+    videoFilter: String?,
     val videoCopy: Boolean,
     val audioSpec: AudioEncoderSpec?,
     val audioFilter: String?,
@@ -25,6 +25,19 @@ internal class TranscodeRequest(
     val subtitleCharacterSet: String? = null,
     val filterClock: FilterClock = FilterClock.Content,
 ) {
+    val videoFilter: String? = videoFilter?.takeUnless { it == STAYS_STORED }
+    private val staysStored = staysStored(videoFilter)
+
+    /**
+     * Whether the output has a place for the note that tells a player to turn the pictures. The run asks the output before it plans
+     * anything, because the first one of two passes writes nowhere.
+     */
+    var outputKeepsTurn: Boolean = true
+
+    /** Whether the pictures of [stream] are turned upright at the end of the filter, for an output that keeps no note. */
+    fun turnsPictures(stream: StreamInfo): Boolean =
+        !outputKeepsTurn && !staysStored && orientation == Orientation.Stored && keepsSourceOrientation(videoFilter) && turnOf(stream) != null
+
     /** Where the times of the filters count from, from the start of the content. */
     val filterStartMicros: Long get() = if (filterClock == FilterClock.Cut) startMicros else 0L
 

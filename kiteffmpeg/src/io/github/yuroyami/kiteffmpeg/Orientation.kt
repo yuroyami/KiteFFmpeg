@@ -6,9 +6,12 @@ package io.github.yuroyami.kiteffmpeg
  */
 public enum class Orientation {
     /**
-     * The picture as the file stores it. The output keeps the note, so it plays upright, unless the
-     * filter turns or flips the picture itself. A flip or a box then lands where the stored picture has
-     * it, which is another place once the picture is turned.
+     * The picture as the file stores it. The output plays upright, unless the filter turns or flips the
+     * picture itself. An MP4, a MOV, a 3GP, a Matroska, a WebM and a stream with segments of MP4 keep the
+     * note. Every other output, such as a GIF, a PNG, an AVI or an MPEG-TS, has no place for one that
+     * viewers obey, so there the picture is turned behind the filter. The size in the encoder spec is that
+     * of the stored picture either way, and a flip or a box lands where the stored picture has it, which is
+     * another place once the picture is turned.
      */
     Stored,
 
@@ -35,7 +38,16 @@ private val ORIENTING_FILTERS = listOf("transpose", "rotate", "hflip", "vflip")
  * upright when [orientation] asks for that. They are the ones that the `ffmpeg` command puts there (#391).
  */
 internal fun orientedFilter(videoFilter: String?, orientation: Orientation, stream: StreamInfo): String? {
-    if (orientation == Orientation.Stored) return videoFilter
+    val turn = turnOf(stream) ?: return videoFilter
+    return when {
+        orientation == Orientation.Upright -> behind(turn, videoFilter)
+        keepsSourceOrientation(videoFilter) || staysStored(videoFilter) -> videoFilter
+        else -> chained(videoFilter, IS_UPRIGHT)
+    }
+}
+
+/** The filters that turn the picture of [stream] upright, or null when it is that already. */
+internal fun turnOf(stream: StreamInfo): String? {
     val turn = when (val degrees = stream.rotationDegrees.mod(360)) {
         0 -> null
         90 -> "transpose=clock"
@@ -45,8 +57,22 @@ internal fun orientedFilter(videoFilter: String?, orientation: Orientation, stre
     }
     // A renderer mirrors the stored picture first and turns it after that.
     val stages = listOfNotNull("hflip".takeIf { stream.mirrored }, turn)
-    return if (stages.isEmpty()) videoFilter else behind(stages.joinToString(","), videoFilter)
+    return if (stages.isEmpty()) null else (stages + IS_UPRIGHT).joinToString(",")
 }
+
+/**
+ * Changes nothing. Its name tells `ffkmp_graph_receive` that the graph has turned the picture, whose frames then lose the
+ * note to turn it. A PNG would keep it, and a viewer turns such a picture again.
+ */
+private const val IS_UPRIGHT = "null@upright"
+
+/**
+ * Whether [videoFilter] says that the pictures stay as the file stores them, also in an output that keeps no note. The module of the
+ * commands puts this filter at the end for `-noautorotate`, because it sees nothing internal of this one.
+ */
+internal fun staysStored(videoFilter: String?): Boolean = videoFilter?.endsWith(STAYS_STORED) == true
+
+internal const val STAYS_STORED: String = "null@stored"
 
 /** [filter] with [stage] in front of it. A graph that names its input gets the result under another name. */
 private fun behind(stage: String, filter: String?): String {

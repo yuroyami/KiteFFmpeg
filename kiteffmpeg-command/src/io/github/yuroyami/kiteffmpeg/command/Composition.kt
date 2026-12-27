@@ -562,7 +562,7 @@ internal class Composition(
         }
     }
 
-    /** The filters that turn a picture upright: a renderer mirrors it first and turns it then. */
+    /** The filters that turn a picture upright: a renderer mirrors it first and turns it then. The name of the last one takes the note off the frames. */
     private fun turnOf(stream: StreamInfo): String? = listOfNotNull(
         "hflip".takeIf { stream.mirrored },
         when (val degrees = stream.rotationDegrees.mod(360)) {
@@ -572,7 +572,7 @@ internal class Composition(
             270 -> "transpose=cclock"
             else -> "rotate=$degrees*PI/180"
         },
-    ).joinToString(",").ifEmpty { null }
+    ).ifEmpty { null }?.joinToString(",", postfix = ",null@upright")
 
     // The output.
 

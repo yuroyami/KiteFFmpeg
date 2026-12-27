@@ -641,6 +641,8 @@ Transcoder.transcode(
 
 `palettegen` reads the whole clip first, so `paletteuse` holds its pictures in memory. Keep the clip short and small.
 
+A portrait clip of a phone gives an upright GIF, here of 180x320, because the filter sees the picture as the phone stored it. With `orientation = Orientation.Upright` it is 320 wide. See [Portrait clips](#portrait-clips).
+
 ### An animated PNG
 
 An animated PNG keeps every colour and real transparency, with edges that are half there, so it is the format for a sticker or a logo. Browsers and most chat apps play it. `AnimatedPng` sets the frame rate and how many times it plays:
@@ -689,7 +691,9 @@ It decodes both files to the end, so it takes about as long as playing them as f
 
 ### Portrait clips
 
-A phone stores a portrait clip as a landscape picture with a note that turns it. By default the filter sees the stored picture, and the output keeps the note. A flip then turns the clip on its side, and a logo ends up in another corner. Pass `Orientation.Upright` to turn the picture first, as the `ffmpeg` command does:
+A phone stores a portrait clip as a landscape picture with a note that turns it. By default the filter sees the stored picture, and `width`, `height` and `maxSize` in the spec mean that one. An MP4, a MOV, a 3GP, an MKV, a WebM and a stream with segments of MP4 keep the note. No other output has a place for one that viewers obey, so in a GIF, a PNG, a JPEG, an AVIF, an AVI, an MPEG-TS, an MXF, an FLV or an RTSP stream the picture itself is turned at the end.
+
+A flip leaves the clip on its side, and a logo ends up in another corner. Pass `Orientation.Upright` to turn the picture first, as the `ffmpeg` command does:
 
 ```kotlin
 Transcoder.transcode(
@@ -704,6 +708,8 @@ Transcoder.transcode(
 - The output has no note, and its picture is stored upright. `width` and `height` in the spec are the upright size.
 - It works without a filter too.
 - A filter that turns the picture itself, such as `transpose=clock`, belongs with the default, `Orientation.Stored`. The output then carries no note either.
+- The Media3 player of Android reads the note of an MP4, and not that of an MKV or a WebM which FFmpeg has written. Pass `Orientation.Upright` for such a file.
+- Nothing turns a copy. In an HLS stream with segments of MPEG-TS, a copied quality of a portrait clip lies on its side, and so do the qualities beside it, because a player that changes between them must not turn the picture. Choose segments of MP4 for such a stream.
 - The turn runs in main memory, so a turned clip does not take the [path on the device](#keep-the-pictures-on-the-device).
 
 For the full filter syntax, multi-input composition (overlay, amix), and how to drive filter graphs by hand, see [Filtering](filtering.md).

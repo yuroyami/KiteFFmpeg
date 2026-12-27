@@ -13,6 +13,7 @@ internal suspend fun transcodeHere(
     publish: ((TranscodeProgress) -> Unit)?,
 ) {
     requireTranscode(input, output, request)
+    request.spec?.let { request.outputKeepsTurn = output.keepsTurnOf(it.codec) }
     if (request.passes == 1) {
         transcodeOnce(input, output, request, pass = null, publish)
         return
@@ -71,7 +72,9 @@ private suspend fun transcodeOnce(
         val landed = seekToStart(source, input.name, listOf(request to streams))
 
         // The pictures stay on the device only when VideoToolbox both decodes and encodes them (#273).
-        val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, streams.video?.let { orientedFilter(request.videoFilter, request.orientation, it) })?.let { format ->
+        val device = deviceFramePlan(request.videoDecoding, streams.video, request.spec, streams.video?.let { orientedFilter(request.videoFilter, request.orientation, it) })
+            // No filter of the device turns a picture.
+            ?.takeUnless { request.turnsPictures(streams.video!!) }?.let { format ->
             openTranscodeFrames(format, streams.video!!.video!!.width, streams.video.video!!.height)
         }
         try {
@@ -106,7 +109,9 @@ internal suspend fun writeTranscode(
 ) {
     // What the source declares and the specs leave open: the picture from the first frame the
     // encoder will receive, the sound from its stream.
-    val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device)
+    val video = if (request.spec == null) null else videoPlan(input, source, streams.video!!, request, device).let { plan ->
+        if (request.turnsPictures(streams.video)) plan.turnedUpright(streams.video) else plan
+    }
     val audioSpecs = request.audioSpec?.let { spec ->
         val encoder = codecLookups.encoderFor(spec)
         val takes = spec.takesOf(encoder, audioEncoderTakes(encoder))

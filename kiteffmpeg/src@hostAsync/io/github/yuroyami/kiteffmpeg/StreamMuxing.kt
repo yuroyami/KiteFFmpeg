@@ -255,6 +255,25 @@ internal fun segmentMuxerOf(muxer: String, codec: CodecId, options: Map<String, 
     else -> if (codec in setOf(CodecId.Vp8, CodecId.Vp9, CodecId.Opus, CodecId.Vorbis)) "webm" else "mp4"
 }
 
+/**
+ * Whether players find in this output the note that turns a video of [codec] (#270). Matroska has one too, but a browser refuses
+ * the WebM segments of a DASH stream with the note that FFmpeg writes. An AVIF has a place for it that browsers pass over.
+ */
+internal fun OutputEnd.keepsTurnOf(codec: CodecId): Boolean {
+    if (stream != null) return stream.hasMp4Segments
+    val muxer = try {
+        allocateMuxer(path.orEmpty(), format ?: path?.let { if (isRtsp(it)) RTSP else null })
+    } catch (_: FFmpegException) {
+        return true   // The open says what is wrong.
+    }
+    val name = muxer.name
+    muxer.free()
+    return if (name == "hls" || name == "dash") segmentMuxerOf(name, codec, options) == "mp4" else name in KEEP_TURN
+}
+
+/** FFmpeg's names of the containers whose files tell a player to turn the picture. */
+private val KEEP_TURN = setOf("mp4", "mov", "ipod", "3gp", "3g2", "psp", "ismv", "f4v", "matroska", "webm")
+
 /** Whether [options] ask FFmpeg's hls muxer for segments of MP4. */
 internal fun hasFragmentedSegments(options: Map<String, String>): Boolean = options["hls_segment_type"] in setOf("fmp4", "1")
 

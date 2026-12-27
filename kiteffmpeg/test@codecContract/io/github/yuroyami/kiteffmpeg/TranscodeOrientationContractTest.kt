@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
@@ -125,5 +126,197 @@ class TranscodeOrientationContractTest {
             "a clip without a turn" to stored("null"),
         )
         clips.forEach { (what, clip) -> matchesTheCommand(what, clip, "crop=60:80:0:0") }
+    }
+
+    private fun portraitClip(): String = stored("transpose=clock", "-display_rotation:v:0", "90")
+
+    /** The first picture of [file] as a player that reads the note shows it, in RGB. */
+    private fun shown(file: String): Pair<VideoSize, ByteArray> = MediaSource.open(file).use { source ->
+        val video = checkNotNull(source.primaryVideo)
+        FilterGraph.buildVideo(checkNotNull(orientedFilter("format=rgb24", Orientation.Upright, video)), VideoInput.of(video)).use { graph ->
+            var picture: Pair<VideoSize, ByteArray>? = null
+            fun take(frame: Frame) {
+                if (picture == null) picture = VideoSize(frame.info.width, frame.info.height) to frame.copyPlanesToByteArray()
+            }
+            runBlocking { source.decodedFrames(video).first() }.use { graph.feedInput(0, it, ::take) }
+            graph.flushInput(0, ::take)
+            checkNotNull(picture)
+        }
+    }
+
+    /** The colours of the picture that [stored] turns, as a player shows [file]. The upright picture has red on top and green on the left. */
+    private fun coloursOf(file: String): String {
+        val (size, rgb) = shown(file)
+        fun at(x: Double, y: Double): String {
+            val from = ((size.height * y).toInt() * size.width + (size.width * x).toInt()) * 3
+            val (red, green, blue) = List(3) { rgb[from + it].toInt() and 0xff }
+            return when {
+                red > 180 && green < 80 -> "red"
+                green in 90..170 && red < 60 && blue < 60 -> "green"
+                minOf(red, green, blue) > 60 && maxOf(red, green, blue) - minOf(red, green, blue) < 70 -> "gray"
+                else -> "$red,$green,$blue"
+            }
+        }
+        return "${size.width}x${size.height} ${at(0.5, 0.08)} on top, ${at(0.05, 0.6)} on the left, ${at(0.95, 0.6)} on the right, ${at(0.5, 0.95)} below"
+    }
+
+    private val upright = "120x160 red on top, green on the left, gray on the right, gray below"
+
+    private fun spec(codec: CodecId, format: PixelFormat = PixelFormat.Yuv420p) =
+        VideoEncoderSpec(codec, pixelFormat = format, frameRate = Rational(25, 1), bitrateBps = 1_000_000L)
+
+    /** What each kind of file holds here, and whether it has a place for the note that a player turns the picture by. */
+    private val outputs = listOf(
+        Triple("mp4", spec(CodecId.Mpeg4), true), Triple("mov", spec(CodecId.Mpeg4), true), Triple("3gp", spec(CodecId.Mpeg4), true),
+        Triple("mkv", spec(CodecId.Mpeg4), true), Triple("webm", spec(CodecId.Vp9), true),
+        Triple("avi", spec(CodecId.Mpeg4), false), Triple("ts", spec(CodecId.Mpeg4), false), Triple("mxf", spec(CodecId.Ffv1), false),
+        Triple("gif", spec(CodecId("gif"), PixelFormat("rgb8")), false), Triple("jpg", spec(CodecId.Mjpeg, PixelFormat("yuvj420p")), false),
+        Triple("png", spec(CodecId("png"), PixelFormat.Rgb24), false), Triple("apng", spec(CodecId("apng"), PixelFormat.Rgb24), false),
+    )
+
+    /** A GIF of a portrait clip lay on its side, because only some containers can say that a player has to turn the picture. */
+    @Test
+    fun aPortraitClipIsUprightInEveryContainer() {
+        val input = portraitClip()
+        for ((extension, spec, holdsTheNote) in outputs) {
+            val output = path(extension)
+            // A file of one picture takes no second one.
+            val end = if (extension in setOf("jpg", "png")) 30_000L else Long.MAX_VALUE
+            runBlocking { Transcoder.transcode(input, output, spec = spec, endMicros = end) }
+            assertEquals(upright, coloursOf(output), extension)
+            assertEquals(if (holdsTheNote) 160 to 120 else 120 to 160, firstPicture(output).first, "$extension: the size of the pictures in the file")
+            assertEquals(holdsTheNote, rotationOf(output) != 0, "$extension: the note")
+            if (!holdsTheNote) assertEquals(false, "eXIf" in readContractBytes(output).decodeToString(), "$extension: a viewer turns the picture again")
+
+            val sink = MediaByteArraySink()
+            val format = mapOf("ts" to "mpegts", "mkv" to "matroska", "jpg" to "image2", "png" to "image2")[extension] ?: extension
+            if (format == "image2") continue
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.bytes(sink, format), TranscodeOptions(spec)) }
+            assertEquals(upright, coloursOf(path(extension).also { writeContractBytes(it, sink.toByteArray()) }), "$extension into a sink")
+        }
+    }
+
+    /** The settings count on the stored picture in every container, so the same call shows the same picture in an MP4 and in an AVI. */
+    @Test
+    fun whatTheCallerSetsMeansTheSameInEveryContainer() {
+        val clips = mapOf(
+            "a portrait clip" to portraitClip(),
+            "a portrait clip with wide pixels" to stored("transpose=clock,setsar=4/3", "-display_rotation:v:0", "90"),
+            "a clip on its other side" to stored("transpose=cclock", "-display_rotation:v:0", "-90"),
+            "a clip on its head" to stored("hflip,vflip", "-display_rotation:v:0", "180"),
+            "a mirrored clip" to stored("hflip", "-display_hflip:v:0"),
+            "a mirrored portrait clip" to stored("transpose=clock,hflip", "-display_rotation:v:0", "90", "-display_hflip:v:0"),
+            "a clip without a turn" to stored("null"),
+        )
+        val plain = TranscodeOptions(spec(CodecId.Mpeg4))
+        fun options(filter: String? = null, change: VideoEncoderSpec.() -> VideoEncoderSpec = { this }) =
+            plain.copy(spec = checkNotNull(plain.spec).change(), videoFilter = filter?.let { videoFilters { raw(it) } })
+        val calls = mapOf(
+            "nothing" to plain,
+            "a crop" to options("crop=80:60:0:0"),
+            "a crop with labels" to options("[in]crop=80:60:0:0[out]"),
+            "a scaler" to options("scale=80:-2"),
+            "a size" to options("scale=80:60") { copy(width = 80, height = 60) },
+            "a limit" to options { copy(maxSize = VideoSize(80, 80)) },
+            "a limit that is wide" to options { copy(maxSize = VideoSize(120, 60)) },
+            "a shape" to options { copy(sampleAspectRatio = Rational(3, 2)) },
+            "its own turn" to options("transpose=clock"),
+            "two passes" to plain.copy(passes = 2),
+            "a cut" to plain.copy(startMicros = 200_000L, endMicros = 400_000L),
+        )
+        for ((clip, input) in clips) for ((call, options) in calls) {
+            val (mp4, avi) = listOf("mp4", "avi").map { extension ->
+                path(extension).also { runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(it), options) } }
+            }
+            val (size, pixels) = shown(mp4)
+            val (ownSize, ownPixels) = shown(avi)
+            assertEquals(size, ownSize, "$clip with $call")
+            val apart = pixels.indices.map { abs((pixels[it].toInt() and 0xff) - (ownPixels[it].toInt() and 0xff)) }.average()
+            assertEquals(true, apart < 6, "$clip with $call: the pixels differ by $apart")
+            assertEquals(shapeOf(mp4), shapeOf(avi), 0.01, "$clip with $call: the shape on the screen")
+            assertEquals(0, rotationOf(avi), "$clip with $call")
+        }
+    }
+
+    private fun shapeOf(file: String): Double = MediaSource.open(file).use { source ->
+        checkNotNull(checkNotNull(source.primaryVideo).displaySize()).let { it.width.toDouble() / it.height }
+    }
+
+    /** No filter turns a picture with a palette, and a new palette costs a second one, so the picture is turned before it gets the first. */
+    @Test
+    fun aGifWithItsOwnPaletteIsUpright() {
+        val input = portraitClip()
+        val palette = "split[a][b];[a]palettegen[p];[b][p]paletteuse"
+        val forms = listOf(
+            "fps=10,scale=80:-2,$palette", "fps=10,scale=80:60,split [a][b]; [a]palettegen [p]; [b] [p] paletteuse=dither=none",
+            "[in]scale=80:-2,$palette[out]", "scale=80:60,split[a][b];[a]palettegen,[b]paletteuse",
+        )
+        for (filter in forms) {
+            val output = path("gif")
+            runBlocking { Transcoder.transcode(input, output, spec = VideoEncoderSpec(CodecId("gif"), pixelFormat = PixelFormat("pal8")), videoFilter = filter) }
+            assertEquals(upright.replace("120x160", "60x80"), coloursOf(output), filter)
+        }
+    }
+
+    /** Each output of a call decides for itself, and the qualities of one stream together. */
+    @Test
+    fun severalOutputsOfOneCallAreAllUpright() {
+        val input = portraitClip()
+        val files = listOf("mp4", "gif", "ts").associateWith(::path)
+        val options = files.keys.map { if (it == "gif") spec(CodecId("gif"), PixelFormat("rgb8")) else spec(CodecId.Mpeg4) }.map(::TranscodeOptions)
+        runBlocking { Transcoder.transcodeAll(MediaInput.path(input), files.values.zip(options) { file, one -> TranscodeTarget(MediaOutput.path(file), one) }) }
+        files.values.forEach { assertEquals(upright, coloursOf(it), it) }
+
+        for ((type, copies) in listOf(SegmentType.MpegTs to false, SegmentType.FragmentedMp4 to false, SegmentType.MpegTs to true, SegmentType.FragmentedMp4 to true)) {
+            val segments = StreamSegments()
+            val stream = MediaOutput.stream(segments, SegmentedStream(segmentType = type))
+            val qualities = listOf(
+                if (copies) TranscodeOptions(videoCopy = true) else TranscodeOptions(spec(CodecId.Mpeg4)),
+                TranscodeOptions(spec(CodecId.Mpeg4).copy(maxSize = VideoSize(80, 80))),
+            )
+            val outcomes = runBlocking { Transcoder.transcodeAll(MediaInput.path(input), qualities.map { TranscodeTarget(stream, it) }) }
+            assertEquals(listOf(null, null), outcomes.map { it.failure }, "$type, copies $copies")
+            fun quality(number: Int): String = coloursOf(
+                path(if (type == SegmentType.MpegTs) "ts" else "mp4").also { writeContractBytes(it, segments.inOneFile("video$number")) },
+            )
+            if (type == SegmentType.MpegTs && copies) {
+                // Nothing turns the copy, and a player that changes to another quality must not turn the picture.
+                assertEquals("80x60 green on top, gray on the left, red on the right, gray below", quality(1))
+            } else {
+                assertEquals(listOf(upright, upright.replace("120x160", "60x80")), List(2, ::quality), "$type, copies $copies")
+            }
+        }
+    }
+
+    /** A PNG keeps the note of its frame, so a viewer turned a picture that had been turned already. */
+    @Test
+    fun aPictureThatIsTurnedHasNoNoteLeft() {
+        val input = portraitClip()
+        for (extension in listOf("png", "apng")) {
+            val options = TranscodeOptions(spec(CodecId(extension), PixelFormat.Rgb24), endMicros = 30_000L)
+            val calls = mapOf(
+                "upright" to options.copy(orientation = Orientation.Upright),
+                "upright with a filter" to options.copy(orientation = Orientation.Upright, videoFilter = videoFilters { raw("[in]format=rgb24[out]") }),
+                "a filter that turns" to options.copy(videoFilter = videoFilters { raw("transpose=clock") }),
+            )
+            for ((what, call) in calls) {
+                val output = path(extension)
+                runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), call) }
+                assertEquals(120 to 160, firstPicture(output).first, "$extension, $what")
+                assertEquals(false, "eXIf" in readContractBytes(output).decodeToString(), "$extension, $what: a viewer turns the picture again")
+            }
+        }
+        val joined = path("apng")
+        runBlocking { Transcoder.join(List(2) { RemuxInput(MediaInput.path(input)) }, MediaOutput.path(joined), JoinOptions(spec(CodecId("apng"), PixelFormat.Rgb24))) }
+        assertEquals(false, "eXIf" in readContractBytes(joined).decodeToString(), "a join")
+    }
+
+    @Test
+    fun aSearchForASizeTurnsThePicture() {
+        val input = portraitClip()
+        val output = path("avi")
+        val made = runBlocking { Transcoder.transcodeToSize(MediaInput.path(input), MediaOutput.path(output), maxBytes = 60_000, options = TranscodeOptions(spec(CodecId.Mpeg4).copy(bitrateBps = null))) }
+        assertEquals(VideoSize(120, 160), made.videoSize)
+        assertEquals(upright, coloursOf(output))
     }
 }
