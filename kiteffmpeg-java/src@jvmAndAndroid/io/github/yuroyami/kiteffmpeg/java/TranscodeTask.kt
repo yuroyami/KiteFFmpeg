@@ -41,10 +41,16 @@ public class TranscodeTask internal constructor(private val input: String, priva
     /** Takes the subtitles as they are. */
     public fun copySubtitles(): TranscodeTask = with { it.copy(subtitleCopy = true) }
 
-    /** Sends every picture through [filter], a chain in the syntax of FFmpeg, such as `crop=720:720,hflip`. */
+    /**
+     * Sends every picture through [filter], a chain in the syntax of FFmpeg, such as `crop=720:720,hflip`. A time inside it, as in
+     * `fade=st=2`, counts from the start of the input, also when the output begins later.
+     */
     public fun videoFilter(filter: String): TranscodeTask = with { it.copy(videoFilter = videoFilters { raw(filter) }) }
 
-    /** Sends the sound through [filter], a chain in the syntax of FFmpeg, such as `volume=0.5`. */
+    /**
+     * Sends the sound through [filter], a chain in the syntax of FFmpeg, such as `volume=0.5`. A time inside it counts from the start
+     * of the input, also when the output begins later.
+     */
     public fun audioFilter(filter: String): TranscodeTask = with { it.copy(audioFilter = audioFilters { raw(filter) }) }
 
     /** Starts at [time] of the input. */
