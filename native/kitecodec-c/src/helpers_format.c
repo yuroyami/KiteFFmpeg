@@ -1992,6 +1992,26 @@ static int64_t kc_mux_guess_length(const AVStream *st, const AVPacket *p, int64_
     return last != AV_NOPTS_VALUE && p->dts != AV_NOPTS_VALUE ? av_sat_sub64(p->dts, last) : 0;
 }
 
+/* When a picture decodes that does not say so, as FFmpeg guesses it. A stream that reorders by n pictures has n of them waiting, and the
+   one of those and p that shows first decodes now. */
+static int64_t kc_mux_guess_decode(kc_mux_notes *notes, const AVStream *st, const AVPacket *p) {
+    const int n = st->codecpar->video_delay;
+    int64_t *shows = notes->shows;
+    int i = 0;
+    if (n <= 0) return p->pts;
+    if (n > KC_REORDER) return AV_NOPTS_VALUE;
+    if (!notes->reorders) {
+        const int64_t length = FFMIN(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, AV_NOPTS_VALUE), INT_MAX);
+        for (; i < n; i++) shows[i] = av_sat_sub64(p->pts, (n - i) * length);
+        notes->reorders = 1;
+    }
+    const int64_t next = shows[0];
+    if (p->pts <= next) return p->pts;
+    for (i = 0; i < n - 1 && shows[i + 1] < p->pts; i++) shows[i] = shows[i + 1];
+    shows[i] = p->pts;
+    return next;
+}
+
 /* Sees that no segment of a DASH stream lasts for no time. dashenc.c divides by the length of a segment, which ends the process
    when that is one packet without a length, such as a slide of a Matroska file, or when it lies inside a packet before it whose
    length is wrong. So a packet that can start a segment ends after all packets before it. */
@@ -2004,19 +2024,23 @@ static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     /* The muxer counts in microseconds, and less than half of one is none to it. */
     const int64_t least = av_rescale_q_rnd(1, AV_TIME_BASE_Q, st->time_base, AV_ROUND_UP);
     p->duration = FFMAX(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, last), least);
+    if (p->pts == AV_NOPTS_VALUE) return 0;
+    const int64_t at = p->dts != AV_NOPTS_VALUE ? p->dts : kc_mux_guess_decode(notes, st, p);
     /* The muxer refuses these, and so they do not count. */
-    if (p->pts == AV_NOPTS_VALUE || p->dts == AV_NOPTS_VALUE || p->pts < p->dts || (last != AV_NOPTS_VALUE && p->dts <= last)) return 0;
+    if (at == AV_NOPTS_VALUE || p->pts < at || (last != AV_NOPTS_VALUE && at <= last)) return 0;
+    /* movenc.c refuses this too, but dashenc.c has moved the end of the segment by then, and the packets that wait have no length. */
+    if (kc_mux_has_mp4_segments(ctx, st) && av_sat_sub64(p->pts, at) > INT_MAX) return AVERROR_PATCHWELCOME;
     const enum AVMediaType type = st->codecpar->codec_type;
     if (end != AV_NOPTS_VALUE && (type == AVMEDIA_TYPE_AUDIO || (type == AVMEDIA_TYPE_VIDEO && p->flags & AV_PKT_FLAG_KEY))) {
         p->duration = FFMAX(p->duration, av_sat_add64(av_sat_sub64(end, p->pts), least));
     }
     if (kc_mux_has_mp4_segments(ctx, st)) {
-        const int rc = kc_mov_count(notes, p->dts, p->duration);
+        const int rc = kc_mov_count(notes, at, p->duration);
         if (rc < 0) return rc;
     }
     if (p->duration > INT_MAX) return AVERROR(EINVAL);
     notes->shown = FFMAX(end, av_sat_add64(p->pts, p->duration));
-    notes->last = p->dts;
+    notes->last = at;
     return 0;
 }
 
@@ -2478,26 +2502,6 @@ static int kc_mux_has_begun(const AVFormatContext *ctx) {
         if (ctx->streams[i]->nb_frames > 0 || (notes && notes->failed)) return 1;
     }
     return 0;
-}
-
-/* When a picture decodes that does not say so, as FFmpeg guesses it. A stream that reorders by n pictures has n of them waiting, and the
-   one of those and p that shows first decodes now. */
-static int64_t kc_mux_guess_decode(kc_mux_notes *notes, const AVStream *st, const AVPacket *p) {
-    const int n = st->codecpar->video_delay;
-    int64_t *shows = notes->shows;
-    int i = 0;
-    if (n <= 0) return p->pts;
-    if (n > KC_REORDER) return AV_NOPTS_VALUE;
-    if (!notes->reorders) {
-        const int64_t length = FFMIN(p->duration > 0 ? p->duration : kc_mux_guess_length(st, p, AV_NOPTS_VALUE), INT_MAX);
-        for (; i < n; i++) shows[i] = av_sat_sub64(p->pts, (n - i) * length);
-        notes->reorders = 1;
-    }
-    const int64_t next = shows[0];
-    if (p->pts <= next) return p->pts;
-    for (i = 0; i < n - 1 && shows[i + 1] < p->pts; i++) shows[i] = shows[i + 1];
-    shows[i] = p->pts;
-    return next;
 }
 
 /* Where a file starts whose tracks start as one, in the units of st: at the earliest packet that FFmpeg had when it wrote the first one. */

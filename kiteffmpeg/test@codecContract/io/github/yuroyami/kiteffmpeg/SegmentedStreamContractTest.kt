@@ -280,6 +280,28 @@ class SegmentedStreamContractTest {
     private fun copied(input: String, stream: SegmentedStream): Files =
         Files().also { files -> runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(files, stream)) } }
 
+    /**
+     * One damaged bit says that the first picture of this broadcast decodes three minutes after it shows. FFmpeg then takes it for one that
+     * shows a day later, which MP4 cannot hold. The DASH writer had counted that day, and ended the process on the pictures behind it.
+     */
+    @Test
+    fun aDamagedTimeAtTheStartOfABroadcastFailsTheCopy() {
+        val input = path("ts")
+        MediaOracle.generate(
+            listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=2", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-c:v", "libx264", "-bf", "2", "-c:a", "aac"), input,
+        )
+        val bytes = readContractBytes(input)
+        // The first PES packet of pictures. Its decode time stands behind the nine bytes of the header and the five of the other time.
+        val at = (0 until bytes.size - 20).first { bytes[it] == 0.toByte() && bytes[it + 1] == 0.toByte() && bytes[it + 2] == 1.toByte() && bytes[it + 3] == 0xE0.toByte() }
+        assertEquals(0xC0, bytes[at + 7].toInt() and 0xC0, "the first picture states no decode time")
+        bytes[at + 15] = (bytes[at + 15].toInt() xor 4).toByte()
+        writeContractBytes(input, bytes)
+        for (kind in StreamKind.entries) {
+            val refusal = assertFailsWith<FFmpegException>("$kind") { copied(input, SegmentedStream(StreamFormat.Dash, kind, segmentMicros = 1_000_000)) }
+            assertIs<FFmpegError.Unsupported>(refusal.error, "$kind")
+        }
+    }
+
     /** A transport stream and an AVI name their codecs in their own way, which the MP4 of a segment does not take. */
     @Test
     fun copiesFromATransportStreamAndAnAviBecomeStreams() {

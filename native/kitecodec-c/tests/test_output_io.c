@@ -501,6 +501,89 @@ static void case_a_dash_stream_with_poor_lengths(void)
     }
 }
 
+/* Opens a DASH stream of MP4 segments in sink_of_files with pictures that reorder by two, or answers NULL when this FFmpeg has none. */
+static kc_fmt_ctx *open_reordered_dash(int has_sound)
+{
+    kc_fmt_ctx *ctx = NULL;
+    if (!av_guess_format("dash", NULL, NULL)) {
+        kc_detail("this FFmpeg has no dash muxer");
+        return NULL;
+    }
+    memset(&sink_of_files, 0, sizeof sink_of_files);
+    KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "dash", "main.mpd", &FILE_SINK), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "seg_duration", "1"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "dash_segment_type", "mp4"), 0);
+    add_picture_stream(ctx, (AVRational){ 0, 0 }, 0);
+    ((AVFormatContext *)ctx)->streams[0]->codecpar->video_delay = 2;
+    if (has_sound) add_sound_stream(ctx);
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    return ctx;
+}
+
+/* Writes a picture with these times in milliseconds. Without a decode time dts is AV_NOPTS_VALUE. */
+static int write_millis(kc_fmt_ctx *ctx, int64_t pts, int64_t dts, int64_t length, int is_key)
+{
+    const AVRational time_base = ((AVFormatContext *)ctx)->streams[0]->time_base, milli = { 1, 1000 };
+    AVPacket *p = av_packet_alloc();
+    int rc;
+    KC_NOT_NULL(p);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    memset(p->data, 7, 40);
+    p->pts = av_rescale_q(pts, milli, time_base);
+    if (dts != AV_NOPTS_VALUE) p->dts = av_rescale_q(dts, milli, time_base);
+    p->duration = av_rescale_q(length, milli, time_base);
+    if (is_key) p->flags |= AV_PKT_FLAG_KEY;
+    rc = ffkmp_fmt_write_frame(ctx, p);
+    av_packet_free(&p);
+    return rc;
+}
+
+/* Ends the stream, and says how many segments its manifest has. None lasts for no time. */
+static int end_dash(kc_fmt_ctx **ctx)
+{
+    const char *manifest = NULL;
+    int i, segments = 0;
+    KC_EQ_INT(ffkmp_fmt_write_trailer(*ctx), 0);
+    KC_EQ_INT(ffkmp_fmt_free_output_files(ctx), 0);
+    for (i = 0; i < sink_of_files.count; i++) {
+        if (strcmp(sink_of_files.file[i].name, "main.mpd") == 0) manifest = sink_of_files.file[i].text;
+        if (strncmp(sink_of_files.file[i].name, "chunk", 5) == 0) segments++;
+    }
+    KC_NOT_NULL(manifest);
+    KC_CHECK(strstr(manifest, "</MPD>") != NULL);
+    KC_CHECK(strstr(manifest, " d=\"0\"") == NULL);
+    return segments;
+}
+
+/* The first pictures of a stream that reorders need not say when they decode, as in a Matroska file. The check of the lengths left those
+   out, so the process ended on one that lies inside the one before it. */
+static void case_a_dash_stream_of_slides_without_decode_times(void)
+{
+    const int64_t four_hours = 4 * 3600000;
+    kc_fmt_ctx *ctx;
+
+    kc_case("a DASH stream ends whole with a picture that lies inside the one before it, when neither says when it decodes");
+    if (!(ctx = open_reordered_dash(0))) return;
+    KC_EQ_INT(write_millis(ctx, 0, AV_NOPTS_VALUE, four_hours, 1), 0);
+    KC_EQ_INT(write_millis(ctx, four_hours - 30, AV_NOPTS_VALUE, 1, 1), 0);
+    KC_EQ_INT(end_dash(&ctx), 2);
+}
+
+/* One damaged time at the start of an MPEG-TS makes this picture. The MP4 writer refuses it, and the DASH writer had counted it by then,
+   so the pictures behind it lasted for no time, and the process ended. */
+static void case_a_dash_stream_refuses_a_picture_that_decodes_days_early(void)
+{
+    kc_fmt_ctx *ctx;
+    int i;
+
+    kc_case("a DASH stream refuses a picture that decodes much too long before it shows, and ends whole with the others");
+    if (!(ctx = open_reordered_dash(1))) return;
+    KC_EQ_INT(write_millis(ctx, 30 * 24 * 3600000LL, 0, 40, 1), AVERROR_PATCHWELCOME);
+    for (i = 1; i < 4; i++) KC_EQ_INT(write_millis(ctx, i * 40, i * 40, 40, 0), 0);
+    KC_EQ_INT(end_dash(&ctx), 1);
+}
+
 /* The length above is for the dash muxer alone, so every other one gets its packets as the caller made them. */
 static void case_other_muxers_get_the_packets_as_they_are(void)
 {
@@ -1850,6 +1933,8 @@ int main(void)
     case_each_file_arrives_by_name();
     case_a_failing_sink_of_files();
     case_a_dash_stream_with_poor_lengths();
+    case_a_dash_stream_of_slides_without_decode_times();
+    case_a_dash_stream_refuses_a_picture_that_decodes_days_early();
     case_other_muxers_get_the_packets_as_they_are();
     case_a_cover_is_refused_by_the_muxers_of_streams();
     case_what_a_muxer_holds();
