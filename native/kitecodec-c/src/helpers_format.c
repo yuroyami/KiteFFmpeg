@@ -1840,7 +1840,7 @@ static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *s
     return type == 1 || (type == 0 && codec != AV_CODEC_ID_OPUS && codec != AV_CODEC_ID_VORBIS && codec != AV_CODEC_ID_VP8 && codec != AV_CODEC_ID_VP9);
 }
 
-/* What kc_mov_check_time and kc_mux_settle_length remember of a stream, in its units. AV_NOPTS_VALUE is none yet. It lies in the
+/* What kc_mov_check_time, kc_mux_settle_length and kc_hls_pass_pause remember of a stream, in its units. AV_NOPTS_VALUE is none yet. It lies in the
    data of AVStream.attached_pic, which FFmpeg does not use on an output and frees with the stream. */
 typedef struct kc_mux_notes {
     int     is_split; /* Whether its packets go into fragments, as those of a segment do. */
@@ -1850,6 +1850,8 @@ typedef struct kc_mux_notes {
     int64_t until;    /* Where that packet ends. */
     int64_t head;     /* Where the first packet ends. */
     int64_t shown;    /* Where the last of them ends on the screen. */
+    int64_t delay;    /* The longest time from the decode of a picture to its show. */
+    int64_t moved;    /* How far the decode times behind a pause move forward, or 0. */
     int64_t full;     /* When the timecode track is full. */
 } kc_mux_notes;
 
@@ -1947,6 +1949,35 @@ static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     }
     if (p->duration > INT_MAX) return AVERROR(EINVAL);
     notes->shown = FFMAX(end, av_sat_add64(p->pts, p->duration));
+    notes->last = p->dts;
+    return 0;
+}
+
+/* Sees that the pictures behind a pause in an HLS stream of MP4 segments decode behind it. With reordered pictures the first ones there
+   have the decode times that come next in the row, which lie before the pause. movenc.c starts a segment where the one before it
+   ended, so the pause then lies between two later pictures, and hls.js shows the rest of the film late by its length. So a
+   keyframe that shows more than a second behind everything before it decodes as long before its show as any picture did so far, and
+   those behind it move with it until their own times lie behind that. */
+static int kc_hls_pass_pause(const AVFormatContext *ctx, AVPacket *p) {
+    if (!ctx->oformat || strcmp(ctx->oformat->name, "hls") || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || !kc_mux_has_mp4_segments(ctx, st)) return 0;
+    if (p->pts == AV_NOPTS_VALUE || p->dts == AV_NOPTS_VALUE || p->pts < p->dts) return 0;
+    kc_mux_notes *notes = kc_mux_notes_of(st);
+    if (!notes) return AVERROR(ENOMEM);
+    const int64_t end = notes->shown, last = notes->last, a_second = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base);
+    if (p->flags & AV_PKT_FLAG_KEY && end != AV_NOPTS_VALUE && av_sat_sub64(p->pts, end) > a_second) {
+        notes->moved = FFMAX(av_sat_sub64(p->pts - notes->delay, p->dts), 0);
+        p->dts += notes->moved;
+    } else if (notes->moved && p->dts <= last) {
+        p->dts = FFMAX(FFMIN(p->dts + notes->moved, p->pts), last + 1);
+        /* Only with more reordering than the stream had before the pause. The muxer ends the output on a picture that shows before its decode. */
+        p->pts = FFMAX(p->pts, p->dts);
+    } else {
+        notes->moved = 0;
+        notes->delay = FFMAX(notes->delay, p->pts - p->dts);
+    }
+    notes->shown = FFMAX(end, av_sat_add64(p->pts, FFMAX(p->duration, 0)));
     notes->last = p->dts;
     return 0;
 }
@@ -2311,7 +2342,8 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
        back until the next, so nothing is written yet (#548). */
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
-    int rc = p ? kc_mov_check_time(ctx, p) : 0;
+    int rc = p ? kc_hls_pass_pause(ctx, p) : 0;
+    if (p && rc >= 0) rc = kc_mov_check_time(ctx, p);
     if (p && rc >= 0) rc = kc_mux_settle_length(ctx, p);
     if (rc >= 0) rc = kc_mov_feed_text(ctx, p);
     if (rc == 0) return av_interleaved_write_frame(ctx, p);

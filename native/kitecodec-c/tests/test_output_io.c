@@ -8,6 +8,7 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
 
@@ -1032,6 +1033,90 @@ static void case_two_gaps_in_one_segment_are_refused(void)
     }
 }
 
+/* When the second packet of the first fragment in a file decodes, or -1. Packets without a length of their own last usual. */
+static int64_t second_decode(const char *text, size_t size, int64_t usual)
+{
+    int64_t start = -1;
+    size_t i;
+    for (i = 0; i + 28 <= size; i++) {
+        const unsigned char *box = (const unsigned char *)text + i, *at = box + 12 + (box[7] & 1 ? 4 : 0) + (box[7] & 4 ? 4 : 0);
+        if (!memcmp(box, "tfdt", 4)) start = box[4] ? (int64_t)AV_RB64(box + 8) : (int64_t)AV_RB32(box + 8);
+        if (memcmp(box, "trun", 4)) continue;
+        KC_CHECK(start >= 0);
+        return start + (box[6] & 1 ? (int64_t)AV_RB32(at) : usual);
+    }
+    return -1;
+}
+
+/* With reordered pictures a reader gives the first ones behind a pause the decode times that come next in the row, before the pause.
+   A segment starts where the one before it ended, so the pause lay behind its second or third picture, and hls.js showed the rest of
+   the film late by the length of the pause. The second picture has to decode behind the pause, whether FFmpeg starts the segment there
+   or, without patch 0042, before the pause with a first picture that lasts as long. */
+static void case_the_pictures_behind_a_pause_decode_behind_it(void)
+{
+    /* In tenths of a second behind the start of three pictures that depend on the one before them: when they show and decode. */
+    static const int shows[] = { 5, 3, 4 }, decodes[] = { 1, 2, 3 };
+    /* In tenths, the keyframe of the second part shows at 20.2 s behind a pause, or at 2.1 s behind none, and then the next picture decodes. */
+    static const struct { int key, next; } parts[] = { { 202, 199 }, { 21, 20 } };
+    size_t way;
+
+    kc_case("the pictures behind a pause in an HLS stream of MP4 segments decode behind it");
+    if (!av_guess_format("hls", NULL, NULL)) {
+        kc_detail("this FFmpeg has no hls muxer");
+        return;
+    }
+    for (way = 0; way < sizeof parts / sizeof parts[0]; way++) {
+        kc_fmt_ctx *ctx = NULL;
+        AVPacket *p = av_packet_alloc();
+        AVStream *st;
+        int64_t tenth, last = -1;
+        int i, segments = 0;
+        KC_NOT_NULL(p);
+        memset(&sink_of_files, 0, sizeof sink_of_files);
+        KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "main.m3u8", &FILE_SINK), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_filename", "http://files.invalid/main_%05d.m4s"), 0);
+        add_picture_stream(ctx, (AVRational){ 10, 1 }, 0);
+        st = ((AVFormatContext *)ctx)->streams[0];
+        st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+        st->codecpar->format = AV_PIX_FMT_YUV420P;
+        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+        tenth = av_rescale_q(1, (AVRational){ 1, 10 }, st->time_base);
+        /* 19 pictures from 0.2 to 2.1 s, and 4 behind them. */
+        for (i = 0; i < 23; i++) {
+            const int at = i < 19 ? i : i - 19, is_key = at == 0, group = (at - 1) / 3 * 3, place = (at - 1) % 3;
+            KC_EQ_INT(av_new_packet(p, 40), 0);
+            memset(p->data, 7, 40);
+            p->pts = is_key ? 2 : group + shows[place];
+            p->dts = is_key ? 0 : group + decodes[place];
+            if (i >= 19) {
+                p->pts += parts[way].key - 2;
+                /* The keyframe and the picture behind it have the next times in the row, and the others their own. */
+                p->dts = i < 21 ? i : p->dts + parts[way].key - 2;
+            }
+            p->pts *= tenth;
+            p->dts *= tenth;
+            p->duration = tenth;
+            if (is_key) p->flags |= AV_PKT_FLAG_KEY;
+            KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), 0);
+        }
+        KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        for (i = 0; i < sink_of_files.count; i++) {
+            const char *name = sink_of_files.file[i].name;
+            const size_t size = FFMIN(sink_of_files.file[i].size, sizeof sink_of_files.file[0].text);
+            if (strncmp(name, "main_", 5)) continue;
+            segments++;
+            last = second_decode(sink_of_files.file[i].text, size, tenth);
+        }
+        KC_EQ_INT(segments, 2);
+        KC_EQ_INT(last, parts[way].next * tenth);
+        av_packet_free(&p);
+    }
+}
+
 /* FFmpeg ended the process at the trailer, and the file had no index then. */
 static void case_a_full_timecode_track_refuses_the_picture(void)
 {
@@ -1305,6 +1390,7 @@ int main(void)
     case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
+    case_the_pictures_behind_a_pause_decode_behind_it();
     case_a_full_timecode_track_refuses_the_picture();
     case_subtitles_keep_their_times_in_mov();
     case_fragments_do_not_wait_for_text();

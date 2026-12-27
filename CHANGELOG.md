@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A copy of a film with a pause between its pictures into an HLS stream of MP4 segments plays at the right times in hls.js. It played the
+  rest of the film late by the length of the pause, with silence before it (#540).
 - A copy of an MPEG-TS or another input whose AAC has its headers in the packets goes to an RTSP server. It failed with
   `FFmpegError.ConnectionReset`, although the server was not to blame (#543).
 - An output address that starts with `RTSP://` in capitals publishes as `rtsp://` does (#543).
