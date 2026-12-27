@@ -1,0 +1,31 @@
+State a target duration in an HLS playlist that its segments keep and that players can use.
+
+EXT-X-TARGETDURATION is in whole seconds, and no segment may be longer once its length is rounded to the nearest one
+(RFC 8216, 4.3.3.1). hlsenc.c rounded half a second to the even number:
+
+- Segments of 2.5 seconds got 2, which a strict player refuses.
+- Segments of half a second and less got 0. A player reloads a live playlist after this time and gives it up after a few
+  of them. Android's player ended the stream with a PlaylistStuckException at the first reload that brought nothing new.
+
+Half a second now rounds up, and the least that a playlist states is 1.
+
+Applied by BuildFFmpegTask before configure, after 0044.
+
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -1623,9 +1623,11 @@
+     }
+ 
+     for (en = vs->segments; en; en = en->next) {
+-        if (target_duration <= en->duration)
+-            target_duration = lrint(en->duration);
+-    }
++        // No EXTINF may be longer once it is rounded to the nearest second (RFC 8216, 4.3.3.1), and half a second rounds up
++        target_duration = FFMAX(target_duration, (llrint(en->duration * AV_TIME_BASE) + AV_TIME_BASE / 2) / AV_TIME_BASE);
++    }
++    // Players work out from it how often to load a live playlist, and when to give it up
++    target_duration = FFMAX(target_duration, 1);
+ 
+     vs->discontinuity_set = 0;
+     ff_hls_write_playlist_header(byterange_mode ? hls->m3u8_out : vs->out, hls->version, hls->allowcache,

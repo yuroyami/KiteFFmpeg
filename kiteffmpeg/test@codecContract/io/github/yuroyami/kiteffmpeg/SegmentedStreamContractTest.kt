@@ -708,6 +708,23 @@ class SegmentedStreamContractTest {
         assertEquals(emptyList(), wrong)
     }
 
+    /**
+     * No segment may be longer than the target duration once it is rounded to the nearest second, and a player of a live stream
+     * waits by it, so 0 is of no use. Half a second gave 0 and 2.5 seconds gave 2
+     * (0045-hlsenc-state-a-target-duration-that-players-can-use.patch).
+     */
+    @Test
+    fun aPlaylistStatesATargetDurationThatItsSegmentsKeep() {
+        val film = film()
+        val stated = listOf(200_000L, 500_000L, 1_500_000L, 2_500_000L).associateWith { micros ->
+            val files = Files()
+            val options = quality(160).let { it.copy(spec = it.spec!!.copy(frameRate = Rational(24, 1))) }
+            runBlocking { Transcoder.transcode(MediaInput.path(film), MediaOutput.stream(files, SegmentedStream(segmentMicros = micros)), options) }
+            assertNotNull(Regex("#EXT-X-TARGETDURATION:([0-9]+)").find(files.text("main_video0.m3u8"))).groupValues[1].toInt()
+        }
+        assertEquals(mapOf(200_000L to 1, 500_000L to 1, 1_500_000L to 2, 2_500_000L to 3), stated)
+    }
+
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
     @Test
     fun aCoverAndTheSubtitlesStayBehindAndTheFilmIsWhole() {

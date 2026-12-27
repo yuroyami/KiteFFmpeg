@@ -149,6 +149,7 @@ gets these:
 | `0042` | Keeps the time of the first picture of a segment, behind a pause and in open groups, in a copy into DASH and into HLS with MP4 segments |
 | `0043` | States in the main playlist of an HLS stream what each quality needs, for a live copy, for short segments and with the sound that the qualities share |
 | `0044` | States the length of the whole presentation in a DASH manifest, where it stated that of the first stream |
+| `0045` | States a target duration of a second at least in an HLS playlist, and rounds half a second up. Android's player gives up a live stream that states 0 |
 
 ## Apple targets
 
