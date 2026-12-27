@@ -412,6 +412,33 @@ class SegmentedStreamContractTest {
         files.open("check.m3u8").use { assertEquals(mapOf(320 to 100, 160 to 100), pictures(it)) }
     }
 
+    /** The first manifest is the one that a player opens while the stream still runs. */
+    @Test
+    fun aPlayerOfALiveManifestStaysThreeSegmentsBehind() {
+        val input = film()
+        fun firstManifest(kind: StreamKind, micros: Long, options: Map<String, String> = emptyMap()): String {
+            var first: String? = null
+            val files = object : Files() {
+                override fun create(name: String): MediaByteSink {
+                    if (first == null) first = whole[name]?.decodeToString()?.takeIf { name == "main.mpd" }
+                    return super.create(name)
+                }
+            }
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, SegmentedStream(StreamFormat.Dash, kind, micros, options = options)), quality(160)) }
+            return assertNotNull(first)
+        }
+        fun stated(manifest: String, name: String) = Regex(" ?$name=\"([^\"]*)\"").find(manifest)?.groupValues?.get(1)
+        for (kind in listOf(StreamKind.Live, StreamKind.Event)) {
+            val whole = firstManifest(kind, 1_000_000)
+            assertEquals("PT3.0S", stated(whole, "suggestedPresentationDelay"), whole)
+            val short = firstManifest(kind, 500_000)
+            assertEquals("PT1.5S", stated(short, "suggestedPresentationDelay"), short)
+            assertEquals("PT1S", stated(short, "minimumUpdatePeriod"), short)
+            val own = firstManifest(kind, 500_000, mapOf("suggested_presentation_delay" to "9", "update_period" to "7"))
+            assertEquals("PT9.0S" to "PT7S", stated(own, "suggestedPresentationDelay") to stated(own, "minimumUpdatePeriod"), own)
+        }
+    }
+
     @Test
     fun aSinkThatFailsFailsTheStreamWithItsOwnException() {
         val refusal = IllegalStateException("the server is full")

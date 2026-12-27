@@ -117,6 +117,12 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
             "id=$number,${length}streams=${streams.joinToString(",")}"
         }.joinToString(" "),
     )
+    if (kind != StreamKind.OnDemand) {
+        // FFmpeg states one segment. A player that close to the source waits for every segment that comes a little late.
+        put("suggested_presentation_delay", "${segmentMicros * 3}us")
+        // FFmpeg counts whole seconds and states 0 for a shorter segment. A player then takes its own time, such as 5 s, and falls out of the window.
+        if (segmentMicros < 1_000_000L) put("update_period", "1")
+    }
     if (kind == StreamKind.Live) {
         put("window_size", keeps.toString())
         put("extra_window_size", (keeps + 1).toString())

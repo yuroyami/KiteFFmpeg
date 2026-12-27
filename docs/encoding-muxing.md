@@ -485,9 +485,9 @@ The player opens `SegmentedStream.mainFile`, here `/srv/www/show/main.m3u8`. The
 | `SegmentedStream` | What it sets |
 |---|---|
 | `format` | `StreamFormat.Hls`, or `StreamFormat.Dash` with `main.mpd`. KiteFFmpeg reads HLS back, and has no reader for DASH |
-| `kind` | `StreamKind.OnDemand` for a finished film, `StreamKind.Event` for one that is watched while it grows, `StreamKind.Live` for one that drops its old segments |
+| `kind` | `StreamKind.OnDemand` for a finished film, `StreamKind.Event` for one that is watched while it grows, `StreamKind.Live` for one that drops its old segments. A viewer of the last two is about three segments behind the source |
 | `segmentMicros` | the length of a segment, 6 seconds if you say nothing. A shorter one brings a live stream closer to its source |
-| `segmentType` | `SegmentType.FragmentedMp4`, or `SegmentType.MpegTs` for old HLS players |
+| `segmentType` | `SegmentType.FragmentedMp4`, or `SegmentType.MpegTs` for old HLS players. No browser plays MP3 in MP4 segments, so take `SegmentType.MpegTs` or another codec there |
 | `keptSegments` | how many segments the playlist of a live stream names. A file is deleted later, when no player can still ask for it |
 | `name` | what the name of every file starts with |
 | `options` | raw options of FFmpeg's `hls` or `dash` muxer, which win over all of these. `hls_flags` with a sign in front, such as `+program_date_time`, is added to the flags that the stream needs. Without a sign it replaces them, so name `delete_segments` too for a live stream |
