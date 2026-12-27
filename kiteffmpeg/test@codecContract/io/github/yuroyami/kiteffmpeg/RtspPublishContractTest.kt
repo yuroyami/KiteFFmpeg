@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -99,6 +100,20 @@ class RtspPublishContractTest {
                     assertEquals(CodecId.Mjpeg, videoOf(source).codec)
                     assertEquals(50, pictures(source))
                 }
+            }
+        }
+    }
+
+    /** RTP has no number for these, and FFmpeg answered that all went well. */
+    @Test
+    fun motionJpegThatRtpCannotDescribeIsRefused() {
+        val input = film()
+        server { server ->
+            val specs = listOf(VideoEncoderSpec(CodecId.Mjpeg, pixelFormat = PixelFormat("yuvj422p")), VideoEncoderSpec(CodecId.Mjpeg, width = 2_048, height = 64, pixelFormat = PixelFormat("yuvj420p")))
+            for (spec in specs) {
+                val failure = assertFailsWith<FFmpegException> { runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(server.url), TranscodeOptions(spec = spec, videoFilter = videoFilters { raw("scale=${spec.width ?: 96}:${spec.height ?: 64}") })) } }
+                assertIs<FFmpegError.InvalidArgument>(failure.error, "$failure")
+                assertTrue("motion JPEG" in failure.error.message, failure.error.message)
             }
         }
     }

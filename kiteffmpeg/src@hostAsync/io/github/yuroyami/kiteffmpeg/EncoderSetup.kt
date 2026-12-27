@@ -24,6 +24,7 @@ internal fun MuxerBackend.openVideoEncoder(
     threadCount: Int = 0,
 ): OpenedVideoEncoder {
     val name = codecLookups.encoderFor(spec.codec, spec.encoder)
+    requireJpegForRtp(name, spec, settings)
     // An Android encoder must list what a 10-bit spec needs (#274).
     DeviceEncoders.requireProfile(name, spec)
     // An Android encoder that takes only nv12 opens with nv12, and each frame converts to it (#304).
@@ -70,6 +71,22 @@ internal fun MuxerBackend.openVideoEncoder(
 
 /** FFmpeg's RTP writer sends no JPEG that has Huffman tables of its own, because a receiver knows only the usual ones (#543). */
 private fun MuxerBackend.rtpOption(encoder: String): Pair<String, String>? = if (name == RTSP && encoder == "mjpeg") "huffman" to "default" else null
+
+/** Refuses the motion JPEG that the packets of RTP have no numbers for. FFmpeg sends no picture of it, or states another size, and goes on. */
+private fun MuxerBackend.requireJpegForRtp(encoder: String, spec: VideoEncoderSpec, settings: VideoSettings) {
+    if (name != RTSP || encoder != "mjpeg") return
+    val reason = when {
+        spec.pixelFormat.name !in RTP_JPEG_FORMATS -> "with half the colour in both directions, such as yuvj420p, and not ${spec.pixelFormat.name}"
+        maxOf(settings.width, settings.height) > MOST_RTP_JPEG_PIXELS -> "of up to $MOST_RTP_JPEG_PIXELS pixels in each direction, and not ${settings.width}x${settings.height}"
+        else -> return
+    }
+    throw FFmpegException(FFmpegError.InvalidArgument(0, "An RTSP server gets motion JPEG $reason"))
+}
+
+private val RTP_JPEG_FORMATS = setOf("yuvj420p", "yuv420p")
+
+/** RTP states a side in one byte, in steps of 8 pixels (RFC 2435). */
+private const val MOST_RTP_JPEG_PIXELS = 255 * 8
 
 /** The colour that the encoder of [spec] opens with, or null when nobody states one. */
 private fun MuxerBackend.colorValues(spec: VideoEncoderSpec): IntArray? {
