@@ -836,7 +836,7 @@ public actual class MediaSink internal constructor(
 
     /** Whether the output is a stream whose segments are parts of an MP4. */
     private val hasMp4Segments: Boolean
-        get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name == "dash" || muxer.name == "hls" && hasFragmentedSegments(options)
+        get() = segmented?.hasMp4Segments ?: (muxer.name == "dash" || muxer.name == "hls" && hasFragmentedSegments(options))
 
     /** The format that holds the sound. HLS writes its segments with the muxer of MPEG-TS, unless they are parts of an MP4. */
     private val soundFormat: String

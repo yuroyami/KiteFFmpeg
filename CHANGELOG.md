@@ -136,6 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the sound answered that all went well. A `SegmentedStream` has its sound apart, so it plays without the track (#540, #570).
 - `hls_flags` in `SegmentedStream.options` with a sign in front, such as `+program_date_time`, is added to the flags of the stream, as in
   `ffmpeg`. It replaced them, so a live stream no longer deleted its old segments (#540).
+- `hls_segment_type` in `SegmentedStream.options` counts as the `segmentType` of the stream. The names of the files and the place of the
+  sound kept to the other type (#540).
 - An HLS stream of one quality in MP4 segments has its sound in a playlist and segments of its own, as one of several qualities does.
   FFmpeg wrote the headers of the shared segments before a late sound had begun, so the sound came too early by its whole start, and
   with AC-3 and E-AC-3 no player opened the stream (#540).

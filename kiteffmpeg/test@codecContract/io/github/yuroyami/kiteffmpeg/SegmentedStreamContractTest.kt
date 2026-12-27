@@ -143,6 +143,20 @@ class SegmentedStreamContractTest {
         }
     }
 
+    /** The names of the files and the place of the sound go with the segments, so an option that changes these changes them too. */
+    @Test
+    fun aSegmentTypeInTheOptionsCountsAsTheOneOfTheStream() {
+        val input = film()
+        for ((type, option) in listOf(SegmentType.FragmentedMp4 to "fmp4", SegmentType.MpegTs to "mpegts")) {
+            val other = SegmentType.entries.single { it != type }
+            val (asked, optioned) = listOf(SegmentedStream(segmentType = type), SegmentedStream(segmentType = other, options = mapOf("hls_segment_type" to option))).map { stream ->
+                Files().also { runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input)), MediaOutput.stream(it, stream)) } }.whole
+            }
+            assertEquals(asked.keys, optioned.keys, option)
+            for ((name, bytes) in asked) assertContentEquals(bytes, optioned[name], "$option $name")
+        }
+    }
+
     @Test
     fun aPlainPathGivesAWholePlaylistWithItsOwnSegments() {
         val input = film(seconds = 12)

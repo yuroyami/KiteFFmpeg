@@ -16,7 +16,11 @@ internal class StreamTrack(val name: String, val type: MediaType, val codec: Cod
 internal val SegmentedStream.muxerName: String get() = if (format == StreamFormat.Hls) "hls" else "dash"
 
 /** The container of each segment, by FFmpeg's name. */
-internal val SegmentedStream.segmentMuxer: String get() = if (segmentType == SegmentType.MpegTs) "mpegts" else "mp4"
+internal val SegmentedStream.segmentMuxer: String get() = if (hasMp4Segments) "mp4" else "mpegts"
+
+/** Whether the segments are parts of an MP4. An option of the caller for FFmpeg wins over [SegmentedStream.segmentType]. */
+internal val SegmentedStream.hasMp4Segments: Boolean
+    get() = if (format == StreamFormat.Hls && "hls_segment_type" in options) hasFragmentedSegments(options) else segmentType == SegmentType.FragmentedMp4
 
 /** What the muxer is opened with in [folder], or for a sink of files when that is null. HLS puts the name of each playlist in the place of `%v`. */
 internal fun SegmentedStream.muxerPath(folder: String?): String {
@@ -30,7 +34,7 @@ internal fun SegmentedStream.muxerPath(folder: String?): String {
 
 /** Why a stream of [type] and [codec] does not fit into this one, or null when it does. */
 internal fun SegmentedStream.refusalOf(type: MediaType, codec: CodecId?, isCover: Boolean): String? = placeRefusalOf(type, isCover)
-    ?: if (codec != null && muxerHolds(segmentMuxer, codec) == false) "segments of ${segmentType.name} do not hold ${codec.name}" else null
+    ?: if (codec != null && muxerHolds(segmentMuxer, codec) == false) "segments of ${if (hasMp4Segments) SegmentType.FragmentedMp4 else SegmentType.MpegTs} do not hold ${codec.name}" else null
 
 /** Why no segment has a place for a stream of [type], or null when it does. */
 internal fun placeRefusalOf(type: MediaType, isCover: Boolean): String? =
@@ -51,7 +55,7 @@ internal fun SegmentedStream.muxerOptions(tracks: List<StreamTrack>, folder: Str
 private val SegmentedStream.keeps: Int get() = if (kind == StreamKind.Live) keptSegments ?: 5 else 0
 
 private fun SegmentedStream.hlsOptions(tracks: List<StreamTrack>, folder: String?): Map<String, String> = buildMap {
-    val isFragmented = segmentType == SegmentType.FragmentedMp4
+    val isFragmented = hasMp4Segments
     val playlists = options["var_stream_map"]?.split(' ')?.filter { it.isNotEmpty() } ?: hlsPlaylists(tracks, isFragmented)
     put("hls_time", "${segmentMicros}us")
     put("hls_list_size", keeps.toString())
