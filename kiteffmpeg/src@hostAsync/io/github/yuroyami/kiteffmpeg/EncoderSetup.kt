@@ -44,6 +44,7 @@ internal fun MuxerBackend.openVideoEncoder(
             // A 10-bit HEVC spec asks for Main10 (#274).
             impliedProfileOption(spec)?.let { (key, value) -> check0(context.setOption(key, value), "encoder profile") }
             keyframeOption(name)?.let { (key, value) -> check0(context.setOption(key, value), "encoder keyframes") }
+            rtpOption(name)?.let { (key, value) -> check0(context.setOption(key, value), "encoder tables") }
             context.setOptions(spec.options)
             // After the caller's own flags, which this adds to.
             pass?.let { check0(context.setOption("flags", it.flag), "encoder pass") }
@@ -66,6 +67,9 @@ internal fun MuxerBackend.openVideoEncoder(
         throw failure
     }
 }
+
+/** FFmpeg's RTP writer sends no JPEG that has Huffman tables of its own, because a receiver knows only the usual ones (#543). */
+private fun MuxerBackend.rtpOption(encoder: String): Pair<String, String>? = if (name == RTSP && encoder == "mjpeg") "huffman" to "default" else null
 
 /** The colour that the encoder of [spec] opens with, or null when nobody states one. */
 private fun MuxerBackend.colorValues(spec: VideoEncoderSpec): IntArray? {

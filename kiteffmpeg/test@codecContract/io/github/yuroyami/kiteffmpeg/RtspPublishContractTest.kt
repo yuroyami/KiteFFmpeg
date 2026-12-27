@@ -86,6 +86,23 @@ class RtspPublishContractTest {
         }
     }
 
+    /** FFmpeg's RTP writer drops each JPEG that has Huffman tables of its own, which its encoder makes unless it is told not to. */
+    @Test
+    fun picturesInMotionJpegArrive() {
+        val input = film()
+        server { server ->
+            val output = MediaOutput.path(server.url, options = mapOf("rtpflags" to "send_bye"))
+            runBlocking { Transcoder.transcode(MediaInput.path(input), output, TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mjpeg, pixelFormat = PixelFormat("yuvj420p")))) }
+            server.awaitEnd()
+            withWatchdog { interrupt ->
+                MediaSource.open(server.url, mapOf("rtsp_transport" to "tcp"), interrupt).use { source ->
+                    assertEquals(CodecId.Mjpeg, videoOf(source).codec)
+                    assertEquals(50, pictures(source))
+                }
+            }
+        }
+    }
+
     /** The film goes out without its subtitles, and the server is not asked about streams that no RTP packet holds. */
     @Test
     fun aCopyLeavesOutWhatRtpCannotCarry() {
