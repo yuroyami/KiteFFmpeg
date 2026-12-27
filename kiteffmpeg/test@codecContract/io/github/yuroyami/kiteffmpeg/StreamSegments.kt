@@ -1,6 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
-/** Keeps the files of an HLS or DASH stream with one track, whose segments behind each other are a file that plays. */
+/** Keeps the files of an HLS or DASH stream. The segments of one playlist behind each other are a file that plays. */
 internal class StreamSegments : MediaFileSink {
     private val files = LinkedHashMap<String, ByteArray>()
 
@@ -19,8 +19,9 @@ internal class StreamSegments : MediaFileSink {
 
     override fun delete(name: String): Unit = error("a finished stream keeps $name")
 
-    fun inOneFile(): ByteArray {
-        val media = files.filterKeys { !it.endsWith(".m3u8") && !it.endsWith(".mpd") }
+    /** The files with [playlist] in their names, which is not needed for a stream of one track. */
+    fun inOneFile(playlist: String = ""): ByteArray {
+        val media = files.filterKeys { playlist in it && !it.endsWith(".m3u8") && !it.endsWith(".mpd") }
         return media.keys.sortedBy { if ("init" in it) "" else it }.fold(ByteArray(0)) { all, name -> all + media.getValue(name) }
     }
 }

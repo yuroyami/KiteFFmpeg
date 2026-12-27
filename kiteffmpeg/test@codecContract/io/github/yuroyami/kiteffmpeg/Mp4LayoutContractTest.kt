@@ -105,7 +105,7 @@ class Mp4LayoutContractTest {
             assertIs<FFmpegError.Unsupported>(refusal.error, "$format")
             assertTrue("gap" in refusal.error.message, refusal.error.message)
             if (format == StreamFormat.Hls) {
-                val kept = path("mp4").also { writeContractBytes(it, segments.inOneFile()) }.let(::packets)
+                val kept = path("mp4").also { writeContractBytes(it, segments.inOneFile("audio0")) }.let(::packets)
                 assertEquals(whole.getValue(MediaType.Audio).take(before).map { it.bytes }, kept.getValue(MediaType.Audio).map { it.bytes }, "$format")
             }
         }

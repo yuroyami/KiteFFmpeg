@@ -48,8 +48,8 @@ internal fun SegmentedStream.muxerOptions(tracks: List<StreamTrack>, folder: Str
 private val SegmentedStream.keeps: Int get() = if (kind == StreamKind.Live) keptSegments ?: 5 else 0
 
 private fun SegmentedStream.hlsOptions(tracks: List<StreamTrack>, folder: String?): Map<String, String> = buildMap {
-    val playlists = hlsPlaylists(tracks)
     val isFragmented = segmentType == SegmentType.FragmentedMp4
+    val playlists = options["var_stream_map"]?.split(' ')?.filter { it.isNotEmpty() } ?: hlsPlaylists(tracks, isFragmented)
     put("hls_time", "${segmentMicros}us")
     put("hls_list_size", keeps.toString())
     put("hls_segment_type", if (isFragmented) "fmp4" else "mpegts")
@@ -60,7 +60,7 @@ private fun SegmentedStream.hlsOptions(tracks: List<StreamTrack>, folder: String
     put("hls_segment_filename", "$place${name}_%v_%05d${if (isFragmented) ".m4s" else ".ts"}")
     if (folder == null) put("method", "PUT")
     // With one playlist FFmpeg does not fill in this pattern.
-    val only = playlists.singleOrNull()?.substringAfter("name:")
+    val only = playlists.singleOrNull()?.substringAfter("name:", "0")?.substringBefore(',')
     if (isFragmented) put("hls_fmp4_init_filename", "${name}_${only ?: "%v"}_init.mp4")
     when (kind) {
         StreamKind.OnDemand -> put("hls_playlist_type", "vod")
@@ -71,12 +71,16 @@ private fun SegmentedStream.hlsOptions(tracks: List<StreamTrack>, folder: String
     put("hls_flags", listOfNotNull("independent_segments", "delete_segments".takeIf { kind == StreamKind.Live }, "temp_file".takeIf { folder != null }).joinToString("+"))
 }
 
-/** Each playlist of the stream, in the words of `var_stream_map`. */
-private fun hlsPlaylists(tracks: List<StreamTrack>): List<String> {
+/**
+ * Each playlist of the stream, in the words of `var_stream_map`. The sound of a single quality shares the segments of the pictures
+ * in MPEG-TS only. FFmpeg writes the headers of [isFragmented] segments when the first one ends, and a sound that has not begun by
+ * then gets headers without its start, so that it plays too early, and without what AC-3 says in its packets.
+ */
+private fun hlsPlaylists(tracks: List<StreamTrack>, isFragmented: Boolean): List<String> {
     val sounds = tracks.filter { it.type == MediaType.Audio }
     val pictures = tracks.size - sounds.size
     return when {
-        pictures == 1 && sounds.size <= 1 -> listOf("v:0," + (if (sounds.isEmpty()) "" else "a:0,") + "name:video0")
+        pictures == 1 && (sounds.isEmpty() || sounds.size == 1 && !isFragmented) -> listOf("v:0," + (if (sounds.isEmpty()) "" else "a:0,") + "name:video0")
         pictures == 0 -> sounds.indices.map { "a:$it,name:audio$it" }
         else -> {
             val group = if (sounds.isEmpty()) "" else "agroup:sound,"

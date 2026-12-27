@@ -34,16 +34,16 @@ public enum class StreamKind {
  * A stream that a player loads in short pieces over HTTP: HLS or DASH (#540). [MediaSink.openStream] writes one, and so does
  * a [Transcoder] or a [Remuxer] into [MediaOutput.stream].
  *
- * Every video track of the sink is one quality of the stream, and a player changes between them. With several of them the
- * sound is a track of its own that all of them share, and each further one is another language. Nothing but pictures and sound
- * fits in.
+ * Every video track of the sink is one quality of the stream, and a player changes between them. The sound is a track of its own
+ * that all of them share, and each further one is another language. Only HLS of one quality and one sound in segments of
+ * MPEG-TS has both in the same files. Nothing but pictures and sound fits in.
  *
  * ```kotlin
  * val sink = MediaSink.openStream("/srv/live", SegmentedStream(kind = StreamKind.Live, segmentMicros = 2_000_000))
  * ```
  *
  * All files lie in one folder and start with [name]: `main.m3u8`, and for each track `main_video0.m3u8`,
- * `main_video0_init.mp4` and `main_video0_00000.m4s`. DASH counts the tracks without a word, as in `main_0_00001.m4s`.
+ * `main_video0_init.mp4` and `main_video0_00000.m4s`, or the same with `audio0`. DASH counts the tracks without a word, as in `main_0_00001.m4s`.
  */
 public class SegmentedStream @Throws(IllegalArgumentException::class) public constructor(
     /** HLS or DASH. */

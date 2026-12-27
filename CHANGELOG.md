@@ -122,6 +122,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An HLS stream of one quality in MP4 segments has its sound in a playlist and segments of its own, as one of several qualities does.
+  FFmpeg wrote the headers of the shared segments before a late sound had begun, so the sound came too early by its whole start, and
+  with AC-3 and E-AC-3 no player opened the stream (#540).
 - A transcode whose video filter lets the first picture through late works, such as `trim=start=11` or the start of a scene. It failed
   behind 250 pictures because the size was not known, and so did a command with such a filter and an output `-ss`. A filter that lets
   no picture through fails with a message that says so (#454).

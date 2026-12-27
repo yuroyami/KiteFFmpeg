@@ -372,9 +372,12 @@ class SegmentedStreamContractTest {
         }
         assertEquals(listOf("main_video0_00006.m4s", "main_video0_00007.m4s"), segments(files.text("main_video0.m3u8")))
         assertTrue(files.deleted.isNotEmpty())
-        assertEquals(List(files.deleted.size) { "main_video0_0000$it.m4s" }, files.deleted)
-        assertTrue(files.deleted.size <= 6)
-        // One picture and one sound make one playlist, which holds both.
+        val dropped = files.deleted.filter { "video0" in it }
+        assertEquals(List(dropped.size) { "main_video0_0000$it.m4s" }, dropped)
+        assertEquals(List(files.deleted.size - dropped.size) { "main_audio0_0000$it.m4s" }, (files.deleted - dropped.toSet()).sorted())
+        assertTrue(dropped.size in 1..6, "${files.deleted}")
+        assertEquals(2, segments(files.text("main_audio0.m3u8")).size)
+        // The pictures and the sound have a playlist each, and the main one leads to both.
         files.open("main.m3u8").use { assertEquals(listOf(MediaType.Audio, MediaType.Video), it.streams.map { stream -> stream.type }.sortedBy { type -> type.name }) }
     }
 
@@ -510,6 +513,33 @@ class SegmentedStreamContractTest {
         val listed = main.lines().filter { it.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") }
         assertEquals(listOf("de", null, "fr"), listed.map { Regex("LANGUAGE=\"([^\"]*)\"").find(it)?.groupValues?.get(1) }, main)
         assertEquals(listOf(false, true, false), listed.map { "DEFAULT=YES" in it }, main)
+    }
+
+    /**
+     * FFmpeg writes the headers of an MP4 segment when it ends, and those of a sound that has not begun by then say neither when
+     * it starts nor what AC-3 states in its packets.
+     */
+    @Test
+    fun aSoundThatStartsBehindTheFirstSegmentKeepsItsPlace() {
+        for (codec in listOf("aac", "ac3", "eac3")) {
+            val input = path("mkv")
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-itsoffset", "3", "-f", "lavfi", "-i", "sine=r=48000:d=3", "-c:v", "mpeg4", "-g", "25", "-c:a", codec), input,
+            )
+            for (kind in StreamKind.entries) for (type in SegmentType.entries) {
+                val files = copied(input, SegmentedStream(kind = kind, segmentMicros = 1_000_000, segmentType = type, keptSegments = 10.takeIf { kind == StreamKind.Live }))
+                files.open("main.m3u8").use { source ->
+                    val firsts = runBlocking {
+                        source.openPacketReader(source.streams).use { reader ->
+                            generateSequence(reader::read).map { packet -> packet.use { one -> source.streams.first { it.index == one.streamIndex } to one.ptsMicros!! } }.toList()
+                        }
+                    }.groupBy({ it.first.type }, { it.second }).mapValues { it.value.min() }
+                    val late = firsts.getValue(MediaType.Audio) - firsts.getValue(MediaType.Video)
+                    assertTrue(late in 2_900_000L..3_100_000L, "$codec $kind $type: the sound starts $late behind the pictures")
+                    assertEquals(CodecId(codec), source.streams.single { it.type == MediaType.Audio }.codec)
+                }
+            }
+        }
     }
 
     /** How many packets each kind of track of [source] has. */
