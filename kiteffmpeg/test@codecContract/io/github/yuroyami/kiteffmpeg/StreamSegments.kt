@@ -19,6 +19,8 @@ internal class StreamSegments : MediaFileSink {
 
     override fun delete(name: String): Unit = error("a finished stream keeps $name")
 
+    fun text(name: String): String = files.getValue(name).decodeToString()
+
     /** The files with [playlist] in their names, which is not needed for a stream of one track. */
     fun inOneFile(playlist: String = ""): ByteArray {
         val media = files.filterKeys { playlist in it && !it.endsWith(".m3u8") && !it.endsWith(".mpd") }

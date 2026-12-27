@@ -809,18 +809,29 @@ public actual class MediaSink internal constructor(
 
     /**
      * Why no reader opens the finished output, or null. The header of AC-3 and E-AC-3 in an MP4 is made of their first packet. An
-     * ordinary MP4 leaves out a track without one, and an MP4 of fragments lists it with a header that has nothing in it.
+     * ordinary MP4 leaves out a track without one, and an MP4 of fragments lists it with a header that has nothing in it. In a stream
+     * whose sound has an MP4 of its own, the main file does not name that one, and the rest plays.
      */
     private fun missingDolby(): FFmpegError? {
         val isInFragments = hasMp4Segments || muxer.name in MOV_FAMILY &&
             (movflags(options).any { it in FRAGMENTED || it in FRAGMENT_ENDS } || options.keys.any { it in FRAGMENT_LIMITS })
         if (!isInFragments) return null
-        val silent = declared.filter { (it.codec == CodecId.Ac3 || it.codec == CodecId.Eac3) && !it.hasPackets }.ifEmpty { return null }
+        val hasOthers = declared.any { it.hasPackets && it.type != MediaType.Subtitle }
+        val silent = declared.filter { (it.codec == CodecId.Ac3 || it.codec == CodecId.Eac3) && !it.hasPackets && !(hasOthers && hasOwnMp4(it)) }.ifEmpty { return null }
         return FFmpegError.InvalidArgument(
             0,
             "No player can open the output, because ${silent.joinToString(" and ") { it.name }} got no packet. The header of AC-3 and " +
                 "E-AC-3 is made of the first one, and an MP4 in fragments cannot leave the track out. Write the output without it",
         )
+    }
+
+    /** Whether no other track lies in the MP4 segments of [sound]. */
+    private fun hasOwnMp4(sound: DeclaredStream): Boolean {
+        if (muxer.name != "hls") return muxer.name == "dash"
+        // Each playlist of the caller lists its tracks as v:0,a:0.
+        val playlists = (segmented?.options ?: options)["var_stream_map"] ?: return segmented != null
+        val name = "a:${declared.filter { it.type == MediaType.Audio }.indexOf(sound)}"
+        return playlists.lowercase().split(' ').map { it.split(',') }.none { items -> name in items && items.count { it.startsWith("a:") || it.startsWith("v:") } > 1 }
     }
 
     /** Whether the output is a stream whose segments are parts of an MP4. */

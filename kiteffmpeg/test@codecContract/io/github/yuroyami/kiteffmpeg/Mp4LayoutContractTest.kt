@@ -120,7 +120,8 @@ class Mp4LayoutContractTest {
             val input = generated("mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=6", "-itsoffset", "4", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-c:v", "mpeg4", "-g", "25", "-c:a", codec)
             val outputs = listOf(Mp4Layout.CrashSafe, Mp4Layout.Fragmented).map { "$it" to MediaOutput.path(path("mp4"), MuxOptions(it)) } +
                 listOf("frag_keyframe" to MediaOutput.path(path("mov"), options = mapOf("movflags" to "frag_keyframe")), "frag_duration" to MediaOutput.path(path("mp4"), options = mapOf("frag_duration" to "1000000"))) +
-                StreamFormat.entries.map { "$it" to MediaOutput.stream(StreamSegments(), SegmentedStream(it, segmentMicros = 1_000_000)) }
+                ("a plain playlist" to MediaOutput.path(path("m3u8"), options = mapOf("hls_segment_type" to "fmp4", "hls_flags" to "single_file", "hls_segment_filename" to path("m4s")))) +
+                ("a playlist of both" to MediaOutput.stream(StreamSegments(), SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.FragmentedMp4, options = mapOf("var_stream_map" to "v:0,a:0,name:all"))))
             for ((name, output) in outputs) {
                 val failures = listOf(
                     runCatching { runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), endMicros = 3_000_000), output) } },
@@ -134,6 +135,24 @@ class Mp4LayoutContractTest {
             }
             for (output in listOf(MediaOutput.path(path("mp4")), MediaOutput.path(path("ts")), MediaOutput.path(path("mkv")))) {
                 runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), endMicros = 3_000_000), output) }
+            }
+            // Here the sound has an MP4 of its own, and the main file of the stream does not name one without a packet.
+            for (format in StreamFormat.entries) {
+                fun ways(output: () -> MediaOutput, streams: List<Int>?) = listOf(
+                    runCatching { runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), streamIndices = streams, endMicros = 3_000_000), output()) } },
+                    runCatching { runBlocking { Transcoder.transcode(MediaInput.path(input), output(), TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4).takeIf { streams == null }, audioSpec = AudioEncoderSpec(CodecId(codec)), endMicros = 3_000_000)) } },
+                )
+                val written = mutableListOf<StreamSegments>()
+                for (way in ways({ MediaOutput.stream(StreamSegments().also { written += it }, SegmentedStream(format, segmentMicros = 1_000_000)) }, streams = null)) way.getOrThrow()
+                for (main in written.map { it.text(if (format == StreamFormat.Dash) "main.mpd" else "main.m3u8") }) {
+                    assertTrue((if (format == StreamFormat.Dash) "contentType=\"video\"" else "main_video0.m3u8") in main, "$codec into $format: $main")
+                    assertTrue("audio" !in main, "$codec into $format: $main")
+                }
+                // Without the pictures there is nothing to play.
+                for (way in ways({ MediaOutput.stream(StreamSegments(), SegmentedStream(format)) }, streams = listOf(1))) {
+                    val error = assertIs<FFmpegException>(way.exceptionOrNull(), "$codec alone into $format").error
+                    assertTrue("audio, $codec" in error.message && "no packet" in error.message, error.message)
+                }
             }
             // One packet is enough, however late.
             for ((name, output) in outputs) {

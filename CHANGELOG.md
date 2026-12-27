@@ -131,9 +131,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   started waited at every segment. With segments below one second it also says that it changes every second (#540).
 - A copy to an `rtsp://` address leaves out what RTP cannot carry, such as a cover, subtitles, a font or a timecode track, and names it in
   `onStreamLeftOut`. Before, one such stream failed the whole copy (#543).
-- An AC-3 or E-AC-3 track that got no packet ends a fragmented or crash-safe MP4, an HLS stream in MP4 segments and a DASH stream with
-  an error that names the track. No player opens such an output, and a cut before the start of the sound answered that all went well
-  (#540, #570).
+- An AC-3 or E-AC-3 track that got no packet ends a fragmented or crash-safe MP4 with an error that names the track, and so does an
+  HLS stream that has the track in the same MP4 segments as the pictures. No player opens such an output, and a cut before the start
+  of the sound answered that all went well. A `SegmentedStream` has its sound apart, so it plays without the track (#540, #570).
 - `hls_flags` in `SegmentedStream.options` with a sign in front, such as `+program_date_time`, is added to the flags of the stream, as in
   `ffmpeg`. It replaced them, so a live stream no longer deleted its old segments (#540).
 - An HLS stream of one quality in MP4 segments has its sound in a playlist and segments of its own, as one of several qualities does.
