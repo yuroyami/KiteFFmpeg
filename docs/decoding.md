@@ -477,8 +477,12 @@ sink.setChapters(
 )
 ```
 
-`Transcoder` and `Remuxer` carry the chapters of the input by themselves. `MediaSource.matroska` is a `MatroskaSegment` with
-what only a Matroska file has: editions, hidden chapters, and the files that belong before and after this one.
+`Transcoder` and `Remuxer` carry the chapters of the input by themselves, into MP4, M4A, MOV, 3GP, Matroska, WebM, MP3, AIFF, FLAC
+and Ogg. Other formats have no place for them. FLAC and Ogg hold up to a thousand, as tags that are called `CHAPTER000` to
+`CHAPTER999`, and older tags with such a name give way to them.
+
+`MediaSource.matroska` is a `MatroskaSegment` with what only a Matroska file has: editions, hidden chapters, and the files that
+belong before and after this one.
 
 ### 360 degree and stereo video
 

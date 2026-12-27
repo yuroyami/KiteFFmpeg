@@ -1724,6 +1724,65 @@ static void kc_mux_settle_block_sizes(AVFormatContext *ctx) {
     }
 }
 
+/* Whether a reader of Ogg or FLAC takes the tag for a chapter, its title or its address. */
+static int kc_is_chapter_tag(const char *name) {
+    if (av_strncasecmp(name, "CHAPTER", 7) || !av_isdigit(name[7])) return 0;
+    for (name += 7; av_isdigit(*name);) name++;
+    return !*name || !av_strcasecmp(name, "NAME") || !av_strcasecmp(name, "URL");
+}
+
+/* The tags that FFmpeg replaces with its own name or drops. */
+static int kc_names_the_writer(const char *name) { return !av_strcasecmp(name, "encoder") || !av_strncasecmp(name, "encoder-", 8); }
+
+static void kc_drop_tags(AVDictionary **tags, int (*is_dropped)(const char *name)) {
+    const AVDictionaryEntry *tag = NULL;
+    while ((tag = av_dict_iterate(*tags, tag))) {
+        if (!is_dropped(tag->key)) continue;
+        av_dict_set(tags, tag->key, NULL, 0);
+        tag = NULL;
+    }
+}
+
+/* Ogg and FLAC have a place for tags only, and every reader makes chapters of those that are called CHAPTER000 to CHAPTER999. FFmpeg writes
+   them beside Opus alone, and there the second behind the half as well as the milliseconds: a chapter at 9.587 s came to 10.587, and a second
+   later with each copy (#144). So they become tags here and are chapters no longer. In a film they are tags of the first sound alone, because
+   that is the stream whose tags an editor changes. */
+static int kc_mux_chapters_to_tags(AVFormatContext *ctx) {
+    AVDictionary **tags = &ctx->metadata;
+    int rc = 0;
+    if (!ctx->nb_chapters || !ctx->oformat || !av_match_name(ctx->oformat->name, "ogg,oga,ogv,opus,spx,flac")) return 0;
+    /* Those of an older file. */
+    kc_drop_tags(&ctx->metadata, kc_is_chapter_tag);
+    for (unsigned i = 0; i < ctx->nb_streams; i++) kc_drop_tags(&ctx->streams[i]->metadata, kc_is_chapter_tag);
+    if (!strcmp(ctx->oformat->name, "flac")) {
+        /* When a tag goes, the last one takes its place. A title in front of its chapter says nothing. */
+        kc_drop_tags(tags, kc_names_the_writer);
+    } else if (ctx->nb_streams) {
+        unsigned sound = 0;
+        while (sound < ctx->nb_streams && ctx->streams[sound]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) sound++;
+        tags = &ctx->streams[sound < ctx->nb_streams ? sound : 0]->metadata;
+    }
+    for (unsigned i = 0; i < ctx->nb_chapters; i++) {
+        AVChapter *chapter = ctx->chapters[i];
+        const int64_t ms = FFMAX(av_rescale_q(chapter->start, chapter->time_base, (AVRational){ 1, 1000 }), 0);
+        const AVDictionaryEntry *tag = NULL;
+        char name[16], time[32];
+        if (i < 1000 && rc >= 0) {
+            snprintf(name, sizeof(name), "CHAPTER%03u", i);
+            snprintf(time, sizeof(time), "%02" PRId64 ":%02d:%02d.%03d", ms / 3600000, (int)(ms / 60000 % 60), (int)(ms / 1000 % 60), (int)(ms % 1000));
+            rc = av_dict_set(tags, name, time, AV_DICT_MULTIKEY);
+            while (rc >= 0 && (tag = av_dict_iterate(chapter->metadata, tag))) {
+                char *key = av_asprintf("%s%s", name, av_strcasecmp(tag->key, "title") ? tag->key : "NAME");
+                rc = key ? av_dict_set(tags, key, tag->value, AV_DICT_MULTIKEY | AV_DICT_DONT_STRDUP_KEY) : AVERROR(ENOMEM);
+            }
+        }
+        av_dict_free(&chapter->metadata);
+        av_free(chapter);
+    }
+    ctx->nb_chapters = 0;
+    return FFMIN(rc, 0);
+}
+
 static int kc_cannot_go_back(const AVFormatContext *ctx) {
     return ctx->pb && ctx->oformat && !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL);
 }
@@ -1745,6 +1804,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     kc_mux_settle_block_sizes(ctx);
     if ((rc = kc_mov_prepare_text(ctx)) < 0) return rc;
     kc_mov_settle_clock(ctx);
+    if ((rc = kc_mux_chapters_to_tags(ctx)) < 0) return rc;
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
         /* A receiver that stops reading blocks a write for ever, so the write polls the cell (#440). */

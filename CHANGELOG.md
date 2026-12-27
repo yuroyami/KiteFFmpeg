@@ -129,6 +129,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A PNG or an animated PNG of a portrait clip says no longer that a viewer has to turn a picture that is upright already, in an `ffmpeg`
   command, with `Orientation.Upright` and in a join. Browsers showed it on its side (#391, #548).
 - A DASH stream of a portrait clip in VP9 at a plain path plays in browsers. They refused the note to turn it in WebM segments (#540).
+- A book in Opus, Ogg or FLAC keeps its chapters. In Opus, a chapter with half a second or more behind its second came one second late,
+  and one more with each copy. A FLAC file, and an Ogg file with Vorbis, Speex or FLAC, lost all of them without a word. Both come from
+  FFmpeg, and 0.9.0 has them too. Each chapter is at its millisecond now, up to a thousand of them (#144).
 - A cut of a song or a film with a cover starts at zero, in `Remuxer.remux`, in `Remuxer.cut` and in a copy that you feed yourself. After
   a seek FFmpeg gives the cover a time that says nothing, and the output counted from it. A cut at 60 s from an M4A or an MP4 began with
   60 s of nothing, and a copy of a film whose chapters have pictures began late even without a cut. 0.9.0 has both faults. A cut from an

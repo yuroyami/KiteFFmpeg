@@ -13,6 +13,7 @@
 #include <libavutil/error.h>
 #include <libavutil/opt.h>
 
+#include <ctype.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1789,6 +1790,150 @@ static void case_long_chapters_keep_their_times(void)
     }
 }
 
+/* The milliseconds of a chapter that starts there, in microseconds, and its title. */
+typedef struct { int64_t from, ms; const char *title; } comment_chapter;
+
+/* How often the file at OUTPUT_PATH has text, in capitals. */
+static int times_in_file(const char *text)
+{
+    const size_t length = strlen(text);
+    char window[64] = { 0 };
+    int found = 0, byte;
+    FILE *file = fopen(OUTPUT_PATH, "rb");
+    KC_NOT_NULL(file);
+    KC_CHECK(length < sizeof window);
+    while ((byte = fgetc(file)) != EOF) {
+        memmove(window, window + 1, length - 1);
+        window[length - 1] = (char)toupper(byte);
+        found += !memcmp(window, text, length);
+    }
+    fclose(file);
+    return found;
+}
+
+/* A sound of codec with one packet. */
+static kc_fmt_ctx *open_commented(const char *format, int codec)
+{
+    static const uint8_t opus[19] = { 'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 1, 0x38, 0x01, 0x80, 0xbb };
+    /* 48000 Hz, one channel of 16 bits. */
+    static const uint8_t flac[34] = { 0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0x0b, 0xb8, 0, 0xf0 };
+    /* 16000 Hz, one channel, one frame of 320 samples in each packet. */
+    static const uint8_t speex[80] = { 'S', 'p', 'e', 'e', 'x', ' ', ' ', ' ', '1', [36] = 0x80, 0x3e, [48] = 1, [56] = 0x40, 0x01, [64] = 1 };
+    const uint8_t *headers = codec == AV_CODEC_ID_OPUS ? opus : codec == AV_CODEC_ID_FLAC ? flac : speex;
+    const int size = codec == AV_CODEC_ID_OPUS ? (int)sizeof opus : codec == AV_CODEC_ID_FLAC ? (int)sizeof flac : (int)sizeof speex;
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *st;
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, format), 0);
+    st = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(st);
+    st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    st->codecpar->codec_id = (enum AVCodecID)codec;
+    st->codecpar->sample_rate = 48000;
+    st->codecpar->frame_size = 960;
+    av_channel_layout_default(&st->codecpar->ch_layout, 1);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)st->codecpar, headers, size), 0);
+    st->time_base = (AVRational){ 1, 48000 };
+    return ctx;
+}
+
+static void close_commented(kc_fmt_ctx **ctx)
+{
+    AVPacket *p = av_packet_alloc();
+    KC_NOT_NULL(p);
+    KC_EQ_INT(ffkmp_fmt_write_header(*ctx), 0);
+    KC_EQ_INT(av_new_packet(p, 40), 0);
+    /* A frame of FLAC starts so, and the other packets hold one frame. */
+    memset(p->data, ((AVFormatContext *)*ctx)->streams[0]->codecpar->codec_id == AV_CODEC_ID_FLAC ? 0xff : 0xf8, 40);
+    p->pts = p->dts = 0;
+    p->duration = 960;
+    p->flags |= AV_PKT_FLAG_KEY;
+    KC_EQ_INT(ffkmp_fmt_write_frame(*ctx, p), 0);
+    av_packet_free(&p);
+    KC_CHECK(ffkmp_fmt_write_trailer(*ctx) >= 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(ctx), 0);
+}
+
+/* FFmpeg writes chapters into Ogg only beside Opus, with the seconds rounded and the milliseconds beside them, and none into FLAC. */
+static void case_ogg_and_flac_have_each_chapter_once(void)
+{
+    static const struct { const char *format; int codec; } ways[] = {
+        { "opus", AV_CODEC_ID_OPUS }, { "ogg", AV_CODEC_ID_OPUS }, { "ogg", AV_CODEC_ID_FLAC }, { "oga", AV_CODEC_ID_FLAC },
+        { "ogg", AV_CODEC_ID_SPEEX }, { "flac", AV_CODEC_ID_FLAC },
+    };
+    static const comment_chapter book[] = {
+        { 0, 0, "One" }, { 9587000, 9587, "Zw\xc3\xb6lf\nin two lines" }, { 20500000, 20500, NULL }, { 59999600, 60000, "x=y" },
+        { 3599999500, 3600000, "Four" }, { 359999999000, 359999999, "Last" },
+    };
+    const int chapters = (int)(sizeof book / sizeof book[0]);
+    static const char *const key = "title";
+    size_t way;
+    int i;
+
+    kc_case("Ogg and FLAC have each chapter once, at its millisecond, also when the tags hold those of an older file");
+    for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
+        kc_fmt_ctx *ctx = open_commented(ways[way].format, ways[way].codec);
+        AVFormatContext *in = NULL;
+        kc_detail("%s with %s", ways[way].format, avcodec_get_name((enum AVCodecID)ways[way].codec));
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "encoder", "FFmpeg puts itself here"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "encoder-options", "and drops this"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "artist", "Someone"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "chapter001", "00:00:05.000"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "CHAPTER001NAME", "Old"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "CHAPTERS", "no chapter"), 0);
+        KC_EQ_INT(ffkmp_stream_set_metadata((kc_stream *)((AVFormatContext *)ctx)->streams[0], "CHAPTER007", "00:00:07.000"), 0);
+        for (i = 0; i < chapters; i++) {
+            const char *const values[] = { book[i].title };
+            KC_EQ_INT(ffkmp_fmt_add_chapter(ctx, 10 + i, book[i].from, book[i].from + 1000, &key, values, book[i].title ? 1 : 0), 0);
+        }
+        close_commented(&ctx);
+        KC_EQ_INT(times_in_file("CHAPTER0"), 2 * chapters - 1);
+        KC_EQ_INT(times_in_file("CHAPTERS=NO CHAPTER"), 1);
+        KC_EQ_INT(times_in_file("ARTIST=SOMEONE"), 1);
+        KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+        KC_EQ_INT((int)in->nb_chapters, chapters);
+        for (i = 0; i < chapters; i++) {
+            const AVChapter *chapter = in->chapters[i];
+            const AVDictionaryEntry *title = av_dict_get(chapter->metadata, "title", NULL, 0);
+            KC_EQ_I64(av_rescale_q(chapter->start, chapter->time_base, (AVRational){ 1, 1000 }), book[i].ms);
+            KC_EQ_STR(title ? title->value : "", book[i].title ? book[i].title : "");
+        }
+        avformat_close_input(&in);
+
+        /* Three digits count a thousand chapters. */
+        ctx = open_commented(ways[way].format, ways[way].codec);
+        for (i = 0; i < 1005; i++) KC_EQ_INT(ffkmp_fmt_add_chapter(ctx, i, i * 1500000LL, (i + 1) * 1500000LL, NULL, NULL, 0), 0);
+        close_commented(&ctx);
+        KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+        KC_EQ_INT((int)in->nb_chapters, 1000);
+        KC_EQ_I64(av_rescale_q(in->chapters[999]->start, in->chapters[999]->time_base, (AVRational){ 1, 1000 }), 1498500);
+        avformat_close_input(&in);
+
+        /* Without chapters, the tags of the caller stay as they are. */
+        ctx = open_commented(ways[way].format, ways[way].codec);
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "CHAPTER000", "00:00:05.000"), 0);
+        close_commented(&ctx);
+        KC_EQ_INT(times_in_file("CHAPTER000=00:00:05.000"), 1);
+        remove(OUTPUT_PATH);
+    }
+
+    /* An editor changes the tags of the first sound, so no other stream has chapters that contradict it later. */
+    for (way = 0; way < 2; way++) {
+        kc_fmt_ctx *ctx = open_commented("ogg", way ? AV_CODEC_ID_OPUS : AV_CODEC_ID_FLAC);
+        AVStream *const first = ((AVFormatContext *)ctx)->streams[0];
+        AVStream *second = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+        kc_detail("two sounds of %s", avcodec_get_name(first->codecpar->codec_id));
+        KC_NOT_NULL(second);
+        KC_EQ_INT(avcodec_parameters_copy(second->codecpar, first->codecpar), 0);
+        second->time_base = first->time_base;
+        KC_EQ_INT(ffkmp_fmt_set_metadata(ctx, "artist", "Someone"), 0);
+        KC_EQ_INT(ffkmp_fmt_add_chapter(ctx, 1, 500000, 1000000, NULL, NULL, 0), 0);
+        close_commented(&ctx);
+        KC_EQ_INT(times_in_file("CHAPTER000=00:00:00.500"), 1);
+        KC_EQ_INT(times_in_file("ARTIST=SOMEONE"), 2);
+        remove(OUTPUT_PATH);
+    }
+}
+
 /* One subtitle, from and to in milliseconds. */
 typedef struct { int64_t from, to; } subtitle;
 #define MOST_SUBTITLES 64
@@ -2156,6 +2301,7 @@ int main(void)
     case_a_picture_that_waited_fails_later();
     case_a_full_timecode_track_refuses_the_picture();
     case_long_chapters_keep_their_times();
+    case_ogg_and_flac_have_each_chapter_once();
     case_subtitles_keep_their_times_in_mov();
     case_text_begins_with_pictures_that_decode_early();
     case_fragments_do_not_wait_for_text();

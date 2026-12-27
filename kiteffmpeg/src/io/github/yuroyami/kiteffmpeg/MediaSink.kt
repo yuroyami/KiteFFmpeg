@@ -130,6 +130,9 @@ public expect class MediaSink : AutoCloseable {
      * that is earlier. A caller copying chapters from a [MediaSource] subtracts that time. For a
      * copy cut between keyframes it is the keyframe before the cut, not the cut itself. A chapter
      * [Chapter.id] only has to be unique within the list. The tags follow the text rule of [setMetadata].
+     *
+     * A format without a place for chapters, such as WAV or MPEG-TS, leaves them out. FLAC and Ogg hold
+     * the first thousand, as tags of the names `CHAPTER000` to `CHAPTER999`, in place of those in the metadata.
      */
     @Throws(FFmpegException::class, IllegalStateException::class)
     public fun setChapters(chapters: List<Chapter>)

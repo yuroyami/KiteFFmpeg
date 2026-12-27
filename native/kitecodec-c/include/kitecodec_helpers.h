@@ -732,9 +732,10 @@ KC_API int ffkmp_stream_set_disposition(kc_stream *s, int bits);
 KC_API int ffkmp_stream_set_field_order(kc_stream *s, const kc_frame *f);
 
 /* Appends one chapter to an output context: bounds in microseconds on the output timeline and n
- * tag pairs. Run it before the header is written. The context owns the chapter. A NULL context,
- * an end before the start, a negative n, or a NULL entry in the arrays is refused with
- * AVERROR(EINVAL). */
+ * tag pairs. Run it before the header is written. The context owns the chapter. Ogg and FLAC hold
+ * chapters as tags, so ffkmp_fmt_write_header turns the first thousand of them into tags there and
+ * drops older tags of the same names. A NULL context, an end before the start, a negative n, or a
+ * NULL entry in the arrays is refused with AVERROR(EINVAL). */
 KC_API int ffkmp_fmt_add_chapter(kc_fmt_ctx *ctx, int64_t id, int64_t start_us, int64_t end_us,
                                  const char *const *keys, const char *const *values, int n);
 
