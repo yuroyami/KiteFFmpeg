@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A copy of an MPEG-TS or another input whose AAC has its headers in the packets goes to an RTSP server. It failed with
+  `FFmpegError.ConnectionReset`, although the server was not to blame (#543).
 - An output address that starts with `RTSP://` in capitals publishes as `rtsp://` does (#543).
 - The manifest of a live DASH stream asks a player to stay three segments behind. It said one, and about half of the players that
   started waited at every segment. With segments below one second it also says that it changes every second (#540).

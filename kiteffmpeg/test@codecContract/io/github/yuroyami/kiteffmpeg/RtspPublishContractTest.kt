@@ -118,10 +118,10 @@ class RtspPublishContractTest {
         }
     }
 
-    /** A MOV states its timecode in a track. */
+    /** A MOV states its timecode in a track, and the AAC of an MPEG-TS has its headers in the packets. */
     @Test
-    fun aCopyFromAMovWithATimecodeArrives() {
-        for ((extension, extra) in listOf("mov" to listOf("-timecode", "01:00:00:00"))) {
+    fun aCopyFromAMovAndATransportStreamArrives() {
+        for ((extension, extra) in listOf("mov" to listOf("-timecode", "01:00:00:00"), "ts" to listOf("-bsf:v", "dump_extra"))) {
             val input = contractOutputPath(extension).also { paths += it; MediaOracle.generate(listOf("-i", film(), "-c", "copy") + extra, it) }
             server { server ->
                 val leftOut = mutableListOf<LeftOutStream>()
