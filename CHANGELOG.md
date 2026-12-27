@@ -309,7 +309,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `PacketReader.seek` with `notEarlierThan` finds a keyframe that decodes before the limit and shows after it (#580).
 - A sound that is encoded into a `SegmentedStream` and begins after the pictures gets silence before it. Shaka played it too early by as
   much, and hls.js skipped a piece of the stream when it began a segment or more late. A hole of 40 ms or more in the sound is filled
-  too. Chrome played all the sound behind it too early (#540).
+  too, and shorter ones when they add up to as much. Chrome played all the sound behind it too early (#540).
 - `hls_flags=single_file` together with `ignore_io_errors` or `http_persistent` is refused with `FFmpegError.InvalidArgument`. FFmpeg
   ended the process when it could not open the file (#540).
 - An HLS stream that is discarded before its first segment ends closes the files that it had begun. In MP4 segments it left one open

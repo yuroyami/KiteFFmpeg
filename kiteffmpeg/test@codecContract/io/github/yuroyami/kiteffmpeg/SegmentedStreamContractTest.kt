@@ -1,11 +1,16 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -701,16 +706,22 @@ class SegmentedStreamContractTest {
         val input = path("mkv")
         MediaOracle.generate(
             listOf(
-                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-f", "lavfi", "-i", "sine=r=44100:d=8", "-af", "aselect='not(between(t,2,3.5))'",
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-f", "lavfi", "-i", "sine=r=44100:d=8",
+                "-af", "aselect='not(between(t,2,3.5))*not(between(t,5,5.3))'",
                 "-c:v", "mpeg4", "-g", "10", "-c:a", "pcm_s16le",
             ),
             input,
         )
-        for (stream in listOf(SegmentedStream(segmentMicros = 1_000_000), SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.MpegTs))) {
+        val direct = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000))
+        // A filter graph takes each frame back at once, and the ones behind the short hole wait.
+        val filtered = direct.copy(audioFilter = audioFilters { raw("volume=1") })
+        for ((stream, options) in listOf(
+            SegmentedStream(segmentMicros = 1_000_000) to direct,
+            SegmentedStream(segmentMicros = 1_000_000) to filtered,
+            SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.MpegTs) to direct,
+        )) {
             val files = Files()
-            runBlocking {
-                Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, stream), TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000)))
-            }
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, stream), options) }
             files.open("main.m3u8").use { source ->
                 var end = Long.MIN_VALUE
                 var quiet = 0L
@@ -727,8 +738,53 @@ class SegmentedStreamContractTest {
                         }
                     }
                 }
-                assertEquals(1.5, quiet / 1e6, 0.1, "${stream.segmentType}")
+                assertEquals(1.8, quiet / 1e6, 0.1, "${stream.segmentType}")
             }
+        }
+    }
+
+    /**
+     * An app that dates each frame of its sound when it gets it dates some of them late. Silence before those made all the sound behind
+     * them late, by seconds in half a minute.
+     */
+    @Test
+    fun aSoundWithUnevenTimesStaysWithItsPictures() {
+        val random = Random(3)
+        val right = List(400) { it * 20_000L }
+        val dated = mapOf(
+            "one late frame in a second" to right.map { if (it % 1_000_000L == 500_000L) it + 60_000L else it },
+            "frames in bursts" to right.map { it / 100_000L * 100_000L + 80_000L + it % 100_000L / 100L },
+            "frames that are late at random" to right.map { it + random.nextLong(60_000L) },
+            "one frame at zero" to right.map { if (it == 3_000_000L) 0L else it },
+        )
+        fun picture(index: Int) = Frame.ofVideo(ByteArray(64 * 64 * 3 / 2) { 100 }, 64, 64, PixelFormat.Yuv420p, index * 100_000L)
+        // A tone with a loud beat of 20 ms at each whole second.
+        fun sound(index: Int, micros: Long): Frame {
+            val bytes = ByteArray(960 * 2)
+            for (sample in 0 until 960) {
+                val value = (sin(sample * PI / 48) * if (index % 50 == 0) 26_000 else 5_000).toInt()
+                bytes[sample * 2] = value.toByte()
+                bytes[sample * 2 + 1] = (value shr 8).toByte()
+            }
+            return Frame.ofAudio(bytes, 960, 48_000, 1, SampleFormat.S16, micros)
+        }
+        for ((what, times) in dated) for (isFlow in listOf(false, true)) {
+            val files = Files()
+            MediaSink.openStream(files, SegmentedStream(segmentMicros = 1_000_000)).use { sink ->
+                val pictures = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, width = 64, height = 64, frameRate = Rational(10, 1)))
+                val sounds = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000, channels = 1))
+                if (isFlow) runBlocking {
+                    launch { pictures.drive(flow { repeat(80) { emit(picture(it)) } }) }
+                    launch { sounds.drive(flow { times.forEachIndexed { index, micros -> emit(sound(index, micros)) } }) }
+                } else times.forEachIndexed { index, micros ->
+                    if (index % 5 == 0) pictures.encode(picture(index / 5))
+                    sounds.encode(sound(index, micros))
+                }
+            }
+            val zero = files.open("main.m3u8").use(::shows).min()
+            val beats = files.open("main.m3u8").use { beats(it, zero) }
+            assertEquals(8, beats.size, "$what, a flow: $isFlow: $beats")
+            beats.forEachIndexed { index, at -> assertEquals(index.toDouble(), at, 0.06, "$what, a flow: $isFlow: $beats") }
         }
     }
 
@@ -785,6 +841,24 @@ class SegmentedStreamContractTest {
             }
         }
         return Triple(from / 1e6, (to - from) / 1e6, checkNotNull(silent) / 1e6)
+    }
+
+    /** When the loud beats in the sound of [source] begin, in seconds from [zero]. */
+    private fun beats(source: MediaSource, zero: Long): List<Double> {
+        val beats = mutableListOf<Double>()
+        runBlocking {
+            source.decodedFrames(source.streams.single { it.type == MediaType.Audio }).collect { frame ->
+                frame.use {
+                    val samples = FloatArray(it.info.sampleCount * it.info.channelCount)
+                    it.copySamplesInto(samples)
+                    samples.forEachIndexed { index, value ->
+                        val at = (checkNotNull(it.ptsMicros) - zero) / 1e6 + index.toDouble() / it.info.channelCount / it.info.sampleRate
+                        if (abs(value) > 0.5f && at - (beats.lastOrNull() ?: -1.0) > 0.5) beats += at
+                    }
+                }
+            }
+        }
+        return beats
     }
 
     /** How many packets each kind of track of [source] has. */

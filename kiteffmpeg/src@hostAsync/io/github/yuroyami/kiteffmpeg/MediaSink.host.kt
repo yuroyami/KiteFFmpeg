@@ -1478,7 +1478,7 @@ public actual class MediaSink internal constructor(
 private const val AVERROR_EINVAL = -22
 
 /** How far sound and pictures can be apart before a viewer notices. */
-private const val LEAST_HEARD_MICROS = 40_000L
+internal const val LEAST_HEARD_MICROS = 40_000L
 
 /** FFmpeg's default `max_interleave_delta`. */
 private const val MOST_HELD_MICROS = 10_000_000L

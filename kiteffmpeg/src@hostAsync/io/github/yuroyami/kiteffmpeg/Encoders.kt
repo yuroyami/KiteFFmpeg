@@ -151,7 +151,8 @@ public actual class AudioEncoder internal constructor(
     private var pushFiller: SilenceFiller? = null
 
     /** A filler for one input, or null when the sink wants no silence. */
-    private fun filler(): SilenceFiller? = channelLayoutMask?.takeIf { core.fillsSilence }?.let { SilenceFiller(core, sampleRate, channels, it) }
+    private fun filler(): SilenceFiller? =
+        channelLayoutMask?.takeIf { core.fillsSilence }?.let { SilenceFiller(sampleRate, channels, it, core::silenceBefore, core::silenceFor) }
 
     /** Hands [deliver] the blocks that [frame] completes, which is taken on every path. */
     private inline fun accept(frame: Frame, beforeSilence: () -> Unit = {}, deliver: (Frame) -> Unit) {
