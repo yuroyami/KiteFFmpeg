@@ -118,7 +118,7 @@ object SampleMedia {
         listOf("input.mp3", "old-song.mp3").forEach { folder.resolve("song.mp3").copyTo(folder.resolve(it)) }
         listOf("movie.mkv", "film.mkv").forEach { film.copyTo(folder.resolve(it)) }
         listOf("movie.mp4", "film.mp4", "portrait.mp4", "clip.mp4", "one.mp4", "two.mp4", "three.mp4").forEach { mp4.copyTo(folder.resolve(it)) }
-        listOf("camera.mov", "phone-4k.mov", "private.mov", "recording.mov").forEach { folder.resolve("input.mov").copyTo(folder.resolve(it)) }
+        listOf("camera.mov", "holiday.mov", "phone-4k.mov", "private.mov", "recording.mov").forEach { folder.resolve("input.mov").copyTo(folder.resolve(it)) }
         folder
     }
 
