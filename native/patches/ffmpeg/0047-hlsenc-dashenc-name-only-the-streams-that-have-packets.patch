@@ -1,0 +1,255 @@
+Name only the streams that have packets in the main playlist of an HLS stream and in a DASH manifest.
+
+A player waits for every track that these two name. When a sound got no packet, because it begins behind the range that is copied,
+hls.js, Shaka Player and dash.js stayed at 0 with an empty buffer. In a live stream it was worse: hlsenc.c writes the main playlist
+when every media playlist is there, so a sound that never came left the stream without a main playlist until its end.
+
+A stream without a packet is left out now when others have some. Its first packet can still wait in the interleaving queue, and then
+it is named as before. An HLS stream that goes on writes its main playlist again when another stream has its first media playlist,
+through a temporary file as the media playlists do. A DASH manifest gets the adaptation set with the next segment, and the ids of the
+others stay. CODECS, BANDWIDTH and the audio groups count the streams that are named, so the codecs are collected when the playlist is
+written and not with the header. A variant with pictures is still waited for, and when no stream has a packet all of them are named.
+
+A variant that names an audio group without a rendition loses its AUDIO attribute, which has to match a group (RFC 8216, 4.3.4.2).
+
+Applied by BuildFFmpegTask before configure, after 0046.
+
+diff --git a/libavformat/dashenc.c b/libavformat/dashenc.c
+--- a/libavformat/dashenc.c
++++ b/libavformat/dashenc.c
+@@ -632,6 +632,21 @@
+     }
+ }
+ 
++/* Whether a stream has no segment and others do. Players wait for ever for its pictures or its sound.
++ * The packets of the first one can still be on the way, or in the queue of s, which holds them until the other streams have got as far. */
++static int is_silent(AVFormatContext *s, int stream)
++{
++    DASHContext *c = s->priv_data;
++    const OutputStream *os = &c->streams[stream];
++
++    if (os->nb_segments || os->packets_written || ff_interleaved_peek(s, stream))
++        return 0;
++    for (int i = 0; i < s->nb_streams; i++)
++        if (c->streams[i].nb_segments)
++            return 1;
++    return 0;
++}
++
+ static int write_adaptation_set(AVFormatContext *s, AVIOContext *out, int as_index,
+                                 int final)
+ {
+@@ -639,6 +654,12 @@
+     AdaptationSet *as = &c->as[as_index];
+     AVDictionaryEntry *lang, *role;
+     int i;
++
++    for (i = 0; i < s->nb_streams; i++)
++        if (c->streams[i].as_idx - 1 == as_index && !is_silent(s, i))
++            break;
++    if (i == s->nb_streams)
++        return 0;
+ 
+     avio_printf(out, "\t\t<AdaptationSet id=\"%d\" contentType=\"%s\" startWithSAP=\"1\" segmentAlignment=\"true\" bitstreamSwitching=\"true\"",
+                 as->id, as->media_type == AVMEDIA_TYPE_VIDEO ? "video" : "audio");
+@@ -679,7 +700,7 @@
+         OutputStream *os = &c->streams[i];
+         char bandwidth_str[64] = {'\0'};
+ 
+-        if (os->as_idx - 1 != as_index)
++        if (os->as_idx - 1 != as_index || is_silent(s, i))
+             continue;
+ 
+         if (os->bit_rate > 0)
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -186,6 +186,7 @@
+     unsigned int nb_streams;
+     int m3u8_created; /* status of media play-list creation */
+     int is_default; /* default status of audio group */
++    int is_named; /* whether the master play-list names it */
+     const char *language; /* audio language name */
+     const char *agroup;   /* audio group name */
+     const char *sgroup;   /* subtitle group name */
+@@ -250,6 +251,7 @@
+     unsigned int nb_ccstreams;
+ 
+     int master_m3u8_created; /* status of master play-list creation */
++    int nb_named; /* number of streams that the master play-list names */
+     char *master_m3u8_url; /* URL of the master m3u8 file */
+     int version; /* HLS version */
+     char *var_stream_map; /* user specified variant stream map string */
+@@ -1380,10 +1382,22 @@
+     return vs->max_bitrate ? vs->max_bitrate : vs->avg_bitrate;
+ }
+ 
+-/* The codec of vs when it is an audio rendition of agroup, else AV_CODEC_ID_NONE. */
++/* Whether st got no packet and other pictures or sound did. Players wait for ever for what the master play-list names.
++ * The first packet can still be in the queue of s, which holds it until the other streams have got as far. */
++static int is_silent(AVFormatContext *s, const AVStream *st)
++{
++    if (st->nb_frames || ff_interleaved_peek(s, st->index))
++        return 0;
++    for (unsigned int i = 0; i < s->nb_streams; i++)
++        if (s->streams[i]->nb_frames && s->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE)
++            return 1;
++    return 0;
++}
++
++/* The codec of vs when it is an audio rendition of agroup that the master playlist names, else AV_CODEC_ID_NONE. */
+ static enum AVCodecID get_rendition_codec(const VariantStream *vs, const char *agroup)
+ {
+-    if (vs->has_video || vs->has_subtitle || !vs->nb_streams ||
++    if (!vs->is_named || vs->has_video || vs->has_subtitle || !vs->nb_streams ||
+         !vs->agroup || !agroup || av_strcasecmp(vs->agroup, agroup))
+         return AV_CODEC_ID_NONE;
+     return vs->streams[0]->codecpar->codec_id;
+@@ -1414,13 +1428,18 @@
+ }
+ 
+ /* Write the line of vs with the renditions of its audio group that have this codec. */
+-static int write_variant(HLSContext *hls, const VariantStream *vs, AVStream *vid_st, AVStream *aud_st,
++static int write_variant(AVFormatContext *s, const VariantStream *vs, AVStream *vid_st, AVStream *aud_st,
+                          enum AVCodecID codec, int final, const char *filename,
+                          const char *ccgroup, const char *sgroup)
+ {
++    HLSContext *hls = s->priv_data;
+     VariantStream line = *vs; // for the codecs of vs and of the renditions
+     int64_t bandwidth, avg_bandwidth, group_peak = 0, group_avg = 0;
+     char *agroup = NULL;
++
++    for (unsigned int i = 0; i < vs->nb_streams; i++)
++        if (!is_silent(s, vs->streams[i]))
++            write_codec_attr(vs->streams[i], &line);
+ 
+     /**
+      * Traverse through the list of audio only rendition streams and find
+@@ -1457,7 +1476,7 @@
+     bandwidth = FFMIN(bandwidth, INT_MAX);
+     avg_bandwidth = FFMIN(avg_bandwidth, INT_MAX);
+ 
+-    if (aud_st && vs->agroup) {
++    if (codec != AV_CODEC_ID_NONE) {
+         agroup = get_group_name(hls, vs->agroup, codec);
+         if (!agroup)
+             return AVERROR(ENOMEM);
+@@ -1477,7 +1496,7 @@
+     AVStream *vid_st, *aud_st;
+     AVDictionary *options = NULL;
+     unsigned int i, j, k;
+-    int ret;
++    int ret, nb_named = 0;
+     enum AVCodecID codec, main_codec;
+     char *agroup;
+     const char *m3u8_rel_name = NULL;
+@@ -1487,22 +1506,33 @@
+     ClosedCaptionsStream *ccs;
+     const char *proto = avio_find_protocol_name(hls->master_m3u8_url);
+     int is_file_proto = proto && !strcmp(proto, "file");
+-    int use_temp_file = is_file_proto && ((hls->flags & HLS_TEMP_FILE) || hls->master_publish_rate);
++    int use_temp_file = is_file_proto && ((hls->flags & HLS_TEMP_FILE) || hls->master_publish_rate ||
++                                          hls->pl_type != PLAYLIST_TYPE_VOD);
+     char temp_filename[MAX_URL_SIZE];
+     int nb_channels;
+ 
+     input_vs->m3u8_created = 1;
+-    if (!hls->master_m3u8_created) {
+-        /* For the first time, wait until all the media playlists are created */
+-        for (i = 0; i < hls->nb_varstreams; i++)
+-            if (!hls->var_streams[i].m3u8_created)
++    hls->has_video_m3u8 = 0;
++    for (i = 0; i < hls->nb_varstreams; i++) {
++        vs = &hls->var_streams[i];
++        vs->is_named = 0;
++        for (j = 0; j < vs->nb_streams; j++) {
++            AVStream *st = vs->streams[j];
++            /* For the first time, wait until all the media playlists are created. An audio rendition that has no packet yet can stay without one */
++            if (!vs->m3u8_created && !hls->master_m3u8_created &&
++                (final || vs->has_video || vs->has_subtitle || ff_interleaved_peek(s, st->index)))
+                 return 0;
+-    } else {
+-         /* Keep publishing the master playlist at the configured rate */
+-        if ((&hls->var_streams[0] != input_vs || !hls->master_publish_rate ||
+-            input_vs->number % hls->master_publish_rate) && !final)
+-            return 0;
+-    }
++            if (!vs->m3u8_created || is_silent(s, st))
++                continue;
++            vs->is_named = 1;
++            nb_named += st->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE;
++            hls->has_video_m3u8 |= st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO;
++        }
++    }
++    /* Then publish it again with each stream that comes later, and at the configured rate */
++    if (hls->master_m3u8_created && nb_named == hls->nb_named && !final &&
++        (&hls->var_streams[0] != input_vs || !hls->master_publish_rate || input_vs->number % hls->master_publish_rate))
++        return 0;
+ 
+     set_http_options(s, &options, hls);
+     snprintf(temp_filename, sizeof(temp_filename), use_temp_file ? "%s.tmp" : "%s", hls->master_m3u8_url);
+@@ -1530,7 +1560,7 @@
+     for (i = 0; i < 2 * hls->nb_varstreams; i++) {
+         vs = &(hls->var_streams[i % hls->nb_varstreams]);
+ 
+-        if (vs->has_video || vs->has_subtitle || !vs->agroup)
++        if (!vs->is_named || vs->has_video || vs->has_subtitle || !vs->agroup)
+             continue;
+         codec = get_rendition_codec(vs, vs->agroup);
+         if ((codec == get_main_codec(hls, vs->agroup)) != (i < hls->nb_varstreams))
+@@ -1560,6 +1590,9 @@
+     for (i = 0; i < hls->nb_varstreams; i++) {
+         vs = &(hls->var_streams[i]);
+ 
++        if (!vs->is_named)
++            continue;
++
+         m3u8_rel_name = get_relative_url(hls->master_m3u8_url, vs->m3u8_name);
+         if (!m3u8_rel_name) {
+             av_log(s, AV_LOG_ERROR, "Unable to find relative URL\n");
+@@ -1569,6 +1602,8 @@
+         vid_st = NULL;
+         aud_st = NULL;
+         for (j = 0; j < vs->nb_streams; j++) {
++            if (is_silent(s, vs->streams[j]))
++                continue;
+             if (vs->streams[j]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+                 vid_st = vs->streams[j];
+             else if (vs->streams[j]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+@@ -1614,7 +1649,7 @@
+         main_codec = get_rendition_codec(vs, vs->agroup);
+         if (main_codec == AV_CODEC_ID_NONE)
+             main_codec = get_main_codec(hls, vs->agroup);
+-        ret = write_variant(hls, vs, vid_st, aud_st, main_codec, final, m3u8_rel_name, ccgroup, sgroup);
++        ret = write_variant(s, vs, vid_st, aud_st, main_codec, final, m3u8_rel_name, ccgroup, sgroup);
+         for (j = 0; ret >= 0 && vid_st && j < hls->nb_varstreams; j++) {
+             codec = get_rendition_codec(&hls->var_streams[j], vs->agroup);
+             if (codec == AV_CODEC_ID_NONE || codec == main_codec)
+@@ -1622,14 +1657,16 @@
+             for (k = 0; get_rendition_codec(&hls->var_streams[k], vs->agroup) != codec;)
+                 k++;
+             if (k == j)
+-                ret = write_variant(hls, vs, vid_st, aud_st, codec, final, m3u8_rel_name, ccgroup, sgroup);
++                ret = write_variant(s, vs, vid_st, aud_st, codec, final, m3u8_rel_name, ccgroup, sgroup);
+         }
+         if (ret < 0)
+             goto fail;
+     }
+ fail:
+-    if (ret >=0)
++    if (ret >=0) {
+         hls->master_m3u8_created = 1;
++        hls->nb_named = nb_named;
++    }
+     hlsenc_io_close(s, &hls->m3u8_out, temp_filename);
+     if (use_temp_file)
+         ff_rename(temp_filename, hls->master_m3u8_url, s);
+@@ -2451,8 +2488,6 @@
+                 outer_st->codecpar->codec_tag != MKTAG('h','v','c','1')) {
+                 av_log(s, AV_LOG_WARNING, "Stream HEVC is not hvc1, you should use tag:v hvc1 to set it.\n");
+             }
+-            write_codec_attr(outer_st, vs);
+-
+         }
+     }
+ 

@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -769,6 +770,50 @@ class SegmentedStreamContractTest {
         }
         val one = main("aac", "aac").text("main.m3u8")
         assertEquals(listOf(Triple("main_video0", "mp4a.40.2", listOf("main_audio0", "main_audio1*"))), qualities(one), one)
+    }
+
+    /**
+     * A player waits for every sound that the main playlist or the manifest names, so one without a packet stopped the whole
+     * stream, and a live stream had no main playlist at all until the sound came. A sound is named now when it comes
+     * (0047-hlsenc-dashenc-name-only-the-streams-that-have-packets.patch).
+     */
+    @Test
+    fun aSoundIsNamedWhenItComes() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=18", "-itsoffset", "14", "-f", "lavfi", "-i", "sine=r=48000:d=4",
+                "-map", "0", "-map", "1", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac",
+            ),
+            input,
+        )
+        for (type in SegmentType.entries) for (format in listOf(StreamFormat.Hls, StreamFormat.Dash)) {
+            if (format == StreamFormat.Dash && type == SegmentType.MpegTs) continue
+            val main = if (format == StreamFormat.Hls) "main.m3u8" else "main.mpd"
+            fun names(what: String, text: String) = Regex(if (format == StreamFormat.Hls) "CODECS=\"[^\"]*$what" else "contentType=\"$what").containsMatchIn(text)
+            val (picture, sound) = if (format == StreamFormat.Hls) "mp4v" to "mp4a" else "video" to "audio"
+            for (kind in StreamKind.entries) {
+                val stream = SegmentedStream(format, kind, segmentMicros = 1_000_000, segmentType = type)
+                val versions = mutableListOf<String>()
+                val files = object : Files() {
+                    override fun create(name: String): MediaByteSink {
+                        val file = super.create(name)
+                        return object : MediaByteSink by file {
+                            override fun flush() = file.flush().also { if (name == main) versions += text(main) }
+                        }
+                    }
+                }
+                runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(files, stream)) }
+                assertTrue(names(sound, versions.last()), "$format $type $kind: ${versions.last()}")
+                if (kind != StreamKind.OnDemand) assertFalse(names(sound, versions.first()), "$format $type $kind waited for the sound: ${versions.first()}")
+                assertEquals(emptyList(), versions.filterNot { names(picture, it) }, "$format $type $kind")
+
+                val silent = Files()
+                runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), endMicros = 3_000_000), MediaOutput.stream(silent, stream)) }
+                val text = silent.text(main)
+                assertTrue(names(picture, text) && !names(sound, text) && "TYPE=AUDIO" !in text, "$format $type $kind without the sound: $text")
+            }
+        }
     }
 
     /** A cover is one picture for the whole film, which no segment has a place for. FFmpeg's DASH writer divided by its length and ended the process. */
