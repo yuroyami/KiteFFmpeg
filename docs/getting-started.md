@@ -15,11 +15,23 @@ sourceSets.commonMain.dependencies {
 }
 ```
 
-On Android the library needs `minSdk` 26, and on the JVM it needs Java 11 or later. Your users
-need nothing installed either. To build KiteFFmpeg itself, see
+In a plain Android or JVM project, put the line in your usual `dependencies { }` block. On Android the
+library needs `minSdk` 26, and on the JVM it needs Java 11 or later. Each platform adds about 10 MB to
+download. Your users need nothing installed either.
+
+Three kinds of app need one more step:
+
+| If you build | You also need |
+| --- | --- |
+| An iOS or tvOS app | An entry in the privacy manifest, and linker flags for a static framework ([Set up iOS and tvOS](#set-up-ios-and-tvos)) |
+| A web app (`wasmJs` or `js`) | The FFmpeg WebAssembly module beside the page ([Set up the web](#set-up-the-web)) |
+| A macOS app for the JVM that you sign yourself | Your own signature on the FFmpeg library ([Platform support](platforms.md#a-macos-app-that-you-sign-yourself)) |
+
+On the JVM the one line brings the libraries of all five desktop platforms.
+[One jar per platform](platforms.md#one-jar-per-platform) shows how to keep only one. To build KiteFFmpeg itself, see
 [Building from source](building-from-source.md).
 
-## Set up iOS
+## Set up iOS and tvOS
 
 A dynamic framework needs no flags. For a static framework (`isStatic = true`), add these to Other
 Linker Flags in Xcode, because Xcode does not read the flags inside the klib:
@@ -33,6 +45,18 @@ App Store Connect refuses an upload that uses them without a declared reason. De
 `NSPrivacyAccessedAPICategoryFileTimestamp` in the app's `PrivacyInfo.xcprivacy`, with the reasons
 that apply: `C617.1` for files inside the app container, and `3B52.1` for files that the user
 picked.
+
+```xml
+<key>NSPrivacyAccessedAPITypes</key>
+<array>
+    <dict>
+        <key>NSPrivacyAccessedAPIType</key>
+        <string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+        <key>NSPrivacyAccessedAPITypeReasons</key>
+        <array><string>C617.1</string><string>3B52.1</string></array>
+    </dict>
+</array>
+```
 
 ## Set up the web
 
@@ -58,7 +82,8 @@ check(FFmpeg.identity.isAcceptable)
 `load()` looks beside the page, wherever the script of your app is. Files in another folder need
 their address, as in `load("/codec/kite.mjs")`. In a worker, a relative address starts at the
 worker's own script. A download that fails throws `FFmpegException` with `FFmpegError.Io`, and the
-next call tries again. A call before the module loads throws `KiteFFmpegWeb.NotLoaded`.
+next call tries again. A call before the module loads throws `KiteFFmpegWeb.NotLoaded`. The module is
+single-threaded, so the page needs no cross-origin isolation headers.
 
 webpack and Vite leave the import of `load()` alone, so files that you serve yourself load under both. Under another
 bundler that rewrites it, or in Kotlin/JS behind a bundler on a page whose content security policy has no
