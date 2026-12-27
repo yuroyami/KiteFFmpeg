@@ -2570,6 +2570,54 @@ static void kc_mov_settle_padding(const AVFormatContext *ctx, AVPacket *p) {
     if (AV_RL32(skip + 4) > length) AV_WL32(skip + 4, length);
 }
 
+/* Whether movenc.c encrypts the packets of st, in the file or in the MP4 segments of a stream. */
+static int kc_mov_encrypts(const AVFormatContext *ctx, const AVStream *st) {
+    AVDictionary *options = NULL;
+    uint8_t *scheme = NULL;
+    int rc = 0;
+    if (kc_mov_has_tracks(ctx)) {
+        rc = av_opt_get(ctx->priv_data, "encryption_scheme", 0, &scheme) >= 0 && scheme[0] && strcmp((const char *) scheme, "none");
+    } else if (ctx->oformat && kc_mux_has_mp4_segments(ctx, st)) {
+        const char *name = kc_mux_is_dash(ctx) ? "format_options" : "hls_segment_options";
+        if (av_opt_get_dict_val(ctx->priv_data, name, 0, &options) >= 0) {
+            const AVDictionaryEntry *asked = av_dict_get(options, "encryption_scheme", NULL, 0);
+            rc = asked && strcmp(asked->value, "none");
+        }
+    }
+    av_dict_free(&options);
+    av_free(scheme);
+    return rc;
+}
+
+/* How many bytes stand in front of the content of the OBU that data starts with. Negative when they are damaged, or when the content goes on
+   behind size. */
+static int kc_obu_head(const uint8_t *data, int size, int64_t *content) {
+    int at = 1 + (data[0] >> 2 & 1), more = data[0] & 2;
+    *content = more ? 0 : size - at; /* One that does not say its size is the last. */
+    for (int i = 0; more && i < 8; i++, at++) {
+        if (at >= size) return -1;
+        *content |= (int64_t) (data[at] & 127) << 7 * i;
+        more = data[at] & 128;
+    }
+    return data[0] & 128 || *content < 0 || *content > size - at ? -1 : at;
+}
+
+/* FFmpeg encrypts an AV1 picture that is one OBU, its header and its tiles together. On a picture that has them apart it ends the process
+   (movenccenc.c), and an encoder may write either. Its own for VAAPI, Vulkan and Direct3D 12 always write them apart. */
+static int kc_av1_check(const AVFormatContext *ctx, const AVPacket *p) {
+    if (p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
+    const AVStream *st = ctx->streams[p->stream_index];
+    if (st->codecpar->codec_id != AV_CODEC_ID_AV1 || !kc_mov_encrypts(ctx, st)) return 0;
+    for (int at = 0; at < p->size;) {
+        int64_t size = 0;
+        const int head = kc_obu_head(p->data + at, p->size - at, &size);
+        if ((p->data[at] >> 3 & 15) == 4) return KC_TILES_APART; /* Tiles. */
+        if (head < 0) return AVERROR_INVALIDDATA;
+        at += head + (int) size;
+    }
+    return 0;
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
@@ -2579,7 +2627,8 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
        back until the next, so nothing is written yet (#548). */
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
-    int rc = p ? kc_hls_pass_pause(ctx, p) : 0;
+    int rc = p ? kc_av1_check(ctx, p) : 0;
+    if (p && rc == 0) rc = kc_hls_pass_pause(ctx, p);
     if (p && rc == 0) rc = kc_mov_settle_start(ctx, p);
     if (p && rc == 0) kc_mov_settle_padding(ctx, p);
     if (p && rc == 0) rc = kc_mov_check_time(ctx, p);

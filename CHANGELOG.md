@@ -122,6 +122,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An encrypted MP4 refuses an AV1 video whose encoder wrote the header of a picture apart from its tiles, as those of VAAPI and
+  Vulkan do, with `FFmpegError.Unsupported`. FFmpeg ended the process on such a video, in 0.9.0 with the muxer option
+  `encryption_scheme` (#539).
 - A transcode of an MPEG-TS, an MPEG-PS or an HLS input keeps every picture when the time of one is far off. One wrong bit made the output
   repeat the picture in front of it for up to 13 hours, so a small file could fill a disk, and the pictures of that time behind it were
   lost without an error. In the other containers, a transcode stops with `FFmpegError.InvalidData` where it would repeat a picture more

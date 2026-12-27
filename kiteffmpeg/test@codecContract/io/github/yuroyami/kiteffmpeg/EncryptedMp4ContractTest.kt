@@ -199,6 +199,27 @@ class EncryptedMp4ContractTest {
         second("libaom-av1", "mp4", "-cpu-used", "8", "-usage", "realtime", "-pix_fmt", "yuv420p")
     }
 
+    /** FFmpeg ends the process where it encrypts an AV1 picture whose header and tiles are units of their own. */
+    @Test
+    fun anAv1VideoWithItsTilesApartIsRefused() {
+        val byOption = MuxOptions(options = mapOf("encryption_scheme" to "cenc-aes-ctr", "encryption_kid" to key.idDigits!!, "encryption_key" to key.keyDigits))
+        for (isApart in listOf(false, true)) {
+            val clear = path("ivf").also { writeContractBytes(it, av1Ivf(isApart)) }
+            for (options in listOf(null, Mp4Layout.IndexFirst, Mp4Layout.Fragmented).map { MuxOptions(it, key) } + byOption + MuxOptions()) {
+                val output = path("mp4")
+                suspend fun copy() = Remuxer.remux(MediaInput.path(clear), MediaOutput.path(output, options))
+                if (isApart && options.compile().any { it.first == "encryption_scheme" }) {
+                    val refusal = assertFailsWith<FFmpegException>("$options") { runBlocking { copy() } }
+                    assertIs<FFmpegError.Unsupported>(refusal.error, "$refusal")
+                    assertTrue("without a key" in refusal.error.message, "$refusal")
+                } else {
+                    runBlocking { copy() }
+                    assertEquals(3, packets(output, DemuxOptions(decryptionKeys = listOf(key))).values.single().size, "$options, apart: $isApart")
+                }
+            }
+        }
+    }
+
     /** FFmpeg leaves these in the clear, or writes them so that no reader finds them. */
     @Test
     fun aStreamThatCannotBeEncryptedIsRefused() {

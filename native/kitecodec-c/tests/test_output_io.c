@@ -1249,6 +1249,138 @@ static void case_two_gaps_in_one_segment_are_refused(void)
     }
 }
 
+/* ── AV1 pictures in an encrypted output ── */
+
+#define AV1_SCHEME "encryption_scheme=cenc-aes-ctr:encryption_key=00112233445566778899aabbccddeeff:encryption_kid=0102030405060708090a0b0c0d0e0f10"
+#define AV1_SEQUENCE "0a0a00000002afff9b5f2008"
+#define AV1_PICTURE "321230038080fdf806d1808a28a2282042009530"
+#define AV1_HEADER "1a1030038080fdf806d1808a28a228204201"
+#define AV1_TILES "22029530"
+#define AV1_METADATA "2a060103e8019080"
+#define AV1_PADDING "7a03000080"
+
+/* AV1 pictures of 64x64 in each layout of MP4, or in the MP4 segments of HLS and DASH. NULL when FFmpeg cannot write that. */
+static kc_fmt_ctx *open_av1(size_t way, int is_encrypted)
+{
+    static const struct { const char *format, *type, *hands_on; } streams[] = {
+        { "hls", "hls_segment_type=fmp4", "hls_segment_options" }, { "dash", "dash_segment_type=mp4", "format_options" },
+    };
+    static const uint8_t headers[] = { 0x0a, 0x0a, 0x00, 0x00, 0x00, 0x02, 0xaf, 0xff, 0x9b, 0x5f, 0x20, 0x08 };
+    kc_fmt_ctx *ctx = NULL;
+    AVDictionary *options = NULL;
+    const AVDictionaryEntry *option = NULL;
+    AVStream *st;
+
+    if (way < LAYOUT_COUNT) {
+        if (!strcmp(LAYOUTS[way].format, "mov")) return NULL;
+        kc_detail("%s %s, %s", LAYOUTS[way].format, LAYOUTS[way].movflags ? LAYOUTS[way].movflags : "ordinary", is_encrypted ? "encrypted" : "clear");
+        KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, LAYOUTS[way].format), 0);
+        if (is_encrypted) KC_EQ_INT(av_dict_parse_string(&options, AV1_SCHEME, "=", ":", 0), 0);
+        if (LAYOUTS[way].movflags) av_dict_set(&options, "movflags", LAYOUTS[way].movflags, 0);
+    } else {
+        way -= LAYOUT_COUNT;
+        if (!av_guess_format(streams[way].format, NULL, NULL)) return NULL;
+        kc_detail("%s, %s", streams[way].format, is_encrypted ? "encrypted" : "clear");
+        memset(&sink_of_files, 0, sizeof sink_of_files);
+        KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, streams[way].format, way ? "main.mpd" : "main.m3u8", &FILE_SINK), 0);
+        KC_EQ_INT(av_dict_parse_string(&options, streams[way].type, "=", ":", 0), 0);
+        av_dict_set(&options, "method", "PUT", 0);
+        if (is_encrypted) av_dict_set(&options, streams[way].hands_on, AV1_SCHEME, 0);
+    }
+    while ((option = av_dict_iterate(options, option))) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, option->key, option->value), 0);
+    av_dict_free(&options);
+    add_picture_stream(ctx, (AVRational){ 25, 1 }, 0);
+    st = ((AVFormatContext *)ctx)->streams[0];
+    st->codecpar->codec_id = AV_CODEC_ID_AV1;
+    st->codecpar->format = AV_PIX_FMT_YUV420P;
+    st->codecpar->width = st->codecpar->height = 64;
+    KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)st->codecpar, headers, sizeof(headers)), 0);
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    return ctx;
+}
+
+/* Writes picture number of the film, which answers rc. A picture that is refused lies alone in memory, so that a sanitizer sees a read
+   behind it. FFmpeg gets the others, and reads up to 64 bytes behind them. */
+static void write_obus(kc_fmt_ctx *ctx, int number, const char *hex, int rc)
+{
+    const AVRational unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
+    const int size = (int)strlen(hex) / 2;
+    uint8_t *alone = rc ? malloc((size_t)size) : NULL;
+    AVPacket *p = av_packet_alloc();
+    int i;
+    KC_NOT_NULL(p);
+    if (rc) {
+        KC_NOT_NULL(alone);
+        p->data = alone;
+        p->size = size;
+    } else {
+        KC_EQ_INT(av_new_packet(p, size), 0);
+    }
+    for (i = 0; i < size; i++) {
+        unsigned int byte = 0;
+        KC_EQ_INT(sscanf(hex + 2 * i, "%2x", &byte), 1);
+        p->data[i] = (uint8_t)byte;
+    }
+    p->pts = p->dts = av_rescale_q(number, (AVRational){ 1, 25 }, unit);
+    p->duration = av_rescale_q(1, (AVRational){ 1, 25 }, unit);
+    if (number == 0) p->flags |= AV_PKT_FLAG_KEY;
+    KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), rc);
+    KC_NULL(p->data);
+    av_packet_free(&p);
+    free(alone);
+}
+
+/* FFmpeg ends the process where it encrypts an AV1 picture whose header and tiles are OBUs of their own. */
+static void case_an_av1_picture_in_parts_is_not_encrypted(void)
+{
+    /* Each comes behind a whole picture, and one comes behind it. */
+    static const struct { const char *is, *hex; int rc; } pictures[] = {
+        { "one OBU", "1200" AV1_PICTURE, 0 },
+        { "one OBU without a size", "1200" "3030038080fdf806d1808a28a2282042009530", 0 },
+        { "one OBU, with metadata and padding around it", "1200" AV1_METADATA AV1_PADDING AV1_PICTURE AV1_PADDING, 0 },
+        { "one OBU, and its header again", "1200" AV1_PICTURE "3a1030038080fdf806d1808a28a228204201", 0 },
+        { "a header that shows an old picture again", "1200" "1a0188", 0 },
+        { "a list of tiles", "1200" AV1_PICTURE "42050000000000", 0 },
+        { "apart", "1200" AV1_HEADER AV1_TILES, KC_TILES_APART },
+        { "apart, and the tiles without a size", "1200" AV1_HEADER "209530", KC_TILES_APART },
+        { "apart, with an extension in each", "1200" "1e001030038080fdf806d1808a28a228204201" "2600029530", KC_TILES_APART },
+        { "apart, with metadata and padding between them", "1200" AV1_HEADER AV1_METADATA AV1_PADDING AV1_TILES, KC_TILES_APART },
+        { "apart, with the header twice", "1200" AV1_HEADER "3a1030038080fdf806d1808a28a228204201" AV1_TILES, KC_TILES_APART },
+        { "tiles behind a size of many bytes", "1200" "7a8080808080808000" AV1_TILES, KC_TILES_APART },
+        { "tiles without a header", AV1_TILES, KC_TILES_APART },
+        /* These are damaged, and no tiles are found in them. */
+        { "a size behind the end", "1200" "1a7f30038080" AV1_TILES, AVERROR_INVALIDDATA },
+        { "a size that never ends", "1200" "1affffffffffffffff" AV1_TILES, AVERROR_INVALIDDATA },
+        { "a size cut off", "1200" "1a80", AVERROR_INVALIDDATA },
+        { "a head without its extension", "1200" "1e", AVERROR_INVALIDDATA },
+        { "a head without a size", "1200" "1a", AVERROR_INVALIDDATA },
+    };
+    size_t way, i;
+
+    kc_case("an AV1 picture that FFmpeg cannot encrypt is refused, and the film around it is whole");
+    for (way = 0; way < LAYOUT_COUNT + 2; way++) {
+        for (i = 0; i < 2 * (sizeof pictures / sizeof pictures[0]); i++) {
+            const int is_encrypted = i % 2 == 0, rc = is_encrypted ? pictures[i / 2].rc : 0;
+            kc_fmt_ctx *ctx = pictures[i / 2].rc == AVERROR_INVALIDDATA && !is_encrypted ? NULL : open_av1(way, is_encrypted);
+            int counts[2], lasts[2];
+            char timecode[32];
+            if (!ctx) continue;
+            kc_detail("%s", pictures[i / 2].is);
+            write_obus(ctx, 0, "1200" AV1_SEQUENCE "320c10008000c1b4c8187fd856aa", 0);
+            write_obus(ctx, 1, pictures[i / 2].hex, rc);
+            write_obus(ctx, 2, "1200" AV1_PICTURE, 0);
+            KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+            if (way >= LAYOUT_COUNT) {
+                KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+                continue;
+            }
+            KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+            read_film(counts, lasts, timecode, sizeof(timecode));
+            KC_EQ_INT(counts[0], rc ? 2 : 3);
+        }
+    }
+}
+
 /* ── Pauses between reordered pictures in an HLS stream of MP4 segments ── */
 
 /* An HLS stream of MP4 segments with one stream of pictures, at path or in sink_of_files when that is NULL. An on demand one gets its
@@ -1947,6 +2079,7 @@ int main(void)
     case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
+    case_an_av1_picture_in_parts_is_not_encrypted();
     case_the_last_picture_before_a_pause_lasts_through_it();
     case_only_so_many_pictures_wait_for_the_end_of_a_pause();
     case_a_picture_that_waited_fails_later();

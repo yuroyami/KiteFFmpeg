@@ -1605,10 +1605,12 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  * list the first packet of a stream counts from the start of the file, so it can come too late.
  * A pause between two texts is no gap, because empty samples fill it.
  * KC_TIMECODE_FULL: the pictures now last longer than the timecode track of the file can say.
- * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P') and
- * FFERRTAG('K','T','M','C'), the same numbers on every platform. */
+ * KC_TILES_APART: the output is encrypted, and this AV1 picture has its header and its tiles in OBUs of their own.
+ * What came before is whole, and the trailer can still be written. FFERRTAG('K','G','A','P'),
+ * FFERRTAG('K','T','M','C') and FFERRTAG('K','A','V','1'), the same numbers on every platform. */
 #define KC_GAP_TOO_LONG (-0x5041474B)
 #define KC_TIMECODE_FULL (-0x434D544B)
+#define KC_TILES_APART (-0x3156414B)
 
 /* Ownership. Takes over the packet's reference. On success and on failure alike the packet
  * is blank afterwards and must not be unreferenced again. A NULL packet flushes the

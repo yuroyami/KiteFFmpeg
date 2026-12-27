@@ -23,6 +23,9 @@ KC_API const char* ffkmp_strerror(int errnum) {
     if (errnum == KC_TIMECODE_FULL)
         return "The timecode track of MP4 and MOV cannot count a film this long. It ends after 19 hours at 29.97 pictures a second. "
                "The muxer option write_tmcd=0 leaves the timecode out";
+    if (errnum == KC_TILES_APART)
+        return "FFmpeg cannot encrypt this AV1 video, because its encoder wrote the header of a picture apart from the tiles. "
+               "Write the file without a key, or encode the video with another codec";
     av_strerror(errnum, buf, sizeof(buf));
     return buf;
 }
