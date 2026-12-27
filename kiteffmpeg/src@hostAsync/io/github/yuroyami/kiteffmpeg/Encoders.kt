@@ -90,7 +90,7 @@ public actual class AudioEncoder internal constructor(
         try {
             core.ensureHeaderWritten()
             withPacket { packet ->
-                audioForEncoder(input, sampleFormat, sampleRate, channels, frameSize, channelLayoutMask).collect { frame ->
+                audioForEncoder(input, sampleFormat, sampleRate, channels, frameSize, channelLayoutMask, ::leadIn).collect { frame ->
                     core.encode(packet, frame)
                 }
                 core.finish(packet)
@@ -115,6 +115,7 @@ public actual class AudioEncoder internal constructor(
             core.ensureHeaderWritten()
             val input = input()
             withPacket { packet ->
+                encodeLeadIn(packet, frame)
                 handed = true
                 deliverAll(input.accept(frame)) { core.encode(packet, it) }
             }
@@ -139,10 +140,36 @@ public actual class AudioEncoder internal constructor(
 
     /** [encode] for a run that holds its own [packet], with [onEncoded] after each block that went in. */
     internal fun encode(packet: PacketHandle, frame: Frame, onEncoded: () -> Unit): Unit = synchronized(pushLock) {
+        closingOnFailure(frame) { encodeLeadIn(packet, frame) }
         deliverAll(input().accept(frame)) {
             core.encode(packet, it)
             onEncoded()
         }
+    }
+
+    /** Whether the first frame came, which is the one that silence can go before. */
+    private var hasBegun = false
+
+    /** The silence that a stream needs before [frame], in pieces of a second at most, or nothing (#540). */
+    private fun leadIn(frame: Frame): Sequence<Frame> {
+        if (hasBegun) return emptySequence()
+        hasBegun = true
+        val first = frame.info
+        val micros = core.silenceBefore(first)
+        val mask = channelLayoutMask
+        if (micros <= 0L || mask == null) return emptySequence()
+        val end = rescaleQ(first.pts, first.timeBase, Rational.Microseconds)
+        val whole = micros / 1_000_000L
+        val rest = ((micros % 1_000_000L) * sampleRate / 1_000_000L).toInt()
+        fun silence(samples: Int, at: Long) = soundFrame(ByteArray(samples * channels * Float.SIZE_BYTES), samples, sampleRate, mask, at)
+        return sequence {
+            if (rest > 0) yield(silence(rest, end - micros))
+            for (left in whole downTo 1L) yield(silence(sampleRate, end - left * 1_000_000L))
+        }
+    }
+
+    private fun encodeLeadIn(packet: PacketHandle, frame: Frame) {
+        leadIn(frame).forEach { silent -> deliverAll(input().accept(silent)) { core.encode(packet, it) } }
     }
 
     private fun input(): AudioEncoderInput = pushInput

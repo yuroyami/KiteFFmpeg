@@ -287,6 +287,12 @@ internal class EncoderCore(
         )
     }
 
+    /** How much silence belongs before the first frame of this encoder, which is [first], in microseconds (#540). */
+    fun silenceBefore(first: FrameInfo): Long = synchronized(lock) {
+        if (closed || framesEncoded > 0 || first.type != MediaType.Audio || !first.hasPts) return 0L
+        sink.silenceBefore(lane, rescaleQ(first.pts, first.timeBase, Rational.Microseconds) + clockZeroMicros)
+    }
+
     /** Signal EOF to the encoder and write out everything it still buffers. */
     fun finish(packet: PacketHandle): Unit = synchronized(lock) {
         // No-op on a spent encoder: MediaSink.close finishes every core, including ones already

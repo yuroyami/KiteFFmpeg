@@ -37,6 +37,7 @@ public enum class StreamKind {
  * Every video track of the sink is one quality of the stream, and a player changes between them. The sound is a track of its own
  * that all of them share, and each further one is another language. Only HLS of one quality and one sound in segments of
  * MPEG-TS has both in the same files. Nothing but pictures and sound fits in.
+ * An encoder puts silence before a sound that begins after the pictures, because players take it for one from the start.
  *
  * ```kotlin
  * val sink = MediaSink.openStream("/srv/live", SegmentedStream(kind = StreamKind.Live, segmentMicros = 2_000_000))

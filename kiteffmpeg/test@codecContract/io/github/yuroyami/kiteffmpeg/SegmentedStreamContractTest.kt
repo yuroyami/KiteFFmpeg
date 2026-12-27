@@ -597,6 +597,75 @@ class SegmentedStreamContractTest {
         }
     }
 
+    /** Players skip a piece of a stream whose sound begins late, or play the sound too early, so an encoder fills the start with silence. */
+    @Test
+    fun aLateSoundThatIsEncodedStartsWithSilence() {
+        fun input(late: String) = path("mkv").also {
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=14", "-itsoffset", late, "-f", "lavfi", "-i", "sine=r=44100:d=2", "-map", "0", "-map", "1", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac"), it,
+            )
+        }
+        /** When the sound starts behind the pictures, how long it lasts and until when it is silent, in seconds. */
+        fun sound(input: String, stream: SegmentedStream, codec: CodecId = CodecId.Aac, startMicros: Long = 0L): Triple<Double, Double, Double> {
+            val files = Files()
+            runBlocking {
+                Transcoder.transcode(
+                    MediaInput.path(input), MediaOutput.stream(files, stream),
+                    TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(codec, sampleRate = 48_000), startMicros = startMicros),
+                )
+            }
+            if (stream.format == StreamFormat.Dash) {
+                val track = tracksOf(files.text("main.mpd")) { files.whole.getValue(it) }.last()
+                return MediaSource.open(MediaByteSource.of(track)).use { heard(it, 0L) }
+            }
+            val zero = files.open("main.m3u8").use { source ->
+                runBlocking {
+                    source.openPacketReader(source.streams.filter { it.type == MediaType.Video }).use { reader -> generateSequence(reader::read).map { packet -> packet.use { it.ptsMicros!! } }.min() }
+                }
+            }
+            return files.open("main.m3u8").use { heard(it, zero) }
+        }
+        val late = input("2.5")
+        for (kind in StreamKind.entries) for (type in SegmentType.entries) for (codec in listOf(CodecId.Aac, CodecId.Ac3)) {
+            val (start, length, silent) = sound(late, SegmentedStream(kind = kind, segmentMicros = 1_000_000, segmentType = type, keptSegments = 20.takeIf { kind == StreamKind.Live }), codec)
+            assertEquals(0.0, start, 0.06, "$kind $type ${codec.name}")
+            assertEquals(4.5, length, 0.1, "$kind $type ${codec.name}")
+            assertEquals(2.5, silent, 0.06, "$kind $type ${codec.name}")
+        }
+        assertEquals(2.5, sound(late, SegmentedStream(StreamFormat.Dash, segmentMicros = 1_000_000)).third, 0.06)
+        assertEquals(1.5, sound(late, SegmentedStream(segmentMicros = 1_000_000), startMicros = 1_000_000).third, 0.06)
+        assertEquals(0.3, sound(input("0.3"), SegmentedStream(segmentMicros = 1_000_000)).run { assertEquals(0.0, first, 0.03); third }, 0.06)
+
+        // The writer has written the pictures by then, so files that hold both cannot take the silence, and neither can a player that watches.
+        val later = input("12")
+        assertEquals(0.0, sound(later, SegmentedStream(segmentMicros = 1_000_000)).first, 0.06)
+        assertEquals(12.0, sound(later, SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.MpegTs)).first, 0.06)
+        assertEquals(12.0, sound(later, SegmentedStream(kind = StreamKind.Event, segmentMicros = 1_000_000)).first, 0.06)
+    }
+
+    /** When the sound of [source] starts after [zero], how long it lasts and until when it is silent, in seconds from [zero]. */
+    private fun heard(source: MediaSource, zero: Long): Triple<Double, Double, Double> {
+        var from = Long.MAX_VALUE
+        var to = 0L
+        var silent: Long? = null
+        val sound = source.streams.single { it.type == MediaType.Audio }
+        runBlocking {
+            source.decodedFrames(sound).collect { frame ->
+                frame.use {
+                    val at = checkNotNull(it.ptsMicros) - zero
+                    val channels = it.info.channelCount
+                    val samples = FloatArray(it.info.sampleCount * channels)
+                    it.copySamplesInto(samples)
+                    if (at < from) from = at
+                    to = at + it.info.sampleCount * 1_000_000L / it.info.sampleRate
+                    val loud = samples.indexOfFirst { value -> abs(value) > 0.02f }
+                    if (silent == null && loud >= 0) silent = at + loud / channels * 1_000_000L / it.info.sampleRate
+                }
+            }
+        }
+        return Triple(from / 1e6, (to - from) / 1e6, checkNotNull(silent) / 1e6)
+    }
+
     /** How many packets each kind of track of [source] has. */
     private fun packets(source: MediaSource): Map<MediaType, Int> = runBlocking {
         source.openPacketReader(source.streams).use { reader ->

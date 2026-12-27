@@ -87,7 +87,7 @@ private fun hlsPlaylists(tracks: List<StreamTrack>, isFragmented: Boolean): List
     val sounds = tracks.filter { it.type == MediaType.Audio }
     val pictures = tracks.size - sounds.size
     return when {
-        pictures == 1 && (sounds.isEmpty() || sounds.size == 1 && !isFragmented) -> listOf("v:0," + (if (sounds.isEmpty()) "" else "a:0,") + "name:video0")
+        pictures == 1 && (sounds.isEmpty() || isInOneFile(pictures, sounds.size, isFragmented)) -> listOf("v:0," + (if (sounds.isEmpty()) "" else "a:0,") + "name:video0")
         pictures == 0 -> sounds.indices.map { "a:$it,name:audio$it" }
         else -> {
             val group = if (sounds.isEmpty()) "" else "agroup:sound,"
@@ -101,6 +101,12 @@ private fun hlsPlaylists(tracks: List<StreamTrack>, isFragmented: Boolean): List
         }
     }
 }
+
+private fun isInOneFile(pictures: Int, sounds: Int, isFragmented: Boolean): Boolean = pictures == 1 && sounds == 1 && !isFragmented
+
+/** Whether a sound can lie in the same segments as the pictures of a stream of [tracks]. A layout of the caller counts as one that has them together. */
+internal fun SegmentedStream.sharesSegments(tracks: List<MediaType>): Boolean = format == StreamFormat.Hls &&
+    ("var_stream_map" in options || isInOneFile(tracks.count { it == MediaType.Video }, tracks.count { it == MediaType.Audio }, hasMp4Segments))
 
 private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, String> = buildMap {
     put("seg_duration", "${segmentMicros}us")

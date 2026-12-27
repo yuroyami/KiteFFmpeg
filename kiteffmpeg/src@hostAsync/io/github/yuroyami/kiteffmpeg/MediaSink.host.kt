@@ -154,6 +154,24 @@ public actual class MediaSink internal constructor(
         origin.isSettled
     }
 
+    /**
+     * How much silence the encoder of [lane] puts before its first frame, which shows at [shownMicros], in microseconds (#540).
+     *
+     * hls.js skips a piece of a stream whose sound begins a segment or more after the pictures, and Shaka plays any late sound of
+     * an HLS stream too early by as much. FFmpeg's muxer holds the pictures back for up to 10 seconds. Behind that a file that holds both would get the silence after
+     * the pictures, and a player that watches would wait for all of it at once.
+     */
+    internal fun silenceBefore(lane: Int, shownMicros: Long): Long = synchronized(muxLock) {
+        val stream = segmented ?: return 0L
+        if (!takesPackets() || !noteFrame(lane, shownMicros)) return 0L
+        val late = shownMicros - origin.micros
+        when {
+            late < LEAST_HEARD_MICROS -> 0L
+            late > MOST_HELD_MICROS && (stream.kind != StreamKind.OnDemand || stream.sharesSegments(declared.map { it.type })) -> 0L
+            else -> late
+        }
+    }
+
     /** Writes [packet] through [writer] when the origin is decided, and otherwise holds a reference of its own until it is. */
     internal fun writeOrHold(writer: HeldPacketWriter, lane: Int, packet: PacketHandle): Unit = synchronized(muxLock) {
         check(!closed) { "MediaSink is closed" }
@@ -1437,6 +1455,12 @@ public actual class MediaSink internal constructor(
 }
 
 private const val AVERROR_EINVAL = -22
+
+/** How far sound and pictures can be apart before a viewer notices. */
+private const val LEAST_HEARD_MICROS = 40_000L
+
+/** FFmpeg's default `max_interleave_delta`. */
+private const val MOST_HELD_MICROS = 10_000_000L
 private const val EMPTY_MOOV = "empty_moov"
 private const val DELAY_MOOV = "delay_moov"
 

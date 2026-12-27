@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.FlowCollector
  * that is converted is closed as soon as its conversion is made. A frame that reaches the
  * collector is the collector's, and `EncoderCore.encode` closes it.
  *
+ * [leadIn] answers what goes before a frame of [input], one frame at a time.
+ *
  * This implements [Flow] directly rather than through the `flow` builder, for the reason
  * [bufferFrames] does: the builder's `emit` checks for cancellation before it passes the value on,
  * so a frame could be refused there and reach no one.
@@ -38,11 +40,15 @@ internal fun audioForEncoder(
     channels: Int,
     frameSize: Int,
     channelLayoutMask: Long?,
+    leadIn: (Frame) -> Sequence<Frame> = { emptySequence() },
 ): Flow<Frame> = object : Flow<Frame> {
     override suspend fun collect(collector: FlowCollector<Frame>) {
         val converter = AudioEncoderInput(sampleFormat, sampleRate, channels, frameSize, channelLayoutMask)
         try {
-            input.collect { frame -> deliverAll(converter.accept(frame)) { collector.emit(it) } }
+            input.collect { frame ->
+                closingOnFailure(frame) { leadIn(frame).forEach { silent -> deliverAll(converter.accept(silent)) { collector.emit(it) } } }
+                deliverAll(converter.accept(frame)) { collector.emit(it) }
+            }
             deliverAll(converter.drain()) { collector.emit(it) }
         } finally {
             converter.close()
@@ -225,6 +231,16 @@ private class AudioBlocks(private val spec: AudioSpec, private val size: Int) : 
     override fun close() {
         queue?.close()
         queue = null
+    }
+}
+
+/** Runs [block], which goes before [frame] is handed on, and closes [frame] when it throws. */
+internal inline fun closingOnFailure(frame: Frame, block: () -> Unit) {
+    try {
+        block()
+    } catch (failure: Throwable) {
+        frame.close()
+        throw failure
     }
 }
 
