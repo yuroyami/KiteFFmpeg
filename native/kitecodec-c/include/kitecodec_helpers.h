@@ -1492,6 +1492,9 @@ KC_API kc_dict* ffkmp_fmt_metadata(kc_fmt_ctx *c);
  * ffkmp_fmt_free_output, never with ffkmp_fmt_close_input. On failure *out is set to NULL. A
  * NULL out pointer, or no nonempty format and no nonempty path, is refused with AVERROR(EINVAL);
  * either selector may be NULL when the other one is present.
+ *
+ * The hls and dash muxers open their files themselves. ffkmp_fmt_free_output closes those that they
+ * left open, as hls does with the init file when no trailer was written.
  */
 KC_API int  ffkmp_fmt_alloc_output2(kc_fmt_ctx **out, const char *path, const char *format);
 

@@ -307,6 +307,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A cut reads on until it has every picture before its end. In a film with few pictures they lie far behind the sound.
 - A cut from the middle of an MPEG-PS file, or of an AVI file with B-frames, copies into Matroska and MPEG-TS.
 - `PacketReader.seek` with `notEarlierThan` finds a keyframe that decodes before the limit and shows after it (#580).
+- An HLS stream that is discarded before its first segment ends closes the files that it had begun. In MP4 segments it left one open
+  for each quality and sound, in a folder and at a path or an address alike (#540).
 
 ## [0.9.0] - 2026-12-24
 

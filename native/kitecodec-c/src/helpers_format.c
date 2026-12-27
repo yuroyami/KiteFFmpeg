@@ -1348,6 +1348,11 @@ KC_API const char*   ffkmp_fmt_iformat_name(AVFormatContext *c) { return (c && c
 KC_API AVDictionary* ffkmp_fmt_metadata(AVFormatContext *c)     { return c ? c->metadata : NULL; }
 
 /* Output */
+static int kc_mux_is_dash(const AVFormatContext *ctx) { return ctx->oformat && !strcmp(ctx->oformat->name, "dash"); }
+static int kc_files_watch(AVFormatContext *c, const kc_file_sink *sink, int keeps_errors);
+static struct kc_files *kc_files_of(const AVFormatContext *s);
+static int kc_files_free(struct kc_files *files);
+
 /* Allocates an output context with an explicit container short name ("mp4", "matroska");
    NULL/empty format falls back to extension inference from the path. */
 KC_API int  ffkmp_fmt_alloc_output2(AVFormatContext **out, const char *path, const char *format) {
@@ -1359,6 +1364,10 @@ KC_API int  ffkmp_fmt_alloc_output2(AVFormatContext **out, const char *path, con
     AVFormatContext *c = NULL;
     int rc = avformat_alloc_output_context2(&c, NULL, (format && format[0]) ? format : NULL, path);
     if (rc < 0 || !c) return rc < 0 ? rc : AVERROR_UNKNOWN;
+    if ((!strcmp(c->oformat->name, "hls") || kc_mux_is_dash(c)) && (rc = kc_files_watch(c, NULL, 0)) < 0) {
+        avformat_free_context(c);
+        return rc;
+    }
     *out = c; return 0;
 }
 KC_API int64_t ffkmp_fmt_bit_rate(const AVFormatContext *ctx) {
@@ -1384,6 +1393,7 @@ static void kc_mux_drop_waiting(AVFormatContext *ctx);
 KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
     KC_C_LOCALE;
     int rc = 0;
+    struct kc_files *files = ctx ? kc_files_of(*ctx) : NULL;
     if (ctx && *ctx) {
         /* The close result is the LAST thing that can fail about an output file, and it is where a
            full disk, a broken pipe or a failed final flush announces itself. Discarding it reported
@@ -1397,6 +1407,7 @@ KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
         avformat_free_context(*ctx);
         *ctx = NULL;
     }
+    kc_files_free(files);
     return rc;
 }
 KC_API void ffkmp_fmt_set_output_interrupt(AVFormatContext *ctx, kc_interrupt *cell) {
@@ -1829,8 +1840,6 @@ static int64_t kc_mov_timecode_room(const AVFormatContext *ctx, const AVStream *
     const int64_t a_second = tc.flags & AV_TIMECODE_FLAG_DROPFRAME ? tc.fps * 1000LL : tc.rate.den == 1001 ? tc.rate.num : (int64_t) tc.fps;
     return av_rescale(KC_MOV_TICKS, st->time_base.den, a_second * st->time_base.num);
 }
-
-static int kc_mux_is_dash(const AVFormatContext *ctx) { return ctx->oformat && !strcmp(ctx->oformat->name, "dash"); }
 
 /* Whether an HLS or a DASH stream has MP4 segments for the packets of st, which movenc.c writes too. */
 static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *st) {
@@ -3516,13 +3525,14 @@ struct kc_files;
 typedef struct kc_files_open {
     struct kc_files      *parent;
     AVIOContext          *pb;
-    void                 *file; /* NULL for a delete, which has no bytes */
+    void                 *file; /* NULL for a delete, which has no bytes, and without a sink */
     struct kc_files_open *next;
 } kc_files_open;
 
 typedef struct kc_files {
     uint32_t        magic;
     int             has_sink;
+    int             keeps_errors; /* whether the first error ends the output */
     int             ending; /* the context is being freed, so what is still open is not whole */
     int             error;
     kc_file_sink    sink;
@@ -3532,10 +3542,8 @@ typedef struct kc_files {
     int           (*default_io_close2)(AVFormatContext *s, AVIOContext *pb);
 } kc_files;
 
-static kc_files *kc_files_of(const AVFormatContext *s);
-
 static int kc_files_fail(kc_files *files, int rc) {
-    if (rc < 0 && !files->error) files->error = rc;
+    if (rc < 0 && !files->error && files->keeps_errors) files->error = rc;
     return rc;
 }
 
@@ -3575,7 +3583,14 @@ static int kc_files_io_open(AVFormatContext *s, AVIOContext **pb, const char *ur
     *pb = NULL;
     if (files->error) return files->error;
     if (!files->has_sink) {
+        if (!(f = av_mallocz(sizeof(*f)))) return kc_files_fail(files, AVERROR(ENOMEM));
         const int rc = files->default_io_open(s, pb, url, flags, options);
+        if (rc < 0) {
+            av_free(f);
+        } else {
+            *f = (kc_files_open) { .parent = files, .pb = *pb, .next = files->open };
+            files->open = f;
+        }
         /* hlsenc.c reads the playlist that it is to go on with, and goes on without one that is not there. */
         return flags & AVIO_FLAG_WRITE ? kc_files_fail(files, rc) : rc;
     }
@@ -3615,17 +3630,14 @@ static int kc_files_io_close2(AVFormatContext *s, AVIOContext *pb) {
     kc_files_open **at;
     if (!pb) return 0;
     if (!files) return AVERROR(EINVAL);
-    if (!files->has_sink) {
-        const int is_written = pb->write_flag, rc = files->default_io_close2(s, pb);
-        return is_written ? kc_files_fail(files, rc) : rc;
-    }
-    for (at = &files->open; *at; at = &(*at)->next) {
-        kc_files_open *f = *at;
-        if (f->pb != pb) continue;
-        *at = f->next;
-        return kc_files_close(f);
-    }
-    return AVERROR(EINVAL);
+    for (at = &files->open; *at && (*at)->pb != pb; at = &(*at)->next);
+    if (!*at) return files->has_sink ? AVERROR(EINVAL) : files->default_io_close2(s, pb);
+    kc_files_open *f = *at;
+    *at = f->next;
+    if (files->has_sink) return kc_files_close(f);
+    av_free(f);
+    const int is_written = pb->write_flag, rc = files->default_io_close2(s, pb);
+    return is_written ? kc_files_fail(files, rc) : rc;
 }
 
 static kc_files *kc_files_of(const AVFormatContext *s) {
@@ -3633,11 +3645,46 @@ static kc_files *kc_files_of(const AVFormatContext *s) {
     return files && files->magic == KC_FILES_MAGIC ? files : NULL;
 }
 
+/* Has the files of c go to sink, or without one where their paths say. */
+static int kc_files_watch(AVFormatContext *c, const kc_file_sink *sink, int keeps_errors) {
+    kc_files *files = av_mallocz(sizeof(*files));
+    if (!files) return AVERROR(ENOMEM);
+    files->magic = KC_FILES_MAGIC;
+    files->has_sink = sink != NULL;
+    files->keeps_errors = keeps_errors;
+    if (sink) files->sink = *sink;
+    files->default_io_open = c->io_open;
+    files->default_io_close2 = c->io_close2;
+    c->opaque = files;
+    c->io_open = kc_files_io_open;
+    c->io_close2 = kc_files_io_close2;
+    return 0;
+}
+
+/* Closes what the muxer left open, frees files and answers the first error. The context is gone by now. hlsenc.c forgets the segment or
+   the init file that it was writing when it is freed without a trailer, so those are not whole and their own errors do not count. */
+static int kc_files_free(kc_files *files) {
+    if (!files) return 0;
+    files->ending = 1;
+    while (files->open) {
+        kc_files_open *f = files->open;
+        files->open = f->next;
+        if (files->has_sink) {
+            kc_files_close(f);
+        } else {
+            avio_close(f->pb);
+            av_free(f);
+        }
+    }
+    const int rc = files->error;
+    av_free(files);
+    return rc;
+}
+
 KC_API int ffkmp_fmt_alloc_output_files(AVFormatContext **out, const char *format, const char *path,
                                         const kc_file_sink *sink) {
     KC_C_LOCALE;
     AVFormatContext *c = NULL;
-    kc_files *files;
     char *address = NULL;
     int rc;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
@@ -3649,20 +3696,11 @@ KC_API int ffkmp_fmt_alloc_output_files(AVFormatContext **out, const char *forma
     rc = avformat_alloc_output_context2(&c, NULL, format, address ? address : path);
     av_free(address);
     if (rc < 0 || !c) return rc < 0 ? rc : AVERROR_UNKNOWN;
-    files = c->oformat->flags & AVFMT_NOFILE ? av_mallocz(sizeof(*files)) : NULL;
-    if (!files) {
-        rc = c->oformat->flags & AVFMT_NOFILE ? AVERROR(ENOMEM) : AVERROR(EINVAL);
+    rc = c->oformat->flags & AVFMT_NOFILE ? kc_files_watch(c, sink, 1) : AVERROR(EINVAL);
+    if (rc < 0) {
         avformat_free_context(c);
         return rc;
     }
-    files->magic = KC_FILES_MAGIC;
-    files->has_sink = sink != NULL;
-    if (sink) files->sink = *sink;
-    files->default_io_open = c->io_open;
-    files->default_io_close2 = c->io_close2;
-    c->opaque = files;
-    c->io_open = kc_files_io_open;
-    c->io_close2 = kc_files_io_close2;
     *out = c;
     return 0;
 }
@@ -3675,7 +3713,6 @@ KC_API int ffkmp_fmt_output_files_error(const AVFormatContext *ctx) {
 KC_API int ffkmp_fmt_free_output_files(AVFormatContext **ctx) {
     KC_C_LOCALE;
     kc_files *files;
-    int rc;
     if (!ctx || !*ctx) return 0;
     if (!(files = kc_files_of(*ctx))) return AVERROR(EINVAL);
     files->ending = 1;
@@ -3683,14 +3720,7 @@ KC_API int ffkmp_fmt_free_output_files(AVFormatContext **ctx) {
     /* The muxer closes some of its files while it is freed, so the state goes last. */
     avformat_free_context(*ctx);
     *ctx = NULL;
-    while (files->open) {
-        kc_files_open *f = files->open;
-        files->open = f->next;
-        kc_files_close(f);
-    }
-    rc = files->error;
-    av_free(files);
-    return rc;
+    return kc_files_free(files);
 }
 
 KC_API void *ffkmp_fmt_output_files_opaque(AVFormatContext *ctx) {

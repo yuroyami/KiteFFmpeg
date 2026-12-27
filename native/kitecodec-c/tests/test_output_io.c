@@ -12,9 +12,12 @@
 #include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 /* A growable memory file: bytes, a size and a position that seeks can move backwards. */
 typedef struct {
@@ -1497,6 +1500,77 @@ static void case_pictures_as_subtitles_keep_their_times(void)
     }
 }
 
+/* How many descriptors the process has open. */
+static int open_descriptors(void)
+{
+    int number, count = 0;
+    for (number = 0; number < 1024; number++) count += fcntl(number, F_GETFD) != -1;
+    return count;
+}
+
+/* An HLS stream of MP4 segments at a path, which this context watches or not. Every quality has one stream of pictures. */
+static kc_fmt_ctx *open_hls_at_path(int is_watched, const char *flags, int qualities)
+{
+    kc_fmt_ctx *ctx = NULL;
+    int i;
+    KC_EQ_INT(is_watched ? ffkmp_fmt_alloc_output_files(&ctx, "hls", "kc_output_io_left_%v.m3u8", NULL)
+                         : ffkmp_fmt_alloc_output2(&ctx, "kc_output_io_left_%v.m3u8", "hls"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_fmp4_init_filename", "kc_output_io_left_%v_init.mp4"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_filename", "kc_output_io_left_%v_%d.m4s"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "var_stream_map", "v:0 v:1"), 0);
+    if (flags) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_flags", flags), 0);
+    for (i = 0; i < qualities; i++) {
+        AVStream *st;
+        add_picture_stream(ctx, (AVRational){ 1, 1 }, 0);
+        st = ((AVFormatContext *)ctx)->streams[i];
+        st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+        st->codecpar->format = AV_PIX_FMT_YUV420P;
+    }
+    return ctx;
+}
+
+/* The HLS muxer opens the init file of each playlist with the header and closes it with the first segment. When it is freed before
+   that, it forgets the file. */
+static void case_an_output_that_is_given_up_closes_its_files(void)
+{
+    static const char *const FLAGS[] = { NULL, "single_file" };
+    static const char *const NAMES[] = {
+        "kc_output_io_left_0.m3u8", "kc_output_io_left_1.m3u8", "kc_output_io_left_0_init.mp4", "kc_output_io_left_1_init.mp4",
+        "kc_output_io_left_0_0.m4s", "kc_output_io_left_1_0.m4s", "kc_output_io_left_0_%d.m4s", "kc_output_io_left_1_%d.m4s",
+    };
+    int is_watched;
+    size_t i;
+
+    kc_case("an HLS output at a path that is given up before its first segment ends closes every file");
+    if (!av_guess_format("hls", NULL, NULL)) {
+        kc_detail("this FFmpeg has no hls muxer");
+        return;
+    }
+    for (is_watched = 0; is_watched < 2; is_watched++) {
+        const int before = open_descriptors();
+        kc_fmt_ctx *ctx;
+        for (i = 0; i < sizeof FLAGS / sizeof FLAGS[0]; i++) {
+            kc_detail("%s, flags %s", is_watched ? "watched" : "not watched", FLAGS[i] ? FLAGS[i] : "none");
+            ctx = open_hls_at_path(is_watched, FLAGS[i], 2);
+            KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+            KC_EQ_INT(open_descriptors(), before + 2);
+            KC_EQ_INT(is_watched ? ffkmp_fmt_free_output_files(&ctx) : ffkmp_fmt_free_output(&ctx), 0);
+            KC_NULL(ctx);
+            KC_EQ_INT(open_descriptors(), before);
+        }
+        /* The file of the second quality cannot open, and by then that of the first one has. */
+        remove(NAMES[3]);
+        KC_EQ_INT(mkdir(NAMES[3], 0777), 0);
+        ctx = open_hls_at_path(is_watched, NULL, 2);
+        KC_CHECK(ffkmp_fmt_write_header(ctx) < 0);
+        KC_EQ_INT(is_watched ? ffkmp_fmt_free_output_files(&ctx) < 0 : ffkmp_fmt_free_output(&ctx) == 0, 1);
+        KC_EQ_INT(open_descriptors(), before);
+        KC_EQ_INT(rmdir(NAMES[3]), 0);
+    }
+    for (i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) remove(NAMES[i]);
+}
+
 int main(void)
 {
     kc_suite_begin("test_output_io");
@@ -1528,6 +1602,6 @@ int main(void)
     case_subtitles_keep_their_times_in_mov();
     case_fragments_do_not_wait_for_text();
     case_pictures_as_subtitles_keep_their_times();
-
+    case_an_output_that_is_given_up_closes_its_files();
     return kc_suite_end();
 }
