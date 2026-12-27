@@ -122,6 +122,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A cut of a song or a film with a cover starts at zero, in `Remuxer.remux`, in `Remuxer.cut` and in a copy that you feed yourself. After
+  a seek FFmpeg gives the cover a time that says nothing, and the output counted from it. A cut at 60 s from an M4A or an MP4 began with
+  60 s of nothing, and a copy of a film whose chapters have pictures began late even without a cut. 0.9.0 has both faults. A cut from an
+  MP3, a FLAC or an MKV began up to a second late.
+- A transcode of a part of a film keeps a cover that `streamIndices` names, and so does a cut of an input that cannot seek. It was lost.
 - An encrypted MP4 refuses an AV1 video whose encoder wrote the header of a picture apart from its tiles, as those of VAAPI and
   Vulkan do, with `FFmpegError.Unsupported`. FFmpeg ended the process on such a video, in 0.9.0 with the muxer option
   `encryption_scheme` (#539).

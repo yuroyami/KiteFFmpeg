@@ -3,12 +3,13 @@ package io.github.yuroyami.kiteffmpeg
 /**
  * What a run asks a copied packet before it writes it: when it decodes and when it shows, from the
  * start of the content. A video stream that states no times gets its decode times counted, and shows
- * a picture when it decodes, as far as a cut can tell (#362).
+ * a picture when it decodes, as far as a cut can tell (#362). A cover has no time, also when FFmpeg states one after a seek.
  */
 internal class CopyTimes(private val source: MediaSource) {
     private val counted = HashMap<Int, UntimedClock>()
 
     fun of(packet: PacketHandle, stream: StreamInfo): CopyTime {
+        if (stream.isCover) return CopyTime(CopyTime.UNKNOWN, CopyTime.UNKNOWN)
         val pts = packet.pts
         var dts = packet.dts
         if (pts == FrameInfo.NOPTS && dts == FrameInfo.NOPTS && stream.type == MediaType.Video && !stream.disposition.attachedPicture) {
@@ -31,6 +32,9 @@ internal class CopyTime(val decodes: Long, val shows: Long) {
     }
 }
 
+/** Whether this is a cover, which belongs to the whole content. The pictures of chapters are none, because each has its own time. */
+internal val StreamInfo.isCover: Boolean get() = disposition.attachedPicture && !disposition.timedThumbnails
+
 /** The clock of a video [stream] of this source that states no times, from the start of the content. */
 internal fun MediaSource.pictureClock(stream: StreamInfo): UntimedClock =
     UntimedClock(stream.timeBase, stream.video?.frameRate) { rescaleQ(startTimeMicros, Rational.Microseconds, stream.timeBase) }
@@ -39,7 +43,7 @@ internal fun MediaSource.pictureClock(stream: StreamInfo): UntimedClock =
  * The start of a copy that is cut from a stream that cannot seek by time (#362). The read starts at
  * the first byte, and nothing before the cut is written, except from the last keyframe of [video] at
  * or before it, which is where a seek would have landed. So the packets since the latest keyframe are
- * held until the cut comes. Without a [video] stream the copy starts at the cut.
+ * held until the cut comes, and the covers from the start. Without a [video] stream the copy starts at the cut.
  *
  * [write] gets each packet with its time, valid only during the call.
  */
@@ -63,9 +67,16 @@ internal class CopyFromFirstByte(
             video == null && time.decodes != CopyTime.UNKNOWN && time.decodes < startMicros -> Unit
             else -> {
                 // A keyframe that shows after the cut does not hold its first picture.
-                if (stream.index == video && packet.isKeyframe && time.shows <= startMicros) close()
+                if (stream.index == video && packet.isKeyframe && time.shows <= startMicros) dropHeld()
                 held.addLast(Held(packet.reference(), stream, time))
             }
+        }
+    }
+
+    private fun dropHeld() {
+        held.removeAll {
+            if (!it.stream.isCover) it.packet.free()
+            !it.stream.isCover
         }
     }
 

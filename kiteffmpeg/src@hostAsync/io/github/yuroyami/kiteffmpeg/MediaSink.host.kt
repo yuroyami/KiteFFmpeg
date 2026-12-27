@@ -582,6 +582,7 @@ public actual class MediaSink internal constructor(
                 UntimedPictures(source.pictureClock(stream), parser(), from.videoDelay)
             },
             isCover = isCover,
+            isTimedCover = stream.disposition.timedThumbnails,
             dtsStep = muxer.dtsStep,
             soundParser = if (countsSamples) parser() else null,
             type = stream.type,

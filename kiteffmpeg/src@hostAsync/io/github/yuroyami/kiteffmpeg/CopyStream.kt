@@ -11,8 +11,10 @@ public actual class CopyStream internal constructor(
     private val sampleRate: Int,
     /** For a video stream, what gives its packets times when they state none (#362). */
     private val untimed: UntimedPictures? = null,
-    /** True for a cover picture, which shows for the whole output and states no time. */
+    /** True for a cover picture, which shows for the whole output. It says nothing of where that starts, because FFmpeg gives it a time after a seek alone. */
     private val isCover: Boolean = false,
+    /** True for the pictures of the chapters of a film, which FFmpeg marks as covers too. Each has a time of its own. */
+    private val isTimedCover: Boolean = false,
     /** What the muxer asks of decode times: see [MuxerBackend.dtsStep]. */
     dtsStep: Int,
     /** How far the times of this stream's source are moved to count on the clock of the sink's first source (#356). */
@@ -210,9 +212,10 @@ public actual class CopyStream internal constructor(
      * not reorder, so it shows from its first packet plus the samples FFmpeg marks to be skipped
      * there, which hide an encoder's priming and cover the packets a demuxer reads before an MP4
      * edit list starts, so later packets add nothing. A picture shows from its presentation time,
-     * unless FFmpeg marks it as discarded.
+     * unless FFmpeg marks it as discarded. A cover says nothing.
      */
     private fun shownMicros(packet: PacketHandle): Long {
+        if (isCover) return OutputOrigin.NOTHING
         val pts = packet.pts
         val time = if (pts != FrameInfo.NOPTS) pts else packet.dts
         if (time == FrameInfo.NOPTS) return OutputOrigin.NOTHING
@@ -227,6 +230,7 @@ public actual class CopyStream internal constructor(
 
     /** When [packet] decodes, in microseconds, or nothing when no time says. */
     private fun decodedMicros(packet: PacketHandle): Long {
+        if (isCover) return OutputOrigin.NOTHING
         val dts = packet.dts
         val time = if (dts != FrameInfo.NOPTS) dts else packet.pts
         return if (time == FrameInfo.NOPTS) OutputOrigin.NOTHING else rescaleQ(time, sourceTimeBase, Rational.Microseconds) + placedMicros
@@ -258,7 +262,8 @@ public actual class CopyStream internal constructor(
         if (position == AudioCopyTimeline.NOTHING) {
             if (pts != FrameInfo.NOPTS) packet.pts = pts - baseTs
             if (dts != FrameInfo.NOPTS) packet.dts = dts - baseTs
-            if (isCover && pts == FrameInfo.NOPTS && dts == FrameInfo.NOPTS) {
+            // FFmpeg gives the first chapter picture twice, the first time with a time before the start.
+            if (isCover && (!isTimedCover || packet.pts < 0L)) {
                 packet.pts = 0L
                 packet.dts = 0L
             }
