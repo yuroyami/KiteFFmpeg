@@ -2,8 +2,6 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -111,7 +109,7 @@ class RtspPauseContractTest {
      */
     @Test
     fun aSeekWhilePausedReturnsAndResumePlaysFromThere() {
-        val server = listenOnLoopback()?.let { RtspTestServer(it, timeoutSeconds = 30, recording = recording) }
+        val server = listenOnLoopback()?.let { RtspTestServer(it, timeoutSeconds = 30, recording = RtspRecording.tenSeconds) }
             ?: return skipped("cannot listen on the loopback")
         server.use {
             withWatchdog { interrupt ->
@@ -128,13 +126,13 @@ class RtspPauseContractTest {
                         assertNotNull(reader.read()).use { packet ->
                             assertTrue(packet.isKeyframe, "the first packet after the seek is no keyframe")
                             // By its bytes: FFmpeg's MPEG-4 parser gives the first picture after a flush no time.
-                            assertContentEquals(recording.pictures[50], packet.copyBytes(), server.transcript)
+                            assertContentEquals(RtspRecording.tenSeconds.pictures[50], packet.copyBytes(), server.transcript)
                         }
                         // A seek while it plays still looks for its keyframe, which the mark must not stop.
                         reader.seek(7_500_000)
                         assertNotNull(reader.read()).use { packet ->
                             assertTrue(packet.isKeyframe)
-                            assertContentEquals(recording.pictures[70], packet.copyBytes(), server.transcript)
+                            assertContentEquals(RtspRecording.tenSeconds.pictures[70], packet.copyBytes(), server.transcript)
                         }
                     }
                     server.silence()
@@ -236,38 +234,9 @@ class RtspPauseContractTest {
     }
 
     private companion object {
-        /** Ten seconds at ten pictures a second, with a keyframe every second. */
-        val recording: RtspRecording by lazy {
-            val path = contractOutputPath("ts")
-            try {
-                MediaSink.open(path).use { sink ->
-                    val encoder = sink.addVideoEncoder(
-                        VideoEncoderSpec(codec = CodecId("mpeg4"), width = 64, height = 48, frameRate = Rational(10, 1), keyframeIntervalFrames = 10),
-                    )
-                    runBlocking {
-                        encoder.drive(
-                            (0 until 100).asFlow().map { index ->
-                                val pixels = ByteArray(64 * 48 * 3 / 2) { ((it * 31 + index * 17) % 251).toByte() }
-                                Frame.ofVideo(pixels, 64, 48, PixelFormat.Yuv420p, index * 100_000L)
-                            },
-                        )
-                    }
-                }
-                MediaSource.open(path).use { source ->
-                    source.openPacketReader(source.streams).use { reader ->
-                        val pictures = generateSequence { reader.read() }.map { packet -> packet.use { it.copyBytes() } }.toList()
-                        RtspRecording(pictures, framesPerSecond = 10, keyframeInterval = 10)
-                    }
-                }
-            } finally {
-                deleteContractPath(path)
-            }
-        }
-
         /** Half a second of the server's stream. */
         const val PACKETS = 25
 
-        /** Interleaved over the RTSP connection, with a five second limit on each socket wait. */
-        val OPEN_OPTIONS = mapOf("rtsp_transport" to "tcp", "timeout" to "5000000")
+        val OPEN_OPTIONS = RtspTestServer.OPTIONS.options
     }
 }

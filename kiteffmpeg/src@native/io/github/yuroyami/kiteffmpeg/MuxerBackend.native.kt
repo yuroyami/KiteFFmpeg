@@ -41,6 +41,7 @@ import ffmpeg.ffkmp_codecpar_audio_frame_samples
 import ffmpeg.ffkmp_codecpar_copy_display_matrix
 import ffmpeg.ffkmp_codecpar_copy_for_mux
 import ffmpeg.ffkmp_codecpar_from_context
+import ffmpeg.ffkmp_codecpar_sample_aspect_ratio
 import ffmpeg.ffkmp_codecpar_set_extradata
 import ffmpeg.ffkmp_codecpar_set_initial_padding
 import ffmpeg.ffkmp_codecpar_video_delay
@@ -82,6 +83,7 @@ import ffmpeg.ffkmp_stream_codecpar
 import ffmpeg.ffkmp_stream_copy_identity
 import ffmpeg.ffkmp_stream_cover
 import ffmpeg.ffkmp_stream_guess_frame_rate
+import ffmpeg.ffkmp_stream_sample_aspect_ratio
 import ffmpeg.ffkmp_stream_index
 import ffmpeg.ffkmp_stream_is_chapter_text
 import ffmpeg.ffkmp_stream_metadata
@@ -414,12 +416,19 @@ internal actual val MediaSource.path: String? get() = inputPath
 internal actual val SourceStream.isChapterText: Boolean get() = ffkmp_stream_is_chapter_text(stream) == 1
 
 internal actual val SourceStream.guessedFrameRate: Rational?
-    get() = memScoped {
-        val num = alloc<IntVar>()
-        val den = alloc<IntVar>()
-        ffkmp_stream_guess_frame_rate(stream, num.ptr, den.ptr)
-        if (num.value > 0) Rational(num.value, den.value) else null
-    }
+    get() = known { num, den -> ffkmp_stream_guess_frame_rate(stream, num, den) }
+
+internal actual val SourceStream.pixelShape: Rational?
+    get() = known { num, den -> ffkmp_stream_sample_aspect_ratio(stream, num, den) }
+        ?: known { num, den -> ffkmp_codecpar_sample_aspect_ratio(parameters, num, den) }
+
+/** The ratio that [read] writes, or null when nothing says it. */
+private inline fun known(read: (CPointer<IntVar>, CPointer<IntVar>) -> Unit): Rational? = memScoped {
+    val num = alloc<IntVar>()
+    val den = alloc<IntVar>()
+    read(num.ptr, den.ptr)
+    if (num.value > 0) Rational(num.value, den.value) else null
+}
 
 internal actual fun audioEncoderTakes(name: String): AudioEncoderTakes {
     val codec = ffkmp_find_encoder_by_name(name.forCArgument()) ?: return AudioEncoderTakes()

@@ -1,11 +1,14 @@
 package io.github.yuroyami.kiteffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
@@ -41,7 +44,38 @@ internal expect fun listenOnLoopback(): LoopbackListener?
  * An MPEG-4 part 2 recording that [RtspTestServer] serves: one packet for each picture, in the order
  * they show, at [framesPerSecond], with a keyframe first and every [keyframeInterval] pictures.
  */
-internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond: Int, val keyframeInterval: Int)
+internal class RtspRecording(val pictures: List<ByteArray>, val framesPerSecond: Int, val keyframeInterval: Int) {
+    @OptIn(KiteFFmpegLowLevelApi::class)
+    companion object {
+        /** Ten seconds at ten pictures a second, with a keyframe every second. */
+        val tenSeconds: RtspRecording by lazy {
+            val path = contractOutputPath("ts")
+            try {
+                MediaSink.open(path).use { sink ->
+                    val encoder = sink.addVideoEncoder(
+                        VideoEncoderSpec(codec = CodecId("mpeg4"), width = 64, height = 48, frameRate = Rational(10, 1), keyframeIntervalFrames = 10),
+                    )
+                    runBlocking {
+                        encoder.drive(
+                            (0 until 100).asFlow().map { index ->
+                                val pixels = ByteArray(64 * 48 * 3 / 2) { ((it * 31 + index * 17) % 251).toByte() }
+                                Frame.ofVideo(pixels, 64, 48, PixelFormat.Yuv420p, index * 100_000L)
+                            },
+                        )
+                    }
+                }
+                MediaSource.open(path).use { source ->
+                    source.openPacketReader(source.streams).use { reader ->
+                        val pictures = generateSequence { reader.read() }.map { packet -> packet.use { it.copyBytes() } }.toList()
+                        RtspRecording(pictures, framesPerSecond = 10, keyframeInterval = 10)
+                    }
+                }
+            } finally {
+                deleteContractPath(path)
+            }
+        }
+    }
+}
 
 /**
  * A small RTSP server on the loopback that holds one session the way a camera does (#136). It
@@ -320,6 +354,9 @@ internal class RtspTestServer(
     internal companion object {
         /** How many packets go out before the sender report. */
         const val REPORT_AFTER = 40
+
+        /** What an open takes: the media inside the RTSP connection, and a five second limit on each socket wait. */
+        val OPTIONS = DemuxOptions(options = mapOf("rtsp_transport" to "tcp", "timeout" to "5000000"))
 
         private const val SECONDS_FROM_1900_TO_1970 = 2_208_988_800L
     }

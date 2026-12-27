@@ -189,16 +189,10 @@ class TranscodeToSizeContractTest {
     /** What a browser records states neither its rate nor its length, and FFmpeg takes the clock for the rate. */
     @Test
     fun aBrowserRecordingKeepsItsRate() {
-        val whole = readContractBytes(generated("webm", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=4", "-c:v", "libvpx", "-live", "1"))
-        // The element DefaultDuration, 23 E3 83, becomes one that means nothing (Void with the same length).
-        val at = (0 until whole.size - 3).first { whole[it] == 0x23.toByte() && whole[it + 1] == 0xE3.toByte() && whole[it + 2] == 0x83.toByte() }
-        val length = whole[at + 3].toInt() and 0x7F
-        whole[at] = 0xEC.toByte()
-        whole[at + 1] = (0x80 or (length + 2)).toByte()
-        val recording = path("webm").also { writeContractBytes(it, whole) }
+        val recording = path("webm").also { writeContractBytes(it, TranscodeFixtures.browserRecording(framesPerSecond = 20)) }
         val output = path("mp4")
         runBlocking { Transcoder.transcode(MediaInput.path(recording), MediaOutput.path(output), TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4))) }
-        assertEquals(120, MediaOracle.videoFrameCount(output))
+        assertEquals(80, MediaOracle.videoFrameCount(output))
         val (_, made) = fit(recording, 300_000, TranscodeOptions(VideoEncoderSpec(CodecId.Mpeg4)))
         assertTrue(made.sizeBytes <= 300_000)
     }

@@ -31,7 +31,9 @@ public class TranscodeOptions(
      * pixel shape and HDR metadata the spec leaves null are copied from the first frame the encoder receives,
      * after [videoFilter], so a filter that changes them decides what the output declares. Only what that frame
      * declares is copied, never a guess. To read that frame the transcode opens the input a second time and
-     * decodes until the frame comes out; a spec that sets all three skips that. On Linux and Windows, an H.264,
+     * decodes until the frame comes out; a spec that sets all three skips that. A pipe, a descriptor and a live
+     * input, such as `rtsp://` or `udp://`, are opened once: there they are what the stream declares, and a black
+     * picture tells what the filter changes. On Linux and Windows, an H.264,
      * HEVC or AV1 spec with no [VideoEncoderSpec.encoder] tries the hardware encoders of the system in a fixed
      * order and keeps the first that opens: NVENC, AMF, Media Foundation on the GPU and Media Foundation in
      * software on Windows, NVENC and VA-API on Linux. When none opens, or when a named encoder does not open,

@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -42,6 +43,25 @@ class LiveProtocolContractTest {
         } finally {
             sender.await()
         }
+    }
+
+    /** Only one reader can have a UDP address, and a transcode that encodes the pictures reads most inputs twice. */
+    @Test
+    fun aUdpStreamIsTranscoded() {
+        val port = port()
+        val output = contractOutputPath("mp4").also(paths::add)
+        val sender = startMediaOracle("ffmpeg", clip(8) + listOf("-f", "mpegts", "udp://127.0.0.1:$port?pkt_size=1316"))
+        try {
+            val options = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4, bitrateBps = 100_000), endMicros = 2_000_000)
+            runBlocking {
+                withTimeout(20.seconds) { Transcoder.transcode(MediaInput.path("udp://127.0.0.1:$port?timeout=5000000"), MediaOutput.path(output), options) }
+            }
+        } finally {
+            sender.await()
+        }
+        // The input starts between two keyframes.
+        val pictures = TranscodeFixtures.decodedFrameTimes(output).size
+        assertTrue(pictures in 35..50, "$pictures pictures of two seconds")
     }
 
     @Test

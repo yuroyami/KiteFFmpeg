@@ -387,7 +387,11 @@ Because the values come from the first frame after the filter, a filter decides 
 
 `hdr` is the static part of the HDR metadata: the mastering display and the content light level. HDR10+, which changes from scene to scene, is not in it. `libvpx-vp9` writes the HDR10+ of each frame when it encodes 10-bit PQ. The HEVC encoders leave it out, so read it with `Frame.hdr10Plus()` first when you need it.
 
-To read that frame, the transcode opens the input a second time and decodes until the first frame comes out. Set the size, the color, the pixel shape and the HDR metadata to skip it. Do that for a live input behind a filter that lets its first picture through late, such as `fps=1/60`: then there is no second connection, during which a server can drop the first one. A set value is written as it is:
+To read that frame, the transcode opens the input a second time and decodes until the first frame comes out. Set the size, the color, the pixel shape and the HDR metadata to skip it.
+
+A pipe, a descriptor and a live input, such as `rtsp://`, `udp://` or a web camera, are opened only once, because many of them take one reader. There the values come from what the stream declares, and a black picture tells what the filter changes. Only a live input in HDR is opened a second time where its sender allows it, because the HDR metadata comes with its pictures.
+
+A set value is written as it is:
 
 ```kotlin
 val sdr = videoSpec.copy(

@@ -255,6 +255,9 @@ internal actual val SourceStream.isChapterText: Boolean get() = Internals.stream
 
 internal actual val SourceStream.guessedFrameRate: Rational? get() = Internals.streamGuessFrameRate(stream).takeIf { it.num > 0 }
 
+internal actual val SourceStream.pixelShape: Rational?
+    get() = listOf(Internals.streamSampleAspectRatio(stream), Internals.codecParSar(parameters)).firstOrNull { it.num > 0 }
+
 internal actual fun audioEncoderTakes(name: String): AudioEncoderTakes {
     val codec = Internals.findEncoderByName(name)
     if (codec == 0L) return AudioEncoderTakes()

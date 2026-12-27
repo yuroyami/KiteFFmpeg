@@ -2,12 +2,15 @@ package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A spec that names only the codec keeps the size, the pixel shape and the rate of the source (#454). */
 class SourceShapeContractTest {
@@ -103,20 +106,75 @@ class SourceShapeContractTest {
         }
     }
 
+    /** What the output of a transcode declares, when [open] gives the input and [again] a second one of it. */
+    private suspend fun planned(path: String, filter: String?, open: () -> MediaSource, again: () -> MediaSource = open): String {
+        val input = InputEnd("a film", path) { again() }
+        val request = TranscodeRequest(
+            spec = codecOnly, videoFilter = filter, videoCopy = false, audioSpec = null, audioFilter = null, audioCopy = false,
+            subtitleCopy = false, subtitleCodec = null, startMicros = 0L, endMicros = Long.MAX_VALUE, metadata = emptyMap(),
+            videoDecoding = VideoDecoding.Software,
+        )
+        val spec = open().use { videoPlan(input, it, it.streams.single(), request, device = null).spec }
+        return "${spec.width}x${spec.height} ${spec.sampleAspectRatio} ${spec.color?.matrix} ${spec.frameRate}"
+    }
+
+    /** A pipe gives its bytes once, and most cameras take one reader. A black picture tells what the filter changes. */
     @Test
-    fun anInputThatOpensOnceGivesItsDeclaredSize(): Unit = runBlocking {
-        val input = clip(*picture("640x360", "25"), "-f", "mpegts", extension = "ts")
-        val stream = MediaSource.open(input).use { it.streams.single() }
-        for ((filter, size) in listOf(null to VideoSize(640, 360), "scale=320:180,transpose=1" to VideoSize(180, 320))) {
-            val once = InputEnd("a pipe", path = "pipe:0", opener = { MediaSource.open(input) })
-            val plan = MediaSource.open(input).use { source ->
-                videoPlan(once, source, stream, TranscodeRequest(
-                    spec = codecOnly, videoFilter = filter, videoCopy = false, audioSpec = null, audioFilter = null, audioCopy = false,
-                    subtitleCopy = false, subtitleCodec = null, startMicros = 0L, endMicros = Long.MAX_VALUE, metadata = emptyMap(),
-                    videoDecoding = VideoDecoding.Software,
-                ), device = null)
+    fun anInputThatOpensOnceGivesWhatItDeclares(): Unit = runBlocking {
+        fun film(extension: String, vararg output: String): String =
+            path(extension).also { MediaOracle.generate(picture("640x360", "25").toList() + listOf("-pix_fmt", "yuv420p") + output, it) }
+        val films = listOf(
+            film("mp4", "-vf", "setsar=16/11", "-colorspace", "bt709", "-c:v", "mpeg4"),
+            // Phones state no pixel shape, and a VP8 stream does not state the colour that all its pictures have.
+            film("mp4", "-vf", "setsar=0", "-c:v", "libx264"),
+            film("webm", "-c:v", "libvpx"),
+        )
+        val stream = readContractBytes(clip(*picture("640x360", "25"), "-vf", "setsar=16/11", "-f", "mpegts", extension = "ts"))
+        for (filter in listOf(null, "scale=320:180,transpose=1", "[in]scale=320:360[out]", "setsar=1,setparams=colorspace=bt470bg")) {
+            for (film in films) {
+                val expected = planned(film, filter, { MediaSource.open(film) })
+                for (path in listOf("pipe:0", "fd:", "rtsp://camera/live", "udp://239.0.0.1:1234", "TCP://camera:81")) {
+                    val plan = planned(path, filter, { MediaSource.open(film) }) { fail("$path was opened again for $filter") }
+                    assertEquals(expected, plan, "$film as $path with $filter")
+                }
             }
-            assertEquals(size, VideoSize(plan.spec.width!!, plan.spec.height!!), "$filter")
+            val web = planned("http://camera/stream", filter, { MediaSource.open(Served(stream, null)) }) { fail("a web camera was opened again for $filter") }
+            assertEquals(planned("a.ts", filter, { MediaSource.open(MediaByteSource.of(stream)) }), web, "$filter")
+        }
+    }
+
+    /** What a simple HTTP server sends: nothing can seek there, and a [size] of null says that nobody knows where it ends. */
+    private class Served(bytes: ByteArray, override val size: Long?) : MediaByteSource by MediaByteSource.of(bytes) {
+        override val seekable: Boolean get() = false
+    }
+
+    /** What a browser records states no length, like a camera, but a server says its size. So a second open can count its pictures. */
+    @Test
+    fun aBrowserRecordingOnAServerKeepsItsRate(): Unit = runBlocking {
+        val recording = TranscodeFixtures.browserRecording(framesPerSecond = 20)
+        fun input(size: Long?) = MediaSource.open(Served(recording, size))
+        val expected = planned("a.webm", null, { MediaSource.open(MediaByteSource.of(recording)) })
+        assertTrue(expected.endsWith(" 20"), expected)
+        for (open in listOf({ MediaSource.open(MediaByteSource.of(recording)) }, { input(recording.size.toLong()) })) {
+            assertEquals(expected, planned("http://server/recording.webm", null, open))
+        }
+        assertEquals(expected, planned("http://server/live.webm", null, { input(null) }) { fail("a live stream was opened again") })
+    }
+
+    /** Two opens of a named pipe share what comes, so the second one took a part of the film away. */
+    @Test
+    fun aNamedPipeIsReadOnce(): Unit = runBlocking {
+        val film = clip(*picture("640x360", "25", "4"), "-f", "mpegts", extension = "ts")
+        val bytes = readContractBytes(film)
+        for (filter in listOf(null, "scale=320:360")) {
+            val expected = path("mp4")
+            Transcoder.transcode(film, expected, spec = codecOnly, videoFilter = filter)
+            val pipe = contractPausedInput(bytes, bytes.size).also { paths += it.path }
+            pipe.resume()
+            val output = path("mp4")
+            withTimeout(60_000L) { Transcoder.transcode(pipe.path, output, spec = codecOnly, videoFilter = filter) }
+            assertEquals(shapeOf(expected), shapeOf(output), "$filter")
+            assertContentEquals(readContractBytes(expected), readContractBytes(output), "$filter")
         }
     }
 

@@ -92,9 +92,9 @@ private fun MediaSource.clipFor(options: TranscodeOptions): FittedClip {
     val video = if (options.spec == null) null else chosen?.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture } ?: primaryVideo
     val sounds = if (options.audioSpec == null && !options.audioCopy) emptyList() else chosen?.filter { it.type == MediaType.Audio } ?: listOfNotNull(primaryAudio)
     val limit = options.spec?.maxSize
-    val picture = video?.let { declaredSize(it, orientedFilter(options.videoFilter?.compile(), options.orientation, it)) }?.let { (filteredWidth, filteredHeight) ->
-        val width = options.spec?.width ?: filteredWidth
-        val height = options.spec?.height ?: filteredHeight
+    val picture = video?.let { declaredPicture(it, orientedFilter(options.videoFilter?.compile(), options.orientation, it)) }?.let { filtered ->
+        val width = options.spec?.width ?: filtered.width
+        val height = options.spec?.height ?: filtered.height
         val scale = if (limit == null) 1.0 else minOf(1.0, limit.width.toDouble() / width, limit.height.toDouble() / height)
         VideoSize(maxOf(2, (width * scale).toInt()), maxOf(2, (height * scale).toInt()))
     }

@@ -117,6 +117,23 @@ internal object TranscodeFixtures {
         sampleFormat = SampleFormat.S16,
     )
 
+    /** Four seconds as a browser records them. They state neither their length nor their rate, and FFmpeg takes the clock for the rate. */
+    fun browserRecording(framesPerSecond: Int): ByteArray {
+        val path = contractOutputPath("webm")
+        try {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc=s=320x240:r=$framesPerSecond:d=4", "-c:v", "libvpx", "-live", "1"), path)
+            val whole = readContractBytes(path)
+            // The element DefaultDuration, 23 E3 83, becomes one that means nothing (Void with the same length).
+            val at = (0 until whole.size - 3).first { whole[it] == 0x23.toByte() && whole[it + 1] == 0xE3.toByte() && whole[it + 2] == 0x83.toByte() }
+            val length = whole[at + 3].toInt() and 0x7F
+            whole[at] = 0xEC.toByte()
+            whole[at + 1] = (0x80 or (length + 2)).toByte()
+            return whole
+        } finally {
+            deleteContractPath(path)
+        }
+    }
+
     /** Which input frame each decoded frame of [path] shows, in presentation order. */
     fun decodedFrameIndices(path: String): List<Int> = decodeVideo(path) { frame ->
         val luma = frame.copyPlanesToByteArray()

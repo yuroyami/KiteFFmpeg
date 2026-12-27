@@ -22,8 +22,7 @@ private const val PEEK_FRAME_LIMIT = 250
 /**
  * The first frame the encoder will receive: the first frame of [stream] at or after [startMicros],
  * decoded from a second open of [input] and run through [videoFilter] when there is one. Null when
- * nothing comes out, and null without an open for an input that cannot be opened twice, a descriptor
- * or a pipe, which then inherits from the stream's own declaration (#197). Without a filter the peek ends after
+ * nothing comes out. Without a filter the peek ends after
  * [PEEK_FRAME_LIMIT] decoded frames. A filter can let its first picture through much later, and nothing else says what
  * it gives, so the peek goes on to [endMicros] then, over pictures that the encode decodes too. An input without a duration
  * can be live, and its server drops the first open while nothing reads it, so the peek goes on there only when
@@ -42,7 +41,7 @@ internal suspend fun firstEncodedFrameInfo(
     needsPicture: () -> Boolean = { true },
     place: (Frame, Long) -> Frame = { frame, _ -> frame },
     seek: MediaSource.(Long) -> Unit,
-): FrameInfo? = if (!input.reopensSafely) null else input.open().use { source ->
+): FrameInfo? = input.open().use { source ->
     val video = source.streams.firstOrNull { it.index == stream.index } ?: return null
     // The filter of the encode reads a clock that goes on, also where that of the input starts again.
     source.mendClock(listOf(video))
