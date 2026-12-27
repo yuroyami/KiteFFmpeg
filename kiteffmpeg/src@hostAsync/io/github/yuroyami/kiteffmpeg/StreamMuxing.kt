@@ -92,12 +92,14 @@ private fun hlsPlaylists(tracks: List<StreamTrack>, isFragmented: Boolean): List
         else -> {
             val group = if (sounds.isEmpty()) "" else "agroup:sound,"
             val default = sounds.indexOfFirst { it.isDefault }.coerceAtLeast(0)
-            List(pictures) { "v:$it,${group}name:video$it" } + sounds.mapIndexed { number, sound ->
+            val listed = sounds.mapIndexed { number, sound ->
                 // HLS names a language by its BCP 47 tag, and an unknown one not at all.
                 val language = LanguageTag.parse(sound.language)?.let { "language:$it," }.orEmpty()
                 // Without a default one FFmpeg lists the sound as a quality of its own too.
                 "a:$number,$group" + (if (number == default) "default:yes," else "") + language + "name:audio$number"
             }
+            // Players on FFmpeg begin with the first sound that is listed, whichever is the default.
+            List(pictures) { "v:$it,${group}name:video$it" } + listed.sortedBy { "default:yes," !in it }
         }
     }
 }
@@ -108,6 +110,8 @@ private fun isInOneFile(pictures: Int, sounds: Int, isFragmented: Boolean): Bool
 internal fun SegmentedStream.sharesSegments(tracks: List<MediaType>): Boolean = format == StreamFormat.Hls &&
     ("var_stream_map" in options || isInOneFile(tracks.count { it == MediaType.Video }, tracks.count { it == MediaType.Audio }, hasMp4Segments))
 
+private const val MAIN_ROLE = "<Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"main\"/>"
+
 private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, String> = buildMap {
     put("seg_duration", "${segmentMicros}us")
     put("dash_segment_type", "mp4")
@@ -115,7 +119,10 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
     put("media_seg_name", name + "_\$RepresentationID\$" + "_\$Number%05d\$" + ".m4s")
     // A player changes between the qualities of one set, so the pictures share one and each sound has its own.
     val pictures = tracks.indices.filter { tracks[it].type == MediaType.Video }
-    val sets = listOfNotNull(pictures.takeIf { it.isNotEmpty() }) + tracks.indices.filter { tracks[it].type == MediaType.Audio }.map { listOf(it) }
+    val sounds = tracks.indices.filter { tracks[it].type == MediaType.Audio }
+    // DASH has no word for a default sound. Shaka Player begins with the main one and FFmpeg with the first. dash.js chooses by the rate.
+    val main = sounds.takeIf { it.size > 1 }?.firstOrNull { tracks[it].isDefault }
+    val sets = listOfNotNull(pictures.takeIf { it.isNotEmpty() }) + sounds.sortedBy { it != main }.map { listOf(it) }
     // FFmpeg starts a segment on the first keyframe that is this far from the last one. The keyframes of an encoder stand on whole
     // segments from the start (EncoderCore.startsSegment), so two of them can be nearly one picture closer (#540).
     val longestPicture = pictures.mapNotNull { tracks[it].frameRate }.maxOfOrNull { ceil(1_000_000.0 / it.asDouble).toLong() } ?: 0L
@@ -124,7 +131,8 @@ private fun SegmentedStream.dashOptions(tracks: List<StreamTrack>): Map<String, 
         "adaptation_sets",
         sets.mapIndexed { number, streams ->
             val length = if (shortest != null && streams === pictures) "seg_duration=${shortest}us," else ""
-            "id=$number,${length}streams=${streams.joinToString(",")}"
+            val role = if (main != null && streams == listOf(main)) "descriptor=$MAIN_ROLE," else ""
+            "id=$number,$length${role}streams=${streams.joinToString(",")}"
         }.joinToString(" "),
     )
     if (kind != StreamKind.OnDemand) {

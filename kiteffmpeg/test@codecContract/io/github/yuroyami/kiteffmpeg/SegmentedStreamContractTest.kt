@@ -572,8 +572,29 @@ class SegmentedStreamContractTest {
         MediaOracle.generate(listOf("-i", film(), "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "0:a", "-c", "copy") + sounds, input)
         val main = copied(input, SegmentedStream(segmentMicros = 1_000_000)).text("main.m3u8")
         val listed = main.lines().filter { it.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") }
-        assertEquals(listOf("de", null, "fr"), listed.map { Regex("LANGUAGE=\"([^\"]*)\"").find(it)?.groupValues?.get(1) }, main)
-        assertEquals(listOf(false, true, false), listed.map { "DEFAULT=YES" in it }, main)
+        fun valueOf(key: String, line: String) = Regex("$key=\"([^\"]*)\"").find(line)?.groupValues?.get(1)
+        // FFmpeg and what is built on it open the first sound of a playlist, whatever the playlist calls the default one.
+        assertEquals(
+            listOf("main_audio1.m3u8" to null, "main_audio0.m3u8" to "de", "main_audio2.m3u8" to "fr"),
+            listed.map { valueOf("URI", it) to valueOf("LANGUAGE", it) }, main,
+        )
+        assertEquals(listOf(true, false, false), listed.map { "DEFAULT=YES" in it }, main)
+    }
+
+    /** DASH has no word for a default sound. Players begin with the one whose role is the main one, or with the first. */
+    @Test
+    fun aDashStreamCallsTheDefaultSoundTheMainOne() {
+        val input = path("mp4")
+        val sounds = listOf("-disposition:a:0", "0", "-disposition:a:1", "default", "-disposition:a:2", "0")
+        MediaOracle.generate(listOf("-i", film(), "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "0:a", "-c", "copy") + sounds, input)
+        val dash = SegmentedStream(format = StreamFormat.Dash, segmentMicros = 1_000_000)
+        fun sets(input: String): List<String> = copied(input, dash).text("main.mpd").split("<AdaptationSet ").drop(1)
+        fun mains(input: String): List<Boolean> = sets(input).map { "<Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"main\"/>" in it }
+        assertEquals(listOf(false, true, false, false), mains(input))
+        // The files keep the numbers of the input.
+        assertEquals(listOf("0", "2", "1", "3"), sets(input).map { it.substringAfter("<Representation id=\"").substringBefore('"') })
+        // One sound needs no word about it.
+        assertEquals(listOf(false, false), mains(film()))
     }
 
     /**
@@ -858,7 +879,7 @@ class SegmentedStreamContractTest {
             assertEquals(listOf(CodecId.Aac, CodecId.Aac, CodecId.Ac3, CodecId.Flac), source.streams.filter { it.type == MediaType.Audio }.map { it.codec })
         }
         val one = main("aac", "aac").text("main.m3u8")
-        assertEquals(listOf(Triple("main_video0", "mp4a.40.2", listOf("main_audio0", "main_audio1*"))), qualities(one), one)
+        assertEquals(listOf(Triple("main_video0", "mp4a.40.2", listOf("main_audio1*", "main_audio0"))), qualities(one), one)
     }
 
     /**
