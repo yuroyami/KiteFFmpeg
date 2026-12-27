@@ -393,7 +393,7 @@ Encode what every call hands out. A graph gives what it can produce after any ca
 
 `overlay` waits until it knows the next frame of its second input, and it repeats the last picture of an input that has ended. So flush the input of a still logo right after its one frame. Otherwise the graph holds every picture until the end, which is about 90 MB for each second of 1080p at 30 fps. A logo that moves has frames of its own: feed both inputs in time order.
 
-A source inside the filter of a transcode, such as `color` or `anullsrc`, goes on when the input ends, and `endMicros` does not end it. Give the filter that takes it `shortest=1`, or `duration=first` for `amix`, or end it with a `trim`, or the transcode writes for ever.
+A source inside the filter of a transcode, such as `color` or `anullsrc`, goes on when the input ends, and `endMicros` does not end it. The same goes for a filter that loops without end, such as `loop=-1`. Give the filter that takes a source `shortest=1`, or `duration=first` for `amix`, or end it with a `trim`, or the transcode writes for ever.
 
 A filter can end the graph before its inputs end, as `trim` and `overlay=shortest=1` do. `graph.hasEnded` is true from then on, so stop feeding and reading there: the graph closes whatever comes later and gives nothing for it.
 
