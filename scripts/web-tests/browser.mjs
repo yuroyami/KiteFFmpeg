@@ -34,7 +34,16 @@ const types = {
 
 // The page defines Mocha-style describe and it, because kotlin-test reports tests to them when they
 // exist. It sends each result back to this script.
-const page = `<!doctype html><meta charset="utf-8"><title>tests</title><script type="module">
+//
+// Safari fires the timers of a visible page once a second when nothing in its windows changes, and that
+// ran tests into their time limits. So the page has an element that repaints. The font is one that only
+// Safari knows. A width needs a paint for each step, which a transform does not.
+const page = `<!doctype html><meta charset="utf-8"><title>tests</title><style>
+@supports (font: -apple-system-body) {
+  @keyframes awake { from { width: 10px } to { width: 200px } }
+  #awake { height: 10px; background: green; animation: awake 2s linear infinite alternate }
+}
+</style><div id="awake"></div><script type="module">
 globalThis.__karma__ = { config: ${JSON.stringify(config)} };
 const report = (line) => fetch("/report", { method: "POST", body: line });
 // A hidden page gets throttled timers, so the script says when the browser hides the page.
