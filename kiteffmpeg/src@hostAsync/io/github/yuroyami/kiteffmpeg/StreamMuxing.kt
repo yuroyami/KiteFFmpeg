@@ -179,6 +179,24 @@ internal fun SegmentedStream.requireSeparateSegments() {
     )
 }
 
+/**
+ * Refuses the options that go wrong in a stream. With [hasFileSink] the files go to a [MediaFileSink], which FFmpeg reaches at
+ * addresses of a server that is not there.
+ */
+internal fun SegmentedStream.requireWorkingOptions(hasFileSink: Boolean) {
+    val isHls = format == StreamFormat.Hls
+    val reason = when {
+        // FFmpeg would look for its connection in a file that has none, and end the process.
+        hasFileSink && isOn("http_persistent", options) -> "http_persistent is for a server that FFmpeg sends the files to"
+        // FFmpeg encrypts segments of MPEG-TS with a protocol that does not reach the sink.
+        hasFileSink && isHls && isOn("hls_enc", options) -> "hls_enc encrypts nothing that goes to a MediaFileSink, so encrypt the files there, or write them into a folder"
+        // The names of a stream hold no time.
+        isHls && isOn("strftime", options) && "hls_segment_filename" !in options -> "strftime gives all segments one name, so name them with hls_segment_filename"
+        else -> return
+    }
+    throw FFmpegException(FFmpegError.InvalidArgument(0, reason))
+}
+
 /** Whether [options] tell FFmpeg's hls and dash muxers to go on when a file cannot be written. */
 internal fun ignoresFileErrors(options: Map<String, String>): Boolean = isOn("ignore_io_errors", options)
 

@@ -533,6 +533,15 @@ class SegmentedStreamContractTest {
             assertTrue(oneFile.error is FFmpegError.InvalidArgument && "single_file" in oneFile.message.orEmpty(), "$flags $type: $oneFile")
         }
         MediaSink.openStream(Files(), SegmentedStream(options = mapOf("hls_flags" to "+single_file-single_file"))).close()
+        // FFmpeg ends the process with the first. The files of the second are not encrypted, and those of the third have one name.
+        for (type in SegmentType.entries) for (options in listOf(mapOf("http_persistent" to "1"), mapOf("hls_enc" to "1"), mapOf("strftime" to "1"))) {
+            val refused = assertFailsWith<FFmpegException>("$options $type") { MediaSink.openStream(Files(), SegmentedStream(segmentType = type, options = options)).close() }
+            assertTrue(refused.error is FFmpegError.InvalidArgument && options.keys.single() in refused.message.orEmpty(), "$options $type: $refused")
+        }
+        assertFailsWith<FFmpegException> { MediaSink.openStream(Files(), SegmentedStream(StreamFormat.Dash, options = mapOf("http_persistent" to "true"))).close() }
+        MediaSink.openStream(Files(), SegmentedStream(options = mapOf("http_persistent" to "0", "hls_enc" to "0"))).close()
+        val inFolder = assertFailsWith<FFmpegException> { MediaSink.openStream(path("folder"), SegmentedStream(options = mapOf("strftime" to "1"))).close() }
+        assertTrue("strftime" in inFolder.message.orEmpty(), "$inFolder")
         assertFailsWith<FFmpegException> { MediaSink.openStream(Files(), SegmentedStream(options = mapOf("no_such_option" to "1"))).close() }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(StreamFormat.Dash, segmentType = SegmentType.MpegTs) }
         assertFailsWith<IllegalArgumentException> { SegmentedStream(keptSegments = 3) }

@@ -1411,6 +1411,7 @@ public actual class MediaSink internal constructor(
 
         private fun openSegmented(stream: SegmentedStream, folder: String?, files: FileSinkBridge?): MediaSink {
             stream.requireSeparateSegments()
+            stream.requireWorkingOptions(files != null)
             // The FFmpeg identity gate. Before the first allocation.
             requireCompatibleFFmpeg()
             val muxer = try {
