@@ -715,8 +715,9 @@ class SegmentedStreamContractTest {
         val input = path("mkv")
         MediaOracle.generate(
             listOf(
-                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-f", "lavfi", "-i", "sine=r=44100:d=8",
-                "-af", "aselect='not(between(t,2,3.5))*not(between(t,5,5.3))'",
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-f", "lavfi", "-i", "sine=r=44100:d=6.2",
+                // The aselect filter of ffmpeg 8.0.1 leaves nothing out.
+                "-af", "asetpts=PTS+gte(T\\,2)*1.5/TB+gte(T\\,3.5)*0.3/TB",
                 "-c:v", "mpeg4", "-g", "10", "-c:a", "pcm_s16le",
             ),
             input,
