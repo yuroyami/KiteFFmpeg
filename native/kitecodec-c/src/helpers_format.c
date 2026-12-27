@@ -1910,6 +1910,7 @@ typedef struct kc_mux_notes {
     int     late;     /* 1 when its first packet came after the start of the file was decided, -1 when it came in time, 0 before it. */
     int64_t first;    /* When that packet decodes, of a stream that came in time. */
     int     failed;   /* Whether FFmpeg failed to write a packet when it got one of this stream. */
+    int     is_damaged; /* Whether a packet was left out because it had no whole picture. */
     int     reorders; /* Whether shows is filled. */
     int64_t shows[KC_REORDER]; /* When the pictures show that wait for those behind them, the earliest first. */
     int64_t shown;    /* Where the last of them ends on the screen. */
@@ -2603,19 +2604,45 @@ static int kc_obu_head(const uint8_t *data, int size, int64_t *content) {
 }
 
 /* FFmpeg encrypts an AV1 picture that is one OBU, its header and its tiles together. On a picture that has them apart it ends the process
-   (movenccenc.c), and an encoder may write either. Its own for VAAPI, Vulkan and Direct3D 12 always write them apart. */
-static int kc_av1_check(const AVFormatContext *ctx, const AVPacket *p) {
+   (movenccenc.c), and an encoder may write either. Its own for VAAPI, Vulkan and Direct3D 12 always write them apart.
+   A damaged packet, such as the last one of a recording that was cut off, keeps the whole pictures in front of the damage, and 1 says that it
+   has none. FFmpeg's MP4 writer takes the error for the size of the picture (movenc.c), and then a reader finds nothing in the file. The same
+   happens to an encrypted file with a packet of which FFmpeg writes nothing, such as one with padding only, so 1 leaves that out too. */
+static int kc_av1_check(const AVFormatContext *ctx, AVPacket *p) {
     if (p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
-    const AVStream *st = ctx->streams[p->stream_index];
-    if (st->codecpar->codec_id != AV_CODEC_ID_AV1 || !kc_mov_encrypts(ctx, st)) return 0;
+    AVStream *st = ctx->streams[p->stream_index];
+    if (st->codecpar->codec_id != AV_CODEC_ID_AV1) return 0;
+    const int is_encrypted = kc_mov_encrypts(ctx, st);
+    int whole = 0, pictures = 0, is_written = !is_encrypted || !p->size;
     for (int at = 0; at < p->size;) {
         int64_t size = 0;
         const int head = kc_obu_head(p->data + at, p->size - at, &size);
-        if ((p->data[at] >> 3 & 15) == 4) return KC_TILES_APART; /* Tiles. */
-        if (head < 0) return AVERROR_INVALIDDATA;
+        const int type = p->data[at] >> 3 & 15; /* 1 and 5 describe the pictures, 3 is the header of one, 4 are its tiles, and 6 is both. */
+        const int shows_again = type == 3 && head > 0 && size > 0 && p->data[at + head] & 128; /* An older picture, so no tiles follow. */
+        if (is_encrypted && (type == 4 || (type == 3 && head > 0 && !shows_again))) return KC_TILES_APART;
+        if ((type == 3 || type == 6) && pictures++) whole = at;
+        if (head < 0) {
+            kc_mux_notes *notes = whole ? NULL : kc_mux_notes_of(st);
+            if (notes) notes->is_damaged = 1;
+            p->size = whole;
+            return !whole;
+        }
         at += head + (int) size;
+        if (type == 6 || shows_again) whole = at;
+        if (type == 1 || type == 5 || type == 6 || shows_again) is_written = 1;
     }
-    return 0;
+    return !is_written;
+}
+
+/* Whether damaged packets were left out, and the output got no other. */
+static int kc_mux_has_only_damage(const AVFormatContext *ctx) {
+    int is_damaged = 0;
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        const kc_mux_notes *notes = (const kc_mux_notes *) ctx->streams[i]->attached_pic.data;
+        if (ctx->streams[i]->nb_frames > 0) return 0;
+        if (notes && notes->is_damaged) is_damaged = 1;
+    }
+    return is_damaged;
 }
 
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
@@ -2648,7 +2675,7 @@ KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
     if (!ctx) return AVERROR(EINVAL);
     const int waited = kc_hls_end_waits(ctx), text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
     const int rc = av_write_trailer(ctx);
-    return waited < 0 ? waited : text < 0 ? text : flushed < 0 ? flushed : rc;
+    return waited < 0 ? waited : text < 0 ? text : flushed < 0 ? flushed : rc >= 0 && kc_mux_has_only_damage(ctx) ? AVERROR_INVALIDDATA : rc;
 }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;

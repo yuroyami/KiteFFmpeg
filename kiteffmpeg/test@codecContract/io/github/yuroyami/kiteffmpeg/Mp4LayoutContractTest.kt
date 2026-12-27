@@ -260,6 +260,28 @@ class Mp4LayoutContractTest {
         }
     }
 
+    /** The last picture of a recording that was cut off goes on behind its end, and FFmpeg wrote an MP4 of AV1 that nothing opened. */
+    @Test
+    fun aRecordingOfAv1ThatWasCutOffIsRepaired() {
+        val film = av1Ivf(isApart = false)
+        val clear = path("ivf").also { writeContractBytes(it, film) }
+        val last = film.copyOfRange(film.size - 20, film.size)
+        for (layout in listOf(Mp4Layout.Fragmented, Mp4Layout.IndexFirst)) {
+            val whole = readContractBytes(path("mp4").also { remux(clear, it, layout) })
+            val place = (0..whole.size - last.size).first { whole.copyOfRange(it, it + last.size) contentEquals last }
+            val cut = path("mp4").also { writeContractBytes(it, whole.copyOf(place + 10)) }
+            // The first of the three pictures has 26 bytes and the second 20, and nothing lies between them.
+            val beginning = path("mp4").also { writeContractBytes(it, whole.copyOf(place - 30)) }
+            for ((extension, copied) in (listOf(null) + Mp4Layout.entries).map { "mp4" to it } + listOf("mkv" to null, "webm" to null)) {
+                val name = "$layout into $extension $copied"
+                val copy = path(extension).also { remux(cut, it, copied) }
+                assertEquals(listOf(0L, 40_000L), packets(copy)[MediaType.Video]?.map { it.micros }, name)
+                val refusal = assertFailsWith<FFmpegException>(name) { remux(beginning, path(extension), copied) }
+                assertIs<FFmpegError.InvalidData>(refusal.error, name)
+            }
+        }
+    }
+
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
     @Test
     fun aLongSoundGoesThroughAPipe() {

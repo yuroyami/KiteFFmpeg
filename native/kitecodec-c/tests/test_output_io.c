@@ -1253,6 +1253,7 @@ static void case_two_gaps_in_one_segment_are_refused(void)
 
 #define AV1_SCHEME "encryption_scheme=cenc-aes-ctr:encryption_key=00112233445566778899aabbccddeeff:encryption_kid=0102030405060708090a0b0c0d0e0f10"
 #define AV1_SEQUENCE "0a0a00000002afff9b5f2008"
+#define AV1_KEYFRAME "320c10008000c1b4c8187fd856aa"
 #define AV1_PICTURE "321230038080fdf806d1808a28a2282042009530"
 #define AV1_HEADER "1a1030038080fdf806d1808a28a228204201"
 #define AV1_TILES "22029530"
@@ -1348,12 +1349,7 @@ static void case_an_av1_picture_in_parts_is_not_encrypted(void)
         { "apart, with the header twice", "1200" AV1_HEADER "3a1030038080fdf806d1808a28a228204201" AV1_TILES, KC_TILES_APART },
         { "tiles behind a size of many bytes", "1200" "7a8080808080808000" AV1_TILES, KC_TILES_APART },
         { "tiles without a header", AV1_TILES, KC_TILES_APART },
-        /* These are damaged, and no tiles are found in them. */
-        { "a size behind the end", "1200" "1a7f30038080" AV1_TILES, AVERROR_INVALIDDATA },
-        { "a size that never ends", "1200" "1affffffffffffffff" AV1_TILES, AVERROR_INVALIDDATA },
-        { "a size cut off", "1200" "1a80", AVERROR_INVALIDDATA },
-        { "a head without its extension", "1200" "1e", AVERROR_INVALIDDATA },
-        { "a head without a size", "1200" "1a", AVERROR_INVALIDDATA },
+        { "a header without tiles", "1200" AV1_HEADER, KC_TILES_APART },
     };
     size_t way, i;
 
@@ -1361,12 +1357,12 @@ static void case_an_av1_picture_in_parts_is_not_encrypted(void)
     for (way = 0; way < LAYOUT_COUNT + 2; way++) {
         for (i = 0; i < 2 * (sizeof pictures / sizeof pictures[0]); i++) {
             const int is_encrypted = i % 2 == 0, rc = is_encrypted ? pictures[i / 2].rc : 0;
-            kc_fmt_ctx *ctx = pictures[i / 2].rc == AVERROR_INVALIDDATA && !is_encrypted ? NULL : open_av1(way, is_encrypted);
+            kc_fmt_ctx *ctx = open_av1(way, is_encrypted);
             int counts[2], lasts[2];
             char timecode[32];
             if (!ctx) continue;
             kc_detail("%s", pictures[i / 2].is);
-            write_obus(ctx, 0, "1200" AV1_SEQUENCE "320c10008000c1b4c8187fd856aa", 0);
+            write_obus(ctx, 0, "1200" AV1_SEQUENCE AV1_KEYFRAME, 0);
             write_obus(ctx, 1, pictures[i / 2].hex, rc);
             write_obus(ctx, 2, "1200" AV1_PICTURE, 0);
             KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
@@ -1377,6 +1373,80 @@ static void case_an_av1_picture_in_parts_is_not_encrypted(void)
             KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
             read_film(counts, lasts, timecode, sizeof(timecode));
             KC_EQ_INT(counts[0], rc ? 2 : 3);
+        }
+    }
+}
+
+/* The last picture of a recording that was cut off goes on behind its packet, and one of them made the whole MP4 unreadable. */
+static void case_a_damaged_av1_picture_is_left_out(void)
+{
+    enum { CLEAR = 1, ENCRYPTED };
+    /* How many bytes stay of each. Some are for a clear output only, and some for an encrypted one. */
+    static const struct { const char *is, *hex; int stays, only; } pictures[] = {
+        { "cut inside the picture", "1200" AV1_SEQUENCE "320c10008000", 0, 0 },
+        { "cut behind the first byte of the picture", "1200" AV1_SEQUENCE "32", 0, 0 },
+        { "cut inside the size of the picture", "1200" AV1_SEQUENCE "3280", 0, 0 },
+        { "cut inside the headers", "1200" "0a0a0000", 0, 0 },
+        { "cut inside the delimiter", "12", 0, 0 },
+        { "a size that never ends", "1200" "32ffffffffffffffff" AV1_KEYFRAME, 0, 0 },
+        { "a head without its extension", "1200" "36", 0, 0 },
+        { "a bit that is always 0", "1200" "b20c10008000c1b4c8187fd856aa", 0, 0 },
+        { "a picture before the damage", "1200" AV1_SEQUENCE AV1_KEYFRAME "3212300380", 26, 0 },
+        { "a picture before metadata that is cut", "1200" AV1_SEQUENCE AV1_KEYFRAME "2a0601", 26, 0 },
+        { "a header that shows an old picture again before the damage", "1200" AV1_SEQUENCE AV1_KEYFRAME "1a0188" "2a0601", 29, 0 },
+        { "such a header, cut", "1200" "1a01", 0, 0 },
+        { "one of two groups of tiles", "1200" AV1_SEQUENCE AV1_HEADER AV1_TILES "2202", 0, CLEAR },
+        { "a header without its tiles", "1200" AV1_SEQUENCE AV1_HEADER "22", 0, CLEAR },
+        { "a picture in parts before the damage", "1200" AV1_SEQUENCE AV1_HEADER AV1_TILES "1a1030", 34, CLEAR },
+        { "nothing but a delimiter", "1200", 0, ENCRYPTED },
+        { "nothing but padding and a list of tiles", "1200" AV1_PADDING "42050000000000", 0, ENCRYPTED },
+    };
+    size_t way, i;
+
+    kc_case("a damaged AV1 picture is left out of the film, and the rest of it is whole");
+    for (way = 0; way < LAYOUT_COUNT + 2; way++) {
+        for (i = 0; i < 6 * (sizeof pictures / sizeof pictures[0]); i++) {
+            const int is_encrypted = i % 2 == 0, place = (int)(i / 2 % 3);
+            /* A file of fragments does not say when its only track starts, so the first picture shows at 0. */
+            const int starts = way < LAYOUT_COUNT && is_layout(way, FRAGMENTED) && place == 0 && !pictures[i / 6].stays;
+            const char *hex = pictures[i / 6].hex;
+            kc_fmt_ctx *ctx = pictures[i / 6].only == (is_encrypted ? CLEAR : ENCRYPTED) ? NULL : open_av1(way, is_encrypted);
+            AVFormatContext *in = NULL;
+            AVPacket *p = NULL;
+            int number;
+            if (!ctx) continue;
+            kc_detail("%s, at %d", pictures[i / 6].is, place);
+            for (number = 0; number < 3; number++) write_obus(ctx, number, number == place ? hex : "1200" AV1_SEQUENCE AV1_KEYFRAME, 0);
+            KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+            if (way >= LAYOUT_COUNT) {
+                KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+                continue;
+            }
+            KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+            KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+            p = av_packet_alloc();
+            KC_NOT_NULL(p);
+            for (number = 0; number < 3; number++) {
+                if (number == place && !pictures[i / 6].stays) continue;
+                KC_EQ_INT(av_read_frame(in, p), 0);
+                KC_EQ_INT(p->size, number == place ? pictures[i / 6].stays : 26);
+                p->pts = av_rescale_q(p->pts, in->streams[0]->time_base, (AVRational){ 1, 25 });
+                KC_EQ_INT(p->pts, number - starts);
+                av_packet_unref(p);
+            }
+            KC_EQ_INT(av_read_frame(in, p), AVERROR_EOF);
+            av_packet_free(&p);
+            avformat_close_input(&in);
+            remove(OUTPUT_PATH);
+        }
+        for (i = 0; i < 2; i++) {
+            kc_fmt_ctx *ctx = open_av1(way, i == 0);
+            if (!ctx) continue;
+            kc_detail("nothing else");
+            write_obus(ctx, 0, "1200" AV1_SEQUENCE "320c10008000", 0);
+            KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), AVERROR_INVALIDDATA);
+            KC_EQ_INT(way < LAYOUT_COUNT ? ffkmp_fmt_free_output(&ctx) : ffkmp_fmt_free_output_files(&ctx), 0);
+            if (way < LAYOUT_COUNT) remove(OUTPUT_PATH);
         }
     }
 }
@@ -2080,6 +2150,7 @@ int main(void)
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
     case_an_av1_picture_in_parts_is_not_encrypted();
+    case_a_damaged_av1_picture_is_left_out();
     case_the_last_picture_before_a_pause_lasts_through_it();
     case_only_so_many_pictures_wait_for_the_end_of_a_pause();
     case_a_picture_that_waited_fails_later();
