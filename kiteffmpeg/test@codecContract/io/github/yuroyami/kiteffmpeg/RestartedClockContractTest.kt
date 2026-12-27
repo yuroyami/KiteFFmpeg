@@ -150,6 +150,32 @@ internal class RestartedClockContractTest {
         }
     }
 
+    /** No picture comes for 25 seconds and the sound goes on, so the pictures behind the pause stay beside their sound. */
+    @Test
+    fun aPauseOfThePicturesStaysInACopyAndATranscode() {
+        val input = path("ts").also { writeContractBytes(it, SmallTs.paused) }
+        fun times(file: String): List<Long> {
+            val packets = readPackets(file, MediaType.Audio) + readPackets(file, MediaType.Video)
+            return packets.map { it.ptsMicros!! - packets[0].ptsMicros!! }
+        }
+        val copy = path("mkv")
+        runBlocking { Remuxer.remux(input, copy) }
+        val (stated, copied) = times(input) to times(copy)
+        assertEquals(9 + SmallTs.PICTURES, copied.size)
+        // Matroska counts whole milliseconds.
+        stated.zip(copied).forEachIndexed { i, (a, b) -> assertTrue(abs(a - b) <= 1_000L, "packet $i shows at $b us, not at $a us") }
+
+        val output = path("mkv")
+        val options = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4, frameRate = Rational(25, 1)), audioSpec = AudioEncoderSpec(CodecId.Aac))
+        runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), options) }
+        val greys = MediaSource.open(output).use { source ->
+            runBlocking { source.decodedFrames(checkNotNull(source.primaryVideo)).toList() }.map { frame -> frame.use { it.copyPlanesToByteArray()[0].toInt() and 0xFF } }
+        }
+        assertEquals(SmallTs.PICTURES + 25 * 25, greys.size)
+        val middle = (SmallTs.greyOf(SmallTs.AFTER_PAUSE - 1) + SmallTs.greyOf(SmallTs.AFTER_PAUSE)) / 2
+        assertEquals(SmallTs.AFTER_PAUSE + 25 * 25, greys.indexOfFirst { it > middle })
+    }
+
     /** Where two clips of a list join, the sound steps back, because it ended after the picture. */
     @Test
     fun aRemuxOfAListOfClipsHoldsAll() {

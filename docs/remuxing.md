@@ -104,6 +104,8 @@ Every frame also plays when it played in the input. The output's timeline starts
 
 Some inputs start their clock again part way: two joined TS files, a recording across a programme change, or HLS with an advertising break. The copy goes on where it was, so the output holds the whole length. A single packet whose time the output format does not take, such as one that goes back a few milliseconds where two clips join, is moved by the smallest step it takes.
 
+A stream can also rest while another one goes on, such as the pictures of a screen recording in which nothing moves. That pause stays in the copy. When no copied picture or sound comes for more than ten seconds, nothing tells the pause from a clock that started again, and the copy goes on without it. This is about the formats whose clock can start again, such as MPEG-TS and HLS. A pause in an MP4 or a Matroska file always stays.
+
 A copied stream begins with its first keyframe, because no decoder can show the pictures before it. That matters for a recording of a broadcast, or a copy loop through `CopyStream.write` that starts between two keyframes: the packets before the next keyframe are left out.
 
 An AVI, an MPG or a VOB with B-frames states a presentation time for some of its pictures only, and most containers want one for each. A run lets FFmpeg work out the others, as `ffmpeg -fflags +genpts` does. A copy loop of your own through `MediaSink.addCopyStream` opens its source with `DemuxFlag.GeneratePts` for that.

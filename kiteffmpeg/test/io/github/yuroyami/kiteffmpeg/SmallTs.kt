@@ -22,6 +22,19 @@ internal object SmallTs {
     /** The film where the time of showing of one predicted picture, the tenth of all, has one wrong [bit]. */
     fun damaged(bit: Int): ByteArray = retimed { if (it.isPicture && it.index == 7) it.pts.xor(1L shl bit) to it.dts else it.pts to it.dts }
 
+    /** How long the pictures of [paused] rest, 25 seconds. */
+    const val PAUSE: Long = 25 * 90_000L
+
+    /** The first picture behind the pause of [paused]. */
+    const val AFTER_PAUSE: Int = 10
+
+    /** The film as a screen recorder writes it when nothing moves for a while: no picture comes, and the sound goes on. */
+    val paused: ByteArray by lazy {
+        val sounds = listOf(0L, 9 * 90_000L, 18 * 90_000L, PAUSE, PAUSE)
+        fun later(time: Long) = if (time >= 129_600L + 3_600L * AFTER_PAUSE) time + PAUSE else time
+        retimed { if (it.isPicture) later(it.pts) to later(it.dts) else it.pts + sounds[it.index] to it.dts + sounds[it.index] }
+    }
+
     /** One picture or sound of a transport stream, with its times on the clock of 90 kHz. */
     class Piece(val isPicture: Boolean, val index: Int, val pts: Long, val dts: Long)
 

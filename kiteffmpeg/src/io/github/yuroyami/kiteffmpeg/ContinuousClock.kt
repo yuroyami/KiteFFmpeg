@@ -12,6 +12,11 @@ import kotlin.math.abs
  * packets of the old clock can follow the restart. The command moves its one offset for each of them,
  * and here each stream keeps the old offset until its own clock starts again.
  *
+ * A jump ahead to where another stream has got to is no restart. That stream went through the time in
+ * between, and this one rested, as the pictures of a screen recorder do while nothing moves. The command
+ * takes the pause out, so the pictures behind it come too early beside the sound. When every stream
+ * rests, nothing tells a pause from a restart.
+ *
  * Only for a format that can do this, and not thread safe.
  */
 internal class ContinuousClock {
@@ -26,9 +31,9 @@ internal class ContinuousClock {
         var delay: Long? = null
         var misplaced = 0
 
-        /** Whether a packet at [micros] of the input's clock goes on from the latest one under [offset]. */
-        fun goesOn(micros: Long, offset: Long): Boolean =
-            micros + offset >= latest - MOST_BACK_MICROS && abs(micros + offset - due) <= MOST_APART_MICROS
+        /** Whether a packet at [micros] of the input's clock belongs at about [place] under [offset], and not before the latest one. */
+        fun goesOn(micros: Long, offset: Long, place: Long = due): Boolean =
+            micros + offset >= latest - MOST_BACK_MICROS && abs(micros + offset - place) <= MOST_APART_MICROS
 
         fun distance(micros: Long, offset: Long): Long = abs(micros + offset - due)
     }
@@ -77,17 +82,20 @@ internal class ContinuousClock {
             if (before != null && abs(micros + offset - before) > MOST_APART_MICROS) offset = before - micros
             return note(Lane(offset, micros + offset).also { lanes[stream.index] = it }, stream, micros, duration)
         }
+        // A stream that rested comes back where the others have got to.
+        val now = lanes.values.maxOf { it.latest }
         val fits = listOf(lane.offset, offset).filter { lane.goesOn(micros, it) }.minByOrNull { lane.distance(micros, it) }
-        lane.offset = fits ?: restart(lane, micros)
+        lane.offset = fits ?: offset.takeIf { lane.goesOn(micros, it, now) } ?: restart(lane, micros, now)
         return note(lane, stream, micros, duration)
     }
 
     /**
-     * The offset for [lane], whose clock starts again at [micros]. When another stream started again before it, both are at the same
-     * restart, and this one ended later. So the others move on with it, or their second part would come too early beside it.
+     * The offset for [lane], whose clock starts again at [micros]. It goes on where it ended, or, after a rest, where the others have
+     * got to by [now]. When another stream started again before it, both are at the same restart, and this one ended later. So the
+     * others move on with it, or their second part would come too early beside it.
      */
-    private fun restart(lane: Lane, micros: Long): Long {
-        val next = lane.due - micros
+    private fun restart(lane: Lane, micros: Long, now: Long): Long {
+        val next = (if (now - lane.due > MOST_APART_MICROS) now else lane.due) - micros
         val before = offset
         if (abs(lane.offset - before) <= MOST_BACK_MICROS) {
             offset = next

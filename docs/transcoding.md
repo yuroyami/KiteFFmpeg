@@ -738,7 +738,7 @@ A `startMicros` after the end of the content fails with `FFmpegError.InvalidArgu
 
 Copied streams drop the packets whose decode time is at or after `endMicros`, and each stream stops at its own end. The demuxing stops when every stream has reached it. **Output timestamps are rebased to zero**, so the clip starts at 0 in its own timeline rather than carrying the original offset.
 
-Where an input starts its clock again part way, as two joined TS files do, the time goes on, and `endMicros` alone counts from the start of the first part. So does `startMicros` in an input that cannot seek. In a file that can seek, `startMicros` is a time that the file itself states, which every part can have, so a cut can begin in the last part, and a start behind that part's own end fails.
+Where an input starts its clock again part way, as two joined TS files do, the time goes on, and `endMicros` alone counts from the start of the first part. So does `startMicros` in an input that cannot seek. In a file that can seek, `startMicros` is a time that the file itself states, which every part can have, so a cut can begin in the last part, and a start behind that part's own end fails. A pause of the pictures stays when the sound of the transcode goes on meanwhile, and the other way round. Without the other one, nothing tells a pause of more than ten seconds in an MPEG-TS, an HLS or an Ogg input from a clock that started again, and the output goes on without the pause. A pause in an MP4 or a Matroska file always stays.
 
 A stream without times, as a raw `.h264` or `.hevc` file is, counts them from its frame rate, or from 25 pictures a second when it declares none. Such a file cannot seek, so the trim reads it from its first byte.
 

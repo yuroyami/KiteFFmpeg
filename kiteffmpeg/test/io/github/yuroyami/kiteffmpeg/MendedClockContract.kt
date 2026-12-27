@@ -8,10 +8,10 @@ import kotlin.test.assertTrue
 @OptIn(KiteFFmpegLowLevelApi::class)
 abstract class MendedClockContract : BackendContract() {
 
-    /** The grey and the time of every picture that a decode flow of [film] gives. */
-    private suspend fun shown(film: ByteArray, mends: Boolean = true): List<Pair<Int, Long>> =
+    /** The grey and the time of every picture that a decode flow of [film] gives, with a clock for the streams that [mends] picks. */
+    private suspend fun shown(film: ByteArray, mends: (MediaSource) -> List<StreamInfo> = { it.streams }): List<Pair<Int, Long>> =
         MediaSource.open(SyncBytes(film)).use { source ->
-            if (mends) source.mendClock(source.streams)
+            source.mendClock(mends(source))
             buildList {
                 source.decodedFrames(checkNotNull(source.primaryVideo)).collect { frame ->
                     frame.use { add((it.copyPlanesToByteArray()[0].toInt() and 0xFF) to it.info.pts) }
@@ -39,7 +39,27 @@ abstract class MendedClockContract : BackendContract() {
                 assertEquals(film.map { (_, time) -> time }.toSet() - 162_000L + stated, times.toSet())
             }
         }
-        assertTrue(shown(SmallTs.damaged(24), mends = false).any { (_, time) -> time == stated })
+        assertTrue(shown(SmallTs.damaged(24)) { emptyList() }.any { (_, time) -> time == stated })
+    }
+
+    /** The sound that goes on tells a pause of the pictures from a clock that started again. */
+    @Test
+    fun aPauseOfThePicturesStays() = contract {
+        val rested = film.mapIndexed { i, (grey, time) -> grey to if (i < SmallTs.AFTER_PAUSE) time else time + SmallTs.PAUSE }
+        assertEquals(rested, shown(SmallTs.paused) { emptyList() })
+        assertEquals(rested, shown(SmallTs.paused))
+        // The pictures alone cannot tell, so they go on at once.
+        assertEquals(film, shown(SmallTs.paused) { listOf(checkNotNull(it.primaryVideo)) })
+    }
+
+    /** A clock that starts again far ahead does so in every stream, and the time goes on there. */
+    @Test
+    fun aJumpOfBothStreamsIsARestart() = contract {
+        val jumped = SmallTs.retimed { piece ->
+            fun later(time: Long) = if (time >= (if (piece.isPicture) 165_600L else 165_774L)) time + 1_000 * SmallTs.PAUSE else time
+            later(piece.pts) to later(piece.dts)
+        }
+        assertEquals(film, shown(jumped))
     }
 
     /** Slides show long after they decode, when others show in between. */

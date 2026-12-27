@@ -126,6 +126,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   repeat the picture in front of it for up to 13 hours, so a small file could fill a disk, and the pictures of that time behind it were
   lost without an error. In the other containers, a transcode stops with `FFmpegError.InvalidData` where it would repeat a picture more
   than 3,240,000 times, or where a picture comes more than an hour later and behind the end that the input states (#361).
+- A pause of more than 10 seconds in the pictures of an MPEG-TS, an MPEG-PS, an HLS or an Ogg input stays when the sound goes on
+  meanwhile, and the other way round. It was taken for a clock that starts again, so the pictures behind a still part of a stream or a
+  screen recording came too early beside the sound by the whole pause, in a transcode, in a remux and with `MediaSource.mendClock` (#361).
 - A transcode of an RTSP camera has the sound with the pictures from the first report of the camera on. A sound that began before the
   first keyframe stayed late by as much to the end, which was up to the distance of two keyframes.
 - A transcode encodes the pictures of a live input that takes one reader only, such as a `udp://` address, an RTP session from an SDP

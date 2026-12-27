@@ -69,6 +69,104 @@ internal class ContinuousClockTest {
         assertEquals(80, placed(video, 50_000_040))
     }
 
+    /** Gives this clock a packet of [stream] for every [step] ms of [times], which it has to move by [by]. */
+    private fun ContinuousClock.moves(stream: StreamInfo, times: LongRange, by: Long, step: Long = 40, duration: Long = step) {
+        for (dts in times step step) assertEquals(by, shiftFor(stream, dts, duration), "stream ${stream.index} at $dts ms")
+    }
+
+    /** A screen recorder writes no picture while nothing moves, and its sound goes on. Either stream can rest so (#361). */
+    @Test
+    fun aPauseOfOneStreamStays() {
+        for ((resting, other) in listOf(video to audio, audio to video)) {
+            for (pause in listOf(11_000L, 200_000L, 3_600_000L)) {
+                for (lead in listOf(-2_000L, 0L, 2_000L)) {
+                    val clock = ContinuousClock()
+                    clock.moves(resting, 0L until 4_000, by = 0)
+                    // The first packet behind the pause lies in front of the others of its time in the file, or behind them.
+                    clock.moves(other, 0L until 4_000 + pause + lead, by = 0)
+                    clock.moves(resting, 4_000 + pause until 8_000 + pause, by = 0)
+                    clock.moves(other, 4_000 + pause + lead until 8_000 + pause, by = 0)
+                }
+            }
+        }
+    }
+
+    /** A jump ahead reaches one stream before the other, and packets of the old clock can still follow in that one. */
+    @Test
+    fun aRestartAheadCanBeginWithEitherStream() {
+        for ((first, other) in listOf(video to audio, audio to video)) {
+            for (restart in listOf(25_000L, 50_000_000L)) {
+                val clock = ContinuousClock()
+                clock.moves(first, 0L until 10_000, by = 0)
+                clock.moves(other, 0L until 8_000, by = 0)
+                clock.moves(first, restart until restart + 2_000, by = 10_000 - restart)
+                clock.moves(other, 8_000L until 10_000, by = 0)
+                clock.moves(other, restart until restart + 4_000, by = 10_000 - restart)
+                clock.moves(first, restart + 2_000 until restart + 4_000, by = 10_000 - restart)
+            }
+        }
+    }
+
+    /** The clock goes back by as much as the streams lie apart in the file, so the new clock seems to fit packets of the old one. */
+    @Test
+    fun aStreamKeepsItsClockUntilThatStartsAgain() {
+        for ((first, other) in listOf(video to audio, audio to video)) {
+            val clock = ContinuousClock()
+            clock.moves(first, 0L until 9_000, by = 0)
+            clock.moves(other, 0L until 7_000, by = 0, step = 1_000, duration = 0)
+            for (dts in 7_000L until 9_000 step 1_000) {
+                clock.moves(first, dts until dts + 1_000, by = 2_000)
+                clock.moves(other, dts..dts, by = 0, step = 1_000, duration = 0)
+            }
+            clock.moves(other, 7_000L until 15_000, by = 2_000, step = 1_000, duration = 0)
+            clock.moves(first, 9_000L until 15_000, by = 2_000)
+        }
+    }
+
+    /** The clock starts again while one stream rests, and that stream comes back on the new clock. */
+    @Test
+    fun aRestartInsideAPauseMovesBoth() {
+        for ((resting, other) in listOf(video to audio, audio to video)) {
+            for (restart in listOf(0L, 50_000_000L)) {
+                val clock = ContinuousClock()
+                clock.moves(resting, 0L until 4_000, by = 0)
+                clock.moves(other, 0L until 100_000, by = 0)
+                clock.moves(other, restart until restart + 104_000, by = 100_000 - restart)
+                clock.moves(resting, restart + 104_000 until restart + 108_000, by = 100_000 - restart)
+                clock.moves(other, restart + 104_000 until restart + 108_000, by = 100_000 - restart)
+            }
+        }
+    }
+
+    /** A stream that rested at a restart comes back beside the others, also when its first packet is the first of the new clock. */
+    @Test
+    fun aStreamThatRestedBeforeARestartGoesOnWithTheOthers() {
+        for (restart in listOf(0L, 50_000_000L)) {
+            val clock = ContinuousClock()
+            clock.moves(audio, 0L until 4_000, by = 0)
+            clock.moves(video, 0L until 100_000, by = 0)
+            clock.moves(audio, restart until restart + 4_000, by = 99_960 - restart)
+            clock.moves(video, restart + 40 until restart + 4_000, by = 100_000 - restart - 40)
+        }
+    }
+
+    /**
+     * When every stream rests, nothing tells a recording that was interrupted from a clock that started again, and the time goes
+     * on. Text and data say nothing about it, because they come at any time.
+     */
+    @Test
+    fun aPauseOfAllStreamsCloses() {
+        for (streams in listOf(listOf(video), listOf(audio), listOf(video, audio))) {
+            for (sparse in listOf(subtitles, stream(3, MediaType.Data))) {
+                val clock = ContinuousClock()
+                for (stream in streams) clock.moves(stream, 0L until 4_000, by = 0)
+                clock.moves(sparse, 0L until 204_000, by = 0)
+                for (stream in streams) clock.moves(stream, 204_000L until 208_000, by = -200_000)
+                clock.moves(sparse, 208_000L until 209_000, by = -200_000)
+            }
+        }
+    }
+
     @Test
     fun aPacketWithoutATimeUsesTheClockOfItsStream() {
         placed(video, 4_000)

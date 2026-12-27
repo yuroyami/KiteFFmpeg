@@ -348,9 +348,10 @@ public expect class MediaSource : AutoCloseable {
      * in front of it, as [Transcoder] and [Remuxer] write them. Without this call they have the times that the file states.
      * A decode flow also gives a picture whose own time is damaged one that fits the pictures around it, as [Transcoder] does.
      *
-     * [streams] move together: the packets of all of them say how far. So when several sources read one stream each of the same
-     * input, name the same streams on each of them, and their times still fit. A read gives only the streams that it was asked
-     * for. An empty list turns this off.
+     * [streams] move together: the packets of all of them say how far. While one of them rests, another one that goes on shows that
+     * the clock did not start again. When no picture and no sound of them comes for more than ten seconds, the times go on without
+     * that pause. So when several sources read one stream each of the same input, name the same streams on each of them, and their
+     * times still fit. A read gives only the streams that it was asked for. An empty list turns this off.
      *
      * Call it before a decode flow collects and before [openPacketReader]. Every read, and every seek, starts with the times of
      * the file again. A seek takes a time of the file too. It does nothing in a container whose clock cannot start again, such as MP4.
