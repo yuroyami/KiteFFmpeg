@@ -317,6 +317,32 @@ class CommonCommandsTest {
         check("-i {logo} -i {voice} -filter_complex [0:v]loop=loop=-1:size=1:start=0[v] -map [v] -map 1:a -c:v mpeg4 -c:a aac -t 1 {out}.mp4", 0.15)
     }
 
+    /** A source inside a filter goes on when the input ends, so the end of the output has to stop it too. */
+    @Test
+    fun aSourceInAFilterStopsWithTheOutput() = checkAll(
+        "-i {film} -t 1.2 -an -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5[out] -c:v mpeg4 {out}.mkv",
+        "-i {film} -t 1.2 -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5 -c:v mpeg4 -c:a copy {out}.mkv",
+        "-i {film} -t 1.2 -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5 -c:v mpeg4 -c:a aac {out}.mkv",
+        "-ss 1 -i {film} -t 1.2 -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5 -c:v mpeg4 -c:a copy {out}.mkv",
+        "-i {film} -ss 0.5 -t 1.2 -an -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5 -c:v mpeg4 {out}.mkv",
+        "-i {film} -t 4 -an -vf color=red:s=40x40:r=25[c];[in][c]overlay=5:5 -c:v mpeg4 {out}.mkv",
+        "-i {film} -t 1.2 -vn -af anullsrc=r=44100:cl=stereo[m];[in][m]amix {out}.wav",
+        "-i {film} -t 1.2 -c:v copy -af anullsrc=r=44100:cl=stereo[m];[in][m]amix -c:a flac {out}.mkv",
+        tolerance = 0.15,
+    )
+
+    /** What a filter names as its output counts, wherever that stands, and its other names are its own. */
+    @Test
+    fun theOtherOptionsGoBehindTheOutputOfAFilter() = checkAll(
+        "-i {film} -an -vf [in][c]overlay=5:5:shortest=1[out];color=red:s=40x40:r=25[c] -s 64x48 -c:v mpeg4 {out}.mkv",
+        "-i {film} -an -vf [c]hflip[out];[in]vflip[c] -s 64x48 -c:v mpeg4 {out}.mkv",
+        "-i {film} -an -vf [c]hflip[out];[in]vflip[c] -ss 0.5 -t 1 -c:v mpeg4 {out}.mkv",
+        "-i {film} -an -vf sws_flags=neighbor;scale=100:80 -frames:v 7 -c:v mpeg4 {out}.mkv",
+        "-i {film} -an -vf sws_flags=neighbor;scale=100:80 -s 64x48 -frames:v 7 -c:v mpeg4 {out}.mkv",
+        "-i {film} -an -vf [0:v]hflip[1];[1]vflip[2] -frames:v 7 -c:v mpeg4 {out}.mkv",
+        "-i {film} -i {logo} -map 0:v -vf [0:v]hflip[1];[1]vflip[2] -c:v mpeg4 {out}.mkv",
+    )
+
     @Test
     fun aQualityChangesTheSize() {
         for ((codec, ending) in listOf("mpeg4" to "mp4", "mjpeg" to "mkv")) {

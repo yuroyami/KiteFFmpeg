@@ -249,6 +249,11 @@ internal class CommandPlan(private val line: CommandLine) {
             if (picture is Treatment.Encode) videoFilter = chained(videoFilter, cut(""))
             if (sound is Treatment.Encode) audioFilter = chained(audioFilter, cut("a"))
         }
+        // The input ends at its cut, and a source inside a filter goes on.
+        if (!isCutBehind && end != null) {
+            videoFilter = videoFilter?.let { if (hasSource(it)) chained(it, "trim=end=${seconds(end)}") else it }
+            audioFilter = audioFilter?.let { if (hasSource(it)) chained(it, "atrim=end=${seconds(end)}") else it }
+        }
         // The pictures that count are those behind the cut.
         if (picture is Treatment.Encode) {
             checkCount(output, filterOf(output, MediaType.Video))
@@ -387,7 +392,8 @@ internal class CommandPlan(private val line: CommandLine) {
         val own = filterOf(output, kind, number)
         if (kind == MediaType.Video) checkCount(output, own)
         val filter = if (kind == MediaType.Video) chained(own, scaleOf(output)) else own
-        val whole = if (filter == null) graph else relabelled(graph) { if (it == "out") "graph" else null } + ";" + between("graph", filter, "out")
+        val flags = filter?.let(::scalerFlagsOf).orEmpty()
+        val whole = if (filter == null) graph else flags + relabelled(graph) { if (it == "out") "graph" else null } + ";" + between("graph", filter.removePrefix(flags), "out")
         return if (kind == MediaType.Video) VideoTrack(whole, videoSpec(output, treatment.codec, number, whole), output.pictures) else AudioTrack(whole, audioSpec(output, treatment.codec, number))
     }
 

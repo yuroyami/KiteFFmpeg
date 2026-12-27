@@ -543,7 +543,8 @@ internal class Composition(
             "[in$index]${steps.joinToString(",")}[read$index]"
         }
         var pad = 0
-        val inside = relabelled(graph) { label -> if (label == "out") "made" else if (streamPickOf(label) != null) "read${pad++}" else null }
+        val flags = scalerFlagsOf(graph)
+        val inside = relabelled(graph.removePrefix(flags)) { label -> if (label == "out") "made" else if (streamPickOf(label) != null) "read${pad++}" else null }
         val after = when (val track = run.track) {
             is VideoTrack -> "null"
             is AudioTrack -> listOfNotNull(
@@ -553,7 +554,7 @@ internal class Composition(
             ).joinToString(",").ifEmpty { "anull" }
             is CopiedTrack -> "null"
         }
-        val description = (before + inside + "[made]$after[out]").joinToString(";")
+        val description = flags + (before + inside + "[made]$after[out]").joinToString(";")
         return if (isSound) {
             FilterGraph.buildAudioMulti(description, shapers.map { (it as SoundShaper).shape })
         } else {

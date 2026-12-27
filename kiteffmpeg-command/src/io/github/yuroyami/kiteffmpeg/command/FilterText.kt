@@ -50,10 +50,10 @@ internal fun chained(filter: String?, stage: String?): String? {
     while (end > 0 && (filter!![end - 1].isWhitespace() || filter[end - 1] in ",;") && filter.getOrNull(end - 2) != '\\') end--
     val text = filter?.take(end)?.ifEmpty { null } ?: return stage
     if (stage == null) return text
+    // The new end is the output now, so the old one gives its name up. It can stand in any chain.
+    if (chainsOf(text).any { "out" in it.labels }) return relabelled(text) { if (it == "out") "filtered" else null } + ";[filtered]$stage"
     if (!text.endsWith(']')) return "$text,$stage"
-    // The new end is the output now, so the old one gives its name up.
-    val inner = relabelled(text) { if (it == "out") "filtered" else null }
-    return "$inner;${inner.substring(inner.lastIndexOf('['))}$stage"
+    return "$text;${text.substring(text.lastIndexOf('['))}$stage"
 }
 
 /** [filter] with the names `in` and `out` for its ends. ffmpeg takes any name there, as in `[0:v]hflip[v]`, and the library those two. */
@@ -66,12 +66,23 @@ internal fun withPlainEnds(filter: String): String {
     return relabelled(filter) { if (it == into) "in" else if (it == outOf) "out" else null }
 }
 
-/** [filter] as a part of a larger graph, from the label [from] to the label [to]. It can name its own ends `in` and `out`. */
+/** What [graph] sets for its scalers, with the `;` behind it, or an empty text. FFmpeg reads it at the start of a whole graph only. */
+internal fun scalerFlagsOf(graph: String): String = SCALER_FLAGS.find(graph)?.value.orEmpty()
+
+private val SCALER_FLAGS = Regex("^\\s*sws_flags=[^;]*;")
+
+/**
+ * [filter] as a part of a larger graph, from the label [from] to the label [to]. It can name its own ends `in` and `out`. A number in
+ * it is a name too, and not the input that it is in a larger graph.
+ */
 internal fun between(from: String, filter: String, to: String): String {
     val labels = chainsOf(filter).flatMap { it.labels }
-    val text = relabelled(filter) { if (it == "in") from else if (it == "out") to else null }
+    val text = relabelled(filter) { if (it == "in") from else if (it == "out") to else if (streamPickOf(it) != null) "own $it" else null }
     return (if ("in" in labels) "" else "[$from]") + text + (if ("out" in labels) "" else "[$to]")
 }
+
+/** Whether [graph] has a filter that needs no input, and so can go on when the input has ended. */
+internal fun hasSource(graph: String): Boolean = filtersOf(graph).any { it.name in SOURCES }
 
 /** Whether a filter of [graph] counts the frames that go through it. */
 internal fun countsFrames(graph: String): Boolean = filtersOf(graph).any { filter ->
