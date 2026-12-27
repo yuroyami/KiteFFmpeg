@@ -15,9 +15,9 @@ public class MuxOptions(
     /**
      * Encrypts the tracks of an MP4 or a MOV with this key, which needs an id. FFmpeg writes the scheme `cenc` (AES in
      * counter mode) and no other. Apple devices play only `cbcs`. A stream that FFmpeg would leave readable or could not
-     * read back, such as AC-3 or PCM sound, subtitles and data, is refused, and a remux of a whole file leaves it out and
-     * reports it. A copied AV1 video fails with [io.github.yuroyami.kiteffmpeg.FFmpegError.Unsupported] where its encoder wrote
-     * the header of a picture apart from the tiles, as those of VAAPI and Vulkan do.
+     * read back, such as AC-3 or PCM sound, ALAC outside a MOV, subtitles and data, is refused, and a remux of a whole file
+     * leaves it out and reports it. A copied AV1 video fails with [io.github.yuroyami.kiteffmpeg.FFmpegError.Unsupported]
+     * where its encoder wrote the header of a picture apart from the tiles, as those of VAAPI and Vulkan do.
      */
     public val encryption: EncryptionKey? = null,
     /** Raw option pairs for anything the typed set lacks. The `movflags` here are added to those of [mp4Layout]. */

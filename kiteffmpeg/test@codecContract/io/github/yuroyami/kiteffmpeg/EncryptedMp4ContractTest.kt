@@ -225,7 +225,7 @@ class EncryptedMp4ContractTest {
     fun aStreamThatCannotBeEncryptedIsRefused() {
         val captions = path("srt").also { writeContractBytes(it, "1\n00:00:00,000 --> 00:00:01,000\nHello\n".encodeToByteArray()) }
         val text = path("mp4").also { MediaOracle.generate(listOf("-i", captions, "-c:s", "mov_text"), it) }
-        val files = listOf(second("ac3", "mp4"), second("eac3", "mp4"), second("pcm_s16le", "mov"), second("pcm_s24be", "mov"), text)
+        val files = listOf(second("ac3", "mp4"), second("eac3", "mp4"), second("pcm_s16le", "mov"), second("pcm_s24be", "mov"), second("alac", "mp4"), second("alac", "m4a"), text)
         for (clear in files) {
             val output = path(clear.substringAfterLast('.'))
             val refusal = assertFailsWith<FFmpegException>(clear) {

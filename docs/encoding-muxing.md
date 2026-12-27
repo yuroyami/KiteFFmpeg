@@ -815,8 +815,8 @@ Transcoder.transcode(
 
 - The scheme is `cenc`, AES in counter mode, which is the only one that FFmpeg writes. Apple devices play only `cbcs`.
 - Every packet of picture and sound is encrypted. The index, the times, the tags and a cover picture stay readable.
-- AC-3, E-AC-3 and PCM sound, subtitles, data tracks and attachments cannot be encrypted. Asked for by name they fail with
-  `FFmpegError.MuxerNotFound`, and `Remuxer` leaves them out of a whole file and lists them in `leftOut`.
+- AC-3, E-AC-3 and PCM sound, subtitles, data tracks and attachments cannot be encrypted, and ALAC only in a `.mov`. Asked for by
+  name they fail with `FFmpegError.MuxerNotFound`, and `Remuxer` leaves them out of a whole file and lists them in `leftOut`.
 - An AV1 video fails with `FFmpegError.Unsupported` when its encoder wrote the header of a picture apart from the tiles, as those
   of VAAPI and Vulkan do. Write it without a key, or encode it with another codec.
 - `Mp4Layout.CrashSafe` with a key is refused, because the finished file would not hold what decrypts it. Take

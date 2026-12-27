@@ -821,11 +821,14 @@ public actual class MediaSink internal constructor(
     /**
      * Refuses a stream that an encrypted MP4 would hold in the clear, or in a form that no reader opens (#539). FFmpeg
      * takes them all without a word: it writes AC-3 as it is, encrypts subtitles and data without saying so in the
-     * file, and cuts PCM in other pieces than its own reader does.
+     * file, and cuts PCM in other pieces than its own reader does. In an encrypted MP4 its reader passes over the header
+     * of ALAC, which stands before the name of the codec there and behind it in a MOV.
      */
     private fun requireEncryptable() {
         if (options["encryption_scheme"].let { it == null || it == "none" }) return
-        val refused = declared.filterNot { it.isCover || (it.codec != null && takesEncryption(it.type, it.codec)) }
+        val refused = declared.filterNot {
+            it.isCover || (it.codec != null && takesEncryption(it.type, it.codec) && (it.codec != CodecId.Alac || muxer.name == "mov"))
+        }
         if (refused.isEmpty()) return
         throw FFmpegException(
             FFmpegError.MuxerNotFound(0, "An encrypted ${muxer.name} cannot hold ${refused.joinToString(" and ") { it.name }}, which FFmpeg would not encrypt so that a player reads it"),
