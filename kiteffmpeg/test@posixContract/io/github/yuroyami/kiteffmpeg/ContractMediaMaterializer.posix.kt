@@ -114,6 +114,8 @@ internal actual fun writeContractTranscript(text: String) {
 internal actual fun contractLiveHandleCount(): Long =
     FFmpeg.nativeObjectCounts().let { it.liveFrames + it.livePackets + it.leakedFrames + it.leakedPackets }
 
+internal actual val contractInputIsPipe: Boolean = true
+
 @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
 internal actual fun contractPausedInput(bytes: ByteArray, pauseAt: Int): ContractPausedInput {
     val path = contractOutputPath("pipe")

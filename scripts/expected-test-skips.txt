@@ -74,6 +74,8 @@ a check for an arm64 Mac only
 no desktop bundle for this host on the classpath
 no h264_videotoolbox encoder in this build
 the harness names no mismatch library
+# The mkfifo of Git Bash gives a program of Windows an ordinary file.
+this host makes no named pipe
 this build carries D3D11VA, so it does not refuse it
 this system does not name its threads
 no AV1 encoder opens on this machine

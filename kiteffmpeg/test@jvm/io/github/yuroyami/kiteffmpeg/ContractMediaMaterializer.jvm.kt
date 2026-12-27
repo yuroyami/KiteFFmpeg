@@ -47,6 +47,8 @@ internal actual fun writeContractTranscript(text: String) {
 
 internal actual fun contractLiveHandleCount(): Long = Internals.liveHandles()
 
+internal actual val contractInputIsPipe: Boolean = !System.getProperty("os.name").startsWith("Windows")
+
 internal actual fun contractPausedInput(bytes: ByteArray, pauseAt: Int): ContractPausedInput {
     val path = contractOutputPath("pipe")
     check(ProcessBuilder("mkfifo", path).start().waitFor() == 0) { "mkfifo failed for $path" }

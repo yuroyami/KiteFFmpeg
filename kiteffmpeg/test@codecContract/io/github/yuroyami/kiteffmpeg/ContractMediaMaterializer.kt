@@ -33,6 +33,9 @@ internal interface ContractPausedInput {
     fun resume()
 }
 
+/** Whether [contractPausedInput] gives a real pipe. The `mkfifo` of Git Bash gives a JVM on Windows an ordinary file. */
+internal expect val contractInputIsPipe: Boolean
+
 /**
  * Serves [bytes] through a named pipe and stops after the first [pauseAt] of them until
  * [ContractPausedInput.resume], or until [PAUSE_LIMIT_MILLIS] pass, so a test that never resumes

@@ -30,7 +30,6 @@ import platform.windows.CloseHandle
 import platform.windows.ConnectNamedPipe
 import platform.windows.CreateNamedPipeW
 import platform.windows.DWORDVar
-import platform.windows.DisconnectNamedPipe
 import platform.windows.FlushFileBuffers
 import platform.windows.HANDLE
 import platform.windows.INVALID_HANDLE_VALUE
@@ -127,6 +126,8 @@ internal actual fun writeContractTranscript(text: String) {
 internal actual fun contractLiveHandleCount(): Long =
     FFmpeg.nativeObjectCounts().let { it.liveFrames + it.livePackets + it.leakedFrames + it.leakedPackets }
 
+internal actual val contractInputIsPipe: Boolean = true
+
 /**
  * A Windows named pipe stands in for the FIFO: FFmpeg's file protocol opens its `\\.\pipe\` path
  * as it opens a file, and reads it as a stream it cannot seek.
@@ -147,8 +148,8 @@ internal actual fun contractPausedInput(bytes: ByteArray, pauseAt: Int): Contrac
                 kotlinx.coroutines.withTimeoutOrNull(PAUSE_LIMIT_MILLIS) { gate.await() }
                 writeAll(pipe, bytes, pauseAt, bytes.size - pauseAt)
             }
+            // Closing it is the end of the file for the reader. A disconnect is an error there.
             FlushFileBuffers(pipe)
-            DisconnectNamedPipe(pipe)
         } finally {
             CloseHandle(pipe)
         }

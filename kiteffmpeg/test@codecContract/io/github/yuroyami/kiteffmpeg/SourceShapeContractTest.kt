@@ -164,6 +164,7 @@ class SourceShapeContractTest {
     /** Two opens of a named pipe share what comes, so the second one took a part of the film away. */
     @Test
     fun aNamedPipeIsReadOnce(): Unit = runBlocking {
+        if (!contractInputIsPipe) return@runBlocking skipped("this host makes no named pipe")
         val film = clip(*picture("640x360", "25", "4"), "-f", "mpegts", extension = "ts")
         val bytes = readContractBytes(film)
         for (filter in listOf(null, "scale=320:360")) {
