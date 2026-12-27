@@ -127,6 +127,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A transcode encodes the pictures of a live input that takes one reader only, such as a `udp://` address, an RTP session from an SDP
   file, a `tcp://` server with one client, a camera with one session or a web camera. It opened the input a second time, and failed
   with `Address already in use` or the refusal of the sender, or waited for ever. A named pipe gave an output with pictures missing.
+- `passes = 2` refuses a named pipe with `FFmpegError.InvalidArgument`, as it refuses `pipe:` and a descriptor (#442). The second pass
+  waited for ever.
 - A transcode of a pipe or a descriptor writes the pixel shape and the color behind the filter. With a filter such as `scale=640:640`
   it wrote those of the source, so the picture was shown in the wrong proportions.
 - A copy of a film with a pause between its pictures into an HLS stream of MP4 segments plays at the right times in hls.js. It played the

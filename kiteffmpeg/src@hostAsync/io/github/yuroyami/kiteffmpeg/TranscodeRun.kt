@@ -17,11 +17,7 @@ internal suspend fun transcodeHere(
         transcodeOnce(input, output, request, pass = null, publish)
         return
     }
-    if (!input.reopensSafely) {
-        throw FFmpegException(
-            FFmpegError.InvalidArgument(0, "Two passes read the input twice, and ${input.name} can be read only once. Encode in one pass, or from a file."),
-        )
-    }
+    if (!input.reopensSafely) refuseTwoPasses(input)
     // The first pass measures the video and writes nothing (#442).
     val first = EncodePass.first()
     var measured = 0L
@@ -41,6 +37,10 @@ internal suspend fun transcodeHere(
     )
 }
 
+private fun refuseTwoPasses(input: InputEnd): Nothing = throw FFmpegException(
+    FFmpegError.InvalidArgument(0, "Two passes read the input twice, and ${input.name} can be read only once. Encode in one pass, or from a file."),
+)
+
 /** Refuses what no run can do, before the input is opened, so that it costs nothing. */
 internal fun requireTranscode(input: InputEnd, output: OutputEnd, request: TranscodeRequest) {
     if (input.path != null && output.path != null) refuseSameFile(input.path, output.path)
@@ -59,6 +59,7 @@ private suspend fun transcodeOnce(
     publish: ((TranscodeProgress) -> Unit)?,
 ): Boolean {
     input.open().use { source ->
+        if (pass != null && input.readsOnce(source)) refuseTwoPasses(input)
         source.corruptData = request.corruptData
         val measuring = pass != null && pass.statistics == null
         // Before the choice of the streams, which keeps what each of them is (#590).

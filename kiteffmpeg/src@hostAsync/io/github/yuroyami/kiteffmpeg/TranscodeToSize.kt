@@ -20,9 +20,15 @@ internal suspend fun Transcoder.transcodeFitting(
     if (end.path != null && localFileOf(end.path) == null) refuse("a transcode to a size writes a file or a byte sink, not ${withoutPassword(end.path)}")
     val dispatcher = options.dispatcher ?: blockingDispatcher
     val from = input.end(OpenInterrupt())
-    if (!from.reopensSafely) refuse("a transcode to a size reads its input several times, which ${from.name} does not allow")
+    fun refuseOneRead(): Nothing = refuse("a transcode to a size reads its input several times, which ${from.name} does not allow")
+    if (!from.reopensSafely) refuseOneRead()
     val spec = options.spec
-    val clip = runOpen(dispatcher, { interrupt -> input.end(interrupt).open().use { it.clipFor(options) } }) {}
+    val clip = runOpen(dispatcher, { interrupt ->
+        input.end(interrupt).open().use { source ->
+            if (from.readsOnce(source)) refuseOneRead()
+            source.clipFor(options)
+        }
+    }) {}
     val mayShrink = spec?.width == null && spec?.height == null
     val plan = planForSize(clip, maxBytes, spec?.codec, mayShrink)
     var largest = plan.largest

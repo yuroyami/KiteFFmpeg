@@ -1,6 +1,10 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.math.log10
@@ -104,12 +108,21 @@ class TwoPassContractTest {
 
     @Test
     fun anInputThatOpensOnceIsRefused(): Unit = runBlocking {
-        val output = path("mkv")
-        val refused = assertFailsWith<FFmpegException> {
-            Transcoder.transcode("pipe:0", output, spec = VideoEncoderSpec(CodecId.Mpeg4), passes = 2)
+        val film = readContractBytes(path("mkv").also { TranscodeFixtures.writeConstantRateVideo(it, Rational(25, 1), frames = 25) })
+        val options = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4))
+        val calls = listOf<suspend (String, String) -> Unit>(
+            { input, output -> Transcoder.transcode(MediaInput.path(input), MediaOutput.path(output), options.copy(passes = 2)) },
+            { input, output -> Transcoder.transcodeToSize(MediaInput.path(input), MediaOutput.path(output), maxBytes = 100_000, options) },
+        )
+        if (!contractInputIsPipe) skipped("this host makes no named pipe")
+        for (call in calls) for (isNamed in listOf(false, contractInputIsPipe).distinct()) {
+            val input = if (isNamed) contractPausedInput(film, film.size).also { paths += it.path; it.resume() }.path else "pipe:0"
+            val output = path("mkv")
+            // The second open of a named pipe waited for ever, and a cancel cannot end that. So the call is no child of this test.
+            val refused = CoroutineScope(Dispatchers.Default).async { assertFailsWith<FFmpegException>(input) { call(input, output) } }
+            assertIs<FFmpegError.InvalidArgument>(withTimeout(20_000L) { refused.await() }.error)
+            assertTrue(runCatching { readContractBytes(output) }.isFailure, "an output exists")
         }
-        assertIs<FFmpegError.InvalidArgument>(refused.error)
-        assertTrue(runCatching { readContractBytes(output) }.isFailure, "an output exists")
     }
 
     @Test

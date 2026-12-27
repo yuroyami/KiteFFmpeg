@@ -97,13 +97,15 @@ private fun InputEnd.isLive(source: MediaSource): Boolean = when (path?.substrin
     else -> source.durationMicros == null && (source.formatName == "hls" || !source.isSeekable && source.sizeInBytes() == null)
 } || source.formatName == "sdp"
 
+/** Whether this input, open as [source], is a descriptor or a pipe, also a named one. A second open takes a part of what comes, or waits for ever. */
+internal fun InputEnd.readsOnce(source: MediaSource): Boolean = !reopensSafely || path != null && source.sizeInBytes() == 0L
+
 /**
- * What [read] gets from one more open of this input beside [source], the first one. Null for a descriptor and a pipe, also a named
- * one, where two opens share what comes, and for a live input whose sender takes no second reader.
+ * What [read] gets from one more open of this input beside [source], the first one. Null for one that [readsOnce], and for a live
+ * input whose sender takes no second reader.
  */
 private inline fun <T> InputEnd.readAgain(source: MediaSource, read: () -> T): T? {
-    val isNamedPipe = path != null && source.sizeInBytes() == 0L
-    if (!reopensSafely || isNamedPipe) return null
+    if (readsOnce(source)) return null
     return try {
         read()
     } catch (failure: FFmpegException) {
