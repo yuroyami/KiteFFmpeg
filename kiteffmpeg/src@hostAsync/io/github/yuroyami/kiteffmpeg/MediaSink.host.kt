@@ -1085,7 +1085,7 @@ public actual class MediaSink internal constructor(
             CoverForm.Attachment -> attach(described.fileName, described.mimeType, image)
             CoverForm.PictureTag -> check0(muxer.setMetadata(PICTURE_TAG, flacPictureBlock(described, image)), "cover picture")
             null -> throw FFmpegException(
-                FFmpegError.Unsupported(0, "The container '${muxer.name}' holds no cover picture with these options. MP4, M4A, MP3, FLAC, Matroska, Ogg and Opus do."),
+                FFmpegError.Unsupported(0, "The container '${muxer.name}' holds no cover picture with these options. MP4, M4A, MP3, FLAC, AIFF, Matroska, Ogg and Opus do."),
             )
         }
         hasCover = true
@@ -1471,6 +1471,8 @@ public actual class MediaSink internal constructor(
                 if (name == RTSP && "rtsp_transport" !in options) {
                     check0(setOption("rtsp_transport", "tcp"), "av_opt_set (muxer option 'rtsp_transport')")
                 }
+                // The chunks of an AIFF hold the title and the comment alone, and FFmpeg leaves the other tags and the cover out without this.
+                if (name == "aiff" && AIFF_TAGS !in options) check0(setOption(AIFF_TAGS, "1"), "av_opt_set (muxer option '$AIFF_TAGS')")
                 options.forEach { (key, value) -> check0(setOption(key, value), "av_opt_set (muxer option '$key')") }
             } catch (failure: Throwable) {
                 free()

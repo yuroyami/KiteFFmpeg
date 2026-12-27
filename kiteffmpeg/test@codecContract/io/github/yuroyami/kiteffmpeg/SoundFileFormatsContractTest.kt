@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DnxhrTuning
+import io.github.yuroyami.kiteffmpeg.dsl.MuxOptions
 import io.github.yuroyami.kiteffmpeg.dsl.ProResTuning
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -9,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** AIFF, CAF, AVI, MXF, Wave64 and AU files (#565). */
 class SoundFileFormatsContractTest : ContractFiles() {
@@ -104,6 +106,34 @@ class SoundFileFormatsContractTest : ContractFiles() {
             assertEquals(probe(first), probe(second), "$from to $to")
             assertEquals(samples(first), samples(second), "$from to $to")
         }
+    }
+
+    /** FFmpeg writes the tags that AIFF has no chunk for only when an option asks for them. */
+    @Test
+    fun anAiffKeepsTheTagsAndTheCoverOfASong() {
+        val tags = mapOf("title" to "Song", "artist" to "Singer", "album" to "Record", "genre" to "Jazz", "date" to "2021", "track" to "3")
+        val song = contractOutput("m4a")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "sine=frequency=700:duration=1:sample_rate=48000", "-f", "lavfi", "-i", "color=red:size=64x64:rate=1:duration=1",
+                "-map", "0", "-map", "1", "-c:a", "alac", "-c:v", "mjpeg", "-frames:v", "1", "-disposition:v", "attached_pic",
+            ) + tags.flatMap { (key, value) -> listOf("-metadata", "$key=$value") },
+            song,
+        )
+        val transcoded = contractOutput("aiff")
+        runBlocking { Transcoder.transcode(song, transcoded, audioSpec = AudioEncoderSpec(CodecId.PcmS16Be)) }
+        val copied = contractOutput("aiff")
+        runBlocking { Remuxer.remux(transcoded, copied, onStreamLeftOut = { fail("left out: $it") }) }
+        for (file in listOf(transcoded, copied)) MediaSource.open(file).use { source ->
+            assertEquals(tags, source.metadata.filterKeys { it in tags })
+            assertEquals(listOf(true), source.streams.filter { it.type == MediaType.Video }.map { it.disposition.attachedPicture })
+        }
+        assertEquals(samples(song), samples(copied))
+
+        val plain = contractOutput("aiff")
+        val options = MuxOptions(options = mapOf("write_id3v2" to "0"))
+        runBlocking { Transcoder.transcode(MediaInput.path(song), MediaOutput.path(plain, options), TranscodeOptions(audioSpec = AudioEncoderSpec(CodecId.PcmS16Be))) }
+        MediaSource.open(plain).use { assertEquals(listOf(MediaType.Audio), it.streams.map { stream -> stream.type }) }
     }
 
     @Test

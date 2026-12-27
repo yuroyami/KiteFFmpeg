@@ -60,6 +60,7 @@ internal fun coverFormOf(muxer: String, options: Map<String, String>): CoverForm
     "mp4", "ipod" -> CoverForm.AttachedPicture.takeIf { writesCoverAtom(options["movflags"].orEmpty()) }
     // The cover is part of the ID3 tag, which 0 turns off.
     "mp3" -> CoverForm.AttachedPicture.takeIf { options["id3v2_version"] != "0" }
+    "aiff" -> CoverForm.AttachedPicture.takeIf { options[AIFF_TAGS]?.lowercase() !in FFMPEG_FALSE }
     "flac" -> CoverForm.AttachedPicture
     "matroska" -> CoverForm.Attachment
     "ogg", "oga", "ogv", "opus", "spx" -> CoverForm.PictureTag
@@ -79,6 +80,9 @@ private fun writesCoverAtom(movflags: String): Boolean {
     val indexFirst = "delay_moov" !in on && on.any { it == "empty_moov" || it == "cmaf" || it == "isml" || it == "dash" }
     return !indexFirst && "use_metadata_tags" !in on
 }
+
+/** The option of FFmpeg's AIFF writer that adds an ID3 tag, which holds the cover too. */
+internal const val AIFF_TAGS = "write_id3v2"
 
 /** The tag of a cover in Ogg, whose value is [flacPictureBlock]. */
 internal const val PICTURE_TAG = "METADATA_BLOCK_PICTURE"
