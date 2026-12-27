@@ -1638,6 +1638,9 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  * that start decodes at it. It shows when it did, or at the start when that is later. Sound and subtitles that end
  * before the start are left out, and the answer is 0.
  *
+ * A packet of sound can state how many samples at its end are padding. One for MP4 or MOV that states more than it has
+ * is padding as a whole. FFmpeg refuses it, and then ends the process when it is the first one of a track that starts late.
+ *
  * Every other muxer gets its packets as they are.
  */
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);

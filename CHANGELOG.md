@@ -178,6 +178,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Text subtitles in a fragmented or a crash safe MP4 keep their times (#570, #86). Two lines without a pause between them could end the
   process of the app, and others came late. In a crash safe file, the pictures and the sound beside them could get wrong times too.
   Subtitles that are pictures, as on a DVD, could end the process as well.
+- A film whose sound states more padding than it has samples, as a damaged one can, goes into an MP4, an HLS and a DASH stream (#570,
+  #540). The copy failed. Into a crash safe MP4 or a stream of MP4 segments it ended the process of the app when the sound starts later
+  than the pictures.
 - A text subtitle that starts before the one on the screen ends takes its place in every MP4 and MOV. It started behind that one instead,
   and so did all after it, later and later (#86).
 - Subtitles of an MP4 that the `ffmpeg` program wrote keep their times in a copy and a join when more than 35 minutes lie between two of

@@ -224,6 +224,42 @@ class Mp4LayoutContractTest {
         }
     }
 
+    /**
+     * The first 21 ms of sound in this film state two seconds of padding, as a damaged file can. The copy failed on them. In
+     * [Mp4Layout.CrashSafe] and in the MP4 segments of a stream (#540) the process ended, because the sound starts behind the pictures.
+     */
+    @Test
+    fun paddingLongerThanItsPacketIsHeld() {
+        val sound = generated("aac", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-c:a", "aac", "-b:a", "16k")
+        val bytes = readContractBytes(
+            generated("mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=3", "-itsoffset", "1", "-i", sound, "-c:v", "mpeg4", "-g", "25", "-c:a", "copy"),
+        )
+        // Two blocks of the sound that touch become a group of the first one and its padding, and a void element in the rest of their place.
+        fun isSound(at: Int) = bytes[at] == 0xA3.toByte() && bytes[at + 1] < 0 && bytes[at + 2] == 0x82.toByte() && bytes[at + 5] == 0x80.toByte()
+        fun sizeOf(at: Int) = bytes[at + 1] + 128
+        val at = (0 until bytes.size - 300).first { isSound(it) && isSound(it + 2 + sizeOf(it)) }
+        val next = at + 2 + sizeOf(at)
+        val padding = byteArrayOf(0x75, 0xA2.toByte(), 0x84.toByte(), 0x77, 0x35, 0x94.toByte(), 0)
+        val block = byteArrayOf(0xA1.toByte(), bytes[at + 1]) + bytes.copyOfRange(at + 2, next) + padding
+        val rest = sizeOf(next) - 9
+        (byteArrayOf(0xA0.toByte(), (block.size - 128).toByte()) + block + byteArrayOf(0xEC.toByte(), (rest - 128).toByte()) + ByteArray(rest)).copyInto(bytes, at)
+        val input = path("mkv").also { writeContractBytes(it, bytes) }
+
+        val whole = packets(input).mapValues { (_, all) -> all.map { it.bytes } }
+        for (layout in listOf(null) + Mp4Layout.entries) {
+            val copy = path("mp4").also { remux(input, it, layout) }
+            assertEquals(whole, packets(copy).mapValues { (_, all) -> all.map { it.bytes } }, "$layout")
+        }
+        for (format in StreamFormat.entries) {
+            val segments = StreamSegments()
+            runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.stream(segments, SegmentedStream(format, segmentMicros = 1_000_000))) }
+            if (format == StreamFormat.Hls) {
+                val kept = path("mp4").also { writeContractBytes(it, segments.inOneFile("audio0")) }.let(::packets)
+                assertEquals(whole.getValue(MediaType.Audio), kept.getValue(MediaType.Audio).map { it.bytes }, "$format")
+            }
+        }
+    }
+
     /** The index of a fragment has to fit into what the muxer holds, because a pipe cannot take a length back. */
     @Test
     fun aLongSoundGoesThroughAPipe() {

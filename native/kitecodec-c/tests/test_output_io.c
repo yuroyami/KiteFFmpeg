@@ -972,6 +972,46 @@ static void case_a_track_that_comes_late_stays_in_step(void)
     }
 }
 
+/* A packet can state how many samples at its end are padding. movenc.c failed on one that stated more than it has. When it was the first one
+   of a track that starts late, the trailer ended the process. */
+static void case_padding_longer_than_its_packet_is_held(void)
+{
+    size_t way;
+
+    kc_case("a sound packet that states more padding than it has samples goes into every layout of MP4");
+    for (way = 0; way < LAYOUT_COUNT; way++) {
+        kc_fmt_ctx *ctx = open_layout(way, 1);
+        AVPacket *p = av_packet_alloc();
+        int counts[2], lasts[2], second;
+        char timecode[32];
+        uint8_t *skip;
+        KC_NOT_NULL(p);
+        KC_EQ_INT(av_new_packet(p, 40), 0);
+        memset(p->data, 7, 40);
+        p->stream_index = 1;
+        p->pts = p->dts = 48000;
+        p->duration = 1024;
+        p->flags |= AV_PKT_FLAG_KEY;
+        skip = av_packet_new_side_data(p, AV_PKT_DATA_SKIP_SAMPLES, 10);
+        KC_NOT_NULL(skip);
+        memset(skip, 0, 10);
+        AV_WL32(skip + 4, 1025);
+        KC_EQ_INT(write_second(ctx, 0, 0, 1), 0);
+        KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), 0);
+        for (second = 1; second < 4; second++) {
+            KC_EQ_INT(write_second(ctx, 0, second, 1), 0);
+            KC_EQ_INT(write_second(ctx, 1, second + 1, 1), 0);
+        }
+        av_packet_free(&p);
+        KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+        KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+        read_film(counts, lasts, timecode, sizeof(timecode));
+        KC_EQ_INT(counts[0], 4);
+        KC_EQ_INT(counts[1], 4);
+        KC_EQ_INT(lasts[1], 4);
+    }
+}
+
 /* A fragment says how long its last packet is, so the first one of the next fragment can count from there, and lasts for both gaps. */
 static void case_two_gaps_around_one_packet_are_refused(void)
 {
@@ -1818,6 +1858,7 @@ int main(void)
     case_long_pictures_in_a_row_are_held();
     case_a_track_that_starts_too_late_is_refused();
     case_a_track_that_comes_late_stays_in_step();
+    case_padding_longer_than_its_packet_is_held();
     case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();

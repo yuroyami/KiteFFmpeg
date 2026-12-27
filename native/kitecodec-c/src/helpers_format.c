@@ -2553,6 +2553,19 @@ static int kc_mov_settle_start(AVFormatContext *ctx, AVPacket *p) {
     return 0;
 }
 
+/* Sees that a packet of sound leaves out no more samples than it has. movenc.c fails on one that does, so one wrong number in a damaged film
+   ended its copy. When that packet was the first one of a track that starts later than the others, the trailer then ended the process. */
+static void kc_mov_settle_padding(const AVFormatContext *ctx, AVPacket *p) {
+    if (!ctx->oformat || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return;
+    const AVStream *st = ctx->streams[p->stream_index];
+    const AVCodecParameters *par = st->codecpar;
+    size_t size = 0;
+    uint8_t *skip = av_packet_get_side_data(p, AV_PKT_DATA_SKIP_SAMPLES, &size);
+    if (!skip || size < 10 || par->sample_rate <= 0 || !(kc_mov_has_tracks(ctx) || kc_mux_has_mp4_segments(ctx, st))) return;
+    const int64_t length = FFMAX3(par->frame_size, av_rescale_q_rnd(p->duration, st->time_base, (AVRational){ 1, par->sample_rate }, AV_ROUND_DOWN), 0);
+    if (AV_RL32(skip + 4) > length) AV_WL32(skip + 4, length);
+}
+
 KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     KC_C_LOCALE;
     /* The tiles of a photo are no pictures of a video, and no output here stores how they fit together. */
@@ -2564,6 +2577,7 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
         return kc_refuse_unseekable(ctx);
     int rc = p ? kc_hls_pass_pause(ctx, p) : 0;
     if (p && rc == 0) rc = kc_mov_settle_start(ctx, p);
+    if (p && rc == 0) kc_mov_settle_padding(ctx, p);
     if (p && rc == 0) rc = kc_mov_check_time(ctx, p);
     if (p && rc == 0) rc = kc_mux_settle_length(ctx, p);
     if (rc == 0) rc = kc_mov_feed_text(ctx, p);
