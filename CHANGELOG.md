@@ -163,6 +163,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   pictures a second, 24 at 23.976 or 9 at 59.94, which is all that a timecode track counts. A copy and a transcode leave the timecode
   out now, and `onStreamLeftOut` names it. When nothing says how long the film is, the picture behind the limit is refused with
   `FFmpegError.Unsupported` and the file is whole up to there (#567).
+- A long chapter keeps its title and its times in MP4, M4A and MOV (#144). Beside a cover or pictures, sound of 44.1 kHz lost every
+  chapter of more than 3 to 10 minutes, the chapters next to it got other times, and a file with one chapter that starts late could end
+  the process of the app.
 - A gap that MP4 and MOV cannot count, such as 13 hours in sound at 48 kHz, is refused with `FFmpegError.Unsupported`, and the file is
   whole up to it. A fragmented MP4 ended the process of the app there, and an ordinary one gave everything behind the gap wrong times.
   The MP4 segments of an HLS and a DASH stream refuse it too (#540). `Mp4Layout.Fragmented` also refuses a stream that starts that

@@ -1387,6 +1387,7 @@ KC_API int  ffkmp_fmt_set_opt(AVFormatContext *c, const char *k, const char *v) 
     return rc;
 }
 static int kc_mov_prepare_text(AVFormatContext *ctx);
+static void kc_mov_settle_clock(AVFormatContext *ctx);
 static void kc_mov_free_text(AVFormatContext *ctx);
 static void kc_mux_drop_waiting(AVFormatContext *ctx);
 
@@ -1743,6 +1744,7 @@ KC_API int ffkmp_fmt_write_header(AVFormatContext *ctx) {
     kc_mux_settle_avi_rate(ctx);
     kc_mux_settle_block_sizes(ctx);
     if ((rc = kc_mov_prepare_text(ctx)) < 0) return rc;
+    kc_mov_settle_clock(ctx);
     if (!ctx->pb && ctx->url && ctx->oformat && !(ctx->oformat->flags & AVFMT_NOFILE)) {
         if (kc_url_is_plain_file(ctx->url)) return kc_write_header_then_open(ctx);
         /* A receiver that stops reading blocks a write for ever, so the write polls the cell (#440). */
@@ -1805,6 +1807,42 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec) {
 
 /* Whether movenc.c writes the file, with tracks for video, sound and text. */
 static int kc_mov_has_tracks(const AVFormatContext *ctx) { return ctx->oformat && av_match_name(ctx->oformat->name, "mov,mp4,ipod,3gp,3g2,psp,ismv,f4v"); }
+
+/* movenc.c counts the film, its edit lists and its chapters in one clock, the least common multiple of the clocks of all streams, and
+   each chapter in 31 bits. The clock of a cover is 90000, so beside sound of 44.1 kHz a chapter of 9 minutes was lost, the ones beside
+   it got other times, and a single chapter that starts late ended the process. Such a film counts in the samples of its finest sound,
+   so that sound still starts and ends at the right one. Where no sound fits, it takes the finest clock that does. */
+static void kc_mov_settle_clock(AVFormatContext *ctx) {
+    AVRational common = { 0, 1 };
+    int64_t asked = 0, longest = 0, before = 0, clock = 0;
+    int samples = 0;
+    /* These have a track for the chapters. */
+    if (!ctx->oformat || !av_match_name(ctx->oformat->name, "mov,mp4,ipod")) return;
+    if (av_opt_get_int(ctx->priv_data, "movie_timescale", 0, &asked) < 0) return;
+    /* What the clock of the caller can count, or the coarsest one that FFmpeg takes, which is 24 days. */
+    const int64_t limit = av_rescale(KC_MOV_TICKS, AV_TIME_BASE, asked > 0 ? asked : 1000);
+    for (unsigned i = 0; i < ctx->nb_chapters; i++) {
+        AVChapter *chapter = ctx->chapters[i];
+        /* A chapter without a title has no sample there. The first sample starts with the film, and each lasts until the next one. */
+        if (!av_dict_get(chapter->metadata, "title", NULL, 0)) continue;
+        const int64_t start = samples++ ? chapter->start : 0, pause = av_sat_sub64(start, before);
+        /* An end that nothing can count is an unknown one. */
+        if (av_sat_sub64(chapter->end, start) > limit) chapter->start = chapter->end = FFMIN(chapter->start, av_sat_add64(start, limit));
+        longest = FFMAX3(longest, chapter->end - start, pause > limit ? 0 : pause);
+        before = start;
+    }
+    if (asked > 0 || longest <= 0) return;
+    const int64_t most = av_rescale(KC_MOV_TICKS, AV_TIME_BASE, longest);
+    for (unsigned i = 0; i < ctx->nb_streams; i++) {
+        const AVStream *st = ctx->streams[i];
+        const int rate = st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO ? st->codecpar->sample_rate : 0;
+        /* What a stream without a clock gets from FFmpeg. */
+        const AVRational own = { 1, rate > 0 ? rate : 90000 };
+        common = av_gcd_q(common, st->time_base.num > 0 && st->time_base.den > 0 ? st->time_base : own, INT_MAX, (AVRational){ 1, 0 });
+        if (rate <= most) clock = FFMAX(clock, rate);
+    }
+    if (common.den > most) av_opt_set_int(ctx->priv_data, "movie_timescale", clock > 0 ? clock : most, 0);
+}
 
 /* Whether movenc.c writes a MOV in fragments, as its mov_init decides it. frag_custom alone is left out: with it nothing here ends
    a fragment before the file does. */

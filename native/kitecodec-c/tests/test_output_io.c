@@ -11,6 +11,7 @@
 #include <libavutil/intreadwrite.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
+#include <libavutil/opt.h>
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -1287,6 +1288,93 @@ static void case_a_full_timecode_track_refuses_the_picture(void)
     }
 }
 
+/* Sound of 44.1 kHz with a cover, for which FFmpeg counts the film in 4410000 units a second. MOV has no covers and gets a track of pictures. A chapter
+   starts at each of the times and ends at the next one, in seconds. Answers whether this FFmpeg takes the clock of the film from the streams. */
+static int write_book(const char *format, const char *option, const char *value, const int *times, int chapters)
+{
+    static const uint8_t headers[2] = { 0x12, 0x08 };
+    static const char *const key = "title";
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *sound;
+    int64_t clock = -1;
+    int i;
+
+    KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, OUTPUT_PATH, format), 0);
+    KC_EQ_INT(av_opt_get_int(((AVFormatContext *)ctx)->priv_data, "movie_timescale", 0, &clock), 0);
+    if (option) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, option, value), 0);
+    sound = (AVStream *)ffkmp_fmt_new_stream(ctx, NULL);
+    KC_NOT_NULL(sound);
+    sound->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+    sound->codecpar->codec_id = AV_CODEC_ID_AAC;
+    sound->codecpar->sample_rate = 44100;
+    sound->codecpar->frame_size = 1024;
+    av_channel_layout_default(&sound->codecpar->ch_layout, 1);
+    KC_EQ_INT(ffkmp_codecpar_set_extradata((kc_codec_par *)sound->codecpar, headers, sizeof(headers)), 0);
+    sound->time_base = (AVRational){ 1, 44100 };
+    add_picture_stream(ctx, (AVRational){ 0, 0 }, strcmp(format, "mov") ? AV_DISPOSITION_ATTACHED_PIC : 0);
+    ((AVFormatContext *)ctx)->streams[1]->time_base = (AVRational){ 0, 0 };
+    for (i = 0; i < chapters; i++) {
+        const char title[] = { (char)('A' + i), 0 }, *const values[] = { title };
+        KC_EQ_INT(ffkmp_fmt_add_chapter(ctx, i + 1, times[i] * 1000000LL, times[i + 1] * 1000000LL, &key, values, 1), 0);
+    }
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    for (i = 0; i < 100; i++) {
+        AVPacket *p = av_packet_alloc();
+        KC_NOT_NULL(p);
+        KC_EQ_INT(av_new_packet(p, 40), 0);
+        memset(p->data, i, 40);
+        p->pts = p->dts = (i - 1) * 1024;
+        p->duration = 1024;
+        p->flags |= AV_PKT_FLAG_KEY;
+        KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), 0);
+        av_packet_free(&p);
+    }
+    KC_CHECK(ffkmp_fmt_write_trailer(ctx) >= 0);
+    KC_EQ_INT(ffkmp_fmt_free_output(&ctx), 0);
+    return clock == 0;
+}
+
+/* FFmpeg counts a chapter in 31 bits. One of nine minutes was lost here, and the ones beside it got other times. */
+static void case_long_chapters_keep_their_times(void)
+{
+    static const struct { const char *format, *option, *value; int clock; } ways[] = {
+        { "mp4", NULL, NULL, 44100 }, { "mov", NULL, NULL, 44100 }, { "ipod", NULL, NULL, 44100 },
+        { "mp4", "movflags", "+hybrid_fragmented+frag_keyframe+delay_moov", 44100 }, { "mp4", "movie_timescale", "600", 600 },
+    };
+    /* The clock of the sound cannot count twenty hours. */
+    static const struct { int chapters, times[5], fits_sound; } books[] = {
+        { 4, { 0, 300, 1500, 2700, 3000 }, 1 }, { 3, { 0, 2, 40000, 40001 }, 1 }, { 3, { 0, 2, 72002, 72003 }, 0 }, { 1, { 200, 1000 }, 1 },
+    };
+    size_t way, book;
+
+    kc_case("a chapter of any length keeps its time in MP4, M4A and MOV, and the sound its first and its last sample");
+    for (way = 0; way < sizeof(ways) / sizeof(ways[0]); way++) {
+        for (book = 0; book < sizeof(books) / sizeof(books[0]); book++) {
+            const int chapters = books[book].chapters, *times = books[book].times;
+            const int settles = write_book(ways[way].format, ways[way].option, ways[way].value, times, chapters);
+            AVFormatContext *in = NULL;
+            int i;
+            kc_detail("%s %s, book %d", ways[way].format, ways[way].value ? ways[way].value : "", (int)book);
+            KC_EQ_INT(avformat_open_input(&in, OUTPUT_PATH, NULL, NULL), 0);
+            KC_EQ_INT((int)in->nb_chapters, chapters);
+            for (i = 0; i < chapters; i++) {
+                const AVChapter *chapter = in->chapters[i];
+                const AVDictionaryEntry *title = av_dict_get(chapter->metadata, "title", NULL, 0);
+                KC_NOT_NULL(title);
+                KC_EQ_INT(title->value[0], 'A' + i);
+                if (settles && books[book].fits_sound) KC_EQ_INT(chapter->time_base.den, ways[way].clock);
+                /* FFmpeg lets the text track start with the film. The one chapter that starts late ended the process. */
+                if (chapters == 1) continue;
+                KC_EQ_I64(av_rescale_q(chapter->start, chapter->time_base, (AVRational){ 1, 100 }), times[i] * 100LL);
+                KC_EQ_I64(av_rescale_q(chapter->end, chapter->time_base, (AVRational){ 1, 100 }), times[i + 1] * 100LL);
+            }
+            if (settles && books[book].fits_sound && ways[way].clock == 44100) KC_EQ_I64(in->streams[0]->duration, 99 * 1024);
+            avformat_close_input(&in);
+            remove(OUTPUT_PATH);
+        }
+    }
+}
+
 /* One subtitle, from and to in milliseconds. */
 typedef struct { int64_t from, to; } subtitle;
 #define MOST_SUBTITLES 64
@@ -1607,6 +1695,7 @@ int main(void)
     case_only_so_many_pictures_wait_for_the_end_of_a_pause();
     case_a_picture_that_waited_fails_later();
     case_a_full_timecode_track_refuses_the_picture();
+    case_long_chapters_keep_their_times();
     case_subtitles_keep_their_times_in_mov();
     case_fragments_do_not_wait_for_text();
     case_pictures_as_subtitles_keep_their_times();

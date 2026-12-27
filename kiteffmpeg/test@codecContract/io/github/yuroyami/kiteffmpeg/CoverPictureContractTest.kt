@@ -107,6 +107,30 @@ class CoverPictureContractTest {
         assertContentEquals(image, assertNotNull(coverOf(fragments)).first)
     }
 
+    /** Beside a cover, FFmpeg's own clock cannot count a chapter of more than eight minutes in sound of 44.1 kHz. */
+    @Test
+    fun aBookWithACoverKeepsItsLongChapters() {
+        val seconds = listOf(0, 10, 560, 600)
+        val chapters = seconds.zipWithNext { start, end -> Chapter(start.toLong(), start * 1_000_000L, end * 1_000_000L, mapOf("title" to "From $start")) }
+        val (book, copied, encoded) = List(3) { path("m4a") }
+        MediaSink.open(book).use { sink ->
+            val encoder = sink.addAudioEncoder(AudioEncoderSpec(CodecId.Alac, sampleRate = 44_100, channels = 1))
+            sink.addCoverPicture(picture(CodecId.Mjpeg))
+            sink.setChapters(chapters)
+            repeat(seconds.last()) { encoder.encode(Frame.ofAudio(ByteArray(88_200), 44_100, 44_100, 1, SampleFormat.S16, ptsMicros = it * 1_000_000L)) }
+        }
+        runBlocking {
+            Remuxer.remux(book, copied)
+            Transcoder.transcode(book, encoded, audioSpec = AudioEncoderSpec(CodecId.Aac))
+        }
+        for (output in listOf(book, copied, encoded)) MediaSource.open(output).use { source ->
+            assertEquals(chapters.map { listOf(it.title, it.startMicros, it.endMicros) }, source.chapters.map { listOf(it.title, it.startMicros, it.endMicros) })
+            var samples = 0
+            runBlocking { source.decodedFrames(assertNotNull(source.primaryAudio)).collect { frame -> frame.use { samples += it.info.sampleCount } } }
+            assertEquals(seconds.last() * 44_100, samples)
+        }
+    }
+
     @Test
     fun aSecondCoverAndAnythingButAnImageAreRefused() {
         MediaSink.open(path("mka")).use { sink ->
