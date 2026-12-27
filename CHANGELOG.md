@@ -124,6 +124,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The manifest of a live DASH stream asks a player to stay three segments behind. It said one, and about half of the players that
   started waited at every segment. With segments below one second it also says that it changes every second (#540).
+- A copy to an `rtsp://` address leaves out what RTP cannot carry, such as a cover, subtitles, a font or a timecode track, and names it in
+  `onStreamLeftOut`. Before, one such stream failed the whole copy (#543).
 - An AC-3 or E-AC-3 track that got no packet ends a fragmented or crash-safe MP4, an HLS stream in MP4 segments and a DASH stream with
   an error that names the track. No player opens such an output, and a cut before the start of the sound answered that all went well
   (#540, #570).

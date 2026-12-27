@@ -198,6 +198,8 @@ private class HeaderTrial(
     private val options: Map<String, String>,
     /** Why a stream stays behind whatever a header says, or null. */
     private val refusalOf: (StreamInfo, CodecId) -> String? = { _, _ -> null },
+    /** Whether every stream has a container of its own, as each one that RTSP sends has. */
+    private val isOneEach: Boolean = false,
     /** The container of a codec. The segments of one DASH stream can be of two kinds. */
     private val formatOf: (CodecId) -> String,
 ) {
@@ -214,6 +216,7 @@ private class HeaderTrial(
 
     private fun refusal(tracks: List<RemuxTrack>, options: Map<String, String>): FFmpegException? {
         for (track in tracks) refusalOf(track.stream, track.codec)?.let { return FFmpegException(FFmpegError.MuxerNotFound(0, it)) }
+        if (isOneEach) return tracks.firstNotNullOfOrNull { refusal(formatOf(it.codec), listOf(it), options + PACKET_SIZE) }
         return tracks.groupBy { formatOf(it.codec) }.firstNotNullOfOrNull { (format, group) -> refusal(format, group, options) }
     }
 
@@ -251,10 +254,18 @@ private class HeaderTrial(
     }
 
     companion object {
+        /** RTP sends packets, and does not start without a size for them. This is the one of FFmpeg's RTSP over TCP. */
+        private val PACKET_SIZE = mapOf("packetsize" to "1448")
+
         /** A trial for [output], or null when its muxer opens files of its own, which a trial would leave behind. */
         fun of(output: OutputEnd): HeaderTrial? {
             output.stream?.let { stream ->
                 return HeaderTrial(emptyMap(), { track, codec -> stream.refusalOf(track.type, codec, track.disposition.attachedPicture) }) { stream.segmentMuxer }
+            }
+            // The server is asked by the output alone. FFmpeg sends it each stream with the muxer of RTP, which refuses what RTP cannot carry.
+            if (output.format?.lowercase() == RTSP || output.format == null && isRtsp(output.path.orEmpty())) {
+                val pictures = { track: StreamInfo, _: CodecId -> if (track.disposition.attachedPicture) "a live stream has no place for a cover picture" else null }
+                return HeaderTrial(output.options.filterKeys { it == "strict" }, pictures, isOneEach = true) { "rtp" }
             }
             val muxer = try {
                 allocateMuxer(output.path.orEmpty(), output.format)

@@ -86,6 +86,56 @@ class RtspPublishContractTest {
         }
     }
 
+    /** The film goes out without its subtitles, and the server is not asked about streams that no RTP packet holds. */
+    @Test
+    fun aCopyLeavesOutWhatRtpCannotCarry() {
+        val words = contractOutputPath("srt").also { paths += it; writeContractBytes(it, "1\n00:00:00,000 --> 00:00:01,000\nHello\n".encodeToByteArray()) }
+        val image = contractOutputPath("jpg").also { paths += it; MediaOracle.generate(listOf("-f", "lavfi", "-i", "color=red:s=96x64:d=1", "-frames:v", "1"), it) }
+        val font = contractOutputPath("ttf").also { paths += it; writeContractBytes(it, ByteArray(64)) }
+        val input = contractOutputPath("mkv").also {
+            paths += it
+            MediaOracle.generate(
+                listOf("-i", film(), "-i", words, "-map", "0", "-map", "1", "-map", "0:a", "-c", "copy", "-c:a:1", "flac", "-attach", font, "-metadata:s:t:0", "mimetype=font/ttf", "-metadata:s:t:0", "filename=a.ttf",
+                    "-attach", image, "-metadata:s:t:1", "mimetype=image/jpeg", "-metadata:s:t:1", "filename=cover.jpg"), it,
+            )
+        }
+        val others = MediaSource.open(input).use { source -> source.streams.filter { it.codec != CodecId.Mpeg4 && it.codec != CodecId.Aac }.map { it.index } }
+        assertEquals(4, others.size)
+        server { server ->
+            val leftOut = mutableListOf<LeftOutStream>()
+            val output = MediaOutput.path(server.url, options = mapOf("rtpflags" to "send_bye"))
+            runBlocking { Remuxer.remux(MediaInput.path(input), output, onStreamLeftOut = { leftOut += it }) }
+            server.awaitEnd()
+            assertEquals(others, leftOut.map { it.stream.index }, "$leftOut")
+            assertEquals(listOf("OPTIONS", "ANNOUNCE", "SETUP", "SETUP", "RECORD", "TEARDOWN"), server.methods)
+            withWatchdog { interrupt -> MediaSource.open(server.url, mapOf("rtsp_transport" to "tcp"), interrupt).use { assertEquals(50, pictures(it)) } }
+        }
+        server { server ->
+            val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), streamIndices = listOf(0, others.first())), MediaOutput.path(server.url)) } }
+            assertIs<FFmpegError.MuxerNotFound>(failure.error, "$failure")
+            assertTrue("stream ${others.first()} (" in failure.error.message, failure.error.message)
+            assertEquals(emptyList(), server.methods)
+        }
+    }
+
+    /** A MOV states its timecode in a track. */
+    @Test
+    fun aCopyFromAMovWithATimecodeArrives() {
+        for ((extension, extra) in listOf("mov" to listOf("-timecode", "01:00:00:00"))) {
+            val input = contractOutputPath(extension).also { paths += it; MediaOracle.generate(listOf("-i", film(), "-c", "copy") + extra, it) }
+            server { server ->
+                val leftOut = mutableListOf<LeftOutStream>()
+                runBlocking { Remuxer.remux(MediaInput.path(input), MediaOutput.path(server.url, options = mapOf("rtpflags" to "send_bye")), onStreamLeftOut = { leftOut += it }) }
+                server.awaitEnd()
+                assertEquals(if (extension == "mov") 1 else 0, leftOut.size, "$extension $leftOut")
+                withWatchdog { interrupt -> MediaSource.open(server.url, mapOf("rtsp_transport" to "tcp"), interrupt).use { source ->
+                    assertEquals(setOf(CodecId.Mpeg4, CodecId.Aac), source.streams.map { it.codec }.toSet(), extension)
+                    assertEquals(50, pictures(source), extension)
+                } }
+            }
+        }
+    }
+
     @Test
     fun theUserAndThePasswordOfTheAddressSignIn() = server("kite:pa ss@word") { server ->
         val lines = mutableListOf<String>()

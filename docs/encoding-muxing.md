@@ -533,6 +533,7 @@ suspend fun publish(film: String) {
 
 - `MediaSink.open` takes the same address, for a camera or a screen whose pictures you encode yourself.
 - The user and the password of the address sign in. Write a special character in them as `%40` and so on. They are left out of every error and of every line of the log.
+- `Remuxer.remux` copies a film there. A stream that RTP cannot carry, such as a cover, subtitles, a font, a timecode track or FLAC sound, stays behind, and `onStreamLeftOut` names it. VP9 and AV1 go only with the option `strict=experimental`.
 - The media goes over the TCP connection to the server. For UDP, pass `options = mapOf("rtsp_transport" to "udp")`.
 - The first write connects. `FFmpegError.ConnectionRefused` says that nothing listens there, and `FFmpegError.HttpStatus` carries the status of a server that says no, such as 401 or 403.
 - `FFmpegError.ConnectionReset` says that the connection ended. RTSP has no way to go on, so open a new sink.
