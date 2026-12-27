@@ -288,7 +288,7 @@ public actual class CopyStream internal constructor(
         val inAdts = if (takesAdtsOff || headers?.isNotEmpty() != true) sound?.readAdts(packet, takesAdtsOff) else null
         if (takesAdtsOff) takeAdtsOff(packet)
         placeHeaders(packet, inAdts)
-        sink.writePacket(packet)
+        sink.writePacket(packet, streamIndex)
     }
 
     /**
@@ -424,7 +424,7 @@ public actual class CopyStream internal constructor(
         packet.setStreamIndex(streamIndex)
         packet.pts = rescaleQ(endMicros, Rational.Microseconds, stream.timeBase)
         packet.dts = packet.pts
-        sink.writePacket(packet)
+        sink.writePacket(packet, streamIndex)
     }
 }
 

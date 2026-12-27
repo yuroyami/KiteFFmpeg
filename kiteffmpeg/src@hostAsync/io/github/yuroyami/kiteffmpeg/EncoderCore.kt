@@ -435,7 +435,7 @@ internal class EncoderCore(
         packet.rescale(codecTimeBase, outputTimeBase)
         val shift = baseMicros?.let { rescaleQ(it - sink.originMicros, Rational.Microseconds, outputTimeBase) } ?: 0L
         packet.shift(shift)
-        sink.writePacket(packet)
+        sink.writePacket(packet, streamIndex)
     }
 
     fun ensureHeaderWritten() = sink.ensureHeaderWritten()

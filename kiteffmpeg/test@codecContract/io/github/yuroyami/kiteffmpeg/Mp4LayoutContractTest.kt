@@ -113,6 +113,35 @@ class Mp4LayoutContractTest {
         assertEquals(whole.mapValues { "${it.value}" }, packets(matroska).mapValues { "${it.value}" })
     }
 
+    /** The header of AC-3 in an MP4 is made of its first packet, and only an ordinary MP4 leaves out a track that has none. */
+    @Test
+    fun aDolbyTrackWithoutAPacketIsNamedWhereNothingCouldReadTheOutput() {
+        for (codec in listOf("ac3", "eac3")) {
+            val input = generated("mkv", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=6", "-itsoffset", "4", "-f", "lavfi", "-i", "sine=r=48000:d=2", "-c:v", "mpeg4", "-g", "25", "-c:a", codec)
+            val outputs = listOf(Mp4Layout.CrashSafe, Mp4Layout.Fragmented).map { "$it" to MediaOutput.path(path("mp4"), MuxOptions(it)) } +
+                listOf("frag_keyframe" to MediaOutput.path(path("mov"), options = mapOf("movflags" to "frag_keyframe")), "frag_duration" to MediaOutput.path(path("mp4"), options = mapOf("frag_duration" to "1000000"))) +
+                StreamFormat.entries.map { "$it" to MediaOutput.stream(StreamSegments(), SegmentedStream(it, segmentMicros = 1_000_000)) }
+            for ((name, output) in outputs) {
+                val failures = listOf(
+                    runCatching { runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), endMicros = 3_000_000), output) } },
+                    runCatching { runBlocking { Transcoder.transcode(MediaInput.path(input), output, TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId(codec)), endMicros = 3_000_000)) } },
+                )
+                for (failure in failures) {
+                    val error = assertIs<FFmpegException>(failure.exceptionOrNull(), "$codec into $name").error
+                    assertIs<FFmpegError.InvalidArgument>(error, "$codec into $name")
+                    assertTrue("audio, $codec" in error.message && "no packet" in error.message, error.message)
+                }
+            }
+            for (output in listOf(MediaOutput.path(path("mp4")), MediaOutput.path(path("ts")), MediaOutput.path(path("mkv")))) {
+                runBlocking { Remuxer.remux(RemuxInput(MediaInput.path(input), endMicros = 3_000_000), output) }
+            }
+            // One packet is enough, however late.
+            for ((name, output) in outputs) {
+                try { runBlocking { Remuxer.remux(MediaInput.path(input), output) } } catch (e: FFmpegException) { throw AssertionError("$codec into $name", e) }
+            }
+        }
+    }
+
     /** Each of these stills lasts for 18 minutes. 31 bits count 35 minutes in microseconds, so they hold each one and not two together. */
     @Test
     fun longStillsInARowGoIntoEveryLayout() {

@@ -785,7 +785,7 @@ val sink = MediaSink.open("recording.mp4", MuxOptions(mp4Layout = Mp4Layout.Cras
 
 When the process dies, everything up to the last whole piece still plays. When the sink closes as usual, the file is an
 ordinary MP4 without pieces. The first piece is written once every track has its first packet, so add only tracks that
-start soon. If the device loses its power, what the system had not yet put on the storage is gone too.
+start soon. An AC-3 or E-AC-3 track that never gets a packet makes the close fail, because no player could open the file. If the device loses its power, what the system had not yet put on the storage is gone too.
 
 [Repair a recording that was cut off](recipes.md#repair-a-recording-that-was-cut-off) makes an ordinary MP4 of what is left.
 

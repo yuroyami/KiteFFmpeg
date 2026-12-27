@@ -122,6 +122,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An AC-3 or E-AC-3 track that got no packet ends a fragmented or crash-safe MP4, an HLS stream in MP4 segments and a DASH stream with
+  an error that names the track. No player opens such an output, and a cut before the start of the sound answered that all went well
+  (#540, #570).
 - `hls_flags` in `SegmentedStream.options` with a sign in front, such as `+program_date_time`, is added to the flags of the stream, as in
   `ffmpeg`. It replaced them, so a live stream no longer deleted its old segments (#540).
 - An HLS stream of one quality in MP4 segments has its sound in a playlist and segments of its own, as one of several qualities does.

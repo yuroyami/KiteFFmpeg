@@ -57,6 +57,9 @@ public actual class MediaSink internal constructor(
         /** A copy or a conversion of [source], written as [codec]. */
         constructor(source: StreamInfo, codec: CodecId = source.codec, containerId: Int? = null) :
             this("stream ${source.index} of the input (${source.type.name.lowercase()}, ${codec.name})", source.type, codec, containerId, source.disposition.attachedPicture, source.language, isDefault = source.disposition.default)
+
+        /** Whether the muxer took a packet of the stream. Guarded by [muxLock]. */
+        var hasPackets: Boolean = false
     }
 
     /** Names the declared streams whose codecs this container cannot hold, or answers null when FFmpeg knows of none. */
@@ -804,6 +807,22 @@ public actual class MediaSink internal constructor(
         check0(muxer.setOption("movflags", options["movflags"].orEmpty() + "+" + DELAY_MOOV), "movflags")
     }
 
+    /**
+     * Why no reader opens the finished output, or null. The header of AC-3 and E-AC-3 in an MP4 is made of their first packet. An
+     * ordinary MP4 leaves out a track without one, and an MP4 of fragments lists it with a header that has nothing in it.
+     */
+    private fun missingDolby(): FFmpegError? {
+        val isInFragments = hasMp4Segments || muxer.name in MOV_FAMILY &&
+            (movflags(options).any { it in FRAGMENTED || it in FRAGMENT_ENDS } || options.keys.any { it in FRAGMENT_LIMITS })
+        if (!isInFragments) return null
+        val silent = declared.filter { (it.codec == CodecId.Ac3 || it.codec == CodecId.Eac3) && !it.hasPackets }.ifEmpty { return null }
+        return FFmpegError.InvalidArgument(
+            0,
+            "No player can open the output, because ${silent.joinToString(" and ") { it.name }} got no packet. The header of AC-3 and " +
+                "E-AC-3 is made of the first one, and an MP4 in fragments cannot leave the track out. Write the output without it",
+        )
+    }
+
     /** Whether the output is a stream whose segments are parts of an MP4. */
     private val hasMp4Segments: Boolean
         get() = segmented?.segmentType == SegmentType.FragmentedMp4 || muxer.name == "dash" || muxer.name == "hls" && hasFragmentedSegments(options)
@@ -1047,7 +1066,7 @@ public actual class MediaSink internal constructor(
         val packet = cover ?: return
         cover = null
         try {
-            writePacket(packet)
+            writePacket(packet, streamIndex = null)
         } finally {
             packet.free()
         }
@@ -1116,7 +1135,8 @@ public actual class MediaSink internal constructor(
         }
     }
 
-    internal fun writePacket(packet: PacketHandle): Unit = synchronized(muxLock) {
+    /** Writes [packet] of the stream [streamIndex], or of the cover when that is null. */
+    internal fun writePacket(packet: PacketHandle, streamIndex: Int?): Unit = synchronized(muxLock) {
         // A writer that blocked on this lock while close ran must not hand its packet to the
         // freed muxer. close() frees under this lock and sets the flag there, so a late writer
         // fails typed instead.
@@ -1125,8 +1145,9 @@ public actual class MediaSink internal constructor(
         if (packet.pts == FrameInfo.NOPTS) gaveNoTime = true
         val rc = outcome(waiting { muxer.writePacket(packet) })
         // An animated PNG turns out to need its start again at the second picture.
-        if (rc == -22 && muxer.name == "apng" && (byteSink as? ByteSinkBridge)?.seekable == false) throw explained(sinkHasToSeek(rc))
+        if (rc == AVERROR_EINVAL && muxer.name == "apng" && (byteSink as? ByteSinkBridge)?.seekable == false) throw explained(sinkHasToSeek(rc))
         if (rc < 0) throw explained(missingTime(avError(rc)))
+        if (streamIndex != null) declared[streamIndex].hasPackets = true
     }
 
     /** True once a packet without a presentation time went to the muxer. Guarded by [muxLock]. */
@@ -1200,6 +1221,7 @@ public actual class MediaSink internal constructor(
         } finally {
             open.forEach { val _ = runCatching { it.free() } }
         }
+        var unreadable: FFmpegError? = null
         val trailerRc = synchronized(muxLock) {
             var rc = 0
             try {
@@ -1216,6 +1238,8 @@ public actual class MediaSink internal constructor(
                 if (headerState == HeaderState.Written) {
                     rc = outcome(waiting { muxer.writeTrailer() })
                     finishedSize = muxer.size.takeIf { rc >= 0 && it >= 0 }
+                    // Some layouts answer that all went well, and others that an argument is invalid. A full disk goes first.
+                    if (rc >= 0 || rc == AVERROR_EINVAL) unreadable = missingDolby()
                 }
             } finally {
                 origin.discard()
@@ -1239,6 +1263,7 @@ public actual class MediaSink internal constructor(
             finishFailure?.let(failure::addSuppressed)
             throw failure
         }
+        unreadable?.let { error -> throw explained(error).also { e -> finishFailure?.takeIf { it !== e }?.let(e::addSuppressed) } }
         // A failed trailer means the file on disk is broken (e.g. mp4 moov never written), and
         // surfacing that beats handing the caller a corrupt output with a green checkmark.
         // The custom output's own failure stays reachable beside the container's (#112).
@@ -1398,11 +1423,16 @@ public actual class MediaSink internal constructor(
     }
 }
 
+private const val AVERROR_EINVAL = -22
 private const val EMPTY_MOOV = "empty_moov"
 private const val DELAY_MOOV = "delay_moov"
 
 /** What makes an MP4 of fragments, whose index goes out before the pictures. */
 private val FRAGMENTED = setOf(EMPTY_MOOV, DELAY_MOOV, "hybrid_fragmented", "dash", "cmaf", "isml")
+
+/** The flags that say where a fragment ends, and the options that do. Each of them makes an MP4 of fragments too. */
+private val FRAGMENT_ENDS = setOf("frag_keyframe", "frag_custom", "frag_every_frame")
+private val FRAGMENT_LIMITS = setOf("frag_duration", "frag_size")
 
 /** The muxers beside those of MP4 that take the headers which a packet states. FFmpeg puts them into the stream for the ones with start codes. */
 private val KEEP_NEW_HEADERS = setOf("mpegts", "h264", "hevc", "nut")
