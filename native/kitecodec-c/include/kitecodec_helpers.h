@@ -1623,6 +1623,13 @@ KC_API int ffkmp_muxer_holds(const char *format, const char *codec);
  * AVERROR(EINVAL). Subtitles that are pictures have no empty samples and do not wait here. One that comes long
  * after the other streams have passed it starts where the one before it ends.
  *
+ * A sample of an MP4 lasts until the next one decodes. With reordered pictures the first ones behind a pause decode
+ * before it, and hls.js plays the rest of an HLS stream of MP4 segments late when one of those lasts through the
+ * pause. So a picture there that shows more than a second after those before it, and decodes that much too early,
+ * waits here for the next picture of its stream that does not, or for the trailer, and gets a decode time behind
+ * the pause. Its error then comes from that call. No picture shows at another time. At most 32 pictures and 16 MiB
+ * wait, and a NULL packet leaves them waiting.
+ *
  * Every other muxer gets its packets as they are.
  */
 KC_API int ffkmp_fmt_write_frame(kc_fmt_ctx *ctx, kc_packet *p);

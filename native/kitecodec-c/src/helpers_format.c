@@ -1379,6 +1379,7 @@ KC_API int  ffkmp_fmt_set_opt(AVFormatContext *c, const char *k, const char *v) 
 }
 static int kc_mov_prepare_text(AVFormatContext *ctx);
 static void kc_mov_free_text(AVFormatContext *ctx);
+static void kc_mux_drop_waiting(AVFormatContext *ctx);
 
 KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
     KC_C_LOCALE;
@@ -1392,6 +1393,7 @@ KC_API int ffkmp_fmt_free_output(AVFormatContext **ctx) {
             rc = avio_closep(&(*ctx)->pb);
         }
         kc_mov_free_text(*ctx);
+        kc_mux_drop_waiting(*ctx);
         avformat_free_context(*ctx);
         *ctx = NULL;
     }
@@ -1841,7 +1843,9 @@ static int kc_mux_has_mp4_segments(const AVFormatContext *ctx, const AVStream *s
 }
 
 /* What kc_mov_check_time, kc_mux_settle_length and kc_hls_pass_pause remember of a stream, in its units. AV_NOPTS_VALUE is none yet. It lies in the
-   data of AVStream.attached_pic, which FFmpeg does not use on an output and frees with the stream. */
+   data of AVStream.attached_pic, which FFmpeg does not use on an output and frees with the stream. The packets that wait are not freed with
+   it: kc_mux_drop_waiting does that. */
+#define KC_PAUSE_PICTURES 32
 typedef struct kc_mux_notes {
     int     is_split; /* Whether its packets go into fragments, as those of a segment do. */
     int     count;    /* How many packets came, up to two. */
@@ -1850,9 +1854,13 @@ typedef struct kc_mux_notes {
     int64_t until;    /* Where that packet ends. */
     int64_t head;     /* Where the first packet ends. */
     int64_t shown;    /* Where the last of them ends on the screen. */
-    int64_t delay;    /* The longest time from the decode of a picture to its show. */
-    int64_t moved;    /* How far the decode times behind a pause move forward, or 0. */
     int64_t full;     /* When the timecode track is full. */
+    int64_t newest;   /* When the last picture shows, without those that decode too early. */
+    int64_t ahead;    /* How long before its show the last picture decodes that did not wait. */
+    int64_t step;     /* The shortest time from one decode to the next, or 0. */
+    int     waiting;  /* How many pictures wait for the end of a pause. */
+    int64_t size;     /* Their bytes. */
+    AVPacket *wait[KC_PAUSE_PICTURES];
 } kc_mux_notes;
 
 static kc_mux_notes *kc_mux_notes_of(AVStream *st) {
@@ -1861,7 +1869,7 @@ static kc_mux_notes *kc_mux_notes_of(AVStream *st) {
         if (av_new_packet(place, sizeof(kc_mux_notes)) < 0) return NULL;
         *(kc_mux_notes *) place->data = (kc_mux_notes) {
             .is_split = 1, .last = AV_NOPTS_VALUE, .from = AV_NOPTS_VALUE, .until = AV_NOPTS_VALUE, .head = AV_NOPTS_VALUE,
-            .shown = AV_NOPTS_VALUE, .full = INT64_MAX,
+            .shown = AV_NOPTS_VALUE, .full = INT64_MAX, .newest = AV_NOPTS_VALUE,
         };
     }
     return (kc_mux_notes *) place->data;
@@ -1953,33 +1961,87 @@ static int kc_mux_settle_length(const AVFormatContext *ctx, AVPacket *p) {
     return 0;
 }
 
+/* The most bytes of pictures that wait. */
+#define KC_PAUSE_BYTES (16 << 20)
+
+/* Gives FFmpeg the pictures that wait, in front of one that decodes at next. Each decodes as late as it can: before the one behind it, and
+   as long before its show as the last picture that did not wait. One that would gain no more than a second keeps its time. When one fails,
+   those behind it are dropped. */
+static int kc_hls_end_wait(AVFormatContext *ctx, const AVStream *st, kc_mux_notes *notes, int64_t next) {
+    const int64_t a_second = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base);
+    int rc = 0;
+    for (int i = notes->waiting - 1; i >= 0; i--) {
+        AVPacket *p = notes->wait[i];
+        const int64_t latest = FFMIN(av_sat_sub64(p->pts, notes->ahead), av_sat_sub64(next, FFMAX(notes->step, 1)));
+        if (av_sat_sub64(latest, p->dts) > a_second) p->dts = latest;
+        next = p->dts;
+    }
+    for (int i = 0; i < notes->waiting; i++) {
+        if (rc >= 0) rc = kc_mov_check_time(ctx, notes->wait[i]);
+        if (rc >= 0) rc = av_interleaved_write_frame(ctx, notes->wait[i]);
+        av_packet_free(&notes->wait[i]);
+    }
+    notes->waiting = 0;
+    notes->size = 0;
+    return FFMIN(rc, 0);
+}
+
 /* Sees that the pictures behind a pause in an HLS stream of MP4 segments decode behind it. With reordered pictures the first ones there
-   have the decode times that come next in the row, which lie before the pause. movenc.c starts a segment where the one before it
-   ended, so the pause then lies between two later pictures, and hls.js shows the rest of the film late by its length. So a
-   keyframe that shows more than a second behind everything before it decodes as long before its show as any picture did so far, and
-   those behind it move with it until their own times lie behind that. */
-static int kc_hls_pass_pause(const AVFormatContext *ctx, AVPacket *p) {
+   have the decode times that come next in the row, which lie before the pause. A sample of an MP4 lasts until the next one decodes, so
+   one that shows behind the pause then lasts through it, and hls.js shows the rest of the film late by that. The last sample that shows
+   before the pause has to last through it.
+   So a picture that shows more than a second behind those before it, and decodes more than a second further ahead of its show than the
+   last one, waits here. The next one that does not tells when those before it can decode at the latest. Only then is it known whether
+   pictures follow that show before the pause, as they do behind the keyframe of an open group: that keyframe keeps its time. At one of the
+   two limits all go on with the times that they have. Answers 1 when p waits, and 0 when FFmpeg is to have it. */
+static int kc_hls_pass_pause(AVFormatContext *ctx, AVPacket *p) {
     if (!ctx->oformat || strcmp(ctx->oformat->name, "hls") || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
     if (st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || !kc_mux_has_mp4_segments(ctx, st)) return 0;
-    if (p->pts == AV_NOPTS_VALUE || p->dts == AV_NOPTS_VALUE || p->pts < p->dts) return 0;
     kc_mux_notes *notes = kc_mux_notes_of(st);
     if (!notes) return AVERROR(ENOMEM);
-    const int64_t end = notes->shown, last = notes->last, a_second = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base);
-    if (p->flags & AV_PKT_FLAG_KEY && end != AV_NOPTS_VALUE && av_sat_sub64(p->pts, end) > a_second) {
-        notes->moved = FFMAX(av_sat_sub64(p->pts - notes->delay, p->dts), 0);
-        p->dts += notes->moved;
-    } else if (notes->moved && p->dts <= last) {
-        p->dts = FFMAX(FFMIN(p->dts + notes->moved, p->pts), last + 1);
-        /* Only with more reordering than the stream had before the pause. The muxer ends the output on a picture that shows before its decode. */
-        p->pts = FFMAX(p->pts, p->dts);
-    } else {
-        notes->moved = 0;
-        notes->delay = FFMAX(notes->delay, p->pts - p->dts);
-    }
-    notes->shown = FFMAX(end, av_sat_add64(p->pts, FFMAX(p->duration, 0)));
+    if (p->pts == AV_NOPTS_VALUE || p->dts == AV_NOPTS_VALUE || p->pts < p->dts) return kc_hls_end_wait(ctx, st, notes, notes->last);
+    const int64_t a_second = av_rescale_q(1, (AVRational){ 1, 1 }, st->time_base), ahead = av_sat_sub64(p->pts, p->dts), newest = notes->newest;
+    const int64_t step = notes->last == AV_NOPTS_VALUE ? 0 : av_sat_sub64(p->dts, notes->last);
+    if (step > 0) notes->step = notes->step ? FFMIN(notes->step, step) : step;
     notes->last = p->dts;
-    return 0;
+    const int is_early = newest != AV_NOPTS_VALUE && av_sat_sub64(av_sat_sub64(p->pts, newest), notes->step) > a_second && ahead - notes->ahead > a_second;
+    if (is_early && notes->waiting < KC_PAUSE_PICTURES && notes->size + p->size <= KC_PAUSE_BYTES) {
+        AVPacket *own = av_packet_alloc();
+        const int rc = own ? av_packet_make_refcounted(p) : AVERROR(ENOMEM);
+        if (rc < 0) {
+            av_packet_free(&own);
+            return rc;
+        }
+        av_packet_move_ref(own, p);
+        notes->wait[notes->waiting++] = own;
+        notes->size += own->size;
+        return 1;
+    }
+    const int rc = kc_hls_end_wait(ctx, st, notes, p->dts);
+    notes->newest = FFMAX(newest, p->pts);
+    notes->ahead = ahead;
+    return rc;
+}
+
+/* Gives FFmpeg the pictures that still wait when the film ends. Nothing comes behind them. */
+static int kc_hls_end_waits(AVFormatContext *ctx) {
+    int rc = 0;
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        const AVStream *st = ctx->streams[i];
+        kc_mux_notes *notes = (kc_mux_notes *) st->attached_pic.data;
+        const int given = notes ? kc_hls_end_wait(ctx, st, notes, INT64_MAX) : 0;
+        if (rc >= 0) rc = given;
+    }
+    return rc;
+}
+
+/* Frees the packets that wait, before their context is freed. */
+static void kc_mux_drop_waiting(AVFormatContext *ctx) {
+    for (unsigned int i = 0; i < ctx->nb_streams; i++) {
+        kc_mux_notes *notes = (kc_mux_notes *) ctx->streams[i]->attached_pic.data;
+        while (notes && notes->waiting) av_packet_free(&notes->wait[--notes->waiting]);
+    }
 }
 
 /* The HLS playlists that dashenc.c can write beside its manifest state a bit rate over the length of the first stream. It divides
@@ -2343,9 +2405,9 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
     if (p && kc_cannot_go_back(ctx) && !strcmp(ctx->oformat->name, "apng") && ctx->nb_streams > 0 && ctx->streams[0]->nb_frames > 0)
         return kc_refuse_unseekable(ctx);
     int rc = p ? kc_hls_pass_pause(ctx, p) : 0;
-    if (p && rc >= 0) rc = kc_mov_check_time(ctx, p);
-    if (p && rc >= 0) rc = kc_mux_settle_length(ctx, p);
-    if (rc >= 0) rc = kc_mov_feed_text(ctx, p);
+    if (p && rc == 0) rc = kc_mov_check_time(ctx, p);
+    if (p && rc == 0) rc = kc_mux_settle_length(ctx, p);
+    if (rc == 0) rc = kc_mov_feed_text(ctx, p);
     if (rc == 0) return av_interleaved_write_frame(ctx, p);
     if (p) av_packet_unref(p);
     return FFMIN(rc, 0);
@@ -2353,9 +2415,9 @@ KC_API int ffkmp_fmt_write_frame(AVFormatContext *ctx, AVPacket *p) {
 KC_API int ffkmp_fmt_write_trailer(AVFormatContext *ctx) {
     KC_C_LOCALE;
     if (!ctx) return AVERROR(EINVAL);
-    const int text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
+    const int waited = kc_hls_end_waits(ctx), text = kc_mov_finish_text(ctx), flushed = kc_mux_drop_empty_playlists(ctx);
     const int rc = av_write_trailer(ctx);
-    return text < 0 ? text : flushed < 0 ? flushed : rc;
+    return waited < 0 ? waited : text < 0 ? text : flushed < 0 ? flushed : rc;
 }
 KC_API int ffkmp_oformat_dts_step(const AVFormatContext *c) {
     if (!c || !c->oformat || (c->oformat->flags & AVFMT_NOTIMESTAMPS)) return -1;
@@ -3427,6 +3489,7 @@ KC_API int ffkmp_fmt_free_output_io(AVFormatContext **ctx) {
         c->pb = NULL;
     }
     kc_mov_free_text(c);
+    kc_mux_drop_waiting(c);
     avformat_free_context(c);
     *ctx = NULL;
     return rc;
@@ -3616,6 +3679,7 @@ KC_API int ffkmp_fmt_free_output_files(AVFormatContext **ctx) {
     if (!ctx || !*ctx) return 0;
     if (!(files = kc_files_of(*ctx))) return AVERROR(EINVAL);
     files->ending = 1;
+    kc_mux_drop_waiting(*ctx);
     /* The muxer closes some of its files while it is freed, so the state goes last. */
     avformat_free_context(*ctx);
     *ctx = NULL;

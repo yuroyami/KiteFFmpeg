@@ -1033,88 +1033,219 @@ static void case_two_gaps_in_one_segment_are_refused(void)
     }
 }
 
-/* When the second packet of the first fragment in a file decodes, or -1. Packets without a length of their own last usual. */
-static int64_t second_decode(const char *text, size_t size, int64_t usual)
-{
-    int64_t start = -1;
-    size_t i;
-    for (i = 0; i + 28 <= size; i++) {
-        const unsigned char *box = (const unsigned char *)text + i, *at = box + 12 + (box[7] & 1 ? 4 : 0) + (box[7] & 4 ? 4 : 0);
-        if (!memcmp(box, "tfdt", 4)) start = box[4] ? (int64_t)AV_RB64(box + 8) : (int64_t)AV_RB32(box + 8);
-        if (memcmp(box, "trun", 4)) continue;
-        KC_CHECK(start >= 0);
-        return start + (box[6] & 1 ? (int64_t)AV_RB32(at) : usual);
-    }
-    return -1;
-}
+/* ── Pauses between reordered pictures in an HLS stream of MP4 segments ── */
 
-/* With reordered pictures a reader gives the first ones behind a pause the decode times that come next in the row, before the pause.
-   A segment starts where the one before it ended, so the pause lay behind its second or third picture, and hls.js showed the rest of
-   the film late by the length of the pause. The second picture has to decode behind the pause, whether FFmpeg starts the segment there
-   or, without patch 0042, before the pause with a first picture that lasts as long. */
-static void case_the_pictures_behind_a_pause_decode_behind_it(void)
+/* An HLS stream of MP4 segments with one stream of pictures, at path or in sink_of_files when that is NULL. */
+static kc_fmt_ctx *open_mp4_segments(const char *path)
 {
-    /* In tenths of a second behind the start of three pictures that depend on the one before them: when they show and decode. */
-    static const int shows[] = { 5, 3, 4 }, decodes[] = { 1, 2, 3 };
-    /* In tenths, the keyframe of the second part shows at 20.2 s behind a pause, or at 2.1 s behind none, and then the next picture decodes. */
-    static const struct { int key, next; } parts[] = { { 202, 199 }, { 21, 20 } };
-    size_t way;
-
-    kc_case("the pictures behind a pause in an HLS stream of MP4 segments decode behind it");
-    if (!av_guess_format("hls", NULL, NULL)) {
-        kc_detail("this FFmpeg has no hls muxer");
-        return;
-    }
-    for (way = 0; way < sizeof parts / sizeof parts[0]; way++) {
-        kc_fmt_ctx *ctx = NULL;
-        AVPacket *p = av_packet_alloc();
-        AVStream *st;
-        int64_t tenth, last = -1;
-        int i, segments = 0;
-        KC_NOT_NULL(p);
-        memset(&sink_of_files, 0, sizeof sink_of_files);
+    kc_fmt_ctx *ctx = NULL;
+    AVStream *st;
+    memset(&sink_of_files, 0, sizeof sink_of_files);
+    if (path) {
+        KC_EQ_INT(ffkmp_fmt_alloc_output2(&ctx, path, "hls"), 0);
+        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_fmp4_init_filename", "kc_output_io_pause_init.mp4"), 0);
+    } else {
         KC_EQ_INT(ffkmp_fmt_alloc_output_files(&ctx, "hls", "main.m3u8", &FILE_SINK), 0);
         KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "method", "PUT"), 0);
-        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
-        KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
         KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_filename", "http://files.invalid/main_%05d.m4s"), 0);
-        add_picture_stream(ctx, (AVRational){ 10, 1 }, 0);
-        st = ((AVFormatContext *)ctx)->streams[0];
-        st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
-        st->codecpar->format = AV_PIX_FMT_YUV420P;
-        KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
-        tenth = av_rescale_q(1, (AVRational){ 1, 10 }, st->time_base);
-        /* 19 pictures from 0.2 to 2.1 s, and 4 behind them. */
-        for (i = 0; i < 23; i++) {
-            const int at = i < 19 ? i : i - 19, is_key = at == 0, group = (at - 1) / 3 * 3, place = (at - 1) % 3;
-            KC_EQ_INT(av_new_packet(p, 40), 0);
-            memset(p->data, 7, 40);
-            p->pts = is_key ? 2 : group + shows[place];
-            p->dts = is_key ? 0 : group + decodes[place];
-            if (i >= 19) {
-                p->pts += parts[way].key - 2;
-                /* The keyframe and the picture behind it have the next times in the row, and the others their own. */
-                p->dts = i < 21 ? i : p->dts + parts[way].key - 2;
+    }
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
+    KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
+    add_picture_stream(ctx, (AVRational){ 10, 1 }, 0);
+    st = ((AVFormatContext *)ctx)->streams[0];
+    st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
+    st->codecpar->format = AV_PIX_FMT_YUV420P;
+    KC_EQ_INT(ffkmp_fmt_write_header(ctx), 0);
+    return ctx;
+}
+
+/* Gives a picture in bytes that belong to the caller, who uses them again. Its times are in tenths of a second. */
+static int write_picture(kc_fmt_ctx *ctx, int number, int64_t shows, int64_t decodes, int is_key, int size)
+{
+    static unsigned char bytes[(17 << 20) + 1 + AV_INPUT_BUFFER_PADDING_SIZE];
+    const AVRational tenth = { 1, 10 }, unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
+    AVPacket *p = av_packet_alloc();
+    int rc;
+    KC_NOT_NULL(p);
+    memset(bytes, number, (size_t)size);
+    p->data = bytes;
+    p->size = size;
+    p->pts = av_rescale_q(shows, tenth, unit);
+    p->dts = av_rescale_q(decodes, tenth, unit);
+    p->duration = av_rescale_q(1, tenth, unit);
+    if (is_key) p->flags |= AV_PKT_FLAG_KEY;
+    rc = ffkmp_fmt_write_frame(ctx, p);
+    KC_NULL(p->data);
+    memset(bytes, 0xEE, (size_t)size);
+    av_packet_free(&p);
+    return rc;
+}
+
+/* How many pictures FFmpeg has. The others wait. */
+static int pictures_given(kc_fmt_ctx *ctx) { return (int)((AVFormatContext *)ctx)->streams[0]->nb_frames; }
+
+/* A sample of a segment, with its times in tenths of a second. */
+typedef struct { double shows, decodes; int number, is_first; } sample;
+
+/* Reads the samples of all segments in sink_of_files, each of which holds one track, and answers how many there are. */
+static int read_samples(AVRational unit, sample *all, int room)
+{
+    const double tenth = 10 * av_q2d(unit);
+    int i, count = 0;
+    for (i = 0; i < sink_of_files.count; i++) {
+        const unsigned char *const text = (const unsigned char *)sink_of_files.file[i].text;
+        const size_t size = FFMIN(sink_of_files.file[i].size, sizeof sink_of_files.file[0].text);
+        size_t at, start = 0;
+        int64_t time = 0, usual = 0;
+        if (strncmp(sink_of_files.file[i].name, "main_", 5)) continue;
+        for (at = 0; at + 16 <= size; at++) {
+            const unsigned char *box = text + at, *field = box + 12;
+            const unsigned flags = AV_RB24(box + 5);
+            unsigned left, first = 1;
+            size_t data;
+            if (!memcmp(box, "moof", 4)) start = at - 4;
+            if (!memcmp(box, "tfhd", 4) && flags & 8) usual = AV_RB32(field + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0));
+            if (!memcmp(box, "tfdt", 4)) time = box[4] ? (int64_t)AV_RB64(box + 8) : (int64_t)AV_RB32(box + 8);
+            if (memcmp(box, "trun", 4)) continue;
+            /* A sample states its size only when not all of them are alike, and no two in a row are here. */
+            KC_CHECK((flags & 0x201) == 0x201);
+            data = start + AV_RB32(field);
+            field += flags & 4 ? 8 : 4;
+            for (left = AV_RB32(box + 8); left; left--) {
+                const int64_t lasts = flags & 0x100 ? AV_RB32(field) : usual;
+                KC_CHECK(count < room);
+                field += flags & 0x100 ? 4 : 0;
+                all[count].number = data < size ? text[data] : -1;
+                data += AV_RB32(field);
+                field += flags & 0x400 ? 8 : 4;
+                all[count].decodes = time * tenth;
+                all[count].shows = (time + (flags & 0x800 ? (int)AV_RB32(field) : 0)) * tenth;
+                field += flags & 0x800 ? 4 : 0;
+                all[count++].is_first = first;
+                first = 0;
+                time += lasts;
             }
-            p->pts *= tenth;
-            p->dts *= tenth;
-            p->duration = tenth;
-            if (is_key) p->flags |= AV_PKT_FLAG_KEY;
-            KC_EQ_INT(ffkmp_fmt_write_frame(ctx, p), 0);
+        }
+    }
+    return count;
+}
+
+static int have_hls(void)
+{
+    if (av_guess_format("hls", NULL, NULL)) return 1;
+    kc_detail("this FFmpeg has no hls muxer");
+    return 0;
+}
+
+/* A sample of an MP4 lasts until the next one decodes. With reordered pictures the first ones behind a pause come with the decode times
+   that are next in the row, before the pause, so one of those lasted through it, and hls.js showed the rest of the film late by that.
+   The last picture before the pause has to last through it, and no picture may show at another time. */
+static void case_the_last_picture_before_a_pause_lasts_through_it(void)
+{
+    /* The pictures in the order of their decode, each with the times that it has, whether it is a keyframe, the decode time that it
+       should get, and how many pictures FFmpeg should have behind it. All in tenths of a second. */
+    static const struct { const char *what; struct { int shows, decodes, is_key, expected, given; } picture[12]; } films[] = {
+        { "a keyframe behind the pause",
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
+            { 105, 4, 1, 103, 4 }, { 108, 5, 0, 104, 4 }, { 106, 105, 0, 105, 7 }, { 107, 106, 0, 106, 8 } } },
+        { "another picture behind the pause",
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
+            { 105, 4, 0, 101, 4 }, { 103, 5, 0, 102, 4 }, { 104, 103, 0, 103, 7 }, { 108, 104, 0, 104, 8 }, { 106, 105, 0, 105, 9 } } },
+        { "an open group, whose keyframe comes before pictures that show before the pause",
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
+            { 105, 4, 1, 4, 4 }, { 6, 5, 0, 5, 6 }, { 7, 6, 0, 6, 7 }, { 108, 7, 0, 104, 7 }, { 106, 105, 0, 105, 9 }, { 107, 106, 0, 106, 10 } } },
+        { "the end of the film right behind the pause",
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 }, { 105, 4, 0, 102, 4 }, { 104, 5, 0, 103, 4 } } },
+        { "a pause of less than a second",
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
+            { 14, 4, 1, 4, 5 }, { 17, 5, 0, 5, 6 }, { 15, 14, 0, 14, 7 }, { 16, 15, 0, 15, 8 } } },
+        { "a picture every two seconds, of which none decodes too early",
+          { { 40, 0, 1, 0, 1 }, { 100, 20, 0, 20, 1 }, { 60, 40, 0, 40, 3 }, { 80, 60, 0, 60, 4 },
+            { 120, 80, 1, 80, 4 }, { 180, 100, 0, 100, 4 }, { 140, 120, 0, 120, 7 }, { 160, 140, 0, 140, 8 } } },
+    };
+    size_t film;
+
+    kc_case("the last picture before a pause in an HLS stream of MP4 segments lasts through it");
+    if (!have_hls()) return;
+    for (film = 0; film < sizeof films / sizeof films[0]; film++) {
+        kc_fmt_ctx *ctx = open_mp4_segments(NULL);
+        const AVRational unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
+        sample all[12];
+        int i, count;
+        kc_detail("%s", films[film].what);
+        for (count = 0; count < 12 && films[film].picture[count].shows; count++) {
+            KC_EQ_INT(write_picture(ctx, count + 1, films[film].picture[count].shows, films[film].picture[count].decodes,
+                                    films[film].picture[count].is_key, 20 + count), 0);
+            KC_EQ_INT(pictures_given(ctx), films[film].picture[count].given);
         }
         KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
         KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
-        for (i = 0; i < sink_of_files.count; i++) {
-            const char *name = sink_of_files.file[i].name;
-            const size_t size = FFMIN(sink_of_files.file[i].size, sizeof sink_of_files.file[0].text);
-            if (strncmp(name, "main_", 5)) continue;
-            segments++;
-            last = second_decode(sink_of_files.file[i].text, size, tenth);
+        KC_EQ_INT(read_samples(unit, all, 12), count);
+        for (i = 0; i < count; i++) {
+            KC_EQ_INT(all[i].number, i + 1);
+            /* Without patch 0042 FFmpeg starts a segment where the one before it ended, and shows its first picture there. */
+            if (all[i].is_first && all[i].shows < films[film].picture[i].shows) continue;
+            KC_EQ_INT((int)(all[i].decodes * 100 + 0.5), films[film].picture[i].expected * 100);
+            KC_EQ_INT((int)(all[i].shows * 100 + 0.5), films[film].picture[i].shows * 100);
         }
-        KC_EQ_INT(segments, 2);
-        KC_EQ_INT(last, parts[way].next * tenth);
-        av_packet_free(&p);
     }
+}
+
+/* Decode times that never get behind the pause leave nothing to wait for, and pictures can be large. */
+static void case_only_so_many_pictures_wait_for_the_end_of_a_pause(void)
+{
+    /* How many pictures come behind the pause, their size, and how many of them wait before all go on as they came. */
+    static const struct { int count, size, waits; } ways[] = { { 40, 4, 32 }, { 3, 9 << 20, 1 }, { 3, 17 << 20, 0 } };
+    size_t way;
+
+    kc_case("only so many pictures wait for the end of a pause in an HLS stream of MP4 segments");
+    if (!have_hls()) return;
+    for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
+        kc_fmt_ctx *ctx = open_mp4_segments(NULL);
+        const AVRational unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
+        sample all[44];
+        int i, count;
+        kc_detail("%d pictures of %d bytes", ways[way].count, ways[way].size);
+        for (i = 0; i < 4; i++) KC_EQ_INT(write_picture(ctx, i + 1, i, i, i == 0, 4 + i % 2), 0);
+        for (i = 0; i < ways[way].count; i++) {
+            KC_EQ_INT(write_picture(ctx, i + 5, 105 + i, 4 + i, 0, ways[way].size + i % 2), 0);
+            KC_EQ_INT(pictures_given(ctx), i < ways[way].waits ? 4 : 5 + i);
+        }
+        KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), 0);
+        KC_EQ_INT(ffkmp_fmt_free_output_files(&ctx), 0);
+        count = read_samples(unit, all, 44);
+        KC_EQ_INT(count, 4 + ways[way].count);
+        for (i = 0; i < count; i++) {
+            KC_EQ_INT((int)(all[i].decodes * 100 + 0.5), i * 100);
+            KC_EQ_INT((int)(all[i].shows * 100 + 0.5), (i < 4 ? i : 101 + i) * 100);
+        }
+    }
+}
+
+/* The pause here is longer than MP4 can count, so the pictures behind it are refused. */
+static void case_a_picture_that_waited_fails_later(void)
+{
+    static const char *const PATHS[] = { "kc_output_io_pause.m3u8", "kc_output_io_pause_init.mp4", "kc_output_io_pause0.m4s" };
+    enum { FAR = 2000000 };
+    int way;
+
+    kc_case("the error of a picture that waited comes from the next write or the trailer, and an output without a trailer drops it");
+    if (!have_hls()) return;
+    for (way = 0; way < 4; way++) {
+        kc_fmt_ctx *ctx = open_mp4_segments(way == 3 ? PATHS[0] : NULL);
+        int i;
+        /* The first segment ends at the second keyframe. */
+        for (i = 0; i < 12; i++) KC_EQ_INT(write_picture(ctx, i + 1, i, i, i % 10 == 0, 40), 0);
+        KC_EQ_INT(write_picture(ctx, 13, FAR + 3, 12, 0, 40), 0);
+        KC_EQ_INT(write_picture(ctx, 14, FAR + 2, 13, 0, 40), 0);
+        if (way == 0) KC_EQ_INT(write_picture(ctx, 15, FAR + 1, FAR + 1, 0, 40), KC_GAP_TOO_LONG);
+        KC_EQ_INT(pictures_given(ctx), 12);
+        if (way < 2) KC_EQ_INT(ffkmp_fmt_write_trailer(ctx), way == 0 ? 0 : KC_GAP_TOO_LONG);
+        KC_EQ_INT(way == 3 ? ffkmp_fmt_free_output(&ctx) : ffkmp_fmt_free_output_files(&ctx), 0);
+        KC_NULL(ctx);
+        if (way < 2) KC_CHECK(strstr(sink_of_files.file[sink_of_files.count - 1].text, "#EXT-X-ENDLIST") != NULL);
+    }
+    for (way = 0; way < 3; way++) remove(PATHS[way]);
 }
 
 /* FFmpeg ended the process at the trailer, and the file had no index then. */
@@ -1390,7 +1521,9 @@ int main(void)
     case_two_gaps_around_one_packet_are_refused();
     case_a_gap_that_mp4_segments_cannot_hold_is_refused();
     case_two_gaps_in_one_segment_are_refused();
-    case_the_pictures_behind_a_pause_decode_behind_it();
+    case_the_last_picture_before_a_pause_lasts_through_it();
+    case_only_so_many_pictures_wait_for_the_end_of_a_pause();
+    case_a_picture_that_waited_fails_later();
     case_a_full_timecode_track_refuses_the_picture();
     case_subtitles_keep_their_times_in_mov();
     case_fragments_do_not_wait_for_text();
