@@ -114,6 +114,8 @@ val spec = VideoEncoderSpec(
 )
 ```
 
+Pass the colour in every loop of your own. An MKV without it does not say that a full-range picture is one, as some phones and screen recorders make it, and it then plays with too much contrast. A `Transcoder` copies the colour by itself.
+
 A raw option that sets the same thing as one of these fields is refused once the field is set, for example `color_trc` beside `color` or `aspect` beside `sampleAspectRatio`.
 
 ### VP9, AV1 and H.264
