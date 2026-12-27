@@ -1995,6 +1995,12 @@ static int kc_hls_end_wait(AVFormatContext *ctx, const AVStream *st, kc_mux_note
     return FFMIN(rc, 0);
 }
 
+/* Whether nobody watches an HLS stream before it is finished, because its playlist comes only then. */
+static int kc_hls_is_on_demand(const AVFormatContext *ctx) {
+    int64_t type = 0;
+    return av_opt_get_int(ctx->priv_data, "hls_playlist_type", 0, &type) >= 0 && type == 2;
+}
+
 /* Sees that the pictures behind a pause in an HLS stream of MP4 segments decode behind it. With reordered pictures the first ones there
    have the decode times that come next in the row, which lie before the pause. A sample of an MP4 lasts until the next one decodes, so
    one that shows behind the pause then lasts through it, and hls.js shows the rest of the film late by that. The last sample that shows
@@ -2002,7 +2008,10 @@ static int kc_hls_end_wait(AVFormatContext *ctx, const AVStream *st, kc_mux_note
    So a picture that shows more than a second behind those before it, and decodes more than a second further ahead of its show than the
    last one, waits here. The next one that does not tells when those before it can decode at the latest. Only then is it known whether
    pictures follow that show before the pause, as they do behind the keyframe of an open group: that keyframe keeps its time. At one of the
-   two limits all go on with the times that they have. Answers 1 when p waits, and 0 when FFmpeg is to have it. */
+   two limits all go on with the times that they have.
+   In a film of less than about three pictures a second, reordered ones lie that far apart without a pause. They wait too, which costs a
+   finished stream nothing. In one that is watched while it grows, a keyframe that waits holds back the end of a segment, so there only a
+   hole of more than five pictures counts as a pause. Answers 1 when p waits, and 0 when FFmpeg is to have it. */
 static int kc_hls_pass_pause(AVFormatContext *ctx, AVPacket *p) {
     if (!ctx->oformat || strcmp(ctx->oformat->name, "hls") || p->stream_index < 0 || p->stream_index >= (int) ctx->nb_streams) return 0;
     AVStream *st = ctx->streams[p->stream_index];
@@ -2014,7 +2023,8 @@ static int kc_hls_pass_pause(AVFormatContext *ctx, AVPacket *p) {
     const int64_t step = notes->last == AV_NOPTS_VALUE ? 0 : av_sat_sub64(p->dts, notes->last);
     if (step > 0) notes->step = notes->step ? FFMIN(notes->step, step) : step;
     notes->last = p->dts;
-    const int is_early = newest != AV_NOPTS_VALUE && av_sat_sub64(av_sat_sub64(p->pts, newest), notes->step) > a_second && ahead - notes->ahead > a_second;
+    const int64_t hole = newest == AV_NOPTS_VALUE ? 0 : av_sat_sub64(av_sat_sub64(p->pts, newest), notes->step);
+    const int is_early = hole > a_second && (hole / 5 > notes->step || kc_hls_is_on_demand(ctx)) && ahead - notes->ahead > a_second;
     if (is_early && notes->waiting < KC_PAUSE_PICTURES && notes->size + p->size <= KC_PAUSE_BYTES) {
         AVPacket *own = av_packet_alloc();
         const int rc = own ? av_packet_make_refcounted(p) : AVERROR(ENOMEM);

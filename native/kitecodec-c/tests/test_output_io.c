@@ -1038,8 +1038,9 @@ static void case_two_gaps_in_one_segment_are_refused(void)
 
 /* ── Pauses between reordered pictures in an HLS stream of MP4 segments ── */
 
-/* An HLS stream of MP4 segments with one stream of pictures, at path or in sink_of_files when that is NULL. */
-static kc_fmt_ctx *open_mp4_segments(const char *path)
+/* An HLS stream of MP4 segments with one stream of pictures, at path or in sink_of_files when that is NULL. An on demand one gets its
+   playlist when it is finished, and any other one with each segment. */
+static kc_fmt_ctx *open_mp4_segments(const char *path, int is_on_demand)
 {
     kc_fmt_ctx *ctx = NULL;
     AVStream *st;
@@ -1054,6 +1055,7 @@ static kc_fmt_ctx *open_mp4_segments(const char *path)
     }
     KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_time", "1"), 0);
     KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_segment_type", "fmp4"), 0);
+    if (is_on_demand) KC_EQ_INT(ffkmp_fmt_set_opt(ctx, "hls_playlist_type", "vod"), 0);
     add_picture_stream(ctx, (AVRational){ 10, 1 }, 0);
     st = ((AVFormatContext *)ctx)->streams[0];
     st->codecpar->codec_id = AV_CODEC_ID_MPEG4;
@@ -1147,31 +1149,37 @@ static void case_the_last_picture_before_a_pause_lasts_through_it(void)
 {
     /* The pictures in the order of their decode, each with the times that it has, whether it is a keyframe, the decode time that it
        should get, and how many pictures FFmpeg should have behind it. All in tenths of a second. */
-    static const struct { const char *what; struct { int shows, decodes, is_key, expected, given; } picture[12]; } films[] = {
+    static const struct { const char *what; struct { int shows, decodes, is_key, expected, given; } picture[12]; int is_on_demand; } films[] = {
         { "a keyframe behind the pause",
           { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
-            { 105, 4, 1, 103, 4 }, { 108, 5, 0, 104, 4 }, { 106, 105, 0, 105, 7 }, { 107, 106, 0, 106, 8 } } },
+            { 105, 4, 1, 103, 4 }, { 108, 5, 0, 104, 4 }, { 106, 105, 0, 105, 7 }, { 107, 106, 0, 106, 8 } }, 0 },
         { "another picture behind the pause",
           { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
-            { 105, 4, 0, 101, 4 }, { 103, 5, 0, 102, 4 }, { 104, 103, 0, 103, 7 }, { 108, 104, 0, 104, 8 }, { 106, 105, 0, 105, 9 } } },
+            { 105, 4, 0, 101, 4 }, { 103, 5, 0, 102, 4 }, { 104, 103, 0, 103, 7 }, { 108, 104, 0, 104, 8 }, { 106, 105, 0, 105, 9 } }, 0 },
         { "an open group, whose keyframe comes before pictures that show before the pause",
           { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
-            { 105, 4, 1, 4, 4 }, { 6, 5, 0, 5, 6 }, { 7, 6, 0, 6, 7 }, { 108, 7, 0, 104, 7 }, { 106, 105, 0, 105, 9 }, { 107, 106, 0, 106, 10 } } },
+            { 105, 4, 1, 4, 4 }, { 6, 5, 0, 5, 6 }, { 7, 6, 0, 6, 7 }, { 108, 7, 0, 104, 7 }, { 106, 105, 0, 105, 9 }, { 107, 106, 0, 106, 10 } }, 0 },
         { "the end of the film right behind the pause",
-          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 }, { 105, 4, 0, 102, 4 }, { 104, 5, 0, 103, 4 } } },
+          { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 }, { 105, 4, 0, 102, 4 }, { 104, 5, 0, 103, 4 } }, 0 },
         { "a pause of less than a second",
           { { 2, 0, 1, 0, 1 }, { 5, 1, 0, 1, 2 }, { 3, 2, 0, 2, 3 }, { 4, 3, 0, 3, 4 },
-            { 14, 4, 1, 4, 5 }, { 17, 5, 0, 5, 6 }, { 15, 14, 0, 14, 7 }, { 16, 15, 0, 15, 8 } } },
-        { "a picture every two seconds, of which none decodes too early",
+            { 14, 4, 1, 4, 5 }, { 17, 5, 0, 5, 6 }, { 15, 14, 0, 14, 7 }, { 16, 15, 0, 15, 8 } }, 0 },
+        { "a picture every two seconds, of which none may wait while the stream is watched",
+          { { 40, 0, 1, 0, 1 }, { 100, 20, 0, 20, 2 }, { 60, 40, 0, 40, 3 }, { 80, 60, 0, 60, 4 },
+            { 120, 80, 1, 80, 5 }, { 180, 100, 0, 100, 6 }, { 140, 120, 0, 120, 7 }, { 160, 140, 0, 140, 8 } }, 0 },
+        { "a pause of twenty seconds between such pictures",
+          { { 40, 0, 1, 0, 1 }, { 100, 20, 0, 20, 2 }, { 60, 40, 0, 40, 3 }, { 80, 60, 0, 60, 4 },
+            { 300, 80, 1, 260, 4 }, { 360, 100, 0, 280, 4 }, { 320, 300, 0, 300, 7 }, { 340, 320, 0, 320, 8 } }, 0 },
+        { "a pause of eight seconds between such pictures in a finished stream",
           { { 40, 0, 1, 0, 1 }, { 100, 20, 0, 20, 1 }, { 60, 40, 0, 40, 3 }, { 80, 60, 0, 60, 4 },
-            { 120, 80, 1, 80, 4 }, { 180, 100, 0, 100, 4 }, { 140, 120, 0, 120, 7 }, { 160, 140, 0, 140, 8 } } },
+            { 180, 80, 1, 140, 4 }, { 240, 100, 0, 160, 4 }, { 200, 180, 0, 180, 7 }, { 220, 200, 0, 200, 8 } }, 1 },
     };
     size_t film;
 
     kc_case("the last picture before a pause in an HLS stream of MP4 segments lasts through it");
     if (!have_hls()) return;
     for (film = 0; film < sizeof films / sizeof films[0]; film++) {
-        kc_fmt_ctx *ctx = open_mp4_segments(NULL);
+        kc_fmt_ctx *ctx = open_mp4_segments(NULL, films[film].is_on_demand);
         const AVRational unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
         sample all[12];
         int i, count;
@@ -1204,7 +1212,7 @@ static void case_only_so_many_pictures_wait_for_the_end_of_a_pause(void)
     kc_case("only so many pictures wait for the end of a pause in an HLS stream of MP4 segments");
     if (!have_hls()) return;
     for (way = 0; way < sizeof ways / sizeof ways[0]; way++) {
-        kc_fmt_ctx *ctx = open_mp4_segments(NULL);
+        kc_fmt_ctx *ctx = open_mp4_segments(NULL, 0);
         const AVRational unit = ((AVFormatContext *)ctx)->streams[0]->time_base;
         sample all[44];
         int i, count;
@@ -1235,7 +1243,7 @@ static void case_a_picture_that_waited_fails_later(void)
     kc_case("the error of a picture that waited comes from the next write or the trailer, and an output without a trailer drops it");
     if (!have_hls()) return;
     for (way = 0; way < 4; way++) {
-        kc_fmt_ctx *ctx = open_mp4_segments(way == 3 ? PATHS[0] : NULL);
+        kc_fmt_ctx *ctx = open_mp4_segments(way == 3 ? PATHS[0] : NULL, 0);
         int i;
         /* The first segment ends at the second keyframe. */
         for (i = 0; i < 12; i++) KC_EQ_INT(write_picture(ctx, i + 1, i, i, i % 10 == 0, 40), 0);
