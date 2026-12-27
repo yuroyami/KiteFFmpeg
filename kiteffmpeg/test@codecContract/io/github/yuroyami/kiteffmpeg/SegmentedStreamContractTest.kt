@@ -382,6 +382,18 @@ class SegmentedStreamContractTest {
     }
 
     @Test
+    fun flagsWithASignAreAddedToThoseOfTheStream() {
+        val input = film(seconds = 8)
+        for ((flags, keepsOurs) in listOf("+program_date_time" to true, "program_date_time" to false, "+program_date_time-independent_segments" to true)) {
+            val files = copied(input, SegmentedStream(kind = StreamKind.Live, segmentMicros = 1_000_000, keptSegments = 2, options = mapOf("hls_flags" to flags)))
+            val list = files.text("main_video0.m3u8")
+            assertTrue("#EXT-X-PROGRAM-DATE-TIME" in list, "$flags: $list")
+            assertEquals(flags == "+program_date_time", "#EXT-X-INDEPENDENT-SEGMENTS" in list, "$flags: $list")
+            assertEquals(keepsOurs, files.deleted.isNotEmpty(), "$flags: ${files.deleted}")
+        }
+    }
+
+    @Test
     fun aDashStreamHasItsQualitiesInOneManifest() {
         val files = Files()
         // FFmpeg's own playlists over the same segments let the test read them, because this build reads no DASH.

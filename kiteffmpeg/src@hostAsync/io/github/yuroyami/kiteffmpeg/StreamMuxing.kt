@@ -42,7 +42,10 @@ internal fun SegmentedStream.muxerOptions(tracks: List<StreamTrack>, folder: Str
     if (refused.isNotEmpty()) {
         throw FFmpegException(FFmpegError.MuxerNotFound(0, "The stream cannot hold ${refused.joinToString(" and ") { it.first }}: ${refused.first().second}"))
     }
-    return (if (format == StreamFormat.Hls) hlsOptions(tracks, folder) else dashOptions(tracks)) - options.keys
+    val own = if (format == StreamFormat.Hls) hlsOptions(tracks, folder) else dashOptions(tracks)
+    // Flags with a sign change the ones that are set, and these here are set after those of the caller.
+    val flags = options["hls_flags"]?.takeIf { it.startsWith('+') || it.startsWith('-') }?.let { asked -> own["hls_flags"]?.plus(asked) }
+    return own - options.keys + (if (flags == null) emptyMap() else mapOf("hls_flags" to flags))
 }
 
 private val SegmentedStream.keeps: Int get() = if (kind == StreamKind.Live) keptSegments ?: 5 else 0

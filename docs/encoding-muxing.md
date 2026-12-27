@@ -490,7 +490,7 @@ The player opens `SegmentedStream.mainFile`, here `/srv/www/show/main.m3u8`. The
 | `segmentType` | `SegmentType.FragmentedMp4`, or `SegmentType.MpegTs` for old HLS players |
 | `keptSegments` | how many segments the playlist of a live stream names. A file is deleted later, when no player can still ask for it |
 | `name` | what the name of every file starts with |
-| `options` | raw options of FFmpeg's `hls` or `dash` muxer, which win over all of these |
+| `options` | raw options of FFmpeg's `hls` or `dash` muxer, which win over all of these. `hls_flags` with a sign in front, such as `+program_date_time`, is added to the flags that the stream needs. Without a sign it replaces them, so name `delete_segments` too for a live stream |
 
 - Each video encoder of the sink is one quality. The sound is a track of its own that all of them share, with its own playlist and segments, and each further one is another language. Only a stream of one quality and one sound in `SegmentType.MpegTs` has both in the same files. A player starts with the sound that is marked as default, or with the first. For a film in several qualities, see [An HLS stream in several qualities](transcoding.md#an-hls-stream-in-several-qualities).
 - An encoder of the sink writes a keyframe at the start of each segment. On Android MediaCodec takes no such request, so there the segments follow `keyframeIntervalFrames`, which fits the segments when you leave it null. A copied stream has its own keyframes, and a segment ends at the first one after its time.

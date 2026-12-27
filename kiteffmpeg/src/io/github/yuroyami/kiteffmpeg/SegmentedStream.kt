@@ -61,7 +61,10 @@ public class SegmentedStream @Throws(IllegalArgumentException::class) public con
     public val keptSegments: Int? = null,
     /** What the name of every file starts with: letters, digits, `-` and `_`. */
     public val name: String = "main",
-    /** Raw options of FFmpeg's `hls` or `dash` muxer. They win over what this class sets. */
+    /**
+     * Raw options of FFmpeg's `hls` or `dash` muxer. They win over what this class sets. `hls_flags` with a sign in front, such as
+     * `+program_date_time`, changes the flags that this class sets, and without one it replaces them all.
+     */
     public val options: Map<String, String> = emptyMap(),
 ) {
     init {

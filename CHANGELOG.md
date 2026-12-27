@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `hls_flags` in `SegmentedStream.options` with a sign in front, such as `+program_date_time`, is added to the flags of the stream, as in
+  `ffmpeg`. It replaced them, so a live stream no longer deleted its old segments (#540).
 - An HLS stream of one quality in MP4 segments has its sound in a playlist and segments of its own, as one of several qualities does.
   FFmpeg wrote the headers of the shared segments before a late sound had begun, so the sound came too early by its whole start, and
   with AC-3 and E-AC-3 no player opened the stream (#540).
