@@ -158,6 +158,13 @@ class RtspPublishContractTest {
     }
 
     @Test
+    fun theSchemeOfTheAddressCanBeInCapitals() = server("kite:Word") { server ->
+        MediaSink.open(server.urlWith("kite:Word").replaceFirst("rtsp", "RTSP")).use { send(it, 5) }
+        server.awaitEnd()
+        assertEquals(listOf("OPTIONS", "ANNOUNCE", "SETUP", "RECORD", "TEARDOWN"), server.methods)
+    }
+
+    @Test
     fun aConnectionThatEndsIsATypedFailure() = server { server ->
         val sink = MediaSink.open(server.url)
         val failure = assertFailsWith<FFmpegException> {

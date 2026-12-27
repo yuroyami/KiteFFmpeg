@@ -1383,6 +1383,8 @@ public actual class MediaSink internal constructor(
             val muxer = try {
                 val stream = streamMuxerOf(path, container)
                 when {
+                    // FFmpeg knows the scheme in lower case alone.
+                    isRtsp(path) -> allocateMuxer(path.substringBefore(':').lowercase() + ":" + path.substringAfter(':'), container)
                     stream == null -> allocateMuxer(path, container)
                     // FFmpeg drops the error of a file that it cannot close, as on a full disk, so the files are watched. A
                     // server can end an upload in many ways, and the caller can ask to go on whatever fails.
