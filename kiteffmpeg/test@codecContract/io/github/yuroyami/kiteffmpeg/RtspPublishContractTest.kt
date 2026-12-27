@@ -153,6 +153,26 @@ class RtspPublishContractTest {
         }
     }
 
+    /** The server is asked nothing about a sound that FFmpeg cannot describe to it, so the refusal is not the server's. */
+    @Test
+    fun aSoundThatCannotBeDescribedIsNoFailureOfTheConnection() {
+        fun input(vararg sound: String) = contractOutputPath("ts").also {
+            paths += it
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=20", *sound, "-map", "0", "-map", "1", "-c:v", "mpeg4", "-b:v", "50k", "-c:a", "aac"), it)
+        }
+        for ((film, reason) in listOf(
+            // Nothing says what this sound is before it begins.
+            input("-itsoffset", "16", "-f", "lavfi", "-i", "sine=r=48000:d=2") to "global headers",
+            // The place of each channel is in the packets.
+            input("-f", "lavfi", "-i", "sine=r=48000:d=2,aformat=channel_layouts=quad") to "RTSP",
+        )) server { server ->
+            val failure = assertFailsWith<FFmpegException> { runBlocking { Remuxer.remux(MediaInput.path(film), MediaOutput.path(server.url)) } }
+            assertTrue(failure.error is FFmpegError.MuxerNotFound || failure.error is FFmpegError.Unsupported, "$failure")
+            assertTrue(reason in failure.error.message, failure.error.message)
+            assertTrue("ANNOUNCE" !in server.methods, "${server.methods}")
+        }
+    }
+
     @Test
     fun theUserAndThePasswordOfTheAddressSignIn() = server("kite:pa ss@word") { server ->
         val lines = mutableListOf<String>()

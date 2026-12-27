@@ -136,11 +136,11 @@ internal const val RTSP = "rtsp"
 
 /**
  * The error of an RTSP server that did not take a stream (#543). FFmpeg calls it invalid data when the server says no to the
- * recording and when the connection ends in the middle, and says in its log which of the two it was.
+ * recording, when the connection ends in the middle, and when it cannot describe a stream, and says in its log which of them it was.
  */
 private fun publishFailure(failure: FFmpegException): FFmpegException {
     val lines = failure.logged.map { it.message.trim() }
-    lines.firstOrNull(::refusesCodec)?.let { line ->
+    lines.firstOrNull { refusesCodec(it) || lacksDescription(it) }?.let { line ->
         return retyped(failure, FFmpegError.MuxerNotFound(failure.code, "RTSP cannot carry one of the streams: $line"))
     }
     if (failure.code != AVERROR_INVALIDDATA) return failure
@@ -149,6 +149,10 @@ private fun publishFailure(failure: FFmpegException): FFmpegException {
     if (status != null && status >= 300) return retyped(failure, FFmpegError.HttpStatus(failure.code, "The RTSP server refused the stream: $refusal", status))
     return retyped(failure, FFmpegError.ConnectionReset(failure.code, "The RTSP server ended the connection before it took the stream"))
 }
+
+/** Whether [line] says that FFmpeg cannot tell a server what a stream is, such as "AAC with no global headers is currently not supported" (sdp.c). */
+private fun lacksDescription(line: String): Boolean =
+    listOf("global headers", "configuration info missing", "too much extradata", "cannot base64", "unsupported pixel format").any { it in line.lowercase() }
 
 /** Whether [path] is the address of an RTSP server. */
 internal fun isRtsp(path: String): Boolean = path.startsWith("rtsp://", ignoreCase = true) || path.startsWith("rtsps://", ignoreCase = true)

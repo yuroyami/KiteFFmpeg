@@ -860,6 +860,9 @@ public actual class MediaSink internal constructor(
     private val soundFormat: String
         get() = if (muxer.name == "hls" && !hasMp4Segments && "latm" !in options["hls_segment_options"].orEmpty()) "mpegts" else muxer.name
 
+    /** What says what the streams are before it has seen a packet, for a refusal. */
+    internal val earlyHeaders: String get() = if (muxer.name == RTSP) "the description for an RTSP server" else "an MP4 with its index at the start"
+
     /** Whether FFmpeg leaves the ADTS headers of AAC in the packets, because the index, or what an RTSP server is told, goes out before it saw one. */
     private val keepsAdts: Boolean
         get() = hasMp4Segments || muxer.name == RTSP || muxer.name in MOV_FAMILY && movflags(options).any { it == EMPTY_MOOV || it == DELAY_MOOV || it == "dash" || it == "cmaf" }

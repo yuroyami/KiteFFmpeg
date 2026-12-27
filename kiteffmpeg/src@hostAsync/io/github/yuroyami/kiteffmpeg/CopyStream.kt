@@ -403,7 +403,7 @@ public actual class CopyStream internal constructor(
         if (sink.hasHeader) return
         val frame = AdtsFrame.of(packet.bytes()) ?: return
         val config = frame.config ?: throw FFmpegException(
-            FFmpegError.Unsupported(0, "This AAC says how its channels lie inside its packets, which an MP4 with its index at the start cannot take. Copy it into an MP4 without a layout first"),
+            FFmpegError.Unsupported(0, "This AAC says how its channels lie inside its packets, which ${sink.earlyHeaders} cannot take. Copy it into an MP4 without a layout first"),
         )
         check0(stream.setCodecHeaders(config), "the configuration of AAC")
         sound?.startsWith(config)
