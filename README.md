@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="art/kiteffmpeg-feature-graphic.png">
-    <img src="art/kiteffmpeg-feature-graphic-light.png" width="100%" alt="KiteFFmpeg, FFmpeg for Kotlin Multiplatform as plain Kotlin calls, with FFmpeg inside the artifact. The ffmpeg command line that copies movie.mkv into movie.mp4 becomes one Remuxer.remux call in Kotlin. Convert, cut, filter, read every frame, grab one frame, read bytes from your own code. Android, iOS, macOS, JVM, Linux, Windows and web.">
+    <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KiteFFmpeg, an FFmpeg library for Kotlin Multiplatform. FFmpeg comes inside. It converts, cuts and joins files, runs FFmpeg filters and reads every frame. Targets: Android, iOS, macOS, JVM, Linux, Windows and Wasm. The Gradle line is implementation(&quot;io.github.yuroyami:kiteffmpeg:0.9.0&quot;). The logo, a green kite made of one zigzag ribbon, works as a factory: files roll in on a belt, pass machines that decode, cut, filter, encode and pack them, and leave in another format.">
   </picture>
 </p>
 
 <p align="center">
-  FFmpeg for Kotlin Multiplatform, as plain Kotlin calls: convert, cut, filter and read video and
-  audio from <code>commonMain</code>, with FFmpeg already inside the artifact.
+  An FFmpeg library for Kotlin Multiplatform, with FFmpeg already inside the artifact.<br>
+  It converts, cuts, joins, filters and reads video and audio with plain Kotlin calls in <code>commonMain</code>.
 </p>
 
 <p align="center">
