@@ -154,21 +154,35 @@ public actual class MediaSink internal constructor(
         origin.isSettled
     }
 
+    /** Whether this writes the files of a [SegmentedStream]. */
+    internal val isSegmented: Boolean get() = segmented != null
+
     /**
-     * How much silence the encoder of [lane] puts before its first frame, which shows at [shownMicros], in microseconds (#540).
-     *
-     * hls.js skips a piece of a stream whose sound begins a segment or more after the pictures, and Shaka plays any late sound of
-     * an HLS stream too early by as much. FFmpeg's muxer holds the pictures back for up to 10 seconds. Behind that a file that holds both would get the silence after
-     * the pictures, and a player that watches would wait for all of it at once.
+     * How much silence the encoder of [lane] puts before its first frame, which shows at [shownMicros], in microseconds, or null while
+     * nothing decided where the output begins (#540). [latestMicros] is where its newest frame shows.
      */
-    internal fun silenceBefore(lane: Int, shownMicros: Long): Long = synchronized(muxLock) {
+    internal fun silenceBefore(lane: Int, shownMicros: Long, latestMicros: Long): Long? = synchronized(muxLock) {
+        if (!takesPackets()) return 0L
+        // The first one counts as the start of the sound, and the newest one for how long to wait.
+        noteFrame(lane, shownMicros)
+        if (!noteFrame(lane, latestMicros)) return null
+        silenceFor(shownMicros - origin.micros)
+    }
+
+    /**
+     * How much silence goes into a hole of [micros] of an encoded sound, all of it or none.
+     *
+     * hls.js skips a piece of a stream whose sound begins a segment or more after the pictures, Shaka plays any late sound of an HLS
+     * stream too early by as much, and Chrome does so with the sound behind a hole. FFmpeg's muxer holds the pictures back for up to 10
+     * seconds. Behind that a file that holds both would get the silence after the pictures, and a player that watches would wait for all
+     * of it at once. A clock that jumps can state a hole of many hours, which no input has.
+     */
+    internal fun silenceFor(micros: Long): Long = synchronized(muxLock) {
         val stream = segmented ?: return 0L
-        if (!takesPackets() || !noteFrame(lane, shownMicros)) return 0L
-        val late = shownMicros - origin.micros
         when {
-            late < LEAST_HEARD_MICROS -> 0L
-            late > MOST_HELD_MICROS && (stream.kind != StreamKind.OnDemand || stream.sharesSegments(declared.map { it.type })) -> 0L
-            else -> late
+            micros !in LEAST_HEARD_MICROS..MOST_SILENT_MICROS -> 0L
+            micros > MOST_HELD_MICROS && (stream.kind != StreamKind.OnDemand || stream.sharesSegments(declared.map { it.type })) -> 0L
+            else -> micros
         }
     }
 
@@ -1468,6 +1482,10 @@ private const val LEAST_HEARD_MICROS = 40_000L
 
 /** FFmpeg's default `max_interleave_delta`. */
 private const val MOST_HELD_MICROS = 10_000_000L
+
+/** No recording has a longer hole than this, and each second of silence is work and a part of a segment. */
+private const val MOST_SILENT_MICROS = 3_600_000_000L
+
 private const val EMPTY_MOOV = "empty_moov"
 private const val DELAY_MOOV = "delay_moov"
 

@@ -90,7 +90,7 @@ public actual class AudioEncoder internal constructor(
         try {
             core.ensureHeaderWritten()
             withPacket { packet ->
-                audioForEncoder(input, sampleFormat, sampleRate, channels, frameSize, channelLayoutMask, ::leadIn).collect { frame ->
+                audioForEncoder(input, sampleFormat, sampleRate, channels, frameSize, channelLayoutMask, filler()).collect { frame ->
                     core.encode(packet, frame)
                 }
                 core.finish(packet)
@@ -113,11 +113,9 @@ public actual class AudioEncoder internal constructor(
         try {
             core.beginPush()
             core.ensureHeaderWritten()
-            val input = input()
             withPacket { packet ->
-                encodeLeadIn(packet, frame)
                 handed = true
-                deliverAll(input.accept(frame)) { core.encode(packet, it) }
+                accept(frame) { core.encode(packet, it) }
             }
         } finally {
             if (!handed) frame.close()
@@ -130,7 +128,7 @@ public actual class AudioEncoder internal constructor(
             if (!core.beginFinishPush()) return
             core.ensureHeaderWritten()
             withPacket { packet ->
-                pushInput?.let { input -> deliverAll(input.drain()) { core.encode(packet, it) } }
+                drainInput { core.encode(packet, it) }
                 core.finish(packet)
             }
             releaseInput()
@@ -138,38 +136,52 @@ public actual class AudioEncoder internal constructor(
         }
     }
 
-    /** [encode] for a run that holds its own [packet], with [onEncoded] after each block that went in. */
-    internal fun encode(packet: PacketHandle, frame: Frame, onEncoded: () -> Unit): Unit = synchronized(pushLock) {
-        closingOnFailure(frame) { encodeLeadIn(packet, frame) }
-        deliverAll(input().accept(frame)) {
+    /**
+     * [encode] for a run that holds its own [packet], with [onEncoded] after each block that went in, and with [beforeSilence]
+     * before each piece of silence that the stream needs.
+     */
+    internal fun encode(packet: PacketHandle, frame: Frame, beforeSilence: () -> Unit = {}, onEncoded: () -> Unit): Unit = synchronized(pushLock) {
+        accept(frame, beforeSilence) {
             core.encode(packet, it)
             onEncoded()
         }
     }
 
-    /** Whether the first frame came, which is the one that silence can go before. */
-    private var hasBegun = false
+    /** Puts silence into the frame-by-frame path, once the first frame came, when the sink wants it. */
+    private var pushFiller: SilenceFiller? = null
 
-    /** The silence that a stream needs before [frame], in pieces of a second at most, or nothing (#540). */
-    private fun leadIn(frame: Frame): Sequence<Frame> {
-        if (hasBegun) return emptySequence()
-        hasBegun = true
-        val first = frame.info
-        val micros = core.silenceBefore(first)
-        val mask = channelLayoutMask
-        if (micros <= 0L || mask == null) return emptySequence()
-        val end = rescaleQ(first.pts, first.timeBase, Rational.Microseconds)
-        val whole = micros / 1_000_000L
-        val rest = ((micros % 1_000_000L) * sampleRate / 1_000_000L).toInt()
-        fun silence(samples: Int, at: Long) = soundFrame(ByteArray(samples * channels * Float.SIZE_BYTES), samples, sampleRate, mask, at)
-        return sequence {
-            if (rest > 0) yield(silence(rest, end - micros))
-            for (left in whole downTo 1L) yield(silence(sampleRate, end - left * 1_000_000L))
+    /** A filler for one input, or null when the sink wants no silence. */
+    private fun filler(): SilenceFiller? = channelLayoutMask?.takeIf { core.fillsSilence }?.let { SilenceFiller(core, sampleRate, channels, it) }
+
+    /** Hands [deliver] the blocks that [frame] completes, which is taken on every path. */
+    private inline fun accept(frame: Frame, beforeSilence: () -> Unit = {}, deliver: (Frame) -> Unit) {
+        var filler: SilenceFiller? = null
+        closingOnFailure(frame) { filler = pushFiller ?: filler().also { pushFiller = it } }
+        val filling = filler ?: return deliverAll(input().accept(frame), deliver)
+        filling.offer(frame)
+        empty(filling, beforeSilence, deliver)
+    }
+
+    private inline fun empty(filler: SilenceFiller, beforeSilence: () -> Unit, deliver: (Frame) -> Unit) {
+        while (true) {
+            if (filler.isFilling) try {
+                beforeSilence()
+            } catch (cancelled: Throwable) {
+                // The close of the sink would write the rest of it.
+                filler.close()
+                throw cancelled
+            }
+            deliverAll(input().accept(filler.poll() ?: return), deliver)
         }
     }
 
-    private fun encodeLeadIn(packet: PacketHandle, frame: Frame) {
-        leadIn(frame).forEach { silent -> deliverAll(input().accept(silent)) { core.encode(packet, it) } }
+    /** Hands [deliver] all that still waits for more input. */
+    private inline fun drainInput(deliver: (Frame) -> Unit) {
+        pushFiller?.let {
+            it.end()
+            empty(it, {}, deliver)
+        }
+        pushInput?.let { deliverAll(it.drain(), deliver) }
     }
 
     private fun input(): AudioEncoderInput = pushInput
@@ -178,10 +190,8 @@ public actual class AudioEncoder internal constructor(
     /** As [SinkEncoder.finish]. Also the end of a run, after which the sink's close finds nothing left. */
     internal fun finishAtClose(packet: PacketHandle): Unit = synchronized(pushLock) {
         val failures = CloseFailures()
-        pushInput?.let { input ->
-            failures.run { deliverAll(input.drain()) { core.encode(packet, it, accepted = true) } }
-            failures.run { releaseInput() }
-        }
+        failures.run { drainInput { core.encode(packet, it, accepted = true) } }
+        failures.run { releaseInput() }
         failures.run { core.finish(packet) }
         failures.rethrow()
     }
@@ -205,6 +215,8 @@ public actual class AudioEncoder internal constructor(
     }
 
     private fun releaseInput() {
+        pushFiller?.close()
+        pushFiller = null
         pushInput?.close()
         pushInput = null
     }

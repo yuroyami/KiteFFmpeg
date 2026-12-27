@@ -585,7 +585,7 @@ private class TranscodeRun(
             if (outputs.video == null) progress.tick()
             return
         }
-        outputs.audio.getValue(index).encode(audioPacket, frame) { if (outputs.video == null) progress.tick() }
+        outputs.audio.getValue(index).encode(audioPacket, frame, context::ensureActive) { if (outputs.video == null) progress.tick() }
     }
 
     private fun writeCopied(packet: PacketHandle, info: StreamInfo, time: CopyTime) {

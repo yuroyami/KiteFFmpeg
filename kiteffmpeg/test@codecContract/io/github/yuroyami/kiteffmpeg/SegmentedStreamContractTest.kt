@@ -1,6 +1,9 @@
 package io.github.yuroyami.kiteffmpeg
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -668,6 +671,97 @@ class SegmentedStreamContractTest {
         assertEquals(0.0, sound(later, SegmentedStream(segmentMicros = 1_000_000)).first, 0.06)
         assertEquals(12.0, sound(later, SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.MpegTs)).first, 0.06)
         assertEquals(12.0, sound(later, SegmentedStream(kind = StreamKind.Event, segmentMicros = 1_000_000)).first, 0.06)
+    }
+
+    /** With many threads a decoder gives its first picture long after the first sound, so nobody knows by then how late that is. */
+    @Test
+    fun aLateSoundWaitsForTheFirstPictureOfADecoderWithManyThreads() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-itsoffset", "0.3", "-f", "lavfi", "-i", "sine=r=48000:d=6",
+                "-map", "0", "-map", "1", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac",
+            ),
+            input,
+        )
+        for (threads in listOf(1, 16)) {
+            val files = Files()
+            val options = TranscodeOptions(spec = VideoEncoderSpec(CodecId.Mpeg4), audioSpec = AudioEncoderSpec(CodecId.Aac), threadCount = threads)
+            runBlocking { Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, SegmentedStream(segmentMicros = 1_000_000)), options) }
+            val (start, length, silent) = files.open("main.m3u8").use { heard(it, 0L) }
+            assertEquals(0.0, start, 0.03, "$threads threads")
+            assertEquals(6.3, length, 0.1, "$threads threads")
+            assertEquals(0.3, silent, 0.06, "$threads threads")
+        }
+    }
+
+    /** Chrome plays all sound behind a hole too early by the hole, until the next seek. */
+    @Test
+    fun aHoleInASoundThatIsEncodedIsSilent() {
+        val input = path("mkv")
+        MediaOracle.generate(
+            listOf(
+                "-f", "lavfi", "-i", "testsrc2=s=160x120:r=10:d=8", "-f", "lavfi", "-i", "sine=r=44100:d=8", "-af", "aselect='not(between(t,2,3.5))'",
+                "-c:v", "mpeg4", "-g", "10", "-c:a", "pcm_s16le",
+            ),
+            input,
+        )
+        for (stream in listOf(SegmentedStream(segmentMicros = 1_000_000), SegmentedStream(segmentMicros = 1_000_000, segmentType = SegmentType.MpegTs))) {
+            val files = Files()
+            runBlocking {
+                Transcoder.transcode(MediaInput.path(input), MediaOutput.stream(files, stream), TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac, sampleRate = 48_000)))
+            }
+            files.open("main.m3u8").use { source ->
+                var end = Long.MIN_VALUE
+                var quiet = 0L
+                runBlocking {
+                    source.decodedFrames(source.streams.single { it.type == MediaType.Audio }).collect { frame ->
+                        frame.use {
+                            val at = checkNotNull(it.ptsMicros)
+                            if (end != Long.MIN_VALUE) assertTrue(abs(at - end) < 2_000L, "${stream.segmentType}: a hole of ${at - end} us")
+                            val lasts = it.info.sampleCount * 1_000_000L / it.info.sampleRate
+                            end = at + lasts
+                            val samples = FloatArray(it.info.sampleCount * it.info.channelCount)
+                            it.copySamplesInto(samples)
+                            if (samples.none { value -> abs(value) > 0.02f }) quiet += lasts
+                        }
+                    }
+                }
+                assertEquals(1.5, quiet / 1e6, 0.1, "${stream.segmentType}")
+            }
+        }
+    }
+
+    /** A clock that jumps by hours would make thousands of silent segments, and a hole of minutes takes a while to fill. */
+    @Test
+    fun silenceHasALimitAndSeesACancel() {
+        fun input(late: String) = path("mkv").also {
+            MediaOracle.generate(
+                listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=10:d=2", "-itsoffset", late, "-f", "lavfi", "-i", "sine=r=48000:d=2", "-map", "0", "-map", "1", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac"), it,
+            )
+        }
+        val options = TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac))
+        val stream = SegmentedStream(segmentMicros = 1_000_000)
+        val far = Files()
+        runBlocking { Transcoder.transcode(MediaInput.path(input("4000")), MediaOutput.stream(far, stream), options) }
+        assertTrue(far.whole.size < 20, "${far.whole.size} files")
+
+        var job: Job? = null
+        val stopped = object : Files() {
+            override fun create(name: String): MediaByteSink {
+                if (name.endsWith("_00005.m4s")) job?.cancel()
+                return super.create(name)
+            }
+        }
+        val near = input("3000")
+        val before = FFmpeg.nativeObjectCounts().liveFrames
+        runBlocking {
+            job = launch(start = CoroutineStart.LAZY) { Transcoder.transcode(MediaInput.path(near), MediaOutput.stream(stopped, stream), options) }
+            job?.join()
+        }
+        assertTrue(assertNotNull(job).isCancelled)
+        assertTrue(stopped.whole.size + stopped.abandoned.size in 5..40, "${stopped.whole.size} files")
+        assertTrue(FFmpeg.nativeObjectCounts().liveFrames <= before, "${FFmpeg.nativeObjectCounts()}, $before before")
     }
 
     /** When the sound of [source] starts after [zero], how long it lasts and until when it is silent, in seconds from [zero]. */

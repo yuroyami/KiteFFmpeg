@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 
@@ -27,7 +29,7 @@ import kotlinx.coroutines.flow.FlowCollector
  * that is converted is closed as soon as its conversion is made. A frame that reaches the
  * collector is the collector's, and `EncoderCore.encode` closes it.
  *
- * [leadIn] answers what goes before a frame of [input], one frame at a time.
+ * With a [filler] silence goes where a stream needs it. This closes it.
  *
  * This implements [Flow] directly rather than through the `flow` builder, for the reason
  * [bufferFrames] does: the builder's `emit` checks for cancellation before it passes the value on,
@@ -40,19 +42,31 @@ internal fun audioForEncoder(
     channels: Int,
     frameSize: Int,
     channelLayoutMask: Long?,
-    leadIn: (Frame) -> Sequence<Frame> = { emptySequence() },
+    filler: SilenceFiller? = null,
 ): Flow<Frame> = object : Flow<Frame> {
     override suspend fun collect(collector: FlowCollector<Frame>) {
         val converter = AudioEncoderInput(sampleFormat, sampleRate, channels, frameSize, channelLayoutMask)
         try {
             input.collect { frame ->
-                closingOnFailure(frame) { leadIn(frame).forEach { silent -> deliverAll(converter.accept(silent)) { collector.emit(it) } } }
-                deliverAll(converter.accept(frame)) { collector.emit(it) }
+                if (filler == null) return@collect deliverAll(converter.accept(frame)) { collector.emit(it) }
+                filler.offer(frame)
+                filler.empty { next -> deliverAll(converter.accept(next)) { collector.emit(it) } }
             }
+            filler?.end()
+            filler?.empty { next -> deliverAll(converter.accept(next)) { collector.emit(it) } }
             deliverAll(converter.drain()) { collector.emit(it) }
         } finally {
+            filler?.close()
             converter.close()
         }
+    }
+}
+
+/** Hands [deliver] every frame that this has for now, and sees a cancel before each silent one. */
+private suspend inline fun SilenceFiller.empty(deliver: (Frame) -> Unit) {
+    while (true) {
+        if (isFilling) currentCoroutineContext().ensureActive()
+        deliver(poll() ?: return)
     }
 }
 

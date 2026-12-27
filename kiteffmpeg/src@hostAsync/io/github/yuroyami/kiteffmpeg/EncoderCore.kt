@@ -287,11 +287,21 @@ internal class EncoderCore(
         )
     }
 
-    /** How much silence belongs before the first frame of this encoder, which is [first], in microseconds (#540). */
-    fun silenceBefore(first: FrameInfo): Long = synchronized(lock) {
-        if (closed || framesEncoded > 0 || first.type != MediaType.Audio || !first.hasPts) return 0L
-        sink.silenceBefore(lane, rescaleQ(first.pts, first.timeBase, Rational.Microseconds) + clockZeroMicros)
+    /** Whether the sink wants silence where this sound has nothing. */
+    val fillsSilence: Boolean get() = isAudio && sink.isSegmented
+
+    /**
+     * How much silence belongs before the first frame of this encoder, which is [first], in microseconds, or null when nobody knows
+     * it yet (#540). [latest] is the newest frame that waits behind it.
+     */
+    fun silenceBefore(first: FrameInfo, latest: FrameInfo): Long? = synchronized(lock) {
+        if (closed || framesEncoded > 0) return 0L
+        val latestMicros = if (latest.hasPts) rescaleQ(latest.pts, latest.timeBase, Rational.Microseconds) + clockZeroMicros else OutputOrigin.NOTHING
+        sink.silenceBefore(lane, rescaleQ(first.pts, first.timeBase, Rational.Microseconds) + clockZeroMicros, latestMicros)
     }
+
+    /** How much of a hole of [micros] in this sound is filled with silence. */
+    fun silenceFor(micros: Long): Long = sink.silenceFor(micros)
 
     /** Signal EOF to the encoder and write out everything it still buffers. */
     fun finish(packet: PacketHandle): Unit = synchronized(lock) {
