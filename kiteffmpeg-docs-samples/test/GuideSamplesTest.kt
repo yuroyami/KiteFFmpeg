@@ -12,12 +12,14 @@ import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
 import io.github.yuroyami.kiteffmpeg.copyPictureInto
 import io.github.yuroyami.kiteffmpeg.copySamplesInto
 import java.io.File
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.runBlocking
 import samples.station.StationSource
 import samples.watermark.watermark
@@ -78,6 +80,40 @@ class GuideSamplesTest {
                         assertTrue(luma > 215, "no logo at ${it.info.ptsSeconds}: $luma")
                     }
                 }
+            }
+        }
+    }
+
+    /** A phone stores a portrait clip on its side, at an uneven rate, and a television recording has wide pixels. */
+    @Test
+    fun theWatermarkRecipeTurnsAPortraitClip() = withFolder { folder ->
+        val clip = folder.resolve("portrait.mp4")
+        MediaSink.open(clip.path).use { sink ->
+            val encoder = sink.addVideoEncoder(VideoEncoderSpec(CodecId.Mpeg4, 320, 240, frameRate = Rational(30, 1), sampleAspectRatio = Rational(4, 3)))
+            runBlocking { encoder.drive(SampleMedia.pictures(320, 240, 40, 30).filter { frame -> ((frame.info.ptsSeconds * 30).roundToInt() % 5 != 2).also { if (!it) frame.close() } }) }
+        }
+        val bytes = clip.readBytes()
+        // The display matrix of the track header: a quarter turn clockwise.
+        val matrix = String(bytes, Charsets.ISO_8859_1).indexOf("tkhd") + 4 + 4 + 20 + 16
+        val turn = intArrayOf(0, 0x10000, 0, -0x10000, 0, 0, 240 shl 16, 0, 0x40000000)
+        java.nio.ByteBuffer.wrap(bytes, matrix, 36).also { buffer -> turn.forEach(buffer::putInt) }
+        clip.writeBytes(bytes)
+        MediaSource.open(clip.path).use { assertEquals(90, it.primaryVideo!!.rotationDegrees) }
+
+        val output = folder.resolve("marked.mp4")
+        val white = Frame.ofVideo(ByteArray(32 * 32 * 4) { -1 }, 32, 32, PixelFormat.Rgba, ptsMicros = 0)
+        runBlocking { watermark(clip.path, white, output.path) }
+        val times = frameTimes(output)
+        // 32 pictures in 40 thirtieths of a second state 24 a second.
+        assertEquals(32, times.size)
+        times.forEachIndexed { index, time -> assertEquals(index / 24.0, time, 0.001) }
+        MediaSource.open(output.path).use { source ->
+            val video = source.primaryVideo!!
+            assertEquals(listOf(240, 320, 0), listOf(video.video!!.width, video.video!!.height, video.rotationDegrees))
+            assertEquals(Rational(3, 4), video.video!!.sampleAspectRatio)
+            runBlocking { source.extractFrame(500_000L) }.use {
+                val luma = it.copyPlanesToByteArray()[(320 - 26) * 240 + (240 - 26)].toInt() and 0xFF
+                assertTrue(luma > 215, "no logo: $luma")
             }
         }
     }

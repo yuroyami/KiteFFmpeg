@@ -59,7 +59,7 @@ These are the formats that KiteFFmpeg encodes and that a file with this ending h
 - What a container cannot hold fails with `FFmpegError.MuxerNotFound`, which names the stream, and so does an MXF without a picture. Sound of another rate than 48 kHz in an MXF fails with `FFmpegError.InvalidArgument`, so set `sampleRate = 48_000`. A sound that a file would take and no program could read again is refused too, such as AAC in a WAV, 24 bits with the low byte first in an AIFF, or the pictures of a GIF in an MKV. MXF also takes only the picture rates of television, such as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60.
 - An app that has 16-bit sound in a WAV gets the same samples in an AIFF with `Transcoder.transcode("in.wav", "out.aiff", audioSpec = AudioEncoderSpec(CodecId.PcmS16Be))`. A remux works where both sides hold the format, as from AIFF to CAF.
 - H.264 lies in an AVI with a start code before each unit, and in an MP4 and an MKV without. A copy into an AVI adds them by itself.
-- An AVI cannot say that the sound starts later than the picture. Such sound plays early for the whole film, by the time that it was late. Take an MP4 or an MKV for it.
+- An AVI and an MXF cannot say that the sound starts later than the picture, or that it has a hole. The sound behind such a place plays early, by the time that is missing. An MXF also ends with its shortest track, so a sound that ends early cuts the last pictures off. Take an MP4 or an MKV for such a film.
 - AIFF, Wave64 and animated PNG have their length at the start, which is known at the end. Into a `MediaByteSink` that cannot seek they fail with `FFmpegError.InvalidArgument`, and WAV, AU and MKV do not.
 - FFmpeg reads an ALAC sound in a CAF up to 85 ms short at its end, because it takes the padding of the last block away twice. An `.m4a` has no such loss.
 
@@ -388,7 +388,7 @@ fun save(units: List<EncodedUnit>, headers: ByteArray) {
             timeBase = microseconds,
         )
         for (unit in units) {                                  // EncodedUnit is a class of your app
-            Packet.of(unit.bytes, microseconds, pts = unit.timeMicros, isKeyframe = unit.isKeyframe).use(video::write)
+            Packet.of(unit.bytes, microseconds, pts = unit.timeMicros, dts = unit.decodeMicros, isKeyframe = unit.isKeyframe).use(video::write)
         }
     }
 }
@@ -396,6 +396,7 @@ fun save(units: List<EncodedUnit>, headers: ByteArray) {
 
 - One packet is one whole access unit: every slice of a picture, or one packet of sound.
 - `codecExtradata` holds the headers of the codec in the form that `StreamInfo.codecExtradata` has. MP4 and Matroska need them for most codecs.
+- `pts` is when a picture shows and `dts` when it decodes. An encoder that reorders its pictures gives both, as `presentationTimeStamp` and `decodeTimeStamp` of a `CMSampleBuffer`. Leave `dts` out only when every picture shows in the order it decodes. Otherwise the reordered pictures move to wrong times, and no error says so.
 - Every packet has the time base of its stream. A packet with another one is refused.
 - With several streams, give each its own `streamIndex`, to `addPacketStream` and to `Packet.of`, and write the packets of all the streams in the order they decode.
 - The stream begins on a keyframe, as a copied one does.

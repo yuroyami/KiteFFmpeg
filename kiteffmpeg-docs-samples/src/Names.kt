@@ -83,7 +83,7 @@ lateinit var packet: Packet
 fun StreamDecoder.feed(packet: Packet?, onFrame: (Frame) -> Unit) = feedOfTheGuide(packet, onFrame)
 
 /** One access unit of the platform encoder. */
-class EncodedUnit(val bytes: ByteArray, val timeMicros: Long, val isKeyframe: Boolean)
+class EncodedUnit(val bytes: ByteArray, val timeMicros: Long, val decodeMicros: Long, val isKeyframe: Boolean)
 
 /** Clips of one shape, to join. */
 val clips: List<String> get() = listOf("input.mp4", "movie.mp4").map(::media)

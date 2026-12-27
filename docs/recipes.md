@@ -395,34 +395,44 @@ A `Resampler` takes one shape of sound. When a stream changes its rate or its ch
 ```kotlin
 import io.github.yuroyami.kiteffmpeg.*
 
-/** Writes the picture of [input] to [output] with [logo], an RGBA frame, in the bottom-right corner. */
+/** Writes the picture of [input], turned upright, to [output] with [logo], an RGBA frame, in the bottom-right corner. */
 suspend fun watermark(input: String, logo: Frame, output: String) {
     MediaSource.open(input).use { source ->
         val stream = source.primaryVideo ?: error("no video in $input")
-        val picture = stream.video ?: error("no picture size in $input")
+        val rate = stream.video?.frameRate ?: error("no picture size in $input")
+        val turn = listOfNotNull(   // a phone stores a portrait clip on its side
+            "hflip".takeIf { stream.mirrored },
+            when (stream.rotationDegrees) { 90 -> "transpose=clock"; 180 -> "hflip,vflip"; 270 -> "transpose=cclock"; else -> null },
+            "fps=${rate.num}/${rate.den}",   // the encoder takes one picture for each tick of its rate
+        ).joinToString(",")
         FilterGraph.buildVideoMulti(
-            description = "[in0][in1]overlay=W-w-10:H-h-10,format=yuv420p[out]",
+            description = "[in0]$turn[film];[film][in1]overlay=W-w-10:H-h-10,format=yuv420p[out]",
             inputs = listOf(   // one VideoInput for each [inN], in order
                 VideoInput.of(stream),
-                VideoInput(logo.info.width, logo.info.height, logo.info.pixelFormat, logo.info.timeBase, picture.frameRate),
+                VideoInput(logo.info.width, logo.info.height, logo.info.pixelFormat, logo.info.timeBase, rate),
             ),
         ).use { graph ->
             MediaSink.open(output).use { sink ->
-                val video = sink.addVideoEncoder(
-                    VideoEncoderSpec(CodecId.Mpeg4, picture.width, picture.height, frameRate = picture.frameRate),
-                )
-                // Encode what every call hands out, whichever input it feeds.
-                graph.feedInput(1, logo) { video.encode(it) }
-                graph.flushInput(1) { video.encode(it) }   // the logo is one picture, and it stays
-                source.decodedFrames(stream).collect { frame ->
-                    graph.feedInput(0, frame) { video.encode(it) }
+                var video: VideoEncoder? = null
+                fun write(frame: Frame) {   // the first picture says how large the output is
+                    val made = frame.info
+                    val encoder = video ?: sink.addVideoEncoder(
+                        VideoEncoderSpec(CodecId.Mpeg4, made.width, made.height, frameRate = rate, sampleAspectRatio = made.sampleAspectRatio),
+                    ).also { video = it }
+                    encoder.encode(frame)
                 }
-                graph.flushInput(0) { video.encode(it) }
+                // Encode what every call hands out, whichever input it feeds.
+                graph.feedInput(1, logo, ::write)
+                graph.flushInput(1, ::write)   // the logo is one picture, and it stays
+                source.decodedFrames(stream).collect { frame -> graph.feedInput(0, frame, ::write) }
+                graph.flushInput(0, ::write)
             }
         }
     }
 }
 ```
+
+The graph does what `Transcoder` does by itself: it turns a portrait clip upright and brings an uneven rate, as phones record it, to a constant one. The encoder opens from the first picture that leaves the graph, so it has the size after the turn, and the shape of the pixels of a television recording.
 
 `overlay` waits until it knows the next frame of its second input. So end the input of a still logo with `flushInput` right after its one frame. Without that call the graph holds every picture until the end of the video. `overlay` repeats the last picture of an input that has ended.
 
@@ -503,7 +513,7 @@ Transcoder.transcode(
 )
 ```
 
-The cover picture of the song comes along when the output has a place for one: MP4, M4A, MP3, FLAC, Matroska, Ogg and Opus. A song without a cover takes the same call. `keepCover = false` leaves the cover out.
+The cover picture of the song comes along when the output has a place for one: MP4, M4A, MP3, FLAC, AIFF, Matroska, Ogg and Opus. A song without a cover takes the same call. `keepCover = false` leaves the cover out.
 
 Passing `spec = null` runs an audio-only pipeline. The encoder cuts the sound to the blocks that AAC takes itself.
 
@@ -675,6 +685,8 @@ when its process dies. One copy gives it an ordinary index, without encoding any
 ```kotlin
 Remuxer.remux("recording.mov", "repaired.mp4")
 ```
+
+A recording that ends inside the header of its last fragment does not open. It does with `DemuxFlag.IgnoreIndex` in the options of the input, which reads the file from its start.
 
 An MP4 that was written without either layout has no index at that point, and nothing here can repair it. See
 [A recording that survives a crash](encoding-muxing.md#a-recording-that-survives-a-crash).

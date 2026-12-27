@@ -499,10 +499,7 @@ A filter that measures writes what it found on the frames, and `Frame.tags` read
 
 ```kotlin
 var measured: LoudnessMeasurement? = null
-val meter = FilterGraph.buildAudio(
-    audioFilters { raw("ebur128=metadata=1:peak=true") },
-    sampleRate, sampleFormat, channels, timeBase,
-)
+val meter = FilterGraph.buildAudio("ebur128=metadata=1:peak=true", AudioInput.of(audio))
 meter.use { graph ->
     source.decodedFrames(audio).collect { frame ->
         graph.feedInput(0, frame) { out -> measured = LoudnessMeasurement.of(out.tags) ?: measured }
