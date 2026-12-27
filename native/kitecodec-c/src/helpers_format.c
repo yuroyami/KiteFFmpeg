@@ -452,11 +452,27 @@ static int kc_title_mov_tracks(AVFormatContext *c) {
     return 0;
 }
 
+/* MPEG-TS and the reader of plain .mp2 files call every MPEG audio an MP3, until the parser reads in a frame which layer it is.
+   FFmpeg has decoded that frame with the decoder for MP3 by then, and a stream of MP2 keeps the sample format of that one. The decoder
+   that this build finds for MP2 can give another, and what an app opens for the stated format, a resampler or a graph, refuses every
+   frame. So the stream states what its own decoder gives. */
+static void kc_state_mp2_format(AVCodecParameters *par) {
+    if (par->codec_id != AV_CODEC_ID_MP2 || par->format != AV_SAMPLE_FMT_FLTP) return;
+    const AVCodec *decoder = avcodec_find_decoder(par->codec_id);
+    const enum AVSampleFormat *given = NULL;
+    int count = 0;
+    if (!decoder || avcodec_get_supported_config(NULL, decoder, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, (const void **)&given, &count) < 0 ||
+        !given || count < 1) return;
+    for (int i = 0; i < count; i++) if (given[i] == AV_SAMPLE_FMT_FLTP) return;
+    par->format = given[0];
+}
+
 KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
     KC_C_LOCALE;
     if (!c) return AVERROR(EINVAL);
     int rc = avformat_find_stream_info(c, NULL);
     if (rc >= 0) {
+        for (unsigned i = 0; i < c->nb_streams; i++) kc_state_mp2_format(c->streams[i]->codecpar);
         int titled = kc_title_mov_tracks(c);
         if (titled < 0) rc = titled;
         int adopted = kc_tiles_adopt(c);
@@ -691,6 +707,8 @@ static int kc_demux(AVFormatContext *ctx, AVPacket *p) {
     for (int still = 0;;) {
         int rc = av_read_frame(ctx, p);
         if (rc >= 0 && (rc = kc_headers_follow(ctx, p)) < 0) av_packet_unref(p);
+        /* FFmpeg learns a sound that starts late at its first packet, in the same way. */
+        if (rc >= 0) kc_state_mp2_format(ctx->streams[p->stream_index]->codecpar);
         if (rc != AVERROR(EAGAIN) || kc_ctx_state(ctx) != KC_READ_STATE_READY) return rc;
         int64_t now = ffkmp_fmt_read_progress(ctx);
         still = now == at ? still + 1 : 0;

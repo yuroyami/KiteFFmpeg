@@ -269,6 +269,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Remuxer.join` joins the same MP2 sound from two containers. It refused them for the sample format of the decoder.
 - An output to a `MediaByteSink` with an `fflags` option that has no plus sign, such as `bitexact`, is freed when it closes. Each one
   stayed in memory with its sink.
+- MP2 sound in an MPEG-TS, as a television recording has it, and in an `.mp2` file states the sample format that its decoder gives. It
+  stated the one of the decoder for MP3, in 0.9.0 too, so a `Resampler` or a filter graph that was opened for the stream refused every
+  frame.
 - `Resampler` takes frames whose channels have no names when its input layout says so, as in `3C`. It failed with "Input changed".
 - Three or four channels that name no speakers keep all their sound in an encoder. FFmpeg's usual names for them made AC-3 and FLAC
   lose or mix some. `Frame.ofAudio` names no speakers for these counts any more.

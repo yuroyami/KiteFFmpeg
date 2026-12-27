@@ -13,6 +13,8 @@
 
 #include "kitecodec_helpers.h"
 
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
 #include <libavformat/avio.h>
 #include <libavutil/bswap.h>
 #include <libavutil/crc.h>
@@ -389,6 +391,41 @@ static void case_a_channel_only_the_service_table_names_has_no_number_and_no_str
     free(ts);
 }
 
+/* MPEG-TS calls every MPEG audio an MP3 until its first frame says which layer it is. FFmpeg decodes that frame with its decoder for MP3,
+ * and left the format of that one on a stream of MP2, whose own decoder gives another. */
+static void case_a_sound_comes_in_the_format_that_its_stream_states(void)
+{
+    memory_source source = { kc_ts_two_programs, (int64_t)sizeof(kc_ts_two_programs), 0 };
+    AVPacket *packet = av_packet_alloc();
+    AVFrame *frame = av_frame_alloc();
+    int sounds = 0;
+
+    kc_case("the frames of MP2 in a transport stream have the sample format that the stream states");
+    KC_NOT_NULL(packet);
+    KC_NOT_NULL(frame);
+    AVFormatContext *ctx = (AVFormatContext *)open_memory(&source);
+    while (ctx && packet && frame && av_read_frame(ctx, packet) >= 0) {
+        const AVCodecParameters *par = ctx->streams[packet->stream_index]->codecpar;
+        if (par->codec_id == AV_CODEC_ID_MP2) {
+            AVCodecContext *decoder = avcodec_alloc_context3((const AVCodec *)ffkmp_find_decoder_by_id(par->codec_id));
+            KC_NOT_NULL(decoder);
+            KC_EQ_INT(avcodec_parameters_to_context(decoder, par), 0);
+            KC_EQ_INT(avcodec_open2(decoder, NULL, NULL), 0);
+            KC_EQ_INT(avcodec_send_packet(decoder, packet), 0);
+            KC_EQ_INT(avcodec_receive_frame(decoder, frame), 0);
+            kc_detail("stream %d comes as %s", packet->stream_index, av_get_sample_fmt_name((enum AVSampleFormat)frame->format));
+            KC_EQ_INT(frame->format, par->format);
+            avcodec_free_context(&decoder);
+            sounds++;
+        }
+        av_packet_unref(packet);
+    }
+    KC_CHECK(sounds >= 2);
+    ffkmp_fmt_close_input_io((kc_fmt_ctx **)&ctx);
+    av_frame_free(&frame);
+    av_packet_free(&packet);
+}
+
 static void case_a_container_without_programmes_has_none(void)
 {
     /* A WAV header and a little silence. */
@@ -453,6 +490,7 @@ int main(void)
 
     case_two_channels_read_as_two_programmes();
     case_a_channel_only_the_service_table_names_has_no_number_and_no_streams();
+    case_a_sound_comes_in_the_format_that_its_stream_states();
     case_a_container_without_programmes_has_none();
     case_bad_arguments_are_refused();
 

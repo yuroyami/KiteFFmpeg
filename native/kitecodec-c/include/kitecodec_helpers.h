@@ -1401,6 +1401,10 @@ KC_API int64_t  ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
 /* Ownership. Allocates per stream parsing state, and may probe and buffer packets. All of
  * it belongs to the context and is released when the context is closed. Nothing becomes
  * the caller's. A NULL context is refused with AVERROR(EINVAL).
+ *
+ * Answers. FFmpeg gives MP2 in MPEG-TS the sample format of its decoder for MP3. Such a stream
+ * states the one that this build's decoder for MP2 gives, here and in ffkmp_fmt_read_frame, which
+ * learns a sound that starts late.
  */
 KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
 

@@ -87,7 +87,7 @@ class JoinedClipsContractTest {
         }
     }
 
-    /** The probe of one container decodes MP2 as s16 and that of the other as float, and the packets are the same. */
+    /** What the two containers say of the sample format does not matter for MP2, because the packets are the same. */
     @Test
     fun oneSoundInTwoContainersIsJoined() {
         val first = generated("ts", "-f", "lavfi", "-i", "sine=440:r=48000:d=1", "-c:a", "mp2")

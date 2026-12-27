@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteffmpeg
 
+import kotlinx.coroutines.flow.take
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -46,6 +47,22 @@ abstract class ResamplerContract : BackendContract() {
         Resampler(input, AudioSpec(IN_RATE, 3, SampleFormat.Flt)).use { resampler ->
             Frame.ofAudio(ByteArray(BLOCK * 3 * 2), BLOCK, IN_RATE, 3, SampleFormat.S16, 0L).use { frame ->
                 assertNotNull(resampler.convert(frame)).use { assertEquals(BLOCK, it.info.sampleCount) }
+            }
+        }
+    }
+
+    /**
+     * A shape made of what the stream states takes the frames of it. MPEG-TS calls every MPEG audio an MP3 until its first frame says which
+     * one it is, and FFmpeg left the format of its decoder for MP3 on a stream of MP2.
+     */
+    @Test
+    fun theShapeThatAStreamStatesFitsItsFrames() = contract {
+        MediaSource.open(SyncBytes(FrameDataFixtures.TWO_RECORDINGS)).use { source ->
+            val stream = checkNotNull(source.primaryAudio)
+            val sound = checkNotNull(stream.audio)
+            val from = AudioSpec(sound.sampleRate, sound.channels, sound.sampleFormat, sound.channelLayoutMask, sound.channelLayout)
+            Resampler(from, AudioSpec(16_000, 1, SampleFormat.S16)).use { resampler ->
+                source.decodedFrames(stream).take(3).collect { frame -> frame.use(resampler::convert)?.close() }
             }
         }
     }

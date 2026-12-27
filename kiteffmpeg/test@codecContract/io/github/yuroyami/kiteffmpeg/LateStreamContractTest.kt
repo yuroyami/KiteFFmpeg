@@ -175,6 +175,27 @@ class LateStreamContractTest {
         }
     }
 
+    /** The programme table calls MP2 an MP3, and the decoder for MP3 gives another sample format than the one for MP2. */
+    @Test
+    fun anAddedSoundStatesTheSampleFormatOfItsFrames() {
+        live().use { source ->
+            val given = mutableMapOf<Int, SampleFormat?>()
+            source.openPacketReader(source.streams).use { reader ->
+                for (packet in generateSequence { reader.read() }) packet.use {
+                    it.newStreams?.let(reader::reselect)
+                    if (it.streamIndex > 0) given.getOrPut(it.streamIndex) {
+                        source.openDecoder(source.streams[it.streamIndex]).use { decoder ->
+                            decoder.send(it)
+                            assertNotNull(decoder.receive()).use { frame -> frame.info.sampleFormat }
+                        }
+                    }
+                }
+            }
+            assertEquals(setOf(1, 2), given.keys)
+            assertEquals(given, source.streams.drop(1).associate { it.index to it.audio?.sampleFormat })
+        }
+    }
+
     @Test
     fun aSeekableOpenCorrectsItsEntriesAtTheirFirstPackets() {
         val file = materializeContractMedia(LateSoundTs.bytes, LateSoundTs.sha256).also(paths::add)
