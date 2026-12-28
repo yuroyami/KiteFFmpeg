@@ -132,20 +132,35 @@ internal class SourceChapters(
     val requestedOriginMicros: Long,
     /** The absolute time the output ends at, or [Long.MAX_VALUE] when it runs to the end. */
     val endMicros: Long,
+    /** Whether the source has no film. */
+    val isSoundAlone: Boolean,
 ) {
-    /** The chapters on the timeline of an output whose zero is the absolute time [originMicros]. */
-    fun placedAt(originMicros: Long): List<Chapter> = chaptersForOutput(
-        chapters,
-        originMicros = originMicros,
-        lengthMicros = if (endMicros == Long.MAX_VALUE) Long.MAX_VALUE else endMicros - originMicros,
-    )
+    /**
+     * The chapters on the timeline of an output whose zero is the absolute time [originMicros]. A copy of sound that starts at a
+     * mark begins with the packet before it, so the last moment of the chapter before the mark goes to the one behind it. A film
+     * shows the pictures from its keyframe to the mark, so they keep their chapter.
+     */
+    fun placedAt(originMicros: Long): List<Chapter> {
+        val ended = if (!isSoundAlone) emptyList() else chapters.filter { it.endMicros in originMicros + 1..minOf(requestedOriginMicros, originMicros + SHORT_REST_MICROS) }
+        val placed = chaptersForOutput(
+            if (ended.isEmpty()) chapters else chapters - ended.toSet(),
+            originMicros = originMicros,
+            lengthMicros = if (endMicros == Long.MAX_VALUE) Long.MAX_VALUE else endMicros - originMicros,
+        )
+        val followsAt = ended.mapTo(HashSet()) { it.endMicros - originMicros }
+        return if (ended.isEmpty()) placed else placed.map { if (it.startMicros in followsAt) it.copy(startMicros = 0L) else it }
+    }
 
     companion object {
+        /** How much of a chapter that ends by the requested start is no chapter of the output. */
+        private const val SHORT_REST_MICROS = 100_000L
+
         /** [source]'s chapters for an output of the window from [startMicros] to [endMicros], both relative. */
         fun of(source: MediaSource, startMicros: Long, endMicros: Long): SourceChapters = SourceChapters(
             chapters = source.chapters,
             requestedOriginMicros = source.startTimeMicros + startMicros,
             endMicros = if (endMicros == Long.MAX_VALUE) Long.MAX_VALUE else source.startTimeMicros + endMicros,
+            isSoundAlone = source.streams.none { it.type == MediaType.Video && !it.disposition.attachedPicture },
         )
     }
 }

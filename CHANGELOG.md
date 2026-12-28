@@ -413,6 +413,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `SeekRefused`.
 - A cut whose range holds nothing of any track is refused, and the message names the range. It gave a picture from behind the range, or a
   message that named the length of the film.
+- A copy of sound that starts at a chapter mark begins with that chapter. It listed the one before it for some milliseconds, because its first packet
+  begins before the mark.
 
 ### Security
 

@@ -91,6 +91,24 @@ class UnusualCutsContractTest : ContractFiles() {
         assertEquals(listOf(MediaType.Data), told.map { it.stream.type })
     }
 
+    /** The packet that holds the mark begins in the chapter before it, which was then listed for some milliseconds. */
+    @Test
+    fun aCopyThatStartsAtAMarkBeginsWithItsChapter() {
+        val marks = contractOutput("txt")
+        writeContractBytes(marks, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=9412\ntitle=one\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=9412\nEND=20000\ntitle=two\n".encodeToByteArray())
+        val book = generated("m4a", "-f", "lavfi", "-i", "sine=440:r=48000:d=20", "-i", marks, "-map", "0", "-map_metadata", "1", "-c:a", "aac")
+        fun chapters(startMicros: Long): List<Pair<String?, Long>> {
+            val output = contractOutput("mka")
+            runBlocking { Remuxer.remux(book, output, startMicros = startMicros, endMicros = 14_750_000L) }
+            return MediaSource.open(output).use { source -> source.chapters.map { it.title to it.startMicros / 1000 } }
+        }
+        assertEquals(listOf<Pair<String?, Long>>("two" to 0L), chapters(9_412_000L))
+        // A listener who starts 90 ms before the mark asked for that chapter too.
+        val both = chapters(9_322_000L)
+        assertEquals(listOf<String?>("one", "two"), both.map { it.first })
+        assertTrue(both[1].second in 80L..150L, "$both")
+    }
+
     /** An app that seeks and feeds the packets itself. */
     @Test
     fun aFlacFileFromTheMiddleOfAnotherStatesItsOwnLength() {
