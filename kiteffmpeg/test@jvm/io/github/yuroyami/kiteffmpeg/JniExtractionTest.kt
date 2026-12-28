@@ -112,6 +112,24 @@ class JniExtractionTest {
         assertTrue(unrelated.exists(), "a folder that is not ours was deleted")
     }
 
+    @Test
+    fun aFolderThatHidesItsOwnerIsLeftAlone() {
+        assertTrue(JniExtraction.mayRemove("me", user = "me", ownersAreReadable = true))
+        assertFalse(JniExtraction.mayRemove("other", user = "me", ownersAreReadable = true))
+        assertFalse(JniExtraction.mayRemove(null, user = "me", ownersAreReadable = true), "a folder without a readable owner was taken")
+        assertTrue(JniExtraction.mayRemove(null, user = "me", ownersAreReadable = false))
+        assertFalse(JniExtraction.mayRemove("other", user = "me", ownersAreReadable = false))
+    }
+
+    /** The owner of a file can change it whatever the rights of the folder are, also after its hash was checked. */
+    @Test
+    fun aFileOfAnotherAccountIsSeenInTheFolder() = withRoot { root ->
+        val directory = assertNotNull(JniExtraction.extract(root, bundle))
+        val user = Files.getOwner(File(directory, "libdep.so").toPath()).name
+        assertTrue(JniExtraction.holdsOnlyFilesOf(user, directory))
+        assertFalse(JniExtraction.holdsOnlyFilesOf("not $user", directory))
+    }
+
     /**
      * Another account can plant a link named like one of our old folders in the shared /tmp. The
      * cleanup must not follow it into the folder it names.

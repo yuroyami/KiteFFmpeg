@@ -438,7 +438,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On Windows, the start of a JVM program follows no directory junction in the temporary folder. The cleanup of old copies of the
   library emptied the folder that a junction named, and the library could load from a folder of another account. This needed a
   temporary folder that other accounts can write to, as a service has. Only the account of the process can open the folder of the
-  library now.
+  library now, a folder that holds a file of another account is not used, and the cleanup leaves a folder alone whose owner it cannot read.
 - A byte source with a `nestedOpener` opens no address past the opener. The bytes of an SDP text opened UDP sockets, and an `ffconcat`
   script sent plain http requests or read files of the working directory, whatever the address and the type of the source said. FFmpeg
   refuses these addresses now, unless `protocol_whitelist` names their protocols. A `MediaByteSource` without an opener did so already.
@@ -449,10 +449,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the web without JSPI, as in Safari, a call that waits for its byte source while the memory of the codec module is full fails with an
   error, or works. It answered success with nothing done and wrote over the lowest memory of the module, so every later call failed. A long
   hostile playlist could get there. The module keeps the 256 KB that such a call needs from the first one on.
-- A picture has a largest size: 16384 x 12288 pixels, and 8192 x 4320 for a picture of a subtitle. A GIF of 43 bytes could take
-  244 MB, and a Blu-ray subtitle of 48 KB as much, because the memory goes by the size that the file claims. The analysis of an open and
-  every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the limit.
-  `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder.
 - FFmpeg carries 182 memory fixes that its developers published after n9.1, among them the 43 of GHSA-597g-jqxg-97qm and the one of
   CVE-2026-125243. A damaged or hostile file could write or read outside a buffer in the decoders of HEVC, VVC, AAC, JPEG XL and others,
   in the readers of MP4, HLS, RTSP and RTMP, and in some encoders and filters. The patches `0048` to `0059` and `0076` name each fix and its author.

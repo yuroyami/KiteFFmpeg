@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.AclEntry
@@ -59,7 +60,7 @@ internal object JniExtraction {
         // When the temporary folder takes no file, the user name has to do.
         val user = owner?.name ?: System.getProperty("user.name").orEmpty()
         val directory = File(root, "$PREFIX$hash-${userTag(user)}")
-        removeStale(root, keep = directory, now = now, user = user)
+        removeStale(root, keep = directory, now = now, user = user, ownersAreReadable = owner != null)
         if (!ownedDirectory(directory, owner, user)) return null
         // A folder in use reads as fresh, so another version's cleanup leaves it alone.
         directory.setLastModified(now)
@@ -177,6 +178,8 @@ internal object JniExtraction {
      * folder can be shared between users. On Windows that is the one of a service, and the folder is
      * made there with rights for [owner] alone.
      *
+     * A file of another account in the folder refuses it, because it was put there while the folder still took one.
+     *
      * No check follows a link. Another account can plant a link with this name in a shared /tmp,
      * point it at a folder of this user's while the check runs, and at its own folder before the
      * load. A real folder that this user owns cannot be swapped by another account in a sticky
@@ -197,10 +200,27 @@ internal object JniExtraction {
         }
         return runCatching {
             if (Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name != user) return false
-            if (posix) return PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)).endsWith("------")
-            dropInheritedRights(path, owner ?: return false)
-            true
+            if (posix) {
+                if (!PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)).endsWith("------")) return false
+            } else {
+                dropInheritedRights(path, owner ?: return false)
+            }
+            // Asked last, because no other account can put a file in from here on.
+            holdsOnlyFilesOf(user, directory)
         }.getOrDefault(false)
+    }
+
+    /**
+     * Whether [user] owns every file in [directory]. The owner of a file can change it whatever the rights of the folder are, also
+     * between the check of its hash and the load.
+     */
+    internal fun holdsOnlyFilesOf(user: String, directory: File): Boolean = directory.listFiles().orEmpty().all { file ->
+        try {
+            Files.getOwner(file.toPath(), LinkOption.NOFOLLOW_LINKS).name == user
+        } catch (_: NoSuchFileException) {
+            // Another launch has moved its partial file to the name of the library.
+            true
+        }
     }
 
     /**
@@ -209,7 +229,7 @@ internal object JniExtraction {
      * delete that follows links would empty. So a link is never followed, a folder another user owns
      * is left alone, and inside a folder only regular files are deleted.
      */
-    private fun removeStale(root: File, keep: File, now: Long, user: String) {
+    private fun removeStale(root: File, keep: File, now: Long, user: String, ownersAreReadable: Boolean) {
         val children = root.listFiles() ?: return
         for (child in children) {
             if (child == keep) continue
@@ -220,13 +240,20 @@ internal object JniExtraction {
             if (!isRealFolder(attributes)) continue
             if (now - attributes.lastModifiedTime().toMillis() < STALE_AFTER_MILLIS) continue
             val owner = runCatching { Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name }.getOrNull()
-            if (owner != null && owner != user) continue
+            if (!mayRemove(owner, user, ownersAreReadable)) continue
             // A file that will not delete is a library another process has loaded; leave it all.
             val files = child.listFiles().orEmpty()
             val removable = files.all { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
             if (removable && files.all { it.delete() }) child.delete()
         }
     }
+
+    /**
+     * Whether the folder of [owner] is one of [user]. A folder that hides its owner is somebody else's where this process
+     * reads the owner of its own files. Where it cannot, a null says nothing.
+     */
+    internal fun mayRemove(owner: String?, user: String, ownersAreReadable: Boolean): Boolean =
+        if (owner == null) !ownersAreReadable else owner == user
 
     /**
      * Keeps two users of one machine out of each other's folder name. A hash, so the name is ASCII:
