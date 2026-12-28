@@ -646,6 +646,7 @@ public actual class MediaSink internal constructor(
             facts = facts,
             isAttached = isAttached,
             startMicros = stream.startTimeMicros,
+            locked = LockedPackets(source, stream),
             sound = if (before != null) before.sound else facts?.let { SoundHeaders.of(it, soundFormat, options, keepsNewHeaders) },
         ).also { copies += it }
     }
@@ -736,6 +737,7 @@ public actual class MediaSink internal constructor(
                 type = described.type,
                 described = true,
                 takesAdtsOff = described.takesAdtsOff,
+                locked = LockedPackets(source = null, described),
             ).also { copies += it }
         }
     }
@@ -1485,10 +1487,14 @@ public actual class MediaSink internal constructor(
      * Ends this sink after a run over it stopped with [cause]. An output that has a header is
      * finished, so it stays a valid file of what the run wrote. Without one nothing was written, and
      * the output is left as it was (#402). A failure here rides on [cause].
+     *
+     * A copy that came to a packet it has no key for leaves no file, also when the start of its input is clear.
      */
     internal fun endAfter(cause: Throwable) {
+        val isLocked = headerWritten && copies.isNotEmpty() && !muxer.opensItsFiles && (cause as? FFmpegException)?.needsKey == true
         try {
-            if (headerWritten) close() else discard()
+            if (headerWritten && !isLocked) close() else discard()
+            if (isLocked) outputPath?.let(::localFileOf)?.let(::deleteLocalFile)
         } catch (failure: Throwable) {
             // A sink of files fails every call after the first with the exception that [cause] carries already.
             if (failure !== cause && (failure.cause == null || failure.cause !== cause.cause)) cause.addSuppressed(failure)

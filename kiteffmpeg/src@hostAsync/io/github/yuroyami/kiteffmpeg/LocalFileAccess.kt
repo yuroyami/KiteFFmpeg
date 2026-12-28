@@ -23,5 +23,5 @@ internal expect fun replaceLocalFile(from: String, to: String)
 /** Where [path] leads through its links, so that the file is replaced and not a link to it. */
 internal expect fun resolvedPath(path: String): String
 
-/** Deletes the file at [path], when there is one. */
+/** Deletes the file at [path], when there is one. A device and a pipe stay, and so does a link, except on native Windows. */
 internal expect fun deleteLocalFile(path: String)

@@ -145,7 +145,7 @@ public fun Packet.encryption(): PacketEncryption? = sideData(EncryptionInfo)?.le
 public suspend fun AsyncPacket.encryption(): PacketEncryption? = sideData(EncryptionInfo)?.let { packetEncryptionOf(it, sizeBytes) }
 
 /** KC_PACKET_SIDE_DATA_ENCRYPTION_INFO, which the C code compares with FFmpeg's number. */
-private val EncryptionInfo = PacketSideDataType(25)
+internal val EncryptionInfo = PacketSideDataType(25)
 
 /** Reads what FFmpeg's `encryption_info.c` packed: numbers of 32 bits with the high byte first, and runs of bytes. */
 private class PackedFields(private val bytes: ByteArray) {
@@ -168,7 +168,8 @@ internal fun protectionSystemsOf(bytes: ByteArray): List<ProtectionSystem> = wit
     }
 }
 
-internal fun packetEncryptionOf(bytes: ByteArray, packetSize: Int): PacketEncryption = with(PackedFields(bytes)) {
+/** Without a [packetSize], what the file lists of the packet stays empty where it lists nothing. */
+internal fun packetEncryptionOf(bytes: ByteArray, packetSize: Int?): PacketEncryption = with(PackedFields(bytes)) {
     val scheme = take(4).decodeToString()
     val (encrypted, clear, idSize) = List(3) { number() }
     val (ivSize, count) = List(2) { number() }
@@ -176,5 +177,5 @@ internal fun packetEncryptionOf(bytes: ByteArray, packetSize: Int): PacketEncryp
     val iv = take(ivSize)
     val ranges = List(count) { EncryptedRange(clearBytes = number(), encryptedBytes = number()) }
     // Without a list, the whole packet is encrypted.
-    PacketEncryption(scheme, id, iv, encrypted, clear, ranges.ifEmpty { listOf(EncryptedRange(0, packetSize)) })
+    PacketEncryption(scheme, id, iv, encrypted, clear, ranges.ifEmpty { listOfNotNull(packetSize?.let { EncryptedRange(0, it) }) })
 }

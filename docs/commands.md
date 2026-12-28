@@ -63,6 +63,7 @@ An encoder or a filter has to be in the FFmpeg that is built in. The builds that
 - A `-c copy` from several inputs keeps the pause before a picture that starts behind the sound of its MPEG-TS, also when the sound is left out.
 - An output `-ss` or `-t` beside a filter that reads or changes the time, such as `select` or `setpts`, cuts behind the filter, and the chapters keep the times and the ends that they have without the cut. `ffmpeg` cuts them too. Before the input, both options cut the chapters here as well.
 - For an input without a picture, `run` leaves the picture out as `ffmpeg` does. The printed code does not look for one: remove its `spec` for such a file.
+- A `-c copy` of an encrypted MP4 fails, because no option here takes its key. `ffmpeg` copies the packets as they are, and nobody can read that file.
 - A graph cannot take pictures and sound together, except for a `concat` of whole inputs, which becomes a `Transcoder.join`.
 
 ## Several inputs in Kotlin

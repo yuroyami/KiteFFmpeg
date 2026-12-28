@@ -54,6 +54,8 @@ public actual class CopyStream internal constructor(
     private val isAttached: Boolean = false,
     /** When the stream starts, on the clock of its source. */
     private val startMicros: Long = 0L,
+    /** What refuses the packets that need a key. */
+    private val locked: LockedPackets? = null,
 ) {
     private val streamIndex = stream.index
     private var baseTs = FrameInfo.NOPTS
@@ -156,6 +158,7 @@ public actual class CopyStream internal constructor(
      */
     // Under the mux lock from start to end: the stream belongs to the muxer that close frees.
     internal fun writeCopyPacket(packet: PacketHandle): Boolean = sink.withMuxLockOpen {
+        locked?.refuse(packet)
         if (filters == null) return@withMuxLockOpen writeFiltered(packet)
         var isWritten = false
         filters.feed(packet) { if (writeFiltered(it)) isWritten = true }
@@ -192,6 +195,7 @@ public actual class CopyStream internal constructor(
 
     /** Frees what this stream holds. Under the mux lock. */
     internal fun release() {
+        locked?.close()
         filters?.close()
         untimed?.close()
         soundParser?.close()

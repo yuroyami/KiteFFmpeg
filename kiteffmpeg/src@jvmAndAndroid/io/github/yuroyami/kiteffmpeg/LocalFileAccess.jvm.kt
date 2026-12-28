@@ -7,6 +7,7 @@ import java.io.RandomAccessFile
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -77,7 +78,8 @@ private fun copyRights(from: Path, to: Path) {
 internal actual fun resolvedPath(path: String): String = fileCall(path) { File(path).canonicalPath }
 
 internal actual fun deleteLocalFile(path: String) {
-    File(path).delete()
+    val file = File(path)
+    if (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
 }
 
 private inline fun <T> fileCall(path: String, call: () -> T): T = try {

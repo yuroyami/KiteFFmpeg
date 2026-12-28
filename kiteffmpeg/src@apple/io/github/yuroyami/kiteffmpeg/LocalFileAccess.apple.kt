@@ -16,12 +16,15 @@ import platform.posix.O_EXCL
 import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
 import platform.posix.SEEK_END
+import platform.posix.S_IFMT
+import platform.posix.S_IFREG
 import platform.posix.chmod
 import platform.posix.close
 import platform.posix.free
 import platform.posix.fsync
 import platform.posix.ftruncate
 import platform.posix.lseek
+import platform.posix.lstat
 import platform.posix.open
 import platform.posix.pread
 import platform.posix.pwrite
@@ -59,6 +62,7 @@ internal actual fun resolvedPath(path: String): String {
     return found.toKString().also { free(found) }
 }
 
-internal actual fun deleteLocalFile(path: String) {
-    unlink(path)
+internal actual fun deleteLocalFile(path: String): Unit = memScoped {
+    val file = alloc<stat>()
+    if (lstat(path, file.ptr) == 0 && file.st_mode.toInt() and S_IFMT == S_IFREG) unlink(path)
 }

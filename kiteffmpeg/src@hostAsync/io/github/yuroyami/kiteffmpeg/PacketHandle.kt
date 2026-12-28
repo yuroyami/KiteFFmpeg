@@ -40,8 +40,8 @@ internal expect class PacketHandle {
     /** A copy of the payload. */
     fun bytes(): ByteArray
 
-    /** The headers of the codec from this packet on, when it states any, as a track with several does. */
-    val statedHeaders: ByteArray?
+    /** The data of FFmpeg's number [type] that came with the packet, or null. */
+    fun sideData(type: Int): ByteArray?
 
     /** Says on the packet that the codec has these [headers] from here on. FFmpeg's return code. */
     fun setHeaders(headers: ByteArray): Int
@@ -59,7 +59,10 @@ internal expect class PacketHandle {
 }
 
 /** `AV_PKT_DATA_NEW_EXTRADATA`. */
-internal const val NEW_HEADERS = 1
+private const val NEW_HEADERS = 1
+
+/** The headers of the codec from this packet on, when it states any, as a track with several does. */
+internal val PacketHandle.statedHeaders: ByteArray? get() = sideData(NEW_HEADERS)
 
 /** Moves both times by [by], in the packet's own time base. */
 internal fun PacketHandle.shift(by: Long) {

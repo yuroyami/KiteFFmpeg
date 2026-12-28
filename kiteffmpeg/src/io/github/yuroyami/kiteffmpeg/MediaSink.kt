@@ -345,8 +345,9 @@ public expect class CopyStream {
      * waited for, and an output that holds nothing else starts where their source does.
      *
      * @throws FFmpegException with [FFmpegError.InvalidArgument], which names both stream numbers,
-     *         when [packet] belongs to another stream than the one this copies. Nothing is written,
-     *         and the sink stays usable.
+     *         when [packet] belongs to another stream than the one this copies, and with
+     *         [FFmpegError.InvalidData] when it is encrypted, because its source has no key and no output
+     *         says how it was encrypted. Nothing is written, and the sink stays usable.
      * @throws IllegalStateException when [packet] is closed, or when this stream's sink is.
      */
     @Throws(FFmpegException::class, IllegalStateException::class)

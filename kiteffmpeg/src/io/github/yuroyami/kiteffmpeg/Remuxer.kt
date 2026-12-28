@@ -61,6 +61,11 @@ public class RemuxProgress(
  * quality is preserved. A stream that the new container cannot hold stays behind and is reported,
  * unless the caller asked for it by its index. Use it to change containers (mp4 → mkv), strip streams, cut on
  * keyframes, or re-wrap after a download.
+ *
+ * An encrypted MP4 needs its key in [DemuxOptions.decryptionKeys][io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions.decryptionKeys],
+ * because no output says how the packets of its input were encrypted. Without the key every call here fails with
+ * [FFmpegError.InvalidData] at the first encrypted packet and leaves no file. A part that ends inside the clear start of a film
+ * needs no key.
  */
 public expect object Remuxer {
 

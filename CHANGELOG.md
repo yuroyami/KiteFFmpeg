@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   for as long, and a cut from the start of a slide show, also of one in MPEG-TS, ended before the first picture came. A cut from a
   pipe lost the sound in the same way, and so did the packets that a reader gives after a seek. It was the same behind the last
   keyframe of a clip with a longer song.
+- A copy of an encrypted MP4 without its key is refused and leaves no file. `Remuxer`, `videoCopy`, `audioCopy` and
+  `CopyStream.write` put the encrypted packets into the output, which cannot say how they were encrypted, so nobody could read it,
+  with the key or without, and no error said so. A part that ends inside the clear start of a film copies as before.
 
 ## [0.10.0] - 2026-12-28
 

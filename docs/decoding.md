@@ -164,6 +164,12 @@ the file says that a key is wrong. The key shows in no message and no `toString`
 A film can start with a clear part, so that it plays before its key comes. Without a key you get the frames of that part. The
 first frame after it fails with an `FFmpegException` whose message names `decryptionKeys`.
 
+A copy needs the key too, because no output says how the packets of its input were encrypted. Without it `Remuxer`, a `videoCopy`
+and an `audioCopy` fail in the same way at the first encrypted packet, and leave no file. Only an HLS or a DASH output keeps the
+clear start. A part that ends inside that start needs no key. With the key a copy is clear, and `MuxOptions.encryption` can
+[encrypt it again](encoding-muxing.md#an-encrypted-mp4). FFmpeg does not say which packets of a WebM, a WMV or an `.m4p` are
+encrypted, so nothing refuses a copy of those.
+
 Without a key the packets come as they are, and you can hand them to a component of the system that decrypts them, such as
 Android's `MediaCrypto`. `protectionOf` says what the file tells every protection system, and `encryption` how each packet
 is encrypted:

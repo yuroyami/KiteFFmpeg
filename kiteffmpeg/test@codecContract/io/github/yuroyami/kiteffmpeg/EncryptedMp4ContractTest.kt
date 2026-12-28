@@ -356,6 +356,74 @@ class EncryptedMp4ContractTest {
         }
     }
 
+    private suspend fun copy(way: String, film: String, output: MediaOutput, endMicros: Long = Long.MAX_VALUE) {
+        val sound = MediaSource.open(film).use { source -> source.streams.first { it.type == MediaType.Audio }.index }
+        val part = RemuxInput(MediaInput.path(film), endMicros = endMicros)
+        when (way) {
+            "a copy" -> Remuxer.remux(part, output)
+            "a cut" -> Remuxer.cut(part, output)
+            "a join" -> Remuxer.join(listOf(part, part), output)
+            "copied pictures" -> Transcoder.transcode(part.input, output, TranscodeOptions(videoCopy = true, audioSpec = AudioEncoderSpec(CodecId.Aac), endMicros = endMicros))
+            "copied sound" -> Transcoder.transcode(part.input, output, TranscodeOptions(audioCopy = true, endMicros = endMicros))
+            else -> Remuxer.remux(RemuxInput(part.input, streamIndices = listOf(sound), endMicros = endMicros), output)
+        }
+    }
+
+    private val ways = listOf("a copy", "a cut", "a join", "copied pictures", "copied sound", "sound alone")
+
+    private fun assertAsksForTheKey(name: String, block: suspend () -> Unit) {
+        val refusal = assertFailsWith<FFmpegException>(name) { runBlocking { block() } }
+        assertIs<FFmpegError.InvalidData>(refusal.error, "$name: $refusal")
+        assertTrue("decryptionKeys" in refusal.error.message, "$name: ${refusal.error.message}")
+    }
+
+    /** No output says how the packets of its input were encrypted, so not even the key opened such a copy. */
+    @Test
+    fun aCopyWithoutTheKeyIsRefused() {
+        for (codec in listOf("libx264", "libx265")) {
+            val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(film(codec)), MediaOutput.path(it, encrypted)) } }
+            for ((film, extensions) in listOf(locked to listOf("mp4", "mkv", "ts"), asOfAService(locked) to listOf("mp4"))) for (way in ways) for (extension in extensions) {
+                val output = path(extension)
+                val name = "$way of $codec in $extension"
+                assertAsksForTheKey(name) { copy(way, film, MediaOutput.path(output)) }
+                assertIs<FFmpegError.FileNotFound>(assertFailsWith<FFmpegException>(name) { MediaSource.open(output).close() }.error, name)
+            }
+            assertAsksForTheKey("encrypted again") { copy("a copy", locked, MediaOutput.path(path("mp4"), encrypted)) }
+            val joined = path("mp4")
+            assertAsksForTheKey("behind a clear clip") { Remuxer.join(listOf(film(codec), locked).map { RemuxInput(MediaInput.path(it)) }, MediaOutput.path(joined)) }
+            assertIs<FFmpegError.FileNotFound>(assertFailsWith<FFmpegException> { MediaSource.open(joined).close() }.error)
+            MediaSource.open(locked).use { source ->
+                val stream = checkNotNull(source.primaryVideo)
+                MediaSink.open(path("mp4")).use { sink ->
+                    val copy = sink.addCopyStream(source, stream)
+                    source.openPacketReader(listOf(stream)).use { reader ->
+                        assertAsksForTheKey("a packet") { checkNotNull(reader.read()).use(copy::write) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** FFmpeg marks the packets of the clear start as encrypted too. */
+    @Test
+    fun aCopyOfTheClearStartNeedsNoKey() {
+        val clear = film()
+        val locked = path("mp4").also { runBlocking { Remuxer.remux(MediaInput.path(clear), MediaOutput.path(it, encrypted)) } }
+        val film = asOfAService(locked, clearUntil = 2_000_000L)
+        for (way in ways - "a join") for (extension in listOf("mp4", "mkv")) {
+            val name = "$way in $extension"
+            val (expected, output) = List(2) { path(extension) }
+            runBlocking {
+                copy(way, clear, MediaOutput.path(expected), endMicros = 2_000_000L)
+                copy(way, film, MediaOutput.path(output), endMicros = 2_000_000L)
+            }
+            assertEquals(packets(expected, DemuxOptions()), packets(output, DemuxOptions()), name)
+            // The clear start is in the output by the time that the first packet behind it comes.
+            assertAsksForTheKey(name) { copy(way, film, MediaOutput.path(output), endMicros = 3_000_000L) }
+            assertIs<FFmpegError.FileNotFound>(assertFailsWith<FFmpegException>(name) { MediaSource.open(output).close() }.error, name)
+        }
+    }
+
     /** The picture behind the end comes before a missing one of the part, and the read must not stop there. */
     @Test
     fun aPartThatLacksAPictureIsRefused() {
