@@ -2,12 +2,12 @@
 
 Run a command line that was written for the `ffmpeg` program, and print the Kotlin code that does the same work.
 
-An app that kept its media work as commands, for example for FFmpegKit, can move to KiteFFmpeg one command at a time. The reader of the commands is an artifact of its own, `io.github.yuroyami:kiteffmpeg-command`, so an app without commands does not carry it. It comes with the release after 0.9.0:
+An app that kept its media work as commands, for example for FFmpegKit, can move to KiteFFmpeg one command at a time. The reader of the commands is an artifact of its own, `io.github.yuroyami:kiteffmpeg-command`, so an app without commands does not carry it. It is there from 0.10.0 on:
 
 <!-- not compiled: a Gradle build file -->
 ```kotlin
 dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg-command:<version>")
+    implementation("io.github.yuroyami:kiteffmpeg-command:0.10.0")
 }
 ```
 

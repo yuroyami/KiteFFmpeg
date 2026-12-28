@@ -479,12 +479,12 @@ the option `allow_sw` to let it fall back to software, as
 
 The API is made for Kotlin: its one-call operations are `suspend` functions, and types such as `CodecId` are value
 classes, which Java source cannot name. `io.github.yuroyami:kiteffmpeg-java` puts builders with plain names around them, for
-the JVM and Android. It comes with the release after 0.9.0 and brings `kiteffmpeg` with it:
+the JVM and Android. It is there from 0.10.0 on and brings `kiteffmpeg` with it:
 
 <!-- not compiled: a Gradle build file -->
 ```kotlin
 dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg-java:<version>")
+    implementation("io.github.yuroyami:kiteffmpeg-java:0.10.0")
 }
 ```
 

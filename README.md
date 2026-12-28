@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
-    <img src="art/readme/hero-light.svg" width="100%" alt="KiteFFmpeg, an FFmpeg library for Kotlin Multiplatform. FFmpeg comes inside. It converts, cuts and joins files, runs FFmpeg filters and reads every frame. Targets: Android, iOS, macOS, JVM, Linux, Windows and Wasm. The Gradle line is implementation(&quot;io.github.yuroyami:kiteffmpeg:0.9.0&quot;). The logo, a green kite made of one zigzag ribbon, is a working machine. Files float in at the top, and the ribbon carries them past tools that decode, cut, filter, encode and pack them. They leave at the bottom in another format.">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KiteFFmpeg, an FFmpeg library for Kotlin Multiplatform. FFmpeg comes inside. It converts, cuts and joins files, runs FFmpeg filters and reads every frame. Targets: Android, iOS, macOS, JVM, Linux, Windows and Wasm. The Gradle line is implementation(&quot;io.github.yuroyami:kiteffmpeg:0.10.0&quot;). The logo, a green kite made of one zigzag ribbon, is a working machine. Files float in at the top, and the ribbon carries them past tools that decode, cut, filter, encode and pack them. They leave at the bottom in another format.">
   </picture>
 </p>
 
@@ -49,7 +49,7 @@ KiteFFmpeg gives you FFmpeg as Kotlin functions that you call from shared code.
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kiteffmpeg:0.9.0")
+    implementation("io.github.yuroyami:kiteffmpeg:0.10.0")
 }
 ```
 
@@ -121,7 +121,7 @@ A frame holds native memory until you close it. `use` closes it for you.
 - The web version reads and decodes, but it cannot write files.
 - H.264 and HEVC encoding needs a hardware encoder on the device.
 - FFmpeg cannot open `https` addresses here. Your own HTTP client fetches the bytes.
-- Java builders and an artifact that runs `ffmpeg` command lines come with the next release.
+- Java builders are in `kiteffmpeg-java`, and `kiteffmpeg-command` runs `ffmpeg` command lines.
 - It adds about 10 MB to the download of each platform.
 
 ## Contributing
