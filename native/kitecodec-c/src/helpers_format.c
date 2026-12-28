@@ -360,12 +360,16 @@ KC_API void ffkmp_dict_free(AVDictionary **dict) {
 KC_API int ffkmp_fmt_chapter_count(const AVFormatContext *ctx) {
     return ctx ? (int)ctx->nb_chapters : AVERROR(EINVAL);
 }
-/* Whether the first chapter of a MOV only holds the time in front of the others, as kc_mov_lead_chapters writes one. */
+static int kc_chapter_has_name(const AVChapter *chapter) {
+    const AVDictionaryEntry *title = av_dict_get(chapter->metadata, "title", NULL, 0);
+    return title && title->value[0];
+}
+/* Whether the first chapter of a MOV only holds the time in front of the others, as kc_mov_lead_chapters writes one. It writes one in
+ * front of a chapter with a name only: in a film whose chapters have none, the first is a chapter like the others. */
 static int kc_is_chapter_pause(const AVFormatContext *ctx) {
     if (ctx->nb_chapters < 2 || !ctx->iformat || !av_match_name("mov", ctx->iformat->name)) return 0;
     const AVChapter *first = ctx->chapters[0], *next = ctx->chapters[1];
-    const AVDictionaryEntry *title = av_dict_get(first->metadata, "title", NULL, 0);
-    return title && !title->value[0] && av_compare_ts(first->end, first->time_base, next->start, next->time_base) == 0;
+    return !kc_chapter_has_name(first) && kc_chapter_has_name(next) && av_compare_ts(first->end, first->time_base, next->start, next->time_base) == 0;
 }
 KC_API int ffkmp_fmt_chapter_get(const AVFormatContext *ctx, int index,
                                  int64_t *out_id, int64_t *out_start_us, int64_t *out_end_us) {
@@ -1926,7 +1930,7 @@ static int kc_mov_lead_chapters(AVFormatContext *ctx) {
     if (!ctx->nb_chapters || !ctx->oformat || !av_match_name(ctx->oformat->name, "mov,mp4,ipod")) return 0;
     const int64_t start = av_rescale_q(ctx->chapters[0]->start, ctx->chapters[0]->time_base, AV_TIME_BASE_Q);
     /* Another player shows this one as a chapter without a name, which costs more than a start that is a few pictures early, as after a cut. */
-    if (start < AV_TIME_BASE / 2) return 0;
+    if (start < AV_TIME_BASE / 2 || !kc_chapter_has_name(ctx->chapters[0])) return 0;
     const char *const key = "title", *const value = "";
     const int rc = ffkmp_fmt_add_chapter(ctx, 0, 0, start, &key, &value, 1);
     if (rc >= 0) kc_mux_sort_chapters(ctx);

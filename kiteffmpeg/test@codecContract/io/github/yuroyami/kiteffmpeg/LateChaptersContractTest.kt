@@ -82,6 +82,24 @@ internal class LateChaptersContractTest : ContractFiles() {
         assertHolds(listOf(chapter(1, 0, 3), chapter(2, 3, 4)), file, "80 ms late")
     }
 
+    /** A disc has chapters without names, and an MP4 gives each an empty one. The first looked like the sample that a late chapter needs. */
+    @Test
+    fun chaptersWithoutNamesAllComeBack() {
+        fun unnamed(id: Long, from: Long, to: Long) = Chapter(id, from * 1_000_000, to * 1_000_000)
+        for (extension in listOf("mp4", "m4a", "mov")) for (start in 0L..1L) {
+            val file = contractOutput(extension)
+            val sink = MediaSink.open(file)
+            sink.setChapters(listOf(unnamed(1, start, 2), unnamed(2, 2, 3), unnamed(3, 3, 4)))
+            record(sink, CodecId.Alac) {}
+            val copy = contractOutput(extension).also { runBlocking { Remuxer.remux(file, it) } }
+            // The names of the copy are empty, not missing, so it gets a text track, whose first chapter starts with the film.
+            for ((each, first) in listOf(file to start, copy to 0L)) MediaSource.open(each).use { source ->
+                val times = source.chapters.map { it.startMicros to it.endMicros }
+                assertEquals(listOf(first * 1_000_000 to 2_000_000L, 2_000_000L to 3_000_000L, 3_000_000L to 4_000_000L), times, "$extension from $start")
+            }
+        }
+    }
+
     /** A recorder can learn of an early chapter last. Matroska then read back the last one alone, and an MP4 gave each a wrong time. */
     @Test
     fun chaptersComeOutInTheOrderOfTheirTimes() {
