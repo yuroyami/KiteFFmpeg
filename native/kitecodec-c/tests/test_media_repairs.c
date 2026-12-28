@@ -241,6 +241,21 @@ static void case_a_cover_is_no_track_of_a_fragmented_file(void)
     }
 }
 
+/* The track of the chapters has no stream, and the manifest read the language of it. */
+static void case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out(void)
+{
+    static const char sound[] = "<audio systemBitrate";
+    memory song;
+    if (!linked_tree_carries("0063-")) return;
+    kc_case("a live smooth stream of a song with chapters has a manifest of its sound");
+    write_song("+isml+frag_keyframe", 0, 1, &song);
+    KC_EQ_INT(times_in(&song, sound, (int)strlen(sound)), 1);
+    AVFormatContext *in = open_memory(&song);
+    KC_EQ_INT(in->streams[0]->codecpar->codec_id, AV_CODEC_ID_AAC);
+    close_memory(&in);
+    av_free(song.bytes);
+}
+
 int main(void)
 {
     kc_suite_begin("test_media_repairs");
@@ -254,5 +269,6 @@ int main(void)
         av_free(song.bytes);
     }
     case_a_cover_is_no_track_of_a_fragmented_file();
+    case_the_manifest_of_a_smooth_stream_leaves_the_chapters_out();
     return kc_suite_end();
 }

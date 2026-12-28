@@ -167,6 +167,7 @@ gets these:
 | `0060` | Limits the memory that the playlists of an HLS input take, and the number of playlists in a master playlist |
 | `0061` | Limits an HLS playlist to 256 variables |
 | `0062` | Announces no track for a cover in a fragmented MP4. The empty track broke a seek and a cut |
+| `0063` | Leaves the track of the chapters out of the manifest of a live smooth stream, where it ended the process |
 
 ## Apple targets
 

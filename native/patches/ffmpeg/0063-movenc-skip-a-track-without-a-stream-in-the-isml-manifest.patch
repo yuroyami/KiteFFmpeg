@@ -1,0 +1,25 @@
+Leave the tracks without a stream out of the manifest of a live smooth stream.
+
+The manifest that movflags isml asks for reads the language of the stream behind each track. The track of the chapters and that of a
+timecode have none, so a film with chapters ended the process with a read of a NULL pointer. A server of such a stream takes neither.
+
+Applied by BuildFFmpegTask before configure, after 0062.
+
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+index 2d64d56b..26563d21 100644
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -5673,7 +5673,12 @@ static int mov_write_isml_manifest(AVIOContext *pb, MOVMuxContext *mov, AVFormat
+         char track_name_buf[32] = { 0 };
+ 
+         AVStream *st = track->st;
+-        AVDictionaryEntry *lang = av_dict_get(st->metadata, "language", NULL,0);
++        AVDictionaryEntry *lang;
++
++        /* the track of the chapters and that of a timecode have no stream */
++        if (!st)
++            continue;
++        lang = av_dict_get(st->metadata, "language", NULL,0);
+ 
+         if (track->par->codec_type == AVMEDIA_TYPE_VIDEO && !is_cover_image(st)) {
+             type = "video";
