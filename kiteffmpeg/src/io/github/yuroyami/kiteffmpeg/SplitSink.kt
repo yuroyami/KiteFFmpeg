@@ -164,6 +164,8 @@ public class SplitSink private constructor(
 
     private fun isDue(file: OpenFile, micros: Long): Boolean {
         val from = file.leadMicros ?: return false
+        // Sound that goes on behind the last picture for less than that has no file of its own.
+        if (restMicros > 0L && micros - tracks.filter { it.isPicture }.maxOf { it.reached } < restMicros) return false
         return isAsked || (everyBytes != null && file.bytes >= everyBytes) || (everyMicros != null && micros - from >= everyMicros + restMicros)
     }
 

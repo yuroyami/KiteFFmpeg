@@ -131,6 +131,30 @@ internal class SplitSinkContractTest {
         assertEquals(listOf(4L, 8L), row.told.drop(1).map { it.startMicros / 1_000_000 }, "${row.told}")
     }
 
+    /** A recording that ends before the keyframe which a new file waits for gave its last moment of sound a file without pictures. */
+    @Test
+    fun theLastFileOfACopyHasPictures() {
+        val input = path("mkv").also {
+            MediaOracle.generate(listOf("-f", "lavfi", "-i", "testsrc2=s=64x64:r=25:d=5", "-f", "lavfi", "-i", "sine=r=48000:d=5.4", "-c:v", "mpeg4", "-g", "50", "-c:a", "aac"), it)
+        }
+        val row = Row("mp4")
+        MediaSource.open(input).use { source ->
+            SplitSink.open(everyMicros = 2_000_000L, onFileFinished = row.told::add, output = row::output).use { sink ->
+                val tracks = source.streams.associate { it.index to sink.addCopyStream(source, it) }
+                source.openPacketReader(source.streams).use { reader ->
+                    while (true) reader.read()?.use {
+                        if (it.ptsMicros!! >= 4_600_000L) sink.startNewFile()
+                        tracks.getValue(it.streamIndex).write(it)
+                    } ?: break
+                }
+            }
+        }
+        assertEquals(3, row.files.size, "${row.told}")
+        for (file in row.files) assertTrue(packets(file, MediaType.Video).isNotEmpty(), "$file of ${row.told}")
+        assertEquals(packets(input, MediaType.Audio).size, row.files.sumOf { packets(it, MediaType.Audio).size })
+        runBlocking { Remuxer.join(row.files.map { RemuxInput(it) }, MediaOutput.path(path("mp4"))) }
+    }
+
     @Test
     fun aSizeAndACallEndAFile() {
         val bySize = Row("mkv")
