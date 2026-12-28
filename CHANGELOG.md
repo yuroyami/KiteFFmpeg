@@ -386,6 +386,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `.` throws `IllegalArgumentException`.
 - The web modules have a C stack of 1 MB. The modules `kite` and `kite-full` had 64 KB, and a crafted 10-bit or 12-bit HEVC picture with
   film grain took 69 KB, so the decode wrote over other data of the module. Each instance takes 1 MB more memory.
+- On a desktop JVM, the library loads from an absolute folder of `java.library.path` only. The default path of macOS and Windows ends
+  with the current directory, so a file with the name of the library in a folder of downloads ran its code there. An app that names a
+  relative folder names an absolute one now, or sets `kiteffmpeg.jni.path`. A class loader with a lookup of its own is not asked any more.
 
 ## [0.9.0] - 2026-12-24
 

@@ -63,12 +63,49 @@ class DesktopLoaderTest {
         assertTrue("could not load $broken" in output, "the broken library was passed over in silence:\n$output")
     }
 
+    /**
+     * The current directory can be a folder of downloads, and the default library path of macOS and Windows ends with it. The
+     * library here is a good one, because the probe asks where it was loaded from.
+     */
+    @Test
+    fun aLibraryInTheCurrentDirectoryIsNotLoaded() {
+        if (!bundled()) return
+        val name = System.mapLibraryName("kitecodec_jni")
+        val start = File(scratch, "downloads").apply { File(this, "nested").mkdirs() }
+        val library = checkNotNull(JniLibrary::class.java.classLoader.getResourceAsStream("kiteffmpeg-native/$platform/$name")).use { it.readBytes() }
+        for (file in listOf(File(start, name), File(start, "nested/$name"))) file.writeBytes(library)
+        val nothing = File(scratch, "nothing").path
+        val own = System.getProperty("os.name").lowercase().let { "mac" in it || "win" in it }
+        val paths = listOf("$nothing${File.pathSeparator}.", ".", "$nothing${File.pathSeparator}", "nested") + if (own) listOf(null) else emptyList()
+        for (path in paths) {
+            File(scratch, "tmp").deleteRecursively()
+            val classpath = listOf("-cp", entries.joinToString(File.pathSeparator) { File(it).absolutePath })
+            val (output, code) = child(classpath, DesktopNativesProbe::class.java.name, emptyList(), libraryPath = path, directory = start)
+            assertEquals(0, code, "with the library path $path:\n$output")
+        }
+    }
+
+    /** A packager puts its copy on the library path, and that one wins over the one in the jar. */
+    @Test
+    fun aLibraryInAnAbsoluteFolderOfTheLibraryPathIsLoaded() {
+        if (!bundled()) return
+        val name = System.mapLibraryName("kitecodec_jni")
+        val folder = File(scratch, "installed").apply { mkdirs() }
+        checkNotNull(JniLibrary::class.java.classLoader.getResourceAsStream("kiteffmpeg-native/$platform/$name")).use { input ->
+            File(folder, name).outputStream().use { input.copyTo(it) }
+        }
+        val (output, code) = run("identity", "-Djava.library.path=${folder.absolutePath}")
+        assertEquals(0, code, output)
+        assertTrue("loader probe: acceptable=true" in output, output)
+        assertEquals(emptyList(), File(scratch, "tmp").walk().filter { it.isFile }.toList(), "the copy of the jar was unpacked")
+    }
+
     @Test
     fun aBrokenLibraryWithoutTheNativesJarIsNamedWithItsReason() {
         val broken = brokenLibrary()
         val (output, _) = run("identity", "-Djava.library.path=${broken.parent}", classpath = entries.filter { "kiteffmpeg-natives-" !in it })
         assertTrue("java.lang.UnsatisfiedLinkError: $broken did not load" in output, output)
-        assertFalse("not on java.library.path" in output, output)
+        assertFalse("no absolute folder of java.library.path" in output, output)
         assertTrue("Suppressed: java.lang.UnsatisfiedLinkError" in output, "the reason of the JVM is gone:\n$output")
     }
 
@@ -127,12 +164,18 @@ class DesktopLoaderTest {
     private fun run(probe: String, vararg options: String, classpath: List<String> = entries): Pair<String, Int> =
         child(options.toList() + listOf("-cp", classpath.joinToString(File.pathSeparator)), DesktopLoaderProbe::class.java.name, listOf(probe))
 
-    /** The output and the exit code of a JVM with a temporary folder of its own and nothing on its library path. */
-    private fun child(options: List<String>, main: String, arguments: List<String>): Pair<String, Int> {
+    /** The output and the exit code of a JVM with a temporary folder of its own and nothing on its library path, unless [libraryPath] says otherwise. */
+    private fun child(
+        options: List<String>,
+        main: String,
+        arguments: List<String>,
+        libraryPath: String? = File(scratch, "nothing").path,
+        directory: File? = null,
+    ): Pair<String, Int> {
         val tmp = File(scratch, "tmp").apply { mkdirs() }
         val java = ProcessHandle.current().info().command().orElseThrow()
-        val command = listOf(java, "-Djava.io.tmpdir=$tmp", "-Djava.library.path=${File(scratch, "nothing")}") + options + main + arguments
-        val process = ProcessBuilder(command).redirectErrorStream(true).apply {
+        val command = listOf(java, "-Djava.io.tmpdir=$tmp") + listOfNotNull(libraryPath?.let { "-Djava.library.path=$it" }) + options + main + arguments
+        val process = ProcessBuilder(command).directory(directory).redirectErrorStream(true).apply {
             environment().keys.removeAll(listOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
         }.start()
         val output = process.inputStream.bufferedReader().readText()

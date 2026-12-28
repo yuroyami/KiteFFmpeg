@@ -45,7 +45,7 @@ The methods cover all of the common and JVM API: playback, frames, filters, enco
 On the desktop JVM, the loader tries three sources in this order:
 
 1. `System.load` on the path in the `kiteffmpeg.jni.path` system property
-2. `System.loadLibrary("kitecodec_jni")`
+2. `System.load` on the library in an absolute folder of `java.library.path`
 3. the copy inside the jar, extracted to a temporary directory
 
 Android calls `System.loadLibrary`.

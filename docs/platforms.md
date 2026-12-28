@@ -32,7 +32,8 @@ and decoded a 1080p file under Rosetta 2.
 The JVM looks for the JNI library in this order:
 
 1. The path in the system property `kiteffmpeg.jni.path`.
-2. `java.library.path`, which is how a packager such as `jpackage` supplies its own copy.
+2. The absolute folders of `java.library.path`, which is how a packager such as `jpackage` supplies its own copy. A relative
+   entry is skipped, because the default path of macOS and Windows ends with the current directory.
 3. The copy on the class path or the module path for this operating system and processor, at
    `kiteffmpeg-native/<os>-<arch>/`, extracted once to a temporary directory.
 
@@ -180,10 +181,10 @@ native-image --no-fallback -cp "app.jar:lib/*" com.example.MainKt
 A program built this way unpacks the library into the temporary folder at its first call, as on any JVM, and the image holds
 the library of every platform whose jar is on the class path. For a program that unpacks nothing, take the library out of
 the `kiteffmpeg-natives-<platform>` jar, leave that jar off the class path, put the file beside the program and name the
-folder at the start:
+folder at the start, as an absolute path:
 
 ```sh
-./main -Djava.library.path="$(dirname "$0")"
+./main -Djava.library.path="$(cd "$(dirname "$0")" && pwd)"
 ```
 
 CI builds such a program on Linux x64 and runs it. Nobody ran one on macOS or Windows.

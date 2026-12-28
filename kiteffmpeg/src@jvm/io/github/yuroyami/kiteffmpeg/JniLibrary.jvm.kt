@@ -11,8 +11,10 @@ import java.nio.charset.Charset
  * Three sources, tried in this order:
  * 1. `-Dkiteffmpeg.jni.path=/abs/path` wins outright. The JNI boundary tests use it to load a
  *    deliberately broken library, so it must beat everything else.
- * 2. `System.loadLibrary`, which reads `java.library.path`. This is how a packager (jpackage, a
- *    distro package, a Gradle run task) supplies its own copy without unpacking anything.
+ * 2. An absolute folder of `java.library.path`, or the library folder of the JVM itself. This is how a packager
+ *    (jpackage, a distro package, a Gradle run task) supplies its own copy without unpacking anything. A relative entry is
+ *    skipped: the default path of macOS and Windows ends with the current directory, which can be a folder of downloads. So
+ *    this does not call `System.loadLibrary`, which reads that entry too.
  * 3. The copy at `kiteffmpeg-native/<os>-<arch>/` on the class path or the module path, extracted into a temporary folder
  *    named after the bundle's hash, which every later launch reuses ([JniExtraction]). The jar
  *    `kiteffmpeg-natives-<os>-<arch>` carries it, and `kiteffmpeg` depends on all five of them
@@ -38,14 +40,16 @@ internal actual object JniLibrary {
 
     private fun loadInstalledOrBundled() {
         val failures = mutableListOf<Throwable>()
-        try {
-            loadRegistered { System.loadLibrary(LIBRARY_NAME) }
-            return
-        } catch (failure: UnsatisfiedLinkError) {
-            failures += failure
-            // The bundled copy may still serve, but a library that somebody put there and that does
-            // not load is never passed over in silence.
-            installedLibrary()?.let { warn("KiteFFmpeg could not load $it and tries its own copy. ${failure.message}") }
+        installedLibrary()?.let { installed ->
+            try {
+                loadRegistered { System.load(installed.path) }
+                return
+            } catch (failure: UnsatisfiedLinkError) {
+                failures += failure
+                // The bundled copy may still serve, but a library that somebody put there and that does
+                // not load is never passed over in silence.
+                warn("KiteFFmpeg could not load $installed and tries its own copy. ${failure.message}")
+            }
         }
         try {
             loadRegistered { loadBundled(failures) }
@@ -100,9 +104,13 @@ internal actual object JniLibrary {
 
     private fun warn(text: String) = System.getLogger("io.github.yuroyami.kiteffmpeg").log(System.Logger.Level.WARNING, text)
 
-    /** The first file on `java.library.path` that carries the name of the library, or null. */
-    private fun installedLibrary(): File? = System.getProperty("java.library.path").orEmpty().split(File.pathSeparator)
-        .filter { it.isNotEmpty() }.map { File(it, System.mapLibraryName(LIBRARY_NAME)) }.firstOrNull { it.exists() }
+    /**
+     * The first file that carries the name of the library, in the folders that `System.loadLibrary` reads, or null. A folder that
+     * is not absolute is left out, and so is an empty entry, which stands for the current directory.
+     */
+    private fun installedLibrary(): File? = listOf("sun.boot.library.path", "java.library.path")
+        .flatMap { System.getProperty(it).orEmpty().split(File.pathSeparator) }
+        .map(::File).filter { it.isAbsolute }.map { File(it, System.mapLibraryName(LIBRARY_NAME)) }.firstOrNull { it.exists() }
 
     /**
      * The files of the bundle for [platform], or null when no jar of this program carries it.
@@ -139,7 +147,7 @@ internal actual object JniLibrary {
      * published for them (#414). [installed] is a library on `java.library.path` that did not load.
      */
     internal fun noBundleText(osName: String, osArch: String, installed: File?): String {
-        val path = if (installed == null) "kitecodec_jni is not on java.library.path" else "$installed did not load"
+        val path = if (installed == null) "no absolute folder of java.library.path has kitecodec_jni" else "$installed did not load"
         val platform = platformDirectoryFor(osName, osArch)
         return if (platform == null) {
             "$path, and kiteffmpeg has no native library for os.name=$osName, os.arch=$osArch; " +
