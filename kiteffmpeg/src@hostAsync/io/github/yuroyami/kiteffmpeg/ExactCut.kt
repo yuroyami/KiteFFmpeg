@@ -54,7 +54,7 @@ internal class ExactCut(
             if (movingPictures > 1) throw PartsDiffer("the cut has $movingPictures streams of moving pictures, whose keyframes lie apart. Name one in streamIndices")
             if (!source.isSeekable) throw PartsDiffer("the input cannot seek, and a cut reads the pictures around its ends more than once")
             source.fillTimes()
-            source.planCut(video, input.name, startMicros, endMicros).also {
+            source.planCut(video, input.name, startMicros, endMicros, selected.filter { it.type == MediaType.Audio }).also {
                 // The file itself may start with any keyframe, and the output is no worse then.
                 if (it.keyframeBytes != null && it.keyframe != null && it.keyframe.micros > 0) requireStart(video, it.keyframeBytes, it.headers)
             }
@@ -187,7 +187,7 @@ internal class ExactCut(
                         if (number == pictures.size) throw PartsDiffer("the encoder makes more pictures than it gets")
                         val picture = pictures[number]
                         val pts = if (isHead && number == 0) plan.firstPts else picture.pts
-                        val next = pictures.getOrNull(number + 1)?.pts ?: plan.keyframe?.pts.takeIf { isHead } ?: (picture.pts + plan.step)
+                        val next = pictures.getOrNull(number + 1)?.pts ?: plan.keyframe?.pts.takeIf { isHead } ?: plan.until ?: (picture.pts + plan.step)
                         val fitted = fitting.fit(packet.withHandle { it.bytes() }, packet.isKeyframe)
                         bytes += fitted.size
                         if (held + bytes > heldBytes) throw refused(listOf(tooLong(plan, isHead)))
@@ -378,14 +378,17 @@ private class CutPictures(
     }
 
     private fun copy(packet: PacketHandle, keyframe: SourcePicture) {
+        val isHidden = packet.isHidden(video)
+        val until = plan.until.takeIf { packet.pts == plan.last?.pts && !isHidden }
         if (copied == 0L && plan.head.isEmpty()) {
             // Both times move, because MP4 and MOV place the picture by the distance between them.
             if (packet.dts != FrameInfo.NOPTS) packet.dts = minOf(packet.dts + plan.firstPts - packet.pts, plan.nextDts - 1).coerceAtLeast(packet.dts)
             packet.pts = plan.firstPts
         }
+        if (until != null) packet.duration = (until - packet.pts).coerceAtLeast(1L)
         // Matroska does not say when the first pictures behind a seek decode, and the encoded ones before them do.
         if (packet.dts == FrameInfo.NOPTS) packet.dts = minOf(packet.pts, keyframe.pts - plan.delay + copied * plan.step)
-        if (!packet.isHidden(video)) copied++
+        if (!isHidden) copied++
         if (plan.statesHeaders) keepSets(packet)
         write(packet, video, times.of(packet, video))
     }

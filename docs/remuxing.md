@@ -242,7 +242,7 @@ val result = Remuxer.cut(
 println("${result.picturesEncoded} encoded, ${result.picturesCopied} copied")
 ```
 
-The `CutResult` counts both kinds of pictures, and a cut that starts at a keyframe encodes none at its start. The first picture is the one that is on the screen at `startMicros`. Sound is copied in whole packets, as `remux` does it. `CutOptions` names the encoder, its bit rate, the tags and the dispatcher. Without an encoder the call tries those of the system, and takes the first one that fits.
+The `CutResult` counts both kinds of pictures, and a cut that starts at a keyframe encodes none at its start. The first picture is the one that is on the screen at `startMicros`, and the last one shows until `endMicros`, however long it stays in the source. Sound is copied in whole packets, as `remux` does it. `CutOptions` names the encoder, its bit rate, the tags and the dispatcher. Without an encoder the call tries those of the system, and takes the first one that fits.
 
 The encoded pictures stand in the same stream as the copied ones, so an encoder has to agree with the source in more than the codec:
 

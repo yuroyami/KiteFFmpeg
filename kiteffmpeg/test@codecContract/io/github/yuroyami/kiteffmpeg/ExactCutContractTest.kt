@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteffmpeg
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -225,6 +226,81 @@ internal class ExactCutContractTest {
         assertEquals(172, other.picturesEncoded + other.picturesCopied)
         val exact = cut(clip, path("webm"), 5.12)
         assertEquals(172, exact.picturesEncoded + exact.picturesCopied)
+    }
+
+    /** 25 pictures a second for 4 s, one that stays until 10 s, as in a recording of a screen on which nothing happens, and 25 a second until 14 s. */
+    private fun screen(extension: String, vararg codec: String): String = generated(
+        extension, "-f", "lavfi", "-i", "testsrc2=s=160x96:r=25:d=14", "-vf", "select='lt(n,100)+gte(n,250)'", "-fps_mode", "vfr", "-pix_fmt", "yuv420p", *codec,
+    )
+
+    private val vp9InTwoSeconds = arrayOf("-c:v", "libvpx-vp9", "-g", "50", "-keyint_min", "50", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "400k")
+
+    private fun length(file: String): Double = MediaSource.open(file).use { checkNotNull(it.durationMicros) / 1_000_000.0 }
+
+    @Test
+    fun aPictureThatStaysBehindTheEndIsCutThere() {
+        for (extension in listOf("mp4", "mkv")) {
+            val clip = screen(extension, *vp9InTwoSeconds)
+            // The last picture is copied, encoded, and copied behind encoded ones.
+            for ((start, first) in listOf(2.0 to 50, 3.52 to 88, 1.0 to 25)) {
+                val out = path(extension)
+                val result = cut(clip, out, start, 7.5)
+                checkCut(clip, out, result, from = first, until = 100)
+                assertEquals(7.5 - start, length(out), 0.002, "the length of the cut from $start s on in $extension")
+            }
+        }
+    }
+
+    @Test
+    fun aCutThatStartsInsideAPictureThatStaysShowsIt() {
+        for (extension in listOf("mp4", "mkv")) {
+            val clip = screen(extension, *vp9InTwoSeconds)
+            val onScreen = shown(clip)[99]
+            for ((end, times) in listOf(7.5 to listOf(0.0), 10.08 to listOf(0.0, 4.0, 4.04))) {
+                val out = path(extension)
+                val result = cut(clip, out, 6.0, end)
+                assertEquals(CutResult(picturesEncoded = 1, picturesCopied = times.size - 1L), result, "until $end s in $extension")
+                val pictures = shown(out)
+                assertEquals(times, pictures.map { (it.seconds * 1000).roundToInt() / 1000.0 }, "until $end s in $extension")
+                val apart = onScreen.luma.indices.sumOf { abs((onScreen.luma[it].toInt() and 0xFF) - (pictures[0].luma[it].toInt() and 0xFF)) }
+                assertTrue(apart < 8 * onScreen.luma.size, "the cut starts with another picture: ${apart / onScreen.luma.size} apart")
+                assertEquals(end - 6.0, length(out), 0.002, "the length of the cut until $end s in $extension")
+            }
+        }
+    }
+
+    /** No build encodes H.264, so this looks at what a cut would do with a last picture that needs one from after the end. */
+    @Test
+    fun aReorderedPictureThatStaysEndsWithTheCutToo() {
+        val clip = screen("mp4", "-c:v", "libx264", "-x264-params", "keyint=70:min-keyint=70:scenecut=0:open-gop=0:bframes=3:b-adapt=0")
+        MediaSource.open(clip).use { source ->
+            val video = checkNotNull(source.primaryVideo)
+            fun ticks(seconds: Double) = rescaleQ(micros(seconds) + source.startTimeMicros, Rational.Microseconds, video.timeBase)
+            val plan = runBlocking { source.planCut(video, clip, micros(2.0), micros(7.5)) }
+            assertTrue(plan.tail.isNotEmpty(), "the cut ends with a copied picture")
+            assertEquals(ticks(3.96), plan.tail.last().pts)
+            assertEquals(ticks(7.5), plan.until)
+        }
+    }
+
+    /** The sound of a film can go on under its last picture, and only the sound tells then where the film ends. */
+    @Test
+    fun aCutBehindTheLastPictureHoldsItWhileTheSoundGoesOn() {
+        fun film(vararg codec: String): String = generated(
+            "mov", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=25:d=2", "-f", "lavfi", "-i", "sine=d=6:r=48000", *codec, "-c:a", "aac",
+        )
+        val encoded = film("-c:v", "mpeg4", "-pix_fmt", "yuv420p") to CutResult(picturesEncoded = 1, picturesCopied = 0)
+        val copied = film("-c:v", "mjpeg", "-pix_fmt", "yuvj420p") to CutResult(picturesEncoded = 0, picturesCopied = 1)
+        for ((clip, expected) in listOf(encoded, copied)) {
+            val out = path("mov")
+            assertEquals(expected, cut(clip, out, 3.0, 5.0))
+            MediaSource.open(out).use { source ->
+                assertEquals(listOf(MediaType.Video, MediaType.Audio), source.streams.map { it.type })
+                for (stream in source.streams) assertEquals(2.0, checkNotNull(stream.durationMicros) / 1_000_000.0, 0.05, "the ${stream.type} behind $expected")
+            }
+            val refusal = assertIs<FFmpegError.InvalidArgument>(assertFailsWith<FFmpegException> { cut(clip, path("mov"), 7.0) }.error)
+            assertTrue("ends at 6.0" in refusal.message, refusal.message)
+        }
     }
 
     /** The headers of MPEG-4 have no names, so only an encoder that writes the same ones fits. */

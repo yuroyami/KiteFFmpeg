@@ -308,8 +308,8 @@ public expect object Remuxer {
      *
      * A copy can start at a keyframe only. So this encodes the pictures from [RemuxInput.startMicros] up to the next keyframe, and
      * copies every packet behind it as it is. At the end it encodes the last few pictures where the source reorders them and they
-     * need one from after the cut. The first picture is the one that is on the screen at the start. Everything beside the picture is
-     * cut as [remux] does it, sound to whole packets.
+     * need one from after the cut. The first picture is the one that is on the screen at the start, and the last one shows until the
+     * end, however long it stays in the source. Everything beside the picture is cut as [remux] does it, sound to whole packets.
      *
      * The encoded pictures have the size, the pixel format, the colours and the times of the source, and take the place of its own in
      * one stream. That needs an encoder for the codec of the source, which for H.264 and HEVC is that of the system in most builds, and
