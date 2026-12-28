@@ -18,15 +18,15 @@
  * Subtitle streams are not decoded here. fuzz_subtitle.c decodes them. Every video frame's HDR
  * side data, closed captions and Dolby Vision metadata are read too.
  *
- * Each input is decoded twice. The first pass sets max_pixels and max_samples on every decoder,
- * so a decoder refuses a picture or a block of samples past them, and takes at most 4096
- * packets and 1024 frames. If a decoder refuses either option, its budget is gone, so the target
- * aborts instead of running without it. The second pass opens the decoders the way MediaSource
- * and StreamDecoder open them, with neither option, because the library sets no such budget, so
- * an input that fails only above those budgets is still found. It takes at most 256 packets and
- * 64 frames instead. An input that makes a decoder allocate past the fuzzer's memory limit in
- * that pass is a finding about the library. Both passes convert only pictures of at most 65536
- * pixels.
+ * Each input is decoded twice. The first pass sets max_samples on every decoder, so a decoder
+ * refuses a block of samples past it, and takes at most 4096 packets and 1024 frames. If a
+ * decoder refuses the option, its budget is gone, so the target aborts instead of running
+ * without it. The second pass opens the decoders the way MediaSource and StreamDecoder open
+ * them, without the option, because the library sets no such budget, so an input that fails only
+ * above it is still found. It takes at most 256 packets and 64 frames instead. The pixels of a
+ * picture have the default limit of the library, KC_MAX_PICTURE_PIXELS, in both passes. An input
+ * that makes a decoder allocate past the fuzzer's memory limit is a finding about the library.
+ * Both passes convert only pictures of at most 65536 pixels.
  *
  * A finding is a sanitizer report or a crash inside a decoder or inside the helpers, or one of
  * the aborts below.
@@ -47,7 +47,6 @@
 #define KC_FUZZ_UNBUDGETED_PACKETS 256
 #define KC_FUZZ_UNBUDGETED_FRAMES 64
 #define KC_FUZZ_MAX_CONVERT_PIXELS 65536
-#define KC_FUZZ_MAX_PIXELS "1048576"
 #define KC_FUZZ_MAX_SAMPLES "262144"
 
 /* Reads a picture the way a renderer given the planes reads it: for each plane, the row width
@@ -321,7 +320,6 @@ static kc_codec_ctx *open_decoder(kc_codec_par *par, int budgeted) {
     }
     ffkmp_codecctx_set_threads(decoder, 1, 0);
     if (budgeted) {
-        if (ffkmp_codecctx_set_opt(decoder, "max_pixels", KC_FUZZ_MAX_PIXELS) != 0) abort();
         if (ffkmp_codecctx_set_opt(decoder, "max_samples", KC_FUZZ_MAX_SAMPLES) != 0) abort();
     }
     if (ffkmp_codecctx_open(decoder, codec) < 0) {
@@ -336,7 +334,7 @@ static size_t decode_all(const uint8_t *data, size_t size, int budgeted, int max
     kc_fuzz_media media = { data, size, 0 };
     kc_fmt_ctx *ctx = NULL;
     if (kc_fuzz_open_media(&ctx, &media, 1) < 0) return 0;
-    if (ffkmp_fmt_find_stream_info(ctx) < 0) {
+    if (ffkmp_fmt_find_stream_info2(ctx, 0) < 0) {
         ffkmp_fmt_close_input_io(&ctx);
         return 0;
     }

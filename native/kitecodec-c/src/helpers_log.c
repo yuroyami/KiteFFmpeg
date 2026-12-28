@@ -10,7 +10,7 @@
  * thread's own and need no lock: only the thread that began a capture ever reaches it. */
 
 #include "kitecodec_helpers.h"
-#include "kc_hw.h"
+#include "kc_picture_limit.h"
 
 #include <libavutil/error.h>
 #include <libavutil/log.h>
@@ -72,6 +72,7 @@ static void kc_log_forward(void *avcl, int level, const char *fmt, va_list vl)
     kc_log_capture *capture;
     size_t length;
 
+    kc_note_refused_size(avcl, fmt, vl);
     if (kc_log_muted) return;
     /* The high byte carries a colour hint, not a level. */
     level &= 0xff;

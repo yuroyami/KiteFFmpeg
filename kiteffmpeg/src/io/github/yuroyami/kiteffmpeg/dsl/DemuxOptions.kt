@@ -2,8 +2,8 @@ package io.github.yuroyami.kiteffmpeg.dsl
 
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
+import io.github.yuroyami.kiteffmpeg.OpenOptions
 import io.github.yuroyami.kiteffmpeg.TagDecoder
-import io.github.yuroyami.kiteffmpeg.withTagDecoder
 
 /**
  * Typed demuxer options for every call that opens an input: `MediaSource.open` and `probe`,
@@ -72,7 +72,35 @@ public class DemuxOptions(
      * reading. Null puts U+FFFD where a byte does not fit. It has no option pair, so [compile] does not hold it.
      */
     public val tagDecoder: TagDecoder? = null,
+    /**
+     * The most pixels, width times height, that a picture of this input may have. A few bytes of a file can claim any size, and
+     * the memory goes by the claim. The analysis of the open and every decoder of the source refuse a larger picture, the ones
+     * of a subtitle too, with [FFmpegError.PictureTooLarge]. Null takes 16384 x 12288 for a picture and 8192 x 4320 for a
+     * picture of a subtitle. An app on a phone can set less, such as `8192 * 4320`. The `max_pixels` of a [DecoderOptions]
+     * wins for its own decoder. It has no option pair, so [compile] does not hold it.
+     */
+    public val maxPicturePixels: Int? = null,
 ) {
+    init {
+        require(maxPicturePixels == null || maxPicturePixels > 0) { "maxPicturePixels must be positive, got $maxPicturePixels" }
+    }
+
+    /** The constructor before [maxPicturePixels], kept so that compiled callers still link. */
+    @Deprecated("Use the constructor with maxPicturePixels.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        probeSizeBytes: Long? = null,
+        analyzeDurationMicros: Long? = null,
+        fpsProbeFrames: Int? = null,
+        flags: Set<DemuxFlag> = emptySet(),
+        formatWhitelist: Set<String> = emptySet(),
+        protocolWhitelist: Set<String> = emptySet(),
+        ioTimeoutMicros: Long? = null,
+        options: Map<String, String> = emptyMap(),
+        format: String? = null,
+        decryptionKeys: List<EncryptionKey> = emptyList(),
+        tagDecoder: TagDecoder? = null,
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder, null)
+
     /** The constructor before [tagDecoder], kept so that compiled callers still link. */
     @Deprecated("Use the constructor with tagDecoder.", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -86,7 +114,7 @@ public class DemuxOptions(
         options: Map<String, String> = emptyMap(),
         format: String? = null,
         decryptionKeys: List<EncryptionKey> = emptyList(),
-    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, null)
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, null, null)
 
     /** The constructor before [decryptionKeys], kept so that compiled callers still link. */
     @Deprecated("Use the constructor with decryptionKeys.", level = DeprecationLevel.HIDDEN)
@@ -100,7 +128,7 @@ public class DemuxOptions(
         ioTimeoutMicros: Long? = null,
         options: Map<String, String> = emptyMap(),
         format: String? = null,
-    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, emptyList(), null)
+    ) : this(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, emptyList(), null, null)
 
     /**
      * The exact option pairs, in a stable order: typed knobs first, the raw pairs after. Here
@@ -109,7 +137,7 @@ public class DemuxOptions(
     public fun compile(): List<Pair<String, String>> = compileWithTimeout { timeout -> add("rw_timeout" to timeout) }
 
     /** The pairs for an open of bytes, with what no pair can hold. */
-    internal fun openOptions(): Map<String, String> = compile().toMap().withTagDecoder(tagDecoder)
+    internal fun openOptions(): Map<String, String> = withTheRest(compile().toMap())
 
     /**
      * The address and option pairs an open of [address] uses, with [ioTimeoutMicros] under the
@@ -132,8 +160,11 @@ public class DemuxOptions(
     /** The address and the pairs for an open of [address], with what no pair can hold. */
     internal fun openOptionsFor(address: String): Pair<String, Map<String, String>> {
         val (routed, pairs) = compileFor(address)
-        return routed to pairs.toMap().withTagDecoder(tagDecoder)
+        return routed to withTheRest(pairs.toMap())
     }
+
+    private fun withTheRest(pairs: Map<String, String>): Map<String, String> =
+        if (tagDecoder == null && maxPicturePixels == null) pairs else OpenOptions(pairs, tagDecoder, maxPicturePixels)
 
     private fun compileWithTimeout(
         timeout: MutableList<Pair<String, String>>.(String) -> Unit,
@@ -174,7 +205,8 @@ public class DemuxOptions(
             options == other.options &&
             format == other.format &&
             decryptionKeys == other.decryptionKeys &&
-            tagDecoder == other.tagDecoder
+            tagDecoder == other.tagDecoder &&
+            maxPicturePixels == other.maxPicturePixels
     }
 
     override fun hashCode(): Int {
@@ -189,11 +221,12 @@ public class DemuxOptions(
         result = 31 * result + format.hashCode()
         result = 31 * result + decryptionKeys.hashCode()
         result = 31 * result + tagDecoder.hashCode()
+        result = 31 * result + maxPicturePixels.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format, decryptionKeys=$decryptionKeys, tagDecoder=$tagDecoder)"
+        "DemuxOptions(probeSizeBytes=$probeSizeBytes, analyzeDurationMicros=$analyzeDurationMicros, fpsProbeFrames=$fpsProbeFrames, flags=$flags, formatWhitelist=$formatWhitelist, protocolWhitelist=$protocolWhitelist, ioTimeoutMicros=$ioTimeoutMicros, options=$options, format=$format, decryptionKeys=$decryptionKeys, tagDecoder=$tagDecoder, maxPicturePixels=$maxPicturePixels)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -208,7 +241,24 @@ public class DemuxOptions(
         format: String? = this.format,
         decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
         tagDecoder: TagDecoder? = this.tagDecoder,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
+        maxPicturePixels: Int? = this.maxPicturePixels,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder, maxPicturePixels)
+
+    /** The [copy] before [maxPicturePixels], kept so that compiled callers still link. */
+    @Deprecated("Use the copy with maxPicturePixels.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        probeSizeBytes: Long? = this.probeSizeBytes,
+        analyzeDurationMicros: Long? = this.analyzeDurationMicros,
+        fpsProbeFrames: Int? = this.fpsProbeFrames,
+        flags: Set<DemuxFlag> = this.flags,
+        formatWhitelist: Set<String> = this.formatWhitelist,
+        protocolWhitelist: Set<String> = this.protocolWhitelist,
+        ioTimeoutMicros: Long? = this.ioTimeoutMicros,
+        options: Map<String, String> = this.options,
+        format: String? = this.format,
+        decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
+        tagDecoder: TagDecoder? = this.tagDecoder,
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder, maxPicturePixels)
 
     /** The [copy] before [tagDecoder], kept so that compiled callers still link. */
     @Deprecated("Use the copy with tagDecoder.", level = DeprecationLevel.HIDDEN)
@@ -223,7 +273,7 @@ public class DemuxOptions(
         options: Map<String, String> = this.options,
         format: String? = this.format,
         decryptionKeys: List<EncryptionKey> = this.decryptionKeys,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder, maxPicturePixels)
 
     /** The [copy] before [decryptionKeys], kept so that compiled callers still link. */
     @Deprecated("Use the copy with decryptionKeys.", level = DeprecationLevel.HIDDEN)
@@ -237,7 +287,7 @@ public class DemuxOptions(
         ioTimeoutMicros: Long? = this.ioTimeoutMicros,
         options: Map<String, String> = this.options,
         format: String? = this.format,
-    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder)
+    ): DemuxOptions = DemuxOptions(probeSizeBytes, analyzeDurationMicros, fpsProbeFrames, flags, formatWhitelist, protocolWhitelist, ioTimeoutMicros, options, format, decryptionKeys, tagDecoder, maxPicturePixels)
 }
 
 /** The lower-case scheme of [address], or `file` when it has none, as FFmpeg reads a protocol name. */

@@ -6,6 +6,7 @@
 #include "kc_locale.h"
 
 #include "kitecodec_helpers.h"
+#include "kc_picture_limit.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -92,16 +93,21 @@ static int decode_one_(AVCodecContext *c, AVSubtitle *sub, int *got, const AVPac
 
 KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, int real_time,
                                         const char *character_set, AVCodecContext **out) {
+    return ffkmp_subtitle_decoder_open3(ctx, stream_index, real_time, character_set, 0, out);
+}
+
+KC_API int ffkmp_subtitle_decoder_open3(AVFormatContext *ctx, int stream_index, int real_time,
+                                        const char *character_set, int max_pixels, AVCodecContext **out) {
     KC_C_LOCALE;
     if (!KC_GATE_OPEN()) return AVERROR_EXTERNAL;
     if (!out) return AVERROR(EINVAL);
     *out = NULL;
-    if (!ctx || stream_index < 0 || (unsigned)stream_index >= ctx->nb_streams) return AVERROR(EINVAL);
+    if (!ctx || max_pixels < 0 || stream_index < 0 || (unsigned)stream_index >= ctx->nb_streams) return AVERROR(EINVAL);
     const AVStream *st = ctx->streams[stream_index];
     if (st->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) return AVERROR(EINVAL);
     const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
     if (!codec) return AVERROR_DECODER_NOT_FOUND;
-    AVCodecContext *c = avcodec_alloc_context3(codec);
+    AVCodecContext *c = kc_decoder_alloc(codec, max_pixels);
     if (!c) return AVERROR(ENOMEM);
     int rc = avcodec_parameters_to_context(c, st->codecpar);
     if (rc >= 0) rc = set_character_set_(c, character_set);
@@ -114,12 +120,14 @@ KC_API int ffkmp_subtitle_decoder_open2(AVFormatContext *ctx, int stream_index, 
         const int named = c->sub_charenc != NULL;
         if (rc >= 0) rc = avcodec_open2(c, codec, &options);
         av_dict_free(&options);
+        const int refused = kc_took_refused_size(c);
         /* What FFmpeg answers when iconv does not take the name, and when it was built without iconv. */
-        if (named && rc == AVERROR(EINVAL)) rc = KC_CHARSET_UNKNOWN;
+        if (rc < 0 && refused) rc = KC_PICTURE_TOO_LARGE;
+        else if (named && rc == AVERROR(EINVAL)) rc = KC_CHARSET_UNKNOWN;
         if (named && rc == AVERROR(ENOSYS)) rc = KC_CHARSET_NO_ICONV;
     }
     if (rc < 0) {
-        avcodec_free_context(&c);
+        kc_decoder_free(&c);
         return rc;
     }
     *out = c;
@@ -135,6 +143,8 @@ KC_API int ffkmp_subtitle_decode(AVCodecContext *c, const AVPacket *p, AVSubtitl
     if (!sub) return AVERROR(ENOMEM);
     int got = 0;
     int rc = decode_one_(c, sub, &got, p);
+    /* The PGS decoder goes on after a refused size and shows nothing, so its answer does not tell. */
+    if (rc != AVERROR(ENOMEM) && kc_took_refused_size(c)) rc = KC_PICTURE_TOO_LARGE;
     if (rc < 0 || !got) {
         avsubtitle_free(sub);
         av_free(sub);
@@ -367,7 +377,7 @@ struct kc_subtitle_converter {
 
 KC_API void ffkmp_subtitle_converter_free(kc_subtitle_converter **c) {
     if (!c || !*c) return;
-    avcodec_free_context(&(*c)->dec);
+    kc_decoder_free(&(*c)->dec);
     avcodec_free_context(&(*c)->enc);
     av_freep(&(*c)->buf);
     av_freep(c);

@@ -280,7 +280,7 @@ static int paste_(AVFrame *canvas, const AVFrame *tile, int x, int y) {
 
 /* Puts the tiles of s together into f. A tile that is missing leaves the background, and the picture
    is then marked as damaged. */
-static int compose_(const kc_tile_set *s, AVFrame *f) {
+static int compose_(const AVCodecContext *c, const kc_tile_set *s, AVFrame *f) {
     const kc_tile_layout *l = layout_of_(s->layout);
     const AVFrame *first = NULL;
     AVFrame *canvas = av_frame_alloc();
@@ -290,7 +290,8 @@ static int compose_(const kc_tile_set *s, AVFrame *f) {
     canvas->format = first->format;
     canvas->width = l->coded_width;
     canvas->height = l->coded_height;
-    rc = av_frame_get_buffer(canvas, 0);
+    rc = av_image_check_size2((unsigned)canvas->width, (unsigned)canvas->height, c->max_pixels, AV_PIX_FMT_NONE, 0, (void *)c);
+    if (rc >= 0) rc = av_frame_get_buffer(canvas, 0);
     if (rc >= 0) rc = av_frame_copy_props(canvas, first);
     if (rc < 0) goto done;
     av_buffer_unref(&canvas->opaque_ref);
@@ -345,7 +346,7 @@ int kc_tiles_receive(AVCodecContext *c, AVFrame *f, kc_receive_fn receive) {
             /* The end of the stream, so the tiles that are missing never come. */
             s = rc == AVERROR_EOF ? set_take_(c) : NULL;
             if (!s) return rc;
-            rc = compose_(s, f);
+            rc = compose_(c, s, f);
             set_free_(s);
             return rc;
         }
@@ -362,7 +363,7 @@ int kc_tiles_receive(AVCodecContext *c, AVFrame *f, kc_receive_fn receive) {
             set_put_(s);
             continue;
         }
-        if (rc >= 0) rc = compose_(s, f);
+        if (rc >= 0) rc = compose_(c, s, f);
         set_free_(s);
         return rc;
     }

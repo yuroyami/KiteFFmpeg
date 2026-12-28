@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteffmpeg.dsl
 
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
+import io.github.yuroyami.kiteffmpeg.maxPicturePixels
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -101,5 +102,15 @@ class DemuxOptionsTest {
     fun aRawTimeoutStillWinsATie() {
         val compiled = DemuxOptions(ioTimeoutMicros = 5, options = mapOf("timeout" to "9")).compileFor("rtsp://cam").second
         assertEquals("9", compiled.toMap()["timeout"])
+    }
+
+    @Test
+    fun theLimitOfAPictureReachesTheOpenAndIsNoOptionPair() {
+        val options = DemuxOptions(maxPicturePixels = 1000)
+        assertEquals(emptyList(), options.compile())
+        assertEquals(1000, options.openOptions().maxPicturePixels)
+        assertEquals(1000, options.openOptionsFor("rtsp://cam").second.maxPicturePixels)
+        assertEquals(0, DemuxOptions().openOptions().maxPicturePixels)
+        assertFailsWith<IllegalArgumentException> { DemuxOptions(maxPicturePixels = 0) }
     }
 }

@@ -192,7 +192,7 @@ private fun installFakePacketReaderSurface(module: JsAny): JsAny =
             m.__lastOpenTags = tagsFn;
             return rc;
         };
-        m._ffkmp_fmt_find_stream_info = () => m.__streamInfoRc || 0;
+        m._ffkmp_fmt_find_stream_info2 = () => m.__streamInfoRc || 0;
         m._ffkmp_fmt_start_time = () => BigInt(0);
         m._ffkmp_fmt_nb_streams = (ctx) => ctx === CONTEXT ? 2 : 0;
         m._ffkmp_fmt_stream = (ctx, index) =>
@@ -365,6 +365,7 @@ private fun installFakeDecodeSurface(module: JsAny): JsAny =
             return c;
         };
         m._ffkmp_codecctx_from_par = () => 0;
+        m._ffkmp_codecctx_limit_pictures = () => 0;
         m._ffkmp_codecctx_open = () => m.__codecOpenRc || 0;
         m._ffkmp_codecctx_set_low_delay = () => {};
         m._ffkmp_codecctx_set_threads = (c, n) => { m.__threads = n; };
@@ -1060,7 +1061,7 @@ private fun installFakeSubtitleSurface(module: JsAny): JsAny =
         const text = m._malloc(32);
         m.stringToUTF8("0,0,Default,,0,0,0,,Hi", text, 32);
         const view = () => new DataView(m.HEAPU8.buffer);
-        m._ffkmp_subtitle_decoder_open2 = (ctx, index, realTime, characterSet, out) => {
+        m._ffkmp_subtitle_decoder_open3 = (ctx, index, realTime, characterSet, maxPixels, out) => {
             if (m.__subtitleOpenRc) return m.__subtitleOpenRc;
             m.HEAP32[out >> 2] = DECODER + index;
             return 0;

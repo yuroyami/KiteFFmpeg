@@ -192,9 +192,9 @@ public string entry points that have no target.
 memory limit long before it hits memory corruption. So each byte target says in its file header
 what it bounds: at most 4096 packets per read loop and 1024 frames per input, and the pixel
 conversion only for pictures of at most 65536 pixels. `fuzz_decode.c` decodes each input twice:
-once with `max_pixels` and `max_samples` on every decoder, and once without them, as `MediaSource`
-and `StreamDecoder` open decoders, within 256 packets and 64 frames. An out-of-memory finding from
-the second pass is about the library, which sets no such budget of its own. The `-timeout`,
+once with `max_samples` on every decoder, and once without it, as `MediaSource` and
+`StreamDecoder` open decoders, within 256 packets and 64 frames. The pixels of a picture have the
+default limit of the library in both passes, so an out-of-memory finding is about the library. The `-timeout`,
 `-rss_limit_mb` and `-malloc_limit_mb` flags of `run-fuzz.sh` still apply. A timeout or an
 out-of-memory finding still needs a person to classify it before it counts.
 

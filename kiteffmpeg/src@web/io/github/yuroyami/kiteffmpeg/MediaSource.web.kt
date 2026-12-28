@@ -48,7 +48,8 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_cut
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_duration
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_duration_origin
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_exported_bytes
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_find_stream_info
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_codecctx_limit_pictures
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_find_stream_info2
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_iformat_name
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_index_count
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_fmt_interrupt
@@ -108,7 +109,7 @@ import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_sample_aspect_ratio
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_start_time
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_stream_time_base
 import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_strerror
-import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decoder_open2
+import io.github.yuroyami.kiteffmpeg.wasm.ffkmp_subtitle_decoder_open3
 import kotlin.js.JsAny
 import kotlin.js.JsBigInt
 import kotlin.js.toJsBigInt
@@ -130,6 +131,8 @@ public actual class MediaSource internal constructor(
     private val unused: List<String>,
     metadata: Map<String, String>,
     private val tagDecoder: TagDecoder? = null,
+    /** What the caller set for the pixels of a picture, or 0 for the defaults. */
+    private val maxPicturePixels: Int = 0,
 ) : AutoCloseable {
 
     /** The codec module that holds this source, also after the page loaded another one. */
@@ -610,6 +613,8 @@ public actual class MediaSource internal constructor(
         return openStreamDecoder(m, ffkmp_codecpar_codec_id(m, par), stream, threadCount, lowDelay, decoder, options, lifetime, corruptData) { ctx ->
             val parRc = ffkmp_codecctx_from_par(m, ctx, par)
             if (parRc < 0) throw FFmpegException(webAvError(m, parRc, "avcodec_parameters_to_context"))
+            val limitRc = ffkmp_codecctx_limit_pictures(m, ctx, maxPicturePixels)
+            if (limitRc < 0) throw FFmpegException(webAvError(m, limitRc, "the limit of a picture"))
         }
     }
 
@@ -633,7 +638,7 @@ public actual class MediaSource internal constructor(
             // What FFmpeg logged while it refused rides on the exception (#170).
             return withLoggedReason {
                 val context = alive()
-                val rc = withCStringOrNull(m, characterSet) { ffkmp_subtitle_decoder_open2(m, context, stream.index, if (realTime) 1 else 0, it, slot) }
+                val rc = withCStringOrNull(m, characterSet) { ffkmp_subtitle_decoder_open3(m, context, stream.index, if (realTime) 1 else 0, it, maxPicturePixels, slot) }
                 if (rc == FFmpegError.AVERROR_DECODER_NOT_FOUND) {
                     throw FFmpegException(FFmpegError.DecoderNotFound(rc, decoderNotFoundMessage(stream.codec, requested = null)))
                 }
@@ -885,7 +890,7 @@ public actual class MediaSource internal constructor(
                         }
                     }
                 },
-                findStreamInfo = { context -> ffkmp_fmt_find_stream_info(m, context) },
+                findStreamInfo = { context, maxPixels -> ffkmp_fmt_find_stream_info2(m, context, maxPixels) },
                 closeInput = { slot -> ffkmp_fmt_close_input_io(m, slot) },
             ).also { media -> nested?.let { media.releaseAtClose(it::release) } }
         }
@@ -941,7 +946,7 @@ internal inline fun openWebSource(
     options: Map<String, String>,
     releaseIo: () -> Unit,
     openInput: (slot: Int, keys: Int, values: Int, unusedSlot: Int) -> Int,
-    findStreamInfo: (context: Int) -> Int,
+    findStreamInfo: (context: Int, maxPixels: Int) -> Int,
     closeInput: (slot: Int) -> Unit,
 ): MediaSource {
     var slot = 0
@@ -987,7 +992,7 @@ internal inline fun openWebSource(
     wasmFree(m, unusedSlot)
     val ctx = readInt32(m, slot)
     input.clearFailures()
-    val infoRc = findStreamInfo(ctx)
+    val infoRc = findStreamInfo(ctx, options.maxPicturePixels)
     if (infoRc < 0) {
         val cause = input.takeFailure()
         closeInput(slot)
@@ -1006,7 +1011,7 @@ internal inline fun openWebSource(
         releaseIo()
         throw failure
     }
-    val source = MediaSource(slot, ctx, input, leftover, tags, options.tagDecoder)
+    val source = MediaSource(slot, ctx, input, leftover, tags, options.tagDecoder, options.maxPicturePixels)
     if (options.tagDecoder != null) {
         try {
             // Read at the first ask otherwise, where a tag decoder that throws would fail that ask and not the open.

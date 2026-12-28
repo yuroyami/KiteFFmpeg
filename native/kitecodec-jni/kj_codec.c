@@ -327,6 +327,8 @@ JNIEXPORT void JNICALL kj_codecctx_flush(JNIEnv *env, jclass cls, jlong token)
     if (ctx != NULL) ffkmp_codecctx_flush(ctx);
 }
 
+JNIEXPORT jint JNICALL kj_codecctx_limit_pictures(JNIEnv *env, jclass cls, jlong token, jint max_pixels)
+{ kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;return c?ffkmp_codecctx_limit_pictures(c,max_pixels):-22; }
 JNIEXPORT void JNICALL kj_codecctx_set_threads(JNIEnv *env, jclass cls, jlong token, jint count, jboolean frame_level)
 { kc_codec_ctx*c=(kc_codec_ctx*)kj_handle_get(env,token,KJ_KIND_CODEC_CTX);(void)cls;if(c)ffkmp_codecctx_set_threads(c,count,frame_level?1:0); }
 JNIEXPORT void JNICALL kj_codecctx_set_low_delay(JNIEnv *env, jclass cls, jlong token, jboolean on)
@@ -437,7 +439,7 @@ JNIEXPORT jint JNICALL kj_codecctx_height(JNIEnv *env,jclass cls,jlong token)
 /* A decoder for subtitle stream stream_index of the source behind fmt_token: an owned context,
  * freed with kj_codecctx_free like any other. */
 JNIEXPORT jlong JNICALL kj_subtitle_decoder_open(JNIEnv *env, jclass cls, jlong fmt_token, jint stream_index,
-                                                 jboolean real_time, jstring character_set)
+                                                 jboolean real_time, jstring character_set, jint max_pixels)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, fmt_token, KJ_KIND_FMT_CTX);
     kc_codec_ctx *c = NULL;
@@ -448,7 +450,7 @@ JNIEXPORT jlong JNICALL kj_subtitle_decoder_open(JNIEnv *env, jclass cls, jlong 
     if (ctx == NULL) return 0;
     characters = kj_string_dup(env, character_set);
     if (characters == NULL && character_set != NULL) return 0;
-    rc = ffkmp_subtitle_decoder_open2(ctx, stream_index, real_time ? 1 : 0, characters, &c);
+    rc = ffkmp_subtitle_decoder_open3(ctx, stream_index, real_time ? 1 : 0, characters, max_pixels, &c);
     free(characters);
     if (rc < 0 || c == NULL) {
         kj_throw_ffmpeg(env, rc < 0 ? rc : -12, "subtitle_decoder_open");

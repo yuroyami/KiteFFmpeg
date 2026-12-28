@@ -423,6 +423,7 @@ public actual class StreamDecoder internal constructor(
             hardware: HardwareAccel? = null,
             corruptData: CorruptData = CorruptData.Skip,
             hardwareDevice: String? = null,
+            maxPicturePixels: Int = 0,
         ): StreamDecoder {
             val streamToken = Internals.fmtStream(formatToken, stream.index)
             var parameters = 0L
@@ -431,6 +432,7 @@ public actual class StreamDecoder internal constructor(
                 val par = parameters
                 return open(Internals.codecParId(par), stream, threadCount, lowDelay, requestedDecoder, options, hardware, corruptData, hardwareDevice) {
                     check0(Internals.codecCtxFromPar(it, par), "avcodec_parameters_to_context")
+                    check0(Internals.codecCtxLimitPictures(it, maxPicturePixels), "the limit of a picture")
                 }
             } finally {
                 if (parameters != 0L) Internals.borrowedRelease(parameters, Internals.KIND_CODEC_PAR)

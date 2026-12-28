@@ -127,7 +127,7 @@ async function open(playlist, name, prepare = () => {}) {
   check(run.M.kiteAsyncStrategy === expected, `the module says it is ${run.M.kiteAsyncStrategy}, not ${expected}`);
   check(run.M._ffkmp_async_bridge_version() === 3, `bridge version ${run.M._ffkmp_async_bridge_version()}`);
   check(run.status === 0, `the open failed with ${run.status}`);
-  check(await run.M.kiteAsyncCall('ffkmp_fmt_find_stream_info', [run.context]) === 0, 'find_stream_info failed');
+  check(await run.M.kiteAsyncCall('ffkmp_fmt_find_stream_info2', [run.context, 0]) === 0, 'find_stream_info failed');
   check(run.M._ffkmp_fmt_nb_streams(run.context) === 1, `${run.M._ffkmp_fmt_nb_streams(run.context)} streams`);
 
   // A finished stream reads every packet through parked reads and nested opens.

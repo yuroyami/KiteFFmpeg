@@ -253,7 +253,7 @@ private fun installFailureBoundaryProbe(
     js("""((m) => {
     const opened = [], scratch = m._malloc(8);
     const originalOpen = m._ffkmp_fmt_open_input_io2;
-    const originalProbe = m._ffkmp_fmt_find_stream_info;
+    const originalProbe = m._ffkmp_fmt_find_stream_info2;
     const originalRead = m._ffkmp_fmt_read_frame;
     const originalClose = m._ffkmp_fmt_close_input_io;
     const closeChildren = () => {
@@ -296,7 +296,7 @@ private fun installFailureBoundaryProbe(
             return result;
         } catch (failure) { closeChildren(); throw failure; }
     };
-    m._ffkmp_fmt_find_stream_info = (...args) => {
+    m._ffkmp_fmt_find_stream_info2 = (...args) => {
         const rc = action('probe');
         return rc < 0 ? rc : originalProbe(...args);
     };

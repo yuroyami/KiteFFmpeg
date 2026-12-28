@@ -35,6 +35,17 @@ class ErrorsTest {
         assertIs<FFmpegError.ProtocolNotFound>(FFmpegError.fromCode(FFmpegError.AVERROR_PROTOCOL_NOT_FOUND, "pro"))
     }
 
+    /** The numbers travel in the text of the C layer, also behind the name of a call and with FFmpeg's lines after it. */
+    @Test
+    fun aRefusedPictureKeepsItsSizeAndTheLimit() {
+        val text = "avcodec_open2: The picture has 8000 x 6000 pixels, and the limit is 35389440 pixels (code=1)"
+        val error = assertIs<FFmpegError.PictureTooLarge>(FFmpegError.fromCode(FFmpegError.KC_PICTURE_TOO_LARGE, text))
+        val renamed = assertIs<FFmpegError.PictureTooLarge>(error.withMessage("$text more"))
+        for (it in listOf(error, renamed)) assertEquals(listOf(8000L, 6000L, 35_389_440L), listOf(it.width.toLong(), it.height.toLong(), it.maxPixels))
+        assertTrue(error.toString().startsWith("PictureTooLarge("), error.toString())
+        assertIs<FFmpegError.InvalidData>(FFmpegError.fromCode(FFmpegError.KC_PICTURE_TOO_LARGE, "no numbers"))
+    }
+
     /**
      * A device that the build carries and the machine cannot create is refused as Unsupported,
      * whatever code its device type answers. The codes are those of a Windows runner without a GPU.

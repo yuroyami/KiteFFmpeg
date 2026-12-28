@@ -143,6 +143,23 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         public val reasons: List<String>,
     ) : FFmpegError(0, message)
 
+    /**
+     * A picture has more pixels than the limit of its decoder, which
+     * [io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions.maxPicturePixels] sets, and it was not decoded. The size is what the
+     * file claims, and a few bytes can claim a large one. A decoder that adds its own margin can name a slightly larger
+     * size. [code] is KiteFFmpeg's own fixed number, the same on every platform, and not an `AVERROR_*` value.
+     */
+    public class PictureTooLarge(
+        code: Int,
+        message: String,
+        /** The width of the refused picture in pixels. */
+        public val width: Int,
+        /** The height of the refused picture in pixels. */
+        public val height: Int,
+        /** The most pixels that the decoder takes, width times height. */
+        public val maxPixels: Long,
+    ) : FFmpegError(code, message)
+
     /** Native allocation failure (`AVERROR(ENOMEM)`). */
     public class OutOfMemory(code: Int, message: String) : FFmpegError(code, message)
 
@@ -260,6 +277,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             is CutRefused -> "CutRefused"
             is Unsupported -> "Unsupported"
             is EncoderProfileUnsupported -> "EncoderProfileUnsupported"
+            is PictureTooLarge -> "PictureTooLarge"
             is OutOfMemory -> "OutOfMemory"
             is EndOfFile -> "EndOfFile"
             is Io -> "Io"
@@ -299,6 +317,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         is EncoderProfileUnsupported -> EncoderProfileUnsupported(encoder, profile, message)
         is InputsDiffer -> InputsDiffer(message, input, differences)
         is CutRefused -> CutRefused(message, reasons)
+        is PictureTooLarge -> PictureTooLarge(code, message, width, height, maxPixels)
         is OutOfMemory -> OutOfMemory(code, message)
         is EndOfFile -> EndOfFile(code, message)
         is Io -> Io(code, message)
@@ -342,6 +361,8 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         internal val KC_TIMECODE_FULL           = tag('K', 'T', 'M', 'C')
         /** `KC_TILES_APART`: a copied AV1 picture that FFmpeg cannot encrypt (#539). */
         internal val KC_TILES_APART             = tag('K', 'A', 'V', '1')
+        /** `KC_PICTURE_TOO_LARGE`: a picture above the limit of its decoder. */
+        internal val KC_PICTURE_TOO_LARGE       = tag('K', 'P', 'I', 'X')
         internal val AVERROR_INVALIDDATA        = tag('I', 'N', 'D', 'A')
         internal val AVERROR_PATCHWELCOME       = tag('P', 'A', 'W', 'E')
         internal val AVERROR_DECODER_NOT_FOUND  = tag(0xF8, 'D', 'E', 'C')
@@ -377,6 +398,14 @@ public sealed class FFmpegError(public val code: Int, public val message: String
         /** The same number on every target, Windows too. */
         private const val EPIPE = -32
 
+        /** What `ffkmp_strerror` says for `KC_PICTURE_TOO_LARGE`, the one place that has the numbers. */
+        private val REFUSED_SIZE = Regex("""has (\d+) x (\d+) pixels, and the limit is (\d+) pixels""")
+
+        private fun pictureTooLarge(code: Int, message: String): FFmpegError {
+            val (width, height, limit) = REFUSED_SIZE.find(message)?.destructured ?: return InvalidData(code, message)
+            return PictureTooLarge(code, message, width.toInt(), height.toInt(), limit.toLong())
+        }
+
         /** Classify a raw `AVERROR_*` [code] into the semantic hierarchy. */
         internal fun fromCode(code: Int, message: String): FFmpegError = when (code) {
             AVERROR_EOF                 -> EndOfFile(code, message)
@@ -388,6 +417,7 @@ public sealed class FFmpegError(public val code: Int, public val message: String
             KC_GAP_TOO_LONG             -> Unsupported(code, message)
             KC_TIMECODE_FULL            -> Unsupported(code, message)
             KC_TILES_APART              -> Unsupported(code, message)
+            KC_PICTURE_TOO_LARGE        -> pictureTooLarge(code, message)
             AVERROR_INVALIDDATA         -> InvalidData(code, message)
             AVERROR_PATCHWELCOME        -> Unsupported(code, message)
             AVERROR_DECODER_NOT_FOUND   -> DecoderNotFound(code, message)

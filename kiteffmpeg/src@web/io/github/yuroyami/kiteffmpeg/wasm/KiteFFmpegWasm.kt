@@ -24,7 +24,7 @@ import kotlin.js.toLong
 
 /** The C ABI this binding was written for, from kitecodec_abi.h. A module needs this major and at least this minor. */
 internal const val C_ABI_MAJOR: Int = 9
-internal const val C_ABI_MINOR: Int = 13
+internal const val C_ABI_MINOR: Int = 14
 
 internal fun ffkmp_codecpar_profile_name(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_codecpar_profile_name(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -172,6 +172,9 @@ internal fun ffkmp_codecctx_height(module: JsAny, a0: Int): Int =
 
 internal fun ffkmp_codecctx_is_damage(module: JsAny, a0: Int, a1: Int): Int =
     js("{ try { return module._ffkmp_codecctx_is_damage(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_codecctx_limit_pictures(module: JsAny, a0: Int, a1: Int): Int =
+    js("{ try { return module._ffkmp_codecctx_limit_pictures(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_codecctx_open(module: JsAny, a0: Int, a1: Int): Int =
     js("{ try { return module._ffkmp_codecctx_open(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -391,6 +394,9 @@ internal fun ffkmp_fmt_exported_bytes(module: JsAny, a0: Int, a1: Int, a2: Int, 
 
 internal fun ffkmp_fmt_find_stream_info(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_find_stream_info(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_fmt_find_stream_info2(module: JsAny, a0: Int, a1: Int): Int =
+    js("{ try { return module._ffkmp_fmt_find_stream_info2(a0, a1); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_fmt_free_output(module: JsAny, a0: Int): Int =
     js("{ try { return module._ffkmp_fmt_free_output(a0); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
@@ -844,6 +850,9 @@ internal fun ffkmp_subtitle_decoder_open(module: JsAny, a0: Int, a1: Int, a2: In
 
 internal fun ffkmp_subtitle_decoder_open2(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int =
     js("{ try { return module._ffkmp_subtitle_decoder_open2(a0, a1, a2, a3, a4); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
+
+internal fun ffkmp_subtitle_decoder_open3(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int): Int =
+    js("{ try { return module._ffkmp_subtitle_decoder_open3(a0, a1, a2, a3, a4, a5); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")
 
 internal fun ffkmp_subtitle_rect(module: JsAny, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int): Int =
     js("{ try { return module._ffkmp_subtitle_rect(a0, a1, a2, a3, a4, a5, a6, a7); } catch (e) { throw module.kiteFault ? module.kiteFault(e) : e; } }")

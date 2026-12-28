@@ -1,6 +1,6 @@
 # The normalized public C declaration baseline of KiteFFmpeg.
 #
-# abi-version 9.13
+# abi-version 9.14
 #
 # It holds the helper and ABI KC_API prototypes, the opaque handle typedefs, the ABI
 # enum definitions and the full kc_ffmpeg_report typedef. Comments and preprocessor
@@ -56,6 +56,7 @@ KC_API int ffkmp_codecctx_frame_size(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_from_par(kc_codec_ctx *c, kc_codec_par *p);
 KC_API int ffkmp_codecctx_height(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code);
+KC_API int ffkmp_codecctx_limit_pictures(kc_codec_ctx *ctx, int max_pixels);
 KC_API int ffkmp_codecctx_open(kc_codec_ctx *c, const kc_codec *codec);
 KC_API int ffkmp_codecctx_pix_fmt(kc_codec_ctx *c);
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
@@ -127,6 +128,7 @@ KC_API int ffkmp_fmt_cut(kc_fmt_ctx *ctx);
 KC_API int ffkmp_fmt_duration_origin(kc_fmt_ctx *c);
 KC_API int ffkmp_fmt_exported_bytes(const kc_fmt_ctx *ctx, const char *name, uint8_t *dst, int dst_size);
 KC_API int ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
+KC_API int ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);
 KC_API int ffkmp_fmt_free_output(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_free_output_files(kc_fmt_ctx **ctx);
 KC_API int ffkmp_fmt_free_output_io(kc_fmt_ctx **ctx);
@@ -272,6 +274,7 @@ KC_API int ffkmp_subtitle_converter_open(kc_fmt_ctx *ctx, int stream_index, cons
 KC_API int ffkmp_subtitle_decode(kc_codec_ctx *c, const kc_packet *p, kc_subtitle **out);
 KC_API int ffkmp_subtitle_decoder_open(kc_fmt_ctx *ctx, int stream_index, kc_codec_ctx **out);
 KC_API int ffkmp_subtitle_decoder_open2(kc_fmt_ctx *ctx, int stream_index, int real_time, const char *character_set, kc_codec_ctx **out);
+KC_API int ffkmp_subtitle_decoder_open3(kc_fmt_ctx *ctx, int stream_index, int real_time, const char *character_set, int max_pixels, kc_codec_ctx **out);
 KC_API int ffkmp_subtitle_rect(const kc_subtitle *s, int i, int *type, int *x, int *y, int *w, int *h, int *forced);
 KC_API int ffkmp_subtitle_rect_count(const kc_subtitle *s);
 KC_API int ffkmp_subtitle_rect_rgba(const kc_subtitle *s, int i, uint8_t *dst, int dst_size);

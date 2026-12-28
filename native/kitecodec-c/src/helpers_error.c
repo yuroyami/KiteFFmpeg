@@ -3,9 +3,12 @@
 #include "kc_locale.h"
 
 #include "kitecodec_helpers.h"
+#include "kc_picture_limit.h"
 
 #include <libavutil/error.h>
 #include <libavutil/mathematics.h>
+#include <inttypes.h>
+#include <stdio.h>
 
 /* ════════════ Errors & macros ════════════ */
 
@@ -26,6 +29,14 @@ KC_API const char* ffkmp_strerror(int errnum) {
     if (errnum == KC_TILES_APART)
         return "FFmpeg cannot encrypt this AV1 video, because its encoder wrote the header of a picture apart from the tiles. "
                "Write the file without a key, or encode the video with another codec";
+    if (errnum == KC_PICTURE_TOO_LARGE) {
+        int width, height;
+        int64_t limit;
+        if (!kc_last_refused_size(&width, &height, &limit)) return "The picture has more pixels than the limit";
+        /* The three numbers are read back by FFmpegError.fromCode. */
+        snprintf(buf, sizeof(buf), "The picture has %d x %d pixels, and the limit is %" PRId64 " pixels", width, height, limit);
+        return buf;
+    }
     av_strerror(errnum, buf, sizeof(buf));
     return buf;
 }

@@ -443,7 +443,7 @@ private fun asyncStrategy(module: JsAny): String? = js("typeof module.kiteAsyncS
 private fun missingAsyncPieces(module: JsAny): String =
     js("""["kiteAsyncCall","UTF8ToString","stringToUTF8","lengthBytesUTF8","addFunction","removeFunction","HEAP32","HEAPU8",
         "_malloc","_free","_ffkmp_async_bridge_version","_ffkmp_async_open_input","_ffkmp_async_seek_file",
-        "_ffkmp_async_seek_micros","_ffkmp_fmt_find_stream_info","_ffkmp_fmt_read_frame","_ffkmp_fmt_read_pause",
+        "_ffkmp_async_seek_micros","_ffkmp_fmt_find_stream_info2","_ffkmp_fmt_read_frame","_ffkmp_fmt_read_pause",
         "_ffkmp_fmt_read_play","_ffkmp_fmt_close_input_io","_ffkmp_interrupt_new","_ffkmp_interrupt_free"]
         .filter(k => module[k] === undefined).join(", ")""")
 

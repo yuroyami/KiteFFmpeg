@@ -335,11 +335,11 @@ JNIEXPORT jint JNICALL kj_fmt_free_output(JNIEnv *env, jclass cls, jlong token)
     return ctx != NULL ? (jint)ffkmp_fmt_free_output(&ctx) : 0;
 }
 
-JNIEXPORT jint JNICALL kj_fmt_find_stream_info(JNIEnv *env, jclass cls, jlong token)
+JNIEXPORT jint JNICALL kj_fmt_find_stream_info(JNIEnv *env, jclass cls, jlong token, jint max_pixels)
 {
     kc_fmt_ctx *ctx = (kc_fmt_ctx *)kj_handle_get(env, token, KJ_KIND_FMT_CTX);
     (void)cls;
-    return ctx ? (jint)ffkmp_fmt_find_stream_info(ctx) : -1;
+    return ctx ? (jint)ffkmp_fmt_find_stream_info2(ctx, max_pixels) : -1;
 }
 
 JNIEXPORT jint JNICALL kj_fmt_nb_streams(JNIEnv *env, jclass cls, jlong token)

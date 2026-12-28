@@ -401,6 +401,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the web without JSPI, as in Safari, a call that waits for its byte source while the memory of the codec module is full fails with an
   error, or works. It answered success with nothing done and wrote over the lowest memory of the module, so every later call failed. A long
   hostile playlist could get there. The module keeps the 256 KB that such a call needs from the first one on.
+- A picture has a largest size: 16384 x 12288 pixels, and 8192 x 4320 for a picture of a subtitle. A GIF of 43 bytes could take
+  244 MB, and a Blu-ray subtitle of 48 KB as much, because the memory goes by the size that the file claims. The analysis of an open and
+  every decoder refuse a larger picture with the new `FFmpegError.PictureTooLarge`, which names the size and the limit.
+  `DemuxOptions(maxPicturePixels = ...)` sets another limit for a source, and the `max_pixels` of `DecoderOptions` for one decoder.
 
 ## [0.9.0] - 2026-12-24
 

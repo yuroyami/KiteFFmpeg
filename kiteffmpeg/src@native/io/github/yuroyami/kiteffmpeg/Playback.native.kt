@@ -20,6 +20,7 @@ import ffmpeg.ffkmp_codecctx_send_packet
 import ffmpeg.ffkmp_codecctx_set_low_delay
 import ffmpeg.ffkmp_codecctx_set_opt
 import ffmpeg.ffkmp_codecctx_use_hw_device
+import ffmpeg.ffkmp_codecctx_limit_pictures
 import ffmpeg.ffkmp_codecctx_set_threads
 import ffmpeg.ffkmp_codec_id
 import ffmpeg.ffkmp_codecpar_codec_id
@@ -700,6 +701,7 @@ public actual class StreamDecoder internal constructor(
             hardware: HardwareAccel? = null,
             corruptData: CorruptData = CorruptData.Skip,
             hardwareDevice: String? = null,
+            maxPicturePixels: Int = 0,
         ): StreamDecoder {
             val streamPtr = ffkmp_fmt_stream(ctx, stream.index.toUInt())
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} disappeared"))
@@ -707,6 +709,7 @@ public actual class StreamDecoder internal constructor(
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} missing codecpar"))
             return open(ffkmp_codecpar_codec_id(codecpar), stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice) {
                 check0(ffkmp_codecctx_from_par(it, codecpar), "avcodec_parameters_to_context")
+                check0(ffkmp_codecctx_limit_pictures(it, maxPicturePixels), "the limit of a picture")
             }
         }
 

@@ -562,6 +562,23 @@ KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame);
  * that it does not decode at all, and from a hardware decoder it can mean a lost session. Added in 8.1. */
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code);
 
+/* The most pixels, width times height, that a decoder of ffkmp_codecctx_alloc and of the subtitle opens takes when
+ * nobody says another number: 16384 x 12288 for a picture and 8192 x 4320 for a picture of a subtitle, which becomes
+ * four bytes per pixel. A few bytes of a file can claim any size, and the memory goes by the claim. */
+#define KC_MAX_PICTURE_PIXELS (16384 * 12288)
+#define KC_MAX_SUBTITLE_PIXELS (8192 * 4320)
+
+/* What the open, a send, a receive and a subtitle decode answer for a picture above the limit. ffkmp_strerror then
+ * names the size and the limit, on the thread that got the answer. FFERRTAG('K','P','I','X'), the same number on every
+ * platform. It is no damage for ffkmp_codecctx_is_damage. The size comes from FFmpeg's log, so without
+ * ffkmp_log_set_sink such a picture is refused with FFmpeg's own number, mostly AVERROR(EINVAL). */
+#define KC_PICTURE_TOO_LARGE (-0x5849504B)
+
+/* Sets the limit of a decoder that is not open yet, in place of the defaults above, which 0 brings back. A lower limit
+ * that FFmpeg has for the codec by itself stays. An encoder, an open context, a NULL one and a negative number are
+ * refused with AVERROR(EINVAL). */
+KC_API int ffkmp_codecctx_limit_pictures(kc_codec_ctx *ctx, int max_pixels);
+
 /* FFmpeg's own answer as it is. A NULL frame is passed through to flush, while a NULL context is refused.
  */
 KC_API int ffkmp_codecctx_send_frame(kc_codec_ctx *ctx, const kc_frame *frame);
@@ -884,6 +901,11 @@ KC_API int ffkmp_subtitle_decoder_open(kc_fmt_ctx *ctx, int stream_index, kc_cod
  * ignores it. A name is refused with KC_CHARSET_UNKNOWN or KC_CHARSET_NO_ICONV. */
 KC_API int ffkmp_subtitle_decoder_open2(kc_fmt_ctx *ctx, int stream_index, int real_time, const char *character_set,
                                         kc_codec_ctx **out);
+
+/* Ownership. As ffkmp_subtitle_decoder_open2, with the most pixels that a picture may have, as
+ * ffkmp_codecctx_limit_pictures takes it. */
+KC_API int ffkmp_subtitle_decoder_open3(kc_fmt_ctx *ctx, int stream_index, int real_time, const char *character_set,
+                                        int max_pixels, kc_codec_ctx **out);
 
 /* Ownership. Decodes packet p into *out, a subtitle the caller frees with ffkmp_subtitle_free.
  * *out is NULL when the packet completed no subtitle, which is not an error. A NULL p is the drain,
@@ -1413,6 +1435,13 @@ KC_API int64_t  ffkmp_fmt_layout_stamp(const kc_fmt_ctx *ctx);
  * learns a sound that starts late.
  */
 KC_API int  ffkmp_fmt_find_stream_info(kc_fmt_ctx *c);
+
+/* As ffkmp_fmt_find_stream_info, which is this call with max_pixels 0. The analysis decodes the first pictures, and
+ * refuses one of more than max_pixels pixels: 0 means KC_MAX_PICTURE_PIXELS, and KC_MAX_SUBTITLE_PIXELS for a
+ * subtitle. The stream then still states the size that the header has, and its decoder answers
+ * KC_PICTURE_TOO_LARGE. FFmpeg takes no limit for a stream that it finds during the analysis, as in MPEG-TS. A
+ * negative max_pixels is refused with AVERROR(EINVAL). */
+KC_API int  ffkmp_fmt_find_stream_info2(kc_fmt_ctx *c, int max_pixels);
 
 /* Arguments. A NULL context is refused with AVERROR(EINVAL). stream_index -1 means any
  * stream; 0 to nb_streams-1 seeks in that stream's time base; every other value is refused

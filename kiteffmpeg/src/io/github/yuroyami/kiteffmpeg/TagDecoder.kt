@@ -21,13 +21,16 @@ internal fun TagDecoder.textOf(key: String, bytes: ByteArray): String = try {
 }
 
 /** The option pairs of an open, with what no pair can hold. */
-internal class OpenOptions(private val pairs: Map<String, String>, val tagDecoder: TagDecoder) : Map<String, String> by pairs {
+internal class OpenOptions(
+    private val pairs: Map<String, String>,
+    val tagDecoder: TagDecoder?,
+    val maxPicturePixels: Int?,
+) : Map<String, String> by pairs {
     override fun toString(): String = pairs.toString()
 }
 
 /** What the caller of an open gave to read its tags. */
 internal val Map<String, String>.tagDecoder: TagDecoder? get() = (this as? OpenOptions)?.tagDecoder
 
-/** These pairs and [more], with the same [tagDecoder]. */
-internal fun Map<String, String>.withTagDecoder(decoder: TagDecoder?): Map<String, String> =
-    if (decoder == null) this else OpenOptions(this, decoder)
+/** The most pixels that the caller of an open takes in a picture, or 0 for the defaults of the C layer. */
+internal val Map<String, String>.maxPicturePixels: Int get() = (this as? OpenOptions)?.maxPicturePixels ?: 0

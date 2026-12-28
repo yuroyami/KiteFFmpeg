@@ -24,6 +24,8 @@ public actual class MediaSource internal constructor(
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
     internal val tagDecoder: TagDecoder? = null,
+    /** What the caller set for the pixels of a picture, or 0 for the defaults. */
+    private val maxPicturePixels: Int = 0,
     public actual val streamGroups: List<StreamGroup> = emptyList(),
 ) : AutoCloseable {
     private val stateLock = Any()
@@ -278,7 +280,7 @@ public actual class MediaSource internal constructor(
         try {
             val copyByIndex = copy.associateBy { it.index }
             decode.forEach { stream ->
-                decoders += DecoderState.open(context, stream, how.forOne(stream, decode)).also {
+                decoders += DecoderState.open(context, stream, how.forOne(stream, decode), maxPicturePixels).also {
                     it.clock = cursor.clockFor(stream, startTimeMicros)
                 }
             }
@@ -621,7 +623,7 @@ public actual class MediaSource internal constructor(
         return synchronized(stateLock) {
             withLoggedReason {
                 StreamDecoder.open(
-                    checkOpen(), stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice,
+                    checkOpen(), stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice, maxPicturePixels,
                 )
             }
         }
@@ -670,7 +672,7 @@ public actual class MediaSource internal constructor(
         return synchronized(stateLock) {
             val context = withLoggedReason {
                 try {
-                    Internals.subtitleDecoderOpen(checkOpen(), stream.index, realTime, characterSet)
+                    Internals.subtitleDecoderOpen(checkOpen(), stream.index, realTime, characterSet, maxPicturePixels)
                 } catch (failure: FFmpegException) {
                     throw FFmpegException(failure.error.about(characterSet))
                 }
@@ -848,10 +850,10 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
          * Opens the decoder of [stream] as [decode] says; see [openByRoute]. An AV1 stream takes the AV1
          * route, which falls back when no hardware picture comes (#288).
          */
-        fun open(format: Long, stream: StreamInfo, decode: DecodeOptions): DecoderState =
-            openByRoute(stream, decode) { route -> withLoggedReason { openLogged(format, stream, decode, route) } }
+        fun open(format: Long, stream: StreamInfo, decode: DecodeOptions, maxPixels: Int): DecoderState =
+            openByRoute(stream, decode) { route -> withLoggedReason { openLogged(format, stream, decode, route, maxPixels) } }
 
-        private fun openLogged(format: Long, stream: StreamInfo, decode: DecodeOptions, route: HardwareVideoRoute?): DecoderState {
+        private fun openLogged(format: Long, stream: StreamInfo, decode: DecodeOptions, route: HardwareVideoRoute?, maxPixels: Int): DecoderState {
             val streamToken = Internals.fmtStream(format, stream.index)
             var parameters = 0L
             var codec = 0L
@@ -861,6 +863,7 @@ private class DecoderState(val stream: StreamInfo, var context: Long, private va
                 val par = parameters
                 val configure: (Long) -> Unit = { context ->
                     check0(Internals.codecCtxFromPar(context, par), "avcodec_parameters_to_context")
+                    check0(Internals.codecCtxLimitPictures(context, maxPixels), "the limit of a picture")
                     stream.packetTimeBaseOption?.let { check0(Internals.codecCtxSetOpt(context, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                     Internals.codecCtxSetThreads(context, decode.threadCount, stream.type == MediaType.Video)
                     decode.options.pairsFor(stream, (route as? HardwareVideoRoute.Accel)?.accel, (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder).forEach { (key, value) ->
@@ -931,7 +934,7 @@ private fun assembleMediaSource(
     jniIo: JniByteIo? = null,
     inputPath: String? = null,
 ): MediaSource {
-    check0(Internals.fmtFindStreamInfo(context), "avformat_find_stream_info")
+    check0(Internals.fmtFindStreamInfo(context, options.maxPicturePixels), "avformat_find_stream_info")
     forgetOpenTagChanges(context)
     val streams = buildStreams(context, options.tagDecoder)
     return MediaSource(
@@ -947,6 +950,7 @@ private fun assembleMediaSource(
         jniIo = jniIo,
         inputPath = inputPath,
         tagDecoder = options.tagDecoder,
+        maxPicturePixels = options.maxPicturePixels,
         streamGroups = streamGroupsOf(Internals.fmtStreamGroups(context)),
     )
 }

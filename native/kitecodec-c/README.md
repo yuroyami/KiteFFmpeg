@@ -280,6 +280,7 @@ cover the core contracts:
 | `test_field_order.c` | The field order mapping and the container bit rate. |
 | `test_decode.c` | The threads a video decoder runs, the codes that mean damage, and the surface of a frame of each hardware kind. |
 | `test_alpha.c` | The alpha plane that a WebM keeps beside each VP9 picture, through threads, a flush and a damaged layer. |
+| `test_picture_limit.c` | A GIF, a PNG and a PGS subtitle that claim more pixels than the limit, the same just under it, and the defaults. |
 | `test_append.c` | The bounded string append the JNI identity report uses. |
 
 ## What each check shows, and what it cannot

@@ -86,7 +86,10 @@ public class SubtitleImage(
     public val width: Int,
     /** The height of the image in canvas pixels. */
     public val height: Int,
-    /** Premultiplied RGBA, 4 bytes per pixel, rows top to bottom with no padding between them. */
+    /**
+     * Premultiplied RGBA, 4 bytes per pixel, rows top to bottom with no padding between them. The size comes from the file, so
+     * an image at the default limit, 8192 x 4320, takes 142 MB. [io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions.maxPicturePixels] sets less.
+     */
     public val rgba: ByteArray,
     /**
      * True when the stream marks this image as forced: shown even when subtitles are off, such as

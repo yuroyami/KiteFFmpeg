@@ -97,7 +97,7 @@ open class LinkKiteFFmpegAsyncWasmModulesTask : BuildStep() {
          */
         val PARKING_EXPORTS = listOf(
             "ffkmp_async_open_input", "ffkmp_async_seek_file", "ffkmp_async_seek_micros",
-            "ffkmp_fmt_find_stream_info", "ffkmp_fmt_read_frame", "ffkmp_fmt_read_pause", "ffkmp_fmt_read_play",
+            "ffkmp_fmt_find_stream_info2", "ffkmp_fmt_read_frame", "ffkmp_fmt_read_pause", "ffkmp_fmt_read_play",
             "ffkmp_fmt_close_input_io",
         )
 

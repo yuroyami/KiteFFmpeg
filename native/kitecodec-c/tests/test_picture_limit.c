@@ -1,0 +1,266 @@
+/* The limit for the pixels of a picture: a few bytes of a file claim a large one, and the decoder refuses it with
+ * KC_PICTURE_TOO_LARGE before it takes the memory. A picture just under the limit decodes. */
+
+#include "harness.h"
+
+#include "kitecodec_helpers.h"
+
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/imgutils.h>
+#include <libavutil/log.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+#define LIMIT_8K (8192 * 4320)
+
+typedef struct { const unsigned char *data; int64_t size, at; } bytes;
+
+static int read_bytes(void *opaque, uint8_t *buf, int len)
+{
+    bytes *b = opaque;
+    int64_t left = b->size - b->at;
+    if (left <= 0) return AVERROR_EOF;
+    if (len > left) len = (int)left;
+    memcpy(buf, b->data + b->at, (size_t)len);
+    b->at += len;
+    return len;
+}
+
+static int64_t seek_bytes(void *opaque, int64_t offset, int whence)
+{
+    bytes *b = opaque;
+    if (whence == AVSEEK_SIZE) return b->size;
+    if (whence != SEEK_SET) return AVERROR(EINVAL);
+    return b->at = offset;
+}
+
+static kc_fmt_ctx *open_with(bytes *b, int max_pixels)
+{
+    kc_fmt_ctx *ctx = NULL;
+    KC_EQ_INT(ffkmp_fmt_open_input_io(&ctx, b, read_bytes, seek_bytes, b->size, NULL, NULL, 0, NULL, NULL), 0);
+    KC_CHECK(ffkmp_fmt_find_stream_info2(ctx, max_pixels) >= 0);
+    KC_EQ_INT((int)ctx->nb_streams, 1);
+    return ctx;
+}
+
+/* ════════════ The files ════════════ */
+
+/* The canvas is width x height, and the image on it is one pixel. */
+static size_t make_gif(unsigned char *out, int width, int height)
+{
+    const unsigned char gif[43] = {
+        'G', 'I', 'F', '8', '9', 'a', (unsigned char)width, (unsigned char)(width >> 8), (unsigned char)height,
+        (unsigned char)(height >> 8), 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x21, 0xf9, 4, 0, 5, 0, 0, 0,
+        0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b,
+    };
+    memcpy(out, gif, sizeof(gif));
+    return sizeof(gif);
+}
+
+static unsigned char *put16(unsigned char *p, int v) { *p++ = (unsigned char)(v >> 8); *p++ = (unsigned char)v; return p; }
+
+static unsigned char *put_segment(unsigned char *p, int type, int size)
+{
+    const unsigned char head[11] = { 'P', 'G', 0, 1, 0x5f, 0x90, 0, 0, 0, 0, (unsigned char)type };
+    memcpy(p, head, sizeof(head));
+    return put16(p + sizeof(head), size);
+}
+
+/* One display set, whose only object fills the canvas. Each line is one run of one colour. */
+static size_t make_pgs(unsigned char *out, int width, int height)
+{
+    const unsigned char composition[15] = { 0x10, 0, 0, 0x80, 0, 0, 1 };
+    const unsigned char palette[7] = { 0, 0, 1, 0xeb, 0x80, 0x80, 0xff };
+    unsigned char *p = put_segment(out, 0x16, 19);
+    const int runs = 6 * height;
+    p = put16(put16(p, width), height);
+    memcpy(p, composition, sizeof(composition));
+    p = put_segment(p + sizeof(composition), 0x14, sizeof(palette));
+    memcpy(p, palette, sizeof(palette));
+    p = put_segment(p + sizeof(palette), 0x15, 11 + runs);
+    p = put16(p, 0);
+    *p++ = 0;
+    *p++ = 0xc0;
+    *p++ = (unsigned char)((runs + 4) >> 16);
+    p = put16(put16(put16(p, (runs + 4) & 0xffff), width), height);
+    for (int y = 0; y < height; y++) {
+        p = put16(p, 0xc000 | width);
+        /* 0, the length with the flag of a colour, the colour, and the end of the line. */
+        p[0] = p[-1]; p[-1] = p[-2]; p[-2] = 0;
+        p[1] = 1; p[2] = 0; p[3] = 0;
+        p += 4;
+    }
+    p = put_segment(p, 0x80, 0);
+    return (size_t)(p - out);
+}
+
+/* A PNG with a header and too little behind it: the size alone has to stop it. */
+static size_t make_png(unsigned char *out, int width, int height)
+{
+    AVCodecContext *c = avcodec_alloc_context3(avcodec_find_encoder(AV_CODEC_ID_PNG));
+    AVFrame *f = av_frame_alloc();
+    AVPacket *p = av_packet_alloc();
+    size_t size;
+    if (!c) return 0;
+    c->width = f->width = width;
+    c->height = f->height = height;
+    c->pix_fmt = AV_PIX_FMT_MONOBLACK;
+    f->format = c->pix_fmt;
+    c->time_base = (AVRational){1, 1};
+    KC_EQ_INT(avcodec_open2(c, c->codec, NULL), 0);
+    KC_EQ_INT(av_frame_get_buffer(f, 0), 0);
+    memset(f->data[0], 0, (size_t)f->linesize[0] * (size_t)height);
+    KC_EQ_INT(avcodec_send_frame(c, f), 0);
+    KC_EQ_INT(avcodec_receive_packet(c, p), 0);
+    size = (size_t)p->size;
+    KC_CHECK(size < 400000);
+    memcpy(out, p->data, size);
+    av_packet_free(&p);
+    av_frame_free(&f);
+    avcodec_free_context(&c);
+    return size;
+}
+
+/* ════════════ The decodes ════════════ */
+
+/* The answer of the open or of the first decode, and 0 for a picture. */
+static int decode_picture(bytes *b, int max_pixels, int threads)
+{
+    kc_fmt_ctx *ctx = open_with(b, max_pixels);
+    const kc_codec *codec = ffkmp_find_decoder_by_id((int)ctx->streams[0]->codecpar->codec_id);
+    kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
+    kc_packet *p = ffkmp_packet_alloc();
+    kc_frame *f = ffkmp_frame_alloc();
+    int rc;
+    KC_NOT_NULL(c);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, max_pixels), 0);
+    KC_EQ_INT(ffkmp_codecctx_from_par(c, ctx->streams[0]->codecpar), 0);
+    ffkmp_codecctx_set_threads(c, threads, 1);
+    rc = ffkmp_codecctx_open(c, codec);
+    if (rc >= 0) rc = ffkmp_fmt_read_frame(ctx, p);
+    if (rc >= 0) rc = ffkmp_codecctx_send_packet(c, p);
+    if (rc >= 0) {
+        rc = ffkmp_codecctx_receive_frame(c, f);
+        if (rc == AVERROR(EAGAIN)) {
+            KC_EQ_INT(ffkmp_codecctx_send_packet(c, NULL), 0);
+            rc = ffkmp_codecctx_receive_frame(c, f);
+        }
+    }
+    if (rc < 0) KC_EQ_INT(ffkmp_codecctx_is_damage(c, KC_PICTURE_TOO_LARGE), 0);
+    ffkmp_frame_free(f);
+    ffkmp_packet_free(p);
+    ffkmp_codecctx_free(c);
+    ffkmp_fmt_close_input_io(&ctx);
+    return rc;
+}
+
+static int decode_subtitle(bytes *b, int max_pixels)
+{
+    kc_fmt_ctx *ctx = open_with(b, max_pixels);
+    kc_codec_ctx *c = NULL;
+    kc_packet *p = ffkmp_packet_alloc();
+    kc_subtitle *s = NULL;
+    int rc = ffkmp_subtitle_decoder_open3(ctx, 0, 0, NULL, max_pixels, &c);
+    while (rc >= 0 && !s && ffkmp_fmt_read_frame(ctx, p) >= 0) {
+        rc = ffkmp_subtitle_decode(c, p, &s);
+        ffkmp_packet_unref(p);
+    }
+    if (rc >= 0) KC_NOT_NULL(s);
+    ffkmp_subtitle_free(&s);
+    ffkmp_packet_free(p);
+    ffkmp_codecctx_free(c);
+    ffkmp_fmt_close_input_io(&ctx);
+    return rc;
+}
+
+static void check_picture(const char *name, size_t (*make)(unsigned char *, int, int), unsigned char *room, int threads)
+{
+    bytes b = { room, 0, 0 };
+    b.size = (int64_t)make(room, 8000, 8000);
+    if (!b.size) { kc_partial("no encoder for the %s", name); return; }
+    kc_case("a %s of 8000x8000 is refused at 8192x4320, %d thread(s)", name, threads);
+    KC_EQ_INT(decode_picture(&b, LIMIT_8K, threads), KC_PICTURE_TOO_LARGE);
+    KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 8000 x 8000 pixels, and the limit is 35389440 pixels");
+    kc_case("a %s of 8000x8000 decodes with no limit from the caller, %d thread(s)", name, threads);
+    b.at = 0;
+    KC_EQ_INT(decode_picture(&b, 0, threads), 0);
+    kc_case("a %s just under the limit decodes, %d thread(s)", name, threads);
+    b.size = (int64_t)make(room, 8192, 4320);
+    b.at = 0;
+    KC_EQ_INT(decode_picture(&b, LIMIT_8K, threads), 0);
+}
+
+static void check_header_size(unsigned char *room)
+{
+    bytes b = { room, (int64_t)make_gif(room, 8000, 8000), 0 };
+    kc_fmt_ctx *ctx = open_with(&b, 1000);
+    kc_case("the stream still states the size of the header");
+    KC_EQ_INT(ctx->streams[0]->codecpar->width, 8000);
+    KC_EQ_INT(ctx->streams[0]->codecpar->height, 8000);
+    ffkmp_fmt_close_input_io(&ctx);
+}
+
+static void check_subtitle(unsigned char *room)
+{
+    bytes b = { room, (int64_t)make_pgs(room, 8000, 8000), 0 };
+    kc_case("a PGS picture of 8000x8000 is refused with no limit from the caller");
+    KC_EQ_INT(decode_subtitle(&b, 0), KC_PICTURE_TOO_LARGE);
+    KC_EQ_STR(ffkmp_strerror(KC_PICTURE_TOO_LARGE), "The picture has 8000 x 8000 pixels, and the limit is 35389440 pixels");
+    kc_case("a caller can raise the limit of a subtitle");
+    b.at = 0;
+    KC_EQ_INT(decode_subtitle(&b, 8000 * 8000), 0);
+    kc_case("a PGS picture just under the limit decodes");
+    b.size = (int64_t)make_pgs(room, 8192, 4320);
+    b.at = 0;
+    KC_EQ_INT(decode_subtitle(&b, 0), 0);
+}
+
+static void check_defaults(void)
+{
+    const kc_codec *codec = ffkmp_find_decoder_by_id(AV_CODEC_ID_H264);
+    const kc_codec *encoder = ffkmp_find_encoder_by_name("mjpeg");
+    kc_codec_ctx *c = ffkmp_codecctx_alloc(codec);
+    kc_case("the defaults, and what is refused");
+    KC_EQ_I64(c->max_pixels, KC_MAX_PICTURE_PIXELS);
+    kc_case("a photo of 200 megapixels, as phones take them, is under the default");
+    KC_EQ_INT((int64_t)16320 * 12240 <= KC_MAX_PICTURE_PIXELS, 1);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 100), 0);
+    KC_EQ_I64(c->max_pixels, 100);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 0), 0);
+    KC_EQ_I64(c->max_pixels, KC_MAX_PICTURE_PIXELS);
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, -1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_codecctx_limit_pictures(NULL, 1), AVERROR(EINVAL));
+    KC_EQ_INT(ffkmp_fmt_find_stream_info2(NULL, 0), AVERROR(EINVAL));
+    ffkmp_codecctx_free(c);
+    codec = ffkmp_find_decoder_by_id(AV_CODEC_ID_WS_VQA);
+    if (codec) {
+        c = ffkmp_codecctx_alloc(codec);
+        KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, LIMIT_8K), 0);
+        KC_EQ_I64(c->max_pixels, 640 * 480);   /* the limit that FFmpeg gives the codec by itself */
+        ffkmp_codecctx_free(c);
+    }
+    if (encoder) {
+        c = ffkmp_codecctx_alloc(encoder);
+        KC_EQ_I64(c->max_pixels, INT_MAX);
+        KC_EQ_INT(ffkmp_codecctx_limit_pictures(c, 1), AVERROR(EINVAL));
+        ffkmp_codecctx_free(c);
+    }
+}
+
+int main(void)
+{
+    unsigned char *room = malloc(400000);
+    kc_suite_begin("test_picture_limit");
+    KC_NOT_NULL(room);
+    ffkmp_log_set_sink(NULL, AV_LOG_QUIET);
+    check_defaults();
+    check_picture("GIF", make_gif, room, 1);
+    check_picture("PNG", make_png, room, 1);
+    check_picture("PNG", make_png, room, 3);
+    check_header_size(room);
+    check_subtitle(room);
+    free(room);
+    return kc_suite_end();
+}

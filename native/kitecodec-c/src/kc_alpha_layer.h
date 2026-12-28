@@ -62,6 +62,7 @@ static int kc_alpha_prepare(AVCodecContext *c, const AVPacket *p)
     rc = a->layer && a->decoder ? 0 : AVERROR(ENOMEM);
     if (rc >= 0) {
         a->decoder->thread_count = 1;
+        a->decoder->max_pixels = c->max_pixels;
         a->decoder->flags |= c->flags & (AV_CODEC_FLAG_UNALIGNED | AV_CODEC_FLAG_BITEXACT);
         rc = avcodec_open2(a->decoder, c->codec, NULL);
     }

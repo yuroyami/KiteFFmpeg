@@ -6,10 +6,12 @@
 #include "kc_alpha_layer.h"
 #include "kc_color.h"
 #include "kc_headers.h"
+#include "kc_picture_limit.h"
 #include "kc_tiles.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/codec_desc.h>
+#include <libavutil/avstring.h>
 #include <libavutil/error.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
@@ -17,6 +19,8 @@
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 
+#include <limits.h>
+#include <stdatomic.h>
 #include <string.h>
 
 /* ════════════ The fallback route of a hardware decoder (#288) ════════════
@@ -128,7 +132,7 @@ static int parser_number_(int code) {
 }
 
 static int damage_(const AVCodecContext *c, int code) {
-    if (code >= 0) return 0;
+    if (code >= 0 || code == KC_PICTURE_TOO_LARGE) return 0;
     if (code == AVERROR_INVALIDDATA || parser_number_(code)) return 1;
     if (code == AVERROR(EAGAIN) || code == AVERROR_EOF || code == AVERROR(ENOMEM) || code == AVERROR_EXIT) return 0;
     if (c->hw_device_ctx || c->hw_frames_ctx || c->hwaccel || !c->codec) return 0;
@@ -253,9 +257,127 @@ void kc_test_route_leaves_trial(kc_codec_ctx *c);
 void kc_test_route_leaves_trial(kc_codec_ctx *c) { route_leave_trial_(route_of_(c)); }
 #endif
 
+/* ════════════ The largest picture ════════════ */
+
+/* No text begins with it, so the statistics of an encoder are never taken for a note. */
+#define KC_REFUSAL_TAG 0x8bf1c0deu
+
+typedef struct {
+    unsigned tag;
+    atomic_int width, height;
+    atomic_int is_new;
+} kc_refusal;
+
+static __thread struct { int width, height; int64_t limit; } kc_refused_last;
+
+static kc_refusal *refusal_of_(const AVCodecContext *c) {
+    /* An open that failed leaves no codec. */
+    kc_refusal *r = c && !(c->codec && av_codec_is_encoder(c->codec)) ? (kc_refusal *)(void *)c->stats_in : NULL;
+    return r && r->tag == KC_REFUSAL_TAG ? r : NULL;
+}
+
+/* Puts the limit on c, which FFmpeg just made. */
+static void limit_pictures_(AVCodecContext *c, const AVCodec *codec, int max_pixels) {
+    int64_t limit = max_pixels;
+    if (codec->type != AVMEDIA_TYPE_VIDEO && codec->type != AVMEDIA_TYPE_SUBTITLE) return;
+    if (max_pixels <= 0) limit = codec->type == AVMEDIA_TYPE_SUBTITLE ? KC_MAX_SUBTITLE_PIXELS : KC_MAX_PICTURE_PIXELS;
+    if (limit < c->max_pixels) c->max_pixels = limit;
+}
+
+int64_t kc_picture_limit(const AVCodec *codec, int max_pixels) {
+    int64_t limit = INT_MAX;
+    AVCodecContext *c = codec ? avcodec_alloc_context3(codec) : NULL;
+    if (!c) return limit;
+    limit_pictures_(c, codec, max_pixels);
+    limit = c->max_pixels;
+    avcodec_free_context(&c);
+    return limit;
+}
+
+AVCodecContext *kc_decoder_alloc(const AVCodec *codec, int max_pixels) {
+    AVCodecContext *c = avcodec_alloc_context3(codec);
+    kc_refusal *r;
+    if (!c || !codec) return c;
+    limit_pictures_(c, codec, max_pixels);
+    r = av_mallocz(sizeof *r);
+    if (!r) {
+        avcodec_free_context(&c);
+        return NULL;
+    }
+    r->tag = KC_REFUSAL_TAG;
+    c->stats_in = (char *)r;
+    return c;
+}
+
+void kc_decoder_free(AVCodecContext **c) {
+    kc_refusal *r = c ? refusal_of_(*c) : NULL;
+    if (!c) return;
+    avcodec_free_context(c);
+    av_free(r);
+}
+
+/* The lines are those of av_image_check_size2 and of dav1d. */
+void kc_note_refused_size(void *avcl, const char *fmt, va_list vl) {
+    const AVClass *class = avcl ? *(const AVClass **)avcl : NULL;
+    const AVCodecContext *c;
+    kc_refusal *r;
+    va_list sizes;
+    int width, height;
+    if (!class || !fmt || (!av_strstart(fmt, "Picture size %ux%u ", NULL) && !av_strstart(fmt, "Frame size %dx%d exceeds limit", NULL))) return;
+    if (class->class_name && !strcmp(class->class_name, "IMGUTILS") && class->parent_log_context_offset) {
+        avcl = *(void **)(void *)((uint8_t *)avcl + class->parent_log_context_offset);
+        class = avcl ? *(const AVClass **)avcl : NULL;
+    }
+    if (!class || class != avcodec_get_class()) return;
+    c = avcl;
+    r = refusal_of_(c);
+    if (!r) return;
+    va_copy(sizes, vl);
+    width = va_arg(sizes, int);
+    height = va_arg(sizes, int);
+    va_end(sizes);
+    if (width <= 0 || height <= 0 || (int64_t)width * height <= c->max_pixels) return;
+    atomic_store(&r->width, width);
+    atomic_store(&r->height, height);
+    atomic_store(&r->is_new, 1);
+}
+
+int kc_took_refused_size(AVCodecContext *c) {
+    kc_refusal *r = refusal_of_(c);
+    if (!r || !atomic_exchange(&r->is_new, 0)) return 0;
+    kc_refused_last.width = atomic_load(&r->width);
+    kc_refused_last.height = atomic_load(&r->height);
+    kc_refused_last.limit = c->max_pixels;
+    return 1;
+}
+
+int kc_last_refused_size(int *width, int *height, int64_t *limit) {
+    *width = kc_refused_last.width;
+    *height = kc_refused_last.height;
+    *limit = kc_refused_last.limit;
+    return *width > 0;
+}
+
+/* The answer rc of decoder ctx, or KC_PICTURE_TOO_LARGE when the size of a picture is the reason for the failure. */
+static int name_refusal_(AVCodecContext *ctx, int rc) {
+    kc_route_ *r = route_of_(ctx);
+    if (rc >= 0 || rc == AVERROR(EAGAIN) || rc == AVERROR_EOF || rc == AVERROR(ENOMEM)) return rc;
+    if (r && kc_took_refused_size(r->fallback)) return KC_PICTURE_TOO_LARGE;
+    return kc_took_refused_size(ctx) ? KC_PICTURE_TOO_LARGE : rc;
+}
+
+KC_API int ffkmp_codecctx_limit_pictures(kc_codec_ctx *ctx, int max_pixels) {
+    if (!ctx || !ctx->codec || !av_codec_is_decoder(ctx->codec) || max_pixels < 0 || avcodec_is_open(ctx)) return AVERROR(EINVAL);
+    ctx->max_pixels = kc_picture_limit(ctx->codec, max_pixels);
+    return 0;
+}
+
 /* ════════════ AVCodec / AVCodecContext ════════════ */
 
-KC_API AVCodecContext* ffkmp_codecctx_alloc(const AVCodec *c) { return KC_GATE_OPEN() ? avcodec_alloc_context3(c) : NULL; }
+KC_API AVCodecContext* ffkmp_codecctx_alloc(const AVCodec *c) {
+    if (!KC_GATE_OPEN()) return NULL;
+    return c && av_codec_is_decoder(c) ? kc_decoder_alloc(c, 0) : avcodec_alloc_context3(c);
+}
 KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
     kc_route_ *r = route_of_(c);
     kc_tiles_drop(c);
@@ -263,7 +385,7 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
         route_drop_held_(r);
         route_drop_ready_(r);
         av_freep(&r->ready);
-        avcodec_free_context(&r->fallback);
+        kc_decoder_free(&r->fallback);
         c->opaque = NULL;
         av_free(r);
     }
@@ -271,8 +393,8 @@ KC_API void  ffkmp_codecctx_free(AVCodecContext *c) {
         AVCodecContext *q = c;
         kc_alpha *alpha = kc_alpha_of(c);
         /* FFmpeg leaves this one to whoever set it: ffkmp_codecctx_set_stats_in. */
-        if (c->codec && av_codec_is_encoder(c->codec)) av_freep(&c->stats_in);
-        avcodec_free_context(&q);
+        if (!refusal_of_(c)) av_freep(&c->stats_in);
+        kc_decoder_free(&q);
         kc_alpha_free(alpha);
     }
 }
@@ -286,7 +408,9 @@ KC_API int   ffkmp_codecctx_open(AVCodecContext *c, const AVCodec *codec) {
         if (kc_encoder_is_grey(c)) c->color_range = AVCOL_RANGE_JPEG;
         else if (c->color_range == AVCOL_RANGE_JPEG && kc_encoder_is_limited(c, codec)) c->color_range = AVCOL_RANGE_MPEG;
     }
-    return avcodec_open2(c, codec, NULL);
+    int rc = avcodec_open2(c, codec, NULL);
+    if (rc >= 0) kc_took_refused_size(c);   /* FFmpeg logs a wrong size in the header and opens without it. */
+    return name_refusal_(c, rc);
 }
 KC_API int   ffkmp_codecctx_from_par(AVCodecContext *c, AVCodecParameters *p) {
     if (!c || !p) return AVERROR(EINVAL);
@@ -395,9 +519,9 @@ KC_API int ffkmp_codecctx_send_packet(kc_codec_ctx *ctx, const kc_packet *packet
        so nothing could put the tiles of a photo in their places. */
     if (ctx->codec && ctx->codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID) &&
         kc_tiles_is_part(packet)) return AVERROR_PATCHWELCOME;
-    if (r) return route_send_(r, packet);
+    if (r) return name_refusal_(ctx, route_send_(r, packet));
     int rc = kc_alpha_prepare(ctx, packet);
-    return rc < 0 ? rc : kc_alpha_send(ctx, packet);
+    return name_refusal_(ctx, rc < 0 ? rc : kc_alpha_send(ctx, packet));
 }
 static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
     kc_route_ *r = route_of_(ctx);
@@ -407,7 +531,7 @@ static int receive_one_(AVCodecContext *ctx, AVFrame *frame) {
 }
 KC_API int ffkmp_codecctx_receive_frame(kc_codec_ctx *ctx, kc_frame *frame) {
     KC_C_LOCALE;
-    return (ctx && frame) ? kc_tiles_receive(ctx, frame, receive_one_) : AVERROR(EINVAL);
+    return (ctx && frame) ? name_refusal_(ctx, kc_tiles_receive(ctx, frame, receive_one_)) : AVERROR(EINVAL);
 }
 KC_API int ffkmp_codecctx_is_damage(const kc_codec_ctx *ctx, int code) {
     kc_route_ *r = route_of_(ctx);
@@ -490,8 +614,11 @@ KC_API const char* ffkmp_codecctx_stats_out(const kc_codec_ctx *ctx) {
 }
 KC_API int ffkmp_codecctx_set_stats_in(kc_codec_ctx *ctx, const char *stats) {
     if (!ctx || !stats || !ctx->codec || !av_codec_is_encoder(ctx->codec)) return AVERROR(EINVAL);
-    char *copy = av_strdup(stats);
+    /* With room behind it, because refusal_of_ reads a tag. */
+    const size_t size = strlen(stats) + 1;
+    char *copy = av_mallocz(size + sizeof(kc_refusal));
     if (!copy) return AVERROR(ENOMEM);
+    memcpy(copy, stats, size);
     av_freep(&ctx->stats_in);
     ctx->stats_in = copy;
     return 0;

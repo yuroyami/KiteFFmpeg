@@ -3,6 +3,7 @@
 #include "kc_locale.h"
 
 #include "kitecodec_helpers.h"
+#include "kc_picture_limit.h"
 #include "kc_headers.h"
 #include "kc_hw.h"
 #include "kc_tiles.h"
@@ -467,10 +468,43 @@ static void kc_state_mp2_format(AVCodecParameters *par) {
     par->format = given[0];
 }
 
-KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) {
+/* avformat_find_stream_info, whose decoders refuse a picture above the limit of its stream. FFmpeg takes no options
+   for a stream that it meets during the analysis, as in MPEG-TS, so such a stream has FFmpeg's own limit here. */
+static int kc_analyse(AVFormatContext *c, int max_pixels) {
+    typedef struct { int width, height; } kc_size;
+    const unsigned n = c->nb_streams;
+    AVDictionary **options = n ? av_calloc(n, sizeof(*options)) : NULL;
+    kc_size *sizes = n ? av_calloc(n, sizeof(*sizes)) : NULL;
+    int rc = n && (!options || !sizes) ? AVERROR(ENOMEM) : 0;
+    for (unsigned i = 0; i < n && rc >= 0; i++) {
+        const AVCodecParameters *par = c->streams[i]->codecpar;
+        const AVCodec *codec = avcodec_find_decoder(par->codec_id);
+        sizes[i] = (kc_size){ par->width, par->height };
+        /* A reader can learn the codec later, so a stream without one takes the limit of a picture. */
+        if (codec && codec->type != AVMEDIA_TYPE_VIDEO && codec->type != AVMEDIA_TYPE_SUBTITLE) continue;
+        rc = av_dict_set_int(&options[i], "max_pixels",
+                             codec ? kc_picture_limit(codec, max_pixels) : max_pixels ? max_pixels : KC_MAX_PICTURE_PIXELS, 0);
+    }
+    if (rc >= 0) rc = avformat_find_stream_info(c, options);
+    /* A decoder that refuses the size of the header sets it to 0, and the stream still states it. */
+    for (unsigned i = 0; i < n && rc >= 0; i++) {
+        AVCodecParameters *par = c->streams[i]->codecpar;
+        if (par->width || par->height) continue;
+        par->width = sizes[i].width;
+        par->height = sizes[i].height;
+    }
+    for (unsigned i = 0; i < n && options; i++) av_dict_free(&options[i]);
+    av_free(options);
+    av_free(sizes);
+    return rc;
+}
+
+KC_API int  ffkmp_fmt_find_stream_info(AVFormatContext *c) { return ffkmp_fmt_find_stream_info2(c, 0); }
+
+KC_API int  ffkmp_fmt_find_stream_info2(AVFormatContext *c, int max_pixels) {
     KC_C_LOCALE;
-    if (!c) return AVERROR(EINVAL);
-    int rc = avformat_find_stream_info(c, NULL);
+    if (!c || max_pixels < 0) return AVERROR(EINVAL);
+    int rc = kc_analyse(c, max_pixels);
     if (rc >= 0) {
         for (unsigned i = 0; i < c->nb_streams; i++) kc_state_mp2_format(c->streams[i]->codecpar);
         int titled = kc_title_mov_tracks(c);

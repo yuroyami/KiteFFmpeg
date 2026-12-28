@@ -135,7 +135,7 @@ internal object Internals {
     private external fun nativeFmtInterrupt(token: Long)
     private external fun nativeFmtCut(token: Long): Int
     private external fun nativeFmtReadState(token: Long): Int
-    private external fun nativeFmtFindStreamInfo(token: Long): Int
+    private external fun nativeFmtFindStreamInfo(token: Long, maxPixels: Int): Int
     private external fun nativeFmtNbStreams(token: Long): Int
     private external fun nativeFmtStream(token: Long, index: Int): Long
     private external fun nativeFmtDurationMicros(token: Long): Long
@@ -272,6 +272,7 @@ internal object Internals {
     private external fun nativeCodecCtxSendPacket(context: Long, packet: Long): Int
     private external fun nativeCodecCtxReceiveFrame(context: Long, frame: Long): Int
     private external fun nativeCodecCtxFlush(context: Long)
+    private external fun nativeCodecCtxLimitPictures(context: Long, maxPixels: Int): Int
     private external fun nativeCodecCtxSetThreads(context: Long, count: Int, frameLevel: Boolean)
     private external fun nativeCodecCtxSetLowDelay(context: Long, enabled: Boolean)
     private external fun nativeCodecCtxSendFrame(context: Long, frame: Long): Int
@@ -291,7 +292,7 @@ internal object Internals {
     private external fun nativeCodecCtxChannels(context: Long): Int
     private external fun nativeCodecCtxTimeBase(context: Long): Long
     private external fun nativeCodecCtxGlobalHeader(context: Long)
-    private external fun nativeSubtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean, characterSet: String?): Long
+    private external fun nativeSubtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean, characterSet: String?, maxPixels: Int): Long
     private external fun nativeSubtitleDecode(context: Long, packet: Long): Long
     private external fun nativeCaptionDecoderOpen(channel: Int, realTime: Boolean): Long
     private external fun nativeCaptionDecode(context: Long, captions: ByteArray, ptsMicros: Long): Long
@@ -631,7 +632,7 @@ internal object Internals {
     internal fun fmtExportedBytes(token: Long, name: String) = checked { nativeFmtExportedBytes(token, name) }
     internal fun fmtStreamGroups(token: Long): ByteArray? = checked { nativeFmtStreamGroups(token) }
     internal fun fmtCloseInput(token: Long) = checked { nativeFmtCloseInput(token) }
-    internal fun fmtFindStreamInfo(token: Long) = checked { nativeFmtFindStreamInfo(token) }
+    internal fun fmtFindStreamInfo(token: Long, maxPixels: Int = 0) = checked { nativeFmtFindStreamInfo(token, maxPixels) }
     internal fun fmtNbStreams(token: Long) = checked { nativeFmtNbStreams(token) }
     internal fun fmtStream(token: Long, index: Int) = token("stream lookup") { nativeFmtStream(token, index) }
     internal fun fmtDuration(token: Long) = checked { nativeFmtDurationMicros(token) }
@@ -781,6 +782,7 @@ internal object Internals {
     internal fun codecCtxSendPacket(context: Long, packet: Long) = checked { nativeCodecCtxSendPacket(context, packet) }
     internal fun codecCtxReceiveFrame(context: Long, frame: Long) = checked { nativeCodecCtxReceiveFrame(context, frame) }
     internal fun codecCtxFlush(context: Long) = checked { nativeCodecCtxFlush(context) }
+    internal fun codecCtxLimitPictures(context: Long, maxPixels: Int) = checked { nativeCodecCtxLimitPictures(context, maxPixels) }
     internal fun codecCtxSetThreads(context: Long, count: Int, frameLevel: Boolean) = checked { nativeCodecCtxSetThreads(context, count, frameLevel) }
     internal fun codecCtxSetLowDelay(context: Long, enabled: Boolean) = checked { nativeCodecCtxSetLowDelay(context, enabled) }
     internal fun codecCtxSendFrame(context: Long, frame: Long) = checked { nativeCodecCtxSendFrame(context, frame) }
@@ -802,8 +804,8 @@ internal object Internals {
     internal fun codecCtxSampleRate(context: Long) = checked { nativeCodecCtxSampleRate(context) }
     internal fun codecCtxChannels(context: Long) = checked { nativeCodecCtxChannels(context) }
     internal fun codecCtxTimeBase(context: Long) = unpackRational(checked { nativeCodecCtxTimeBase(context) })
-    internal fun subtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean = false, characterSet: String? = null) =
-        token("subtitle decoder") { nativeSubtitleDecoderOpen(fmtToken, streamIndex, realTime, characterSet?.forCArgument()) }
+    internal fun subtitleDecoderOpen(fmtToken: Long, streamIndex: Int, realTime: Boolean = false, characterSet: String? = null, maxPixels: Int = 0) =
+        token("subtitle decoder") { nativeSubtitleDecoderOpen(fmtToken, streamIndex, realTime, characterSet?.forCArgument(), maxPixels) }
     internal fun subtitleDecode(context: Long, packet: Long) = checked { nativeSubtitleDecode(context, packet) }
     internal fun captionDecoderOpen(channel: Int, realTime: Boolean) =
         token("caption decoder") { nativeCaptionDecoderOpen(channel, realTime) }

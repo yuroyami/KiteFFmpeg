@@ -184,7 +184,7 @@ internal class WebAsyncEngine(internal val module: JsAny) : AsyncEngine {
                                 if (sizePointer != 0) wasmFree(m, sizePointer)
                             }
                         },
-                        findStreamInfo = { context -> parked("ffkmp_fmt_find_stream_info", context) },
+                        findStreamInfo = { context, maxPixels -> parked("ffkmp_fmt_find_stream_info2", context, maxPixels) },
                         closeInput = { slot -> parked("ffkmp_fmt_close_input_io", slot) },
                     )
                 }

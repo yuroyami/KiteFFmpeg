@@ -178,8 +178,8 @@ private fun installFakeTagChanges(module: JsAny): JsAny =
         m._ffkmp_stream_metadata = (stream) => streams[stream - STREAM];
 
         // The probe applied tags of its own, which the open already reads as they stand.
-        const probe = m._ffkmp_fmt_find_stream_info;
-        m._ffkmp_fmt_find_stream_info = (ctx) => {
+        const probe = m._ffkmp_fmt_find_stream_info2;
+        m._ffkmp_fmt_find_stream_info2 = (ctx, ...rest) => {
             containerFlag = 1;
             streamFlags[0] = 1;
             streamFlags[1] = 1;

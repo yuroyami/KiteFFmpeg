@@ -9,7 +9,7 @@ import ffmpeg.ffkmp_fmt_size
 import ffmpeg.ffkmp_fmt_next_keyframe
 import ffmpeg.ffkmp_fmt_read_at
 import ffmpeg.ffkmp_subtitle_converter_open
-import ffmpeg.ffkmp_subtitle_decoder_open2
+import ffmpeg.ffkmp_subtitle_decoder_open3
 import ffmpeg.ffkmp_codec_id_name
 import ffmpeg.ffkmp_codec_id
 import ffmpeg.ffkmp_codecctx_alloc
@@ -18,6 +18,7 @@ import ffmpeg.ffkmp_codecctx_from_par
 import ffmpeg.ffkmp_codecctx_is_damage
 import ffmpeg.ffkmp_codecctx_route_state
 import ffmpeg.ffkmp_codecctx_set_opt
+import ffmpeg.ffkmp_codecctx_limit_pictures
 import ffmpeg.ffkmp_codecctx_set_threads
 import ffmpeg.ffkmp_codecctx_open
 import ffmpeg.ffkmp_codecctx_receive_frame
@@ -83,7 +84,7 @@ import ffmpeg.ffkmp_io_tag
 import ffmpeg.ffkmp_fmt_duration
 import ffmpeg.ffkmp_fmt_duration_origin
 import ffmpeg.ffkmp_fmt_exported_bytes
-import ffmpeg.ffkmp_fmt_find_stream_info
+import ffmpeg.ffkmp_fmt_find_stream_info2
 import ffmpeg.ffkmp_fmt_iformat_name
 import ffmpeg.ffkmp_fmt_is_seekable
 import ffmpeg.ffkmp_dict_free
@@ -211,6 +212,8 @@ public actual class MediaSource internal constructor(
     /** The path or address this source was opened from, or null for a byte source; a sink compares it (#146). */
     internal val inputPath: String? = null,
     internal val tagDecoder: TagDecoder? = null,
+    /** What the caller set for the pixels of a picture, or 0 for the defaults. */
+    private val maxPicturePixels: Int = 0,
 ) : AutoCloseable {
 
     /** The stream and programme lists as reads change them (#151). */
@@ -469,7 +472,7 @@ public actual class MediaSource internal constructor(
         try {
             val copyByIndex = copy.associateBy { it.index }
             decode.forEach { stream ->
-                decoders += DecoderState.open(ctx, stream, how.forOne(stream, decode)).also {
+                decoders += DecoderState.open(ctx, stream, how.forOne(stream, decode), maxPicturePixels).also {
                     it.clock = cursor.clockFor(stream, startTimeMicros)
                 }
             }
@@ -901,7 +904,7 @@ public actual class MediaSource internal constructor(
         requireHardwareFor(hardwareDevice, hardware)
         requireOwnStream(stream)
         withLoggedReason {
-            StreamDecoder.open(ctx, stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice)
+            StreamDecoder.open(ctx, stream, threadCount, lowDelay, decoder, options, hardware, corruptData, hardwareDevice, maxPicturePixels)
         }
     }
 
@@ -933,7 +936,7 @@ public actual class MediaSource internal constructor(
         val codecCtx = withLoggedReason {
             memScoped {
                 val slot = alloc<CPointerVar<kc_codec_ctx>>()
-                val rc = ffkmp_subtitle_decoder_open2(ctx, stream.index, if (realTime) 1 else 0, characterSet?.forCArgument(), slot.ptr)
+                val rc = ffkmp_subtitle_decoder_open3(ctx, stream.index, if (realTime) 1 else 0, characterSet?.forCArgument(), maxPicturePixels, slot.ptr)
                 if (rc < 0) throw FFmpegException(avError(rc).about(characterSet))
                 slot.value ?: throw FFmpegException(FFmpegError.Internal("the subtitle decoder open returned no context"))
             }
@@ -1116,16 +1119,17 @@ private class DecoderState(
          * Opens the decoder of [stream] as [decode] says; see [openByRoute]. An AV1 stream takes the AV1
          * route, which falls back when no hardware picture comes (#288).
          */
-        fun open(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions): DecoderState =
-            openByRoute(stream, decode) { route -> withLoggedReason { openLogged(ctx, stream, decode, route) } }
+        fun open(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions, maxPixels: Int): DecoderState =
+            openByRoute(stream, decode) { route -> withLoggedReason { openLogged(ctx, stream, decode, route, maxPixels) } }
 
-        private fun openLogged(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions, route: HardwareVideoRoute?): DecoderState {
+        private fun openLogged(ctx: CPointer<kc_fmt_ctx>, stream: StreamInfo, decode: DecodeOptions, route: HardwareVideoRoute?, maxPixels: Int): DecoderState {
             val streamPtr = ffkmp_fmt_stream(ctx, stream.index.toUInt())
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} disappeared"))
             val codecpar = ffkmp_stream_codecpar(streamPtr)
                 ?: throw FFmpegException(FFmpegError.Internal("Stream ${stream.index} missing codecpar"))
             val configure: (CPointer<kc_codec_ctx>) -> Unit = { codecCtx ->
                 check0(ffkmp_codecctx_from_par(codecCtx, codecpar), "avcodec_parameters_to_context")
+                check0(ffkmp_codecctx_limit_pictures(codecCtx, maxPixels), "the limit of a picture")
                 stream.packetTimeBaseOption?.let { check0(ffkmp_codecctx_set_opt(codecCtx, "pkt_timebase", it), "av_opt_set ('pkt_timebase')") }
                 ffkmp_codecctx_set_threads(codecCtx, decode.threadCount, if (stream.type == MediaType.Video) 1 else 0)
                 decode.options.pairsFor(stream, (route as? HardwareVideoRoute.Accel)?.accel, (route as? HardwareVideoRoute.Named)?.decoder ?: decode.decoder).forEach { (key, value) ->
@@ -1214,7 +1218,7 @@ internal fun openMediaSource(
         ?: run { arena.clear(); throw FFmpegException(FFmpegError.Internal("open_input returned NULL")) }
     arena.clear()  // ctxVar was just used to read out the ctx; the ctx pointer is now standalone.
 
-    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = null, ioState = null, inputPath = path, tagDecoder = options.tagDecoder)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = null, ioState = null, inputPath = path, tagDecoder = options.tagDecoder, maxPicturePixels = options.maxPicturePixels)
 }
 
 /** Everything between a successfully opened ctx and a constructed MediaSource, shared by the
@@ -1226,6 +1230,7 @@ private fun assembleMediaSource(
     ioState: ByteSourceState?,
     inputPath: String? = null,
     tagDecoder: TagDecoder? = null,
+    maxPicturePixels: Int = 0,
 ): MediaSource {
     /** Closes the container and the caller's byte source, in that order. */
     fun unwind() {
@@ -1249,7 +1254,7 @@ private fun assembleMediaSource(
         throw failure
     }
 
-    val infoRc = ffkmp_fmt_find_stream_info(ctx)
+    val infoRc = ffkmp_fmt_find_stream_info2(ctx, maxPicturePixels)
     if (infoRc < 0) unwindAndThrow(FFmpegException(avError(infoRc), ioState?.takeFailure()))
 
     // Everything from here to the constructor can throw, and until it was wrapped a probe that had
@@ -1290,6 +1295,7 @@ private fun assembleMediaSource(
         ioState = ioState,
         inputPath = inputPath,
         tagDecoder = tagDecoder,
+        maxPicturePixels = maxPicturePixels,
     )
 }
 
@@ -1592,7 +1598,7 @@ internal fun openMediaSourceIo(
         }
         throw failure
     }
-    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = cleanup, ioState = state, tagDecoder = options.tagDecoder)
+    return assembleMediaSource(ctx, unusedOptions(options, unusedKeys), ioCleanup = cleanup, ioState = state, tagDecoder = options.tagDecoder, maxPicturePixels = options.maxPicturePixels)
 }
 
 /** The chapter table, bounds already in microseconds from the C side. */
